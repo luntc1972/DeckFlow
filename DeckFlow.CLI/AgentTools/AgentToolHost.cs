@@ -58,7 +58,7 @@ internal static class AgentToolHost
         }
 
         services.AddDeckFlowResiliencePipelines();
-        services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowScryfallServices(includeAgentDetail: true);
         if (requestBudget is not null)
         {
             services.AddSingleton<ICardDiscoveryProvider, AgentObservationDiscoveryProvider>();

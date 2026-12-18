@@ -104,6 +104,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     private readonly ICanonicalCardNameResolver _canonicalCardNameResolver;
     private readonly ILogger<CommanderSpellbookService> _logger;
     private readonly Func<string, CancellationToken, Task<string?>> _postJsonAsync;
+    private readonly bool _includeAgentDetail;
 
     internal CommanderSpellbookService(
         IHttpClientFactory httpClientFactory,
@@ -124,6 +125,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         _canonicalCardNameResolver = canonicalCardNameResolver;
         _logger = logger ?? NullLogger<CommanderSpellbookService>.Instance;
         _postJsonAsync = postJsonAsync ?? PostJsonAsync;
+        _includeAgentDetail = includeAgentDetail;
     }
 
     /// <inheritdoc/>
@@ -167,7 +169,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         main = RemapNames(main);
 
         // Why: Results depend on sent names, so aliases share cached results and resolved calls bypass fail-open entries.
-        var cacheKey = $"spellbook:{string.Join("|", commanders)}::{string.Join("|", main)}";
+        var cacheKey = $"spellbook:{_includeAgentDetail}:{string.Join("|", commanders)}::{string.Join("|", main)}";
         if (_memoryCache.TryGetValue<CommanderSpellbookResult>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
@@ -193,7 +195,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         CommanderSpellbookResult? result;
         try
         {
-            result = ParseResponse(responseJson, main);
+            result = ParseResponse(responseJson, main, _includeAgentDetail);
         }
         catch (Exception ex)
         {
@@ -299,11 +301,11 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
 
         var twoCardCombos = new List<TwoCardCombo>();
         var (included, includedTotal) = ParseCappedVariants<SpellbookCombo>(
-            results, "included", MaxIncluded,
-            (variant, includeDetails) => ParseVariant(variant, includeDetails, twoCardCombos));
+            results, "included", MaxIncluded, includeAgentDetail, scanPastCap: true,
+            (variant, includeDisplayDetails) => ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos));
         var (almostIncluded, almostTotal) = ParseCappedVariants<SpellbookAlmostCombo>(
-            results, "almostIncluded", MaxAlmostIncluded,
-            (variant, includeDetails) => ParseAlmostVariant(variant, deckCardKeys, includeDetails));
+            results, "almostIncluded", MaxAlmostIncluded, includeAgentDetail, scanPastCap: includeAgentDetail,
+            (variant, includeDisplayDetails) => ParseAlmostVariant(variant, deckCardKeys, includeDisplayDetails, includeAgentDetail));
 
         return new CommanderSpellbookResult(included, almostIncluded)
         {
@@ -322,6 +324,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         JsonElement results,
         string propertyName,
         int cap,
+        bool includeAgentDetail,
+        bool scanPastCap,
         Func<JsonElement, bool, (bool Eligible, T? Combo)> parse) where T : class
     {
         if (!results.TryGetProperty(propertyName, out var array) || array.ValueKind != JsonValueKind.Array)
@@ -333,11 +337,16 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         var total = 0;
         foreach (var variant in array.EnumerateArray())
         {
-            var includeDetails = returned.Count < cap;
+            var includeDisplayDetails = returned.Count < cap;
+            if (!includeDisplayDetails && !scanPastCap)
+            {
+                break;
+            }
+
             try
             {
-                var (eligible, combo) = parse(variant, includeDetails);
-                if (eligible)
+                var (eligible, combo) = parse(variant, includeDisplayDetails);
+                if (includeAgentDetail && eligible)
                 {
                     total++;
                 }
@@ -347,20 +356,28 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                     returned.Add(combo);
                 }
             }
-            catch (InvalidOperationException) when (!includeDetails)
+            catch (InvalidOperationException) when (!includeDisplayDetails)
             {
                 // A malformed JSON value can prevent us from determining eligibility past the cap.
-                total++;
+                if (includeAgentDetail)
+                {
+                    total++;
+                }
             }
         }
 
-        return (returned.ToArray(), total);
+        return (returned.ToArray(), includeAgentDetail ? total : null);
     }
 
     private static (bool Eligible, SpellbookCombo? Combo) ParseVariant(
-        JsonElement variant, bool includeDetails, List<TwoCardCombo> twoCardCombos)
+        JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo> twoCardCombos)
     {
         var cards = ExtractCardNames(variant);
+        if (!includeDisplayDetails && !includeAgentDetail && cards.Count != 2)
+        {
+            return (false, null);
+        }
+
         var results = ExtractResults(variant);
         if (cards.Count == 0 || results.Count == 0)
         {
@@ -368,7 +385,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         }
 
         // Why: Bracket analysis needs every eligible two-card combo, even when display details are capped.
-        if (!includeDetails)
+        if (!includeDisplayDetails)
         {
             if (cards.Count == 2
                 && ExtractTemplateRequirements(variant, includeInventoryDetails: false).Requirements.Count == 0)
@@ -397,10 +414,10 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             : null;
 
         var (requirements, inventoryNames, hasDependencies) = ExtractTemplateRequirements(
-            variant, includeInventoryDetails: true);
+            variant, includeInventoryDetails: includeAgentDetail);
         var combo = new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
         {
-            InventoryDetails = ExtractInventoryDetails(variant, inventoryNames, hasDependencies),
+            InventoryDetails = includeAgentDetail ? ExtractInventoryDetails(variant, inventoryNames, hasDependencies) : null,
             TemplateRequirements = requirements,
         };
         if (SpellbookTwoCardCombos.CreateIfTwoCard(combo) is { } twoCardCombo)
@@ -490,7 +507,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     }
 
     private static (bool Eligible, SpellbookAlmostCombo? Combo) ParseAlmostVariant(
-        JsonElement variant, HashSet<string> deckCardNames, bool includeDetails)
+        JsonElement variant, HashSet<string> deckCardNames, bool includeDisplayDetails, bool includeAgentDetail)
     {
         var allCards = ExtractCardNames(variant);
         var results = ExtractResults(variant);
@@ -513,15 +530,21 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return (false, null);
         }
 
-        if (!includeDetails)
+        if (!includeDisplayDetails)
         {
             return (true, null);
         }
 
-        var (_, inventoryNames, hasDependencies) = ExtractTemplateRequirements(variant, includeInventoryDetails: true);
+        AgentComboPath? inventoryDetails = null;
+        if (includeAgentDetail)
+        {
+            var (_, inventoryNames, hasDependencies) = ExtractTemplateRequirements(variant, includeInventoryDetails: true);
+            inventoryDetails = ExtractInventoryDetails(variant, inventoryNames, hasDependencies);
+        }
+
         return (true, new SpellbookAlmostCombo(missing[0], inDeck, results, ExtractInstructions(variant))
         {
-            InventoryDetails = ExtractInventoryDetails(variant, inventoryNames, hasDependencies),
+            InventoryDetails = inventoryDetails,
             MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
             VariantColorIdentity = variant.TryGetProperty("identity", out var identity)
                 && identity.ValueKind == JsonValueKind.String

@@ -109,7 +109,8 @@ public sealed class AgentComboInventoryTests : IDisposable
             services.GetRequiredService<IHttpClientFactory>(),
             services.GetRequiredService<ResiliencePipelineProvider<string>>(),
             services.GetRequiredService<IMemoryCache>(),
-            new FixtureCanonicalNames()));
+            new FixtureCanonicalNames(),
+            includeAgentDetail: true));
         using var services = registrations.BuildServiceProvider();
 
         DeckEntry[] entries = [new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }];
@@ -456,7 +457,8 @@ public sealed class AgentComboInventoryTests : IDisposable
             services.GetRequiredService<IHttpClientFactory>(),
             services.GetRequiredService<ResiliencePipelineProvider<string>>(),
             services.GetRequiredService<IMemoryCache>(),
-            new FixtureCanonicalNames());
+            new FixtureCanonicalNames(),
+            includeAgentDetail: true);
         var combos = Assert.IsType<CommanderSpellbookResult>(await service.FindCombosAsync(
             [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }]));
 
@@ -1086,7 +1088,8 @@ public sealed class AgentComboInventoryTests : IDisposable
             services.GetRequiredService<IHttpClientFactory>(),
             services.GetRequiredService<ResiliencePipelineProvider<string>>(),
             services.GetRequiredService<IMemoryCache>(),
-            new FixtureCanonicalNames());
+            new FixtureCanonicalNames(),
+            includeAgentDetail: true);
         DeckEntry[] entries =
         [
             new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" },

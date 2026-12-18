@@ -27,8 +27,9 @@ public static class ScryfallServiceCollectionExtensions
     /// and <c>AddMemoryCache()</c> being registered before this call.
     /// </remarks>
     /// <param name="services">DI service collection.</param>
+    /// <param name="includeAgentDetail">Whether Spellbook lookups include inventory details and totals beyond the display caps.</param>
     /// <returns>The same service collection, for chaining.</returns>
-    public static IServiceCollection AddDeckFlowScryfallServices(this IServiceCollection services)
+    public static IServiceCollection AddDeckFlowScryfallServices(this IServiceCollection services, bool includeAgentDetail = false)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -89,7 +90,8 @@ public static class ScryfallServiceCollectionExtensions
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
                 sp.GetRequiredService<IMemoryCache>(),
                 sp.GetRequiredService<ICanonicalCardNameResolver>(),
-                sp.GetService<ILogger<CommanderSpellbookService>>()));
+                sp.GetService<ILogger<CommanderSpellbookService>>(),
+                includeAgentDetail: includeAgentDetail));
         services.AddSingleton<IScryfallSetService>(sp =>
             new ScryfallSetService(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
