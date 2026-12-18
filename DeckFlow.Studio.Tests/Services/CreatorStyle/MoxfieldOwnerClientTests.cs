@@ -214,7 +214,7 @@ public sealed class MoxfieldOwnerClientTests
     {
         var builder = new ResiliencePipelineBuilder<RestResponse>();
         builder.AddTimeout(TimeSpan.FromMilliseconds(10));
-        var handler = new DelayingHttpMessageHandler(TimeSpan.FromMilliseconds(100));
+        var handler = new StallingCancellationHandler();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api2.moxfield.com/") };
         var client = new MoxfieldOwnerClient(new TimeoutPipelineProvider(builder.Build()), new RestClient(httpClient), new MoxfieldRequestPacer(TimeSpan.Zero));
 
@@ -315,15 +315,6 @@ public sealed class MoxfieldOwnerClientTests
     {
         public string? LastClientName { get; private set; }
         public HttpClient CreateClient(string name) { LastClientName = name; return client; }
-    }
-
-    private sealed class DelayingHttpMessageHandler(TimeSpan delay) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            await Task.Delay(delay);
-            return JsonResponse("{\"totalPages\":1,\"data\":[]}");
-        }
     }
 
     private sealed class StallingCancellationHandler : HttpMessageHandler
