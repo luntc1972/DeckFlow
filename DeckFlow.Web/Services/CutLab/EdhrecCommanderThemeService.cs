@@ -72,24 +72,6 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
 
     private long _lastCacheSweepUtcTicks;
 
-    /// <summary>Creates an EDHREC service using the named client and resilience pipeline.</summary>
-    public EdhrecCommanderThemeService(IHttpClientFactory httpClientFactory, ResiliencePipelineProvider<string> pipelineProvider, IMemoryCache memoryCache, IWebHostEnvironment environment, ILogger<EdhrecCommanderThemeService>? logger = null)
-        : this(httpClientFactory, pipelineProvider, memoryCache, environment, TimeProvider.System, logger)
-    {
-    }
-
-    internal EdhrecCommanderThemeService(IHttpClientFactory httpClientFactory, ResiliencePipelineProvider<string> pipelineProvider, IMemoryCache memoryCache, IWebHostEnvironment environment, TimeProvider timeProvider, ILogger<EdhrecCommanderThemeService>? logger = null)
-        : this(httpClientFactory, pipelineProvider, memoryCache, GetContentRootPath(environment), timeProvider, logger)
-    {
-    }
-
-    private static string GetContentRootPath(IWebHostEnvironment environment)
-    {
-        ArgumentNullException.ThrowIfNull(environment);
-        return environment.ContentRootPath;
-    }
-
-    // Why: keep the environment constructor available for web DI and explicit clock injection in tests.
     internal EdhrecCommanderThemeService(IHttpClientFactory httpClientFactory, ResiliencePipelineProvider<string> pipelineProvider, IMemoryCache memoryCache, string contentRootPath, TimeProvider timeProvider, ILogger<EdhrecCommanderThemeService>? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
