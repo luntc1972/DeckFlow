@@ -6,6 +6,7 @@ using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Tests.Agent.Fixtures;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -101,8 +102,9 @@ public sealed partial class AgentCommandTests
             Row("fixture commander"), Row("FIXTURE CUT"), Row("Sol Ring"))));
         using var run = CandidateRun(transport, configure: spec => spec with
         {
+            Goals = [AgentAnalyzeWorkflowFixture.RoleGoal()],
             CandidateBoards = [Board(AgentCandidateBoardKind.Maybeboard, Cut, BoardCard)]
-        });
+        }, goalEvidenceProducer: new AgentGoalEvidenceProducerFixture());
         await run.InitAsync();
 
         var initial = Sources(await ObserveCandidatesAsync(run));
@@ -152,7 +154,7 @@ public sealed partial class AgentCommandTests
         var transport = new CandidateTransport(Page());
         using var run = CandidateRun(transport, configure: spec => spec with
         {
-            Commanders = [..spec.Commanders, new AgentCommanderSlot { Slot = 2, CardId = OtherBoardCard }],
+            Commanders = [.. spec.Commanders, new AgentCommanderSlot { Slot = 2, CardId = OtherBoardCard }],
             InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(OtherBoardCard, zone: AgentZone.CommandZone),
                 Card(Land, 97), Card(Cut)]
         });
@@ -296,7 +298,7 @@ public sealed partial class AgentCommandTests
     public async Task Observe_MoreThan75MainCandidates_CapsRankedMainGroupAfterExclusion()
     {
         var transport = new CandidateTransport(Page(
-            List("Top Cards", [Row("Fixture Cut", 1001, 1000), ..MainRows()]),
+            List("Top Cards", [Row("Fixture Cut", 1001, 1000), .. MainRows()]),
             List("New Cards", Row("New Arrival"))));
         using var run = CandidateRun(transport);
         await run.InitAsync();
@@ -443,7 +445,7 @@ public sealed partial class AgentCommandTests
     public async Task Observe_RepeatedNewCardsAndInDeckEntries_ReturnsEachEligibleCardExactlyOnce()
     {
         var transport = new CandidateTransport(Page(
-            List("Top Cards", [..MainRows(), Row("Fixture Maybe"), Row("Fixture Cut")]),
+            List("Top Cards", [.. MainRows(), Row("Fixture Maybe"), Row("Fixture Cut")]),
             List("New Cards", Row("fixture maybe"), Row("Main 75"), Row("Main 01"), Row("New Only"), Row("Fixture Cut")),
             List("New Cards", Row("new only"), Row("MAIN 01"))));
         using var run = CandidateRun(transport);
@@ -473,7 +475,8 @@ public sealed partial class AgentCommandTests
 
     private static Fixture CandidateRun(CandidateTransport transport, bool authorized = true, int? bracket = null,
         AgentProvider knowledgeSource = AgentProvider.Local, AgentPoolMode pool = AgentPoolMode.AllLegal,
-        Func<AgentCommandRunSpec, AgentCommandRunSpec>? configure = null, int requestCap = AgentCostTable.MaxNestedRequests) =>
+        Func<AgentCommandRunSpec, AgentCommandRunSpec>? configure = null, int requestCap = AgentCostTable.MaxNestedRequests,
+        AgentGoalEvidenceProducerFixture? goalEvidenceProducer = null) =>
         new(complete: pool != AgentPoolMode.OriginalOnly, knowledgeSource: knowledgeSource,
             providers: authorized ? [new AgentProviderPermission
             {
@@ -481,6 +484,7 @@ public sealed partial class AgentCommandTests
                 AllowedData = [AgentProviderData.CommanderName]
             }] : [],
             candidateTransport: () => transport, candidateRequestCap: requestCap,
+            goalEvidenceProducer: goalEvidenceProducer,
             configureSpec: spec =>
             {
                 var cards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>(spec.CanonicalCards)
