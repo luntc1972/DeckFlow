@@ -2,6 +2,7 @@ using System.Collections;
 using System.Text.Json;
 using Dapper;
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Orchestration;
 using Microsoft.Data.Sqlite;
