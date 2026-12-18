@@ -52,7 +52,7 @@ already-distilled video** in that DB. If empty, browse a channel + distill one v
 
 ## Local creator tools and private artifact root
 
-Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). The Creators page (`/creators`) allows local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
+Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). The Harvest Creators page (`/creators`) allows local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
 
 Set `DECKFLOW_KB_ROOT` to the private directory containing `content-kb/`. Studio uses this before the optional `ContentKb:PrivateRoot` configuration setting. Publish exports to this private root for manual review and commit. The private root must be a different folder from Studio's data directory; Publish refuses to run when they are the same. Published means exported locally, not deployed. The public site no longer serves the corpus. Studio no longer synchronizes with production.
 
@@ -60,7 +60,7 @@ Open **Published** to browse exported Markdown files in the private root without
 
 Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after the artifact copy succeeds. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, and no export stamp is recorded. Export never deletes files in the private root.
 
-Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Creators page shows “Suppressed by another creator's entry.” Harvest includes current Creators display names in the representations passed to its suppression filter.
+Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Harvest Creators page shows “Suppressed by another creator's entry.” Harvest includes current Creators display names in the representations passed to its suppression filter.
 
 ---
 
@@ -86,7 +86,7 @@ dotnet run --project DeckFlow.CLI -- distill --limit 5
 
 ### Creator Style seeding
 
-First measure the creator's profile using Creator Profile. The Creators page links to Creator Profile by canonical slug, shows saved source or measurement status, and prefills the form from a saved source when available. Import the stated-rule seed, fuse it with the stored measured profile for the creator, then export the profiles and deck cache. Keep this order: fusion needs both the measured profile and imported rules, and export needs the resulting stored profile. Suppressed creators cannot be fused.
+First measure the creator's profile using Creator Profile. The Harvest Creators page links to Creator Profile by canonical slug, shows saved source or measurement status, and prefills the form from a saved source when available. Import the stated-rule seed, fuse it with the stored measured profile for the creator, then export the profiles and deck cache. Keep this order: fusion needs both the measured profile and imported rules, and export needs the resulting stored profile. Suppressed creators cannot be fused.
 
 - `creator-style-import-stated` reads `DECKFLOW_KB_ROOT/creator-style-seed/creator-stated-rules.json` by default; `--file` overrides it. No required options.
 - `fuse-profile` requires `--slug` (the creator slug).
