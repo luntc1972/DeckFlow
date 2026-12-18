@@ -18,7 +18,7 @@ public sealed class CommanderConstraintCodeExtensionsTests
     [Fact]
     public void ToLabel_UndefinedCode_ReturnsCodeString()
     {
-        const CommanderConstraintCode code = (CommanderConstraintCode)0;
+        const CommanderConstraintCode code = (CommanderConstraintCode)int.MaxValue;
 
         Assert.Equal(code.ToString(), code.ToLabel());
     }

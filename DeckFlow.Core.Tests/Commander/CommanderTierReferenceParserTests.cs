@@ -45,4 +45,30 @@ public sealed class CommanderTierReferenceParserTests
         Assert.False(_parser.TryParse(reference, out var tier, out _));
         Assert.Null(tier);
     }
+
+    [Fact]
+    public void TryResolveTier_ValidNumberAndDifferentName_ResolvesNumber()
+    {
+        Assert.True(_parser.TryResolveTier(3, "Battlecruiser", out var tier));
+        Assert.Equal(3, tier!.Number);
+    }
+
+    [Theory]
+    [InlineData("Clash", 3)]
+    [InlineData("Upgraded", 3)]
+    [InlineData("  High-Power  ", 4)]
+    public void TryResolveTier_NullNumberAndValidName_ResolvesName(string name, int expectedNumber)
+    {
+        Assert.True(_parser.TryResolveTier(null, name, out var tier));
+        Assert.Equal(expectedNumber, tier!.Number);
+    }
+
+    [Theory]
+    [InlineData(6, "Clash")]
+    [InlineData(null, null)]
+    public void TryResolveTier_UnmatchedNumberOrMissingReference_ReturnsFalse(int? number, string? name)
+    {
+        Assert.False(_parser.TryResolveTier(number, name, out var tier));
+        Assert.Null(tier);
+    }
 }
