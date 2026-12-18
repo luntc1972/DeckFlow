@@ -4,20 +4,21 @@ How to run DeckFlow.Studio locally and configure local knowledge base operations
 
 ## Quick start — local Studio
 
+From the repository root, run these commands in bash/WSL or PowerShell.
+
+```bash
+cd DeckFlow.Studio
+dotnet run --launch-profile DeckFlow.Studio
+```
+
+Then open **http://localhost:5271** in a browser. The launch profile sets `ASPNETCORE_ENVIRONMENT=Development` and `launchBrowser` to `false`.
+
 Studio boots against local SQLite and local artifact storage. Browsing and reviewing existing entries require no secrets. Studio does not sync with production.
 
-From the repository root (the directory containing `DeckFlow.Studio/`), just run the batch file you already have:
+Optional environment variables (set before `dotnet run`, or in a personal untracked wrapper script):
 
-```
-DeckFlow.Studio\_run-claude.bat
-```
-
-Then open **http://localhost:5271** in a browser.
-
-That script sets:
 - `DECKFLOW_LLM_PROVIDER=claude` — subscription distiller, **$0** live spend (used by the P45 re-distill smoke)
 - `DECKFLOW_DISABLE_AUTO_BROWSER=true` — no auto browser pop
-- `ASPNETCORE_ENVIRONMENT=Development`
 - `DECKFLOW_LLM_CLI_COMMAND=[...]` — routes the claude CLI through WSL
 
 ## Where Studio keeps its local data
