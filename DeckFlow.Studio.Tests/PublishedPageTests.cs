@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests;
 
+[Collection("PublishedPageSerial")]
 public sealed class PublishedPageTests : BunitContext
 {
     [Fact]
