@@ -894,8 +894,9 @@ public sealed partial class AgentRunStore
         return state;
     }
 
-    private static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId, bool creating = false) =>
-        state is
+    private static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId, bool creating = false)
+    {
+        if (state is not
         {
             SchemaVersion: 1,
             RunSpec: { SchemaVersion: 1, Authorization.Budget.Limits: not null } spec,
@@ -908,15 +909,21 @@ public sealed partial class AgentRunStore
             ObservationHealth: not null,
             ObservationCache: { } observationCache,
         }
-        && state.RunId == runId
-        && spec.RunId == runId
-        && extensions.All(hash => hashes.Contains(hash, StringComparer.Ordinal))
-        && state.CurrentRevisionId != Guid.Empty
-        && state.Runtime?.ValueKind != JsonValueKind.Undefined
-        && hashes.All(IsHash)
-        && revisions.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal))
-        && observationCache.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal))
-        && IsValidAnalyzeLineage(state, creating);
+            || state.RunId != runId
+            || spec.RunId != runId)
+        {
+            return false;
+        }
+
+        var hashSet = new HashSet<string>(hashes, StringComparer.Ordinal);
+        return extensions.All(hashSet.Contains)
+            && state.CurrentRevisionId != Guid.Empty
+            && state.Runtime?.ValueKind != JsonValueKind.Undefined
+            && hashes.All(IsHash)
+            && revisions.Values.All(hashSet.Contains)
+            && observationCache.Values.All(hashSet.Contains)
+            && IsValidAnalyzeLineage(state, creating);
+    }
 
     private AgentRunStoreResult<AgentRunState> CommitState(
         string runDirectory,
