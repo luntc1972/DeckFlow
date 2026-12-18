@@ -148,6 +148,34 @@ public sealed class EdhrecCommanderCardListSourceTests
         await AssertFallbackAsync(handler, "bracket page failed");
     }
 
+    /// <summary>Checks that an upstream bracket timeout triggers the unfiltered fallback.</summary>
+    [Fact]
+    public async Task GetCardListsAsync_BracketPageTimesOut_FallsBackWithFailureReason()
+    {
+        using var handler = new RecordingHandler(Response(CardPage("Fallback")))
+        {
+            TimeoutOnFirstSend = true
+        };
+
+        await AssertFallbackAsync(handler, "bracket page failed");
+    }
+
+    /// <summary>Checks that an upstream unfiltered timeout yields an unavailable result.</summary>
+    [Fact]
+    public async Task GetCardListsAsync_UnfilteredPageTimesOut_ReturnsUnavailable()
+    {
+        using var handler = new RecordingHandler { TimeoutOnFirstSend = true };
+        using var services = CreateServices(handler);
+
+        var result = await Source(services).GetCardListsAsync([Commander]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Page);
+        Assert.Empty(result.Entries);
+        Assert.Equal("unfiltered page failed", result.UnavailableReason);
+        Assert.Equal(new[] { UnfilteredPath }, handler.Paths);
+    }
+
     /// <summary>Checks that caller cancellation during the request propagates.</summary>
     [Fact]
     public async Task GetCardListsAsync_CancelledDuringFetch_PropagatesCancellation()
@@ -369,11 +397,19 @@ public sealed class EdhrecCommanderCardListSourceTests
 
         public CancellationTokenSource? CancelDuringSend { get; init; }
 
+        /// <summary>Faults the first request with an upstream timeout.</summary>
+        public bool TimeoutOnFirstSend { get; init; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
             CancelDuringSend?.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
+            if (TimeoutOnFirstSend && Paths.Count == 1)
+            {
+                return Task.FromException<HttpResponseMessage>(new TaskCanceledException("The upstream request timed out."));
+            }
+
             return Task.FromResult(_responses.Dequeue());
         }
 
