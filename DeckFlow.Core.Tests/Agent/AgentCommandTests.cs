@@ -898,6 +898,75 @@ public sealed class AgentCommandTests
         Assert.True(budget.GetProperty("remaining").GetProperty("proposals").GetInt32() > 0);
     }
 
+    /// <summary>Lists sealed goals in order before any evaluation exists.</summary>
+    [Fact]
+    public async Task Status_FreshRun_ListsEverySealedGoalWithKind()
+    {
+        using var run = new Fixture(complete: true, goals:
+        [
+            AgentAnalyzeWorkflowFixture.RoleGoal(),
+            new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }
+        ]);
+        await run.InitAsync();
+
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+        var goals = data.GetProperty("goals");
+
+        Assert.Equal(run.Spec.Goals.Count, goals.GetArrayLength());
+        for (var index = 0; index < run.Spec.Goals.Count; index++)
+        {
+            Assert.Equal(index, goals[index].GetProperty("goalIndex").GetInt32());
+            Assert.Equal(run.Spec.Goals[index].Kind.ToString(), Text(goals[index], "kind"));
+        }
+    }
+
+    /// <summary>Keeps an applied strategic goal visible after it is met.</summary>
+    [Fact]
+    public async Task Status_AfterStrategicGoalMet_StillListsStrategicGoalKind()
+    {
+        const int strategicGoalIndex = 1;
+        using var run = new Fixture(complete: true, goals:
+        [
+            AgentAnalyzeWorkflowFixture.RoleGoal(),
+            new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }
+        ], goalEvidenceProducer: new AgentGoalEvidenceProducerFixture());
+        await run.InitAsync();
+
+        var change = JsonSerializer.Serialize(new
+        {
+            BaseRevisionId = run.InitialId,
+            Adds = new[] { Card(Land) },
+            Removes = new[] { Card(Cut) },
+            StrategicAssessments = new[]
+            {
+                new AgentPreviewStrategicAssessment
+                {
+                    GoalIndex = strategicGoalIndex,
+                    Baseline = new AgentStrategicJudgment
+                    {
+                        Assessment = AgentQualitativeAssessment.Neutral,
+                        Reason = "One engine outlet."
+                    },
+                    Candidate = new AgentStrategicJudgment
+                    {
+                        Assessment = AgentQualitativeAssessment.Favorable,
+                        Reason = "Two engine outlets."
+                    }
+                }
+            }
+        }, AgentCommandJson.Output);
+        var preview = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId")), "apply");
+
+        var status = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
+
+        Assert.DoesNotContain(status.GetProperty("status").GetProperty("unmetRequirements").EnumerateArray(),
+            goal => Text(goal, "kind") == nameof(AgentGoalKind.StrategicAssessment));
+        var strategicGoal = status.GetProperty("data").GetProperty("goals")[strategicGoalIndex];
+        Assert.Equal(strategicGoalIndex, strategicGoal.GetProperty("goalIndex").GetInt32());
+        Assert.Equal(nameof(AgentGoalKind.StrategicAssessment), Text(strategicGoal, "kind"));
+    }
+
     [Fact]
     public async Task Status_TuneRun_ReportsTuneMode()
     {
