@@ -20,12 +20,13 @@ internal static class BracketClassificationFactsRenderer
         var facts = assessment.Facts;
         var tier = ruleset.GetTier(assessment.Floor);
         var gameChangers = facts.GameChangers;
-        if (tier.Number == 5)
+        var isTopTier = tier.Number == CommanderRuleset.CedhTierNumber;
+        if (isTopTier)
         {
             builder.AppendLine($"- {DescribeTierFourExclusion(assessment)}");
         }
 
-        var gameChangerLimit = tier.Number == 5 ? string.Empty
+        var gameChangerLimit = isTopTier ? string.Empty
             : $" (B{tier.Number}: {FormatCap(tier.MaxGameChangers)})";
         builder.AppendLine($"- {gameChangers.Count} Game Changer{(gameChangers.Count == 1 ? string.Empty : "s")}{gameChangerLimit}.");
         foreach (var category in gameChangers.GroupBy(card => card.Category).OrderBy(group => group.Key))
@@ -41,7 +42,7 @@ internal static class BracketClassificationFactsRenderer
         }
 
         var fastManaCount = facts.CountPermanentFastManaGameChangers();
-        var fastManaLimit = tier.Number == 5 ? string.Empty
+        var fastManaLimit = isTopTier ? string.Empty
             : $" (B{tier.Number}: {FormatCap(tier.MaxPermanentFastManaGameChangers)})";
         builder.AppendLine($"- {fastManaCount} Permanent Fast Mana Game Changer{(fastManaCount == 1 ? string.Empty : "s")}{fastManaLimit}.");
 

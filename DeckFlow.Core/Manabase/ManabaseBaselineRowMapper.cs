@@ -1,3 +1,5 @@
+using DeckFlow.Core.Commander;
+
 namespace DeckFlow.Core.Manabase;
 
 /// <summary>Maps resolved Commander tiers to rows on a baseline's bracket scale.</summary>
@@ -17,12 +19,12 @@ public static class ManabaseBaselineRowMapper
     {
         return tier switch
         {
-            >= 1 and <= 5 when scale == ManabaseBaselineScale.December2026 => (tier, false),
+            >= 1 and <= CommanderRuleset.CedhTierNumber when scale == ManabaseBaselineScale.December2026 => (tier, false),
             1 or 2 => (2, false),
             3 => (3, true),
             4 => (4, true),
-            5 when cedhIntent => (5, false),
-            5 => (4, true),
+            CommanderRuleset.CedhTierNumber when cedhIntent => (5, false),
+            CommanderRuleset.CedhTierNumber => (4, true),
             // Why: Callers pass resolved tiers from 1 through 5. Throwing surfaces an invalid tier.
             _ => throw new ArgumentOutOfRangeException(nameof(tier))
         };

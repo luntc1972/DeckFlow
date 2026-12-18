@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -648,14 +649,16 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             return (explicitBracket, cedhIntent, options.BracketSource ?? ManabaseBracketSource.Override);
         }
 
-        int tier = options.Mode switch
-        {
-            ManabaseMode.Cedh => 5,
-            ManabaseMode.Focused => 3,
-            _ => 2,
-        };
-        return (tier, cedhIntent, ManabaseBracketSource.Fallback);
+        return (GetFallbackTier(options.Mode), cedhIntent, ManabaseBracketSource.Fallback);
     }
+
+    /// <summary>Gets the Commander tier to use when the player selects a mode without specifying a tier.</summary>
+    internal static int GetFallbackTier(ManabaseMode mode) => mode switch
+    {
+        ManabaseMode.Cedh => CommanderRuleset.CedhTierNumber,
+        ManabaseMode.Focused => 3,
+        _ => 2,
+    };
 
     private ManabaseCommunityBaseline? BuildCommunityBaseline(
         int tier,

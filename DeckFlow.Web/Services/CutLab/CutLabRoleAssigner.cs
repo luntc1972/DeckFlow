@@ -66,12 +66,12 @@ public static class CutLabRoleAssigner
     /// <returns>The matching mode, or <see cref="ManabaseMode.Casual"/> when unspecified or unknown.</returns>
     public static ManabaseMode ResolveMode(string? playExperience)
     {
-        if (string.Equals(playExperience, "cEDH", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(playExperience, ManabaseLabels.Mode(ManabaseMode.Cedh), StringComparison.OrdinalIgnoreCase))
         {
             return ManabaseMode.Cedh;
         }
 
-        if (string.Equals(playExperience, "Focused", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(playExperience, ManabaseLabels.Mode(ManabaseMode.Focused), StringComparison.OrdinalIgnoreCase))
         {
             return ManabaseMode.Focused;
         }

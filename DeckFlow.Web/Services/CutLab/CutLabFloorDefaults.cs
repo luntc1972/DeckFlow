@@ -42,19 +42,14 @@ public static class CutLabFloorDefaults
     {
         ArgumentNullException.ThrowIfNull(playExperience);
 
-        bool cedhIntent = string.Equals(playExperience, "cEDH", StringComparison.OrdinalIgnoreCase);
+        var mode = CutLabRoleAssigner.ResolveMode(playExperience);
+        bool cedhIntent = mode == ManabaseMode.Cedh;
         if (declaredBracket is >= 1 and <= CommanderRuleset.CedhTierNumber)
         {
             return (declaredBracket.Value, cedhIntent, false);
         }
 
-        int tier = playExperience switch
-        {
-            _ when cedhIntent => CommanderRuleset.CedhTierNumber,
-            _ when string.Equals(playExperience, "Focused", StringComparison.OrdinalIgnoreCase) => 3,
-            _ => 2,
-        };
-        return (tier, cedhIntent, true);
+        return (ManabaseAnalysisService.GetFallbackTier(mode), cedhIntent, true);
     }
 
     /// <summary>Resolves all nine Cut Lab role floors in stable role order, merging in any user overrides.</summary>
