@@ -288,6 +288,40 @@ public sealed class LegacyBracketRetagTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyAsync_DuplicateTypedKey_RefusesBeforeCallingOrchestrator()
+    {
+        var sourceId = await InsertSourceAsync();
+        await InsertVideoAsync(sourceId, "duplicate", "Optimized", Distilled);
+        var recording = new RecordingDistillOrchestrator(CreateOrchestrator(new ConfigurableDistillationService(clipCount: 3)));
+        var retag = new LegacyBracketRetag(_videos, recording);
+        var preview = await retag.PreviewAsync(PreviewPath);
+        var item = Assert.Single(preview.Items);
+        await File.WriteAllTextAsync(PreviewPath, JsonSerializer.Serialize(preview with { Items = [item, item] }));
+
+        var report = await retag.ApplyAsync(PreviewPath, ApplyPath, isSubscriptionProvider: true);
+
+        Assert.Empty(recording.Keys);
+        Assert.Contains("duplicate", report.RefusalReason);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_MissingReportParent_ThrowsBeforeCallingOrchestrator()
+    {
+        var sourceId = await InsertSourceAsync();
+        var videoId = await InsertVideoAsync(sourceId, "reviewed", "Optimized", Distilled);
+        var recording = new RecordingDistillOrchestrator(CreateOrchestrator(new ConfigurableDistillationService(clipCount: 3)));
+        var retag = new LegacyBracketRetag(_videos, recording);
+        await retag.PreviewAsync(PreviewPath);
+        var reportPath = Path.Combine(_root, "missing", "apply.json");
+
+        await Assert.ThrowsAnyAsync<IOException>(() =>
+            retag.ApplyAsync(PreviewPath, reportPath, isSubscriptionProvider: true));
+
+        Assert.Empty(recording.Keys);
+        await AssertOldOutputAsync(videoId, "Optimized");
+    }
+
+    [Fact]
     public async Task ApplyAsync_LegacyItemAddedAfterPreview_OnlyRunsSavedKeys()
     {
         var sourceId = await InsertSourceAsync();

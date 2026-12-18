@@ -39,6 +39,43 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         Assert.Equal("legacy-video", item.GetProperty("Key").GetString());
     }
 
+    [Fact]
+    public async Task Preview_EmptyDatabase_RefusesWithoutCreatingTables()
+    {
+        await File.WriteAllBytesAsync(DatabasePath, []);
+
+        var result = await InvokeAsync(["--db", DatabasePath, "--report", PreviewPath]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("content schema", result.Error);
+        await using var connection = new SqliteConnection($"Data Source={DatabasePath};Mode=ReadOnly");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table';";
+        Assert.Equal(0L, (long)(await command.ExecuteScalarAsync())!);
+    }
+
+    [Fact]
+    public async Task Preview_ReportSymlinkToDatabase_RefusesWithoutOverwritingDatabase()
+    {
+        await new ContentVideoStore(DatabasePath).EnsureSchemaAsync();
+        var original = await File.ReadAllBytesAsync(DatabasePath);
+        try
+        {
+            File.CreateSymbolicLink(PreviewPath, DatabasePath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Why: Some test hosts, including Windows without symlink privileges, cannot create symlinks.
+            return;
+        }
+
+        var result = await InvokeAsync(["--db", DatabasePath, "--report", PreviewPath]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal(original, await File.ReadAllBytesAsync(DatabasePath));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
