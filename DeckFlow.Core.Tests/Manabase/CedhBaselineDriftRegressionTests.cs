@@ -52,6 +52,7 @@ public sealed class CedhBaselineDriftRegressionTests
             + "threshold was widened past the incident it was calibrated against.");
         Assert.Contains(verdict.Findings, f => f.Rule == "DroppedEstablishedCommander");
         Assert.Contains(verdict.Findings, f => f.Rule == "SampleCollapse");
+        Assert.Contains(verdict.Findings, f => f.Rule == "SampleCollapse" && f.Commander == "Vivi Ornitier");
         Assert.Contains(verdict.Findings, f => f.Rule == "OneSidedDrift");
     }
 

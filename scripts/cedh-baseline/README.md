@@ -77,8 +77,12 @@ The pipeline guards against unresolved cards and baseline drift.
    compared against the committed `latest.json` using the limits in
    `scripts/cedh-baseline/drift-thresholds.json`. Three rules fire on shapes that indicate corrupt
    input rather than metagame movement: an established commander disappearing, a populous
-   commander's sample collapsing, and many commanders drifting the same direction at once. On
-   failure nothing is written, so the last-known-good snapshot survives. If no committed
+   commander's sample collapsing, and many commanders drifting the same direction at once.
+   For prior sample sizes from `minPopulousN` up to but excluding `smallSampleBelowN`, the
+   sample-collapse rule uses `smallSampleMaxDropPct`. At or above `smallSampleBelowN` it uses
+   `maxSampleDropPct` because smaller samples swing more during genuine metagame shifts while
+   large-sample collapses signal corruption.
+   On failure nothing is written, so the last-known-good snapshot survives. If no committed
    `latest.json` exists the run is treated as a bootstrap and the comparison is skipped, but the
    thresholds file must still be present and valid.
 

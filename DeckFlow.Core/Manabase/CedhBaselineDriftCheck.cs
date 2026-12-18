@@ -21,8 +21,14 @@ public sealed record CedhDriftThresholds
     /// <summary>Prior sample size at or above which a commander is checked for sample collapse.</summary>
     public required int MinPopulousN { get; init; }
 
-    /// <summary>Maximum tolerated percentage drop in a populous commander's sample size.</summary>
+    /// <summary>Maximum tolerated percentage drop when the prior sample size is at least SmallSampleBelowN.</summary>
     public required double MaxSampleDropPct { get; init; }
+
+    /// <summary>Exclusive upper bound on prior sample size for small populous commanders, starting at MinPopulousN.</summary>
+    public required int SmallSampleBelowN { get; init; }
+
+    /// <summary>Maximum tolerated percentage drop in a small populous commander's sample size.</summary>
+    public required double SmallSampleMaxDropPct { get; init; }
 
     /// <summary>Minimum absolute change in mean lands for a commander to count as a mover.</summary>
     public required double MoverThresholdLands { get; init; }
@@ -153,7 +159,10 @@ public static class CedhBaselineDriftCheck
             }
 
             double dropPct = (prior.N - current.N) / (double)prior.N * 100.0;
-            if (dropPct <= thresholds.MaxSampleDropPct)
+            double limit = prior.N < thresholds.SmallSampleBelowN
+                ? thresholds.SmallSampleMaxDropPct
+                : thresholds.MaxSampleDropPct;
+            if (dropPct <= limit)
             {
                 continue;
             }
@@ -164,7 +173,7 @@ public static class CedhBaselineDriftCheck
                 Commander = name,
                 Detail =
                     $"sample fell {dropPct:0.0}% (n {prior.N} -> {current.N}); "
-                    + $"limit is {thresholds.MaxSampleDropPct:0.#}%.",
+                    + $"limit is {limit:0.#}%.",
             });
         }
     }
