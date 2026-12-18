@@ -83,6 +83,16 @@ public sealed class LegacyBracketRetag(ContentVideoStore videoStore, IDistillOrc
                 }
                 else
                 {
+                    // Why: A report destination failure must stop apply before it changes any items.
+                    var initialReport = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null);
+                    try
+                    {
+                        await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(initialReport, ReportJsonOptions), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        throw new RetagReportDestinationException(reportPath, exception);
+                    }
                     foreach (var item in preview.Items)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -201,3 +211,9 @@ public sealed class LegacyBracketRetag(ContentVideoStore videoStore, IDistillOrc
 public sealed class MissingContentSchemaException(IReadOnlyList<string> missingTables)
     : InvalidOperationException(
         $"The database is missing the content schema tables: {string.Join(", ", missingTables)}. Initialize the Content KB schema before previewing.");
+
+/// <summary>Indicates that the apply report could not be written before retagging.</summary>
+/// <param name="path">The apply report destination.</param>
+/// <param name="innerException">The error that prevented the initial report write.</param>
+public sealed class RetagReportDestinationException(string path, Exception innerException)
+    : IOException($"Cannot write the apply report at '{path}': {innerException.Message}", innerException);
