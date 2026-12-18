@@ -410,7 +410,8 @@ internal sealed class AgentCommandSession(
     internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null)
     {
         request.RevisionId = revisionId;
-        if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover or "spellbook" or AgentObservationSession.Goldfish)
+        if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover
+            or AgentObservationSession.Candidates or "spellbook" or AgentObservationSession.Goldfish)
             && !AgentObservationSession.IsDeckTool(tool))
         {
             throw new AgentCommandException("The observation tool is not supported.", AgentErrorCode.ObservationUnsupported);
@@ -455,6 +456,12 @@ internal sealed class AgentCommandSession(
         }
 
         CheckBudget(state);
+        if (tool == AgentObservationSession.Candidates && state.RunSpec.Pool.Mode == AgentPoolMode.OriginalOnly)
+        {
+            throw new AgentCommandException("Candidates are unsupported for original-pool-only runs.",
+                AgentErrorCode.UnsupportedPool);
+        }
+
         if (tool == AgentObservationSession.Discover)
         {
             if (state.RunSpec.Mode == AgentMode.Trim && state.RunSpec.Pool.Mode == AgentPoolMode.OriginalOnly)
@@ -497,6 +504,12 @@ internal sealed class AgentCommandSession(
         var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
             ? AgentKnowledgeSource.Local
             : AgentKnowledgeSource.Prod;
+        if (tool == AgentObservationSession.Candidates)
+        {
+            return AgentCommandException.Require(await observation.ObserveCandidatesAsync(
+                source, state.RunSpec, revision, catalog.Names, cancellationToken));
+        }
+
         if (goldfishSettings is not null)
         {
             return AgentCommandException.Require(await observation.ObserveGoldfishAsync(

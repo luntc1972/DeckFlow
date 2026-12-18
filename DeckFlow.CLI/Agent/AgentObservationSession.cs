@@ -36,6 +36,7 @@ public sealed partial class AgentObservationSession
         AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>> _execute;
     private readonly IAgentObservationSanitizer _sanitizer;
     private readonly Func<HttpMessageHandler>? _transportHandlerFactory;
+    private readonly int _maxNestedRequests;
 
     /// <summary>Creates an adapter for a stored run and resolves the configured host context once.</summary>
     public AgentObservationSession(
@@ -56,7 +57,8 @@ public sealed partial class AgentObservationSession
         IAgentObservationSanitizer? sanitizer = null,
         Func<HttpMessageHandler>? transportHandlerFactory = null,
         Guid? expectedRevisionId = null,
-        IReadOnlyDictionary<string, bool>? sealedFeatureFlags = null)
+        IReadOnlyDictionary<string, bool>? sealedFeatureFlags = null,
+        int maxNestedRequests = AgentCostTable.MaxNestedRequests)
     {
         _store = store;
         _runId = runId;
@@ -90,6 +92,7 @@ public sealed partial class AgentObservationSession
         _execute = execute ?? ExecuteAsync;
         _sanitizer = sanitizer ?? new AgentObservationSanitizer();
         _transportHandlerFactory = transportHandlerFactory;
+        _maxNestedRequests = maxNestedRequests;
     }
 
     /// <summary>Observes category rows and harvest coverage for a commander.</summary>
@@ -248,7 +251,7 @@ public sealed partial class AgentObservationSession
         Func<TRaw, string?>? partialReason = null)
         where TRaw : class where T : class
     {
-        if (tool is not (CommanderCategories or Discover or Spellbook or Goldfish) && !IsDeckTool(tool))
+        if (tool is not (CommanderCategories or Discover or Candidates or Spellbook or Goldfish) && !IsDeckTool(tool))
         {
             return Failure<T>(AgentErrorCode.ObservationUnsupported);
         }
@@ -277,10 +280,12 @@ public sealed partial class AgentObservationSession
         }
 
         var discovers = tool == Discover;
+        var candidates = tool == Candidates;
+        var usesEdhrec = candidates && AllowsEdhrec(authorization);
         var usesSpellbook = tool == Spellbook;
         var goldfish = tool == Goldfish;
         var deckTool = goldfish || IsDeckTool(tool);
-        var usesKnowledge = !usesSpellbook && (!deckTool || UsesDeckToolKnowledge(tool));
+        var usesKnowledge = !candidates && !usesSpellbook && (!deckTool || UsesDeckToolKnowledge(tool));
         var needsProductionKnowledge = usesKnowledge && source == AgentKnowledgeSource.Prod;
         var allowsProductionKnowledge = deckTool && tool != "category-suggest"
             ? AllowsCardNames(authorization, AgentProvider.ProductionCategories)
@@ -293,7 +298,7 @@ public sealed partial class AgentObservationSession
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
         }
 
-        var context = (goldfish ? state.ObservationSource : null) ?? SourceContext(authorization);
+        var context = ((goldfish || candidates) ? state.ObservationSource : null) ?? SourceContext(authorization);
         var endpoint = context.RemoteEndpoint;
         var revisionResult = _store.ReadRevision(_runId, _expectedRevisionId ?? state.CurrentRevisionId);
         if (revisionResult.Value is not { } revision)
@@ -309,13 +314,13 @@ public sealed partial class AgentObservationSession
 
         var parameterHash = AgentLocalFingerprint.Hash(parameters);
         var reserved = _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId,
-            bindObservationSource: !goldfish);
+            bindObservationSource: !goldfish && !candidates);
         if (reserved.Value is not { } reservation)
         {
             return Failure<T>(reserved.Error!.Value);
         }
 
-        var remote = discovers || usesSpellbook || usesDeckProviders || needsProductionKnowledge;
+        var remote = discovers || usesSpellbook || usesEdhrec || usesDeckProviders || needsProductionKnowledge;
         var evidence = new AgentEvidence<T>
         {
             SchemaVersion = EvidenceSchemaVersion,
@@ -325,6 +330,7 @@ public sealed partial class AgentObservationSession
             {
                 Discover => AgentProvider.Scryfall,
                 Spellbook => AgentProvider.Spellbook,
+                Candidates when usesEdhrec => AgentProvider.Edhrec,
                 _ when !deckTool && needsProductionKnowledge => AgentProvider.ProductionCategories,
                 _ => AgentProvider.Local,
             },
@@ -338,12 +344,17 @@ public sealed partial class AgentObservationSession
             ObservedAt = _clock.GetUtcNow(),
             Fingerprint = new AgentSourceFingerprint
             {
-                Source = source == AgentKnowledgeSource.Prod ? "prod" : "local",
+                Source = tool switch
+                {
+                    Candidates => usesEdhrec ? "edhrec" : "local",
+                    _ => source == AgentKnowledgeSource.Prod ? "prod" : "local",
+                },
                 LocalVersion = settingsFingerprint,
                 RemoteEndpoint = tool switch
                 {
                     Discover => "https://api.scryfall.com/",
                     Spellbook => SpellbookObservationTool.Endpoint,
+                    Candidates => usesEdhrec ? EdhrecEndpoint : null,
                     _ when needsProductionKnowledge || !deckTool => endpoint,
                     _ when usesDeckProviders => "https://api.scryfall.com/",
                     _ => null,
@@ -353,7 +364,7 @@ public sealed partial class AgentObservationSession
 
         var requestBudget = new AgentObservationRequestBudget(
             _transportHandlerFactory,
-            deckTool ? AgentCostTable.MaxDeckToolNestedRequests : AgentCostTable.MaxNestedRequests);
+            deckTool ? AgentCostTable.MaxDeckToolNestedRequests : _maxNestedRequests);
         AgentErrorCode? error = null;
         string? cacheKey = null;
         var affectsKnowledgeSource = false;
@@ -366,7 +377,7 @@ public sealed partial class AgentObservationSession
             token.ThrowIfCancellationRequested();
             var usesLocalKnowledge = usesKnowledge && source == AgentKnowledgeSource.Local;
             var localHash = usesLocalKnowledge ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
-            var flagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
+            var flagsHash = candidates ? null : await ReadLocalFingerprintAsync("feedback.db", token);
             evidence = evidence with { Fingerprint = evidence.Fingerprint with { LocalContentHash = localHash } };
             var key = AgentLocalFingerprint.Hash(new
             {
@@ -377,7 +388,7 @@ public sealed partial class AgentObservationSession
                 evidence.ParameterHash,
                 evidence.Settings,
                 evidence.Fingerprint,
-                context.ContextHash,
+                ContextHash = candidates ? null : context.ContextHash,
                 FlagsHash = flagsHash,
             });
 
@@ -410,7 +421,7 @@ public sealed partial class AgentObservationSession
                 ThrowIfExpired(deadline);
                 token.ThrowIfCancellationRequested();
                 // The first category rows request serves as the reachability check.
-                var invocationSource = deckTool && !usesKnowledge ? AgentKnowledgeSource.Local : source;
+                var invocationSource = (deckTool || candidates) && !usesKnowledge ? AgentKnowledgeSource.Local : source;
                 var invocation = new AgentToolInvocation(tool, invocationSource, _dataDir, _contentRoot, Pretty: false)
                 {
                     RequiresKnowledge = false,
@@ -497,7 +508,11 @@ public sealed partial class AgentObservationSession
                         Completeness = completeness,
                         Freshness = AgentEvidenceFreshness.Fresh,
                         Result = safePayload,
-                        Settings = evidence.Settings with { FeatureFlags = deckTool ? evidence.Settings.FeatureFlags : result.FeatureFlagSnapshot ?? evidence.Settings.FeatureFlags },
+                        Settings = evidence.Settings with
+                        {
+                            FeatureFlags = deckTool || candidates ? evidence.Settings.FeatureFlags
+                                : result.FeatureFlagSnapshot ?? evidence.Settings.FeatureFlags,
+                        },
                         Truncated = truncated,
                         Diagnostic = diagnostic,
                         Warnings = truncated ? [.. warnings, diagnostic!] : warnings,
@@ -507,7 +522,7 @@ public sealed partial class AgentObservationSession
                     };
                     var finalLocalHash = usesLocalKnowledge
                         ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
-                    var finalFlagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
+                    var finalFlagsHash = candidates ? null : await ReadLocalFingerprintAsync("feedback.db", token);
                     if (localHash != finalLocalHash)
                     {
                         evidence = evidence with
@@ -590,7 +605,7 @@ public sealed partial class AgentObservationSession
             : null;
         var history = _store.Open(_runId).Value?.ObservationHealth ?? [];
         var historyWarnings = history
-            .Where(entry => entry.AffectsKnowledgeSource
+            .Where(entry => (!candidates && entry.AffectsKnowledgeSource)
                 || (entry.Tool == tool && entry.ParameterHash == parameterHash)
                 || entry.KnowledgeDependencies.Intersect(knowledgeDependencies, StringComparer.Ordinal).Any())
             .Select(entry => entry.Reason)
@@ -616,9 +631,9 @@ public sealed partial class AgentObservationSession
         CancellationToken cancellationToken)
     {
         var runner = new AgentToolRunner(
-            options => AgentToolHost.Build(options, budget, _sealedFeatureFlags, needsLocalKnowledge: _sealedFeatureFlags is null || (invocation.Tool != Spellbook
-                    && invocation.Tool != Goldfish
-                    && (!IsDeckTool(invocation.Tool) || UsesDeckToolKnowledge(invocation.Tool))),
+            options => AgentToolHost.Build(options, budget, _sealedFeatureFlags, needsLocalKnowledge: invocation.Tool != Candidates
+                && (_sealedFeatureFlags is null || (invocation.Tool != Spellbook && invocation.Tool != Goldfish
+                    && (!IsDeckTool(invocation.Tool) || UsesDeckToolKnowledge(invocation.Tool)))),
                 configureServices: invocation.ConfigureServices),
             _sealedFeatureFlags is null ? CliFeatureFlagServices.InitializeFeatureFlagsAsync : (_, _) => Task.CompletedTask,
             name => name switch

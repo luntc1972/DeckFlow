@@ -46,6 +46,7 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
         {
             "scryfall-rest" => AgentProvider.Scryfall,
             "commander-spellbook" => AgentProvider.Spellbook,
+            "edhrec" => AgentProvider.Edhrec,
             _ => (AgentProvider?)null,
         };
         builder.AdditionalHandlers.Add(new CountingHandler(this, provider, builder.Name));
@@ -91,6 +92,7 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
             null => provider == AgentProvider.ProductionCategories,
             "scryfall-rest" => host == "api.scryfall.com",
             "commander-spellbook" => host == "backend.commanderspellbook.com",
+            "edhrec" => host == "json.edhrec.com",
             "commander-banlist" => host == "mtgcommander.net",
             AgentObservationSession.WizardsRulesClient => host is "magic.wizards.com" or "media.wizards.com",
             _ => false,
