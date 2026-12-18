@@ -5,11 +5,11 @@ namespace DeckFlow.Studio.Tests;
 
 /// <summary>
 /// bUnit tests for NavMenu.razor.
-/// Covers A3 (SUI-04): grouped Pipeline / Support sections with all existing hrefs preserved.
+/// Covers A3 (SUI-04): grouped Studio navigation with all existing hrefs preserved.
 /// </summary>
 public sealed class NavMenuTests : BunitContext
 {
-    // ── A3: Pipeline section contains the expected nav links ──────────────────
+    // ── A3: Primary links and content pipeline destinations ──────────────────
 
     [Fact]
     public void NavMenu_Renders_DecorativeBrandLogo()
@@ -39,7 +39,7 @@ public sealed class NavMenuTests : BunitContext
     }
 
     [Fact]
-    public void NavMenu_Renders_HomeLinkInPipelineSection()
+    public void NavMenu_Renders_HomeLink()
     {
         var cut = Render<NavMenu>();
         cut.Find("a[href='']");
@@ -60,10 +60,11 @@ public sealed class NavMenuTests : BunitContext
     }
 
     [Fact]
-    public void NavMenu_Renders_CreatorsLink()
+    public void NavMenu_Renders_HarvestCreatorsLink()
     {
         var cut = Render<NavMenu>();
-        cut.Find("a[href='creators']");
+        var link = cut.Find("a[href='creators']");
+        Assert.Equal("Harvest Creators", link.TextContent.Trim());
     }
 
     [Fact]
@@ -80,7 +81,7 @@ public sealed class NavMenuTests : BunitContext
         cut.Find("a[href='publish']");
     }
 
-    // ── A3: Support section contains Skipped and Blocked ─────────────────────
+    // ── A3: Harvest Exclusions contains Skipped and Blocked ─────────────────────
 
     [Fact]
     public void NavMenu_Renders_SkippedLink()
@@ -96,22 +97,15 @@ public sealed class NavMenuTests : BunitContext
         cut.Find("a[href='blocked']");
     }
 
-    // ── A3: Both section headers are rendered ─────────────────────────────────
+    // ── A3: Section headers appear in order ─────────────────────────────────
 
     [Fact]
-    public void NavMenu_Renders_PipelineSectionHeader()
+    public void NavMenu_Renders_SectionHeadersInOrder()
     {
         var cut = Render<NavMenu>();
-        var headers = cut.FindAll(".nav-section-header");
-        Assert.Contains(headers, h => h.TextContent.Contains("Pipeline", StringComparison.OrdinalIgnoreCase));
-    }
+        var headers = cut.FindAll(".nav-section-header").Select(header => header.TextContent.Trim());
 
-    [Fact]
-    public void NavMenu_Renders_SupportSectionHeader()
-    {
-        var cut = Render<NavMenu>();
-        var headers = cut.FindAll(".nav-section-header");
-        Assert.Contains(headers, h => h.TextContent.Contains("Support", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(new[] { "Content Pipeline", "Creator Style", "Tools", "Harvest Exclusions" }, headers);
     }
 
     // ── A3/91-07: All destinations are present (count check) ──────────────────
@@ -121,8 +115,8 @@ public sealed class NavMenuTests : BunitContext
     {
         var cut = Render<NavMenu>();
         var navLinks = cut.FindAll("nav a.nav-link");
-        // Home, Guide, Harvest, Creator Style, Creator Profile, Deck Builders, YouTube Export, Creators,
-        // Review, Publish, Published, Skipped, Blocked = 13
+        // Home, Workflow Guide, Harvest Creators, Harvest, Review, Publish, Published,
+        // Creator Profile, Deck Builders, Creator Style, YouTube Export, Skipped, Blocked = 13
         Assert.Equal(13, navLinks.Count);
         cut.Find("a[href='published']");
         cut.Find("a[href='creator-profile']");
@@ -130,21 +124,19 @@ public sealed class NavMenuTests : BunitContext
         cut.Find("a[href='creator-style']");
     }
 
-    // ── A3: Pipeline links appear before Support links in document order ──────
+    // ── A3: Links appear in section order ──────
 
     [Fact]
-    public void NavMenu_PipelineLinksAppearBeforeSupportLinks()
+    public void NavMenu_LinksAppearInSectionOrder()
     {
         var cut = Render<NavMenu>();
-        var allLinks = cut.FindAll("nav a.nav-link");
-        var hrefs = allLinks.Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+        var hrefs = cut.FindAll("nav a.nav-link").Select(link => link.GetAttribute("href"));
 
-        var harvestIdx = hrefs.IndexOf("harvest");
-        var skippedIdx = hrefs.IndexOf("skipped");
-
-        Assert.True(harvestIdx >= 0, "harvest link not found");
-        Assert.True(skippedIdx >= 0, "skipped link not found");
-        Assert.True(harvestIdx < skippedIdx, "Pipeline links should precede Support links");
+        Assert.Equal(new[]
+        {
+            "", "guide", "creators", "harvest", "review", "publish", "published",
+            "creator-profile", "deck-builders", "creator-style", "youtube-export", "skipped", "blocked"
+        }, hrefs);
     }
 
     // ── F-02: Collapse control is keyboard-complete and close-only ────────────
