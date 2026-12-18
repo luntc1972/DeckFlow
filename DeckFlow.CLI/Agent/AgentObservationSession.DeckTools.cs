@@ -6,6 +6,7 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
@@ -74,7 +75,7 @@ public sealed partial class AgentObservationSession
             decks[against!] = ToEntries(comparison);
         }
 
-        var catalogNames = catalog.Names.Values.ToLookup(AgentCommandCardCatalog.Normalize, StringComparer.Ordinal);
+        var catalogNames = catalog.Names.Values.ToLookup(CardNormalizer.Normalize, StringComparer.Ordinal);
         var categoryLookup = tool == "cutlab" ? CategoryLookupOptions.CutLabMeaningful : null;
         var suppressionReasons = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         var settingsFingerprint = AgentLocalFingerprint.Hash(new
@@ -229,7 +230,7 @@ public sealed partial class AgentObservationSession
             .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
 
         string? CatalogName(string? name) =>
-            name is null ? null : catalogNames[AgentCommandCardCatalog.Normalize(name)].FirstOrDefault();
+            name is null ? null : catalogNames[CardNormalizer.Normalize(name)].FirstOrDefault();
 
         string[] CatalogNames(IEnumerable<string> names) => names.Select(CatalogName).OfType<string>().ToArray();
 

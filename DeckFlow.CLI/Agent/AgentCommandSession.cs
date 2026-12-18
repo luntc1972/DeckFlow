@@ -2,6 +2,7 @@ using DeckFlow.Web.Services.CutLab;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Discovery;
 using Microsoft.Extensions.DependencyInjection;
 using Request = DeckFlow.CLI.Agent.AgentCommands.Request;
@@ -671,7 +672,7 @@ internal sealed class AgentCommandSession(
         if (input.CanonicalCards.Any(pair => pair.Key == Guid.Empty || pair.Value is null
                 || string.IsNullOrWhiteSpace(pair.Value.Name) || pair.Value.Name != pair.Value.Name.Trim()
                 || pair.Value.Name.Length > 256 || pair.Value.Name.Any(char.IsControl))
-            || input.CanonicalCards.Values.Select(card => AgentCommandCardCatalog.Normalize(card.Name)).Distinct().Count()
+            || input.CanonicalCards.Values.Select(card => CardNormalizer.Normalize(card.Name)).Distinct().Count()
                 != input.CanonicalCards.Count
             || input.InitialDeck.Any(entry => entry is null || !input.CanonicalCards.ContainsKey(entry.CardId)
                 || entry.Quantity <= 0 || !Enum.IsDefined(entry.Zone))

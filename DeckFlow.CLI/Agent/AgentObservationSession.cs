@@ -20,7 +20,6 @@ public sealed partial class AgentObservationSession
     private const string KnowledgeUnavailable = "knowledge-unavailable";
     private const int EvidenceSchemaVersion = 2;
     private static readonly TimeSpan RemoteReuseWindow = TimeSpan.FromMinutes(1);
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly AgentRunStore _store;
     private readonly string _runId;
@@ -642,7 +641,7 @@ public sealed partial class AgentObservationSession
             throw new InvalidDataException("Cached observation evidence could not be read.");
         }
 
-        return blob.Value.Deserialize<AgentEvidence<T>>(JsonOptions);
+        return blob.Value.Deserialize<AgentEvidence<T>>(AgentCommandJson.Stored);
     }
 
     private T SanitizeExistingResult<TRaw, T>(string tool, TRaw payload, bool usesSpellbook)
@@ -661,9 +660,9 @@ public sealed partial class AgentObservationSession
             return data;
         }
 
-        var writeOptions = new JsonSerializerOptions(JsonOptions);
+        var writeOptions = new JsonSerializerOptions(AgentCommandJson.Stored);
         AgentToolRunner.AddRedaction(writeOptions, _apiKey);
-        return JsonSerializer.SerializeToElement(data, writeOptions).Deserialize<T>(JsonOptions)!;
+        return JsonSerializer.SerializeToElement(data, writeOptions).Deserialize<T>(AgentCommandJson.Stored)!;
     }
 
     private string CleanWarning(string warning)

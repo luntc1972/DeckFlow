@@ -6,7 +6,7 @@ namespace DeckFlow.CLI.Agent;
 
 internal static class AgentLocalFingerprint
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = AgentCommandJson.Stored;
 
     internal static async Task<string?> ReadAsync(string dataDir, string database, CancellationToken cancellationToken)
     {

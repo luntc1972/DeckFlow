@@ -2,6 +2,7 @@ using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
@@ -108,8 +109,8 @@ internal static class AgentValidationComposition
                     && (expectedName is null
                         ? !string.IsNullOrWhiteSpace(card.Name) && card.Name == card.Name.Trim()
                             && card.Name.Length <= 256 && !card.Name.Any(char.IsControl)
-                            && !string.IsNullOrWhiteSpace(AgentCommandCardCatalog.Normalize(card.Name))
-                        : AgentCommandCardCatalog.Normalize(expectedName) == AgentCommandCardCatalog.Normalize(card.Name)))
+                            && !string.IsNullOrWhiteSpace(CardNormalizer.Normalize(card.Name))
+                        : CardNormalizer.Normalize(expectedName) == CardNormalizer.Normalize(card.Name)))
                 {
                     verifiedCards[card.CardId] = card;
                 }

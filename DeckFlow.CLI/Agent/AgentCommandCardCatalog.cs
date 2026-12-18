@@ -11,7 +11,7 @@ internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentCom
     internal const string BlobKind = "deckflow.agent.card-catalog.v2";
 
     private readonly Dictionary<string, Card> _byName =
-        cards.Values.GroupBy(card => Normalize(card.Name), StringComparer.Ordinal)
+        cards.Values.GroupBy(card => CardNormalizer.Normalize(card.Name), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
     internal IReadOnlyDictionary<Guid, string> Names { get; } =
@@ -22,14 +22,12 @@ internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentCom
 
     /// <inheritdoc />
     public ModularCardLegalityFacts? GetFacts(string normalizedCardName) =>
-        _byName.GetValueOrDefault(Normalize(normalizedCardName))?.Legality;
-
-    internal static string Normalize(string name) => CardNormalizer.Normalize(name);
+        _byName.GetValueOrDefault(CardNormalizer.Normalize(normalizedCardName))?.Legality;
 
     internal static DeckEntry ToEntry(AgentCardQuantity card, string name) => new()
     {
         Name = name,
-        NormalizedName = Normalize(name),
+        NormalizedName = CardNormalizer.Normalize(name),
         Quantity = card.Quantity,
         Board = card.Zone == AgentZone.CommandZone ? "commander" : "mainboard"
     };
