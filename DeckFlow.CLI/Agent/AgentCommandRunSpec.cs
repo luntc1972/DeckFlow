@@ -24,6 +24,7 @@ internal sealed record AgentCommandRunSpec
     /// <summary>Gets the user-confirmed card intents.</summary>
     public IReadOnlyList<AgentCardIntent> CardIntents { get; init; } = [];
 
+    /// <summary>Gets the candidate boards supplied for the run.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
     /// <summary>Gets the tool settings to seal for the run.</summary>

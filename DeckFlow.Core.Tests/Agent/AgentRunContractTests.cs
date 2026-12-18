@@ -537,6 +537,38 @@ public sealed class AgentRunContractTests
         AssertInvalidBoards([Commander], Board(AgentCandidateBoardKind.Sideboard, Commander));
 
     [Fact]
+    public void Initialize_CandidateBoardsAtTotalCap_Accepts()
+    {
+        var ids = Enumerable.Range(0, AgentCostTable.MaxCandidateBoardCards).Select(_ => Guid.NewGuid()).ToArray();
+        var split = ids.Length / 2;
+        var sideboard = ids[..split];
+        var considering = ids[split..];
+        var request = Request() with
+        {
+            CanonicalCardIds = ids,
+            CandidateBoards =
+            [
+                Board(AgentCandidateBoardKind.Sideboard, sideboard),
+                Board(AgentCandidateBoardKind.Considering, considering)
+            ]
+        };
+
+        var spec = Assert.IsType<AgentRunSpec>(Init(request).Spec);
+        Assert.NotNull(spec.CandidateBoards);
+        Assert.Collection(spec.CandidateBoards,
+            board =>
+            {
+                Assert.Equal(AgentCandidateBoardKind.Sideboard, board.Kind);
+                Assert.Equal(sideboard, board.CardIds);
+            },
+            board =>
+            {
+                Assert.Equal(AgentCandidateBoardKind.Considering, board.Kind);
+                Assert.Equal(considering, board.CardIds);
+            });
+    }
+
+    [Fact]
     public void Initialize_CandidateBoardsExceedTotalCap_Rejects()
     {
         var ids = Enumerable.Range(0, 251).Select(_ => Guid.NewGuid()).ToArray();
