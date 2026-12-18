@@ -6,6 +6,10 @@ public sealed partial class AgentRunStore
 {
     internal DateTimeOffset RevisionTime => _timeProvider.GetUtcNow();
 
+    /// <summary>Lets callers outside Core hash deck entries in the store's canonical format, preserving entry order.</summary>
+    public static string ComputeDeckContentHash(IReadOnlyList<AgentCardQuantity> entries) =>
+        RevisionContentHash(entries.Select(entry => new { entry.CardId, entry.Quantity, entry.Zone }));
+
     internal static string RevisionContentHash<T>(T value) =>
         AgentHash.Sha256(CanonicalBytes(value));
 

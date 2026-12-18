@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
@@ -49,26 +47,13 @@ internal sealed record AgentCommandRunSpec
         public required string Name { get; init; }
     }
 
-    private string ComputeInitialDeckHash()
-    {
-        // Match AgentRunStore.RevisionContentHash: ordinal JSON property order and original entry order.
-        var entries = InitialDeck.Select(entry => new
-        {
-            entry.CardId,
-            entry.Quantity,
-            entry.Zone,
-        });
-        var json = JsonSerializer.SerializeToUtf8Bytes(entries, AgentCommandJson.Stored);
-        return Convert.ToHexStringLower(SHA256.HashData(json));
-    }
-
     internal AgentRunInitRequest ToRequest(string budgetPath) => new()
     {
         Initiator = AgentAuthority.User,
         Mode = Mode,
         Format = Format,
         Commanders = Commanders,
-        InitialDeckHash = ComputeInitialDeckHash(),
+        InitialDeckHash = AgentRunStore.ComputeDeckContentHash(InitialDeck),
         InitialStrategy = InitialStrategy,
         Goals = Goals,
         Constraints = Constraints,
