@@ -197,7 +197,7 @@ internal static class AgentCommandReport
             }).ToArray();
         }
 
-        return evaluation.Goals.Where(goal => !MeetsGoal(goal)).Select(goal => (object)new
+        return evaluation.Goals.Where(goal => !AgentEvaluationPolicy.IsReportedMet(goal)).Select(goal => (object)new
         {
             goal.GoalIndex,
             goal.Goal.Kind,
@@ -205,23 +205,6 @@ internal static class AgentCommandReport
             goal.Reason,
             goal.MeetsBounds
         }).ToArray();
-    }
-
-    private static bool MeetsGoal(AgentGoalEvaluation goal)
-    {
-        if (goal.Status is AgentGoalEvaluationStatus.Unknown or AgentGoalEvaluationStatus.RegressionBeyondTolerance
-            || goal.MeetsBounds == false)
-        {
-            return false;
-        }
-
-        return goal.Goal.Kind switch
-        {
-            AgentGoalKind.DeckCount or AgentGoalKind.RequiredPackage => true,
-            AgentGoalKind.StrategicAssessment => goal.CandidateAssessment == AgentQualitativeAssessment.Favorable,
-            _ => goal.Goal.Direction == AgentGoalDirection.Maintain || goal.Goal.Floor.HasValue || goal.Goal.Ceiling.HasValue
-                || goal.Status == AgentGoalEvaluationStatus.Improved
-        };
     }
 
     private static object[] Packages(AgentRunState state, AgentDeckRevision revision, AgentEvidence<AgentComboInventory>? evidence) =>

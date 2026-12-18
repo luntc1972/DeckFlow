@@ -145,7 +145,19 @@ public static class AgentEvaluationPolicy
         IsDownside(goal) || goal.Status == AgentGoalEvaluationStatus.RegressionBeyondTolerance
         || (goal.EvidenceIds.Count > 0 && (goal.Status is AgentGoalEvaluationStatus.Neutral or AgentGoalEvaluationStatus.Assessed));
 
-    internal static bool IsSatisfied(AgentGoalEvaluation goal, bool hasCandidate)
+    /// <summary>
+    /// Reports whether a goal is met. Non-strategic goals use the run satisfaction rule.
+    /// Strategic goals must pass the same status and bounds checks and have a favorable candidate assessment.
+    /// They inform trade-offs and reporting without gating measured satisfaction.
+    /// </summary>
+    public static bool IsReportedMet(AgentGoalEvaluation goal) =>
+        // Why: Baseline-only evaluations compare the baseline to itself and cannot be Improved.
+        MeetsGoal(goal, hasCandidate: true, includeStrategicAssessment: true);
+
+    internal static bool IsSatisfied(AgentGoalEvaluation goal, bool hasCandidate) =>
+        MeetsGoal(goal, hasCandidate, includeStrategicAssessment: false);
+
+    private static bool MeetsGoal(AgentGoalEvaluation goal, bool hasCandidate, bool includeStrategicAssessment)
     {
         if (goal.Status is AgentGoalEvaluationStatus.Unknown or AgentGoalEvaluationStatus.RegressionBeyondTolerance
             || goal.MeetsBounds == false)
@@ -156,7 +168,7 @@ public static class AgentEvaluationPolicy
         return goal.Goal.Kind switch
         {
             AgentGoalKind.DeckCount or AgentGoalKind.RequiredPackage => true,
-            AgentGoalKind.StrategicAssessment => false,
+            AgentGoalKind.StrategicAssessment => includeStrategicAssessment && goal.CandidateAssessment == AgentQualitativeAssessment.Favorable,
             _ => goal.Goal.Direction == AgentGoalDirection.Maintain || goal.Goal.Floor.HasValue || goal.Goal.Ceiling.HasValue
                 || (hasCandidate && goal.Status == AgentGoalEvaluationStatus.Improved)
         };

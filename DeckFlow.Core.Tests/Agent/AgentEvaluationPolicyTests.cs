@@ -574,6 +574,56 @@ public sealed class AgentEvaluationPolicyTests
         Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, result.StoppingReason);
     }
 
+    [Theory]
+    [InlineData(AgentGoalKind.DeckCount, AgentGoalDirection.Increase, AgentGoalEvaluationStatus.Neutral, false, null)]
+    [InlineData(AgentGoalKind.RequiredPackage, AgentGoalDirection.Increase, AgentGoalEvaluationStatus.Assessed, false, null)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalDirection.Maintain, AgentGoalEvaluationStatus.Neutral, false, null)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalDirection.Increase, AgentGoalEvaluationStatus.Neutral, true, true)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalDirection.Increase, AgentGoalEvaluationStatus.Improved, false, null)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalDirection.Increase, AgentGoalEvaluationStatus.Neutral, false, null)]
+    [InlineData(AgentGoalKind.DeckCount, AgentGoalDirection.Increase, AgentGoalEvaluationStatus.Unknown, false, null)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalDirection.Maintain, AgentGoalEvaluationStatus.RegressionBeyondTolerance, false, null)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalDirection.Increase, AgentGoalEvaluationStatus.Neutral, true, false)]
+    public void IsReportedMet_NonStrategicGoal_MatchesIsSatisfied(
+        AgentGoalKind kind, AgentGoalDirection direction, AgentGoalEvaluationStatus status, bool hasFloor, bool? meetsBounds)
+    {
+        var goal = new AgentGoalEvaluation
+        {
+            GoalIndex = 0,
+            Goal = new AgentGoal { Kind = kind, Direction = direction, Floor = hasFloor ? 1 : null },
+            Status = status,
+            Reason = string.Empty,
+            MeetsBounds = meetsBounds,
+        };
+
+        Assert.Equal(AgentEvaluationPolicy.IsSatisfied(goal, hasCandidate: true), AgentEvaluationPolicy.IsReportedMet(goal));
+    }
+
+    [Theory]
+    [InlineData(AgentQualitativeAssessment.Favorable, AgentGoalEvaluationStatus.Assessed, null, true)]
+    [InlineData(AgentQualitativeAssessment.Neutral, AgentGoalEvaluationStatus.Assessed, null, false)]
+    [InlineData(AgentQualitativeAssessment.Unfavorable, AgentGoalEvaluationStatus.Assessed, null, false)]
+    [InlineData(null, AgentGoalEvaluationStatus.Assessed, null, false)]
+    [InlineData(AgentQualitativeAssessment.Favorable, AgentGoalEvaluationStatus.Unknown, null, false)]
+    [InlineData(AgentQualitativeAssessment.Favorable, AgentGoalEvaluationStatus.RegressionBeyondTolerance, null, false)]
+    [InlineData(AgentQualitativeAssessment.Favorable, AgentGoalEvaluationStatus.Assessed, false, false)]
+    public void IsReportedMet_StrategicGoal_RequiresFavorableCandidateAndPassingGuards(
+        AgentQualitativeAssessment? candidate, AgentGoalEvaluationStatus status, bool? meetsBounds, bool expected)
+    {
+        var goal = new AgentGoalEvaluation
+        {
+            GoalIndex = 0,
+            Goal = Strategy(),
+            Status = status,
+            Reason = string.Empty,
+            MeetsBounds = meetsBounds,
+            CandidateAssessment = candidate,
+        };
+
+        Assert.Equal(expected, AgentEvaluationPolicy.IsReportedMet(goal));
+        Assert.False(AgentEvaluationPolicy.IsSatisfied(goal, hasCandidate: true));
+    }
+
     private static void AssertUnknownComparison(AgentEvaluationRequest request, string reason)
     {
         var result = Decide(request, AgentEvaluationDecision.ExplorationOnly, reason);
