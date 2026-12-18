@@ -198,6 +198,68 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         Assert.Equal(original, await File.ReadAllBytesAsync(DatabasePath));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Apply_ReportWithReviewedPreviewBytes_RefusesBeforeRedistilling(bool symbolicLink)
+    {
+        var sources = new ContentSourceStore(DatabasePath);
+        var videos = new ContentVideoStore(DatabasePath);
+        var sourceId = await sources.InsertSourceAsync("test-channel", "Test channel", ContentSourceType.Youtube,
+            "https://www.youtube.com/@test-channel");
+        var videoId = await videos.InsertVideoAsync(sourceId, "legacy-video", null, "Test video",
+            "https://www.youtube.com/watch?v=legacy-video", null, TranscriptStatus.Pending);
+        await videos.InsertTagAsync(videoId, ContentTagDimension.Bracket, "Optimized");
+        var preview = await InvokeAsync(["--db", DatabasePath, "--report", PreviewPath]);
+        Assert.Equal(0, preview.ExitCode);
+        Assert.Contains("Preview selected 1 item(s).", preview.Output);
+
+        if (symbolicLink)
+        {
+            try
+            {
+                File.CreateSymbolicLink(ApplyPath, PreviewPath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Why: Symlink creation can be unavailable on this test host.
+                return;
+            }
+        }
+        else
+        {
+            File.Copy(PreviewPath, ApplyPath);
+        }
+
+        SqliteConnection.ClearAllPools();
+        var reviewedBytes = await File.ReadAllBytesAsync(PreviewPath);
+        var databaseBytes = await File.ReadAllBytesAsync(DatabasePath);
+
+        var result = await InvokeAsync(
+            ["--db", DatabasePath, "--apply", "--expect-report", PreviewPath, "--report", ApplyPath], provider: "claude");
+
+        SqliteConnection.ClearAllPools();
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--report must differ from the SQLite database and the reviewed preview report.", result.Error);
+        Assert.Empty(result.Output);
+        Assert.Equal(reviewedBytes, await File.ReadAllBytesAsync(PreviewPath));
+        Assert.Equal(reviewedBytes, await File.ReadAllBytesAsync(ApplyPath));
+        Assert.Equal(databaseBytes, await File.ReadAllBytesAsync(DatabasePath));
+    }
+
+    [Fact]
+    public async Task Apply_WithUnreadableReportDestination_Refuses()
+    {
+        await File.WriteAllTextAsync(PreviewPath, """{"FormatVersion":1,"Items":[]}""");
+        using var lockedReport = File.Open(ApplyPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+
+        var result = await InvokeAsync(
+            ["--db", DatabasePath, "--apply", "--expect-report", PreviewPath, "--report", ApplyPath], provider: "claude");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains($"Cannot write the apply report at '{ApplyPath}':", result.Error);
+    }
+
     public void Dispose()
     {
         using var connection = new SqliteConnection($"Data Source={DatabasePath}");
