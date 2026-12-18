@@ -17,8 +17,12 @@ public sealed record RedistillItemResult(
     IReadOnlyList<string>? BracketTags = null,
     ClassificationResult? ClassifierAdvisory = null)
 {
+    /// <summary>The item was re-distilled and its output replaced.</summary>
     public const string Distilled = "distilled";
+    /// <summary>The item failed; its previous output and status are kept.</summary>
     public const string Failed = "failed";
+    /// <summary>No item matches the natural key, or the key type is unknown.</summary>
     public const string NotFound = "not-found";
+    /// <summary>Refused because the provider is metered.</summary>
     public const string RefusedMetered = "refused-metered";
 }
