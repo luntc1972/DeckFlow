@@ -189,8 +189,13 @@ public sealed class LegacyBracketRetagTests : IDisposable
         await InsertVideoAsync(sourceId, "first", "Optimized", Distilled);
         await InsertVideoAsync(sourceId, "second", "Optimized", Distilled);
         using var cancellation = new CancellationTokenSource();
+        string? placeholderJson = null;
         var recording = new RecordingDistillOrchestrator(
-            CreateOrchestrator(new ConfigurableDistillationService(clipCount: 3)), cancellation.Cancel);
+            CreateOrchestrator(new ConfigurableDistillationService(clipCount: 3)), () =>
+            {
+                placeholderJson = File.ReadAllText(ApplyPath);
+                cancellation.Cancel();
+            });
         var retag = new LegacyBracketRetag(_videos, recording);
         var preview = await retag.PreviewAsync(PreviewPath);
         Assert.Equal(2, preview.Items.Count);
@@ -202,6 +207,11 @@ public sealed class LegacyBracketRetagTests : IDisposable
         var saved = JsonSerializer.Deserialize<LegacyBracketRetagApplyReport>(await File.ReadAllTextAsync(ApplyPath));
         Assert.NotNull(saved);
         Assert.True(saved.Cancelled);
+        Assert.False(saved.InProgress);
+        Assert.NotNull(placeholderJson);
+        using var placeholder = JsonDocument.Parse(placeholderJson);
+        Assert.True(placeholder.RootElement.GetProperty("InProgress").GetBoolean());
+        Assert.Equal(0, placeholder.RootElement.GetProperty("Items").GetArrayLength());
         var outcome = Assert.Single(saved.Items);
         Assert.Equal(preview.Items[0].Key, outcome.Key);
         Assert.Equal(RedistillItemResult.Distilled, outcome.Outcome);
@@ -299,6 +309,7 @@ public sealed class LegacyBracketRetagTests : IDisposable
         var report = await retag.ApplyAsync(PreviewPath, ApplyPath, isSubscriptionProvider: true);
 
         Assert.NotNull(report.RefusalReason);
+        Assert.False(report.InProgress);
         Assert.Empty(report.Items);
         Assert.Empty(recording.Keys);
         Assert.False(File.Exists(_databasePath));
@@ -352,6 +363,8 @@ public sealed class LegacyBracketRetagTests : IDisposable
 
         Assert.Equal((ContentSourceType.Youtube, "reviewed"), Assert.Single(recording.Keys));
         Assert.Equal(Distilled, Assert.Single(report.Items).Outcome);
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(ApplyPath));
+        Assert.False(saved.RootElement.GetProperty("InProgress").GetBoolean());
         await AssertOldOutputAsync(unreviewedId, "Core");
         Assert.Equal("unreviewed", Assert.Single(await _videos.ListLegacyBracketTaggedItemsAsync()).Key);
     }

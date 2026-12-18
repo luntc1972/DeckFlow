@@ -83,7 +83,8 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
                 else
                 {
                     // Why: A report destination failure must stop apply before it changes any items.
-                    var initialReport = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null);
+                    var initialReport = new LegacyBracketRetagApplyReport(
+                        FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null, InProgress: true);
                     await WriteApplyReportAsync(reportPath, initialReport, cancellationToken).ConfigureAwait(false);
                     foreach (var item in preview.Items)
                     {
