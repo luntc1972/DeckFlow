@@ -6,9 +6,11 @@ Reports identify items by typed natural keys. A `youtube_channel` key contains t
 
 ## Preview, review, and apply
 
-1. Run the preview to write a JSON report with the selected items, counts by tag, and projected spend at full distillation cost per item. An item without a stored transcript has a zero projection. Preview makes no LLM calls and leaves stored content and artifacts unchanged. The existing store can initialize missing schema.
-2. Review the selected keys and projected spend. Pass the reviewed preview file to `--expect-report` with `--apply`. Apply processes only the keys listed in that file, in report order. Use a separate path for the apply report. If the preview is empty, there is nothing to apply.
+1. Run the preview to write a JSON report with the selected items, counts by tag, and projected spend at full distillation cost per item. An item without a stored transcript has a zero projection. Preview makes no LLM calls and leaves stored content and artifacts unchanged. Preview runs without changing the schema and exits 2 if the required Content KB tables are missing.
+2. Review the selected keys and projected spend. Pass the reviewed preview file to `--expect-report` with `--apply`. Apply processes only the keys listed in that file, in report order. Apply refuses a preview that repeats the same typed key. Apply writes an initial report before processing any item, so the report parent directory must exist and the destination must be writable. If the preview is empty, there is nothing to apply.
 3. Read the apply report before exporting or publishing.
+
+`--report` must use a path distinct from the SQLite database and the reviewed preview, including through a symbolic link. The command does not detect hard links.
 
 Apply requires `DECKFLOW_LLM_PROVIDER=claude` and a working Claude CLI subscription. The provider value is case-insensitive and surrounding whitespace is ignored. An unset or blank value selects metered OpenAI, and apply refuses it with exit code 2, as it does an explicit `openai` value.
 
@@ -33,7 +35,7 @@ Pass `--published-root <directory>` to preview to count Markdown files with a le
 
 ## Failed or cancelled apply
 
-A failed item keeps its old database output and distill status, so its legacy tags leave it eligible for the next preview. If the final database write fails, the regenerated artifact and content-site-index row can already be ahead of the database. **Re-run preview and apply until the apply report shows no failures.**
+A failed item keeps its old database output and distill status, so its legacy tags leave it eligible for the next preview. If the database replacement fails, the regenerated artifact and content-site-index row can already be ahead of the database. Re-run preview and apply to bring them back into sync.
 
 When Ctrl+C cancels apply, the apply report records the completed outcomes and sets `Cancelled` to `true`. A cancelled apply exits 1, the same code as an item failure. Check the report's `Cancelled` field and run a fresh preview before resuming.
 
@@ -41,4 +43,4 @@ When Ctrl+C cancels apply, the apply report records the completed outcomes and s
 | --- | --- |
 | 0 | Preview report saved, or every apply item distilled. |
 | 1 | An apply item failed or was not found, apply was cancelled, or the command encountered an operational error. |
-| 2 | Request refused, including a missing SQLite database at the resolved path, a metered provider, a missing or invalid reviewed report, or conflicting arguments. The command does not create a missing SQLite database. |
+| 2 | Request refused, including a missing SQLite database, missing preview schema, a metered provider, a missing or invalid reviewed report (including duplicate typed keys), an unwritable initial apply report destination, or conflicting arguments or report paths. The command does not create a missing SQLite database. |
