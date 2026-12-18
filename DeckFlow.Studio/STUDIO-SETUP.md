@@ -60,7 +60,7 @@ Open **Published** to browse exported Markdown files in the private root without
 
 Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after the artifact copy succeeds. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, and no export stamp is recorded. Export never deletes files in the private root.
 
-Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Harvest Creators page shows “Suppressed by another creator's entry.” Harvest includes current Creators display names in the representations passed to its suppression filter.
+Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Harvest Creators page shows “Suppressed by another creator's entry.” Harvest includes current Harvest Creators display names in the representations passed to its suppression filter.
 
 ---
 
