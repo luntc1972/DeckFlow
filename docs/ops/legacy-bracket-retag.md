@@ -7,7 +7,7 @@ Reports identify items by typed natural keys. A `youtube_channel` key contains t
 ## Preview, review, and apply
 
 1. Run the preview to write a JSON report with the selected items, counts by tag, and projected spend at full distillation cost per item. An item without a stored transcript has a zero projection. Preview makes no LLM calls and leaves stored content and artifacts unchanged. Preview runs without changing the schema and exits 2 if the required Content KB tables are missing.
-2. Review the selected keys and projected spend. Pass the reviewed preview file to `--expect-report` with `--apply`. Apply processes only the keys listed in that file, in report order. Apply refuses a preview that repeats the same typed key. Apply writes an initial report with `InProgress` set to `true` before processing any item, so the report parent directory must exist and the destination must be writable. Every final report sets `InProgress` to `false`. If the preview is empty, there is nothing to apply.
+2. Review the selected keys and projected spend. Pass the reviewed preview file to `--expect-report` with `--apply`. Apply processes only the keys listed in that file, in report order. Apply refuses a preview that repeats the same typed key. Apply writes an initial report with `InProgress` set to `true` before processing any item, so the report parent directory must exist and the destination must be writable. Every final report sets `InProgress` to `false`. Stop if the preview is empty. Apply refuses an empty preview with exit code 2.
 3. Read the apply report before exporting or publishing.
 
 `--report` must use a path distinct from the SQLite database and the reviewed preview. The command refuses an existing report target with a SQLite database header or, on apply, bytes identical to the reviewed preview. The content check applies through symbolic links and hard links.
@@ -23,7 +23,7 @@ dotnet run --project DeckFlow.CLI -- retag-legacy-bracket-content --db artifacts
 DECKFLOW_LLM_PROVIDER=claude dotnet run --project DeckFlow.CLI -- retag-legacy-bracket-content --db artifacts/content-kb.db --apply --expect-report retag-preview.json --report retag-apply.json
 ```
 
-For Postgres, set `DECKFLOW_DATABASE_CONNECTION_STRING` and omit `--db` from both commands. `--connection-string` is an alternative when the environment variable is unset. Without `--report`, each command writes a timestamped JSON file in the current directory.
+For Postgres, set `DECKFLOW_DATABASE_CONNECTION_STRING` and omit `--db` from both commands. `--connection-string` is an alternative when the environment variable is unset or blank. Without `--report`, each command writes a timestamped JSON file in the current directory.
 
 Pass `--published-root <directory>` to preview to count Markdown files with a legacy bracket tag in their front matter whose typed key has no matching item in the database selection. These published-file gaps are out of scope for retagging. Without the option, the report leaves the gap count unset.
 
