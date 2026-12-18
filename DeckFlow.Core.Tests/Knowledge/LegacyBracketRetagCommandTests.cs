@@ -80,6 +80,41 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Preview_DatabaseAlias_RefusesWithoutOverwritingDatabase(bool linkDirectory)
+    {
+        await new ContentVideoStore(DatabasePath).EnsureSchemaAsync();
+        SqliteConnection.ClearAllPools();
+        var original = await File.ReadAllBytesAsync(DatabasePath);
+        var linkPath = Path.Combine(_directory, "link");
+        try
+        {
+            if (linkDirectory)
+            {
+                Directory.CreateSymbolicLink(linkPath, _directory);
+            }
+            else
+            {
+                File.CreateSymbolicLink(linkPath, DatabasePath);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Why: Some test hosts, including Windows without symlink privileges, cannot create symlinks.
+            return;
+        }
+
+        var result = await InvokeAsync(linkDirectory
+            ? ["--db", DatabasePath, "--report", Path.Combine(linkPath, "content.db")]
+            : ["--db", linkPath, "--report", DatabasePath]);
+
+        SqliteConnection.ClearAllPools();
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal(original, await File.ReadAllBytesAsync(DatabasePath));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task MissingDatabase_RefusesWithoutCreatingFile(bool apply)
@@ -142,6 +177,25 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         Assert.Contains("A readable preview", result.Error);
         Assert.True(File.Exists(ApplyPath));
         Assert.Equal(0L, new FileInfo(DatabasePath).Length);
+    }
+
+    [Fact]
+    public async Task Apply_InvalidPreviewAndMissingReportParent_RefusesWithoutChangingDatabase()
+    {
+        await new ContentVideoStore(DatabasePath).EnsureSchemaAsync();
+        await File.WriteAllTextAsync(PreviewPath, "{");
+        SqliteConnection.ClearAllPools();
+        var original = await File.ReadAllBytesAsync(DatabasePath);
+        var reportPath = Path.Combine(_directory, "missing", "apply.json");
+
+        var result = await InvokeAsync(
+            ["--db", DatabasePath, "--apply", "--expect-report", PreviewPath, "--report", reportPath], provider: "claude");
+
+        SqliteConnection.ClearAllPools();
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(reportPath, result.Error);
+        Assert.False(File.Exists(reportPath));
+        Assert.Equal(original, await File.ReadAllBytesAsync(DatabasePath));
     }
 
     public void Dispose()

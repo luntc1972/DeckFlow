@@ -232,6 +232,23 @@ public sealed class LegacyBracketRetagTests : IDisposable
     }
 
     [Fact]
+    public async Task PreviewAsync_MultipleStoredTranscripts_ProjectsCostOfHighestId()
+    {
+        var sourceId = await InsertSourceAsync();
+        var videoId = await InsertVideoAsync(sourceId, "legacy-video", "Optimized", Distilled, transcript: "Short.");
+        var latestTranscript = string.Concat(Enumerable.Repeat(Transcript, 100));
+        await _videos.InsertTranscriptAsync(videoId, TranscriptStatus.Captions, latestTranscript);
+        var recording = new RecordingDistillOrchestrator(CreateOrchestrator(new CountingDistillationService()));
+        var retag = new LegacyBracketRetag(_videos, recording);
+
+        var report = await retag.PreviewAsync(PreviewPath);
+
+        Assert.Equal(DistillationValidation.ComputeProjectedVideoCostUsd(latestTranscript),
+            Assert.Single(report.Items).ProjectedCostUsd);
+        Assert.Empty(recording.Keys);
+    }
+
+    [Fact]
     public async Task PreviewAsync_LegacyItems_WritesProjectionWithoutMutatingContent()
     {
         var sourceId = await InsertSourceAsync();
