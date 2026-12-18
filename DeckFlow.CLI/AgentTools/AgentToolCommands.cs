@@ -29,6 +29,7 @@ internal static class AgentToolCommands
         command.AddCommand(DiffTool.Create(context));
         command.AddCommand(CutLabTool.Create(context));
         command.AddCommand(DiscoverTool.Create(context));
+        command.AddCommand(DraftRunSpecTool.Create(context));
         return command;
     }
 
@@ -36,7 +37,8 @@ internal static class AgentToolCommands
         Command command,
         AgentToolCommandContext context,
         Func<ParseResult, IServiceProvider, CancellationToken, Task<AgentToolOutcome>> execute,
-        bool requiresKnowledge = true)
+        bool requiresKnowledge = true,
+        bool localOnly = false)
     {
         var knowledgeSource = new Option<AgentKnowledgeSource>("--knowledge-source", "Category knowledge source: prod or local.")
         {
@@ -45,7 +47,11 @@ internal static class AgentToolCommands
         var dataDir = new Option<string?>("--data-dir", "Local data directory; defaults to MTG_DATA_DIR.");
         var contentRoot = new Option<string>("--content-root", () => AgentToolInvocation.DefaultContentRoot, "Root containing shipped content and baselines.");
         var pretty = new Option<bool>("--pretty", "Indent the JSON envelope.");
-        command.AddOption(knowledgeSource);
+        if (!localOnly)
+        {
+            command.AddOption(knowledgeSource);
+        }
+
         command.AddOption(dataDir);
         command.AddOption(contentRoot);
         command.AddOption(pretty);
@@ -55,7 +61,7 @@ internal static class AgentToolCommands
             var runner = new AgentToolRunner(context.HostFactory, context.InitializeFeatureFlags,
                 context.GetEnv, context.Stdout, context.Stderr);
             invocation.ExitCode = await runner.RunAsync(
-                new AgentToolInvocation(command.Name, parsed.GetValueForOption(knowledgeSource),
+                new AgentToolInvocation(command.Name, localOnly ? AgentKnowledgeSource.Local : parsed.GetValueForOption(knowledgeSource),
                     parsed.GetValueForOption(dataDir), parsed.GetValueForOption(contentRoot), parsed.GetValueForOption(pretty))
                 { RequiresKnowledge = requiresKnowledge },
                 (services, cancellationToken) => execute(parsed, services, cancellationToken),

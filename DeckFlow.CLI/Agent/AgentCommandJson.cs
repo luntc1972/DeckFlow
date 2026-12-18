@@ -15,6 +15,23 @@ internal static class AgentCommandJson
         Converters = { new JsonStringEnumConverter() }
     };
 
+    private static readonly JsonSerializerOptions Draft = new(Output)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        WriteIndented = true,
+    };
+
+    internal static byte[] SerializeDraft(AgentCommandRunSpec spec)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(spec, Draft);
+        if (bytes.Length > MaximumBytes)
+        {
+            throw new AgentCommandException("The draft run-spec exceeds the 256 KiB limit for agent init.");
+        }
+
+        return bytes;
+    }
+
     private static readonly JsonSerializerOptions Input = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
