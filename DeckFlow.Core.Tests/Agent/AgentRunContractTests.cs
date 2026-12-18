@@ -418,7 +418,9 @@ public sealed class AgentRunContractTests
         var allowed = new Dictionary<Type, string[]>
         {
             [typeof(AgentRunSpec)] = ["SchemaVersion", "RunId", "ParentRunId", "Mode", "Format", "Commanders", "InitialDeckHash",
-                "InitialStrategy", "Goals", "Constraints", "CardIntents", "ToolSettings", "CastabilityBasis", "Pool", "Authorization"],
+                "InitialStrategy", "Goals", "Constraints", "CardIntents", "CandidateBoards", "ToolSettings", "CastabilityBasis",
+                "Pool", "Authorization"],
+            [typeof(AgentCandidateBoard)] = ["Kind", "CardIds"],
             [typeof(AgentCommanderSlot)] = ["CardId", "Slot"],
             [typeof(AgentGoal)] = ["Kind", "Subject", "Priority", "Unit", "Direction", "IsHard", "Floor", "Ceiling",
                 "MinimumImprovement", "RegressionTolerance"],
@@ -476,6 +478,118 @@ public sealed class AgentRunContractTests
             }
         }
     }
+
+    [Fact]
+    public void Initialize_CandidateBoards_SealsOrderWithoutExpandingPool()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        Guid[] cardIds = [second, Card];
+        AgentCandidateBoard[] boards =
+        [
+            Board(AgentCandidateBoardKind.Considering, cardIds),
+            Board(AgentCandidateBoardKind.Maybeboard, first)
+        ];
+        var request = Request() with
+        {
+            CandidateBoards = boards,
+            CanonicalCardIds = [Commander, Card, first, second]
+        };
+
+        var spec = Assert.IsType<AgentRunSpec>(Init(request).Spec);
+        cardIds[0] = first;
+        boards[1] = boards[0];
+
+        Assert.NotNull(spec.CandidateBoards);
+        Assert.Collection(spec.CandidateBoards,
+            board =>
+            {
+                Assert.Equal(AgentCandidateBoardKind.Considering, board.Kind);
+                Assert.Equal(new[] { second, Card }, board.CardIds);
+            },
+            board =>
+            {
+                Assert.Equal(AgentCandidateBoardKind.Maybeboard, board.Kind);
+                Assert.Equal(new[] { first }, board.CardIds);
+            });
+        var originalPool = Assert.IsType<AgentRunSpec>(Init(Request()).Spec).Pool;
+        Assert.Equal(originalPool.Mode, spec.Pool.Mode);
+        Assert.Equal(originalPool.OriginalEntries, spec.Pool.OriginalEntries);
+        Assert.Equal(originalPool.Entries, spec.Pool.Entries);
+    }
+
+    [Fact]
+    public void Initialize_RepeatedCandidateBoardKind_Rejects() =>
+        AssertInvalidBoards([Card],
+            Board(AgentCandidateBoardKind.Sideboard, Card),
+            Board(AgentCandidateBoardKind.Sideboard));
+
+    [Fact]
+    public void Initialize_UnknownCandidateCardId_Rejects() =>
+        AssertInvalidBoards([Card], Board(AgentCandidateBoardKind.Sideboard, Guid.NewGuid()));
+
+    [Fact]
+    public void Initialize_RepeatedCardIdWithinCandidateBoard_Rejects() =>
+        AssertInvalidBoards([Card], Board(AgentCandidateBoardKind.Sideboard, Card, Card));
+
+    [Fact]
+    public void Initialize_CommanderOnCandidateBoard_Rejects() =>
+        AssertInvalidBoards([Commander], Board(AgentCandidateBoardKind.Sideboard, Commander));
+
+    [Fact]
+    public void Initialize_CandidateBoardsExceedTotalCap_Rejects()
+    {
+        var ids = Enumerable.Range(0, 251).Select(_ => Guid.NewGuid()).ToArray();
+        AssertInvalidBoards(ids, Board(AgentCandidateBoardKind.Sideboard, ids[..125]),
+            Board(AgentCandidateBoardKind.Considering, ids[125..]));
+    }
+
+    [Theory]
+    [InlineData(AgentProviderData.CardName, false)]
+    [InlineData(AgentProviderData.CardId, false)]
+    [InlineData(AgentProviderData.CommanderName, true)]
+    public void Initialize_UnsupportedEdhrecPermission_Rejects(AgentProviderData data, bool hasLocalPath)
+    {
+        var result = Init(Request() with
+        {
+            Providers =
+            [
+                new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Edhrec,
+                    AllowedData = [data],
+                    ApprovedLocalPaths = hasLocalPath ? ["local.json"] : []
+                }
+            ]
+        });
+
+        Assert.Equal(AgentErrorCode.UnsupportedProvider, result.Error);
+    }
+
+    [Fact]
+    public void Initialize_EdhrecKnowledgeSource_Rejects() =>
+        Assert.Equal(AgentErrorCode.UnsupportedProvider, Init(Request() with
+        {
+            KnowledgeSource = AgentProvider.Edhrec,
+            Providers =
+            [
+                new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Edhrec,
+                    AllowedData = [AgentProviderData.CommanderName]
+                }
+            ]
+        }).Error);
+
+    private static void AssertInvalidBoards(IReadOnlyList<Guid> canonicalIds, params AgentCandidateBoard[] boards) =>
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            CanonicalCardIds = canonicalIds,
+            CandidateBoards = boards
+        }).Error);
+
+    private static AgentCandidateBoard Board(AgentCandidateBoardKind kind, params Guid[] cards) =>
+        new() { Kind = kind, CardIds = cards };
 
     private static AgentRunInitRequest Request() => new()
     {

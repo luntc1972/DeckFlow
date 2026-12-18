@@ -428,6 +428,113 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
+    public async Task Init_CandidateBoardsInRunSpec_ReloadsInInputOrder()
+    {
+        using var run = new Fixture();
+        var spec = JsonSerializer.SerializeToNode(run.Spec, AgentCommandJson.Output)!.AsObject();
+        spec["candidateBoards"] = JsonNode.Parse($$"""
+            [
+              {"kind":"Considering","cardIds":["{{Cut:D}}","{{Land:D}}"]},
+              {"kind":"Maybeboard","cardIds":["{{Land:D}}"]}
+            ]
+            """);
+        File.WriteAllText(run.SpecPath, spec.ToJsonString());
+
+        await run.InitAsync();
+
+        var stored = run.State.RunSpec;
+        Assert.NotNull(stored.CandidateBoards);
+        Assert.Collection(stored.CandidateBoards,
+            board =>
+            {
+                Assert.Equal(AgentCandidateBoardKind.Considering, board.Kind);
+                Assert.Equal(new[] { Cut, Land }, board.CardIds);
+            },
+            board =>
+            {
+                Assert.Equal(AgentCandidateBoardKind.Maybeboard, board.Kind);
+                Assert.Equal(new[] { Land }, board.CardIds);
+            });
+    }
+
+    [Fact]
+    public async Task Init_OmittedCandidateBoards_AcceptsRunWithoutBoards()
+    {
+        using var run = new Fixture();
+        var spec = JsonSerializer.SerializeToNode(run.Spec, AgentCommandJson.Output)!.AsObject();
+        spec.Remove("candidateBoards");
+        File.WriteAllText(run.SpecPath, spec.ToJsonString());
+
+        await run.InitAsync();
+
+        Assert.Null(run.State.RunSpec.CandidateBoards);
+        Assert.Equal(AgentPoolMode.OriginalOnly, run.State.RunSpec.Pool.Mode);
+    }
+
+    [Fact]
+    public async Task Init_MisspelledCandidateBoards_RejectsUnknownProperty()
+    {
+        using var run = new Fixture();
+        var spec = JsonSerializer.SerializeToNode(run.Spec, AgentCommandJson.Output)!.AsObject();
+        spec.Remove("candidateBoards");
+        spec["candidateBoads"] = new JsonArray();
+        File.WriteAllText(run.SpecPath, spec.ToJsonString());
+
+        AssertError(await run.InvokeAsync("", "init", run.SpecPath, run.BudgetPath),
+            "init", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+    }
+
+    [Fact]
+    public void Open_VersionOneStateWithoutCandidateBoards_Loads()
+    {
+        using var run = new Fixture();
+        const string runId = "10000000-0000-0000-0000-000000000001";
+        // Frozen state envelope using the bffdb93b schema and canonical payload checksum.
+        const string state = """
+            {
+              "sha256":"9ecaaca541875020ace8b3e8049c1907998191033a8c47ad1de0b2997229c3c6",
+              "payload":{
+                "currentRevisionId":"10000000-0000-0000-0000-000000000002",
+                "runId":"10000000-0000-0000-0000-000000000001",
+                "runSpec":{
+                  "authorization":{
+                    "budget":{"limits":{}},
+                    "runFamilyId":"10000000-0000-0000-0000-000000000001"
+                  },
+                  "mode":0,
+                  "runId":"10000000-0000-0000-0000-000000000001",
+                  "schemaVersion":1
+                },
+                "schemaVersion":1
+              }
+            }
+            """;
+        var directory = Directory.CreateDirectory(Path.Combine(run.Root, "agent-runs", runId));
+        File.WriteAllText(Path.Combine(directory.FullName, "state.json"), state);
+
+        var loaded = Require(run.Store.Open(runId));
+        Assert.Equal(1, loaded.SchemaVersion);
+        Assert.Equal(1, loaded.RunSpec.SchemaVersion);
+        Assert.Null(loaded.RunSpec.CandidateBoards);
+    }
+
+    [Fact]
+    public async Task Init_EdhrecCommanderNamePermission_ParsesAndSeals()
+    {
+        using var run = new Fixture();
+        var spec = JsonSerializer.SerializeToNode(run.Spec, AgentCommandJson.Output)!.AsObject();
+        spec["providers"] = JsonNode.Parse("""[{"provider":"Edhrec","allowedData":["CommanderName"]}]""");
+        File.WriteAllText(run.SpecPath, spec.ToJsonString());
+
+        await run.InitAsync();
+
+        var permission = Assert.Single(run.State.RunSpec.Authorization.Providers);
+        Assert.Equal(AgentProvider.Edhrec, permission.Provider);
+        Assert.Equal(AgentProviderData.CommanderName, Assert.Single(permission.AllowedData));
+        Assert.Empty(permission.ApprovedLocalPaths);
+    }
+
+    [Fact]
     public async Task Init_RejectsUserSuppliedInitialDeckHash()
     {
         using var run = new Fixture();
