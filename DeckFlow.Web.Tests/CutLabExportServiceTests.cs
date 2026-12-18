@@ -425,7 +425,7 @@ public sealed class CutLabExportServiceTests
             return false;
         }
 
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
             IReadOnlyList<CutLabPoolCard> workingList,
             IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
             string? poolKey = null,
@@ -433,7 +433,7 @@ public sealed class CutLabExportServiceTests
             CancellationToken cancellationToken = default)
         {
             ResolvePoolCardsAsyncCallCount++;
-            return Task.FromResult(Result.ResolvedCards);
+            return Task.FromResult(new CutLabPoolResolution(Result.ResolvedCards, new Dictionary<string, string>()));
         }
 
         public void PrimeResolvedCardsCache(

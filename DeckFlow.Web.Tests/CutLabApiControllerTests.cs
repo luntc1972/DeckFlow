@@ -2402,17 +2402,19 @@ public sealed class CutLabApiControllerTests
                 out cards);
         }
 
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
             IReadOnlyList<CutLabPoolCard> workingList,
             IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
             string? poolKey = null,
             bool failOpenOnLookupErrors = true,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(_cache.TryGetValue(
-                CutLabResolvedCardCache.ComputePoolKey(workingList.Select(card => (card.Name, card.Quantity)).ToArray()),
-                out IReadOnlyList<ScryfallCardData>? cards)
-                ? cards
-                : Array.Empty<ScryfallCardData>());
+            => Task.FromResult(new CutLabPoolResolution(
+                _cache.TryGetValue(
+                    CutLabResolvedCardCache.ComputePoolKey(workingList.Select(card => (card.Name, card.Quantity)).ToArray()),
+                    out IReadOnlyList<ScryfallCardData>? cards)
+                    ? cards
+                    : Array.Empty<ScryfallCardData>(),
+                new Dictionary<string, string>()));
 
         public void PrimeResolvedCardsCache(
             IReadOnlyList<CutLabPoolCard> workingList,

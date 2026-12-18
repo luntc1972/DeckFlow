@@ -1456,13 +1456,13 @@ public sealed class CutLabUiPatchBuilderTests
             return false;
         }
 
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
             IReadOnlyList<CutLabPoolCard> workingList,
             IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
             string? poolKey = null,
             bool failOpenOnLookupErrors = true,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(factory(workingList).ResolvedCards);
+            => Task.FromResult(new CutLabPoolResolution(factory(workingList).ResolvedCards, new Dictionary<string, string>()));
 
         public void PrimeResolvedCardsCache(
             IReadOnlyList<CutLabPoolCard> workingList,

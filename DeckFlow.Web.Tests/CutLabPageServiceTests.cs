@@ -3330,6 +3330,56 @@ public sealed class CutLabPageServiceTests
     private const string FlavorName = "Dol Amroth";
     private const string OracleName = "Minamo, School at Water's Edge";
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessAsync_ReturnedFlavorMapping_DeduplicatesOracleNameAcrossBoards(bool recoverDuringBuild)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 100, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        cards.Add(Spell(OracleName, "Land"));
+        entries.Add(Entry(FlavorName, "mainboard"));
+        entries.Add(Entry(OracleName, "sideboard"));
+
+        ScryfallCardData[] resolvedCards = cards.Select(ScryfallCardDataMapper.ToCardData).ToArray();
+        var oracleNamesByRequest = new Dictionary<string, string>(CutLabCardNames.Comparer)
+        {
+            [CutLabCardNames.Normalize(FlavorName)] = OracleName,
+        };
+        var analysisBuilder = new FakeAnalysisContextBuilder((workingList, playExperience, commanderNames) =>
+        {
+            CutLabAnalysisContext context = BuildAnalysisContext(workingList, commanderNames) with
+            {
+                ResolvedCards = resolvedCards,
+            };
+            return recoverDuringBuild && playExperience.Length == 0
+                ? context
+                : context with { OracleNamesByRequest = oracleNamesByRequest };
+        });
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(cards),
+            new FakeBanListService([]),
+            analysisContextBuilder: analysisBuilder,
+            simulationService: new FakeSimulationService());
+
+        CutLabProcessResult result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+            PlayExperience = "Focused",
+        });
+
+        Assert.True(result.HasResult, result.ErrorMessage);
+        Assert.Equal(recoverDuringBuild ? 2 : 1, analysisBuilder.BuildCalls);
+        Assert.Equal(101, result.CardCount);
+        Assert.Equal(1, Assert.Single(result.State!.Pool, card => card.Name == OracleName).Quantity);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == FlavorName);
+        Assert.Equal("mainboard", Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName).Board);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ProcessAsync_FlavorName_CanonicalizesIntakeAndBuildsCurrentSnapshot()
     {
@@ -4855,13 +4905,16 @@ public sealed class CutLabPageServiceTests
             return false;
         }
 
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
             IReadOnlyList<CutLabPoolCard> workingList,
             IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
             string? poolKey = null,
             bool failOpenOnLookupErrors = true,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(factory(workingList, string.Empty, []).ResolvedCards);
+        {
+            CutLabAnalysisContext context = factory(workingList, string.Empty, []);
+            return Task.FromResult(new CutLabPoolResolution(context.ResolvedCards, context.OracleNamesByRequest));
+        }
 
         public void PrimeResolvedCardsCache(
             IReadOnlyList<CutLabPoolCard> workingList,

@@ -311,7 +311,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         List<ResolvedCutLabEntry> resolvedEntries;
         try
         {
-            resolvedEntries = await ResolveEntriesAsync(analyzedEntries, cancellationToken).ConfigureAwait(false);
+            (resolvedEntries, _) = await ResolveEntriesAsync(analyzedEntries, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException exception)
         {
@@ -327,10 +327,10 @@ internal sealed class CutLabPageService : ICutLabPageService
             // the full pool so its known-missing cache continues to suppress confirmed typos.
             try
             {
-                IReadOnlyList<ResolvedCutLabEntry> retriedEntries = await ResolveEntriesAsync(
+                var (retriedEntries, oracleNamesByRequest) = await ResolveEntriesAsync(
                     analyzedEntries,
                     cancellationToken).ConfigureAwait(false);
-                resolvedEntries = ReconcileResolvedEntries(resolvedEntries, retriedEntries.Select(entry => entry.Card));
+                resolvedEntries = ReconcileResolvedEntries(resolvedEntries, retriedEntries.Select(entry => entry.Card), oracleNamesByRequest);
             }
             catch (HttpRequestException exception)
             {
@@ -357,7 +357,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         IReadOnlyList<string> initialCommanderNames = commanderResolution.CommanderNames;
         var (preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey) = await RunAnalysisPassAsync(priorState, resolvedEntries, commanderResolution.CommanderNames, request, planThemeResult, resolutionPool, cancellationToken).ConfigureAwait(false);
 
-        List<ResolvedCutLabEntry> finalResolvedEntries = ReconcileResolvedEntries(resolvedEntries, finalResolvedCards);
+        List<ResolvedCutLabEntry> finalResolvedEntries = ReconcileResolvedEntries(resolvedEntries, finalResolvedCards, analysisContext.OracleNamesByRequest);
         bool recoveredDuringBuild = resolvedEntries.Zip(finalResolvedEntries, (before, after) => before.Card is null && after.Card is not null).Any(static recovered => recovered);
         if (recoveredDuringBuild)
         {
@@ -758,7 +758,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             analysisContext.ResolvedCards,
             card => card.Name);
         IReadOnlyList<string> stillUnresolvedNames = unresolvedEntryNames
-            .Where(name => FindResolvedEntryCard(name, resolvedAfterBuild) is null)
+            .Where(name => FindResolvedEntryCard(name, resolvedAfterBuild, analysisContext.OracleNamesByRequest) is null)
             .ToArray();
 
         return new AnalysisPass(preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey);
@@ -769,7 +769,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     private bool IsFlagOn(string key)
         => _featureFlags.IsExplicitlyEnabled(key);
 
-    private async Task<List<ResolvedCutLabEntry>> ResolveEntriesAsync(
+    private async Task<(List<ResolvedCutLabEntry> Entries, IReadOnlyDictionary<string, string> OracleNamesByRequest)> ResolveEntriesAsync(
         IReadOnlyList<DeckEntry> entries,
         CancellationToken cancellationToken)
     {
@@ -787,40 +787,47 @@ internal sealed class CutLabPageService : ICutLabPageService
         // while the removed TryGetCachedResolvedCards branch returned ANY cached entry, including
         // one whose gaps were never attempted, which is what made a rate-limited import permanent
         // for 30 minutes instead of retryable.
-        IReadOnlyList<ScryfallCardData> resolvedCards = await _analysisContextBuilder.ResolvePoolCardsAsync(
+        CutLabPoolResolution resolution = await _analysisContextBuilder.ResolvePoolCardsAsync(
             cacheLookupPool,
             failOpenOnLookupErrors: false,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         IReadOnlyDictionary<string, ScryfallCardData> cachedCardsByName = CutLabCardNames.ToLastWinsDictionary(
-            resolvedCards,
+            resolution.Cards,
             card => card.Name);
 
         var resolvedEntries = new List<ResolvedCutLabEntry>(entries.Count);
 
         foreach (DeckEntry entry in entries)
         {
-            resolvedEntries.Add(new ResolvedCutLabEntry(entry, FindResolvedEntryCard(entry.Name, cachedCardsByName)));
+            resolvedEntries.Add(new ResolvedCutLabEntry(entry, FindResolvedEntryCard(entry.Name, cachedCardsByName, resolution.OracleNamesByRequest)));
         }
 
-        return resolvedEntries;
+        return (resolvedEntries, resolution.OracleNamesByRequest);
     }
 
-    private ScryfallCardData? FindResolvedEntryCard(string name, IReadOnlyDictionary<string, ScryfallCardData> cardsByName)
-        => cardsByName.GetValueOrDefault(CutLabCardNames.Normalize(name))
-            ?? (_analysisContextBuilder.GetResolvedRequestName(name) is { } oracleName
+    private static ScryfallCardData? FindResolvedEntryCard(
+        string name,
+        IReadOnlyDictionary<string, ScryfallCardData> cardsByName,
+        IReadOnlyDictionary<string, string> oracleNamesByRequest)
+    {
+        string requestName = CutLabCardNames.Normalize(name);
+        return cardsByName.GetValueOrDefault(requestName)
+            ?? (oracleNamesByRequest.TryGetValue(requestName, out string? oracleName)
                 ? cardsByName.GetValueOrDefault(CutLabCardNames.Normalize(oracleName))
                 : null);
+    }
 
-    private List<ResolvedCutLabEntry> ReconcileResolvedEntries(
+    private static List<ResolvedCutLabEntry> ReconcileResolvedEntries(
         IReadOnlyList<ResolvedCutLabEntry> entries,
-        IEnumerable<ScryfallCardData?> recoveredCards)
+        IEnumerable<ScryfallCardData?> recoveredCards,
+        IReadOnlyDictionary<string, string> oracleNamesByRequest)
     {
         IReadOnlyDictionary<string, ScryfallCardData> recoveredCardsByName = CutLabCardNames.ToLastWinsDictionary(
             recoveredCards.Where(card => card is not null).Cast<ScryfallCardData>(),
             card => card.Name);
         return entries
-            .Select(entry => FindResolvedEntryCard(entry.Name, recoveredCardsByName) is { } card
+            .Select(entry => FindResolvedEntryCard(entry.Name, recoveredCardsByName, oracleNamesByRequest) is { } card
                 ? entry with { Card = card }
                 : entry)
             .ToList();

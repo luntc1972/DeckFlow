@@ -53,13 +53,14 @@ public sealed class CutLabExportService : ICutLabExportService
 
         string poolKey = CutLabResolvedCardCache.ComputePoolKey(keptWorkingList);
         IReadOnlyList<ScryfallCardData>? preResolvedCards = TryGetPreResolvedCards(state.Pool, keptWorkingList, poolKey);
-        IReadOnlyList<ScryfallCardData> resolvedCards = await _contextBuilder
+        CutLabPoolResolution resolution = await _contextBuilder
             .ResolvePoolCardsAsync(
                 keptWorkingList,
                 preResolvedCards,
                 preResolvedCards is null ? null : poolKey,
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
+        IReadOnlyList<ScryfallCardData> resolvedCards = resolution.Cards;
         _resolvedCardCache.Set(poolKey, resolvedCards);
 
         IReadOnlyDictionary<string, ScryfallCardData> resolvedByName = resolvedCards

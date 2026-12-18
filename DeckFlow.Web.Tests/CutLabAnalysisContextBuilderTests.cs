@@ -1163,7 +1163,7 @@ public sealed class CutLabAnalysisContextBuilderTests
         cache.Set(poolKey, preResolvedCards, ["Typo Card"]);
         var builder = new CutLabAnalysisContextBuilder(resolver, cache, new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
 
-        IReadOnlyList<ScryfallCardData> result = await builder.ResolvePoolCardsAsync(workingList, preResolvedCards: preResolvedCards);
+        IReadOnlyList<ScryfallCardData> result = (await builder.ResolvePoolCardsAsync(workingList, preResolvedCards: preResolvedCards)).Cards;
 
         Assert.DoesNotContain("Typo Card", resolver.SearchFallbackCallsByName.Keys);
         Assert.DoesNotContain("Typo Card", resolver.ResolveSingleCallsByName.Keys);
@@ -1230,7 +1230,7 @@ public sealed class CutLabAnalysisContextBuilderTests
             new CutLabResolvedCardCache(),
             new ScryfallReferenceResolver(protocol, new ScryfallCollectionCardCache()));
 
-        IReadOnlyList<ScryfallCardData> result = await builder.ResolvePoolCardsAsync(workingList);
+        IReadOnlyList<ScryfallCardData> result = (await builder.ResolvePoolCardsAsync(workingList)).Cards;
 
         ScryfallCollectionProtocolRequest request = Assert.Single(protocol.Requests);
         Assert.Equal("Protocol Card", Assert.Single(request.Identifiers).Name);
@@ -1325,9 +1325,9 @@ public sealed class CutLabAnalysisContextBuilderTests
         };
         var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(), new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
 
-        IReadOnlyList<ScryfallCardData> result = await builder.ResolvePoolCardsAsync(
+        IReadOnlyList<ScryfallCardData> result = (await builder.ResolvePoolCardsAsync(
             workingList,
-            failOpenOnLookupErrors: false);
+            failOpenOnLookupErrors: false)).Cards;
 
         Assert.DoesNotContain(result, card => string.Equals(card.Name, "Phase 111.1 Probe Delta", StringComparison.OrdinalIgnoreCase));
     }
@@ -1363,9 +1363,9 @@ public sealed class CutLabAnalysisContextBuilderTests
         var resolver = new CountingResolver([]) { CollectionStatusCode = HttpStatusCode.TooManyRequests };
         var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(), new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
 
-        IReadOnlyList<ScryfallCardData> result = await builder.ResolvePoolCardsAsync(
+        IReadOnlyList<ScryfallCardData> result = (await builder.ResolvePoolCardsAsync(
             workingList,
-            failOpenOnLookupErrors: false);
+            failOpenOnLookupErrors: false)).Cards;
 
         Assert.DoesNotContain(result, card => string.Equals(card.Name, "Phase 111.1 Probe Zeta", StringComparison.OrdinalIgnoreCase));
     }
@@ -1389,18 +1389,18 @@ public sealed class CutLabAnalysisContextBuilderTests
         var cache = new CutLabResolvedCardCache();
         var builder = new CutLabAnalysisContextBuilder(resolver, cache, new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
 
-        IReadOnlyList<ScryfallCardData> firstPass = await builder.ResolvePoolCardsAsync(
+        IReadOnlyList<ScryfallCardData> firstPass = (await builder.ResolvePoolCardsAsync(
             workingList,
-            failOpenOnLookupErrors: false);
+            failOpenOnLookupErrors: false)).Cards;
 
         Assert.DoesNotContain(firstPass, card => string.Equals(card.Name, "Phase 111.1 Probe Eta", StringComparison.OrdinalIgnoreCase));
 
         resolver.CollectionStatusCode = HttpStatusCode.OK;
         int collectionCallsAfterFirstPass = resolver.ExecuteCollectionCalls;
 
-        IReadOnlyList<ScryfallCardData> secondPass = await builder.ResolvePoolCardsAsync(
+        IReadOnlyList<ScryfallCardData> secondPass = (await builder.ResolvePoolCardsAsync(
             workingList,
-            failOpenOnLookupErrors: false);
+            failOpenOnLookupErrors: false)).Cards;
 
         Assert.True(resolver.ExecuteCollectionCalls > collectionCallsAfterFirstPass);
         Assert.Contains(secondPass, card => string.Equals(card.Name, "Phase 111.1 Probe Eta", StringComparison.OrdinalIgnoreCase));
@@ -1415,16 +1415,29 @@ public sealed class CutLabAnalysisContextBuilderTests
         IReadOnlyList<CutLabPoolCard> pool = [PoolCard(flavorName, "Land")];
         var resolver = new CountingResolver([card]) { FallbackAlias = (flavorName, oracleName) };
         var logger = new FakeLogger<CutLabAnalysisContextBuilder>();
+        var cache = new CutLabResolvedCardCache();
         var builder = new CutLabAnalysisContextBuilder(
             resolver,
-            new CutLabResolvedCardCache(),
+            cache,
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
             logger: logger);
 
-        IReadOnlyList<ScryfallCardData> result = await builder.ResolvePoolCardsAsync(pool);
+        CutLabPoolResolution result = await builder.ResolvePoolCardsAsync(pool);
 
         Assert.False(builder.HasUnattemptedCards(pool));
-        Assert.Equal(oracleName, Assert.Single(result).Name);
+        Assert.Equal(oracleName, Assert.Single(result.Cards).Name);
+        Assert.Equal(oracleName, Assert.Single(result.OracleNamesByRequest).Value);
+        Assert.Equal(oracleName, result.OracleNamesByRequest[CutLabCardNames.Normalize(flavorName)]);
+
+        // Why: a fresh builder must recover the pairing from the shared per-card cache.
+        var cachedBuilder = new CutLabAnalysisContextBuilder(
+            resolver,
+            cache,
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
+        CutLabPoolResolution cached = await cachedBuilder.ResolvePoolCardsAsync(pool);
+        Assert.Equal(oracleName, Assert.Single(cached.Cards).Name);
+        Assert.Equal(oracleName, cached.OracleNamesByRequest[CutLabCardNames.Normalize(flavorName)]);
+        Assert.Equal(1, resolver.SearchFallbackCalls);
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning
             && entry.Message.Contains("unattempted after a transient failure", StringComparison.Ordinal));
     }
@@ -1755,7 +1768,7 @@ public sealed class CutLabAnalysisContextBuilderTests
         var builder = new CutLabAnalysisContextBuilder(resolver, cache,
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
 
-        var result = await builder.ResolvePoolCardsAsync(pool);
+        var result = (await builder.ResolvePoolCardsAsync(pool)).Cards;
 
         Assert.Same(cards, result);
         Assert.Equal(0, resolver.ExecuteCollectionCalls);
@@ -1786,7 +1799,7 @@ public sealed class CutLabAnalysisContextBuilderTests
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
         clock.UtcNow += TimeSpan.FromMinutes(29);
 
-        var result = await builder.ResolvePoolCardsAsync(pool);
+        var result = (await builder.ResolvePoolCardsAsync(pool)).Cards;
 
         Assert.Same(cards, result);
         Assert.True(cache.TryGet(key, out var refreshed));
@@ -1816,7 +1829,7 @@ public sealed class CutLabAnalysisContextBuilderTests
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
         var expected = await oldPathBuilder.ResolvePoolCardsAsync(pool, preResolvedCards: [solRing, island]);
 
-        var actual = await builder.ResolvePoolCardsAsync(pool);
+        var actual = (await builder.ResolvePoolCardsAsync(pool)).Cards;
 
         Assert.Equal(new[] { "Island", "Sol Ring" }, actual.Select(card => card.Name));
         Assert.Equal(expected, actual);
@@ -1843,7 +1856,7 @@ public sealed class CutLabAnalysisContextBuilderTests
             new ScryfallReferenceResolver(oldPathProtocol, new ScryfallCollectionCardCache()));
         var expected = await oldPathBuilder.ResolvePoolCardsAsync(pool, preResolvedCards: [solRing]);
 
-        var actual = await builder.ResolvePoolCardsAsync(pool);
+        var actual = (await builder.ResolvePoolCardsAsync(pool)).Cards;
 
         Assert.Equal(new[] { "Sol Ring", "Arcane Signet" }, actual.Select(card => card.Name));
         Assert.Equal(expected, actual);

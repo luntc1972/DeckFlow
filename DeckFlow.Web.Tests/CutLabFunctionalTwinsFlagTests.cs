@@ -416,8 +416,10 @@ public sealed class CutLabFunctionalTwinsFlagTests
         }
 
         public bool TryGetCachedResolvedCards(IReadOnlyList<CutLabPoolCard> workingList, out IReadOnlyList<ScryfallCardData>? cards) { cards = null; return false; }
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData>? preResolvedCards = null, string? poolKey = null, bool failOpenOnLookupErrors = true, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ScryfallCardData>>(workingList.Select(card => new ScryfallCardData { Name = card.Name, TypeLine = TypeLineFor(card.Name), Cmc = ManaValueFor(card.Name) }).ToArray());
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData>? preResolvedCards = null, string? poolKey = null, bool failOpenOnLookupErrors = true, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CutLabPoolResolution(
+                workingList.Select(card => new ScryfallCardData { Name = card.Name, TypeLine = TypeLineFor(card.Name), Cmc = ManaValueFor(card.Name) }).ToArray(),
+                new Dictionary<string, string>()));
         public void PrimeResolvedCardsCache(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData> resolvedCards, IReadOnlyCollection<string>? unresolvedCardNames = null) { }
         public bool TrySeedDerivedPool(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData> sourceCards, out IReadOnlyList<ScryfallCardData>? seededCards) { seededCards = null; return false; }
     }
