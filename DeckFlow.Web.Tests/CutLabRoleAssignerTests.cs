@@ -717,6 +717,7 @@ public sealed class CutLabRoleAssignerTests
     [InlineData("cEDH", ManabaseMode.Cedh)]
     [InlineData("CeDh", ManabaseMode.Cedh)]
     [InlineData("Focused", ManabaseMode.Focused)]
+    [InlineData("fOCUSED", ManabaseMode.Focused)]
     [InlineData("Casual", ManabaseMode.Casual)]
     [InlineData("", ManabaseMode.Casual)]
     [InlineData("unknown", ManabaseMode.Casual)]
