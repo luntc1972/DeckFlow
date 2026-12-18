@@ -41,8 +41,7 @@ internal sealed class AgentCastabilityGoalProducer(
         }
 
         // Why: The sealed permission covers cached and fallback facts as well as outgoing requests.
-        if (!spec.Authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
-            && permission.AllowedData.Contains(AgentProviderData.CardId)))
+        if (!AgentRunAuthorization.AllowsProviderData(spec.Authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardId))
         {
             return Omit("Sealed Scryfall CardId permission is required for castability.");
         }
@@ -82,8 +81,7 @@ internal sealed class AgentCastabilityGoalProducer(
                     {
                         if (spec.Authorization.KnowledgeSource == AgentProvider.Local
                             && spec.Goals.Any(goal => goal.Kind == AgentGoalKind.RoleCount)
-                            && spec.Authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
-                                && permission.AllowedData.Contains(AgentProviderData.CardName)))
+                            && AgentRunAuthorization.AllowsProviderData(spec.Authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardName))
                         {
                             // Why: The exact collection response contains both projections. Reuse it for role assignment.
                             exact = new ExactGoalFactsResolver(services.GetRequiredService<IScryfallCardResolver>());

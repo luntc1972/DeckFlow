@@ -32,8 +32,7 @@ public sealed partial class AgentObservationSession
 
             if (misses.Length > 0)
             {
-                if (!state.RunSpec.Authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
-                    && permission.AllowedData.Contains(AgentProviderData.CardId)))
+                if (!AgentRunAuthorization.AllowsProviderData(state.RunSpec.Authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardId))
                 {
                     return new AgentToolOutcome(null, null, [], "Scryfall card facts are outside the sealed provider authorization.");
                 }

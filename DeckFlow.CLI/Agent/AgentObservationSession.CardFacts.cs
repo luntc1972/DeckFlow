@@ -128,8 +128,7 @@ public sealed partial class AgentObservationSession
     {
         var authorization = state.RunSpec.Authorization;
         var distinctIds = ids.OfType<Guid>().Distinct().ToArray();
-        if (distinctIds.Length > 0 && !authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
-            && permission.AllowedData.Contains(AgentProviderData.CardId)))
+        if (distinctIds.Length > 0 && !AgentRunAuthorization.AllowsProviderData(authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardId))
         {
             return (Failed(evidence, AgentEvidenceStatus.Blocked, "Scryfall card facts are outside the sealed provider authorization."),
                 AgentErrorCode.UnsupportedProvider);

@@ -57,8 +57,7 @@ public sealed partial class AgentObservationSession
     private static bool UsesDeckToolKnowledge(string tool) => tool is "cutlab" or "manabase" or "category-suggest";
 
     private static bool AllowsCardNames(AgentRunAuthorization authorization, AgentProvider provider) =>
-        authorization.Providers.Any(permission => permission.Provider == provider
-            && permission.AllowedData.Contains(AgentProviderData.CardName));
+        AgentRunAuthorization.AllowsProviderData(authorization.Providers, provider, AgentProviderData.CardName);
 
     internal async Task<object> ObserveDeckToolAsync(AgentKnowledgeSource source, string tool, AgentToolSettings settings,
         AgentDeckRevision revision, AgentDeckRevision? comparison, AgentCommandCardCatalog catalog, string? commander,

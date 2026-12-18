@@ -49,8 +49,7 @@ internal sealed class AgentRoleCountGoalProducer(
             return Omit("knowledge snapshot not identifiable");
         }
 
-        if (!spec.Authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
-            && permission.AllowedData.Contains(AgentProviderData.CardName)))
+        if (!AgentRunAuthorization.AllowsProviderData(spec.Authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardName))
         {
             return Omit("Sealed Scryfall CardName permission is required for role assignment.");
         }

@@ -287,8 +287,8 @@ internal sealed class AgentCommandSession(
         };
 
         var permissions = state.RunSpec.Authorization.Providers;
-        bool AllowsScryfallData(AgentProviderData data) => permissions.Any(permission =>
-            permission.Provider == AgentProvider.Scryfall && permission.AllowedData.Contains(data));
+        bool AllowsScryfallData(AgentProviderData data) =>
+            AgentRunAuthorization.AllowsProviderData(permissions, AgentProvider.Scryfall, data);
 
         if (!AllowsScryfallData(AgentProviderData.CardId) || !AllowsScryfallData(AgentProviderData.CardName))
         {

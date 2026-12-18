@@ -33,12 +33,14 @@ public sealed record AgentRunAuthorization
     public AgentBatchLimits BatchLimits { get; init; } = new();
 
     /// <summary>Checks the outbound CardName permissions used by Spellbook observation.</summary>
-    public static bool AllowsSpellbookObservation(IReadOnlyList<AgentProviderPermission> providers)
-    {
-        return AllowsCardNames(AgentProvider.Spellbook) && AllowsCardNames(AgentProvider.Scryfall);
+    public static bool AllowsSpellbookObservation(IReadOnlyList<AgentProviderPermission> providers) =>
+        AllowsProviderData(providers, AgentProvider.Spellbook, AgentProviderData.CardName)
+        && AllowsProviderData(providers, AgentProvider.Scryfall, AgentProviderData.CardName);
 
-        bool AllowsCardNames(AgentProvider provider) =>
-            providers.Any(permission => permission.Provider == provider
-                && permission.AllowedData.Contains(AgentProviderData.CardName));
-    }
+    /// <summary>Lets CLI callers check whether a provider is authorized for a specific kind of data.</summary>
+    public static bool AllowsProviderData(
+        IReadOnlyList<AgentProviderPermission> providers,
+        AgentProvider provider,
+        AgentProviderData data) =>
+        providers.Any(permission => permission.Provider == provider && permission.AllowedData.Contains(data));
 }
