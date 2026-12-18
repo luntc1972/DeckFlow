@@ -126,6 +126,11 @@ internal static class LegacyBracketRetagCommand
             output.WriteLine($"Report: {reportPath}");
             return distilled == result.Items.Count ? 0 : 1;
         }
+        catch (MissingContentSchemaException exception)
+        {
+            error.WriteLine(exception.Message);
+            return 2;
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             error.WriteLine(exception.Message);

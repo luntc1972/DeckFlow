@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Content;
 /// <summary>Previews legacy bracket tags and re-distills the items from a saved preview.</summary>
 /// <param name="videoStore">The content video store.</param>
 /// <param name="distillOrchestrator">The targeted distillation orchestrator.</param>
-public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOrchestrator distillOrchestrator)
+public sealed class LegacyBracketRetag(ContentVideoStore videoStore, IDistillOrchestrator distillOrchestrator)
 {
     private const int FormatVersion = 1;
     private static readonly JsonSerializerOptions ReportJsonOptions = new() { WriteIndented = true };
@@ -23,22 +23,14 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
-        var selected = await videoStore.ListLegacyBracketTaggedItemsAsync(cancellationToken).ConfigureAwait(false);
-        var items = new List<LegacyBracketRetagPreviewItem>(selected.Count);
-        foreach (var item in selected)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var video = await videoStore.GetVideoByNaturalKeyAsync(item.KeyType, item.Key, cancellationToken).ConfigureAwait(false);
-            var transcript = video is null
-                ? null
-                : await videoStore.GetLatestTranscriptAsync(video.Id, cancellationToken).ConfigureAwait(false);
-            items.Add(new LegacyBracketRetagPreviewItem(
+        var items = await videoStore.ListLegacyBracketTaggedItemsAsync(
+            (item, transcript) => new LegacyBracketRetagPreviewItem(
                 item.KeyType,
                 item.Key,
                 item.BracketTags,
-                transcript is null ? 0m : DistillationValidation.ComputeProjectedVideoCostUsd(transcript.Body),
-                transcript is not null));
-        }
+                transcript is null ? 0m : DistillationValidation.ComputeProjectedVideoCostUsd(transcript),
+                transcript is not null),
+            cancellationToken).ConfigureAwait(false);
 
         var tagCounts = items.SelectMany(item => item.BracketTags.Distinct(StringComparer.OrdinalIgnoreCase))
             .GroupBy(tag => tag, StringComparer.OrdinalIgnoreCase)
@@ -199,3 +191,9 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
             || (tags.Contains("cEDH", comparer) && !tags.Contains("Unlimited", comparer));
     }
 }
+
+/// <summary>Indicates that the database lacks tables required for a retag preview.</summary>
+/// <param name="missingTables">The tables required by the preview query that are absent.</param>
+public sealed class MissingContentSchemaException(IReadOnlyList<string> missingTables)
+    : InvalidOperationException(
+        $"The database is missing the content schema tables: {string.Join(", ", missingTables)}. Initialize the Content KB schema before previewing.");

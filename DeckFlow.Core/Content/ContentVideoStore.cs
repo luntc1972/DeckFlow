@@ -122,13 +122,18 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
+    public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
         CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        => ListLegacyBracketTaggedItemsAsync((item, _) => item, cancellationToken);
 
+    /// <summary>Projects legacy-tagged items and their latest transcripts without initializing the schema.</summary>
+    internal async Task<IReadOnlyList<T>> ListLegacyBracketTaggedItemsAsync<T>(
+        Func<LegacyBracketTaggedItem, string?, T> project,
+        CancellationToken cancellationToken)
+    {
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await connection.QueryAsync<(string KeyType, string Key, string TagValue)>(new CommandDefinition(
+        await CheckRetagSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<(string KeyType, string Key, string TagValue, string? Transcript)>(new CommandDefinition(
             ListLegacyBracketTaggedItemsSql,
             new
             {
@@ -146,11 +151,31 @@ public sealed class ContentVideoStore : IContentVideoStore
         return rows.GroupBy(row => (row.KeyType, row.Key))
             .OrderBy(group => group.Key.KeyType, StringComparer.Ordinal)
             .ThenBy(group => group.Key.Key, StringComparer.Ordinal)
-            .Select(group => new LegacyBracketTaggedItem(
+            .Select(group => project(new LegacyBracketTaggedItem(
                 group.Key.KeyType,
                 group.Key.Key,
-                group.Select(row => row.TagValue).OrderBy(tag => tag, StringComparer.Ordinal).ToArray()))
+                group.Select(row => row.TagValue).OrderBy(tag => tag, StringComparer.Ordinal).ToArray()),
+                group.First().Transcript))
             .ToArray();
+    }
+
+    private async Task CheckRetagSchemaAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        var sql = _connectionInfo.IsSqlite
+            ? "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN @tables"
+            : """
+              SELECT table_name FROM information_schema.tables
+               WHERE table_schema = ANY(current_schemas(false))
+                 AND table_type = 'BASE TABLE' AND table_name = ANY(@tables)
+              """;
+        string[] tables = ["content_videos", "content_tags", "content_transcripts"];
+        var existing = await connection.QueryAsync<string>(
+            new CommandDefinition(sql, new { tables }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        var missing = tables.Except(existing, StringComparer.Ordinal).ToArray();
+        if (missing.Length > 0)
+        {
+            throw new MissingContentSchemaException(missing);
+        }
     }
 
     /// <inheritdoc />
@@ -661,8 +686,8 @@ public sealed class ContentVideoStore : IContentVideoStore
         )
         SELECT CASE WHEN v.youtube_video_id IS NOT NULL THEN @youtube ELSE @podcast END,
                COALESCE(v.youtube_video_id, v.rss_guid),
-               t.tag_value
-          FROM legacy_items l
+               t.tag_value,
+               (SELECT body FROM content_transcripts WHERE video_id = v.id ORDER BY id DESC LIMIT 1)          FROM legacy_items l
           JOIN content_videos v ON v.id = l.video_id
           JOIN bracket_tags t ON t.video_id = l.video_id;
         """;
