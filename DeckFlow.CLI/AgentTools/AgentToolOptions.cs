@@ -33,7 +33,7 @@ internal static class AgentToolOptions
             return CommanderBracketCatalog.FindByNumber(tier.Number)!;
         }
 
-        throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", Ruleset.Tiers.Select(option => $"{option.Number} ({option.Name})"))}.");
+        throw new AgentToolInputException($"Unknown bracket. Valid values: {DescribeBracketRange(1, CommanderRuleset.CedhTierNumber)}.");
     }
 
     internal static (AgentDeckInput A, AgentDeckInput B) ParseDeckPair(
