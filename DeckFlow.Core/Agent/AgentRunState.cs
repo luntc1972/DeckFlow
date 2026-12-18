@@ -85,9 +85,11 @@ public sealed record AgentRunState
         AcceptedRevisions = Reservations.Sum(reservation => reservation.Cost.AcceptedRevisions),
     };
 
-    /// <summary>Compares state, including preview and analyze version entries ordered by key.</summary>
+    /// <summary>Compares state, including goal data, preview entries, and analyze versions by content.</summary>
     public bool Equals(AgentRunState? other) =>
         other is not null &&
+        GoalDataEquals(GoalMeasurements, other.GoalMeasurements) &&
+        GoalDataEquals(GoalJudgments, other.GoalJudgments) &&
         object.Equals(Reservations, other.Reservations) &&
         ObservationSource == other.ObservationSource &&
         object.Equals(ObservationHealth, other.ObservationHealth) &&
@@ -114,6 +116,8 @@ public sealed record AgentRunState
     public override int GetHashCode()
     {
         var hash = new HashCode();
+        AddGoalDataHash(ref hash, GoalMeasurements);
+        AddGoalDataHash(ref hash, GoalJudgments);
         hash.Add(Reservations);
         hash.Add(ObservationSource);
         hash.Add(ObservationHealth);
@@ -142,5 +146,27 @@ public sealed record AgentRunState
         hash.Add(UpdatedAt);
         hash.Add(Runtime);
         return hash.ToHashCode();
+    }
+
+    private static bool GoalDataEquals<T>(
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, T>> left,
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, T>> right) =>
+        left.Count == right.Count && left.OrderBy(revision => revision.Key)
+            .Zip(right.OrderBy(revision => revision.Key))
+            .All(pair => pair.First.Key == pair.Second.Key
+                && pair.First.Value.OrderBy(goal => goal.Key).SequenceEqual(pair.Second.Value.OrderBy(goal => goal.Key)));
+
+    private static void AddGoalDataHash<T>(ref HashCode hash, IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, T>> data)
+    {
+        hash.Add(data.Count);
+        foreach (var revision in data.OrderBy(revision => revision.Key))
+        {
+            hash.Add(revision.Key);
+            hash.Add(revision.Value.Count);
+            foreach (var goal in revision.Value.OrderBy(goal => goal.Key))
+            {
+                hash.Add(goal);
+            }
+        }
     }
 }
