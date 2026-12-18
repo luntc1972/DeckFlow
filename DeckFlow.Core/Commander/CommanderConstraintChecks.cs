@@ -7,7 +7,7 @@ internal static class CommanderConstraintChecks
     {
         var reasons = new List<CommanderConstraintReason>();
         AddReason(CheckGameChangerTotal(facts, tier));
-        reasons.AddRange(CheckGameChangerCategoryCaps(facts, tier));
+        AddReason(CheckGameChangerCategoryCaps(facts, tier));
         AddReason(CheckTwoCardCombos(facts, tier));
         AddReason(CheckMassLandDenial(facts, tier));
         AddReason(CheckDeclaredExtraTurns(facts, tier));
@@ -33,26 +33,19 @@ internal static class CommanderConstraintChecks
         return new CommanderConstraintReason(CommanderConstraintCode.GameChangerTotal, cards, cards.Count, limit);
     }
 
-    private static IEnumerable<CommanderConstraintReason> CheckGameChangerCategoryCaps(
-        CommanderDeckFacts facts, CommanderTier tier)
+    private static CommanderConstraintReason? CheckGameChangerCategoryCaps(CommanderDeckFacts facts, CommanderTier tier)
     {
-        (CommanderGameChangerCategory Category, int? Limit)[] caps =
-            [(CommanderGameChangerCategory.PermanentFastMana, tier.MaxPermanentFastManaGameChangers)];
-
-        foreach (var (category, cap) in caps)
+        if (tier.MaxPermanentFastManaGameChangers is not int limit)
         {
-            if (cap is not int limit)
-            {
-                continue;
-            }
-
-            var cards = facts.GameChangers.Where(card => card.Category == category).Select(card => card.Name).ToArray();
-            if (cards.Length > limit)
-            {
-                yield return new CommanderConstraintReason(
-                    CommanderConstraintCode.GameChangerCategoryCap, Array.AsReadOnly(cards), cards.Length, limit, category);
-            }
+            return null;
         }
+
+        const CommanderGameChangerCategory category = CommanderGameChangerCategory.PermanentFastMana;
+        var cards = facts.GameChangers.Where(card => card.Category == category).Select(card => card.Name).ToArray();
+        return cards.Length > limit
+            ? new CommanderConstraintReason(
+                CommanderConstraintCode.GameChangerCategoryCap, Array.AsReadOnly(cards), cards.Length, limit, category)
+            : null;
     }
 
     private static CommanderConstraintReason? CheckTwoCardCombos(CommanderDeckFacts facts, CommanderTier tier)
