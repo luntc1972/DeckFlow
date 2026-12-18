@@ -152,7 +152,7 @@ internal static class LegacyBracketRetagCommand
             using var report = File.Open(reportPath, FileMode.Open, FileAccess.Read, share);
             var sqliteHeader = "SQLite format 3\0"u8;
             Span<byte> header = stackalloc byte[sqliteHeader.Length];
-            if (report.ReadAtLeast(header, header.Length, throwIfEndOfStream: false) == header.Length
+            if (report.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length
                 && header.SequenceEqual(sqliteHeader))
             {
                 return true;
@@ -185,9 +185,9 @@ internal static class LegacyBracketRetagCommand
                 Span<byte> reportBuffer = stackalloc byte[4096];
                 Span<byte> previewBuffer = stackalloc byte[4096];
                 int count;
-                while ((count = report.ReadAtLeast(reportBuffer, reportBuffer.Length, throwIfEndOfStream: false)) > 0)
+                while ((count = report.ReadAtLeast(reportBuffer, reportBuffer.Length, throwOnEndOfStream: false)) > 0)
                 {
-                    if (preview.ReadAtLeast(previewBuffer, count, throwIfEndOfStream: false) != count
+                    if (preview.ReadAtLeast(previewBuffer, count, throwOnEndOfStream: false) != count
                         || !reportBuffer[..count].SequenceEqual(previewBuffer[..count]))
                     {
                         return false;
