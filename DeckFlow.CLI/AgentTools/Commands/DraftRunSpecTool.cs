@@ -45,6 +45,11 @@ internal static class DraftRunSpecTool
             throw new AgentToolInputException($"Output file already exists at '{path}'.");
         }
 
+        if (Directory.Exists(path))
+        {
+            throw new AgentToolInputException($"Output path is an existing directory at '{path}'.");
+        }
+
         if (!Directory.Exists(Path.GetDirectoryName(path)))
         {
             throw new AgentToolInputException($"Output directory does not exist for '{path}'.");
