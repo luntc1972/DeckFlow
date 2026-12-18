@@ -50,8 +50,10 @@ public interface IContentVideoStore
     /// <summary>
     /// Lists items with legacy bracket tags, ordered by natural-key type and key using ordinal comparison.
     /// </summary>
+    /// <remarks>This operation does not initialize the content schema.</remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Matching items and all their current bracket tags.</returns>
+    /// <returns>Matching items with their current bracket tags and the transcript body with the highest ID, or null if no transcript exists.</returns>
+    /// <exception cref="MissingContentSchemaException">The content schema is missing.</exception>
     Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
         CancellationToken cancellationToken = default);
 

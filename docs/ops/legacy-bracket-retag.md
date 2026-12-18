@@ -7,10 +7,10 @@ Reports identify items by typed natural keys. A `youtube_channel` key contains t
 ## Preview, review, and apply
 
 1. Run the preview to write a JSON report with the selected items, counts by tag, and projected spend at full distillation cost per item. An item without a stored transcript has a zero projection. Preview makes no LLM calls and leaves stored content and artifacts unchanged. Preview runs without changing the schema and exits 2 if the required Content KB tables are missing.
-2. Review the selected keys and projected spend. Pass the reviewed preview file to `--expect-report` with `--apply`. Apply processes only the keys listed in that file, in report order. Apply refuses a preview that repeats the same typed key. Apply writes an initial report before processing any item, so the report parent directory must exist and the destination must be writable. If the preview is empty, there is nothing to apply.
+2. Review the selected keys and projected spend. Pass the reviewed preview file to `--expect-report` with `--apply`. Apply processes only the keys listed in that file, in report order. Apply refuses a preview that repeats the same typed key. Apply writes an initial report with `InProgress` set to `true` before processing any item, so the report parent directory must exist and the destination must be writable. Every final report sets `InProgress` to `false`. If the preview is empty, there is nothing to apply.
 3. Read the apply report before exporting or publishing.
 
-`--report` must use a path distinct from the SQLite database and the reviewed preview, including through a symbolic link. The command does not detect hard links.
+`--report` must use a path distinct from the SQLite database and the reviewed preview. The command refuses an existing report target with a SQLite database header or, on apply, bytes identical to the reviewed preview. The content check applies through symbolic links and hard links.
 
 Apply requires `DECKFLOW_LLM_PROVIDER=claude` and a working Claude CLI subscription. The provider value is case-insensitive and surrounding whitespace is ignored. An unset or blank value selects metered OpenAI, and apply refuses it with exit code 2, as it does an explicit `openai` value.
 
@@ -43,4 +43,4 @@ When Ctrl+C cancels apply, the apply report records the completed outcomes and s
 | --- | --- |
 | 0 | Preview report saved, or every apply item distilled. |
 | 1 | An apply item failed or was not found, apply was cancelled, or the command encountered an operational error. |
-| 2 | Request refused, including a missing SQLite database, missing preview schema, a metered provider, a missing or invalid reviewed report (including duplicate typed keys), an unwritable initial apply report destination, or conflicting arguments or report paths. The command does not create a missing SQLite database. |
+| 2 | Request refused, including a missing SQLite database, missing preview schema, a metered provider, a missing or invalid reviewed report (including duplicate typed keys), any apply report write failure, or conflicting arguments or report paths. The command does not create a missing SQLite database. |
