@@ -77,6 +77,10 @@ public sealed class LegacyBracketRetag(ContentVideoStore videoStore, IDistillOrc
                 {
                     refusal = "A readable preview with a supported format version and a nonempty list of valid keys is required.";
                 }
+                else if (preview.Items.Select(item => (item.KeyType, item.Key)).Distinct().Count() != preview.Items.Count)
+                {
+                    refusal = "The preview contains a duplicate typed key.";
+                }
                 else
                 {
                     foreach (var item in preview.Items)
