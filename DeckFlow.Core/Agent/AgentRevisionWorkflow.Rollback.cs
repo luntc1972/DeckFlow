@@ -26,7 +26,7 @@ public sealed partial class AgentRevisionWorkflow
             }
 
             var parent = AssessRevision(state, current, currentEvidence);
-            if (IsRemovalsOnly(state.RunSpec) && target.Entries.Any(card => card.Quantity > current.Entries
+            if (state.RunSpec.IsRemovalsOnly() && target.Entries.Any(card => card.Quantity > current.Entries
                 .Where(existing => existing.CardId == card.CardId && existing.Zone == card.Zone)
                 .Sum(existing => (long)existing.Quantity)))
             {

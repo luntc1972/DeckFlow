@@ -49,4 +49,6 @@ public sealed record AgentRunSpec
 
     /// <summary>Immutable user authorization and budget provenance.</summary>
     public AgentRunAuthorization Authorization { get; init; } = new();
+
+    internal bool IsRemovalsOnly() => Mode == AgentMode.Trim || Pool.RemovalsOnly;
 }

@@ -49,7 +49,7 @@ public sealed partial class AgentRevisionWorkflow(
         }
 
         var limits = state.RunSpec.Authorization.BatchLimits;
-        var removalsOnly = IsRemovalsOnly(state.RunSpec);
+        var removalsOnly = state.RunSpec.IsRemovalsOnly();
         if (changes.BaseRevisionId == Guid.Empty)
         {
             return Fail<AgentRevisionPreview>(AgentErrorCode.InvalidChangeSet, "A change set must specify its base revision.");
@@ -444,7 +444,7 @@ public sealed partial class AgentRevisionWorkflow(
             (entries, new AgentDeckValidationIssue { Reason = reason, Detail = detail });
 
         var limits = spec.Authorization.BatchLimits;
-        if (IsRemovalsOnly(spec) && (changes.Adds.Count > 0
+        if (spec.IsRemovalsOnly() && (changes.Adds.Count > 0
             || changes.Removes.Any(card => !spec.Pool.OriginalEntries.Any(original =>
                 original.CardId == card.CardId && original.Zone == card.Zone))))
         {
@@ -496,8 +496,6 @@ public sealed partial class AgentRevisionWorkflow(
             Quantity = (int)entry.Value
         })), null);
     }
-
-    private static bool IsRemovalsOnly(AgentRunSpec spec) => spec.Mode == AgentMode.Trim || spec.Pool.RemovalsOnly;
 
     private static AgentCardQuantity[] Ordered(IEnumerable<AgentCardQuantity> cards) =>
         cards.OrderBy(card => card.CardId).ThenBy(card => card.Zone).ToArray();

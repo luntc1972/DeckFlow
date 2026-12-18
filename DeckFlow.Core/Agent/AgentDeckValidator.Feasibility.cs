@@ -120,7 +120,7 @@ public sealed partial class AgentDeckValidator
         }
 
         var minimum = mandatory + remainingExcess;
-        if (IsRemovalsOnly(spec) && count - minimum < DeckLegality.CommanderDeckSize)
+        if (spec.IsRemovalsOnly() && count - minimum < DeckLegality.CommanderDeckSize)
         {
             if (remainingExcess > 0)
             {
@@ -145,19 +145,17 @@ public sealed partial class AgentDeckValidator
     private static Dictionary<(Guid CardId, AgentZone Zone), long> RequiredQuantities(IEnumerable<AgentCardQuantity> cards) =>
         cards.GroupBy(card => (card.CardId, card.Zone)).ToDictionary(group => group.Key, group => (long)group.Max(card => card.Quantity));
 
-    private static bool IsRemovalsOnly(AgentRunSpec spec) => spec.Mode == AgentMode.Trim || spec.Pool.RemovalsOnly;
-
     private static Dictionary<(Guid CardId, AgentZone Zone), long>? MainDeckPoolLimits(AgentRunSpec spec)
     {
         if (spec.Pool.Mode == AgentPoolMode.AllLegal)
         {
-            return IsRemovalsOnly(spec)
+            return spec.IsRemovalsOnly()
                 ? Quantities(spec.Pool.OriginalEntries.Where(entry => entry.Zone == AgentZone.MainDeck))
                 : null;
         }
 
         var permitted = Quantities(spec.Pool.Entries.Where(entry => entry.Zone == AgentZone.MainDeck));
-        if (!IsRemovalsOnly(spec))
+        if (!spec.IsRemovalsOnly())
         {
             return permitted;
         }
