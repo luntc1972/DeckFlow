@@ -948,8 +948,8 @@ public sealed class AgentCommandTests
             Reason = "One engine outlet."
         });
 
-        var unmet = Assert.Single(status.GetProperty("status").GetProperty("unmetRequirements").EnumerateArray()
-            .Where(goal => Text(goal, "kind") == nameof(AgentGoalKind.StrategicAssessment)));
+        var unmet = Assert.Single(status.GetProperty("status").GetProperty("unmetRequirements").EnumerateArray(),
+            goal => Text(goal, "kind") == nameof(AgentGoalKind.StrategicAssessment));
         Assert.Equal(strategicGoalIndex, unmet.GetProperty("goalIndex").GetInt32());
         Assert.Equal(nameof(AgentGoalEvaluationStatus.Assessed), Text(unmet, "status"));
     }
