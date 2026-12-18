@@ -35,10 +35,10 @@ Pass `--published-root <directory>` to preview to count Markdown files with a le
 
 A failed item keeps its old database output and distill status, so its legacy tags leave it eligible for the next preview. If the final database write fails, the regenerated artifact and content-site-index row can already be ahead of the database. **Re-run preview and apply until the apply report shows no failures.**
 
-When Ctrl+C cancels apply, the apply report records the completed outcomes and sets `Cancelled` to `true`. The command does not guarantee a nonzero exit code for cancellation. Check the report's `Cancelled` field and run a fresh preview before resuming.
+When Ctrl+C cancels apply, the apply report records the completed outcomes and sets `Cancelled` to `true`. A cancelled apply exits 1, the same code as an item failure. Check the report's `Cancelled` field and run a fresh preview before resuming.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Preview report saved, or every apply item distilled. |
-| 1 | An apply item failed or was not found, or the command encountered an operational error. |
+| 1 | An apply item failed or was not found, apply was cancelled, or the command encountered an operational error. |
 | 2 | Request refused, including a missing SQLite database at the resolved path, a metered provider, a missing or invalid reviewed report, or conflicting arguments. The command does not create a missing SQLite database. |
