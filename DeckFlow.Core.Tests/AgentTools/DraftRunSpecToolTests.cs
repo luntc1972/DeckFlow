@@ -91,6 +91,7 @@ public sealed class DraftRunSpecToolTests
         Assert.Contains("No candidate boards: the fallback import did not provide boards.", fixture.Warnings.Split('\n'));
     }
 
+    /// <summary>Checks the fallback when the source supplies no board entries.</summary>
     [Fact]
     public async Task Draft_NoBoardEntries_ReportsSourceSuppliedNone()
     {
@@ -100,6 +101,7 @@ public sealed class DraftRunSpecToolTests
         Assert.Contains("No candidate boards: the deck source supplied no candidate board entries.", fixture.Warnings.Split('\n'));
     }
 
+    /// <summary>Checks the fallback when filtering removes every board card.</summary>
     [Fact]
     public async Task Draft_AllBoardCardsFiltered_ReportsNoneRemained()
     {
@@ -211,6 +213,7 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal(AgentPoolMode.OriginalOnly, await fixture.RunInitAsync(spec));
     }
 
+    /// <summary>Checks that a Scryfall retry stays inside the throttle and produces a draft.</summary>
     [Fact]
     public async Task Draft_CollectionReturnsServiceUnavailable_RetriesInsideThrottleAndWritesDraft()
     {
@@ -222,6 +225,7 @@ public sealed class DraftRunSpecToolTests
         Assert.True(File.Exists(fixture.DraftPath));
     }
 
+    /// <summary>Checks that a front-face name resolves to the full name and merges quantities.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -243,8 +247,9 @@ public sealed class DraftRunSpecToolTests
         Assert.DoesNotContain("unresolved", fixture.Output, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Checks the default lineage depth and all owner settings in order.</summary>
     [Fact]
-    public async Task Draft_DefaultAnalyzeMode_ReportsEditableLineageDepthAndRemovalRule()
+    public async Task Draft_DefaultAnalyzeMode_ReportsOwnerSettingsInOrder()
     {
         using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
 
@@ -252,27 +257,44 @@ public sealed class DraftRunSpecToolTests
         using var json = JsonDocument.Parse(fixture.Output);
         var ownerSettings = json.RootElement.GetProperty("data").GetProperty("ownerSettings");
         Assert.Equal("4", fixture.Read().ToolSettings.Parameters[AgentToolSettings.AnalyzeMaxLineageDepth]);
-        Assert.Contains(ownerSettings.EnumerateArray(), setting => setting.GetString() ==
-            "You may change analyze.maxLineageDepth (default 4), and must remove it when changing the mode from Analyze.");
+        Assert.Equal(new[]
+        {
+            "Review mode (Analyze) and knowledge source (Local).",
+            "You may change analyze.maxLineageDepth (default 4), and must remove it when changing the mode from Analyze.",
+            "Set goals, constraints, tool settings (including bracket), pool mode, and any provider permissions.",
+            "An omitted pool mode seals OriginalOnly, so candidates is refused with UnsupportedPool.",
+            "With a pool that allows additions, the EDHREC source reports NotAuthorized unless you grant Edhrec permission."
+        }, ownerSettings.EnumerateArray().Select(setting => setting.GetString()));
     }
 
+    /// <summary>Checks that invalid output paths are rejected before loading a deck or sending requests.</summary>
     [Theory]
-    [InlineData(true, "Output file already exists")]
-    [InlineData(false, "Output directory does not exist")]
-    public async Task Draft_InvalidOutputPath_RejectsBeforeLoadingOrSending(bool existingFile, string reason)
+    [InlineData("file", "Output file already exists")]
+    [InlineData("directory", "Output path is an existing directory")]
+    [InlineData("missing parent", "Output directory does not exist")]
+    public async Task Draft_InvalidOutputPath_RejectsBeforeLoadingOrSending(string pathKind, string reason)
     {
         using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
-        var output = existingFile ? fixture.DraftPath : Path.Combine(fixture.Root, "missing", "draft.json");
+        var output = pathKind == "missing parent" ? Path.Combine(fixture.Root, "missing", "draft.json") : fixture.DraftPath;
         byte[] original = [0, 255, 13, 10];
-        if (existingFile)
+        if (pathKind == "file")
         {
             File.WriteAllBytes(output, original);
         }
+        else if (pathKind == "directory")
+        {
+            Directory.CreateDirectory(output);
+        }
 
         Assert.NotEqual(0, await fixture.InvokeAsync(Moxfield, output));
-        if (existingFile)
+        if (pathKind == "file")
         {
             Assert.Equal(original, File.ReadAllBytes(output));
+        }
+        else if (pathKind == "directory")
+        {
+            Assert.True(Directory.Exists(output));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(output));
         }
         else
         {
@@ -288,6 +310,7 @@ public sealed class DraftRunSpecToolTests
         Assert.Contains(output, message);
     }
 
+    /// <summary>Checks that the Archidekt sideboard is omitted and its total quantity is reported once.</summary>
     [Fact]
     public async Task Draft_ArchidektSideboard_OmitsCardsAndReportsQuantityOnce()
     {
@@ -301,6 +324,7 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal("Omitted 3 Archidekt sideboard cards because only Maybeboard is supported.", fixture.Warnings);
     }
 
+    /// <summary>Checks that text input omits the unsupported Considering board.</summary>
     [Fact]
     public async Task Draft_TextConsideringZone_OmitsUnsupportedBoard()
     {
