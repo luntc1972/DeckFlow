@@ -79,6 +79,12 @@ internal static class LegacyBracketRetagCommand
                 return 2;
             }
 
+            if (sqlitePath is not null && !File.Exists(sqlitePath))
+            {
+                error.WriteLine($"SQLite database does not exist: {sqlitePath}");
+                return 2;
+            }
+
             var connection = sqlitePath is not null
                 ? RelationalDatabaseConnection.FromSqlitePath(sqlitePath)
                 : new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres,

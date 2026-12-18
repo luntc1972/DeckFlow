@@ -71,8 +71,9 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Apply_WithMeteredProvider_WritesRefusalWithoutOpeningDatabase()
+    public async Task Apply_WithMeteredProvider_WritesRefusalWithoutInitializingDatabase()
     {
+        await File.WriteAllTextAsync(DatabasePath, string.Empty);
         await File.WriteAllTextAsync(PreviewPath,
             JsonSerializer.Serialize(new { FormatVersion = 1, Items = new[] { new { KeyType = ContentSourceType.Youtube, Key = "legacy-video" } } }));
 
@@ -82,15 +83,16 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("subscription LLM provider", result.Error);
         Assert.Contains(ApplyPath, result.Output);
-        Assert.False(File.Exists(DatabasePath));
+        Assert.Equal(0L, new FileInfo(DatabasePath).Length);
         using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(ApplyPath));
         Assert.Contains("subscription LLM provider", saved.RootElement.GetProperty("RefusalReason").GetString()!);
         Assert.Equal(0, saved.RootElement.GetProperty("Items").GetArrayLength());
     }
 
     [Fact]
-    public async Task Apply_WithInvalidPreview_RefusesWithoutOpeningDatabase()
+    public async Task Apply_WithInvalidPreview_RefusesWithoutInitializingDatabase()
     {
+        await File.WriteAllTextAsync(DatabasePath, string.Empty);
         await File.WriteAllTextAsync(PreviewPath, "{");
 
         var result = await InvokeAsync(
@@ -99,7 +101,7 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("A readable preview", result.Error);
         Assert.True(File.Exists(ApplyPath));
-        Assert.False(File.Exists(DatabasePath));
+        Assert.Equal(0L, new FileInfo(DatabasePath).Length);
     }
 
     public void Dispose()
