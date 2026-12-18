@@ -925,46 +925,33 @@ public sealed class AgentCommandTests
     public async Task Status_AfterStrategicGoalMet_StillListsStrategicGoalKind()
     {
         const int strategicGoalIndex = 1;
-        using var run = new Fixture(complete: true, goals:
-        [
-            AgentAnalyzeWorkflowFixture.RoleGoal(),
-            new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }
-        ], goalEvidenceProducer: new AgentGoalEvidenceProducerFixture());
-        await run.InitAsync();
-
-        var change = JsonSerializer.Serialize(new
+        var status = await StatusAfterStrategicPreviewAsync(strategicGoalIndex, new AgentStrategicJudgment
         {
-            BaseRevisionId = run.InitialId,
-            Adds = new[] { Card(Land) },
-            Removes = new[] { Card(Cut) },
-            StrategicAssessments = new[]
-            {
-                new AgentPreviewStrategicAssessment
-                {
-                    GoalIndex = strategicGoalIndex,
-                    Baseline = new AgentStrategicJudgment
-                    {
-                        Assessment = AgentQualitativeAssessment.Neutral,
-                        Reason = "One engine outlet."
-                    },
-                    Candidate = new AgentStrategicJudgment
-                    {
-                        Assessment = AgentQualitativeAssessment.Favorable,
-                        Reason = "Two engine outlets."
-                    }
-                }
-            }
-        }, AgentCommandJson.Output);
-        var preview = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
-        AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId")), "apply");
-
-        var status = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
+            Assessment = AgentQualitativeAssessment.Favorable,
+            Reason = "Two engine outlets."
+        });
 
         Assert.DoesNotContain(status.GetProperty("status").GetProperty("unmetRequirements").EnumerateArray(),
             goal => Text(goal, "kind") == nameof(AgentGoalKind.StrategicAssessment));
         var strategicGoal = status.GetProperty("data").GetProperty("goals")[strategicGoalIndex];
         Assert.Equal(strategicGoalIndex, strategicGoal.GetProperty("goalIndex").GetInt32());
         Assert.Equal(nameof(AgentGoalKind.StrategicAssessment), Text(strategicGoal, "kind"));
+    }
+
+    [Fact]
+    public async Task Status_StrategicGoalNotFavorable_ListsItUnmet()
+    {
+        const int strategicGoalIndex = 1;
+        var status = await StatusAfterStrategicPreviewAsync(strategicGoalIndex, new AgentStrategicJudgment
+        {
+            Assessment = AgentQualitativeAssessment.Neutral,
+            Reason = "One engine outlet."
+        });
+
+        var unmet = Assert.Single(status.GetProperty("status").GetProperty("unmetRequirements").EnumerateArray()
+            .Where(goal => Text(goal, "kind") == nameof(AgentGoalKind.StrategicAssessment)));
+        Assert.Equal(strategicGoalIndex, unmet.GetProperty("goalIndex").GetInt32());
+        Assert.Equal(nameof(AgentGoalEvaluationStatus.Assessed), Text(unmet, "status"));
     }
 
     [Fact]
@@ -1630,6 +1617,40 @@ public sealed class AgentCommandTests
 
         AssertOk(await run.InvokeAsync("", "apply", run.RunId, await run.PreviewCutAsync()), "apply");
         return ["observe", run.RunId, run.State.CurrentRevisionId.ToString("D"), tool, "--against", run.InitialId.ToString("D")];
+    }
+
+    private static async Task<JsonElement> StatusAfterStrategicPreviewAsync(int strategicGoalIndex, AgentStrategicJudgment candidate)
+    {
+        using var run = new Fixture(complete: true, goals:
+        [
+            AgentAnalyzeWorkflowFixture.RoleGoal(),
+            new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }
+        ], goalEvidenceProducer: new AgentGoalEvidenceProducerFixture());
+        await run.InitAsync();
+
+        var change = JsonSerializer.Serialize(new
+        {
+            BaseRevisionId = run.InitialId,
+            Adds = new[] { Card(Land) },
+            Removes = new[] { Card(Cut) },
+            StrategicAssessments = new[]
+            {
+                new AgentPreviewStrategicAssessment
+                {
+                    GoalIndex = strategicGoalIndex,
+                    Baseline = new AgentStrategicJudgment
+                    {
+                        Assessment = AgentQualitativeAssessment.Neutral,
+                        Reason = "One engine outlet."
+                    },
+                    Candidate = candidate
+                }
+            }
+        }, AgentCommandJson.Output);
+        var preview = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId")), "apply");
+
+        return AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
     }
 
     private static JsonElement AssertOk(CommandResult result, string command)
