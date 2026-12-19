@@ -9,7 +9,7 @@ Use this skill only in the supervised session started by the user through `launc
 
 The owner can run `tool draft-run-spec --deck <url|file|-> --output <path>` before setting up a run. See [run setup](../../docs/agent-deckbuilding.md#set-up-a-run) for sealing candidate boards and granting EDHREC commander-name access.
 
-Commander tiers are 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis and comparison. The Game Changer cap is a single number set by the owner, independent of per-tier Game Changer limits. Only play experience determines cEDH intent. EDHREC candidate pages still use the pre-December bracket names.
+Commander tiers are 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis, comparison, and bracket observations. The Game Changer cap is a single number set by the owner, independent of per-tier Game Changer limits. Only play experience determines cEDH intent. EDHREC candidate pages still use the pre-December bracket names.
 
 The owner must re-initialise a run whose sealed `commanderRulesetId` is missing or differs from the current ruleset. Until then, `analysis`, `compare`, `cutlab`, `manabase`, `bracket`, and `candidates` with a sealed bracket refuse to run, including when matching evidence is cached. See [Commander ruleset](../../docs/agent-deckbuilding.md#commander-ruleset).
 

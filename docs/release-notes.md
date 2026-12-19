@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Agent CLI:** The `bracket` observation assesses a stored deck revision and reports the Commander ruleset ID, bracket floor, target tier, constraint reasons, and ban findings. The observation is partial when combo data is unavailable.
 - **cEDH mana base:** The enabled hybrid land target now subtracts 5.5 lands from the singleton curve. In the December 2026 calibration on 3,768 tournament decks, 22.6% fell below the hybrid target, or 10.6% with ritual credit.
 
 ### 2026.12.10 — December 2026 Commander brackets (2026-12-18)

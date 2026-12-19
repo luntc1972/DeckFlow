@@ -33,7 +33,7 @@ As the owner, run this command before `agent init`.
 dotnet run --project DeckFlow.CLI -- tool draft-run-spec --deck "$DECK_URL" --output "$SPEC"
 ```
 
-`--deck` accepts a deck URL, a decklist file, or `-` for a decklist on standard input. `--output` must name a new file in an existing directory. An existing file, an existing directory at that path, or a missing parent directory is rejected before loading the deck or sending requests. The command never overwrites a file.
+`--deck` accepts a deck URL, a decklist file, or `-` for a decklist on standard input. `--output` must name a new file in an existing directory. An existing file, an existing directory at that path, or a missing parent directory is rejected before loading the deck or sending requests. The command never overwrites a file. If the serialized draft exceeds the 256 KiB limit for `agent init`, the command fails without writing the output file.
 
 The draft contains the commanders, initial deck, canonical card identities, and any surviving candidate boards. It explicitly sets `mode` to `Analyze`, `knowledgeSource` to `Local`, and `toolSettings.parameters["analyze.maxLineageDepth"]` to `"4"`. You can change the depth to an integer from 1 to 16. If you change the mode from `Analyze`, remove that parameter because init rejects it in other modes.
 
@@ -146,7 +146,12 @@ Preview and user-authorized import attempt to measure sealed goals. DeckCount an
 - Cache hits are charged and provide no additional independent evidence. When a later measurement is omitted, the store reuses earlier available evidence only for an identical `DeckHash`. The analyze compare notice identifies the version, goal, original measurement time, and later omission reason.
 - Analyze compare reports the stored deck lists, lineage, validation failures, evidence gaps, and trade-offs. Report only the ordering the CLI supports. Unknown required goals can prevent ordering.
 
-Use `goldfish` only with valid sealed goldfish settings and an eligible analyze version. Use goldfish numbers only as context. Never use them to name a winner, claim a version is better, or give a significance verdict.
+Use `goldfish` on the current revision in Tune and Trim, or on an eligible stored version in Analyze. The run owner must seal these settings:
+
+- In `toolSettings.parameters`, set `goldfish.package` to the exact ID of a required package, `goldfish.trials` to an integer string from 2 through 20,000, and `goldfish.maxTurn` to an integer string from 1 through 20.
+- Set `toolSettings.seed` to an integer from 0 through 2,147,483,647.
+
+Use goldfish numbers only as context. Never use them to name a winner, claim a version is better, or give a significance verdict.
 
 ## Supervised Claude Code session
 
