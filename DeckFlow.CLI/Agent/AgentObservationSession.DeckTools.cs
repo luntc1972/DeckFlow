@@ -245,9 +245,10 @@ public sealed partial class AgentObservationSession
         ObservedBracket ObserveBracket(CommanderAssessment assessment)
         {
             var bans = assessment.BanFindings
-                .Where(finding => CatalogName(finding.CardName) is not null)
-                .Select(finding => new ObservedBracketBanFinding(
-                    RequireCatalogName(finding.CardName), finding.Source, finding.Placement)).ToArray();
+                .Select(finding => CatalogName(finding.CardName) is { } name
+                    ? new ObservedBracketBanFinding(name, finding.Source, finding.Placement)
+                    : null)
+                .OfType<ObservedBracketBanFinding>().ToArray();
             var reviewCards = CatalogNames(assessment.ReviewExtraTurnCards);
             return new ObservedBracket(assessment.RulesetId, assessment.EffectiveDate, assessment.Floor,
                 assessment.IsProvisional, assessment.Facts.ComboEvidence.Status != CommanderComboEvidenceStatus.Unavailable,

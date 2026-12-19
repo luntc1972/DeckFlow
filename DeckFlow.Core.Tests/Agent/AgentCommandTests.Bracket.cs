@@ -140,36 +140,25 @@ public sealed partial class AgentCommandTests
         Assert.Equal(1, result.GetProperty("omittedReviewExtraTurnCardNames").GetInt32());
     }
 
-    /// <summary>The floor reason survives after its affected card name outside the catalog is omitted.</summary>
-    [Fact]
-    public async Task Observe_BracketWithUnknownFloorReasonName_KeepsReasonAndCountsName()
+    /// <summary>A reason survives after its affected card name outside the catalog is omitted.</summary>
+    [Theory]
+    [InlineData("floorReasons", "outside-catalog-floor-9436", CommanderConstraintCode.GameChangerTotal, 0)]
+    [InlineData("targetReasons", "outside-catalog-target-4578", CommanderConstraintCode.GameChangerCategoryCap, 1)]
+    public async Task Observe_BracketWithUnknownReasonName_KeepsReasonAndCountsName(
+        string reasonProperty, string marker, CommanderConstraintCode code, int limit)
     {
-        const string marker = "outside-catalog-floor-9436";
-        using var run = new Fixture(deckTools: new DeckToolFakes(new BracketToolFake { FloorName = marker }));
+        var bracket = reasonProperty == "floorReasons"
+            ? new BracketToolFake { FloorName = marker }
+            : new BracketToolFake { TargetName = marker };
+        using var run = new Fixture(deckTools: new DeckToolFakes(bracket));
         await run.InitAsync();
 
         var evidence = await BracketEvidenceAsync(run);
-        var reason = Assert.Single(evidence.GetProperty("result").GetProperty("floorReasons").EnumerateArray());
+        var reason = Assert.Single(evidence.GetProperty("result").GetProperty(reasonProperty).EnumerateArray());
 
         Assert.DoesNotContain(marker, evidence.GetRawText());
         Assert.Empty(reason.GetProperty("affectedCards").EnumerateArray());
-        AssertBracketReason(reason, CommanderConstraintCode.GameChangerTotal, 2, 0, 1);
-    }
-
-    /// <summary>The target reason survives after its affected card name outside the catalog is omitted.</summary>
-    [Fact]
-    public async Task Observe_BracketWithUnknownTargetReasonName_KeepsReasonAndCountsName()
-    {
-        const string marker = "outside-catalog-target-4578";
-        using var run = new Fixture(deckTools: new DeckToolFakes(new BracketToolFake { TargetName = marker }));
-        await run.InitAsync();
-
-        var evidence = await BracketEvidenceAsync(run);
-        var reason = Assert.Single(evidence.GetProperty("result").GetProperty("targetReasons").EnumerateArray());
-
-        Assert.DoesNotContain(marker, evidence.GetRawText());
-        Assert.Empty(reason.GetProperty("affectedCards").EnumerateArray());
-        AssertBracketReason(reason, CommanderConstraintCode.GameChangerCategoryCap, 2, 1, 1);
+        AssertBracketReason(reason, code, 2, limit, 1);
     }
 
     /// <summary>Missing combo data yields partial evidence without reuse even when the floor is not provisional.</summary>
