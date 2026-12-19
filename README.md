@@ -68,7 +68,7 @@ Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competiti
 
 For supervised runs, an unset bracket means tier 3 for analysis and comparison. The Game Changer cap is one owner-set number independent of per-tier Game Changer limits. Tier 5 does not imply cEDH intent, which comes only from play experience. EDHREC candidate pages still use the pre-December bracket names.
 
-Re-initialise any run with a missing or different `commanderRulesetId`. Until then, `analysis`, `compare`, `cutlab`, `manabase`, and `candidates` with a sealed bracket refuse to run, even with cached evidence. See the [Commander ruleset for supervised runs](docs/agent-deckbuilding.md#commander-ruleset).
+Re-initialise any run with a missing or different `commanderRulesetId`. Until then, `analysis`, `compare`, `cutlab`, `manabase`, `bracket`, and `candidates` with a sealed bracket refuse to run, even with cached evidence. See the [Commander ruleset for supervised runs](docs/agent-deckbuilding.md#commander-ruleset).
 
 The tool commands share these options. `draft-run-spec` does not accept `--knowledge-source` or require category knowledge.
 

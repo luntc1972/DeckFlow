@@ -43,9 +43,9 @@ Unresolved commander or mainboard cards cause exit status 4 and no draft. Unreso
 
 ### Commander ruleset
 
-Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis and comparison. The Game Changer cap is a single number set by the owner and applies independently of the per-tier Game Changer limits. Tier 5 does not imply cEDH intent. Only the play experience determines that intent. EDHREC candidate pages still use the pre-December bracket names.
+Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis, comparison, and bracket observations. The Game Changer cap is a single number set by the owner and applies independently of the per-tier Game Changer limits. Tier 5 does not imply cEDH intent. Only the play experience determines that intent. EDHREC candidate pages still use the pre-December bracket names.
 
-Initialization seals the current `toolSettings.commanderRulesetId` even when the run has no Game Changer cap. If the ID is missing or differs from the current ruleset, re-initialise the run. Until then, `analysis`, `compare`, `cutlab`, `manabase`, and `candidates` with a sealed bracket refuse to run, even when matching evidence is cached.
+Initialization seals the current `toolSettings.commanderRulesetId` even when the run has no Game Changer cap. If the ID is missing or differs from the current ruleset, re-initialise the run. Until then, `analysis`, `compare`, `cutlab`, `manabase`, `bracket`, and `candidates` with a sealed bracket refuse to run, even when matching evidence is cached.
 
 `GameChangerCapUnknown` at init can mean the Commander ruleset could not be read, even for a run without a cap.
 
@@ -68,6 +68,7 @@ Run these commands from the repository root. Set shell variables to the IDs retu
 
 ```bash
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" cutlab
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" bracket
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" goldfish
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" commander-categories --revision "$REVISION_ID"
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" candidates
@@ -99,7 +100,7 @@ The run seals the allowed providers and data types. Local knowledge reads catego
 | Provider | What can leave the machine |
 | --- | --- |
 | Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. |
-| Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `analysis`, and `compare` deck tools can send deck card names. These observations also require Scryfall card-name permission. |
+| Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `bracket`, `analysis`, and `compare` deck tools can send deck card names. These observations also require Scryfall card-name permission. |
 | DeckFlow production API | Production knowledge calls can send commander names or card names, depending on the tool, along with the API credential. |
 | EDHREC | Only `candidates` can send a commander name (in the page URL), and only when the run spec authorizes `Edhrec` for `CommanderName`. A bracketed request also includes the bracket slug. Sealed deck tools suppress EDHREC. |
 | EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |

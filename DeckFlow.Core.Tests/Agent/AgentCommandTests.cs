@@ -16,6 +16,7 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.DependencyInjection;
@@ -2451,7 +2452,7 @@ public sealed partial class AgentCommandTests
             throw new InvalidOperationException("Sealed host wiring must resolve without HTTP requests.");
     }
 
-    private sealed class DeckToolFakes : ICutLabPageService, IManabaseRunService, IDeckAnalysisPacketService,
+    private sealed class DeckToolFakes(BracketToolFake? bracket = null) : ICutLabPageService, IManabaseRunService, IDeckAnalysisPacketService,
         IDeckComparisonService, IDeckSyncService, ICategorySuggestionService
     {
         internal const string Sentinel = "forbidden-provider-text-93043";
@@ -2471,6 +2472,7 @@ public sealed partial class AgentCommandTests
         {
             "cutlab" => ["CutLabData", "DeckName", "SerializedStateJson", "ErrorMessage", "CardTextByCardName", "Warnings"],
             "manabase" => ["ImportWarning", "InputSummary", "PromptSwapPrompt", "NotAppliedOverrides"],
+            "bracket" => ["PromptArtifact", "ImportWarning", "Tiers"],
             "analysis" => ["DecklistText", "ReferenceText", "InputSummary", "ImportWarning", "AnalysisPromptText",
                 "SuggestedChatTitle", "DeckProfileSchemaJson", "SetUpgradePromptText", "RequestContextText", "TimingSummary",
                 "SetUpgradeCardText"],
@@ -2489,6 +2491,11 @@ public sealed partial class AgentCommandTests
             invocation.ConfigureServices?.Invoke(services);
             services.AddSingleton<ICutLabPageService>(this);
             services.AddSingleton<IManabaseRunService>(this);
+            if (bracket is not null)
+            {
+                services.AddSingleton<IBracketClassificationService>(bracket);
+            }
+
             services.AddSingleton<IDeckAnalysisPacketService>(this);
             services.AddSingleton<IDeckComparisonService>(this);
             services.AddSingleton<IDeckSyncService>(this);

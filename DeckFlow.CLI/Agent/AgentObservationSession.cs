@@ -325,7 +325,7 @@ public sealed partial class AgentObservationSession
         var allowsProductionKnowledge = deckTool && tool != "category-suggest"
             ? AllowsCardNames(authorization, AgentProvider.ProductionCategories)
             : AllowsCommanderNames(authorization, AgentProvider.ProductionCategories);
-        var usesDeckProviders = tool is "cutlab" or "manabase" or "analysis" or "compare";
+        var usesDeckProviders = tool is "cutlab" or "manabase" or "analysis" or "compare" or "bracket";
         if ((needsProductionKnowledge && !allowsProductionKnowledge)
             || (discovers && !AllowsCommanderNames(authorization, AgentProvider.Scryfall))
             || ((usesSpellbook || usesDeckProviders) && !AgentRunAuthorization.AllowsSpellbookObservation(authorization.Providers)))

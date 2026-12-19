@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Collections.Concurrent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -9,6 +10,7 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,7 +55,7 @@ public sealed partial class AgentObservationSession
     }
 
     internal static bool IsDeckTool(string tool) =>
-        tool is "cutlab" or "manabase" or "analysis" or "compare" or "diff" or "category-suggest";
+        tool is "cutlab" or "manabase" or "bracket" or "analysis" or "compare" or "diff" or "category-suggest";
 
     private static bool UsesDeckToolKnowledge(string tool) => tool is "cutlab" or "manabase" or "category-suggest";
 
@@ -104,7 +106,7 @@ public sealed partial class AgentObservationSession
             _ => [],
         };
 
-        var bracket = tool is "analysis" or "compare"
+        var bracket = tool is "analysis" or "compare" or "bracket"
             ? CommanderBracketCatalog.FindByNumber(settings.Bracket ?? 3)
                 ?? throw new AgentCommandException("The sealed run bracket is unsupported.", AgentErrorCode.InvalidRunInput)
             : null;
@@ -128,6 +130,14 @@ public sealed partial class AgentObservationSession
                     result.CurrentActualLands, result.CurrentTargetLands),
                 result => !string.IsNullOrWhiteSpace(result.ErrorMessage),
                 partialReason: result => result is { HasResult: true, ComboDataAvailable: false }
+                    ? "Commander Spellbook combo data was unavailable."
+                    : null),
+            "bracket" => await Run<BracketClassificationResult, ObservedBracket>(
+                (services, token) => services.GetRequiredService<IBracketClassificationService>()
+                    .ClassifyAsync(current, bracket!.Number, AgentToolOptions.PlatformKey(null),
+                        deckName: null, declaredExtraTurnPlan: false, token),
+                result => ObserveBracket(result.Assessment),
+                partialReason: result => result.Assessment.Facts.ComboEvidence.Status == CommanderComboEvidenceStatus.Unavailable
                     ? "Commander Spellbook combo data was unavailable."
                     : null),
             "manabase" => await Run<ManabaseRunResult, ObservedManabase>(
@@ -230,7 +240,28 @@ public sealed partial class AgentObservationSession
                     ? null
                     : string.Join(" ", suppressionReasons.Keys.Order(StringComparer.Ordinal)),
                 partialReason: partialReason,
-                requiresRuleset: tool is "analysis" or "compare" or "cutlab" or "manabase"));
+                requiresRuleset: tool is "analysis" or "compare" or "cutlab" or "manabase" or "bracket"));
+
+        ObservedBracket ObserveBracket(CommanderAssessment assessment)
+        {
+            var bans = assessment.BanFindings
+                .Where(finding => CatalogName(finding.CardName) is not null)
+                .Select(finding => new ObservedBracketBanFinding(
+                    RequireCatalogName(finding.CardName), finding.Source, finding.Placement)).ToArray();
+            var reviewCards = CatalogNames(assessment.ReviewExtraTurnCards);
+            return new ObservedBracket(assessment.RulesetId, assessment.EffectiveDate, assessment.Floor,
+                assessment.IsProvisional, assessment.Facts.ComboEvidence.Status != CommanderComboEvidenceStatus.Unavailable,
+                assessment.FloorReasons.Select(ObserveReason).ToArray(), assessment.TargetTier,
+                assessment.TargetReasons.Select(ObserveReason).ToArray(), bans, reviewCards,
+                assessment.BanFindings.Count - bans.Length, assessment.ReviewExtraTurnCards.Count - reviewCards.Length);
+        }
+
+        ObservedBracketReason ObserveReason(CommanderConstraintReason reason)
+        {
+            var names = CatalogNames(reason.AffectedCards);
+            return new ObservedBracketReason(reason.Code, names, reason.Count, reason.Limit, reason.Category,
+                reason.AffectedCards.Count - names.Length);
+        }
 
         DeckEntry[] ToEntries(AgentDeckRevision deck) => deck.Entries
             .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();

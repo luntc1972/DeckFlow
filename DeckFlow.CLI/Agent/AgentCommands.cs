@@ -91,7 +91,7 @@ internal sealed class AgentCommands : Command
             (_, request) => Task.FromResult<object?>(_session.ReadStatusData(request)));
         Add("compare", "Compare analyze versions using stored evidence.", [run], run,
             (_, request) => Task.FromResult<object?>(_session.Compare(request)));
-        Add("observe", "Observe commander-categories, discover, candidates, spellbook, cutlab, manabase, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
+        Add("observe", "Observe commander-categories, discover, candidates, spellbook, cutlab, manabase, bracket, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
             [run, revisionOrTool, tool, role, against, observeRevision], run,
             (context, request) =>
             {

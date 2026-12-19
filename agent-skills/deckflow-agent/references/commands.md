@@ -43,11 +43,14 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 | `spellbook` | None |
 | `cutlab` | None |
 | `manabase` | None |
+| `bracket` | None |
 | `analysis` | None |
 | `compare` | `--against <revisionId>` |
 | `diff` | `--against <revisionId>` |
 | `category-suggest` | None |
 | `goldfish` | None |
+
+The `bracket` evidence reports the Commander ruleset, floor and target tier with their reasons, combo-data availability and provisional status, ban findings, and extra-turn cards to review, independently of the owner-set Game Changer cap.
 
 `--role` is valid only for discovery. Use a case-sensitive scorable key from `DeckFlow.Web/Services/CutLab/CutLabRoleKeys.cs` and `CutLabFloorRules.cs`, such as `ramp`, `draw`, or `interaction-targeted`. `other` is display-only. Discovery is rejected before reservation under an original-pool-only trim seal, whether called directly or through `observe`. `candidates` is refused with `UnsupportedPool` under any original-pool-only seal. `--against` is valid only for `compare` and `diff`.
 
