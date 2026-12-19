@@ -11,14 +11,14 @@ The Deck Analysis page (`/deck-analysis`) guides you through a 5-step workflow. 
 
 ## Workflow layout modes
 
-Three layouts are available via the toolbar: **Guided**, **Focused**, and **Expert**. They present the same underlying steps with different amounts of context and guidance text.
+The desktop toolbar offers **Full**, **Compact**, and **Advanced** layouts. They present the same underlying steps with different amounts of context and guidance text.
 
 ## Step 1 — Deck Setup
 
 Choose an **Input method** (paste text or public deck URL) and provide either a **Moxfield** / **Archidekt** deck URL or pasted Moxfield, Archidekt, or MTG Arena deck export text. The chosen mode round-trips with the form so it survives refreshes and step navigation. The service:
 
 - Falls back to treating leading quantity-1 entries as the commander when no Commander section header is present (Moxfield plain-text exports), then validates the inferred commander against Scryfall before continuing.
-- Rejects inferred commanders that are not legal by the workflow rules: legendary creature, legendary Vehicle, or a planeswalker whose oracle text says it can be your commander.
+- Rejects inferred commanders that are not legal by the workflow rules: legendary creature, legendary Vehicle, legendary enchantment with the Background subtype, or a planeswalker whose oracle text says it can be your commander.
 
 ### Companion designator (optional)
 
@@ -33,7 +33,7 @@ Configure the analysis:
 | Setting | Purpose |
 |---|---|
 | **Target Commander Bracket** | Choose 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, or 5 Unlimited. Your AI uses this when evaluating card quality, interaction density, and upgrade suggestions. |
-| **Analysis questions** | Select one or more questions from the buckets below. |
+| **Analysis questions** | Select one or more questions from the buckets below, enter a freeform question, or do both. |
 | **Card name** | Required when card-specific questions are selected. |
 | **Budget amount** | Required when the budget-upgrade question is selected. |
 | **Decklist export format** | Moxfield or Archidekt — required when category questions are selected; optional for versioning questions. |
@@ -43,9 +43,9 @@ Configure the analysis:
 
 Click **Generate Analysis Packet** to build the reference data and analysis prompt. The generated prompt uses `##` section headings (TASK, EVIDENCE RULES, BRACKET GUIDANCE, ANALYSIS QUESTIONS, OUTPUT FORMAT, REFERENCE DATA, DECKLIST) to keep long prompts structured.
 
-The packet records the ruleset ID in `commander_ruleset` (currently `commander-2026-12-14`).
+The packet records the ruleset ID in `commander_ruleset` (currently `commander-2026-12-14`). When the multi-axis score is enabled, the prompt includes DeckFlow's computed bracket floor and the constraints behind it for the AI's bracket assessment.
 
-The REFERENCE DATA block lists every deck card with its mana cost, type, and Oracle text. If the site operator has enabled the reference recency gate, Oracle text is condensed to mana cost and type for cards older than a year — these are already well known to the AI — while recent cards keep their full text. This trims prompt length without changing the analysis; by default the full Oracle text is included for every card.
+The REFERENCE DATA block lists every deck card with its mana cost, type, and, by default, full Oracle text. If the site operator disables `analysis.reference.full-oracle-text`, the block omits Oracle text for dated non-commander cards in the current deck that are older than a year. Commanders, candidate inclusions, and cards without a known printing date keep their full text. The block also lists Commander bans and identifies cards banned only as companions.
 
 ## Step 3 — Analysis Results
 
@@ -63,7 +63,7 @@ When the site operator has enabled the `analysis.multi-axis-score` feature flag,
 
 The bands are **deterministic heuristic estimates** computed in DeckFlow from signals like tutors, fast mana, ramp/draw, counters, the bracket, and combo availability — there is no AI round-trip for the numbers. They are framed in the prompt as a starting read the AI re-checks, not a final grade. The flag defaults off, so the page and the artifacts are unchanged until an admin enables it.
 
-This step is local to the returned JSON. It does not regenerate the analysis packet or call upstream services again.
+Step 3 can render a saved profile on its own when the deck source is blank. If a source is present, DeckFlow loads it and may validate inferred commanders.
 
 ### If your AI splits the answer or says it's "too long"
 
@@ -71,7 +71,7 @@ If your AI breaks the reply into parts or offers to "continue," reply: **"Output
 
 ## Step 4 — Set Upgrade (optional)
 
-Select one or more recent MTG sets, or paste a condensed set packet override. The page generates a set-upgrade prompt that references the parsed deck profile and asks your AI to evaluate new cards from each set as potential inclusions, with suggested cuts, bracket-fit notes, speculative tests, and traps called out per set. For Commander/precon-style sets (`commander`, `duel_deck`, `starter`), the packet is filtered to first-print cards only so reprints don't crowd out genuinely new candidates; standard expansions are unfiltered. A deck in Step 1 is required; the parsed Step 3 deck profile is optional but strongly recommended — without it your AI gets an empty schema and produces generic recommendations.
+Select one recent MTG set or paste a condensed set packet override. The page generates a set-upgrade prompt that references the parsed deck profile and asks your AI to evaluate new cards from each set as potential inclusions, with suggested cuts, bracket-fit notes, speculative tests, and traps called out per set. For Commander/precon-style sets (`commander`, `duel_deck`, `starter`), the packet is filtered to first-print cards only so reprints don't crowd out genuinely new candidates; standard expansions are unfiltered. A deck in Step 1 is required; the parsed Step 3 deck profile is optional but strongly recommended — without it your AI gets an empty schema and produces generic recommendations.
 
 ## Step 5 — Set Upgrade Results (optional)
 
@@ -80,7 +80,7 @@ Paste the fenced `set_upgrade_report` JSON block or raw JSON payload returned fr
 - Per-set panels: top adds with suggested cuts and reasoning, traps, and speculative tests
 - Final shortlist broken into must-test, optional, and skip columns
 
-Like Step 3, this step is local to the returned JSON. You can paste a saved `set_upgrade_report` JSON file here directly without re-running the earlier steps — Step 5 runs standalone when no deck source is present.
+You can paste a saved `set_upgrade_report` JSON file into Step 5 without rerunning the earlier steps. If a set is selected, DeckFlow may fetch its card data to display rules text.
 
 ## Analysis Question Buckets
 
@@ -120,7 +120,7 @@ When any versioning or category question is selected, the analysis prompt instru
 
 When either combo question is selected, the service queries the Commander Spellbook `find-my-combos` API before building the prompt:
 
-- Returns up to 20 **included combos** (all pieces are in the deck) and up to 15 **almost-included combos** (exactly one card missing, within the deck's color identity).
+- Returns up to 20 **included combos** (all named cards are in the deck) and up to 15 **almost-included combos** (exactly one card missing, within the deck's color identity). For conditional matches, the `Requires` line lists the additional pieces and how many of each are needed.
 - Each combo entry lists the card names, results, and up to 300 characters of instructions.
 - Results are injected as a reference block in the prompt. Your AI is told to treat this data as authoritative.
 - API failures degrade gracefully — the analysis continues without combo data rather than failing.
@@ -129,6 +129,6 @@ When either combo question is selected, the service queries the Commander Spellb
 
 Use **Download session (.zip)** in the sticky bar at the top of the page (always available, regardless of step) or in the Step 3 / Step 5 results panel to save the current artifacts locally.
 
-The zip can contain: `00-input-summary.txt`, `01-request-context.txt`, `30-reference.txt`, `31-analysis-prompt.txt`, `41-deck-profile-schema.json`, `50-set-upgrade-prompt.txt`, `40-deck-profile.json`, `51-set-upgrade-response.json`, `all-prompts.txt`, and `all-responses.txt`.
+The zip can contain: `00-input-summary.txt`, `01-request-context.txt`, `10-deck-list.txt`, `10b-deck-original.txt`, `60-interaction-audit.json`, `61-wincon-map.json`, `30-reference.txt`, `31-analysis-prompt.txt`, `41-deck-profile-schema.json`, `50-set-upgrade-prompt.txt`, `40-deck-profile.json`, `51-set-upgrade-response.json`, `all-prompts.txt`, and `all-responses.txt`.
 
-Use **Resume from a saved session (.zip)** at the top of the page to upload the same zip later. Re-import only reads `40-deck-profile.json` and `51-set-upgrade-response.json`; the other files remain in the archive for your records.
+Use **Resume from a saved session (.zip)** at the top of the page to upload the same zip later. Resume restores saved inputs and available result JSON. An archive with request context but no saved profile or set-upgrade report opens at Step 1. DeckFlow restores the bracket by tier number first and tries the saved name if needed. Check any notice about a remapped or unmatched bracket.

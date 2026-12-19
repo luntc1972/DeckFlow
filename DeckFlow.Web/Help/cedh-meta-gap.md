@@ -18,7 +18,7 @@ Paste a public Moxfield or Archidekt URL, or paste Moxfield, Archidekt, or MTG A
 - Minimum event size
 - Maximum standing
 
-The service parses the submitted deck, removes sideboard and maybeboard cards, resolves the commander, fetches matching EDH Top 16 entries, and sorts them newest-first before display.
+The service parses the submitted deck, removes sideboard and maybeboard cards, resolves the commander, fetches matching EDH Top 16 entries, and sorts them according to **Sort by**. `TOP` shows the best finishes first, breaking ties by higher win rate and then newer tournament date. `NEW` shows the newest tournaments first.
 
 ## Step 2 — Generate Meta-Gap Prompt
 
@@ -50,9 +50,9 @@ Claude also rarely splits this prompt, so switching the target AI in Step 2 is a
 
 ## Step 3 — Paste Returned JSON
 
-Paste the raw JSON or fenced `json` block back into the page. The shared JSON extractor accepts fenced responses and ignores surrounding prose or extra trailing fence noise before parsing the payload. The page renders:
+Paste only the JSON object or its fenced `json` block back into the page. Remove any surrounding prose before pasting. The page renders:
 
-- Overview and readiness score, with jump links for each result section
+- Overview and readiness score. Jump links go to **Overview**, **Deck vs. field**, and, when present, **Core Convergence** and **Recommended Edits**.
 - Win lines
 - Interaction
 - Speed
@@ -66,6 +66,6 @@ Paste the raw JSON or fenced `json` block back into the page. The shared JSON ex
 
 Use **Download meta-gap session (.zip)** in the session bar at the top of the page (always available, regardless of step) to save the current artifacts locally. Step 3 also offers **Print results**.
 
-The zip can contain: `00-input-summary.txt`, `30-meta-gap-prompt.txt`, `31-meta-gap-schema.json`, and `40-meta-gap-response.json`.
+The zip can contain: `00-input-summary.txt`, `01-request-context.txt`, `10-deck-list.txt`, `10b-deck-original.txt`, `20-edh-top16-references.json`, `30-meta-gap-prompt.txt`, `31-meta-gap-schema.json`, and `40-meta-gap-response.json`.
 
-Use **Resume from a saved session (.zip)** at the top of the page to upload the same zip later. Re-import only reads `40-meta-gap-response.json`; the other files remain in the archive for your records.
+Use **Resume from a saved session (.zip)** at the top of the page to upload the same zip later. Resume restores the saved deck, lookup filters, reference results and selections, input summary, prompt, schema, and response when present. You can resume before receiving an AI response if the archive contains saved request context.

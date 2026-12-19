@@ -1,8 +1,8 @@
 # DeckFlow Bridge
 
-Chrome/Edge Manifest V3 extension that lets DeckFlow fetch Moxfield decks through your logged-in browser session when the server cannot reach them directly.
+Chrome and Edge Manifest V3 extension that imports public Moxfield decks from your browser into supported DeckFlow forms.
 
-The bridge only responds on allowed DeckFlow origins. By default (0.1.3+) that is `deckflow.gg`, `www.deckflow.gg`, and `localhost` / `127.0.0.1` on any port over HTTP or HTTPS. Entries ending in `:*` (for example `http://localhost:*`) match any port.
+The bridge accepts deck imports only from allowed DeckFlow origins. By default (0.1.3+) that is `deckflow.gg`, `www.deckflow.gg`, and `localhost` / `127.0.0.1` on any port over HTTP or HTTPS. Entries ending in `:*` (for example `http://localhost:*`) match any port.
 
 ## Load Unpacked
 

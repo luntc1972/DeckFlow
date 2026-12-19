@@ -31,7 +31,7 @@ Pass `--published-root <directory>` to preview to count Markdown files with a le
 
 - A classifier “drop” verdict is advisory. The apply report records it, distillation continues, and the item is kept.
 - Each successful item's whole artifact is regenerated. The content-site-index row signature includes bracket tags and changes with the retag, so the next export treats the row as updated. The body hash changes only if the body text changes because hashing strips front matter.
-- Publish the regenerated files again from Studio's **Publish** action to update the published copies.
+- In Studio, open **Publish** and select **Export to private KB root** to update the published copies. Only approved entries are eligible. Restore unpublished entries on the **Published** page before exporting them again.
 
 ## Failed or cancelled apply
 

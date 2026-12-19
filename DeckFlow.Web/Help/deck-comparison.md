@@ -13,7 +13,7 @@ The Deck Comparison page (`/deck-comparison`) generates structured AI prompts fo
 
 Paste two decklists (Moxfield / Archidekt URL or Moxfield, Archidekt, or MTG Arena export text) and select a Commander Bracket for each deck. Optionally name each deck — the service falls back to the commander name if left blank. Both decks must have the same commander set; partner order does not matter.
 
-Choose a tier on the December 2026 scale for each deck: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, or 5 Unlimited. Packets record the ruleset ID. If an uploaded packet contains a saved prompt with an older or missing ruleset ID, regenerate it to enable copying that prompt.
+Choose a tier on the December 2026 scale for each deck: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, or 5 Unlimited. Packets record the ruleset ID. Resume restores each bracket by tier number when possible and tries the saved name if needed. Check any notice about a remapped or unmatched bracket. If an uploaded packet contains a saved prompt with an older or missing ruleset ID, regenerate it to enable copying that prompt.
 
 ## Step 2 — Generate Comparison Packet
 
@@ -44,8 +44,8 @@ If your AI breaks the reply into parts or offers to "continue," reply: **"Output
 
 ## Artifact saving
 
-Use **Download comparison session (.zip)** in the sticky bar at the top of the page (always available, regardless of step) or in the Step 3 results panel to save the current artifacts locally.
+Use **Download comparison session (.zip)** in the sticky bar on any step or in the Step 3 results panel to save the current artifacts locally. To save a comparison packet, enter both decks and choose both brackets. With both deck fields empty, you can save an existing comparison response on its own.
 
-The zip can contain: `00-comparison-input-summary.txt`, `10-deck-a-list.txt`, `11-deck-b-list.txt`, `12-deck-a-combos.txt`, `13-deck-b-combos.txt`, `20-comparison-context.txt`, `30-comparison-prompt.txt`, `31-comparison-schema.json`, `32-comparison-follow-up-prompt.txt`, and `40-deck-comparison-response.json`.
+The zip can contain: `00-comparison-input-summary.txt`, `01-request-context.txt`, `10-deck-a-list.txt`, `10b-deck-a-original.txt`, `11-deck-b-list.txt`, `11b-deck-b-original.txt`, `12-deck-a-combos.txt`, `13-deck-b-combos.txt`, `20-comparison-context.txt`, `30-comparison-prompt.txt`, `31-comparison-schema.json`, `32-comparison-follow-up-prompt.txt`, and `40-deck-comparison-response.json`.
 
-Use **Resume from a saved session (.zip)** at the top of the page to upload the same zip later. Re-import only reads `40-deck-comparison-response.json`; the other files remain in the archive for your records.
+Use **Resume from a saved session (.zip)** at the top of the page to upload the same zip later. Resume restores saved decks, settings, prompt artifacts, and any response. Archives with both decks and no response open at Step 2.

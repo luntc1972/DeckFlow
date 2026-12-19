@@ -3,20 +3,21 @@
 DeckFlow setup, development, and deployment guidance.
 
 ## Getting Started
-1. Restore/build: `dotnet build DeckFlow.sln`
-2. Run the web app: `dotnet run --project DeckFlow.Web`
-3. Use the CLI to compare or harvest decks: `dotnet run --project DeckFlow.CLI -- --help`
+1. Install Node.js, then run `npm install typescript` from `DeckFlow.Web`.
+2. Restore/build from the repository root: `dotnet build DeckFlow.sln`
+3. Run the web app: `dotnet run --project DeckFlow.Web`
+4. Use the CLI to compare or harvest decks: `dotnet run --project DeckFlow.CLI -- --help`
 
 ### Helper scripts
 - `scripts/run-web.sh` — bash wrapper that rebuilds `DeckFlow.Web` and launches it on `http://localhost:5173` with no browser auto-launch.
 - `scripts/run-web.ps1` — PowerShell equivalent for Windows terminals.
-- `scripts/publish-studio.ps1` — publishes `DeckFlow.Studio` as a self-contained win-x64 single-file executable (no .NET install required on the target machine). Run from Windows PowerShell; produces `artifacts/studio-release/` and `artifacts/DeckFlowStudio-<date>.zip`. See [DeckFlow.Studio/STUDIO-SETUP.md](../DeckFlow.Studio/STUDIO-SETUP.md) for full setup, launch, and secrets configuration steps. Publish writes the private KB root (`DECKFLOW_KB_ROOT`); commit it by hand.
+- `scripts/publish-studio.ps1` — publishes `DeckFlow.Studio` as a self-contained win-x64 single-file executable (no .NET install required on the target machine). Run from Windows PowerShell; produces `artifacts/studio-release/` and `artifacts/DeckFlowStudio-<date>.zip`. See [DeckFlow.Studio/STUDIO-SETUP.md](../DeckFlow.Studio/STUDIO-SETUP.md) for setup, launch, secrets, and runtime configuration of the private KB root (`DECKFLOW_KB_ROOT`).
 - For local creator tools and the private corpus, see [Studio setup](../DeckFlow.Studio/STUDIO-SETUP.md). Studio shares Web’s local category database; the content knowledge base is no longer served by Web.
 - `scripts/publish-studio.sh` — WSL bash wrapper that does the same publish via the Windows `dotnet.exe`.
 - `DECKFLOW_E2E_TEMP_DIR` — optional WSL E2E temp-directory override when Windows `%TEMP%` lookup is unavailable.
 
 ### Releasing (version + tag)
-- `scripts/release.sh 2026.07.6` or `.\scripts\release.ps1 2026.07.6` updates `DeckFlow.Web/DeckFlow.Web.csproj`, commits `chore(release): 2026.07.6`, and creates the matching lightweight git tag.
+- `scripts/release.sh 2026.07.6` or `.\scripts\release.ps1 2026.07.6` updates `DeckFlow.Web/DeckFlow.Web.csproj`, commits `chore(release): 2026.07.6`, and creates the matching annotated git tag.
 - The scripts require a clean tracked working tree, reject invalid CalVer values (`YYYY.MM` or `YYYY.MM.N`), and refuse to reuse an existing tag.
 - They do not push. After the script succeeds, run `git push --follow-tags`. The About page will show the new version after the next deploy because production reads the tracked csproj version, not git metadata.
 
@@ -24,17 +25,17 @@ DeckFlow setup, development, and deployment guidance.
 
 DeckFlow commits a monthly cEDH land-baseline snapshot under `DeckFlow.Web/Data/cedh-land-baseline/` — the per-commander land-count sample the `analysis.manabase.cedh-land-target` hybrid target reads (see the mana-base analyzer notes). The pipeline is:
 
-1. Refresh `_calib` from [TopDeck.gg](https://topdeck.gg/) v2 + Scryfall. Set `TOPDECK_API_KEY` through the broker: `python3 ~/.claude/skills/exe-secrets/scripts/secret.py exec TOPDECK_API_KEY --store deckflow_openai --as TOPDECK_API_KEY -- python3 scripts/cedh-baseline/fetch.py --outdir _calib`. Defaults to a **6-month** tier window and a **12-month** supplement scan for `SUPPLEMENT_COMMANDERS`; `--since` / `--supplement-since` override. Weekly enumeration and cached per-tournament standings supply final placements; supplements reuse standings and are deduped automatically. **Attribution follow-up:** visible TopDeck credit and a link to https://topdeck.gg/ are required wherever these data are shown; consuming views still need that follow-up.
-2. Generate the monthly report + JSON snapshot with `dotnet run --project DeckFlow.CLI -- cedh-land-baseline --data _calib --month YYYY-MM`
+1. Refresh `_calib` from [TopDeck.gg](https://topdeck.gg/) v2 + Scryfall. Set `TOPDECK_API_KEY` through the broker: `python3 ~/.claude/skills/exe-secrets/scripts/secret.py exec TOPDECK_API_KEY --store deckflow_openai --as TOPDECK_API_KEY -- python3 scripts/cedh-baseline/fetch.py --outdir _calib`. Defaults to a **6-month** tier window and a **12-month** supplement scan for `SUPPLEMENT_COMMANDERS`; `--since` / `--supplement-since` override. Weekly enumeration and cached per-tournament standings supply final placements; supplements reuse standings and are deduped automatically. **Attribution:** visible TopDeck credit and a link to https://topdeck.gg/ are required wherever these data are shown. Mana Base Analyzer credits and links TopDeck.gg beside the cEDH land range.
+2. Generate the monthly report + JSON snapshot with `dotnet run --project DeckFlow.CLI -- cedh-land-baseline --data _calib --month YYYY-MM`. If `latest.json` exists, the CLI checks for drift before writing. The allowed sample drop depends on the prior sample size. Resolve any blocking drift findings before committing a new snapshot.
 3. Commit the new dated `YYYY-MM.md` / `YYYY-MM.json` files plus the refreshed `latest.json`
 
-The CLI reclassifies each cached deck through `DeckFlow.Core/Manabase/` (the app's own classifier), applies the cEDH gate (avgMV ≤ 2.7, 95–101 cards), and emits the web-app JSON contract (`generated`, `sampleSize`, `overallMeanLands`, per-commander `n`/`landsMean`/`landsSd` for `n ≥ 3`) plus a human-readable monthly markdown report. The current 6-month snapshot is ~3,300 gated decks. Re-run the calibration harness after each refresh before flipping the flag on. See `scripts/cedh-baseline/README.md` for the operator runbook and how to add a commander to the supplement list.
+The CLI reclassifies each cached deck through `DeckFlow.Core/Manabase/` (the app's own classifier), applies the cEDH gate (avgMV ≤ 2.7, 95–101 cards), and emits the web-app JSON contract (`generated`, `sampleSize`, `overallMeanLands`, per-commander `n`/`landsMean`/`landsSd` for `n ≥ 3`) plus a human-readable monthly markdown report. The bundled December 2026 snapshot contains 3,768 gated decks. Re-run the calibration harness after each refresh before flipping the flag on. See `scripts/cedh-baseline/README.md` for the operator runbook and how to add a commander to the supplement list.
 
 ### Commander role-floor baseline
 
-DeckFlow commits a shipped commander-aware role-floor snapshot at `DeckFlow.Web/Data/role-floor-baseline/latest.json`. Generate it with `dotnet run --project DeckFlow.CLI -- role-floor-baseline --generated YYYY-MM-DD`. The command reads the committed Phase 2 findings artifact at `.planning/workstreams/cycle21-cut-lab/phases/02-role-floor-divergence-research/RESEARCH-FINDINGS.json` by default and writes the minified web-app snapshot under `DeckFlow.Web/Data/role-floor-baseline/`.
+DeckFlow commits a shipped commander-aware role-floor snapshot at `DeckFlow.Web/Data/role-floor-baseline/latest.json`. Obtain the Phase 2 research findings JSON, then run `dotnet run --project DeckFlow.CLI -- role-floor-baseline --findings <path> --generated YYYY-MM-DD` to write the minified web-app snapshot under `DeckFlow.Web/Data/role-floor-baseline/`.
 
-Options: `--findings` defaults to `.planning/workstreams/cycle21-cut-lab/phases/02-role-floor-divergence-research/RESEARCH-FINDINGS.json`; `--out` defaults to `DeckFlow.Web/Data/role-floor-baseline`; `--generated` is required and must be `YYYY-MM-DD`; `--thresholds` defaults to `scripts/role-floor-baseline/drift-thresholds.json`. The command refuses to write when the drift check fails or when any adopted role row uses a non-`postgres` source.
+Options: `--out` defaults to `DeckFlow.Web/Data/role-floor-baseline`; `--generated` is required and must be `YYYY-MM-DD`; `--thresholds` defaults to `scripts/role-floor-baseline/drift-thresholds.json`. The command refuses to write when the drift check fails or when any adopted role row uses a non-`postgres` source.
 
 ### Oracle-tag role index
 
@@ -74,20 +75,13 @@ Browser-side scripts under `DeckFlow.Web/wwwroot/ts/` compile to
 (BeforeTargets="Build") in `DeckFlow.Web.csproj`. The compiled `.js` files
 are NOT tracked in git — `dotnet build` regenerates them every time.
 
-First-time setup on a new dev machine:
-
-```
-cd DeckFlow.Web
-npm install typescript
-```
-
-This populates `DeckFlow.Web/node_modules/typescript/` so the MSBuild target
+The [setup step above](#getting-started-1) populates `DeckFlow.Web/node_modules/typescript/` so the MSBuild target
 can invoke `node ./node_modules/typescript/bin/tsc -p tsconfig.json`. The
 Render production build does the equivalent in its Docker stage
 (`RUN npm install typescript`), so deployments are unaffected.
 
 If `dotnet build DeckFlow.Web` reports a missing `tsc`, run the
-`npm install typescript` step above and rebuild.
+TypeScript setup step and rebuild.
 
 ### UI styling
 - `DeckFlow.Web/wwwroot/css/site-common.css` contains shared shell and view-level styles that apply regardless of the selected color theme.
@@ -121,16 +115,16 @@ If `dotnet build DeckFlow.Web` reports a missing `tsc`, run the
 - If you keep the default SQLite provider in a cloud host, set `MTG_DATA_DIR=/data` and mount a persistent volume there so `feedback.db` and `category-knowledge.db` survive deploys/restarts.
 - AI session artifact folders are still filesystem-backed. Set `MTG_DATA_DIR=/data` and mount a persistent volume if saved AI sessions need to survive deploys/restarts.
 - The Dockerfile's entrypoint resolves `$PORT` at container start so platforms that inject a dynamic port (Render) work without changes.
-- **Moxfield URL caveat.** Moxfield's Cloudflare edge blocks requests from datacenter IP ranges with HTTP 403/5xx. When that happens, DeckFlow automatically falls back to Commander Spellbook's public `card-list-from-url` endpoint (which accepts the same Moxfield URL) and loads the deck from there instead. The UI surfaces a warning banner noting that card printings, set codes, collector numbers, author tags/categories, and sideboard/maybeboard entries are not available through the fallback. For full metadata, users should copy the Moxfield deck export text and paste it into the deck input directly — that path continues to work from anywhere.
+- **Moxfield URL caveat.** Moxfield's Cloudflare edge can block requests from datacenter IP ranges. When the Moxfield deck request returns HTTP 401, 403, 429, 451, or 5xx, DeckFlow automatically falls back to Commander Spellbook's public `card-list-from-url` endpoint (which accepts the same Moxfield URL) and loads the deck from there instead. The UI surfaces a warning banner noting that card printings, set codes, collector numbers, author tags/categories, and sideboard/maybeboard entries are not available through the fallback. For full metadata, users should copy the Moxfield deck export text and paste it into the deck input directly — that path continues to work from anywhere.
 - **Archidekt excluded-category caveat.** Archidekt lets a deck-builder park cards in categories that are switched off for the deck — scratch lists such as `Upgrade`, `To Buy` or `_Swap In`, which the site marks `includedInDeck: false`. DeckFlow honours that: a card in any switched-off category is imported to the maybeboard and is excluded from mana base, bracket and packet analysis, exactly as Archidekt's own card count excludes it. The built-in `Commander` category still wins over an excluded category, so a commander is never demoted. When pasting Archidekt text rather than submitting a URL, export **with categories included** — Archidekt writes the exclusion as a `{noDeck}` marker inside the `[...]` category list, and an export that omits categories carries no marker for DeckFlow to read.
-- **Optional browser-extension path.** The web UI detects Moxfield deck URLs before submit on every deck tool that takes a public-URL import — Moxfield–Archidekt Deck Sync, Deck Analysis, Commander Mana Base Analyzer, Deck Primer, and Cut Lab (a Cut Lab bridge import also auto-enables the "Include sideboard" intake so the deck's sideboard overflow lands in the trimming pool). If the optional DeckFlow Bridge extension is installed and the current DeckFlow origin is allowed, the browser fetches the Moxfield deck directly and submits it through the existing form flow. As of extension v0.1.1 the default allow-list and host scope already include `deckflow.gg` (apex + `www`) and localhost, so the public site works with no manual setup; the extension also no longer injects on unrelated sites. If the extension is not installed, DeckFlow prompts the user with the included install page (`/deckflow-bridge`), which serves a downloadable ZIP from `/extensions/deckflow-bridge.zip`. Browsers do not allow the site to silently install the extension. Mobile browsers are left on the normal server/fallback path and are not prompted for the extension.
+- **Optional browser-extension path.** The web UI detects Moxfield deck URLs before submit on the [supported tools](integrations.md#browser-extension). A Cut Lab bridge import also auto-enables the "Include sideboard" intake so the sideboard overflow lands in the trimming pool. If the optional DeckFlow Bridge extension is installed and the current DeckFlow origin is allowed, the browser fetches the Moxfield deck directly and submits it through the existing form flow. If the extension is not installed, DeckFlow prompts the user with the included install page (`/deckflow-bridge`), which serves a downloadable ZIP from `/extensions/deckflow-bridge.zip`. Browsers do not allow the site to silently install the extension. Mobile browsers are left on the normal server/fallback path and are not prompted for the extension.
   The Moxfield URL fields in the web UI also include a collapsible in-app hint that links to the install page and explains the (now mostly automatic) allowed-origin setup.
 
 ### Browser extension install
 - Extension folder: `browser-extensions/deckflow-bridge`
 - Download/install page: `/deckflow-bridge` serves `/extensions/deckflow-bridge.zip` (the legacy `/extension-install.html` URL 301s here)
 - Current install mode: download ZIP, unzip it locally, then load unpacked via `chrome://extensions` or `edge://extensions`
-- Security default: the DeckFlow bridge only responds on origins on its allow list — `deckflow.gg` and localhost are pre-allowed (v0.1.1+); any other origin must be added in extension options. The content script is scoped to those hosts, so it no longer injects on every site.
+- Security default: the default allow list includes HTTPS `deckflow.gg` and `www.deckflow.gg`, plus HTTP and HTTPS `localhost` and `127.0.0.1`. Extension options authorize origins within the manifest’s scope, which covers HTTPS `deckflow.gg` and its subdomains and HTTP or HTTPS `localhost` and `127.0.0.1` only.
 - The extension contains:
   - `deckflow-bridge.js` for the optional DeckFlow web-app bridge
   - `options.html` / `options.js` for managing the allowed DeckFlow origin list

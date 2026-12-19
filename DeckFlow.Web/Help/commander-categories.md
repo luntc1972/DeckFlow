@@ -1,12 +1,14 @@
 ---
 title: Commander Category Reference
-summary: See which Archidekt tags show up most often on decks where a card is the commander.
+summary: See which Archidekt tags show up most often on decks recorded under a commander.
 order: 70
 requires_flag: tool.commander-categories.enabled
 ---
 
 # Commander Category Reference
 
-The Commander Category Reference page shows the Archidekt tags that appear most often on decks where a given card is listed as the commander. It reports what observers assigned, not what the app infers.
+The Commander Category Reference page shows the Archidekt tags observers assigned most often on decks recorded under a commander. Each deck is credited to one commander, chosen by name when there are two, so looking up the other commander can omit that deck. New harvests exclude tags attached to tokens, emblems, and art-series cards.
 
-The `% of decks` column is the share of that commander's harvested decks that run at least one card in the category — each deck is counted once, no matter how many of its cards carry the tag.
+The summary groups equivalent tags and filters labels that contain commas or fail other label checks. A category must appear in at least three decks or in at least 5% of the commander’s decks to appear in the summary.
+
+The `% of decks` column shows the share of processed, non-skipped decks for that commander with at least one qualifying observed tag in the category. Each deck counts once per category.

@@ -7,7 +7,7 @@ requires_flag: tool.deck-primer.enabled
 
 # Deck Primer
 
-The Deck Primer page (`/deck-primer`) builds a prompt you paste into ChatGPT or Claude to get back a **deck primer** — a structured, pilot-facing guide for playing a Commander deck. A primer can cover the commander's identity and role, win conditions and card choices, verified combo lines, gameplay sequencing and mulligan rules, matchup strategy, budget cuts and upgrade paths, and common-mistake reminders.
+The Deck Primer page (`/deck-primer`) builds a prompt you paste into your AI chat to get back a **deck primer** — a structured, pilot-facing guide for playing a Commander deck. A primer can cover the commander's identity and role, win conditions and card choices, verified combo lines, gameplay sequencing and mulligan rules, matchup strategy, budget cuts and upgrade paths, and common-mistake reminders.
 
 DeckFlow does not write the primer itself. It assembles a prompt grounded in your real decklist, live combo data, and metagame context, so the AI answers from facts instead of guessing. You pick which sections you want, copy the prompt, and paste it into your AI.
 
@@ -20,7 +20,7 @@ Choose an **Input method**:
 - **Paste text** — paste exported deck text (Moxfield bulk-editor output, Archidekt export, MTG Arena export, or plain text).
 - **Use public deck URL** — paste a public Moxfield or Archidekt deck URL (for example `https://moxfield.com/decks/…` or `https://archidekt.com/decks/…`).
 
-The deck is parsed and resolved. It must contain a commander and at least one mainboard card, or an error is shown. The chosen input method round-trips with the form, so it survives refreshes and step navigation.
+The deck is parsed and resolved. The parsed deck must contain a Commander entry. The chosen input method round-trips with the form, so it survives refreshes and step navigation.
 
 ## Step 2 — Choose bracket, AI platform, and sections
 
@@ -28,7 +28,7 @@ Configure the primer:
 
 | Setting | Purpose |
 |---|---|
-| **AI platform** | ChatGPT or Claude. This selects which prompt variant Step 3 shows — the wording is tuned per platform. |
+| **AI platform** | ChatGPT, Claude, or Gemini when enabled. This selects which prompt variant Step 3 shows — the wording is tuned per platform. |
 | **Target Commander Bracket** | Exhibition, Battlecruiser, Clash, High-Power (default), or Unlimited. The bracket controls which sections are available and which matchup/meta context is pulled in. |
 | **Primer style** | **Standard** (clean, paste-anywhere markdown) or **Moxfield-style rich** (adds a clickable table of contents, callout boxes, collapsible combo lines, matchup tables, and ASCII/markdown visuals for pasting into a Moxfield description). At **Unlimited** (tier 5) with **cEDH intent** enabled, a third option, **Full cEDH primer**, appears: it uses the rich formatting, forces full cEDH section coverage, and asks for extra competitive depth (fast-mana lines, operating under stax, free-interaction counts, win-by-turn windows, and named-archetype matchups). |
 | **Primer sections** | The parts of the primer you want the AI to write. |
@@ -37,14 +37,14 @@ Sections are grouped into five collapsible groups — **Identity**, **Combos**, 
 
 The available sections depend on the bracket and **cEDH intent**. Some are **Unlimited with cEDH intent only** (for example a cEDH-metagame matchup section), and some are available outside cEDH (for example battlecruiser-politics guidance). The list updates as you change the bracket or intent. If you leave the section choices alone, a sensible preset for the selected bracket is used.
 
-A Primer packet records the ruleset ID. If an uploaded packet shows a ruleset warning, regenerate the primer to enable copying the saved prompt.
+A Primer packet records the ruleset ID. Legacy packets with a cEDH target and no saved intent setting restore with cEDH intent when the target resolves to Unlimited. Other restored tiers clear that setting. If an uploaded packet shows a ruleset warning, regenerate the primer to enable copying the saved prompt.
 
 Click **Generate Primer** to build the prompt. When building, DeckFlow:
 
 - Loads and parses the deck and resolves the commander.
 - Queries the **Commander Spellbook** API for verified combos and near-combos in the list.
 - For Unlimited with cEDH intent, pulls current archetype names from **EDH Top 16** for the matchup targets.
-- Counts functional roles (ramp, draw, tutors, interaction) from category knowledge to ground the deck summary.
+- Counts matching rows for ramp, draw, tutors, and interaction from the commander's category data to ground the deck summary.
 
 ## Step 3 — Generate and copy the prompt
 
@@ -54,14 +54,14 @@ Step 3 shows three things:
 - **Deck summary** — mainboard/maybeboard/sideboard counts, commander, bracket and format, and the ramp/draw/tutor/interaction breakdown when it could be grounded.
 - **Primer prompt** — the prompt to paste into your AI, with a copy button and an approximate size (for example `~2.5 KB`). If the prompt is large enough to risk exceeding the platform's paste limit, a caution appears suggesting you trim sections or paste in parts.
 
-Copy the prompt, paste it into ChatGPT or Claude, and the AI returns the finished primer inside a single fenced `markdown` block, with sections in the order you selected. With **Moxfield-style rich** or **Full cEDH primer** selected, the prompt also asks for a table of contents, callout boxes, collapsible combo lines, tables, and ASCII/markdown visuals.
+Copy the prompt into the selected AI chat. The ChatGPT prompt requests a single fenced `markdown` block. The Claude and Gemini prompts request readable Markdown. Each asks for the selected sections in order. With **Moxfield-style rich** or **Full cEDH primer** selected, the prompt also asks for a table of contents, callout boxes, collapsible combo lines, tables, and ASCII/markdown visuals.
 
 ## Saving and resuming a session
 
-Use **Download session (.zip)** to save the current setup — deck source, bracket, AI platform, and selected sections — along with the generated prompt variants and the normalized decklist. Use **Upload & Resume** later to restore that setup from the `.zip`. The saved primer is restored **verbatim** — DeckFlow does not auto-rebuild it or re-fetch combo/meta data on resume. To refresh a primer against newer data, regenerate it explicitly with **Generate Primer** (or the **Regenerate primer** button described below).
+Use **Download session (.zip)** to save the current setup — deck source, bracket, AI platform, and selected sections — along with the generated prompt variants and the normalized decklist. Use **Upload & Resume** later to restore that setup from the `.zip`. When the site operator enables `tool.primer.stale-flag`, resume restores the saved prompt verbatim. Use **Generate Primer** or **Regenerate primer** to refresh it. With the flag off, resume rebuilds the prompt using the deck source submitted in Step 1, if supplied, or the archived deck.
 
 ## Staleness banner (optional)
 
-When the site operator has enabled the `tool.primer.stale-flag` feature flag, Step 3 warns you when a restored primer no longer matches the deck currently in Step 1. If you **Upload & Resume** a primer `.zip` while Step 1 holds a *different* deck, the old primer still renders verbatim, but a caution banner appears — *"Deck changed since this primer was generated — N cards differ. Regenerate to refresh the primer."* — with a **Regenerate primer** button.
+With the staleness flag enabled, Step 3 can warn when the restored prompt is out of date. The warning appears when the archive contains a saved generation hash and Step 1 contains a parsable pasted deck that differs from the saved deck. The banner reads *“Deck changed since this primer was generated — N cards differ. Regenerate to refresh the primer.”* Use **Regenerate primer** to refresh it.
 
-Staleness is a card-name-and-quantity comparison: reordering cards or swapping printings does **not** flag stale, while adding or removing a card, or changing a quantity, does. Nothing rebuilds on its own — regeneration is always the explicit button press. With the flag off, Step 3 and the downloaded zips are unchanged.
+Staleness checks compare board, card name, and quantity. Moving a card between boards can trigger the warning. Reordering cards or swapping printings leaves the comparison unchanged.

@@ -13,7 +13,7 @@ The Cut Lab page (`/cut-lab`) is where you take an oversized Commander pool and 
 
 Start from a public URL or paste the pool directly. Cut Lab expects a commander plus an oversized 101-150 card non-commander pool that still needs trimming.
 
-You can independently choose whether to fold in the sideboard, the considering / maybeboard, or both when those boards are where the real candidate cards live. After import, the page shows a Main / Sideboard / Considering breakdown so you can see exactly where the pool size came from.
+You can independently choose whether to fold in the sideboard, the considering / maybeboard, or both when those boards are where the real candidate cards live. After import, the page shows a Main / Sideboard / Considering breakdown so you can see exactly where the pool size came from. If you include extra boards, a repeated card keeps its quantity and printings from the first board that contains it, in this order: Commander, Main, Sideboard, then Considering.
 
 Pools under 101 cards are refused with per-board counts and advice to tick **Include sideboard** or **Include considering / maybeboard** when those excluded boards contain cards. Pools over 150 are refused separately; deselect a board only when doing so brings the pool within 150. A pool with no Commander section goes to the commander picker. If Moxfield blocks the server and selected boards cannot be loaded, paste the Moxfield export text or use the DeckFlow Bridge extension. Intake warnings remain visible even on refusal; cards outside the commanders’ color identity are warned about, not blocked.
 
@@ -21,7 +21,7 @@ Pools under 101 cards are refused with per-board counts and advice to tick **Inc
 
 Before you start cutting, declare what the deck is trying to do. You can capture the primary plan, secondary plan, intended bracket, and target play experience.
 
-Choose an intended bracket from the December 2026 scale, or let the target play experience supply the default. The **cEDH** play experience sets competitive intent. Choosing **Unlimited** alone leaves that intent off.
+Choose an intended bracket from the December 2026 scale, or let the target play experience supply the default. The **cEDH** play experience sets competitive intent, enables cEDH land handling in simulations, and uses a land target that gives credit for one-shot rituals. Choosing **Unlimited** alone leaves that intent off.
 
 That context matters because Cut Lab measures tradeoffs against the deck's actual goal. A cut that is acceptable in a slower value shell may be wrong for a deck trying to hit a specific payoff window, so the workflow starts by making that intent explicit.
 
@@ -43,11 +43,11 @@ If a pool card is part of a known Commander Spellbook combo, Cut Lab also marks 
 
 ## See the pool's structure
 
-Once the pool is loaded and locked, Cut Lab reads the deck's functional composition. It surfaces structural findings such as role and slot competition, plus weak or unmet role floors that would make later cuts risky.
+Once the pool is loaded and locked, Cut Lab reads the deck's functional composition. It surfaces structural findings such as role and slot competition, plus weak or unmet role floors that would make later cuts risky. When enabled, **Proven equivalence** identifies distinct cards with matching complete semantic profiles without recommending which to keep.
 
 The pool view is also explorable in several lighter-weight ways: a **By type** section groups every card into one primary card-type bucket, and a **By subtype** search lets you ask "how many Allies / Lessons / Legendary cards do I have?" from the rendered pool itself.
 
-You can also set configurable minimums per role. The default ramp floor scales with the commander's mana value; the default draw floor is the low end of the Command Zone template's draw band (10), and both can be raised by commander data or plan strategies. Those floors become hard guardrails for the trimming process, so the deck does not accidentally cut below the baseline you want to preserve for lands, ramp, targeted removal, mass removal, tutors, or any other tracked role.
+You can also set configurable minimums per role. The default ramp floor scales with the commander's mana value; the default draw floor is the low end of the Command Zone template's draw band (10), and both can be raised by commander data or plan strategies. Role floors can delay interaction cuts. Cut Lab warns when a proposed cut would take a role below its floor. You can still choose **Accept** to make the cut.
 
 Bracket-based role bands still use older data. Cut Lab marks approximate defaults with the old bracket band. When the tier comes from play experience, the floor label names that experience.
 
@@ -65,7 +65,7 @@ Enablers appears only when your commander rewards you for gaining life, through 
 
 ## Correct a card's roles
 
-Select a card's name in the pool to open the card window. It shows the card's current roles as chips. Use a chip's remove button to remove that role, or expand **Add a role**, pick a missing role, and choose **Add**. The commander and view-only card windows show read-only chips with no edit controls. Edits save in place without reloading, one edit at a time. Prior cut decisions are kept; the Goals and Compare panels update on **Recalculate**. Lands is fixed, and Ramp is unavailable for lands. An **Edited** chip marks pool rows with role edits. Targeted removal and mass removal are mutually exclusive; a card with no remaining roles is shown as Other. Role edits are limited to 200 cards. Edits on a card that leaves the pool (for example when **Include maybeboard** is unticked) are kept and apply again when the card returns.
+Select a card's name in the pool to open the card window. It shows the card's current roles as chips. Use a chip's remove button to remove that role, or expand **Add a role**, pick a missing role, and choose **Add**. When oracle-tag roles are enabled, the card window explains which roles come from Scryfall oracle tags. Role groups mark those roles with ◆, and the pool row’s **Tag role** badge identifies the affected roles. The commander and view-only card windows show read-only chips with no edit controls. Edits save in place without reloading, one edit at a time. Prior cut decisions are kept; the Goals and Compare panels update on **Recalculate**. Lands is fixed, and Ramp is unavailable for lands. An **Edited** chip marks pool rows with role edits. Targeted removal and mass removal are mutually exclusive; a card with no remaining roles is shown as Other. Role edits are limited to 200 cards. Edits on a card that leaves the pool (for example when **Include maybeboard** is unticked) are kept and apply again when the card returns.
 
 In the card window, choose **Reset card roles** to restore that card's inferred roles. This control appears only for edited cards. Edits stay with saved scenarios and affect role floors, cut rounds, and simulation. They do not change exports.
 
@@ -83,11 +83,11 @@ With checked commander themes and sufficient theme evidence, non-infrastructure 
 
 The important part is the stance: the tool does not tell you that a card is bad. It shows the measurable tradeoff of removing that card. You see what each proposed cut changes in the deck's numbers, which makes Cut Lab a decision-support workspace rather than a judgment engine.
 
-Theme fit also reads card type and rules text for historic, legends, artifacts, food, clues, treasure and tokens, alongside EDHREC lists. Food, clues and treasure fit when a card makes or mentions that token. Commander rules text can imply historic, food, clues or treasure themes. When a checked EDHREC theme has fewer than 20 decks, the round becomes **Round 1 · Structural cuts** instead of **Round 1 · Off-theme cuts**, and Commander themes shows “Theme data too thin (N decks) — using structural cuts.”
+Theme fit also reads card type and rules text for historic, legends, artifacts, food, clues, treasure and tokens, alongside EDHREC lists. Food, clues and treasure fit when a card makes or mentions that token. Commander rules text can imply historic, food, clues or treasure themes. When a checked EDHREC theme has fewer than 20 decks, the round becomes **Round 1 · Structural cuts** instead of **Round 1 · Off-theme cuts**, and Commander themes shows “Theme data too thin (N decks) — using structural cuts.” Use **Show all N themes** to reveal folded themes. Checked themes stay visible when the list is collapsed.
 
 ### Commander staples
 
-Cut Lab recognizes commander-specific staples from every commander, including partners, from bundled EDHREC data. It routes those cards into the **Mana base & staples** infrastructure round alongside lands and ramp, so they are proposed only after the other first-pass rounds rather than being treated as ordinary early cut candidates. Commander staple data is provided by EDHREC.
+Cut Lab recognizes commander-specific staples from every commander, including partners, from bundled EDHREC data. It routes those cards into the **Round 4 · Mana base & staples** infrastructure round alongside lands and ramp, so they are proposed only after the other first-pass rounds rather than being treated as ordinary early cut candidates. Commander staple data is provided by EDHREC.
 
 ## How it works
 
@@ -100,7 +100,7 @@ The loop is straightforward once the pool is loaded:
 
 Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, **Re-run all rounds**, what-if, adjustment, plan, or role-override request is pending, lock controls and **Delete package** are disabled; other Cut Lab requests cannot start while a lock refresh is pending. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." appears next to the control you used.
 
-Structural findings also use two combo-related labels that mean different things. **Combo-protected** means all pieces for that combo line are present, so the workspace is warning you that the card is part of a currently live line. **Enabler-starved** means that specific line is missing a partner, but the card may still be fully live in another combo or still show up elsewhere as combo-protected. Near-combo suggestions omit known lines outside the commanders’ combined color identity.
+Structural findings also use two combo-related labels that mean different things. **Combo-protected** covers complete combo lines and near-combo options with at least two pieces present. For a near combo, the finding lists the missing partner options. **Enabler-starved** means that specific line is missing a partner, but the card may still be fully live in another combo or still show up elsewhere as combo-protected. Near-combo suggestions omit known lines outside the commanders’ combined color identity.
 
 Proposal metrics show Screw as the mirror of Keepable; it is not counted as a separate moved deck number.
 
@@ -108,7 +108,7 @@ Proposal metrics show Screw as the mirror of Keepable; it is not counted as a se
 
 Choose **What if I swap this?** on an accepted cut in **Cut** to open **What-if swap** in **Check goals** with that card selected for restoration and focus the working-list card control.
 
-If you care about specific timing goals, pin them directly in the workspace. Goal probabilities and the **Compare to baseline** table are point-in-time snapshots: use **Recalculate goals** and **Recalculate analysis** to refresh them after cuts, while cut counts and structural findings update live per cut. Changing a goal turn hides the old probability until you recalculate.
+If you care about specific timing goals, pin them directly in the workspace. Goal probabilities and the **Compare to baseline** table are point-in-time snapshots: use **Recalculate goals** and **Recalculate analysis** to refresh them after cuts, while cut counts and structural findings update live per cut. Changing a goal turn hides the old probability until you recalculate. When final-role simulation is enabled, goal and what-if calculations use the roles shown in the workspace. Targeted removal, mass removal, and protection must be usable at instant speed to count as interaction spells. Qualifying channel lands can contribute through their channel ability.
 
 You can also save named scenarios locally in your browser, which makes it easy to compare different cut paths without losing your current line. For one-off experiments, run a what-if swap to replace card A with card B and immediately see every tracked goal and consistency metric recomputed before you decide whether to keep or discard the change.
 
