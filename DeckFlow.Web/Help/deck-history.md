@@ -26,11 +26,11 @@ If you come back later, upload that same file again and append the next version.
 
 The page shows every saved snapshot in the file, including when it was captured and any note you attached to it.
 
-- **Append** adds the current deck as the newest snapshot when the card list changed.
+- **Append** adds the current deck as the newest snapshot.
 - **Inspect** lets you review the ordered history as a timeline of the deck's revisions.
 - **Diff** compares any two saved versions so you can see which cards were added, removed, or had quantity changes between those points in time.
 
-If the uploaded file already contains the same card list as the current deck, DeckFlow keeps the file valid and avoids adding a redundant duplicate snapshot.
+If the latest saved snapshot has the same card list as the current deck, DeckFlow skips the duplicate.
 
 ## Hand-edit tolerance
 

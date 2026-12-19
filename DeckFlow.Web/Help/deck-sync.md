@@ -1,13 +1,15 @@
 ---
 title: Moxfield–Archidekt Deck Sync
-summary: Compare two decks and generate the delta needed to keep them in sync.
+summary: Compare two decks, add missing cards to the target, or export a full list.
 order: 40
 requires_flag: tool.deck-sync.enabled
 ---
 
 # Moxfield–Archidekt Deck Sync
 
-The Moxfield–Archidekt Deck Sync page (`/sync`) compares two decks and generates the delta import needed to bring the target deck in line with the source.
+The Moxfield–Archidekt Deck Sync page (`/sync`) compares two decks and generates a delta import that adds missing cards to the target. Existing target cards stay in place.
+
+Use the full export for a list formatted for the target platform. The comparison and exports exclude sideboard and maybeboard cards. Full Moxfield exports put commanders in a separate Commander section when the list includes commander entries.
 
 Supported sync directions:
 

@@ -30,7 +30,7 @@ Optional environment variables (set before `dotnet run`, or in a personal untrac
 
 Creator tools share Web’s local `category-knowledge.db` only when Web uses SQLite. With `DECKFLOW_DATABASE_PROVIDER=Postgres`, Web uses Postgres instead of this file. Set `MTG_DATA_DIR` to the same absolute data directory used by local Web (the directory containing that database, not its `studio` subdirectory). If unset, the category database resolves to `../artifacts` relative to the content root: run Web and Studio from their respective project directories for both to resolve the repository’s `artifacts` directory. The published Studio executable needs `MTG_DATA_DIR` set explicitly to share Web’s database.
 
-Before changing `MTG_DATA_DIR`, stop Studio and move the existing data directory (including `content-kb.db` and its artifacts) from `<cwd>/artifacts/studio` to `MTG_DATA_DIR/studio`. Otherwise Studio creates a new database and the existing pages appear empty.
+Before changing `MTG_DATA_DIR`, stop Studio and move the existing data directory (including `content-kb.db` and its artifacts) from `<old MTG_DATA_DIR>/studio` to `<new MTG_DATA_DIR>/studio`. If the old setting was unset, use `<old working directory>/artifacts/studio` as the source. Otherwise Studio creates a new database and the existing pages appear empty.
 
 Inside that folder:
 - `content-kb.db` — SQLite store (sources, videos, site index, blocked videos, harvest runs, spend ledger)
@@ -53,13 +53,13 @@ already-distilled video** in that DB. If empty, browse a channel + distill one v
 
 ## Local creator tools and private artifact root
 
-Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). The Harvest Creators page (`/creators`) allows local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
+Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). Open Deck Builders (`/deck-builders`) to see linked accounts, total and included deck counts, and last crawl times. Select a builder to open their Creator Profile. The Harvest Creators page (`/creators`) allows local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
 
-Set `DECKFLOW_KB_ROOT` to the private directory containing `content-kb/`. Studio uses this before the optional `ContentKb:PrivateRoot` configuration setting. Publish exports to this private root for manual review and commit. The private root must be a different folder from Studio's data directory; Publish refuses to run when they are the same. Published means exported locally, not deployed. The public site no longer serves the corpus. Studio no longer synchronizes with production.
+Set `DECKFLOW_KB_ROOT` to an existing private directory outside the DeckFlow product checkout. Studio uses this before the optional `ContentKb:PrivateRoot` configuration setting. Publish exports to this private root for manual review and commit. The private root must be a different folder from Studio's data directory; Publish refuses to run when they are the same. Published means exported locally, not deployed. The public site no longer serves the corpus. Studio no longer synchronizes with production.
 
 Open **Published** to browse exported Markdown files in the private root without accessing the database. Search titles, creators, and artifact text, narrow by tag, and select an artifact to preview its rendered Markdown. Refresh rescans the folders. Use the Published/Unpublished switch to browse either area; Unpublish (with inline confirmation) moves notes and their optional prompt sibling to `<kbRoot>/unpublished/<slug>/`, and Restore moves them back to `content-kb` without deleting files or overwriting an existing destination. Publish skips unpublished artifacts until you restore them on the Published page. Switch from Notes to Prompt to view and copy the paste-ready AI prompt.
 
-Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after the artifact copy succeeds. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, and no export stamp is recorded. Export never deletes files in the private root.
+Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Clear **Hide published** in Review to show **Published** and **Published-hidden** rows. Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after the artifact copy succeeds. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, and no export stamp is recorded. Export never deletes files in the private root.
 
 Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Harvest Creators page shows “Suppressed by another creator's entry.” Harvest includes current Harvest Creators display names in the representations passed to its suppression filter.
 
@@ -73,9 +73,13 @@ Set `DECKFLOW_KB_ROOT` to an existing private directory outside the product chec
 
 ### Harvest and distill
 
+In Studio’s Harvest page, use **Skip** or **Block** on discovery or pending distillation rows. Manage excluded videos on the Skipped and Blocked pages. Failed and Filtered rows show their recorded reason below the video title when available. Select those rows and run Distill again to retry.
+
 - `content-source-add` registers a source; `--url` and `--name` are required. `--type` defaults to `youtube_channel`; `podcast_rss` can also be registered, but harvest processes YouTube sources only.
 - `harvest` fetches transcripts for enabled YouTube sources only. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
 - `distill` processes harvested transcripts into artifacts. No required options; `--limit` defaults to five per enabled source, `--dry-run` estimates spend without processing, and `--video-ids` selects specific pending entries instead of applying the limit.
+
+To update legacy Commander bracket tags, run `retag-legacy-bracket-content --db <path-to-content-kb.db> --report preview.json` against the Studio database. Review the JSON, then run the command with the same `--db` and `--apply --expect-report preview.json` to re-distill the reviewed items.
 
 Example invocations (replace the placeholder URL with the desired channel URL):
 
@@ -87,7 +91,7 @@ dotnet run --project DeckFlow.CLI -- distill --limit 5
 
 ### Creator Style seeding
 
-First measure the creator's profile using Creator Profile. The Harvest Creators page links to Creator Profile by canonical slug, shows saved source or measurement status, and prefills the form from a saved source when available. Import the stated-rule seed, fuse it with the stored measured profile for the creator, then export the profiles and deck cache. Keep this order: fusion needs both the measured profile and imported rules, and export needs the resulting stored profile. Suppressed creators cannot be fused.
+First measure the creator's profile using Creator Profile. Use **Add account** to link any additional Archidekt or Moxfield usernames before measuring the combined collection. Review the deck sample. Decks with fewer than 90 cards across the mainboard and command zone are excluded by default. Use **Include** to override an automatic exclusion. If **Crawl + Measure** times out after saving card tags, Studio continues from the cache, up to four attempts total. The run stops if a timed-out attempt saves no tags. A later run can reuse saved tags. The Harvest Creators page links to Creator Profile by canonical slug, shows saved source or measurement status, and prefills the form from a saved source when available. Import the stated-rule seed, fuse it with the stored measured profile for the creator, then export the profiles and deck cache. Keep this order: fusion needs both the measured profile and imported rules, and export needs the resulting stored profile. Suppressed creators cannot be fused.
 
 - `creator-style-import-stated` reads `DECKFLOW_KB_ROOT/creator-style-seed/creator-stated-rules.json` by default; `--file` overrides it. No required options.
 - `fuse-profile` requires `--slug` (the creator slug).
@@ -107,7 +111,7 @@ dotnet run --project DeckFlow.CLI -- creator-style-index-export --db ./DeckFlow.
 
 `DECKFLOW_LLM_CLI_COMMAND` is a JSON array of strings, not a shell command string. Element zero must be a nonblank executable name; null elements are invalid. Exactly one argument must equal `{instruction}` (case-sensitive, not embedded in another argument). An invalid placeholder produces `DECKFLOW_LLM_CLI_COMMAND must contain exactly one {instruction} placeholder in the argument list.` Malformed JSON produces `DECKFLOW_LLM_CLI_COMMAND must be a JSON array of string arguments with exactly one {instruction} placeholder.` Other validation errors are `DECKFLOW_LLM_CLI_COMMAND must contain at least one element for the executable name.`, `DECKFLOW_LLM_CLI_COMMAND must be a JSON array of strings; null elements are not supported.`, and `DECKFLOW_LLM_CLI_COMMAND element 0 must be the executable name.`
 
-`DECKFLOW_LLM_CLI_TIMEOUT_SECONDS` defaults to 600 seconds (10 minutes); it must parse as a positive number of seconds representable by `TimeSpan`, with no separate configured maximum. Invalid nonpositive or nonnumeric values produce `DECKFLOW_LLM_CLI_TIMEOUT_SECONDS must be a positive number of seconds.`
+`DECKFLOW_LLM_CLI_TIMEOUT_SECONDS` defaults to 600 seconds (10 minutes) per attempt. The CLI can retry a timed-out invocation up to twice. The setting must parse as a positive number of seconds representable by `TimeSpan`, with no separate configured maximum. Invalid nonpositive or nonnumeric values produce `DECKFLOW_LLM_CLI_TIMEOUT_SECONDS must be a positive number of seconds.`
 
 From a WSL shell, use the default native CLI (no override) or provide the equivalent explicitly:
 
@@ -137,27 +141,20 @@ path.
 ### Prerequisites
 
 - **Windows x64 machine** (no .NET install required — the runtime is bundled).
-- **Build machine** (where you run the publish step): .NET 10 SDK for Windows at
-  `C:\Program Files\dotnet\dotnet.exe` — this is the machine where you checked out the
-  repo and where `scripts/publish-studio.ps1` runs.
+- **Build machine** with WSL and the .NET 10 SDK for Windows at
+  `C:\Program Files\dotnet\dotnet.exe`.
 
 ### How to publish
 
-**From Windows PowerShell (primary):**
-
-```powershell
-# From the repo root
-.\scripts\publish-studio.ps1
-```
-
-**From WSL bash:**
+From the repo root in WSL, run:
 
 ```bash
-# From the repo root (or anywhere — the script cds to the repo root)
 bash scripts/publish-studio.sh
 ```
 
-Both scripts:
+From another directory, pass the full path to `publish-studio.sh`.
+
+The script:
 
 1. Invoke **`C:\Program Files\dotnet\dotnet.exe publish`** with
    `-p:PublishProfile=win-x64-selfcontained` (selects the
@@ -171,7 +168,7 @@ Both scripts:
 
 The publish profile carries all the packaging properties (win-x64, self-contained,
 single-file, native-lib self-extract, trimming off). Nothing in `DeckFlow.Studio.csproj`
-is changed by these scripts, so the default `dotnet build` / `dotnet run` behavior is
+is changed by this script, so the default `dotnet build` / `dotnet run` behavior is
 unchanged.
 
 ### What the artifact contains — "single file" reality
@@ -198,12 +195,16 @@ and run.
 1. Unzip `DeckFlowStudio-<date>.zip` to any folder on the target Windows machine.
 2. Double-click **`DeckFlow.Studio.exe`** (or run it from a command prompt / PowerShell).
    - The console window shows startup messages, including any errors (e.g. port already in
-     use — kill whatever is on 5271 or override the port via `ASPNETCORE_URLS`).
+     use — free port 5271 or set a different loopback port as described below).
    - Set `MTG_DATA_DIR` to the absolute directory containing local Web’s `category-knowledge.db` before launching the published executable. If relocating existing Studio data, follow the migration note above.
 3. Studio **opens your default browser automatically** at **http://localhost:5271** once it
    finishes starting. If it doesn't (or you closed the tab), browse there manually.
-   (`appsettings.json` pins Kestrel to this port; you can override it at runtime with
-   `ASPNETCORE_URLS=http://localhost:XXXX` — the auto-open follows the actual bound URL.)
+   The startup log recommends `ASPNETCORE_URLS=http://localhost:NNNN`. Studio ships with a
+   Kestrel endpoint, which takes precedence over `ASPNETCORE_URLS`. Set
+   `Kestrel__Endpoints__Http__Url=http://localhost:NNNN` to change that endpoint. The browser
+   opens the actual bound URL.
+   Studio accepts only loopback bindings such as `localhost`, `127.0.0.1`, or `[::1]`.
+   A wildcard, routable IP address, or non-localhost hostname prevents startup.
    To suppress the auto-open, set `DECKFLOW_DISABLE_AUTO_BROWSER=1` before launching.
 
 On first launch Studio creates `content-kb.db` in the data dir. This is expected.
@@ -214,15 +215,15 @@ A double-clicked exe closes its console window the moment it crashes, so a start
 vanish before you read it. Studio now **writes a log file to disk** so you can see what
 happened after the fact:
 
-- Look in **`<data dir>/logs/studio-<date>.log`** — by default `artifacts/studio/logs/`
-  beside the exe (or under `MTG_DATA_DIR/studio/logs/` if you set that env var). The crash is
+- Look in **`<data dir>/logs/studio-<date>.log`** — by default `<working directory>/artifacts/studio/logs/`
+  (or `<MTG_DATA_DIR>/studio/logs/` if you set that environment variable). The crash is
   recorded there as a `[FTL]` (fatal) entry with the full stack trace.
 - **Most common cause: the port is already in use.** The log will show a Kestrel bind failure
   and a plain-language line: *"Startup bind failure — the configured port (default
   http://localhost:5271) is likely already in use…"*. Fix it by closing whatever already
   holds 5271 (another Studio instance, or the dev server), **or** launch on a different port:
   ```
-  set ASPNETCORE_URLS=http://localhost:5280
+  set Kestrel__Endpoints__Http__Url=http://localhost:5280
   DeckFlow.Studio.exe
   ```
   (then open the port you chose). Environment variables override `appsettings.json`.
@@ -248,7 +249,7 @@ variables** (configuration key `:` separator → `__` in env vars):
 | (env-only) | `MTG_DATA_DIR` | Shared local category database |
 | `DECKFLOW_LLM_PROVIDER` | `DECKFLOW_LLM_PROVIDER` | LLM distill (default=openai) |
 | (env-only) | `OPENAI_API_KEY` | OpenAI distill path |
-| (override port) | `ASPNETCORE_URLS` | Only if overriding the pinned 5271 port |
+| (override port) | `Kestrel__Endpoints__Http__Url` | Overrides the packaged Kestrel endpoint on port 5271 |
 
 Example `_launch-studio.bat` wrapper that sets configuration then runs the exe:
 

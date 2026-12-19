@@ -22,7 +22,7 @@ The MTG Decklist Converter (Convert Deck) page (`/convert`) reformats one deckli
 
 ### Commander (Moxfield source)
 
-When you convert *from* Moxfield, an optional **Commander** field appears. Moxfield exports don't always include a commander line, so if none is found in your import you can type the commander name here (with typeahead over legendary creatures and planeswalkers) and convert again to include it. If your export already names the commander, leave it blank. When a conversion finds no commander, the page shows a notice prompting you to fill this in and re-convert.
+When you convert *from* Moxfield, an optional **Commander** field appears. Moxfield exports don't always include a commander line. If none is found in your import, type a name to see suggestions for cards Scryfall identifies as eligible commanders, then convert again to include it. If your export already names the commander, leave it blank. When a conversion finds no commander, the page shows a notice prompting you to fill this in and re-convert.
 
 ## Step 3 — Copy the converted deck
 
@@ -30,5 +30,5 @@ Click **Convert** and DeckFlow renders the reformatted list in a **Converted dec
 
 ## Notes
 
-- The converted deck carries over to the other single-deck tools within the same browser tab (see **Deck Analysis** for how cross-tool carry-over works).
+- The source URL or pasted source list carries over to other single-deck tools in the same browser tab (see **Deck Analysis** for how cross-tool carry-over works). Use **Copy** to take the converted list with you.
 - This tool can be turned off by an administrator; when it is, this help topic is hidden too.
