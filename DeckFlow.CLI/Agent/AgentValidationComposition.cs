@@ -1,6 +1,5 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Extensions;
@@ -28,7 +27,7 @@ internal static class AgentValidationComposition
 
         services.AddSingleton<IAgentRunRootProbe, DriveInfoAgentRunRootProbe>();
         services.AddSingleton(TimeProvider.System);
-        if (!services.Any(service => service.ServiceType == typeof(IGameChangerCatalogDigestSource)))
+        if (!services.Any(service => service.ServiceType == typeof(IGameChangerCatalogService)))
         {
             services.AddMemoryCache();
             services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
@@ -38,14 +37,14 @@ internal static class AgentValidationComposition
             runRoot,
             provider.GetRequiredService<IAgentRunRootProbe>(),
             provider.GetRequiredService<TimeProvider>(),
-            readGameChangerCatalog: () => ReadGameChangerCatalog(provider)));
+            readGameChangerList: () => ReadGameChangerList(provider)));
     }
 
     /// <summary>Initializes a run with the supported role keys and seals the Game Changer catalog when requested.</summary>
     public static AgentRunInitResult Initialize(
         IServiceProvider services, AgentRunInitRequest request, IAgentUserBudgetFiles budgetFiles, DateTimeOffset startedAt) =>
         AgentRunInitializer.Initialize(
-            request, budgetFiles, startedAt, () => ReadGameChangerCatalog(services), AgentRoleCountSubjects.Supported);
+            request, budgetFiles, startedAt, () => ReadGameChangerList(services), AgentRoleCountSubjects.Supported);
 
     /// <summary>Loads the commander facts into a fresh resolver and creates the run's validator.</summary>
     public static async Task<AgentDeckValidator> CreateValidatorAsync(
@@ -70,7 +69,7 @@ internal static class AgentValidationComposition
         IModularCardLegalityCatalog? catalog = resolver is null
             ? null
             : await resolver.ResolveAsync(canonicalNames, cancellationToken);
-        return new AgentDeckValidator(commanderFacts, catalog, () => ReadGameChangerCatalog(services));
+        return new AgentDeckValidator(commanderFacts, catalog, () => ReadGameChangerList(services));
     }
 
     internal static async Task<AgentCommandCardCatalog.Snapshot> ResolveCardCatalogAsync(
@@ -210,11 +209,12 @@ internal static class AgentValidationComposition
             throw new NotSupportedException();
     }
 
-    internal static GameChangerCatalogSnapshot? ReadGameChangerCatalog(IServiceProvider services)
+    internal static AgentGameChangerList? ReadGameChangerList(IServiceProvider services)
     {
         try
         {
-            return services.GetService<IGameChangerCatalogDigestSource>()?.GetCatalogSnapshot();
+            var catalog = services.GetService<IGameChangerCatalogService>()?.GetCatalog();
+            return catalog is null ? null : AgentGameChangerList.TryCreate(catalog.EffectiveDate, catalog.GameChangers);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {

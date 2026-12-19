@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using DeckFlow.Core.Bracket;
 
 namespace DeckFlow.Core.Agent;
 
@@ -13,7 +12,7 @@ public static class AgentRunInitializer
         AgentRunInitRequest request,
         IAgentUserBudgetFiles budgetFiles,
         DateTimeOffset startedAt,
-        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null,
+        Func<AgentGameChangerList?>? readGameChangerList = null,
         IReadOnlySet<string>? roleCountSubjects = null)
     {
         if (request.Initiator != AgentAuthority.User)
@@ -173,11 +172,11 @@ public static class AgentRunInitializer
             }
         };
 
-        GameChangerCatalogSnapshot? gameChangerCatalog = null;
+        AgentGameChangerList? gameChangerList = null;
         if (request.Constraints.GameChangerCap.HasValue)
         {
-            gameChangerCatalog = readGameChangerCatalog?.Invoke();
-            if (!AgentGameChangerCap.IsUsable(gameChangerCatalog))
+            gameChangerList = readGameChangerList?.Invoke();
+            if (!AgentGameChangerCap.IsUsable(gameChangerList))
             {
                 return Reject(AgentErrorCode.GameChangerCapUnknown);
             }
@@ -209,10 +208,10 @@ public static class AgentRunInitializer
                 {
                     FeatureFlags = Freeze(request.ToolSettings.FeatureFlags),
                     Parameters = Freeze(request.ToolSettings.Parameters),
-                    GameChangerCatalogSha256 = gameChangerCatalog?.Sha256,
-                    GameChangerCatalogEffectiveDate = gameChangerCatalog is null
+                    GameChangerCatalogSha256 = gameChangerList?.Sha256,
+                    GameChangerCatalogEffectiveDate = gameChangerList is null
                         ? null
-                        : AgentGameChangerCap.FormatDate(gameChangerCatalog.EffectiveDate)
+                        : AgentGameChangerCap.FormatDate(gameChangerList.EffectiveDate)
                 },
                 Pool = pool,
                 Authorization = new AgentRunAuthorization

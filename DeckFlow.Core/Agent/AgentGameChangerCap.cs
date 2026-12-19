@@ -1,5 +1,4 @@
 using System.Globalization;
-using DeckFlow.Core.Bracket;
 
 namespace DeckFlow.Core.Agent;
 
@@ -8,19 +7,19 @@ public static class AgentGameChangerCap
 {
     /// <summary>Returns the cap result, or null when the run has no cap.</summary>
     /// <param name="spec">The sealed run specification.</param>
-    /// <param name="snapshot">The current shipped catalog and its provenance from the same load.</param>
+    /// <param name="list">The current shipped Game Changer list and its provenance.</param>
     /// <param name="deck">Deck entries with canonical card IDs and quantities.</param>
     /// <param name="canonicalNames">Resolved full card names keyed by canonical ID.</param>
     public static AgentGameChangerCapResult? Evaluate(
         AgentRunSpec spec,
-        GameChangerCatalogSnapshot? snapshot,
+        AgentGameChangerList? list,
         IReadOnlyList<AgentCardQuantity> deck,
         IReadOnlyDictionary<Guid, string> canonicalNames) =>
-        Evaluate(spec, snapshot, deck, canonicalNames, out _);
+        Evaluate(spec, list, deck, canonicalNames, out _);
 
     internal static AgentGameChangerCapResult? Evaluate(
         AgentRunSpec spec,
-        GameChangerCatalogSnapshot? snapshot,
+        AgentGameChangerList? list,
         IReadOnlyList<AgentCardQuantity> deck,
         IReadOnlyDictionary<Guid, string> canonicalNames,
         out IReadOnlyDictionary<Guid, bool>? classifiedCards)
@@ -37,23 +36,22 @@ public static class AgentGameChangerCap
         {
             return result with { Diagnostic = "The run has no valid Game Changer cap and catalog seal." };
         }
-        if (!IsUsable(snapshot) || snapshot is null)
+        if (!IsUsable(list) || list is null)
         {
             return result with { Diagnostic = "The shipped Game Changer catalog is unavailable or unreadable." };
         }
-        if (!string.Equals(sealedDigest, snapshot.Sha256, StringComparison.Ordinal))
+        if (!string.Equals(sealedDigest, list.Sha256, StringComparison.Ordinal))
         {
             return result with
             {
-                Diagnostic = $"Game Changer catalog digest changed. Sealed {sealedDigest}; current {snapshot.Sha256}."
+                Diagnostic = $"Game Changer catalog digest changed. Sealed {sealedDigest}; current {list.Sha256}."
             };
         }
-        if (!string.Equals(sealedDate, FormatDate(snapshot.EffectiveDate), StringComparison.Ordinal))
+        if (!string.Equals(sealedDate, FormatDate(list.EffectiveDate), StringComparison.Ordinal))
         {
             return result with { Diagnostic = "The Game Changer catalog effective date differs from the seal." };
         }
 
-        var catalogNames = snapshot.Catalog.GameChangers.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var required = spec.Constraints.LockedCards
             .Concat(spec.Constraints.RequiredPackages.SelectMany(package => package.Cards))
             .GroupBy(entry => (entry.CardId, entry.Zone))
@@ -68,7 +66,7 @@ public static class AgentGameChangerCap
                 unresolved ??= cardId;
                 continue;
             }
-            identities.Add(cardId, catalogNames.Contains(name));
+            identities.Add(cardId, list.Contains(name));
         }
 
         classifiedCards = identities;
@@ -106,11 +104,10 @@ public static class AgentGameChangerCap
         };
     }
 
-    internal static bool IsUsable(GameChangerCatalogSnapshot? snapshot) =>
-        snapshot is { EffectiveDate: var date, Sha256: { Length: 64 } digest, Catalog.GameChangers: { } names }
-        && date != default && date == snapshot.Catalog.EffectiveDate
-        && digest.All(Uri.IsHexDigit)
-        && names.All(name => !string.IsNullOrWhiteSpace(name));
+    internal static bool IsUsable(AgentGameChangerList? list) =>
+        list is { EffectiveDate: var date, Sha256: { Length: 64 } digest }
+        && date != default
+        && digest.All(Uri.IsHexDigit);
 
     internal static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
 using Xunit;
 
@@ -230,8 +229,8 @@ internal sealed class AgentWorkflowFixture : IDisposable
 
     private static string Name(Guid id) => id == Island ? "Island" : $"Synthetic {id:D}";
 
-    private static GameChangerCatalogSnapshot ReadCatalog() =>
-        new(new GameChangerCatalog(CatalogDate, [Name(Id(1)), Name(Id(2)), Name(Id(3))], [], [], []), CatalogDate, Digest);
+    private static AgentGameChangerList? ReadCatalog() =>
+        AgentGameChangerList.TryCreate(CatalogDate, [Name(Id(1)), Name(Id(2)), Name(Id(3))]);
 
     private sealed class Probe : IAgentRunRootProbe
     {

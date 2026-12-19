@@ -5,6 +5,7 @@ using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Modular;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -13,9 +14,10 @@ namespace DeckFlow.Core.Tests.Agent;
 /// <summary>Exercises the sealed cap with in-memory catalog and card facts.</summary>
 public sealed class AgentGameChangerTests
 {
-    private const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    private const string ChangedDigest = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private const string Digest = "900ecfb3c5934608aeeb67188a60780c89f4320ba493157c9a2ef559ffea487e";
+    private const string ChangedDigest = "b5c77d70666533592233d33d82f7c1101c0c88368e43321076f7a511af2861df";
     private static readonly DateOnly EffectiveDate = new(2026, 12, 11);
+    private static readonly IReadOnlyList<string> GameChangerNames = ["Fixture First // Fixture Reverse", "Fixture Second"];
     private static readonly Guid Commander = new("00000000-0000-0000-0000-000000000001");
     private static readonly Guid First = new("00000000-0000-0000-0000-000000000002");
     private static readonly Guid Second = new("00000000-0000-0000-0000-000000000003");
@@ -36,6 +38,7 @@ public sealed class AgentGameChangerTests
         Assert.Equal(1L, cap.GameChangerQuantity);
     }
 
+    /// <summary>Validation passes when the canonical names match the list and the cap is met.</summary>
     [Fact]
     public async Task Validate_MaxCap_CountsCanonicalCards()
     {
@@ -52,6 +55,7 @@ public sealed class AgentGameChangerTests
         Assert.Contains(result.Failures, issue => issue.Reason == AgentDeckValidationReason.DuplicateCard);
     }
 
+    /// <summary>Validation is unknown when the list is absent or the effective date changes.</summary>
     [Fact]
     public async Task Validate_UnavailableOrStaleCatalog_Unknown()
     {
@@ -61,18 +65,13 @@ public sealed class AgentGameChangerTests
         source.Current = null;
         var unavailable = await Validate(source, spec, deck);
 
-        var changedDate = EffectiveDate.AddDays(1);
-        var current = NewSnapshot();
-        source.Current = current with
-        {
-            EffectiveDate = changedDate,
-            Catalog = current.Catalog with { EffectiveDate = changedDate }
-        };
+        source.Current = CatalogJson(EffectiveDate.AddDays(1), GameChangerNames);
         var stale = await Validate(source, spec, deck);
 
         Assert.Equal(AgentGameChangerCapStatus.Unknown, Cap(unavailable).Status);
         Assert.Equal(AgentDeckValidationStatus.BlockedUnknown, unavailable.Status);
         Assert.Equal(AgentGameChangerCapStatus.Unknown, Cap(stale).Status);
+        Assert.Equal("The Game Changer catalog effective date differs from the seal.", Cap(stale).Diagnostic);
         Assert.Equal(AgentDeckValidationStatus.BlockedUnknown, stale.Status);
     }
 
@@ -129,6 +128,7 @@ public sealed class AgentGameChangerTests
         Assert.DoesNotContain(result.Failures, issue => issue.Reason == AgentDeckValidationReason.RequiredGameChangersExceedCap);
     }
 
+    /// <summary>Validation is unknown when a card name cannot be resolved.</summary>
     [Fact]
     public async Task Validate_UnknownCap_ReportedUnknownNotPass()
     {
@@ -174,6 +174,7 @@ public sealed class AgentGameChangerTests
         AssertPreviewRejectedBeforeCharge(null, "The shipped Game Changer catalog is unavailable or unreadable.");
     }
 
+    /// <summary>Validation reports both digests when the list membership changes.</summary>
     [Fact]
     public async Task Validate_CatalogChangedMidRun_CapUnknownNamesBothDigests()
     {
@@ -181,7 +182,7 @@ public sealed class AgentGameChangerTests
         var deck = Deck(Card(First));
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 1 });
         var before = await Validate(source, spec, deck);
-        source.Current = NewSnapshot(ChangedDigest);
+        source.Current = CatalogJson(EffectiveDate, [.. GameChangerNames, "Fixture Third"]);
 
         var after = await Validate(source, spec, deck);
 
@@ -214,6 +215,7 @@ public sealed class AgentGameChangerTests
         Assert.Equal(AgentDeckValidationStatus.Pass, result.Status);
     }
 
+    /// <summary>Validation fails and reports all counted cards when the cap is exceeded.</summary>
     [Fact]
     public async Task Validate_OverCapOffenders_AllCountedIdsOrderIndependent()
     {
@@ -287,7 +289,7 @@ public sealed class AgentGameChangerTests
     }
 
     private static ServiceProvider Services(CatalogSource source) => new ServiceCollection()
-        .AddSingleton<IGameChangerCatalogDigestSource>(source)
+        .AddSingleton<IGameChangerCatalogService>(source)
         .AddSingleton<AgentRunStore>(_ => throw new InvalidOperationException("Catalog reads must not resolve the run store."))
         .AddSingleton<IModularCardLegalityResolver>(new LegalityFacts())
         .BuildServiceProvider();
@@ -310,24 +312,41 @@ public sealed class AgentGameChangerTests
     private static AgentRequiredPackage Package(string id, params AgentCardQuantity[] cards) =>
         new() { Id = id, Cards = cards };
 
-    private static GameChangerCatalogSnapshot NewSnapshot(string digest = Digest) =>
-        new(new GameChangerCatalog(EffectiveDate, ["Fixture First // Fixture Reverse", "Fixture Second"], [], [], []),
-            EffectiveDate, digest);
+    private static string CatalogJson(DateOnly effectiveDate, IReadOnlyList<string>? names) =>
+        JsonSerializer.Serialize(new
+        {
+            EffectiveDate = effectiveDate,
+            GameChangers = names,
+            MassLandDenialCards = Array.Empty<string>(),
+            ExtraTurnCards = Array.Empty<string>(),
+            Tiers = Array.Empty<BracketTier>()
+        });
 
-    private sealed class CatalogSource : IGameChangerCatalogDigestSource
+    private sealed class CatalogSource : IGameChangerCatalogService
     {
-        public GameChangerCatalogSnapshot? Current { get; set; } = NewSnapshot();
+        public string? Current { get; set; } = CatalogJson(EffectiveDate, GameChangerNames);
         public bool Unreadable { get; set; }
         public int Reads { get; private set; }
 
-        public GameChangerCatalogSnapshot GetCatalogSnapshot()
+        public GameChangerCatalog GetCatalog()
         {
             Reads++;
             if (Unreadable)
             {
                 throw new JsonException("Unreadable fixture catalog.");
             }
-            return Current ?? throw new FileNotFoundException("Missing fixture catalog.");
+            var json = Current ?? throw new FileNotFoundException("Missing fixture catalog.");
+            var path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, json);
+                using var cache = new MemoryCache(new MemoryCacheOptions());
+                return new GameChangerCatalogService(path, cache).GetCatalog();
+            }
+            finally
+            {
+                File.Delete(path);
+            }
         }
     }
 
@@ -386,11 +405,11 @@ public sealed class AgentGameChangerTests
     [Fact]
     public void ReservePreview_CatalogDigestChanged_RejectsWithoutCharging()
     {
-        AssertPreviewRejectedBeforeCharge(NewSnapshot(ChangedDigest), Digest, ChangedDigest);
+        AssertPreviewRejectedBeforeCharge(CatalogJson(EffectiveDate, [.. GameChangerNames, "Fixture Third"]), Digest, ChangedDigest);
     }
 
     private static void AssertPreviewRejectedBeforeCharge(
-        GameChangerCatalogSnapshot? currentSnapshot, params string[] expectedDiagnosticParts)
+        string? currentCatalog, params string[] expectedDiagnosticParts)
     {
         var source = new CatalogSource();
         var deck = Deck(Card(First));
@@ -408,7 +427,7 @@ public sealed class AgentGameChangerTests
 
         try
         {
-            var registrations = new ServiceCollection().AddSingleton<IGameChangerCatalogDigestSource>(source);
+            var registrations = new ServiceCollection().AddSingleton<IGameChangerCatalogService>(source);
             AgentValidationComposition.AddRunStore(registrations, root.FullName);
             registrations.AddSingleton<IAgentRunRootProbe>(new LocalRunRootProbe());
             registrations.AddSingleton<TimeProvider>(new RunClock(spec.Authorization.Budget.StartedAt));
@@ -418,7 +437,7 @@ public sealed class AgentGameChangerTests
             Assert.Null(store.Create(spec, initial).Error);
             var before = Assert.IsType<AgentRunState>(store.Open(runId).Value);
 
-            source.Current = currentSnapshot;
+            source.Current = currentCatalog;
             var rejected = store.ReservePreview(runId, initial.RevisionId, Names());
 
             Assert.Equal(AgentErrorCode.GameChangerCapUnknown, rejected.Error);
@@ -453,13 +472,9 @@ public sealed class AgentGameChangerTests
     public async Task Validate_GameChangerCommander_CountsTowardCap()
     {
         var names = Names();
-        var snapshot = NewSnapshot();
         var source = new CatalogSource
         {
-            Current = snapshot with
-            {
-                Catalog = snapshot.Catalog with { GameChangers = [names[AgentGameChangerTests.Commander]] }
-            }
+            Current = CatalogJson(EffectiveDate, [names[AgentGameChangerTests.Commander]])
         };
         var deck = Deck();
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
@@ -474,25 +489,22 @@ public sealed class AgentGameChangerTests
         Assert.Equal(1L, offender.Quantity);
     }
 
+    /// <summary>Initialization rejects an unusable date, a missing list, or a blank name.</summary>
     [Fact]
-    public void Init_MalformedCatalogSnapshots_RejectsSealingCap()
+    public void Init_UnusableGameChangerList_RejectsSealingCap()
     {
-        var valid = NewSnapshot();
-        GameChangerCatalogSnapshot[] malformed =
+        string[] malformed =
         [
-            valid with { Sha256 = Digest[..^1] },
-            valid with { Sha256 = "g" + Digest[1..] },
-            valid with { EffectiveDate = default, Catalog = valid.Catalog with { EffectiveDate = default } },
-            valid with { EffectiveDate = EffectiveDate.AddDays(1) },
-            valid with { Catalog = valid.Catalog with { GameChangers = null! } },
-            valid with { Catalog = valid.Catalog with { GameChangers = [" ", .. valid.Catalog.GameChangers] } }
+            CatalogJson(default, GameChangerNames),
+            CatalogJson(EffectiveDate, null),
+            CatalogJson(EffectiveDate, [" ", .. GameChangerNames])
         ];
         var deck = Deck();
         var constraints = new AgentConstraints { GameChangerCap = 0 };
 
-        Assert.All(malformed, snapshot =>
+        Assert.All(malformed, catalog =>
         {
-            var result = Initialize(new CatalogSource { Current = snapshot }, deck, constraints);
+            var result = Initialize(new CatalogSource { Current = catalog }, deck, constraints);
 
             Assert.Equal(AgentErrorCode.GameChangerCapUnknown, result.Error);
             Assert.Null(result.Spec);

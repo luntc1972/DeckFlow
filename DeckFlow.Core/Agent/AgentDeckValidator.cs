@@ -1,5 +1,4 @@
 using System.Globalization;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
@@ -15,20 +14,20 @@ public sealed partial class AgentDeckValidator
 {
     private readonly IAgentCommanderFacts _commanderFacts;
     private readonly IModularCardLegalityCatalog? _legalityCatalog;
-    private readonly Func<GameChangerCatalogSnapshot?>? _readGameChangerCatalog;
+    private readonly Func<AgentGameChangerList?>? _readGameChangerList;
 
     /// <summary>Creates a validator using local, already-resolved card facts.</summary>
     /// <param name="commanderFacts">Rules facts for the sealed commanders.</param>
     /// <param name="legalityCatalog">Card legality catalog; null means legality is unverified.</param>
-    /// <param name="readGameChangerCatalog">Reads the current shipped Game Changer catalog snapshot, if available.</param>
+    /// <param name="readGameChangerList">Reads the current shipped Game Changer list, if available.</param>
     public AgentDeckValidator(
         IAgentCommanderFacts commanderFacts,
         IModularCardLegalityCatalog? legalityCatalog,
-        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null)
+        Func<AgentGameChangerList?>? readGameChangerList = null)
     {
         _commanderFacts = commanderFacts;
         _legalityCatalog = legalityCatalog;
-        _readGameChangerCatalog = readGameChangerCatalog;
+        _readGameChangerList = readGameChangerList;
     }
 
     /// <summary>
@@ -125,7 +124,7 @@ public sealed partial class AgentDeckValidator
 
         IReadOnlyDictionary<Guid, bool>? classifiedCards = null;
         var gameChangerCap = spec.Constraints.GameChangerCap.HasValue
-            ? AgentGameChangerCap.Evaluate(spec, _readGameChangerCatalog?.Invoke(), deck, canonicalNames, out classifiedCards)
+            ? AgentGameChangerCap.Evaluate(spec, _readGameChangerList?.Invoke(), deck, canonicalNames, out classifiedCards)
             : null;
         if (gameChangerCap is { Status: AgentGameChangerCapStatus.Unknown })
         {

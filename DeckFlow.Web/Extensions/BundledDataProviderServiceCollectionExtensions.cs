@@ -38,8 +38,6 @@ public static class BundledDataProviderServiceCollectionExtensions
         services.AddSingleton<IGameChangerCatalogService>(sp => new GameChangerCatalogService(
             GameChangerCatalogService.DataFilePathFor(getContentRootPath(sp)),
             sp.GetRequiredService<IMemoryCache>()));
-        services.AddSingleton<IGameChangerCatalogDigestSource>(sp =>
-            (IGameChangerCatalogDigestSource)sp.GetRequiredService<IGameChangerCatalogService>());
         services.AddSingleton<IRoleFloorBaselineProvider>(sp => new RoleFloorBaselineProvider(
             RoleFloorBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
             sp.GetRequiredService<IMemoryCache>(),

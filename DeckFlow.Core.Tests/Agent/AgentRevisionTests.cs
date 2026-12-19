@@ -1,5 +1,4 @@
 using DeckFlow.Core.Agent;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
 using Xunit;
@@ -449,7 +448,8 @@ public sealed class AgentRevisionTests
         private readonly string _root = Directory.CreateTempSubdirectory("deckflow-revisions-").FullName;
         private readonly AgentRunStore _store;
         private static readonly DateOnly EffectiveDate = new(2026, 12, 12);
-        private static readonly string Digest = new('a', 64);
+        private static readonly AgentGameChangerList GameChangers =
+            AgentGameChangerList.TryCreate(EffectiveDate, ["Fixture First", "Fixture Second", "Fixture Third"])!;
 
         internal Fixture(AgentCardQuantity[] entries, AgentMode mode = AgentMode.Trim,
             AgentConstraints? constraints = null, IReadOnlyList<AgentGoal>? goals = null, bool thirdIllegal = false)
@@ -474,7 +474,7 @@ public sealed class AgentRevisionTests
                 ToolSettings = new AgentToolSettings
                 {
                     GameChangerCatalogEffectiveDate = "2026-12-12",
-                    GameChangerCatalogSha256 = Digest
+                    GameChangerCatalogSha256 = GameChangers.Sha256
                 },
                 Goals = goals ?? [],
                 Constraints = constraints ?? new AgentConstraints(),
@@ -530,12 +530,10 @@ public sealed class AgentRevisionTests
                 Entries = cards
             }));
 
-        private GameChangerCatalogSnapshot? ReadLocalCatalog()
+        private AgentGameChangerList? ReadLocalCatalog()
         {
             LocalCatalogReads++;
-            return CatalogAvailable ? new GameChangerCatalogSnapshot(
-                new GameChangerCatalog(EffectiveDate, ["Fixture First", "Fixture Second", "Fixture Third"], [], [], []),
-                EffectiveDate, Digest) : null;
+            return CatalogAvailable ? GameChangers : null;
         }
 
         internal AgentRevisionPreview Preview(IReadOnlyList<AgentCardQuantity>? adds = null, IReadOnlyList<AgentCardQuantity>? removes = null) =>

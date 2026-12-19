@@ -3,7 +3,6 @@ using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
-using DeckFlow.Core.Bracket;
 
 namespace DeckFlow.Core.Agent;
 
@@ -27,7 +26,7 @@ public sealed partial class AgentRunStore
     private readonly TimeProvider _timeProvider;
     private readonly int _retryCount;
     private readonly TimeSpan _retryDelay;
-    private readonly Func<GameChangerCatalogSnapshot?>? _readGameChangerCatalog;
+    private readonly Func<AgentGameChangerList?>? _readGameChangerList;
 
     /// <summary>Creates a store configured for the supplied private data directory.</summary>
     /// <param name="runRoot">The configured data directory containing the agent-runs directory.</param>
@@ -35,14 +34,14 @@ public sealed partial class AgentRunStore
     /// <param name="timeProvider">The clock used to timestamp state commits.</param>
     /// <param name="retryCount">The number of retries after the initial lock or replace attempt.</param>
     /// <param name="retryDelay">The time between retries, defaulting to 100 milliseconds.</param>
-    /// <param name="readGameChangerCatalog">Reads the current shipped Game Changer catalog snapshot, if available.</param>
+    /// <param name="readGameChangerList">Reads the current shipped Game Changer list, if available.</param>
     public AgentRunStore(
         string? runRoot,
         IAgentRunRootProbe rootProbe,
         TimeProvider timeProvider,
         int retryCount = 10,
         TimeSpan? retryDelay = null,
-        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null)
+        Func<AgentGameChangerList?>? readGameChangerList = null)
     {
         ArgumentNullException.ThrowIfNull(rootProbe);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -56,7 +55,7 @@ public sealed partial class AgentRunStore
         _timeProvider = timeProvider;
         _retryCount = retryCount;
         _retryDelay = delay;
-        _readGameChangerCatalog = readGameChangerCatalog;
+        _readGameChangerList = readGameChangerList;
     }
 
     /// <summary>Opens the last committed state and removes interrupted state writes under the run lock.</summary>
@@ -197,7 +196,7 @@ public sealed partial class AgentRunStore
                 }
 
                 var cap = AgentGameChangerCap.Evaluate(
-                    state.RunSpec, _readGameChangerCatalog?.Invoke(), revision.Entries, canonicalNames)!;
+                    state.RunSpec, _readGameChangerList?.Invoke(), revision.Entries, canonicalNames)!;
                 if (cap.RequiredGameChangerQuantity > cap.Cap)
                 {
                     diagnostic = FormattableString.Invariant(

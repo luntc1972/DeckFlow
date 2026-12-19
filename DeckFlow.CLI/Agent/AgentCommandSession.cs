@@ -642,7 +642,7 @@ internal sealed class AgentCommandSession(
         var store = services.GetRequiredService<AgentRunStore>();
         catalog ??= ReadCatalog(store, request.State!);
         return new AgentRevisionWorkflow(store, new AgentDeckValidator(catalog, catalog,
-            () => AgentValidationComposition.ReadGameChangerCatalog(services)), catalog.Names,
+            () => AgentValidationComposition.ReadGameChangerList(services)), catalog.Names,
             goalEvidenceProducerFactory is null
                 ? new AgentCompositeGoalEvidenceProducer(
                     new AgentRoleCountGoalProducer(store, PrivateDataDir()!, catalog.Names, clock),
