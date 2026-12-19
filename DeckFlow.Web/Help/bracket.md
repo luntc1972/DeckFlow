@@ -24,7 +24,7 @@ Leave the target unset for a classification and a copy-ready classification prom
 
 - The specific cards that push the deck over the target (**floor violations**).
 - **Starter cuts** — a list of which over-bracket cards to remove and why.
-- Swap guidance in the prompt for finding power-equivalent, Commander-legal replacements.
+- A copy-ready prompt that includes the classification, floor violations, and starter cuts to guide power-equivalent, Commander-legal swaps.
 
 ## How Brackets Are Determined
 
