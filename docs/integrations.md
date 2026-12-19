@@ -23,7 +23,7 @@ For same-system comparisons, column labels update dynamically to reflect the sou
 
 The Card Lookup page (`/card-lookup`) has two modes:
 
-- **Single Card** (default; the only mode visible on mobile) — type a card name, get live Scryfall suggestions once you've entered 4+ characters, and picking a suggestion (or pressing Look Up) renders that card's Oracle text plus WOTC rulings inline via `GET /card-lookup/single`.
+- **Single Card** (default; the only mode visible on mobile) — type a card name, get live Scryfall suggestions once you've entered 2+ characters, and picking a suggestion (or pressing Look Up) renders that card's Oracle text plus WOTC rulings inline via `GET /card-lookup/single`.
 - **Card List** (desktop-only) — paste up to 100 card names and download the full Scryfall output as `.txt` (`POST /card-lookup/download`) or structured `.json` (`POST /card-lookup/download-json`). The inline line editor with per-row autocomplete is still available for editing before downloading.
 
 Under the hood all modes use the same `ICardLookupService`: the card collection is fetched via `POST /cards/collection` in batches of 75, and rulings are fetched per-card via `GET /cards/{id}/rulings`.
@@ -77,7 +77,7 @@ The Commander Deck Tag Suggestions (Category Suggestions) page supports multiple
 Current behavior:
 
 - `ReferenceDeck` reads exact categories from a supplied Archidekt deck URL or pasted Archidekt text.
-- `CachedData` reads category hits from the existing local Archidekt-backed store.
+- `CachedData` reads category hits from the existing local Archidekt-backed store. If the store returns no categories, this mode falls back to EDHREC.
 - `ScryfallTagger` returns oracle-tag style suggestions from Scryfall Tagger.
 - `All` combines the cached-store path and tagger path, with EDHREC as a fallback when no other source returns anything.
 
@@ -89,14 +89,14 @@ Current behavior:
 - The background hosted service reuses the same session logic to keep the cache fresh (the user-triggered harvest button was removed in v1.4).
 - The cache session now stays alive for the requested harvest window even when the queue runs dry, and it retries transient recent-page fetch failures instead of ending the whole job early. A tripped rate limiter is the exception and ends the session at once.
 - A deck whose import fails with a transient error is tried at most once per run and stays queued for a later run; it is skipped after its third transient failure. The run keeps draining the decks queued behind it, so a failing deck never holds up the rest of the queue. Three transient failures in a row still end the run early. When only decks already tried in this run are left, a bulk run idles until its window ends, as it does when the queue runs dry, and an update run ends at once.
-- Basic card type categories (Creature, Instant, Sorcery, Enchantment, Artifact, Planeswalker, Battle) are filtered out of cache suggestions.
+- Basic card type categories (Creature, Instant, Sorcery, Enchantment, Artifact, Planeswalker, Battle) are filtered out of cache suggestions. New category observations exclude Archidekt entries identified as tokens, emblems, or other non-deck cards.
 
 **Request pacing (HARV-12)**
 
 - Every Archidekt request the web app sends goes through one process-wide limiter: harvest runs, admin deck URL submissions, and user-facing deck imports such as deck sync. Retry attempts are paced too. Interactive requests get no exemption and can wait behind harvest traffic.
-- The limit is 20 requests per minute, so request starts are at least 3 seconds apart.
+- The Archidekt rate control on `/Admin/Harvest` sets the shared rate to 5, 10, or 20 requests per minute. At the maximum rate, request starts are at least 3 seconds apart.
 - A `Retry-After` of up to 60 seconds on HTTP 429 is honoured before the next request. A longer `Retry-After`, or three consecutive HTTP 429 responses, trips the limiter.
-- A trip ends the harvest run at once and records it as failed. The deck being imported stays queued rather than being marked skipped, and the rest of the batch is not attempted, so the next run picks them up.
+- A trip ends the harvest run at once and records it as failed. The deck being imported stays queued rather than being marked skipped, and the rest of the batch stays pending. A rate-limit trip pauses both harvest schedules. Use **Resume schedules** on `/Admin/Harvest` to clear the rate-limit pause so scheduled processing can resume. Manual pauses stay in effect.
 - On an interactive page, a trip shows the usual upstream error message, `Archidekt returned HTTP 429. Try again shortly.`, not a server error.
 - Requests identify DeckFlow with `User-Agent: DeckFlow/<version> (+https://www.deckflow.gg)` and send no `Referer`. CLI cache requests own limiter; owner lookups and deck sync use the shared limiter.
 
@@ -129,8 +129,15 @@ Content-Type: application/json
 }
 ```
 
+### Category knowledge API
+
+The read-only `/api/category-knowledge` API requires the configured agent key in the `X-DeckFlow-Agent-Key` header.
+
+- For card data, send `GET` to `/api/category-knowledge/card-categories`, `/api/category-knowledge/card-category-deck-counts`, or `/api/category-knowledge/card-deck-totals` with the `card` query parameter.
+- For commander data, send `GET` to `/api/category-knowledge/commander-rows`, `/api/category-knowledge/commander-category-deck-counts`, or `/api/category-knowledge/commander-deck-count` with the `commander` query parameter.
+
 ### Archidekt cache background jobs
-Harvest jobs have no public API. Manual starts, cancellation, and monitoring happen only from the admin Harvest page at `/Admin/Harvest`, behind HTTP Basic Auth; its POST actions require an antiforgery token. Scheduled starts are separate: the in-process `HarvestScheduleService` enqueues them on its own timer through `IArchidektCacheJobService.EnqueueAsync`, with no HTTP request.
+Harvest jobs have no public API. Manual starts, cancellation, and monitoring happen only from the admin Harvest page at `/Admin/Harvest`, behind HTTP Basic Auth; its POST actions require an antiforgery token. Scheduled starts are separate: the in-process `HarvestScheduleService` enqueues them on its own timer through `IArchidektCacheJobService.EnqueueAsync`, with no HTTP request. Admin Harvest also provides a **Source timestamp backfill** maintenance action. Tick its confirmation box before starting it.
 
 The admin page actions are:
 
@@ -142,11 +149,11 @@ These are admin page actions, not an API for scripts. The former unauthenticated
 
 ### cURL examples
 ```bash
-curl -X POST http://localhost:5000/api/suggestions/card \
+curl -X POST http://localhost:5173/api/suggestions/card \
   -H "Content-Type: application/json" \
   -d '{"mode":"CachedData","archidektInputSource":"PublicUrl","cardName":"Guardian Project"}'
 
-curl -X POST http://localhost:5000/api/suggestions/commander \
+curl -X POST http://localhost:5173/api/suggestions/commander \
   -H "Content-Type: application/json" \
   -d '{"commanderName":"Bello, Bard of the Brambles"}'
 ```
@@ -163,8 +170,8 @@ curl -X POST http://localhost:5000/api/suggestions/commander \
 
 ### Rate limiting
 - Scryfall enforces a soft cap of 10 requests per second at the Cloudflare edge (no proactive `X-RateLimit-*` headers on 200 responses; only `Retry-After` on 429).
-- `DeckAnalysisPacketService` throttles all Scryfall calls to ~110ms apart (≈9 req/s) via a process-wide semaphore so batched collection lookups plus per-card fallback searches stay under the cap.
-- On a 429 the wrapper reads `Retry-After` and retries once if the cooldown is ≤5 seconds; longer cooldowns surface as a friendly "Scryfall returned HTTP 429. Try again shortly." error instead of being misattributed to card/commander validation.
+- The shared Scryfall throttle spaces request starts at least 500 ms apart within each endpoint bucket. The buckets are paced independently.
+- On HTTP 429 the throttle retries up to twice. It uses `Retry-After` when available and waits 2 seconds if the header is missing or unparseable. A `Retry-After` delay above 30 seconds stops retries.
 - The CLI ships a diagnostic `scryfall-probe` command that calls Scryfall and dumps status, headers, and body — useful for reproducing rate-limit responses. Example: `dotnet run --project DeckFlow.CLI -- scryfall-probe --endpoint random --repeat 25` (intentionally triggers 429).
 
 ---
@@ -184,6 +191,12 @@ dotnet run --project DeckFlow.CLI -- archidekt-cache --minutes 10
 
 dotnet run --project DeckFlow.CLI -- category-find \
   --card "Guardian Project" --cache-seconds 20
+
+dotnet run --project DeckFlow.CLI -- tool commander-categories \
+  --commander "Bello, Bard of the Brambles"
+
+dotnet run --project DeckFlow.CLI -- tool category-suggest \
+  --card "Guardian Project"
 ```
 
 Local Content KB distillation selects its LLM backend with `DECKFLOW_LLM_PROVIDER` (`openai` by default, `claude` for the local CLI subscription backend). See [Studio setup](../DeckFlow.Studio/STUDIO-SETUP.md#local-knowledge-base-operations) for configuration.
@@ -194,10 +207,10 @@ Studio resolves the private artifact root from `DECKFLOW_KB_ROOT` first and `Con
 
 ## Browser Extension
 
-The **DeckFlow Bridge** Chrome/Edge extension lets DeckFlow fetch Moxfield decks through your logged-in browser session when direct server-side requests fail.
+The **DeckFlow Bridge** Chrome/Edge extension fetches public Moxfield decks directly from your browser when direct server-side requests fail.
 
 See [`browser-extensions/deckflow-bridge/README.md`](../browser-extensions/deckflow-bridge/README.md) for load-unpacked installation instructions, or open `/deckflow-bridge` in the running app to download the current ZIP package.
 
-Every page that shows the Bridge hint routes Moxfield deck URLs through the extension: Deck Sync, Deck Convert, Deck Analysis, Deck History, Deck Comparison, cEDH Meta Gap, Cut Lab, Bracket Check, Mana Base, Deck Primer, and Deck Modules. Archidekt URLs are unaffected and still resolve server-side. `MoxfieldBridgeCoverageTests` fails the build if a page renders the hint without a matching dispatch entry in `moxfield-extension-bridge.ts`, because an unrecognised form returns no import task silently — the hint would keep promising interception that never happens.
+Every page that shows the Bridge hint routes Moxfield deck URLs through the extension: Deck Sync, Deck Convert, Deck Analysis, Deck History, Deck Comparison, cEDH Meta Gap, Cut Lab, Bracket Check, Mana Base, Deck Primer, and Deck Modules. Archidekt URLs are unaffected and still resolve server-side. `MoxfieldBridgeCoverageTests` fails in the CI test step if a page renders the hint without a matching dispatch entry in `moxfield-extension-bridge.ts`, because an unrecognised form returns no import task silently — the hint would keep promising interception that never happens.
 
 ---
