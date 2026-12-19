@@ -269,7 +269,7 @@ public sealed class AgentGameChangerTests
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var source = new RulesetSource { Current = ChangedRulesetJson() };
+            var source = new RulesetSource { Current = RulesetJson(EffectiveDate, json => json["rulesetId"] = "commander-fixture-other") };
             var registrations = new ServiceCollection().AddSingleton<ICommanderRulesetProvider>(source);
             AgentValidationComposition.AddRunStore(registrations, root.FullName);
             registrations.AddSingleton<IAgentRunRootProbe>(new LocalRunRootProbe());
