@@ -66,10 +66,14 @@ _edhrec-brackets/
 
 The fetcher is resumable by design:
 
-- The script reuses valid JSON cell files with the requested scale. For cache reuse, an absent
-  marker counts as `old`.
-- The script re-fetches truncated, corrupt, and other-scale cells. Separate output directories
-  preserve both versions of a shared slug such as `exhibition`.
+- The script reuses valid JSON cell files with the requested scale. An absent scale marker
+  counts as `old`. Cells for shared slugs such as `exhibition` also require
+  `scale_confirmed_by_unique_slug: true` for reuse.
+- The script re-fetches truncated, corrupt, and other-scale cells. On a live run, it renames an
+  existing shared-slug file that cannot be reused to `.json.ambiguous` before refetching.
+  Include a slug unique to the requested scale when fetching a shared cell. A reused or
+  successfully fetched cell for that unique slug confirms the scale. Separate output directories
+  preserve both versions of a shared slug.
 - Re-running after a full successful fetch should make zero network requests.
 
 ## Coverage And Failure Rules
@@ -77,8 +81,9 @@ The fetcher is resumable by design:
 - `404` cells are expected sparse-data misses, are recorded in the manifest, and do not fail the run.
 - `429` honors `Retry-After` when present and otherwise backs off before retrying.
 - `5xx` retries up to three attempts per cell with linear backoff (`+60s` per successive failure).
-- The process exits non-zero only if the input CSV is missing/unreadable, if zero commanders are selected,
-  or if more than 25% of attempted cells fail for reasons other than `404`.
+- Invalid arguments, a missing, unreadable, or malformed input CSV, and an empty commander selection
+  cause a nonzero exit. After a sweep, exit `4` means `cells_failed / cells_attempted` exceeds 25%.
+  The failure count excludes `404` and ambiguous results.
 
 ## Attribution
 
@@ -194,6 +199,8 @@ sorcery
 tag_counts
 ```
 
+Confirmed shared-slug cell records also include `scale_confirmed_by_unique_slug`.
+
 Manifest keys, as written to `_edhrec-brackets/manifest.json`:
 
 ```text
@@ -217,6 +224,10 @@ selected_commanders
 unresolved_slug_count
 user_agent
 ```
+
+If a shared-slug response has the expected header but the run has no confirmation from a
+scale-specific slug, the result is ambiguous and no reusable cell is written. When this happens,
+the manifest adds `cells_ambiguous` (the count) and `ambiguous_cells` (the audit records).
 
 Absences to state explicitly because the original plan specified them differently:
 
