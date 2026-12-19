@@ -12,6 +12,7 @@ public static class AgentRunInitializer
         AgentRunInitRequest request,
         IAgentUserBudgetFiles budgetFiles,
         DateTimeOffset startedAt,
+        Func<string?> readCommanderRulesetId,
         Func<AgentGameChangerList?>? readGameChangerList = null,
         IReadOnlySet<string>? roleCountSubjects = null)
     {
@@ -182,6 +183,12 @@ public static class AgentRunInitializer
             }
         }
 
+        var commanderRulesetId = readCommanderRulesetId();
+        if (string.IsNullOrWhiteSpace(commanderRulesetId))
+        {
+            return Reject(AgentErrorCode.GameChangerCapUnknown);
+        }
+
         var runId = Guid.NewGuid();
         return new AgentRunInitResult
         {
@@ -208,6 +215,7 @@ public static class AgentRunInitializer
                 {
                     FeatureFlags = Freeze(request.ToolSettings.FeatureFlags),
                     Parameters = Freeze(request.ToolSettings.Parameters),
+                    CommanderRulesetId = commanderRulesetId,
                     GameChangerCatalogSha256 = gameChangerList?.Sha256,
                     GameChangerCatalogEffectiveDate = gameChangerList is null
                         ? null

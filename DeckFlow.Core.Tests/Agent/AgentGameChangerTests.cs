@@ -57,6 +57,42 @@ public sealed class AgentGameChangerTests
         Assert.Equal(First, Assert.Single(cap.Offenders).CardId);
     }
 
+    /// <summary>A Game Changer front face counts even when the back face is different.</summary>
+    [Fact]
+    public async Task Validate_GameChangerFrontFaceWithDifferentBack_CountsAgainstCap()
+    {
+        var source = new RulesetSource();
+        var deck = Deck(Card(First));
+        var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
+        var names = Names();
+        names[First] = $"{Tergrid} // Some Other Back";
+
+        var result = await Validate(source, spec, deck, names);
+
+        var cap = Cap(result);
+        Assert.Equal(AgentGameChangerCapStatus.Fail, cap.Status);
+        Assert.Equal(1L, cap.GameChangerQuantity);
+        Assert.Equal(First, Assert.Single(cap.Offenders).CardId);
+    }
+
+    /// <summary>A distinct single-face alias from a loaded ruleset counts against the cap.</summary>
+    [Fact]
+    public async Task Validate_DistinctSingleFaceGameChangerAlias_CountsAgainstCap()
+    {
+        var source = new RulesetSource { Current = ChangedRulesetJson() };
+        var deck = Deck(Card(First));
+        var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
+        var names = Names();
+        names[First] = "Fixture Third";
+
+        var result = await Validate(source, spec, deck, names);
+
+        var cap = Cap(result);
+        Assert.Equal(AgentGameChangerCapStatus.Fail, cap.Status);
+        Assert.Equal(1L, cap.GameChangerQuantity);
+        Assert.Equal(First, Assert.Single(cap.Offenders).CardId);
+    }
+
     /// <summary>Validation passes when the canonical names match the list and the cap is met.</summary>
     [Fact]
     public async Task Validate_MaxCap_CountsCanonicalCards()
@@ -199,10 +235,40 @@ public sealed class AgentGameChangerTests
 
         Assert.Null(result.Error);
         var spec = Assert.IsType<AgentRunSpec>(result.Spec);
+        Assert.Equal(ruleset.RulesetId, spec.ToolSettings.CommanderRulesetId);
         var digest = Assert.IsType<string>(spec.ToolSettings.GameChangerCatalogSha256);
         Assert.Matches("^[0-9a-f]{64}$", digest);
         Assert.Equal(ruleset.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             spec.ToolSettings.GameChangerCatalogEffectiveDate);
+    }
+
+    /// <summary>Uncapped init seals the current ruleset and replaces any supplied ID.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("caller-supplied")]
+    public void Init_NoCap_SealsCurrentRulesetId(string? suppliedId)
+    {
+        using var services = AgentValidationComposition.AddRunStore(new ServiceCollection(), getEnvironment: _ => null)
+            .BuildServiceProvider();
+        var rulesetId = services.GetRequiredService<ICommanderRulesetProvider>().Ruleset.RulesetId;
+
+        var result = Initialize(services, Deck(), new AgentConstraints(),
+            new AgentToolSettings { CommanderRulesetId = suppliedId });
+
+        Assert.Null(result.Error);
+        var settings = Assert.IsType<AgentRunSpec>(result.Spec).ToolSettings;
+        Assert.Equal(rulesetId, settings.CommanderRulesetId);
+        Assert.Null(settings.GameChangerCatalogSha256);
+    }
+
+    /// <summary>Uncapped init fails when the ruleset required for the seal is unavailable.</summary>
+    [Fact]
+    public void Init_NoCapAndUnavailableRuleset_RejectsSealingRun()
+    {
+        var result = Initialize(new RulesetSource { Current = null }, Deck(), new AgentConstraints());
+
+        Assert.Equal(AgentErrorCode.GameChangerCapUnknown, result.Error);
+        Assert.Null(result.Spec);
     }
 
     [Fact]
@@ -235,19 +301,20 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_NoCapSealed_CatalogNotRequired()
     {
-        var source = new RulesetSource { Current = null, Unreadable = true };
+        var source = new RulesetSource();
         var deck = Deck(Card(First));
         var spec = Seal(source, deck, new AgentConstraints(), new AgentToolSettings
         {
             GameChangerCatalogSha256 = Digest,
             GameChangerCatalogEffectiveDate = "2026-12-14"
         });
+        source.Unreadable = true;
 
         var result = await Validate(source, spec, deck);
 
         Assert.Null(spec.ToolSettings.GameChangerCatalogSha256);
         Assert.Null(spec.ToolSettings.GameChangerCatalogEffectiveDate);
-        Assert.Equal(0, source.Reads);
+        Assert.Equal(1, source.Reads);
         Assert.Null(result.GameChangerCap);
         Assert.Equal(AgentDeckValidationStatus.Pass, result.Status);
     }

@@ -105,7 +105,7 @@ public sealed partial class AgentObservationSession
         };
 
         var bracket = tool is "analysis" or "compare"
-            ? CommanderBracketCatalog.Options.ElementAtOrDefault((settings.Bracket ?? 3) - 1)?.Value
+            ? CommanderBracketCatalog.FindByNumber(settings.Bracket ?? 3)
                 ?? throw new AgentCommandException("The sealed run bracket is unsupported.", AgentErrorCode.InvalidRunInput)
             : null;
 
@@ -147,7 +147,9 @@ public sealed partial class AgentObservationSession
                     WorkflowStep = 2,
                     DeckInputSource = DeckInputSource.PasteText,
                     DeckText = current,
-                    TargetCommanderBracket = bracket!,
+                    TargetCommanderBracket = bracket!.Value,
+                    TargetCommanderBracketTier = bracket!.Number,
+                    CommanderRulesetId = AgentToolOptions.Ruleset.RulesetId,
                     SelectedAnalysisQuestions = ["combo-in-deck"],
                 }, token),
                 result => new ObservedAnalysis(CatalogName(result.ResolvedCommanderName), result.Score?.PowerBand,
@@ -162,8 +164,11 @@ public sealed partial class AgentObservationSession
                         DeckAText = current,
                         DeckBInputSource = DeckInputSource.PasteText,
                         DeckBText = against!,
-                        DeckABracket = bracket!,
-                        DeckBBracket = bracket!,
+                        DeckABracket = bracket!.Value,
+                        DeckBBracket = bracket!.Value,
+                        DeckABracketTier = bracket!.Number,
+                        DeckBBracketTier = bracket!.Number,
+                        CommanderRulesetId = AgentToolOptions.Ruleset.RulesetId,
                     };
                     request.NormalizeDeckSources();
                     return services.GetRequiredService<IDeckComparisonService>().BuildAsync(request, token);
@@ -224,7 +229,8 @@ public sealed partial class AgentObservationSession
                 suppressedInput: () => suppressionReasons.IsEmpty
                     ? null
                     : string.Join(" ", suppressionReasons.Keys.Order(StringComparer.Ordinal)),
-                partialReason: partialReason));
+                partialReason: partialReason,
+                requiresRuleset: tool is "analysis" or "compare" or "cutlab" or "manabase"));
 
         DeckEntry[] ToEntries(AgentDeckRevision deck) => deck.Entries
             .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();

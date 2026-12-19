@@ -36,11 +36,16 @@ internal static class AgentValidationComposition
             readGameChangerList: () => ReadGameChangerList(provider)));
     }
 
-    /// <summary>Initializes a run with the supported role keys and seals the Game Changer catalog when requested.</summary>
+    /// <summary>Initializes a run with the supported role keys, the Commander ruleset, and any requested Game Changer catalog seal.</summary>
     public static AgentRunInitResult Initialize(
-        IServiceProvider services, AgentRunInitRequest request, IAgentUserBudgetFiles budgetFiles, DateTimeOffset startedAt) =>
-        AgentRunInitializer.Initialize(
-            request, budgetFiles, startedAt, () => ReadGameChangerList(services), AgentRoleCountSubjects.Supported);
+        IServiceProvider services, AgentRunInitRequest request, IAgentUserBudgetFiles budgetFiles, DateTimeOffset startedAt)
+    {
+        // Both seals must describe the same ruleset, even if the provider can reload it.
+        var ruleset = new Lazy<CommanderRuleset?>(() => ReadCommanderRuleset(services));
+        return AgentRunInitializer.Initialize(
+            request, budgetFiles, startedAt, () => ruleset.Value?.RulesetId,
+            () => CreateGameChangerList(ruleset.Value), AgentRoleCountSubjects.Supported);
+    }
 
     /// <summary>Loads the commander facts into a fresh resolver and creates the run's validator.</summary>
     public static async Task<AgentDeckValidator> CreateValidatorAsync(
@@ -205,15 +210,20 @@ internal static class AgentValidationComposition
             throw new NotSupportedException();
     }
 
-    internal static AgentGameChangerList? ReadGameChangerList(IServiceProvider services)
+    internal static AgentGameChangerList? ReadGameChangerList(IServiceProvider services) =>
+        CreateGameChangerList(ReadCommanderRuleset(services));
+
+    private static AgentGameChangerList? CreateGameChangerList(CommanderRuleset? ruleset) =>
+        ruleset is null ? null : AgentGameChangerList.TryCreate(
+            ruleset.EffectiveDate,
+            ruleset.GameChangers.Select(entry => (entry.Name, entry.Aliases)),
+            name => ruleset.TryGetGameChanger(name, out _));
+
+    private static CommanderRuleset? ReadCommanderRuleset(IServiceProvider services)
     {
         try
         {
-            var ruleset = services.GetService<ICommanderRulesetProvider>()?.Ruleset;
-            return ruleset is null ? null : AgentGameChangerList.TryCreate(
-                ruleset.EffectiveDate,
-                ruleset.GameChangers.Select(entry => (entry.Name, entry.Aliases)),
-                name => ruleset.TryGetGameChanger(name, out _));
+            return services.GetService<ICommanderRulesetProvider>()?.Ruleset;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or JsonException or InvalidOperationException)

@@ -1703,6 +1703,160 @@ public sealed partial class AgentCommandTests
             ? ["observe", run.RunId, run.InitialId.ToString("D"), "discover", "--role", role]
             : ["discover", run.RunId, run.InitialId.ToString("D"), "--role", role];
 
+    /// <summary>Every bracket-dependent deck tool rejects a missing or mismatched ruleset seal.</summary>
+    [Theory]
+    [InlineData("analysis", null)]
+    [InlineData("analysis", "previous-ruleset")]
+    [InlineData("compare", null)]
+    [InlineData("compare", "previous-ruleset")]
+    [InlineData("cutlab", null)]
+    [InlineData("cutlab", "previous-ruleset")]
+    [InlineData("manabase", null)]
+    [InlineData("manabase", "previous-ruleset")]
+    public async Task Observe_DeckToolWithMissingOrMismatchedRuleset_Rejects(string tool, string? sealedId)
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        await run.InitAsync();
+        var args = await DeckToolArgsAsync(run, tool);
+        RewriteRulesetSeal(run.Root, run.RunId, sealedId);
+        var providerCalls = run.ProviderCalls;
+
+        AssertRulesetRejection(await run.InvokeAsync("", args), sealedId);
+        Assert.Equal(providerCalls, run.ProviderCalls);
+    }
+
+    /// <summary>A cached observation cannot bypass the Commander ruleset guard.</summary>
+    [Fact]
+    public async Task Observe_CachedAnalysisWithMismatchedRuleset_RejectsWithoutInvokingTool()
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        var sealedId = AgentToolOptions.Ruleset.RulesetId;
+        var currentId = sealedId;
+        run.ReadCommanderRulesetId = () => currentId;
+        await run.InitAsync();
+        var args = await DeckToolArgsAsync(run, "analysis");
+        AssertOk(await run.InvokeAsync("", args), "observe");
+        Assert.Single(run.State.ObservationCache);
+        var providerCalls = run.ProviderCalls;
+        AssertOk(await run.InvokeAsync("", args), "observe");
+        Assert.Equal(providerCalls, run.ProviderCalls);
+
+        currentId = "different-current-ruleset";
+
+        AssertRulesetRejection(await run.InvokeAsync("", args), sealedId, currentId);
+        Assert.Single(run.State.ObservationCache);
+        Assert.Equal(providerCalls, run.ProviderCalls);
+    }
+
+    /// <summary>Only candidates with a sealed bracket require a matching Commander ruleset seal.</summary>
+    [Theory]
+    [InlineData(4, null)]
+    [InlineData(4, "previous-ruleset")]
+    [InlineData(null, null)]
+    [InlineData(null, "previous-ruleset")]
+    public async Task Observe_CandidatesWithMissingOrMismatchedRuleset_RequiresSealOnlyWithBracket(int? bracket, string? sealedId)
+    {
+        var transport = new CandidateTransport(Page());
+        using var run = CandidateRun(transport, bracket: bracket);
+        await run.InitAsync();
+        RewriteRulesetSeal(run.Root, run.RunId, sealedId);
+
+        var response = await InvokeCandidatesAsync(run);
+
+        if (bracket.HasValue)
+        {
+            AssertRulesetRejection(response, sealedId);
+            Assert.Empty(transport.Requests);
+            Assert.Empty(run.State.ObservationCache);
+        }
+        else
+        {
+            AssertOk(response, "observe");
+            Assert.NotEmpty(transport.Requests);
+        }
+    }
+
+    /// <summary>Goldfish observations still run on legacy specs without a ruleset seal.</summary>
+    [Fact]
+    public async Task Observe_GoldfishWithoutRulesetSeal_Succeeds()
+    {
+        using var run = new AgentGoldfishTests.GoldfishFixture();
+        await run.InitAsync(AgentGoldfishTests.GoldfishParameters());
+        RewriteRulesetSeal(run.Root, run.RunId, null);
+
+        var (code, output) = await run.ObserveAsync();
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+    }
+
+    /// <summary>Analysis sends the Commander tier, current name, and ruleset ID for preset and default tiers.</summary>
+    [Theory]
+    [InlineData(4, 4, "High-Power")]
+    [InlineData(null, 3, "Clash")]
+    public async Task Observe_AnalysisWithPresetOrDefaultTier_SendsTierNameAndRuleset(int? bracket, int tier, string name)
+    {
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(deckTools: tools, configureSpec: spec =>
+            spec with { ToolSettings = spec.ToolSettings with { Bracket = bracket } });
+        await run.InitAsync();
+
+        AssertOk(await run.InvokeAsync("", await DeckToolArgsAsync(run, "analysis")), "observe");
+
+        var request = Assert.IsType<DeckAnalysisRequest>(tools.AnalysisRequest);
+        Assert.Equal(tier, request.TargetCommanderBracketTier);
+        Assert.Equal(name, request.TargetCommanderBracket);
+        Assert.Equal(AgentToolOptions.Ruleset.RulesetId, request.CommanderRulesetId);
+    }
+
+    /// <summary>Compare sends both Commander tier fields and names with the current ruleset ID.</summary>
+    [Fact]
+    public async Task Observe_CompareWithSealedTier_SendsBothTiersAndRuleset()
+    {
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(deckTools: tools, configureSpec: spec =>
+            spec with { ToolSettings = spec.ToolSettings with { Bracket = 4 } });
+        await run.InitAsync();
+
+        AssertOk(await run.InvokeAsync("", await DeckToolArgsAsync(run, "compare")), "observe");
+
+        var request = Assert.IsType<DeckComparisonRequest>(tools.ComparisonRequest);
+        Assert.Equal(4, request.DeckABracketTier);
+        Assert.Equal(4, request.DeckBBracketTier);
+        Assert.Equal("High-Power", request.DeckABracket);
+        Assert.Equal("High-Power", request.DeckBBracket);
+        Assert.Equal(AgentToolOptions.Ruleset.RulesetId, request.CommanderRulesetId);
+    }
+
+    private static void AssertRulesetRejection(CommandResult result, string? sealedId, string? currentId = null)
+    {
+        AssertError(result, "observe", nameof(AgentErrorCode.InvalidRunInput), AgentCommandExitCodes.Rejected);
+        var message = Text(result.Json.GetProperty("error"), "message");
+        Assert.Contains($"Sealed Commander ruleset: {sealedId ?? "none"}.", message);
+        Assert.Contains($"Current Commander ruleset: {currentId ?? AgentToolOptions.Ruleset.RulesetId}.", message);
+        Assert.Contains("The run must be re-initialised.", message);
+    }
+
+    private static void RewriteRulesetSeal(string root, string runId, string? sealedId)
+    {
+        var statePath = Path.Combine(root, "agent-runs", runId, "state.json");
+        var state = JsonNode.Parse(File.ReadAllBytes(statePath))!.AsObject();
+        var payload = state["payload"]!;
+        var settings = payload["runSpec"]!["toolSettings"]!.AsObject();
+
+        // The existing payload is in canonical key order. Keep that order and refresh the checksum.
+        if (sealedId is null)
+        {
+            Assert.True(settings.Remove("commanderRulesetId"));
+        }
+        else
+        {
+            settings["commanderRulesetId"] = sealedId;
+        }
+
+        state["sha256"] = AgentHash.Sha256(JsonSerializer.SerializeToUtf8Bytes(payload));
+        File.WriteAllText(statePath, state.ToJsonString());
+    }
+
     private static async Task<string[]> DeckToolArgsAsync(Fixture run, string tool)
     {
         if (tool is not ("compare" or "diff"))
@@ -1934,6 +2088,7 @@ public sealed partial class AgentCommandTests
         internal string RunId { get; private set; } = "";
         internal Guid InitialId { get; private set; }
         internal int ProviderCalls { get; private set; }
+        internal Func<string>? ReadCommanderRulesetId { get; set; }
         internal AgentRunStore Store => new(Root, new Probe(), Clock);
         internal AgentRunState State => Require(Store.Open(RunId));
         internal Dictionary<string, string> EnvironmentOverrides { get; } = new();
@@ -2108,7 +2263,7 @@ public sealed partial class AgentCommandTests
                         Data = new CommanderCategoriesData("Fixture Commander", [], [], 0,
                             new CardDeckTotalsData(0, new Dictionary<string, int>()))
                     });
-                });
+                }, readCommanderRulesetId: ReadCommanderRulesetId);
         }
 
         private ServiceProvider BuildCardResolutionServices() => new ServiceCollection()
@@ -2253,6 +2408,9 @@ public sealed partial class AgentCommandTests
     {
         internal const string Sentinel = "forbidden-provider-text-93043";
 
+        internal DeckAnalysisRequest? AnalysisRequest { get; private set; }
+        internal DeckComparisonRequest? ComparisonRequest { get; private set; }
+
         private static DeckEntry Island => new()
         {
             Name = "Island",
@@ -2337,6 +2495,7 @@ public sealed partial class AgentCommandTests
 
         public Task<DeckAnalysisPacketResult> BuildAsync(DeckAnalysisRequest request, CancellationToken cancellationToken = default)
         {
+            AnalysisRequest = request;
             Assert.True(Guid.TryParse(request.DeckText, out _));
             Assert.NotNull(CommanderBracketCatalog.Find(request.TargetCommanderBracket));
             Assert.Contains("combo-in-deck", request.SelectedAnalysisQuestions);
@@ -2347,6 +2506,7 @@ public sealed partial class AgentCommandTests
 
         public Task<DeckComparisonResult> BuildAsync(DeckComparisonRequest request, CancellationToken cancellationToken = default)
         {
+            ComparisonRequest = request;
             Assert.True(Guid.TryParse(request.DeckAText, out _));
             Assert.True(Guid.TryParse(request.DeckBText, out _));
             Assert.NotEqual(request.DeckAText, request.DeckBText);

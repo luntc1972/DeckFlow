@@ -7,7 +7,11 @@ description: Supervise a user-initialized DeckFlow run through status, targeted 
 
 Use this skill only in the supervised session started by the user through `launch.sh`, with the run ID supplied at launch. Keep Claude Code in manual permission mode. The launcher auto-allows the documented prefixes for status, compare, observe, discover, preview, apply, reject, rollback, and finish, with and without `--no-build`. The user must review calls outside those prefixes and approve only permitted actions. Never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Launching plain `claude` skips the launcher’s session controls.
 
-The owner can run `tool draft-run-spec --deck <url|file|-> --output <path>` before `agent init`. See [run setup](../../docs/agent-deckbuilding.md#set-up-a-run) for sealing candidate boards and granting EDHREC commander-name access.
+The owner can run `tool draft-run-spec --deck <url|file|-> --output <path>` before setting up a run. See [run setup](../../docs/agent-deckbuilding.md#set-up-a-run) for sealing candidate boards and granting EDHREC commander-name access.
+
+Commander tiers are 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis and comparison. The Game Changer cap is a single number set by the owner, independent of per-tier Game Changer limits. Only play experience determines cEDH intent. EDHREC candidate pages still use the pre-December bracket names.
+
+The owner must re-initialise a run whose sealed `commanderRulesetId` is missing or differs from the current ruleset. Until then, `analysis`, `compare`, `cutlab`, `manabase`, and `candidates` with a sealed bracket refuse to run, including when matching evidence is cached. See [Commander ruleset](../../docs/agent-deckbuilding.md#commander-ruleset).
 
 ## Trust and authority
 

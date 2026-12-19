@@ -41,6 +41,12 @@ Review the draft and set your goals, constraints, tool settings (including `tool
 
 Unresolved commander or mainboard cards cause exit status 4 and no draft. Unresolved board cards, commanders on boards, and duplicate cards within a board are omitted with warnings. The command keeps board order and card order when applying the combined 250-card cap and reports how many cards it drops beyond that cap. Archidekt Sideboard cards are omitted with one warning giving their total count. When no board cards survive or the import supplies no boards, the draft omits `candidateBoards` and reports why. If Moxfield blocks the direct request, the importer sends the Moxfield deck URL to Commander Spellbook, which returns only commanders and mainboard cards.
 
+### Commander ruleset
+
+Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis and comparison. The Game Changer cap is a single number set by the owner and applies independently of the per-tier Game Changer limits. Tier 5 does not imply cEDH intent. Only the play experience determines that intent. EDHREC candidate pages still use the pre-December bracket names.
+
+Initialization seals the current `toolSettings.commanderRulesetId` even when the run has no Game Changer cap. If the ID is missing or differs from the current ruleset, re-initialise the run. Until then, `analysis`, `compare`, `cutlab`, `manabase`, and `candidates` with a sealed bracket refuse to run, even when matching evidence is cached.
+
 ### Seal candidate boards
 
 Set `candidateBoards` to an ordered list of objects with `kind` and `cardIds`. The supported kinds are `Maybeboard`, `Sideboard`, and `Considering`. Use canonical IDs from `canonicalCards`. Archidekt drafts use Maybeboard. Moxfield drafts use Sideboard, then Considering. File and standard-input drafts use Sideboard, then Maybeboard. EDHREC follows all sealed boards in observation results.

@@ -6,7 +6,7 @@ namespace DeckFlow.CLI.Agent;
 /// <param name="SpeedBand">Measured speed band.</param>
 /// <param name="ControlBand">Measured control band.</param>
 /// <param name="ConsistencyBand">Measured consistency band.</param>
-/// <param name="BracketNumber">Bracket used for the score.</param>
+/// <param name="BracketNumber">Commander floor reported by MultiAxisScore.BracketNumber.</param>
 /// <param name="ScoreAlignsBracket">Whether the score aligns with that bracket.</param>
 public sealed record ObservedAnalysis(
     string? ResolvedCommanderName,

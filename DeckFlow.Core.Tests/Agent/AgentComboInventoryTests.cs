@@ -6,6 +6,7 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Http;
@@ -864,7 +865,7 @@ public sealed class AgentComboInventoryTests : IDisposable
         var budgetFiles = new FixtureBudgetFiles();
         var now = TimeProvider.System.GetUtcNow();
 
-        var rejected = AgentRunInitializer.Initialize(request, budgetFiles, now);
+        var rejected = AgentRunInitializer.Initialize(request, budgetFiles, now, () => CommanderRuleset.LoadEmbedded().RulesetId);
         Assert.Equal(AgentErrorCode.UnsupportedHardCriterion, rejected.Error);
 
         var allowed = request with
@@ -879,7 +880,7 @@ public sealed class AgentComboInventoryTests : IDisposable
                 },
             ],
         };
-        Assert.Null(AgentRunInitializer.Initialize(allowed, budgetFiles, now).Error);
+        Assert.Null(AgentRunInitializer.Initialize(allowed, budgetFiles, now, () => CommanderRuleset.LoadEmbedded().RulesetId).Error);
     }
 
     [Theory]
@@ -1229,6 +1230,6 @@ public sealed class AgentComboInventoryTests : IDisposable
             Providers = providers,
         };
 
-        return AgentRunInitializer.Initialize(request, new FixtureBudgetFiles(), TimeProvider.System.GetUtcNow());
+        return AgentRunInitializer.Initialize(request, new FixtureBudgetFiles(), TimeProvider.System.GetUtcNow(), () => CommanderRuleset.LoadEmbedded().RulesetId);
     }
 }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Commander;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.Agent;
@@ -359,7 +360,7 @@ public sealed class AgentRunContractTests
     public void Init_MissingUserBudgetFile_Rejects()
     {
         Assert.Equal(AgentErrorCode.MissingUserBudgetFile, Init(Request() with { BudgetFilePath = null }).Error);
-        Assert.Equal(AgentErrorCode.MissingUserBudgetFile, AgentRunInitializer.Initialize(Request(), new BudgetFiles(null), Started).Error);
+        Assert.Equal(AgentErrorCode.MissingUserBudgetFile, AgentRunInitializer.Initialize(Request(), new BudgetFiles(null), Started, () => CommanderRuleset.LoadEmbedded().RulesetId).Error);
     }
 
     [Fact]
@@ -428,7 +429,8 @@ public sealed class AgentRunContractTests
                 "GameChangerCap", "RemovableRequiredIntentCards"],
             [typeof(AgentCardIntent)] = ["CardId", "Roles", "IntendedZone", "IntendedUse", "CastIntent", "Authority", "Required",
                 "Confidence", "EvidenceIds"],
-            [typeof(AgentToolSettings)] = ["Bracket", "Seed", "FeatureFlags", "Parameters", "GameChangerCatalogSha256", "GameChangerCatalogEffectiveDate"],
+            [typeof(AgentToolSettings)] = ["Bracket", "Seed", "FeatureFlags", "Parameters", "CommanderRulesetId",
+                "GameChangerCatalogSha256", "GameChangerCatalogEffectiveDate"],
             [typeof(AgentPoolSeal)] = ["Mode", "RemovalsOnly", "ExplicitUserApproval", "OriginalEntries", "Entries"],
             [typeof(AgentRunAuthorization)] = ["RunFamilyId", "AuthorizedBy", "InputHash", "Mode", "Pool", "Budget",
                 "KnowledgeSource", "Providers", "BatchLimits"],
@@ -636,8 +638,20 @@ public sealed class AgentRunContractTests
     private static AgentCardQuantity Entry(Guid id, int quantity, AgentZone zone = AgentZone.MainDeck) =>
         new() { CardId = id, Quantity = quantity, Zone = zone };
 
+    /// <summary>Omits the ruleset ID when serializing a legacy run spec.</summary>
+    [Fact]
+    public void Serialize_RunSpecWithNullRulesetId_OmitsRulesetId()
+    {
+        var spec = Assert.IsType<AgentRunSpec>(Init(Request()).Spec);
+        var legacy = spec with { ToolSettings = spec.ToolSettings with { CommanderRulesetId = null } };
+        var json = JsonSerializer.SerializeToElement(legacy, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.False(json.GetProperty("toolSettings").TryGetProperty("commanderRulesetId", out _));
+    }
+
     private static AgentRunInitResult Init(AgentRunInitRequest request) =>
-        AgentRunInitializer.Initialize(request, new BudgetFiles(new AgentUserBudgetFile { Limits = Budget, ContentHash = "budget-hash" }), Started);
+        AgentRunInitializer.Initialize(request, new BudgetFiles(new AgentUserBudgetFile { Limits = Budget, ContentHash = "budget-hash" }), Started,
+            () => CommanderRuleset.LoadEmbedded().RulesetId);
 
     private sealed class BudgetFiles(AgentUserBudgetFile? file) : IAgentUserBudgetFiles
     {

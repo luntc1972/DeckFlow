@@ -14,6 +14,7 @@ namespace DeckFlow.Web.Services.Edhrec;
 /// <summary>Fetches commander card lists directly from EDHREC.</summary>
 public sealed class EdhrecCommanderCardListSource : IEdhrecCommanderCardListSource, IDisposable
 {
+    // Why: Keep the pre-December slugs in tier-number order. EDHREC still serves them (2026-12-18: old slugs 200, December slugs 403).
     private static readonly string[] BracketSlugs = ["exhibition", "core", "upgraded", "optimized", "cedh"];
 
     private readonly RestClient _client;

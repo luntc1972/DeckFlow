@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Modular;
 using Xunit;
 
@@ -94,7 +95,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
     };
 
     internal static AgentRunInitResult Initialize(AgentRunInitRequest request, int proposals = 12) =>
-        AgentRunInitializer.Initialize(request, new BudgetFile(proposals), Now.AddMinutes(-1), ReadCatalog);
+        AgentRunInitializer.Initialize(request, new BudgetFile(proposals), Now.AddMinutes(-1), () => CommanderRuleset.LoadEmbedded().RulesetId, ReadCatalog);
 
     internal AgentRevisionPreview Preview(IReadOnlyList<AgentCardQuantity> adds, IReadOnlyList<AgentCardQuantity> removes,
         string? rationale = null) => Value(Propose(adds, removes, rationale));

@@ -66,6 +66,10 @@ Commander tiers under the December 14, 2026 ruleset are 1 Exhibition, 2 Battlecr
 
 Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competitive primer. `tool bracket` runs the same assessment as the web checker, including the optional `--declared-extra-turn-plan`. Bracket, Cut Lab, and Manabase output show the ruleset date. Analysis, Comparison, and Primer packets identify the ruleset by ID.
 
+For supervised runs, an unset bracket means tier 3 for analysis and comparison. The Game Changer cap is one owner-set number independent of per-tier Game Changer limits. Tier 5 does not imply cEDH intent, which comes only from play experience. EDHREC candidate pages still use the pre-December bracket names.
+
+Re-initialise any run with a missing or different `commanderRulesetId`. Until then, `analysis`, `compare`, `cutlab`, `manabase`, and `candidates` with a sealed bracket refuse to run, even with cached evidence. See the [Commander ruleset for supervised runs](docs/agent-deckbuilding.md#commander-ruleset).
+
 The tool commands share these options. `draft-run-spec` does not accept `--knowledge-source` or require category knowledge.
 
 | Option | Meaning |
