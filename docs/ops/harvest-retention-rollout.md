@@ -9,8 +9,9 @@ Roll out the legal-Commander gate, compact the per-deck tables, reduce each comm
 ## Before you start
 
 1. Confirm a recent Postgres backup exists in the Render dashboard. The compaction step is one-way.
-2. On Admin/Harvest, pause both the Bulk Schedule and Update Schedule. Cancel any active run and wait until no run is active. Keep both schedules paused through Step 4.
-3. Confirm the Web service has `RENDER_API_KEY` and `RENDER_POSTGRES_ID` set in the Render dashboard. `render.yaml` declares both with `sync: false`, so repository changes do not update the live service. Never copy either value or the database identifier into this runbook, a log, or a command. Without both variables, every Postgres Purge, Drain, and post-harvest retention run that has removals to make stops at its first disk probe with `DiskProbeUnavailable`. Refetch does not use the disk probe.
+2. On Admin/Harvest, pause both the Bulk Schedule and Update Schedule. Cancel any active run and wait until no run is active. Keep both schedules paused until the Step 4 Refetch run finishes marking decks.
+   Check `Harvest__BoardRoleSummary__Enabled` separately. If enabled, turn off the nightly rebuild for the maintenance window and verify no rebuild is active before starting.
+3. Confirm the Web service has `RENDER_API_KEY` and `RENDER_POSTGRES_ID` set in the Render dashboard. `render.yaml` declares both with `sync: false`, so repository changes do not update the live service. Never copy either value or the database identifier into this runbook, a log, or a command. Without both variables, Postgres Purge, Drain, Refetch, and post-harvest retention stop with `DiskProbeUnavailable` when they reach the disk probe.
 
 Scope: `HarvestRetention__` overrides, including the `HarvestRetention__PostHarvestMaxDecks` 0 kill switch, apply to the Web host only; the CLI always uses the defaults.
 
@@ -52,7 +53,7 @@ Deploy the legality gate and Commander-only discovery filters. Check boot logs f
 
 ## Step 2 — Deploy compaction and check boot logs
 
-Deploy the per-deck table compaction while both schedules remain paused. Check boot logs for each table: if either reports compaction skipped because a lock was busy, restart once and check again. Complete the rollout's read-only schema and disk-headroom checks before continuing. Stop before Step 3 if compaction, schema verification, or headroom verification fails.
+Deploy the per-deck table compaction while both schedules remain paused. Check boot logs for `Per-deck schema compaction failed for {TableName}; retrying on the next ensure.` If either table reports this warning, restart to retry schema initialization. Verify that neither `card_category_observations` nor `card_deck_totals` still has its legacy `id` column. Complete the rollout's read-only schema and disk-headroom checks before continuing. Stop before Step 3 if compaction, schema verification, or headroom verification fails.
 
 ## Structured Archidekt labels and retention fingerprints
 
@@ -61,6 +62,8 @@ Schema initialization adds nullable `deck_queue.retention_core_fingerprint` on S
 Canonical facts preserve literal commas in Archidekt labels and count case-insensitive duplicates once per entry. An affected live source replaces its facts on the next refresh, then skips subsequent identical refreshes. Admin URL re-imports replace that URL source's category observations in one transaction and contribute no presence totals.
 
 ## Marker backfill (before Step 3)
+
+The separate [Source timestamp backfill](category-fact-width-retirement.md) fills `sources.harvested_utc` and can run while marker backfill is pending. Run **Marker backfill** to satisfy the stored-live marker prerequisite.
 
 The old maintenance count queries timed out. The stored-live marker replaces those queries, but legacy rows must be backfilled before maintenance reads are ready. Preview shows "Maintenance counts wait for the marker backfill. Run Marker backfill first." and returns no counts while it is pending. Drain and Refetch are refused with `marker_backfill_pending`; Purge, Refetch runs, and Web post-harvest retention stop with `MarkerBackfillPending` without changing decks. Keep both harvest schedules paused and wait for any active run to end.
 
@@ -88,7 +91,7 @@ Tick the confirmation box and run Purge. Wait for completion, then Preview again
 
 These are operator-run production gates. Record an explicit proceed or hold decision before deploying the archive change. A hold keeps Drain stopped. Keep an operator evidence record with the approved SHA, timestamps, measurements, and each gate result.
 
-1. Pause both harvest schedules and confirm no maintenance run is active. Obtain a fresh Render disk measurement from one series: its newest point must be no older than 180 seconds, its unit must be listed, its base must be decimal or explicitly labelled, and free headroom must be at least 1,573,741,824 bytes. Stop if any check fails. The in-app free-disk floor does not replace this check.
+1. Repeat the schedule and active-run checks in “Before you start” for the full measurement window. Obtain a fresh Render disk measurement from one series: its newest point must be no older than 180 seconds, its unit must be listed, its base must be decimal or explicitly labelled, and free headroom must be at least 1,573,741,824 bytes. Stop if any check fails. The in-app free-disk floor does not replace this check.
 2. Set `HarvestRetention__MaintenanceMaxDecksPerRun=100` and deploy the approved SHA through the normal deployment approval process. Keep schedules paused and perform no URL imports or other admin writes during measurement.
 3. Before Drain, record manifest count, database bytes, WAL position, category lookup output for five pilot cards, and live row counts. Measure heap tuple bytes with `SELECT COALESCE(SUM(pg_column_size(t.*)), 0) FROM <table> t` for `card_category_observations`, `card_deck_totals`, and each archive table: `card_category_archive`, `card_category_deck_archive`, `card_deck_totals_archive`, and `deck_category_archive_manifest`. Exclude indexes. Record relation sizes for disk tracking only; they do not shrink on delete and are not O4 inputs.
 4. Run the bounded Drain once. Record the same measurements afterward, plus write counters, batch durations, and lock waits. Require exactly 100 new manifests, unchanged category lookups for all five cards, and no lock-wait or batch timeout. A smaller backlog requires a separately approved pilot size and matching manifest delta.
@@ -97,14 +100,14 @@ These are operator-run production gates. Record an explicit proceed or hold deci
 
 ## Step 4 — Refetch
 
-Tick the confirmation box and run Refetch. The server refuses Refetch until Preview shows purge candidates 0 and decks over the cap 0. Refetch only queues decks; the harvest drains them after Step 5 resumes the schedules, and then read the acceptance sentence below.
+Tick the confirmation box and run Refetch. The server refuses Refetch until Preview shows purge candidates 0 and decks over the cap 0. Refetch queues decks for harvest. After the marking run finishes, proceed to Step 5 so harvest can drain the queue.
 
 Step 4 is complete when Preview shows refetch candidates: 0 and queued for refetch: 0 after the harvest has drained the queue.
 
 - A deck Archidekt reports as "Deck not found" is archived when fetched: card knowledge is kept, it drops out of commander counts, the Stats skip reason is `not_found`, and the log shows `Harvest.DeckNotFound` with disposition `archived` or `marked`.
 - Transient and other failures stay `fetch_failure` with their stored rows, and the next Refetch retries them.
 - A deck already in the retention archive keeps `retention`.
-- Report a `marked_archive_failed` disposition when the archive step fails. The deck is marked `not_found` and drops out of commander counts. Its card rows stay live, and Refetch does not requeue it. This holds even for a deck retention pruned earlier: it is marked `not_found`, not `retention`.
+- Report a `marked_archive_failed` disposition if it appears in the log. This fallback applies when retirement raises `InvalidOperationException`. It marks the deck `not_found` even if retention pruned it earlier. The deck drops out of commander counts, its card rows stay live, and Refetch does not requeue it. Database errors and cancellations propagate. Other retirement errors take the retryable `fetch_failure` path, which aborts the run on the third consecutive unexpected cache failure.
 - After the release containing the harvest changes is live, press Refetch once. This requeues the fetch_failure candidates that remain.
 - If refetch candidates remain once queued for refetch reaches 0, press Refetch once more and wait again. A remainder after that second drain is a non-"Deck not found" failure to investigate, and Step 4 is not complete.
 
@@ -122,7 +125,7 @@ Known limit: changing only the quantity of a commander or main-deck card that ha
 
 ## Step 5 — Resume schedules
 
-Resume both the Bulk Schedule and Update Schedule. Confirm both cards show `Paused: No` and both next-scheduled-run lines show a time rather than Paused or Off. Restore Render autoDeploy only after Refetch has completed on the deployed fix SHA. After the first harvest run, confirm logs contain `Harvest.Retention.Completed` and the skipped-decks counts begin updating.
+Resume both the Bulk Schedule and Update Schedule. Confirm both cards show `Paused: No` and both next-scheduled-run lines show a time rather than Paused or Off. Re-enable the nightly board-role rebuild if you turned it off for the window. Restore Render autoDeploy only after Refetch has completed on the deployed fix SHA. After the first harvest run, confirm logs contain `Harvest.Retention.Completed` and the skipped-decks counts begin updating.
 
 ## Watching a run
 
