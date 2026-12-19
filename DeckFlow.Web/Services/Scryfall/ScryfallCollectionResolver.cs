@@ -1,6 +1,7 @@
 using System.Net;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using RestSharp;
 
 namespace DeckFlow.Web.Services.Scryfall;
@@ -28,7 +29,8 @@ internal static class ScryfallCollectionResolver
         foreach (DeckEntry entry in deckCards)
         {
             string? printing = ScryfallCardNameIndex.PrintingKey(entry.SetCode, entry.CollectorNumber);
-            string key = printing ?? $"name:{entry.Name}";
+            string? name = printing is null ? ScryfallCollectionIdentifier.ToFaceIdentifier(entry.Name) : null;
+            string key = printing ?? $"name:{name}";
             if (!seen.Add(key))
             {
                 continue;
@@ -36,7 +38,7 @@ internal static class ScryfallCollectionResolver
 
             identifiers.Add(printing is not null
                 ? new { set = entry.SetCode, collector_number = entry.CollectorNumber }
-                : (object)new { name = entry.Name });
+                : (object)new { name });
         }
 
         List<ScryfallCard> resolvedCards = [];

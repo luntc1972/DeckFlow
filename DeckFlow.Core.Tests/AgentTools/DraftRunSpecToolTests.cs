@@ -247,6 +247,20 @@ public sealed class DraftRunSpecToolTests
         Assert.DoesNotContain("unresolved", fixture.Output, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task Draft_CombinedNameWithoutPrinting_WritesDraftWithFullCanonicalName()
+    {
+        var commander = Entry(Commander, "commander");
+        var combined = Entry("Malakir Rebirth // Malakir Mire", "mainboard", 99);
+        using var fixture = new Fixture([commander, combined]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        Assert.DoesNotContain("Unresolved initial deck cards", fixture.Output, StringComparison.Ordinal);
+        var spec = fixture.Read();
+        var mainDeck = Assert.Single(spec.InitialDeck, card => card.Zone == AgentZone.MainDeck);
+        Assert.Equal(combined.Name, spec.CanonicalCards[mainDeck.CardId].Name);
+    }
+
     /// <summary>Checks the default lineage depth and all owner settings in order.</summary>
     [Fact]
     public async Task Draft_DefaultAnalyzeMode_ReportsOwnerSettingsInOrder()
@@ -515,8 +529,7 @@ public sealed class DraftRunSpecToolTests
             }
 
             var cards = identifiers.EnumerateArray().Select(identifier => identifier.TryGetProperty("name", out var name)
-                    ? Cards.FirstOrDefault(card => card.Name == name.GetString())
-                        ?? Cards.FirstOrDefault(card => card.Name.StartsWith($"{name.GetString()} // ", StringComparison.Ordinal))
+                    ? Cards.FirstOrDefault(card => card.Name.Split(" // ", 2)[0] == name.GetString())
                     : Cards.Single(card => card.SetCode == identifier.GetProperty("set").GetString()
                         && card.CollectorNumber == identifier.GetProperty("collector_number").GetString()))
                 .OfType<ScryfallCard>().ToList();

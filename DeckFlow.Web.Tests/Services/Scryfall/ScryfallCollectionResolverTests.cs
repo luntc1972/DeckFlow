@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
@@ -44,6 +45,37 @@ public sealed class ScryfallCollectionResolverTests
         var result = await ResolveAsync([MakeEntry("Sol Ring", null, null)], [MakeCollectionResponse(HttpStatusCode.OK, [card])]);
 
         Assert.Equal([card], result);
+    }
+
+    [Fact]
+    public async Task ResolveCardsAsync_CombinedNameWithoutPrinting_SendsFrontFaceIdentifier()
+    {
+        var identifiers = await CaptureIdentifiersAsync(MakeEntry("Malakir Rebirth // Malakir Mire", null, null));
+
+        var identifier = Assert.Single(identifiers.EnumerateArray());
+        Assert.Equal("Malakir Rebirth", identifier.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task ResolveCardsAsync_CombinedAndFrontFaceNames_SendsOneIdentifier()
+    {
+        var identifiers = await CaptureIdentifiersAsync(
+            MakeEntry("Revival // Revenge", null, null),
+            MakeEntry("Revival", null, null));
+
+        var identifier = Assert.Single(identifiers.EnumerateArray());
+        Assert.Equal("Revival", identifier.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task ResolveCardsAsync_CombinedNameWithPrinting_SendsPrintingIdentifier()
+    {
+        var identifiers = await CaptureIdentifiersAsync(MakeEntry("Malakir Rebirth // Malakir Mire", "znr", "111"));
+
+        var identifier = Assert.Single(identifiers.EnumerateArray());
+        Assert.Equal("znr", identifier.GetProperty("set").GetString());
+        Assert.Equal("111", identifier.GetProperty("collector_number").GetString());
+        Assert.False(identifier.TryGetProperty("name", out _));
     }
 
     /// <summary>
@@ -184,6 +216,18 @@ public sealed class ScryfallCollectionResolverTests
     {
         await Assert.ThrowsAsync<ArgumentException>(() => ScryfallCollectionResolver.ResolveCardsAsync(
             [], (_, _) => Task.FromResult(MakeCollectionResponse(HttpStatusCode.OK, [])), " ", CancellationToken.None));
+    }
+
+    private static async Task<JsonElement> CaptureIdentifiersAsync(params DeckEntry[] entries)
+    {
+        JsonElement identifiers = default;
+        await ScryfallCollectionResolver.ResolveCardsAsync(entries, (request, _) =>
+        {
+            var body = request.Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody);
+            identifiers = JsonSerializer.SerializeToElement(body.Value).GetProperty("identifiers");
+            return Task.FromResult(MakeCollectionResponse(HttpStatusCode.OK, []));
+        }, "identifier capture", CancellationToken.None);
+        return identifiers;
     }
 
     private static async Task<IReadOnlyList<ScryfallCard>> ResolveAsync(
