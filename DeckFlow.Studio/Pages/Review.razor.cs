@@ -43,6 +43,7 @@ public partial class Review
     private bool _operationInFlight;
     private string _batchAction = string.Empty;
     private bool _allSelected;
+    private bool _hidePublished = true;
     // SUI-05: creator filter over the entry list. Empty = "All creators".
     private string _reviewCreatorFilter = string.Empty;
 
@@ -70,13 +71,20 @@ public partial class Review
 
     // SUI-05: creator filter layered on top of the tab filter. Rendering, ToggleSelectAll,
     // and the batch bar all route through this so a creator-hidden row can never be acted on.
+    // The hide-published filter is folded in here too.
     private List<ReviewViewModel> CreatorFilteredRows =>
-        string.IsNullOrEmpty(_reviewCreatorFilter)
-            ? _filteredRows
-            : [.. _filteredRows.Where(r => CreatorNameResolver.FromArtifactPath(r.ArtifactPath) == _reviewCreatorFilter)];
+        [.. _filteredRows.Where(r => MatchesCreatorFilter(r) && (!_hidePublished ||
+            Deriver.Derive(r.PushedToProdUtc, r.IsVisible, r.IndexedUtc) is not
+                (PublishState.Published or PublishState.PushedHidden)))];
+
+    private bool MatchesCreatorFilter(ReviewViewModel row) =>
+        string.IsNullOrEmpty(_reviewCreatorFilter) ||
+        CreatorNameResolver.FromArtifactPath(row.ArtifactPath) == _reviewCreatorFilter;
 
     // ── Empty state copy ───────────────────────────────────────────────────
-    private string EmptyStateMessage => _activeTab switch
+    private string EmptyStateMessage => _hidePublished && _filteredRows.Any(MatchesCreatorFilter)
+        ? "All entries here are already published. Untick \"Hide published\" to see them."
+        : _activeTab switch
     {
         "pending" => "No entries pending review. All entries have been approved or rejected.",
         "approved" => "No approved entries yet. Approve entries from the Pending tab.",
@@ -136,12 +144,7 @@ public partial class Review
     {
         _activeTab = tab;
         // Clear all selections and reset the creator filter when switching tabs.
-        foreach (var vm in _allRows)
-        {
-            vm.Selected = false;
-        }
-
-        _allSelected = false;
+        ClearSelections();
         // SUI-05: reset filter so a stale creator from the previous tab doesn't carry over.
         _reviewCreatorFilter = string.Empty;
     }
@@ -151,6 +154,17 @@ public partial class Review
     {
         _reviewCreatorFilter = args.Value?.ToString() ?? string.Empty;
         // Clear selections when filter changes to avoid acting on now-hidden rows.
+        ClearSelections();
+    }
+
+    private void OnHidePublishedChanged(ChangeEventArgs args)
+    {
+        _hidePublished = args.Value is true;
+        ClearSelections();
+    }
+
+    private void ClearSelections()
+    {
         foreach (var vm in _allRows)
         {
             vm.Selected = false;

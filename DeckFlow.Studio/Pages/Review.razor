@@ -94,6 +94,11 @@
 
         @* ─── SUI-05: Creator filter ─── *@
         @RenderCreatorFilter()
+        <div class="form-check mb-2">
+            <input type="checkbox" id="reviewHidePublished" class="form-check-input"
+                   checked="@_hidePublished" @onchange="OnHidePublishedChanged" />
+            <label for="reviewHidePublished" class="form-check-label">Hide published</label>
+        </div>
 
         @* ─── Queue Table ─── *@
         @if (CreatorFilteredRows.Count == 0)
