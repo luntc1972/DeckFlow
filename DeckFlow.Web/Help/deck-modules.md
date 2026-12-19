@@ -64,7 +64,8 @@ Compile and Download share a limit of 30 requests a minute per client. If you ex
 
 The report covers three Commander checks:
 
-- Whether cards are banned or not legal in Commander, according to Scryfall's Commander status.
+- Whether cards are banned or not legal in Commander, using the bundled Commander ban rules and dated unban overrides,
+  with Scryfall's Commander status as a fallback.
 - Copy limits: only one copy of each card is allowed unless it is a basic land or its text allows
   more. If the text allows up to N copies, the count is checked against N.
 - Color identity against the combined color identity of the command zone.
@@ -98,14 +99,16 @@ Compile also reports:
 ## Per-configuration analysis
 
 Once alternatives are balanced, run analysis to see what it actually changes, compared against
-the Mana Base signals and the December 2026 Commander assessment, including the Game Changer total and Permanent Fast Mana count:
+the Mana Base results and the December 2026 Commander assessment. The assessment shows the bracket
+floor, which cards are Game Changers, their total, and the Permanent Fast Mana count. Deck Modules
+does not check two-card combos, so the bracket floor is provisional and a full check may raise it.
 
-- **Mana-base deltas** — how this configuration's linked mana support shifts land count and
-  per-color source counts versus the baseline, reusing the same `ManabaseAnalysisService` math the
-  full Mana Base page uses.
-- **Interaction and signal deltas by module** — what each assigned module adds or removes, broken out
-  so a strategy swap's actual mana/interaction cost is visible instead of buried in one final total.
-- **Comparison table** — compare two analyzed configurations side by side. If one has not been analyzed,
+- **Mana-base analysis** — land count against the configuration’s target and color-source shortfalls,
+  using the same calculations as the Mana Base page.
+- **Interaction by module** — how many interaction cards each module contributes when Deck Modules
+  can identify their source. Commander assessment totals cover the entire configuration.
+- **Comparison table** — compare two analyzed configurations side by side for land-count changes, per-color
+  source changes when both have source data, and each module’s interaction count. If one has not been analyzed,
   the page asks you to `Analyse <name> first.` Every metric is tracked as present, absent, or unchanged;
   missing metrics read as "Not analysed" rather than zero.
 
@@ -131,5 +134,5 @@ report and Copy.
 Download is unavailable until compilation has no structural diagnostics (such as failing the 100-card
 count), while Copy still copies the current report.
 
-Deck Modules is behind the `tool.deck-modules.enabled` feature flag and lives in the Analyze section
+Deck Modules is behind the `tool.deck-modules.enabled` feature flag and lives in the Build section
 of the tools nav.
