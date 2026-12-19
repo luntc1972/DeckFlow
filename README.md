@@ -27,7 +27,7 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 
 - **Enter must run the current step's action.** Pressing Enter in a text field (or "Go" on a mobile keyboard) is *implicit submission*: the browser activates the first submit button in DOM order. Because the sticky "Download session (.zip)" bar renders before the workflow buttons, that used to mean Enter downloaded a session zip on Deck Analysis, Deck Comparison and cEDH Meta Gap — and ran "Load deck & detect costs" instead of "Analyze Mana Base" on Commander Mana Base Analyzer. Each step now marks its intended button with `data-default-action`, and `deck-sync.ts` routes Enter to it. The download button is demoted to `type="button"` at runtime; the markup keeps `type="submit"` so the `<noscript>` download still works natively.
 - **Never hide a form control with CSS.** A `display:none` input is not submitted, so the value silently resets on post. Hiding the "Include card versions" checkbox behind `desktop-only` meant every mobile submission reset it to false and produced different prompt output with no explanation. Hide the explanatory copy instead, never the control.
-- **Every deck-input form carries a `data-cache-key`.** It keys deck-sync.ts's per-form state store, while deck-input-store.ts separately carries one decklist under `deckflow.last-deck` by field-name convention. Bracket and Mana Base had the carry mechanism but lacked the per-form store.
+- **Deck forms that use the shared per-form state store carry a `data-cache-key`.** It keys deck-sync.ts's per-form state store, while deck-input-store.ts separately carries one decklist under `deckflow.last-deck` by field-name convention. Bracket and Mana Base had the carry mechanism but lacked the per-form store.
 - **Do not put working functionality inside `<noscript>` only.** The printing-conflict resolution form on Moxfield–Archidekt Deck Sync existed solely in the `<noscript>` block, so with JavaScript on (the normal case) `/resolve` was unreachable and the swap checklist could never be generated. The panel is now a real form on both paths.
 - **Client-side caps are advisory; enforce them on the server too.** See the Card Lookup line cap below.
 
@@ -36,14 +36,14 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 - Web and CLI layers orchestrate requests and rely on DI to resolve shared services.
 - Importers for Archidekt and Moxfield implement typed interfaces (`IMoxfieldDeckImporter`, `IArchidektDeckImporter`) for easy test substitution.
 - Archidekt harvest prospectively records deck-level bracket and provenance metadata on `deck_queue` without backfilling; admin URL imports also attribute the imported commander.
-- Archidekt harvest legality gate: bulk and update harvests store only legal Commander decks (Commander format, at least one commander, Commander deck size); a stored deck that becomes illegal on refresh has its category rows removed and stays in deck_queue as skipped with its skip_reason (the DeckSkipReasons values); a deck that fails transiently three times records fetch_failure; requeueing clears the reason.
+- Archidekt harvest legality gate: bulk and update harvests store only legal Commander decks (Commander format, at least one commander, Commander deck size); a stored deck that becomes illegal on refresh has its category rows removed and stays in deck_queue as skipped with its skip_reason (the DeckSkipReasons values); three transient failures mark a pending deck skipped with `fetch_failure`, or with `retention` if it still has an archived retention identity; requeueing clears the reason.
 - Archidekt harvest discovery and counts: discovery asks Archidekt for Commander-format decks and does not queue listing rows smaller than 100 cards; skipped decks never count toward commander or total counts; the commander summary is reconciled at startup.
 - Admin URL import legality and skip reasons: admin single-URL import runs the same legality gate; an illegal deck is recorded as skipped with its reason, and any rows it already had, under any URL spelling or from harvest, are removed; the /Admin/Harvest Stats card lists skipped decks by reason.
-- Per-commander retention: every successful bulk or update harvest run, Web or CLI (the CLI skips it after a rate-limited or early-ended sweep), keeps each commander's 100 newest decks and removes older ones in small batches that stop above a free-disk floor; RET-04 overrides such as `HarvestRetention__PostHarvestMaxDecks=0` apply only to the Web host, while the CLI always uses the defaults; Render's `RENDER_API_KEY` and `RENDER_POSTGRES_ID` support its disk probe. Archived decks re-enter live category storage atomically when harvested again; removing an archived deck, including rejection by the harvest or URL-import legality gate, reverses its recorded category contributions. Archived purge candidates that have since re-entered live storage are left unchanged.
-- Admin/Harvest Retention maintenance: the card previews four counts (retention excess, purge candidates, refetch candidates, and queued for refetch) and runs Purge, Drain, and Refetch one at a time in server-enforced order, each behind a confirmation box; operations pause between batches, release the harvest sweep gate between chunks, stop at the free-disk floor, and can be stopped from the card. Operators follow the [rollout runbook](docs/ops/harvest-retention-rollout.md); Marker backfill prepares legacy stored-live markers before maintenance and resumes from its cursor. The card shows live progress, persisted runs appear as Interrupted after a restart, and Stop finishes the current batch. A Drain stopped by `MaintenanceMaxDecksPerRun` shows `per-run-cap-reached` while excess decks remain.
+- Per-commander retention: after a successful bulk or update sweep, retention works toward keeping each commander's 100 newest decks and removes at most 500 decks total by default, subject to the free-disk floor. The CLI skips retention after a rate-limited or early-ended sweep; RET-04 overrides such as `HarvestRetention__PostHarvestMaxDecks=0` apply only to the Web host, while the CLI always uses the defaults; Render's `RENDER_API_KEY` and `RENDER_POSTGRES_ID` support its disk probe. Archived decks re-enter live category storage atomically when harvested again; removing an archived deck, including rejection by the harvest or URL-import legality gate, reverses its recorded category contributions. Archived purge candidates that have since re-entered live storage are left unchanged.
+- Admin/Harvest Retention maintenance: the card previews four counts (retention excess, purge candidates, refetch candidates, and queued for refetch) and runs Purge, Drain, and Refetch one at a time in server-enforced order, each behind a confirmation box; operations pause between batches, release the harvest sweep gate between chunks, stop at the free-disk floor, and can be stopped from the card. Operators follow the [rollout runbook](docs/ops/harvest-retention-rollout.md); Marker backfill prepares legacy stored-live markers before maintenance and resumes from its cursor. The card shows live progress, persisted runs appear as Interrupted after a restart, and Stop finishes the current batch. A Drain stopped by `MaintenanceMaxDecksPerRun` shows `per-run-cap-reached` while excess decks remain. On PostgreSQL, the card also offers **Rebuild board-role summary** with its own confirmation box and a separate rebuild schedule.
 - Admin/Harvest Commanders searches commander-name prefixes ignoring case and accents through `processed_commander_summary.commander_name_search_key`, computed by `CommanderSearchKey.Normalize` and added and backfilled by `CategoryCacheSchema`; it sorts by commander, decks categorized, or last processed, with deck count descending by default; expanding a row loads that commander's category breakdown inline from the same `ICommanderCategoryService` the public `/commander-categories` page uses; Export downloads the current search and sort as a four-column CSV and marks exports past the row cap in the file name.
-- Admin/Harvest Run Now offers Bulk or Update (an update run is capped by the server whatever duration is posted), and a separate Update Schedule card runs update harvests every 15/30/60/120 minutes with its own pause. The page reads its run log, health and last and next scheduled runs on every load; only the deck, commander, queue, observation and database-size totals are cached for about 60 seconds and refreshed in the background.
-- `DeckAnalysisPacketService` parallelizes independent fetches (banned-list, set-packet, Commander Spellbook) using `Task.WhenAll` to reduce total build time.
+- Admin/Harvest Run Now offers Bulk or Update (an update run is capped by the server whatever duration is posted), and a separate Update Schedule card runs update harvests every 15/30/60/120 minutes with its own pause. The page reads its run log, health and last and next scheduled runs on every load; only the deck, commander, queue, observation, database-size, and skip-reason counts are cached for about 60 seconds and refreshed in the background.
+- `DeckAnalysisPacketService` fetches the ban list and builds the set packet concurrently. When needed, the Commander Spellbook lookup runs alongside the Scryfall card and mechanic lookups.
 - When `analysis.commander-category-norms` is on (off by default), `DeckAnalysisPacketService` adds harvested norms to all three analysis prompts through `ICommanderCategoryNormsProvider`; it wraps `ICommanderCategoryService`, caches per commander for 30 minutes, and omits the block below 10 harvested decks or on timeout or failure.
 - `DeckComparisonService` parses two decklists, resolves cards via Scryfall, queries Commander Spellbook for both decks, derives comparison context (role counts, mana curves, combo gaps), provides a side-by-side stats table, and generates structured AI prompts with a JSON output schema.
 - `CommanderSpellbookService` caches results for 30 minutes and degrades gracefully on API failure.
@@ -60,7 +60,7 @@ Use `dotnet run --project DeckFlow.CLI -- tool <name> --help` for command help.
 
 Commander tiers under the December 14, 2026 ruleset are 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. Pass a tier number or current name to `tool analysis`, `tool compare`, or `tool primer`. For example, replace the legacy label `Optimized` with `4` or `High-Power`. Manabase takes numeric overrides from 2 to 5. Cut Lab and `tool bracket --target` also take numeric tiers.
 
-Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competitive primer. `tool bracket` runs the same assessment as the web checker, including the optional `--declared-extra-turn-plan`. Bracket, Cut Lab, and Manabase output show the ruleset date. Analysis, Comparison, and Primer packets identify the ruleset by ID.
+Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competitive primer. `tool bracket` runs the same assessment as the web checker, including the optional `--declared-extra-turn-plan`. If unavailable combo lookup could raise the floor, `data.isProvisional` is `true` and the output warns that the floor may be higher. Bracket, Cut Lab, and Manabase output show the ruleset date. Analysis, Comparison, and Primer packets identify the ruleset by ID.
 
 Every command accepts these common options:
 
@@ -171,7 +171,7 @@ through a private, read-only JSON API instead of a local database. Nothing is wr
 ## Offline CLI: Scryfall oracle-tag role index
 
 These two commands measure Scryfall's community oracle tags against Cut Lab's hand-written role rules.
-They run offline, and nothing on the site reads their output yet.
+Cut Lab uses the generated index when `analysis.cut-lab.oracle-tag-roles` is enabled. The flag defaults off.
 
 ```bash
 # Download oracle_tags and, for filtered maps, oracle_cards, then write DeckFlow.Web/Data/oracle-tag-role-index/latest.json
@@ -191,7 +191,7 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   `--offline` to either command to use cached files without contacting Scryfall. Filtered maps
   require both `oracle_tags` and `oracle_cards` with their sidecars cached for offline runs. Pass `--refresh`
   to force a download in online mode. Only the derived `oracle_id → roles` index is committed.
-  It is excluded from publish (`CopyToPublishDirectory=Never`) until a consumer is wired.
+  The Web project includes the index JSON files in publish output.
 - **Report:** `artifacts/oracle-tag-shadow/<date>/report.md` records both bulk timestamps and counts
   agreements and tag-only disagreements by source. For filtered maps, it also records roles removed
   by each filter across all cards and Commander-legal cards, plus the count of filter-eligible cards
@@ -204,6 +204,12 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   Rebuild the index when the tag timestamp, map revision or recomputed card roles differ.
   The commands exit 2 on missing required cache files or invalid input, including a missing, corrupt,
   incompatible or stale report index.
+
+## CLI: Legacy bracket retagging
+
+Generate a preview JSON report with `retag-legacy-bracket-content --db <path-to-content-kb.db> --report preview.json`.
+Review the selected items and projected spend. To re-distill the reviewed items, run the command
+with the same `--db` and `--apply --expect-report preview.json`.
 
 ## UI Notes
 - The floating back-to-top control uses inline SVG in the shared layout, not the old `chevron-up.png` bitmap.
