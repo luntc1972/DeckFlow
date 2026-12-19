@@ -52,7 +52,8 @@ module-level `SUPPLEMENT_COMMANDERS` list:
 1. The monthly refresh still uses the normal size-tiered fetch for `_calib`, driven by `--since` (default:
    today−6mo).
 2. `fetch.py` scans the same TopDeck.gg tournaments back to `--supplement-since` (default: today−12mo),
-   keeping decks whose commander matches `SUPPLEMENT_COMMANDERS`, regardless of placement. Overlapping
+   keeping decks whose commander matches `SUPPLEMENT_COMMANDERS`, regardless of top-cut placement,
+   provided the standings report a positive placement. Overlapping
    windows reuse each tournament's standings without fetching the same TID twice. Supplements are deduped
    against tier decks and each other using `deck_identity`, labeled `commander-supplement`, and appended
    to `decks_all.json`; new card names are resolved into `cards_full.json`.
