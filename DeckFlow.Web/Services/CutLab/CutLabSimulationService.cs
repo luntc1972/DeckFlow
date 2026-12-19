@@ -295,10 +295,11 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         ManabaseDeck deck = Classify(ScryfallCardFactMapper.ToCardFacts(entries));
         int commanderCount = Math.Max(1, deck.CommanderCount);
         ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
-        double target = mode == ManabaseMode.Cedh
+        bool cedhIntent = HasCedhIntent(playExperience, mode);
+        double target = cedhIntent
             ? KarstenManabase.CedhLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana,
-                GetLandContext(mode), deck.OneShots.Count, ritualLandCredit: true)
+                GetLandContext(cedhIntent), deck.OneShots.Count, ritualLandCredit: true)
             : KarstenManabase.SingletonLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana);
         return (deck.Sources.Count(source => source.IsLand), target);
@@ -314,8 +315,11 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             checkLandUntapped: true,
             restrictedLands: true);
 
-    private static CedhLandContext GetLandContext(ManabaseMode mode)
-        => mode == ManabaseMode.Cedh ? new CedhLandContext(null, 0, Enabled: true) : CedhLandContext.Disabled;
+    private static bool HasCedhIntent(string? playExperience, ManabaseMode mode)
+        => CutLabFloorDefaults.ResolveBracket(null, playExperience ?? string.Empty).CedhIntent || mode == ManabaseMode.Cedh;
+
+    private static CedhLandContext GetLandContext(bool cedhIntent)
+        => cedhIntent ? new CedhLandContext(null, 0, Enabled: true) : CedhLandContext.Disabled;
 
     private static CutLabSimulationResult BuildSnapshotResult(
         IReadOnlyList<DeckCardEntry> deckEntries,
@@ -353,7 +357,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             interactionLens: mode == ManabaseMode.Cedh,
             useHealthBandCastability: true,
             useHealthBandHeadlineFloor: true,
-            cedhContext: GetLandContext(mode),
+            cedhContext: GetLandContext(HasCedhIntent(playExperience, mode)),
             trialsOverride: trialsOverride);
 
         IReadOnlyList<CutLabMetricValue> metrics = BuildMetrics(report, deck, facts, goals);

@@ -51,13 +51,16 @@ public sealed class CutLabControllerTests
         }
     }
 
-    [Fact]
-    public async Task Process_StaleOriginalEntries_PostedBracketMigratesLegacyFloorsOnce()
+    [Theory]
+    [InlineData("", 8, 4)]
+    [InlineData("cEDH", 9, 3)]
+    public async Task Process_StaleOriginalEntries_PostedBracketMigratesLegacyFloorsOnce(
+        string playExperience, int targetedFloor, int massFloor)
     {
         var state = CreateState();
         state = state with
         {
-            Intent = state.Intent with { Bracket = 2 },
+            Intent = state.Intent with { Bracket = 2, PlayExperience = playExperience },
             RoleFloors = [new() { Role = "interaction", Floor = 12, IsUserSet = true }],
             OriginalEntries =
             [
@@ -74,8 +77,8 @@ public sealed class CutLabControllerTests
         });
         var actual = CutLabStateSerializer.Deserialize(service.LastRequest!.CutLabStateJson, 5);
         Assert.Empty(actual.OriginalEntries);
-        Assert.Equal(9, Assert.Single(actual.RoleFloors, floor => floor.Role == "interaction-targeted").Floor);
-        Assert.Equal(3, Assert.Single(actual.RoleFloors, floor => floor.Role == "interaction-mass").Floor);
+        Assert.Equal(targetedFloor, Assert.Single(actual.RoleFloors, floor => floor.Role == "interaction-targeted").Floor);
+        Assert.Equal(massFloor, Assert.Single(actual.RoleFloors, floor => floor.Role == "interaction-mass").Floor);
     }
 
     [Fact]
@@ -1974,15 +1977,17 @@ public sealed class CutLabControllerTests
         public bool TryGetCachedResolvedCards(IReadOnlyList<CutLabPoolCard> workingList, out IReadOnlyList<ScryfallCardData>? cards)
             => _cachedCards.TryGetValue(CutLabResolvedCardCache.ComputePoolKey(workingList), out cards);
 
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
             IReadOnlyList<CutLabPoolCard> workingList,
             IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
             string? poolKey = null,
             bool failOpenOnLookupErrors = true,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(_cachedCards.TryGetValue(CutLabResolvedCardCache.ComputePoolKey(workingList), out IReadOnlyList<ScryfallCardData>? cards)
-                ? cards
-                : Array.Empty<ScryfallCardData>());
+            => Task.FromResult(new CutLabPoolResolution(
+                _cachedCards.TryGetValue(CutLabResolvedCardCache.ComputePoolKey(workingList), out IReadOnlyList<ScryfallCardData>? cards)
+                    ? cards
+                    : Array.Empty<ScryfallCardData>(),
+                new Dictionary<string, string>()));
 
         public void PrimeResolvedCardsCache(
             IReadOnlyList<CutLabPoolCard> workingList,

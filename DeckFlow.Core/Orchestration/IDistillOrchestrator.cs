@@ -1,3 +1,5 @@
+using DeckFlow.Core.Content;
+
 namespace DeckFlow.Core.Orchestration;
 
 /// <summary>
@@ -5,6 +7,20 @@ namespace DeckFlow.Core.Orchestration;
 /// </summary>
 public interface IDistillOrchestrator
 {
+    /// <summary>Re-distills one item by its typed upstream key using a subscription provider.</summary>
+    /// <param name="keyType">The content source type.</param>
+    /// <param name="key">The YouTube video identifier or podcast RSS GUID.</param>
+    /// <param name="isSubscriptionProvider">Whether the LLM provider is subscription-backed.</param>
+    /// <param name="progress">Optional progress recipient.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The outcome, replacement bracket tags on success, and any classifier drop advisory.</returns>
+    Task<RedistillItemResult> RedistillItemAsync(
+        string keyType,
+        string key,
+        bool isSubscriptionProvider,
+        IOrchestratorProgress? progress = null,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Distills transcript-ready videos for the requested scope.
     /// </summary>

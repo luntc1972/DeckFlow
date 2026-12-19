@@ -30,6 +30,7 @@ internal static class AgentToolCommands
         command.AddCommand(CutLabTool.Create(context));
         command.AddCommand(DiscoverTool.Create(context));
         command.AddCommand(DraftRunSpecTool.Create(context));
+        command.AddCommand(BracketTool.Create(context));
         return command;
     }
 

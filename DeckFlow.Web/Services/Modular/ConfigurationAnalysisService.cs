@@ -1,8 +1,7 @@
-using DeckFlow.Core.Bracket;
+using System.Globalization;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Core.Models;
 using DeckFlow.Web.Models.DeckModules;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Manabase;
 
 namespace DeckFlow.Web.Services.Modular;
@@ -26,7 +25,7 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
     private readonly IDeckModulesPageService _pageService;
     private readonly IManabaseAnalysisService _manabaseAnalysisService;
     private readonly IAnalysisWarningAttributionService _warningAttributionService;
-    private readonly IGameChangerCatalogService _gameChangerCatalogService;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly ILogger<ConfigurationAnalysisService> _logger;
 
     /// <summary>Creates the configuration analysis service for existing callers.</summary>
@@ -34,8 +33,8 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
         IDeckModulesPageService pageService,
         IManabaseAnalysisService manabaseAnalysisService,
         ILogger<ConfigurationAnalysisService> logger,
-        IGameChangerCatalogService gameChangerCatalogService)
-        : this(pageService, manabaseAnalysisService, new AnalysisWarningAttributionService(), logger, gameChangerCatalogService)
+        ICommanderRulesetProvider rulesetProvider)
+        : this(pageService, manabaseAnalysisService, new AnalysisWarningAttributionService(), logger, rulesetProvider)
     {
     }
 
@@ -44,24 +43,24 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
     /// <param name="manabaseAnalysisService">Existing manabase analysis service.</param>
     /// <param name="warningAttributionService">Warning attribution service.</param>
     /// <param name="logger">Logger.</param>
-    /// <param name="gameChangerCatalogService">Warm-cached Game Changer catalog service.</param>
+    /// <param name="rulesetProvider">Provider for the active Commander ruleset.</param>
     public ConfigurationAnalysisService(
         IDeckModulesPageService pageService,
         IManabaseAnalysisService manabaseAnalysisService,
         IAnalysisWarningAttributionService warningAttributionService,
         ILogger<ConfigurationAnalysisService> logger,
-        IGameChangerCatalogService gameChangerCatalogService)
+        ICommanderRulesetProvider rulesetProvider)
     {
         ArgumentNullException.ThrowIfNull(pageService);
         ArgumentNullException.ThrowIfNull(manabaseAnalysisService);
         ArgumentNullException.ThrowIfNull(warningAttributionService);
         ArgumentNullException.ThrowIfNull(logger);
-        ArgumentNullException.ThrowIfNull(gameChangerCatalogService);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         _pageService = pageService;
         _manabaseAnalysisService = manabaseAnalysisService;
         _warningAttributionService = warningAttributionService;
         _logger = logger;
-        _gameChangerCatalogService = gameChangerCatalogService;
+        _rulesetProvider = rulesetProvider;
     }
 
     /// <inheritdoc />
@@ -79,20 +78,27 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
         }
 
         var compilation = compileResult.Value!;
-        var boardedEntries = compilation.CommandZoneEntries
-            .Select(static entry => new DeckEntry { Name = entry.Name, NormalizedName = entry.NormalizedName, Quantity = entry.Quantity, Board = "commander" })
-            .Concat(compilation.MainboardEntries.Select(static entry => new DeckEntry { Name = entry.Name, NormalizedName = entry.NormalizedName, Quantity = entry.Quantity, Board = "mainboard" }))
-            .ToList();
-        // No combo detection service runs on this path; null means unavailable, while an empty list would falsely claim detection ran.
-        var classification = BracketClassifier.Classify(boardedEntries, _gameChangerCatalogService.GetCatalog(), twoCardCombos: null);
+        var cardNames = compilation.CommandZoneEntries.Concat(compilation.MainboardEntries)
+            .Select(static entry => entry.Name)
+            .ToArray();
+        var assessment = new CommanderEvaluator(_rulesetProvider.Ruleset).Evaluate(cardNames, CommanderComboEvidence.Unavailable);
+        var facts = assessment.Facts;
         var signals = new ConfigurationSignalSummary
         {
-            BracketNumber = classification.BracketNumber,
-            GameChangers = classification.DetectedGameChangers,
-            MassLandDenialCards = classification.DetectedMassLandDenial,
-            ExtraTurnCards = classification.DetectedExtraTurnCards,
-            ComboDetectionAvailable = classification.ComboDetectionAvailable,
-            CatalogEffectiveDate = classification.EffectiveDate,
+            BracketNumber = assessment.Floor,
+            GameChangers = facts.GameChangers.Select(static card => card.Name).ToArray(),
+            GameChangerCount = facts.GameChangers.Count,
+            PermanentFastManaGameChangerCount = facts.CountPermanentFastManaGameChangers(),
+            GameChangerCategoryCounts = facts.GameChangers
+                .GroupBy(static card => card.Category)
+                .ToDictionary(static group => group.Key.ToString(), static group => group.Count(), StringComparer.Ordinal),
+            MassLandDenialCards = facts.MassLandDenialCards,
+            ExtraTurnCards = facts.ExtraTurnCards,
+            ComboEvidenceStatus = facts.ComboEvidence.Status.ToString(),
+            IsProvisional = assessment.IsProvisional,
+            FloorReasonCodes = assessment.FloorReasons.Select(static reason => reason.Code.ToString()).ToArray(),
+            RulesetId = assessment.RulesetId,
+            RulesetEffectiveDate = assessment.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         };
         var selectedAlternative = request.Configuration.Alternatives.FirstOrDefault(
             alternative => alternative.Id == request.Configuration.SelectedAlternativeId);
@@ -112,28 +118,28 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
             {
                 var profileDisagreementNote = signals.BracketNumber < profileRange.MinimumBracket
                     || signals.BracketNumber > profileRange.MaximumBracket
-                    ? $"You declared {profileRange.DisplayLabel}; the bracket rubric reads this list as bracket {signals.BracketNumber}."
+                    ? $"You declared {profileRange.DisplayLabel}; the Commander ruleset reads this list as bracket {signals.BracketNumber} at minimum."
                     : null;
-                signals = signals with
+                var declared = new ConfigurationDeclaredDisclosure
                 {
-                    Declared = new ConfigurationDeclaredDisclosure
-                    {
-                        Profile = profileRange.DisplayLabel,
-                        PlayPlan = selectedAlternative.PlayPlan,
-                        IsDeclared = true,
-                        ProfileDisagreementNote = profileDisagreementNote,
-                    },
+                    Profile = profileRange.DisplayLabel,
+                    PlayPlan = selectedAlternative.PlayPlan,
+                    IsDeclared = true,
+                    ProfileDisagreementNote = profileDisagreementNote,
                 };
+                signals = signals with { Declared = declared };
             }
         }
         var decklistText = DeckModulesDecklistSerializer.BuildAnalysisDecklistText(compilation);
 
+        bool cedhIntent = selectedAlternative?.Profile == DeckModulesProfile.Cedh;
         var analysisResult = await _manabaseAnalysisService.AnalyzeAsync(
             decklistText,
             compilation.SelectedStrategyName,
             new ManabaseAnalysisOptions
             {
-                Mode = request.Mode,
+                Mode = cedhIntent ? ManabaseMode.Cedh : request.Mode,
+                CedhIntent = cedhIntent,
                 // ANL-01: this explicit, user-triggered analysis runs once per Analyze press, never on a keystroke, so plan-role lookups are safe here.
                 ClassifyPlanRoles = true,
             },

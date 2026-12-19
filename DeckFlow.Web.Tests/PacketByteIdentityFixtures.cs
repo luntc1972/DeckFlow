@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
@@ -8,7 +8,6 @@ using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -306,8 +305,9 @@ internal static class PacketByteIdentityFixtures
         IFeatureFlagCache? flagCache = null,
         ICommanderSpellbookService? spellbookService = null,
         ICommanderCategoryNormsProvider? normsProvider = null,
-        CommanderBanRulesetProvider? rulesetProvider = null)
+        ICommanderRulesetProvider? rulesetProvider = null)
     {
+        rulesetProvider ??= new EmbeddedCommanderRulesetProvider();
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
@@ -326,7 +326,6 @@ internal static class PacketByteIdentityFixtures
             new FixtureCommanderBanListService(),
             new FixtureScryfallSetService(),
             spellbookService ?? new FixtureCommanderSpellbookService(),
-            new FixtureGameChangerCatalogService(),
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),
@@ -340,10 +339,10 @@ internal static class PacketByteIdentityFixtures
                 new GeminiSetUpgradePromptVariant(rulesetProvider),
             }),
             new PacketSessionCache(),
+            rulesetProvider,
             flagCache,
             NullLogger<DeckAnalysisPacketService>.Instance,
-            normsProvider: normsProvider,
-            rulesetProvider: rulesetProvider);
+            normsProvider: normsProvider);
     }
 
     /// <summary>All 6 flag keys that can mutate an Analysis artifact (4 PromptMutatingAnalysisFlags
@@ -418,7 +417,7 @@ internal static class PacketByteIdentityFixtures
         WorkflowStep = 2,
         DeckSource = "https://www.moxfield.com/decks/byte-identity-baseline",
         Format = "Commander",
-        TargetCommanderBracket = "Upgraded",
+        TargetCommanderBracket = "Clash",
         TargetAiPlatform = "ChatGPT",
         SelectedAnalysisQuestions = ["strengths-weaknesses"],
     };
@@ -475,6 +474,7 @@ internal static class PacketByteIdentityFixtures
                 new GeminiPrimerPromptVariant(),
             }),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (_, _) => Task.FromResult(fixtureEntries.Select(CloneEntry).ToList()),
             findCombosAsyncOverride: (_, _) => Task.FromResult(comboResult),
             getTopArchetypesAsyncOverride: (_, _) => Task.FromResult(topArchetypes ?? (IReadOnlyList<EdhTop16Entry>)Array.Empty<EdhTop16Entry>()),
@@ -565,17 +565,5 @@ internal static class PacketByteIdentityFixtures
             IReadOnlyList<DeckEntry> entries,
             CancellationToken cancellationToken = default)
             => Task.FromResult<CommanderSpellbookResult?>(null);
-    }
-
-    private sealed class FixtureGameChangerCatalogService : IGameChangerCatalogService
-    {
-        private static readonly GameChangerCatalog Catalog = new(
-            new DateOnly(2026, 2, 1),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<BracketTier>());
-
-        public GameChangerCatalog GetCatalog() => Catalog;
     }
 }

@@ -4,6 +4,7 @@ using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.CutLab;
@@ -138,6 +139,10 @@ internal sealed class CutLabPageService : ICutLabPageService
     /// byte-identical to the pre-Phase-3 bracket-only surface.
     /// </summary>
     public const string CommanderFloorsFlagKey = "analysis.cut-lab.commander-floors";
+
+    /// <summary>Warning shown for a stored session with no bracket scale marker.</summary>
+    public const string LegacyBracketScaleNotice =
+        "This Cut Lab session predates the December 2026 bracket scale. Re-check its bracket before saving.";
 
     private static readonly HashSet<string> AnalyzedBoards =
         new(StringComparer.OrdinalIgnoreCase) { "mainboard", "commander" };
@@ -291,15 +296,15 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         var entries = ReflagInferredCommanders(load.Entries);
         IReadOnlySet<string> analyzedBoards = BuildAnalyzedBoards(request);
-        EntryAnalysis analysis = AnalyzeEntries(entries, analyzedBoards);
-        BoardCounts boardCounts = analysis.BoardCounts;
+        var excludedEntries = entries.Where(entry => !analyzedBoards.Contains(entry.Board)).ToArray();
+        BoardCounts excludedBoardCounts = CountBoards(excludedEntries);
         var boardSelection = new CutLabBoardSelection(
             request.IncludeSideboard,
             request.IncludeMaybeboard,
             load.IncludedBoardsUnavailable,
-            boardCounts.SideboardCount,
-            boardCounts.MaybeboardCount);
-        List<DeckEntry> analyzedEntries = analysis.AnalyzedEntries;
+            excludedBoardCounts.SideboardCount,
+            excludedBoardCounts.MaybeboardCount);
+        List<DeckEntry> analyzedEntries = entries.Where(entry => analyzedBoards.Contains(entry.Board)).ToList();
 
         if (analyzedEntries.Count == 0)
         {
@@ -310,7 +315,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         List<ResolvedCutLabEntry> resolvedEntries;
         try
         {
-            resolvedEntries = await ResolveEntriesAsync(analyzedEntries, cancellationToken).ConfigureAwait(false);
+            (resolvedEntries, _) = await ResolveEntriesAsync(analyzedEntries, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException exception)
         {
@@ -326,10 +331,10 @@ internal sealed class CutLabPageService : ICutLabPageService
             // the full pool so its known-missing cache continues to suppress confirmed typos.
             try
             {
-                IReadOnlyList<ResolvedCutLabEntry> retriedEntries = await ResolveEntriesAsync(
+                var (retriedEntries, oracleNamesByRequest) = await ResolveEntriesAsync(
                     analyzedEntries,
                     cancellationToken).ConfigureAwait(false);
-                resolvedEntries = ReconcileResolvedEntries(resolvedEntries, retriedEntries.Select(entry => entry.Card));
+                resolvedEntries = ReconcileResolvedEntries(resolvedEntries, retriedEntries.Select(entry => entry.Card), oracleNamesByRequest);
             }
             catch (HttpRequestException exception)
             {
@@ -337,28 +342,37 @@ internal sealed class CutLabPageService : ICutLabPageService
             }
         }
 
+        resolvedEntries = DeduplicateBoards(resolvedEntries, analyzedBoards);
         bool upperBoundValidationDeferred = _analysisContextBuilder.HasUnattemptedCards(resolutionPool);
         var commanderResolution = ResolveCommanderSelection(resolvedEntries, request.SelectedCommander);
 
         int nonCommanderCardCount;
         try
         {
-            nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection, !upperBoundValidationDeferred);
+            nonCommanderCardCount = ValidateAnalyzedPool(resolvedEntries, commanderResolution, boardSelection, !upperBoundValidationDeferred);
         }
         catch (InvalidOperationException exception)
         {
             return Error(exception.Message, warnings);
         }
 
-        IReadOnlyList<string> bannedCardsPresent = await ResolveBannedCardsPresentAsync(resolvedEntries, banListTask).ConfigureAwait(false);
-
         var priorState = CutLabStateSerializer.Deserialize(request.CutLabStateJson, request.Bracket);
+        if (priorState.BracketScale is null)
+        {
+            warnings.Add(LegacyBracketScaleNotice);
+        }
+
         EdhrecThemeResult planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<string> initialCommanderNames = commanderResolution.CommanderNames;
         var (preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey) = await RunAnalysisPassAsync(priorState, resolvedEntries, commanderResolution.CommanderNames, request, planThemeResult, resolutionPool, cancellationToken).ConfigureAwait(false);
 
-        List<ResolvedCutLabEntry> finalResolvedEntries = ReconcileResolvedEntries(resolvedEntries, finalResolvedCards);
+        List<ResolvedCutLabEntry> finalResolvedEntries = ReconcileResolvedEntries(resolvedEntries, finalResolvedCards, analysisContext.OracleNamesByRequest);
         bool recoveredDuringBuild = resolvedEntries.Zip(finalResolvedEntries, (before, after) => before.Card is null && after.Card is not null).Any(static recovered => recovered);
+        if (recoveredDuringBuild)
+        {
+            finalResolvedEntries = DeduplicateBoards(finalResolvedEntries, analyzedBoards);
+        }
+
         bool commanderIdentityChanged = false;
         if (upperBoundValidationDeferred || recoveredDuringBuild)
         {
@@ -373,7 +387,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
             try
             {
-                nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection);
+                nonCommanderCardCount = ValidateAnalyzedPool(finalResolvedEntries, commanderResolution, boardSelection);
             }
             catch (InvalidOperationException exception)
             {
@@ -398,7 +412,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             warnings.Add(BuildUnresolvedCardsWarning(stillUnresolvedNames));
         }
 
-        string? identityWarning = BuildCommanderIdentityWarning(analyzedEntries, commanderResolution.CommanderNames, finalResolvedCards);
+        IReadOnlyList<string> bannedCardsPresent = await ResolveBannedCardsPresentAsync(resolvedEntries, banListTask).ConfigureAwait(false);
+        string? identityWarning = BuildCommanderIdentityWarning(resolvedEntries, commanderResolution.CommanderNames, finalResolvedCards);
         if (identityWarning is not null)
         {
             warnings.Add(identityWarning);
@@ -433,15 +448,15 @@ internal sealed class CutLabPageService : ICutLabPageService
         {
             state = state with
             {
-                OriginalEntries = analyzedEntries
+                OriginalEntries = resolvedEntries
                     .Select(static entry => new CutLabOriginalEntry
                     {
                         Name = entry.Name,
                         Quantity = entry.Quantity,
-                        Board = entry.Board,
-                        SetCode = entry.SetCode,
-                        CollectorNumber = entry.CollectorNumber,
-                        Category = entry.Category,
+                        Board = entry.Source.Board,
+                        SetCode = entry.Source.SetCode,
+                        CollectorNumber = entry.Source.CollectorNumber,
+                        Category = entry.Source.Category,
                     })
                     .ToArray(),
             };
@@ -652,7 +667,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             State = state,
             SerializedStateJson = serializedStateJson,
             CardCount = nonCommanderCardCount,
-            BoardCounts = boardCounts,
+            BoardCounts = CountBoards(excludedEntries.Concat(resolvedEntries.Select(entry => entry.Source))),
             BannedCardsPresent = bannedCardsPresent,
             IsLegal = bannedCardsPresent.Count == 0,
             CommanderSelectionRequired = commanderResolution.SelectionRequired,
@@ -748,11 +763,11 @@ internal sealed class CutLabPageService : ICutLabPageService
         IReadOnlyList<ScryfallCardData> finalResolvedCards = preResolvedCards
             .Concat(analysisContext.ResolvedCards)
             .ToArray();
-        HashSet<string> resolvedAfterBuild = analysisContext.ResolvedCards
-            .Select(card => CutLabCardNames.Normalize(card.Name))
-            .ToHashSet(CutLabCardNames.Comparer);
+        IReadOnlyDictionary<string, ScryfallCardData> resolvedAfterBuild = CutLabCardNames.ToLastWinsDictionary(
+            analysisContext.ResolvedCards,
+            card => card.Name);
         IReadOnlyList<string> stillUnresolvedNames = unresolvedEntryNames
-            .Where(name => !resolvedAfterBuild.Contains(CutLabCardNames.Normalize(name)))
+            .Where(name => FindResolvedEntryCard(name, resolvedAfterBuild, analysisContext.OracleNamesByRequest) is null)
             .ToArray();
 
         return new AnalysisPass(preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey);
@@ -763,7 +778,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     private bool IsFlagOn(string key)
         => _featureFlags.IsExplicitlyEnabled(key);
 
-    private async Task<List<ResolvedCutLabEntry>> ResolveEntriesAsync(
+    private async Task<(List<ResolvedCutLabEntry> Entries, IReadOnlyDictionary<string, string> OracleNamesByRequest)> ResolveEntriesAsync(
         IReadOnlyList<DeckEntry> entries,
         CancellationToken cancellationToken)
     {
@@ -781,50 +796,54 @@ internal sealed class CutLabPageService : ICutLabPageService
         // while the removed TryGetCachedResolvedCards branch returned ANY cached entry, including
         // one whose gaps were never attempted, which is what made a rate-limited import permanent
         // for 30 minutes instead of retryable.
-        IReadOnlyList<ScryfallCardData> resolvedCards = await _analysisContextBuilder.ResolvePoolCardsAsync(
+        CutLabPoolResolution resolution = await _analysisContextBuilder.ResolvePoolCardsAsync(
             cacheLookupPool,
             failOpenOnLookupErrors: false,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         IReadOnlyDictionary<string, ScryfallCardData> cachedCardsByName = CutLabCardNames.ToLastWinsDictionary(
-            resolvedCards,
+            resolution.Cards,
             card => card.Name);
 
         var resolvedEntries = new List<ResolvedCutLabEntry>(entries.Count);
 
         foreach (DeckEntry entry in entries)
         {
-            ScryfallCardData? card = null;
-            string normalizedName = CutLabCardNames.Normalize(entry.Name);
-            cachedCardsByName.TryGetValue(normalizedName, out card);
-
-            resolvedEntries.Add(new ResolvedCutLabEntry(
-                entry.Name,
-                entry.Quantity,
-                card?.TypeLine ?? string.Empty,
-                string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase),
-                card));
+            resolvedEntries.Add(new ResolvedCutLabEntry(entry, FindResolvedEntryCard(entry.Name, cachedCardsByName, resolution.OracleNamesByRequest)));
         }
 
-        return resolvedEntries;
+        return (resolvedEntries, resolution.OracleNamesByRequest);
+    }
+
+    private static ScryfallCardData? FindResolvedEntryCard(
+        string name,
+        IReadOnlyDictionary<string, ScryfallCardData> cardsByName,
+        IReadOnlyDictionary<string, string> oracleNamesByRequest)
+    {
+        string requestName = CutLabCardNames.Normalize(name);
+        return cardsByName.GetValueOrDefault(requestName)
+            ?? (oracleNamesByRequest.TryGetValue(requestName, out string? oracleName)
+                ? cardsByName.GetValueOrDefault(CutLabCardNames.Normalize(oracleName))
+                : null);
     }
 
     private static List<ResolvedCutLabEntry> ReconcileResolvedEntries(
         IReadOnlyList<ResolvedCutLabEntry> entries,
-        IEnumerable<ScryfallCardData?> recoveredCards)
+        IEnumerable<ScryfallCardData?> recoveredCards,
+        IReadOnlyDictionary<string, string> oracleNamesByRequest)
     {
         IReadOnlyDictionary<string, ScryfallCardData> recoveredCardsByName = CutLabCardNames.ToLastWinsDictionary(
             recoveredCards.Where(card => card is not null).Cast<ScryfallCardData>(),
             card => card.Name);
         return entries
-            .Select(entry => recoveredCardsByName.TryGetValue(CutLabCardNames.Normalize(entry.Name), out ScryfallCardData? card)
-                ? entry with { TypeLine = card.TypeLine ?? string.Empty, Card = card }
+            .Select(entry => FindResolvedEntryCard(entry.Name, recoveredCardsByName, oracleNamesByRequest) is { } card
+                ? entry with { Card = card }
                 : entry)
             .ToList();
     }
 
     private static string? BuildCommanderIdentityWarning(
-        IReadOnlyList<DeckEntry> analyzedEntries,
+        IReadOnlyList<ResolvedCutLabEntry> resolvedEntries,
         IReadOnlyList<string> commanderNames,
         IReadOnlyList<ScryfallCardData> finalResolvedCards)
     {
@@ -839,7 +858,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         }
 
         HashSet<string> commanders = commanderNames.Select(CutLabCardNames.Normalize).ToHashSet(CutLabCardNames.Comparer);
-        var illegalEntries = analyzedEntries
+        var illegalEntries = resolvedEntries
             .Where(entry => !commanders.Contains(CutLabCardNames.Normalize(entry.Name))
                 && resolvedByName.TryGetValue(CutLabCardNames.Normalize(entry.Name), out ScryfallCardData? card)
                 && CommanderIdentityCheck.IsWithinCommanderIdentity(card.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
@@ -925,7 +944,8 @@ internal sealed class CutLabPageService : ICutLabPageService
         if (selectedCommanderSupplied)
         {
             var selected = entries.FirstOrDefault(entry =>
-                string.Equals(entry.Name, normalizedSelectedCommander, StringComparison.OrdinalIgnoreCase)
+                (string.Equals(entry.Name, normalizedSelectedCommander, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(entry.Source.Name, normalizedSelectedCommander, StringComparison.OrdinalIgnoreCase))
                 && CommanderEligibility.IsEligible(entry.TypeLine, oracleText: null));
             if (selected is not null)
             {
@@ -957,7 +977,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     }
 
     private static int ValidateAnalyzedPool(
-        IReadOnlyList<DeckEntry> entries,
+        IReadOnlyList<ResolvedCutLabEntry> entries,
         CommanderResolution commanderResolution,
         CutLabBoardSelection boardSelection,
         bool validateMaximum = true)
@@ -966,18 +986,18 @@ internal sealed class CutLabPageService : ICutLabPageService
         int mainboardCount = 0;
         int sideboardCount = 0;
         int maybeboardCount = 0;
-        foreach (DeckEntry entry in entries)
+        foreach (ResolvedCutLabEntry entry in entries)
         {
             if (commanderNames.Contains(entry.Name))
             {
                 continue;
             }
 
-            if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(entry.Source.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
             {
                 sideboardCount += entry.Quantity;
             }
-            else if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(entry.Source.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
             {
                 maybeboardCount += entry.Quantity;
             }
@@ -1026,79 +1046,61 @@ internal sealed class CutLabPageService : ICutLabPageService
         return boards;
     }
 
-    private static EntryAnalysis AnalyzeEntries(IReadOnlyList<DeckEntry> entries, IReadOnlySet<string> analyzedBoards)
+    private static List<ResolvedCutLabEntry> DeduplicateBoards(
+        List<ResolvedCutLabEntry> entries,
+        IReadOnlySet<string> analyzedBoards)
     {
-        int mainboardCount = 0;
-        int sideboardCount = 0;
-        int maybeboardCount = 0;
-        var analyzedEntries = new List<DeckEntry>(entries.Count);
-
-        var preferredBoards = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (analyzedBoards.Count > AnalyzedBoards.Count)
+        if (analyzedBoards.Count == AnalyzedBoards.Count)
         {
-            // Keep quantities and printings from the highest-priority included board.
-            foreach (string board in PreferredBoardOrder)
-            {
-                if (!analyzedBoards.Contains(board))
-                {
-                    continue;
-                }
+            return entries;
+        }
 
-                foreach (DeckEntry entry in entries)
+        // Keep quantities and printings from the highest-priority included board.
+        var preferredBoards = new Dictionary<string, string>(CutLabCardNames.Comparer);
+        foreach (string board in PreferredBoardOrder)
+        {
+            foreach (ResolvedCutLabEntry entry in entries)
+            {
+                if (string.Equals(entry.Source.Board, board, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase))
-                    {
-                        preferredBoards.TryAdd(entry.Name, board);
-                    }
+                    preferredBoards.TryAdd(CutLabCardNames.Normalize(entry.Name), board);
                 }
             }
         }
 
+        return entries.FindAll(entry => string.Equals(
+            entry.Source.Board,
+            preferredBoards[CutLabCardNames.Normalize(entry.Name)],
+            StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static BoardCounts CountBoards(IEnumerable<DeckEntry> entries)
+    {
+        int mainboardCount = 0;
+        int sideboardCount = 0;
+        int maybeboardCount = 0;
+
         foreach (DeckEntry entry in entries)
         {
-            if (analyzedBoards.Contains(entry.Board))
-            {
-                if (preferredBoards.TryGetValue(entry.Name, out string? preferredBoard)
-                    && !string.Equals(entry.Board, preferredBoard, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                analyzedEntries.Add(entry);
-            }
-
             if (string.Equals(entry.Board, "mainboard", StringComparison.OrdinalIgnoreCase))
             {
                 mainboardCount += entry.Quantity;
-                continue;
             }
-
-            if (AnalyzedBoards.Contains(entry.Board))
-            {
-                continue;
-            }
-
-            if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
             {
                 sideboardCount += entry.Quantity;
-                continue;
             }
-
-            if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
             {
                 maybeboardCount += entry.Quantity;
             }
         }
 
-        return new EntryAnalysis
+        return new BoardCounts
         {
-            BoardCounts = new BoardCounts
-            {
-                MainboardCount = mainboardCount,
-                SideboardCount = sideboardCount,
-                MaybeboardCount = maybeboardCount,
-            },
-            AnalyzedEntries = analyzedEntries,
+            MainboardCount = mainboardCount,
+            SideboardCount = sideboardCount,
+            MaybeboardCount = maybeboardCount,
         };
     }
 
@@ -1116,16 +1118,20 @@ internal sealed class CutLabPageService : ICutLabPageService
             .Select(CutLabCardNames.Normalize)
             .ToHashSet(CutLabCardNames.Comparer);
 
+        // Why: simulation and decisions address one pool row per Oracle card. Original entries
+        // retain their individual boards and printings for export.
         var pool = resolvedEntries
-            .Select(entry =>
+            .GroupBy(entry => CutLabCardNames.Normalize(entry.Name), CutLabCardNames.Comparer)
+            .Select(group =>
             {
-                string normalizedName = CutLabCardNames.Normalize(entry.Name);
+                ResolvedCutLabEntry entry = group.First();
+                string normalizedName = group.Key;
                 bool isCommander = commanderNameSet.Contains(normalizedName);
                 priorCards.TryGetValue(normalizedName, out CutLabPoolCard? priorCard);
                 return new CutLabPoolCard
                 {
                     Name = entry.Name,
-                    Quantity = entry.Quantity,
+                    Quantity = group.Sum(item => item.Quantity),
                     TypeLine = entry.TypeLine,
                     IsCommander = isCommander,
                     IsLocked = !isCommander && priorCard is not null ? priorCard.IsLocked : isCommander,
@@ -1145,6 +1151,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         return new CutLabState
         {
+            BracketScale = priorState.BracketScale,
             Commander = commanderNames.Count == 0 ? string.Empty : commanderNames[0],
             Pool = pool,
             Packages = priorState.Packages,
@@ -1400,12 +1407,30 @@ internal sealed class CutLabPageService : ICutLabPageService
         };
 
     /// <summary>Carries a deck entry's quantity, board role, and resolved Scryfall card through Cut Lab intake.</summary>
-    private sealed record ResolvedCutLabEntry(
-        string Name,
-        int Quantity,
-        string TypeLine,
-        bool IsCommander,
-        ScryfallCardData? Card);
+    private sealed record ResolvedCutLabEntry(DeckEntry Source, ScryfallCardData? Card)
+    {
+        public string Name
+        {
+            get
+            {
+                if (Card is not { } card)
+                {
+                    return Source.Name;
+                }
+
+                string sourceName = CutLabCardNames.Normalize(Source.Name);
+                // Why: pasted face names are accepted inputs and must stay in the pool and export.
+                return CutLabCardNames.Comparer.Equals(sourceName, CutLabCardNames.Normalize(card.Name))
+                    || OracleIdentity.Aliases(card.Name, card.CardFaces?.Select(face => face.Name).OfType<string>()).Contains(sourceName)
+                    ? Source.Name
+                    : card.Name;
+            }
+        }
+
+        public int Quantity => Source.Quantity;
+        public string TypeLine => Card?.TypeLine ?? string.Empty;
+        public bool IsCommander => string.Equals(Source.Board, "commander", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Returns validated commanders and fallback choices so Cut Lab can request ambiguous selections.</summary>
     private sealed record CommanderResolution(
@@ -1413,14 +1438,6 @@ internal sealed class CutLabPageService : ICutLabPageService
         IReadOnlyList<string> CommanderChoices,
         bool SelectionRequired,
         bool HasEligibleChoices = false);
-
-    /// <summary>Separates analyzed deck entries from board counts before Scryfall resolution and Cut Lab validation.</summary>
-    private sealed record EntryAnalysis
-    {
-        public required BoardCounts BoardCounts { get; init; }
-
-        public required List<DeckEntry> AnalyzedEntries { get; init; }
-    }
 
     /// <summary>Supplies empty simulation results when Cut Lab simulation is not configured.</summary>
     private sealed class NoOpCutLabSimulationService : ICutLabSimulationService

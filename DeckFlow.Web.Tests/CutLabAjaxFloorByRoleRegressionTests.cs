@@ -566,6 +566,8 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
 
     private sealed class FakeManabaseBaselineProvider(ManabaseBracketBaseline? baseline = null) : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         public void EnsureLoaded()
         {
         }
@@ -792,13 +794,14 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
                 CutLabResolvedCardCache.ComputePoolKey(workingList.Select(card => (card.Name, card.Quantity)).ToArray()),
                 out cards);
 
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
             IReadOnlyList<CutLabPoolCard> workingList,
             IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
             string? poolKey = null,
             bool failOpenOnLookupErrors = true,
             CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ScryfallCardData>>(workingList.Select(card => new ScryfallCardData
+        {
+            ScryfallCardData[] cards = workingList.Select(card => new ScryfallCardData
             {
                 Name = card.Name,
                 TypeLine = card.TypeLine,
@@ -812,7 +815,9 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
                     "Wincon Sorcery" => 4,
                     _ => 1,
                 },
-            }).ToArray());
+            }).ToArray();
+            return Task.FromResult(new CutLabPoolResolution(cards, new Dictionary<string, string>()));
+        }
 
         public void PrimeResolvedCardsCache(
             IReadOnlyList<CutLabPoolCard> workingList,

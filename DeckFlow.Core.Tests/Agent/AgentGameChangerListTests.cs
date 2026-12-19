@@ -47,4 +47,45 @@ public sealed class AgentGameChangerListTests
         Assert.True(list.Contains("fIXTURE fIRST"));
         Assert.False(list.Contains("Fixture"));
     }
+
+    /// <summary>Entry order and alias order or repetition leave the digest unchanged.</summary>
+    [Fact]
+    public void TryCreate_ReorderedEntriesAndAliases_ProducesCanonicalDigest()
+    {
+        var original = AgentGameChangerList.TryCreate(
+            EffectiveDate, [("Alpha", ["Alias A", "Alias B"]), ("Beta", [])], _ => false)!;
+        var reordered = AgentGameChangerList.TryCreate(
+            EffectiveDate, [("Beta", []), ("Alpha", ["Alias B", "Alias A", "Alias B"])], _ => false)!;
+
+        Assert.Equal(original.Sha256, reordered.Sha256);
+    }
+
+    /// <summary>Adding an alias changes the digest even when the canonical names stay the same.</summary>
+    [Fact]
+    public void TryCreate_AddedAlias_ChangesDigest()
+    {
+        var original = AgentGameChangerList.TryCreate(EffectiveDate, [("Alpha", ["Alias A"])], _ => false)!;
+        var changed = AgentGameChangerList.TryCreate(EffectiveDate, [("Alpha", ["Alias A", "Alias B"])], _ => false)!;
+
+        Assert.NotEqual(original.Sha256, changed.Sha256);
+    }
+
+    /// <summary>An entry with no aliases has the same digest as a names-only list.</summary>
+    [Fact]
+    public void TryCreate_EntryWithoutAliases_MatchesNamesOnlyDigest()
+    {
+        var entries = AgentGameChangerList.TryCreate(EffectiveDate, [("Alpha", [])], _ => false)!;
+        var names = AgentGameChangerList.TryCreate(EffectiveDate, ["Alpha"])!;
+
+        Assert.Equal(names.Sha256, entries.Sha256);
+    }
+
+    /// <summary>Blank entry names and aliases make the list unavailable.</summary>
+    [Theory]
+    [InlineData(" ", "Alias")]
+    [InlineData("Alpha", " ")]
+    public void TryCreate_BlankNameOrAlias_ReturnsNull(string name, string alias)
+    {
+        Assert.Null(AgentGameChangerList.TryCreate(EffectiveDate, [(name, [alias])], _ => false));
+    }
 }

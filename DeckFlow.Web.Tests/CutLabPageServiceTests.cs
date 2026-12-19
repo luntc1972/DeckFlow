@@ -1455,6 +1455,54 @@ public sealed class CutLabPageServiceTests
         Assert.Contains(roundTrippedState.Packages, package => package.Id == "ramp" && package.Locked);
     }
 
+    [Theory]
+    [InlineData(null, ManabaseBaselineScale.December2026, false)]
+    [InlineData("""{"intent":{"bracket":5}}""", null, true)]
+    [InlineData("""{"bracketScale":"December2026","intent":{"bracket":5}}""", ManabaseBaselineScale.December2026, false)]
+    public async Task ProcessAsync_SessionBracketScale_PreservesTierAndShowsNoticeForUnmarkedRestore(
+        string? priorJson, ManabaseBaselineScale? expectedScale, bool expectNotice)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries)),
+            new FakeBanListService([]));
+        var request = new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            Bracket = 5,
+            CutLabStateJson = priorJson ?? string.Empty,
+        };
+
+        var result = await service.ProcessAsync(request);
+        var state = Assert.IsType<CutLabState>(result.State);
+        var roundTrip = CutLabStateSerializer.Deserialize(result.SerializedStateJson);
+        var model = CutLabViewModel.From(request, result);
+
+        Assert.Equal(expectedScale, state.BracketScale);
+        Assert.Equal(expectedScale, roundTrip.BracketScale);
+        Assert.Equal(5, state.Intent.Bracket);
+        Assert.Equal(5, roundTrip.Intent.Bracket);
+        Assert.Equal(expectNotice, model.Warnings.Contains(CutLabPageService.LegacyBracketScaleNotice));
+    }
+
+    [Theory]
+    [InlineData("""{"intent":{"bracket":4,"playExperience":"cEDH"}}""", null)]
+    [InlineData("""{"bracketScale":"December2026","intent":{"bracket":4,"playExperience":"cEDH"}}""", ManabaseBaselineScale.December2026)]
+    public void Serialize_RestoredBracketScale_RoundTripsMarkerAndIntent(string json, ManabaseBaselineScale? expectedScale)
+    {
+        var restored = CutLabStateSerializer.Deserialize(json);
+        var serialized = CutLabStateSerializer.Serialize(restored);
+        var roundTrip = CutLabStateSerializer.Deserialize(serialized);
+
+        Assert.Equal(expectedScale, restored.BracketScale);
+        Assert.Equal(expectedScale, roundTrip.BracketScale);
+        Assert.Equal(4, roundTrip.Intent.Bracket);
+        Assert.Equal("cEDH", roundTrip.Intent.PlayExperience);
+        Assert.Equal(expectedScale.HasValue, serialized.Contains("\"bracketScale\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ProcessAsync_SubmittedStateJsonCarriesForwardLocksAndPackages()
     {
@@ -1792,6 +1840,7 @@ public sealed class CutLabPageServiceTests
             DeckText = "pool",
             CutLabStateJson = CutLabStateSerializer.Serialize(new CutLabState
             {
+                BracketScale = ManabaseBaselineScale.December2026,
                 Intent = new CutLabIntent { PlanProfile = new CutLabPlanProfile { Archetype = null } },
             }),
         };
@@ -3327,6 +3376,187 @@ public sealed class CutLabPageServiceTests
         Assert.Empty(resolver.ResolveSingleCallsByName);
     }
 
+    private const string FlavorName = "Dol Amroth";
+    private const string OracleName = "Minamo, School at Water's Edge";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessAsync_ReturnedFlavorMapping_DeduplicatesOracleNameAcrossBoards(bool recoverDuringBuild)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 100, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        cards.Add(Spell(OracleName, "Land"));
+        entries.Add(Entry(FlavorName, "mainboard"));
+        entries.Add(Entry(OracleName, "sideboard"));
+
+        ScryfallCardData[] resolvedCards = cards.Select(ScryfallCardDataMapper.ToCardData).ToArray();
+        var oracleNamesByRequest = new Dictionary<string, string>(CutLabCardNames.Comparer)
+        {
+            [CutLabCardNames.Normalize(FlavorName)] = OracleName,
+        };
+        var analysisBuilder = new FakeAnalysisContextBuilder((workingList, playExperience, commanderNames) =>
+        {
+            CutLabAnalysisContext context = BuildAnalysisContext(workingList, commanderNames) with
+            {
+                ResolvedCards = resolvedCards,
+            };
+            return recoverDuringBuild && playExperience.Length == 0
+                ? context
+                : context with { OracleNamesByRequest = oracleNamesByRequest };
+        });
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(cards),
+            new FakeBanListService([]),
+            analysisContextBuilder: analysisBuilder,
+            simulationService: new FakeSimulationService());
+
+        CutLabProcessResult result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+            PlayExperience = "Focused",
+        });
+
+        Assert.True(result.HasResult, result.ErrorMessage);
+        Assert.Equal(recoverDuringBuild ? 2 : 1, analysisBuilder.BuildCalls);
+        Assert.Equal(101, result.CardCount);
+        Assert.Equal(1, Assert.Single(result.State!.Pool, card => card.Name == OracleName).Quantity);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == FlavorName);
+        Assert.Equal("mainboard", Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName).Board);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FlavorName_CanonicalizesIntakeAndBuildsCurrentSnapshot()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(Entry(FlavorName, "mainboard", "ltr", "357"));
+
+        Assert.True(result.HasResult);
+        Assert.Contains(result.State!.Pool, card => card.Name == OracleName);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == FlavorName);
+        Assert.DoesNotContain(result.State.OriginalEntries, entry => entry.Name == FlavorName);
+        var original = Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.Equal("ltr", original.SetCode);
+        Assert.Equal("357", original.CollectorNumber);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal)
+            && (warning.Contains(FlavorName, StringComparison.Ordinal) || warning.Contains(OracleName, StringComparison.Ordinal)));
+        Assert.NotNull(result.CurrentSnapshot);
+        Assert.NotEmpty(result.CurrentSnapshot.Metrics);
+        Assert.NotNull(result.InitialProposalDeltas);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("unavailable", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FlavorNameInMainboard_DeduplicatesOracleNameInSideboard()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(
+            Entry(FlavorName, "mainboard"),
+            Entry(OracleName, "sideboard"));
+
+        Assert.True(result.HasResult, result.ErrorMessage);
+        Assert.Equal(101, result.CardCount);
+        Assert.Equal(0, result.BoardCounts.SideboardCount);
+        Assert.Equal(1, Assert.Single(result.State!.Pool, card => card.Name == OracleName).Quantity);
+        var original = Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.Equal("mainboard", original.Board);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FlavorNameInSideboard_PreservesBoard()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(Entry(FlavorName, "sideboard"));
+
+        Assert.True(result.HasResult);
+        Assert.Contains(result.State!.Pool, card => card.Name == OracleName);
+        var original = Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.Equal("sideboard", original.Board);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FlavorAndOracleNames_MergePoolQuantities()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(
+            Entry(FlavorName, "mainboard") with { Quantity = 2 },
+            Entry(OracleName, "mainboard") with { Quantity = 3 });
+
+        Assert.True(result.HasResult);
+        Assert.DoesNotContain(result.State!.Pool, card => card.Name == FlavorName);
+        Assert.Equal(5, Assert.Single(result.State.Pool, card => card.Name == OracleName).Quantity);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_DfcFrontFaceAndFlavorName_PreservesFrontFaceAndCanonicalizesFlavorName()
+    {
+        const string frontFaceName = "Malakir Rebirth";
+        const string fullName = "Malakir Rebirth // Malakir Mire";
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(
+            Spell(fullName, "Instant", manaCost: "{B}", cmc: 1),
+            Entry(frontFaceName, "mainboard"),
+            Entry(FlavorName, "mainboard"));
+
+        Assert.True(result.HasResult);
+        Assert.Contains(result.State!.Pool, card => card.Name == frontFaceName);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == fullName);
+        Assert.Contains(result.State.OriginalEntries, entry => entry.Name == frontFaceName);
+        Assert.DoesNotContain(result.State.OriginalEntries, entry => entry.Name == fullName);
+        Assert.Contains(result.State.Pool, card => card.Name == OracleName);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == FlavorName);
+        Assert.Contains(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.DoesNotContain(result.State.OriginalEntries, entry => entry.Name == FlavorName);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal)
+            && warning.Contains(frontFaceName, StringComparison.Ordinal));
+    }
+
+    private static Task<CutLabProcessResult> ProcessFlavorNamePoolAsync(params DeckEntry[] additionalEntries)
+        => ProcessFlavorNamePoolAsync(null, additionalEntries);
+
+    private static async Task<CutLabProcessResult> ProcessFlavorNamePoolAsync(
+        ScryfallCard? additionalCard,
+        params DeckEntry[] additionalEntries)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 100, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        cards.Add(Spell(OracleName, "Land", set: "ltr", collectorNumber: "357"));
+        if (additionalCard is not null)
+        {
+            cards.Add(additionalCard);
+        }
+
+        entries.AddRange(additionalEntries);
+        var resolver = new CountingNormalizerResolver(cards) { FallbackAlias = (FlavorName, OracleName) };
+        var cache = new CutLabResolvedCardCache();
+        var simulationService = new CutLabSimulationService(
+            cache,
+            new CutLabDeltaCache(),
+            resolver,
+            NullLogger<CutLabSimulationService>.Instance);
+        var analysisBuilder = new CutLabAnalysisContextBuilder(
+            resolver,
+            cache,
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            new FakeSpellbookService(),
+            new FakeCategoryKnowledgeStore());
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            resolver,
+            new FakeBanListService([]),
+            new FakeManabaseBaselineProvider(),
+            new FakeCedhLandBaselineProvider(),
+            analysisContextBuilder: analysisBuilder,
+            simulationService: simulationService);
+
+        return await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+            PlayExperience = "Focused",
+        });
+    }
+
     [Fact]
     public async Task ProcessAsync_IntakeWithOneUnresolvableCard_FallsBackOnceAndDoesNotRefetchKnownMissingOnRepeatBuild()
     {
@@ -4021,7 +4251,7 @@ public sealed class CutLabPageServiceTests
         Assert.True(targetedRow.IsUserSet);
         Assert.True(targetedRow.AtFloor);
         Assert.Equal("Bracket", targetedRow.SourceLabel);
-        Assert.Equal("Default for B4: 7", targetedRow.SourceDetail);
+        Assert.Equal("Default for B4 (approximate, old B4 band): 7", targetedRow.SourceDetail);
 
         CutLabFloorRowView massRow = Assert.Single(model.FloorRows, row => row.RoleKey == "interaction-mass");
         Assert.Equal("Mass removal", massRow.DisplayLabel);
@@ -4031,7 +4261,7 @@ public sealed class CutLabPageServiceTests
         Assert.True(massRow.IsUserSet);
         Assert.True(massRow.AtFloor);
         Assert.Equal("Bracket", massRow.SourceLabel);
-        Assert.Equal("Default for B4: 3", massRow.SourceDetail);
+        Assert.Equal("Default for B4 (approximate, old B4 band): 3", massRow.SourceDetail);
 
         Assert.Equal(2, result.State!.RoleFloors.Count);
         Assert.Contains(result.State.RoleFloors, floor => floor.Role == "interaction-targeted" && floor.Floor == 11 && floor.IsUserSet);
@@ -4658,6 +4888,8 @@ public sealed class CutLabPageServiceTests
 
     private sealed class CountingNormalizerResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
+        public (string RequestName, string OracleName)? FallbackAlias { get; init; }
+
         public int ExecuteCollectionCalls { get; private set; }
 
         public Dictionary<string, int> ResolveSingleCallsByName { get; } = new(StringComparer.Ordinal);
@@ -4680,7 +4912,10 @@ public sealed class CutLabPageServiceTests
 
         public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
         {
-            string normalizedName = DeckFlow.Core.Normalization.CardNormalizer.Normalize(cardName);
+            string name = FallbackAlias is { } alias && string.Equals(cardName, alias.RequestName, StringComparison.OrdinalIgnoreCase)
+                ? alias.OracleName
+                : cardName;
+            string normalizedName = DeckFlow.Core.Normalization.CardNormalizer.Normalize(name);
             ResolveSingleCallsByName[normalizedName] = ResolveSingleCallsByName.TryGetValue(normalizedName, out int count)
                 ? count + 1
                 : 1;
@@ -4719,13 +4954,16 @@ public sealed class CutLabPageServiceTests
             return false;
         }
 
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
             IReadOnlyList<CutLabPoolCard> workingList,
             IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
             string? poolKey = null,
             bool failOpenOnLookupErrors = true,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(factory(workingList, string.Empty, []).ResolvedCards);
+        {
+            CutLabAnalysisContext context = factory(workingList, string.Empty, []);
+            return Task.FromResult(new CutLabPoolResolution(context.ResolvedCards, context.OracleNamesByRequest));
+        }
 
         public void PrimeResolvedCardsCache(
             IReadOnlyList<CutLabPoolCard> workingList,
@@ -4941,6 +5179,8 @@ public sealed class CutLabPageServiceTests
 
     private sealed class FakeManabaseBaselineProvider(ManabaseBracketBaseline? baseline = null) : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         public void EnsureLoaded()
         {
         }

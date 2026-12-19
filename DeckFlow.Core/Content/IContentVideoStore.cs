@@ -48,6 +48,28 @@ public interface IContentVideoStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Lists items with legacy bracket tags, ordered by natural-key type and key using ordinal comparison.
+    /// </summary>
+    /// <remarks>This operation does not initialize the content schema.</remarks>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Matching items with their current bracket tags and the transcript body with the highest ID, or null if no transcript exists.</returns>
+    /// <exception cref="MissingContentSchemaException">The content schema is missing.</exception>
+    Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Loads an item by its upstream identifier regardless of distill status or source enablement.
+    /// </summary>
+    /// <param name="keyType">Either <see cref="ContentSourceType.Youtube"/> or <see cref="ContentSourceType.Podcast"/>.</param>
+    /// <param name="key">YouTube video identifier or podcast RSS GUID.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The content video, or <see langword="null"/> when absent.</returns>
+    Task<ContentVideo?> GetVideoByNaturalKeyAsync(
+        string keyType,
+        string key,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Lists videos for one source that have a successful transcript ready for distillation.
     /// </summary>
     /// <param name="sourceId">Identifier of the owning content source.</param>
@@ -170,6 +192,21 @@ public interface IContentVideoStore
     /// <param name="cancellationToken">Cancellation token.</param>
     Task ClearDistillOutputAsync(long videoId, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This content video store does not support clearing distill output.");
+
+    /// <summary>
+    /// Replaces a video's summary, clips and tags in a single transaction.
+    /// </summary>
+    /// <param name="videoId">Identifier of the owning video.</param>
+    /// <param name="body">Replacement summary body.</param>
+    /// <param name="clips">Timestamped excerpts with their sort order.</param>
+    /// <param name="tagsByDimension">Replacement tag values by dimension.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task ReplaceDistillOutputAsync(
+        long videoId,
+        string body,
+        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the durable distill status for a video.

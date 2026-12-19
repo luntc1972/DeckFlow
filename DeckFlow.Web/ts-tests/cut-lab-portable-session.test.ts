@@ -150,7 +150,8 @@ describe('cut-lab portable session controls', () => {
     const [blob] = createObjectURLSpy.mock.calls[0] ?? [];
     expect(blob).toBeInstanceOf(Blob);
     const exportedText = await readBlobAsText(blob as Blob);
-    const exportedState = JSON.parse(exportedText) as { pool: Array<{ name: string }> };
+    const exportedState = JSON.parse(exportedText) as { bracketScale?: string; pool: Array<{ name: string }> };
+    expect(exportedState.bracketScale).toBe('December2026');
     expect(exportedState.pool.map(card => card.name)).toEqual(rows.map(row => row.dataset.cutLabCard));
     expect(anchorClickSpy).toHaveBeenCalledOnce();
     const [anchor] = anchorClickSpy.mock.contexts;

@@ -47,8 +47,9 @@ strategy) the same way, giving each a one-sentence play plan and a **Declared pr
 Bracket 4 High Power, or cEDH.
 
 That profile is not only a label: it also selects the mana-base mode used when you analyze the
-compiled configuration. cEDH maps to the cEDH mode and Bracket 4 High Power to Focused, both of
-which use tighter land targets and a higher colour-support bar than Casual. The equal-card-count
+compiled configuration. cEDH sets competitive intent and selects the cEDH mode; Bracket 4 High
+Power maps to Focused. Both raise the colour-support bar above Casual, and cEDH also lowers the
+land target. The equal-card-count
 balance check counts each alternative's strategy cards only — linked mana support is excluded.
 
 ## Compile one configuration
@@ -97,7 +98,7 @@ Compile also reports:
 ## Per-configuration analysis
 
 Once alternatives are balanced, run analysis to see what it actually changes, compared against
-your existing Mana Base and Bracket/Game Changer signals rather than a new invented score:
+the Mana Base signals and the December 2026 Commander assessment, including the Game Changer total and Permanent Fast Mana count:
 
 - **Mana-base deltas** — how this configuration's linked mana support shifts land count and
   per-color source counts versus the baseline, reusing the same `ManabaseAnalysisService` math the

@@ -490,7 +490,7 @@ internal static class ContentKbCommandRunners
         await suppressionStore.ListAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static ContentKbOrchestrator CreateConnectionOrchestrator(
+    internal static ContentKbOrchestrator CreateConnectionOrchestrator(
         RelationalDatabaseConnection connection,
         string artifactRoot,
         ILlmDistillationService distiller,
@@ -524,7 +524,7 @@ internal static class ContentKbCommandRunners
     }
 
     /// <summary>Fails fast when a non-distillation CLI path unexpectedly requests LLM analysis.</summary>
-    private sealed class ThrowingLlmDistillationService : ILlmDistillationService
+    internal sealed class ThrowingLlmDistillationService : ILlmDistillationService
     {
         public Task<SummaryResult> SummarizeAsync(string transcript, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(SummarizeAsync)} must not be called by this CLI path");
@@ -540,7 +540,7 @@ internal static class ContentKbCommandRunners
     }
 
     /// <summary>Fails fast when a CLI path that does not list videos unexpectedly queries a YouTube channel.</summary>
-    private sealed class ThrowingYouTubeChannelVideoLister : IYouTubeChannelVideoLister
+    internal sealed class ThrowingYouTubeChannelVideoLister : IYouTubeChannelVideoLister
     {
         public Task<IReadOnlyList<YouTubeChannelVideo>> ListRecentAsync(string channelUrl, int limit, int skip = 0, CancellationToken ct = default)
             => throw new InvalidOperationException($"{nameof(ThrowingYouTubeChannelVideoLister)}.{nameof(ListRecentAsync)} must not be called by this CLI path");
@@ -550,7 +550,7 @@ internal static class ContentKbCommandRunners
     }
 
     /// <summary>Fails fast when a CLI path that does not fetch transcripts unexpectedly requests one.</summary>
-    private sealed class ThrowingTranscriptSource : ITranscriptSource
+    internal sealed class ThrowingTranscriptSource : ITranscriptSource
     {
         public string SourceType
             => throw new InvalidOperationException($"{nameof(ThrowingTranscriptSource)}.{nameof(SourceType)} must not be called by this CLI path");
@@ -560,7 +560,7 @@ internal static class ContentKbCommandRunners
     }
 
     /// <summary>Fails fast when a CLI path that does not process audio unexpectedly invokes FFmpeg.</summary>
-    private sealed class ThrowingFfmpegAudioChunker : IFfmpegAudioChunker
+    internal sealed class ThrowingFfmpegAudioChunker : IFfmpegAudioChunker
     {
         public Task<bool> IsAvailableAsync(CancellationToken ct = default)
             => throw new InvalidOperationException($"{nameof(ThrowingFfmpegAudioChunker)}.{nameof(IsAvailableAsync)} must not be called by this CLI path");

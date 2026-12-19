@@ -3,9 +3,7 @@ using System.Text.Json;
 using System.Net.Http.Headers;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.FileProviders;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -376,7 +374,7 @@ public sealed class EdhrecCommanderThemeServiceTests : IDisposable
             clock.Advance(TimeSpan.FromSeconds(30));
         });
         using var service = new EdhrecCommanderThemeService(new TestHttpClientFactory(handler), pipeline,
-            memory, new TestWebHostEnvironment(Path.Combine(_root, "content")), clock);
+            memory, Path.Combine(_root, "content"), clock);
 
         var result = await service.GetThemeCardNamesAsync("Atraxa", "counters");
 
@@ -573,7 +571,7 @@ public sealed class EdhrecCommanderThemeServiceTests : IDisposable
     }
 
     private EdhrecCommanderThemeService CreateService(RecordingHandler handler, string? contentRoot = null, TimeProvider? timeProvider = null)
-        => new(new TestHttpClientFactory(handler), new FakeResiliencePipelineProvider(), new MemoryCache(new MemoryCacheOptions()), new TestWebHostEnvironment(contentRoot ?? Path.Combine(_root, "content")), timeProvider ?? TimeProvider.System);
+        => new(new TestHttpClientFactory(handler), new FakeResiliencePipelineProvider(), new MemoryCache(new MemoryCacheOptions()), contentRoot ?? Path.Combine(_root, "content"), timeProvider ?? TimeProvider.System);
 
     private static CutLabCommanderTheme Theme(string slug, int deckCount) => new() { Slug = slug, DisplayName = slug, DeckCount = deckCount };
     private static HttpResponseMessage Response(HttpStatusCode statusCode, string body, string? etag = null)
@@ -612,15 +610,5 @@ public sealed class EdhrecCommanderThemeServiceTests : IDisposable
 
             return _responses.Count > 0 ? _responses.Dequeue() : Response(HttpStatusCode.NotFound, string.Empty);
         }
-    }
-
-    private sealed class TestWebHostEnvironment(string contentRootPath) : IWebHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "DeckFlow.Tests";
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-        public string WebRootPath { get; set; } = contentRootPath;
-        public string EnvironmentName { get; set; } = "Development";
-        public string ContentRootPath { get; set; } = contentRootPath;
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

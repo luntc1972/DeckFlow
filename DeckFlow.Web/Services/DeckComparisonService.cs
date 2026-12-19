@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -75,6 +77,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
     private readonly ComparisonPromptVariantRegistry _comparisonPromptRegistry;
     private readonly FollowUpPromptVariantRegistry _followUpPromptRegistry;
     private readonly PacketSessionCache _packetCache;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
 
     internal DeckComparisonService(
         IScryfallCardResolver scryfallCardResolver,
@@ -84,6 +87,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
         ComparisonPromptVariantRegistry comparisonPromptRegistry,
         FollowUpPromptVariantRegistry followUpPromptRegistry,
         PacketSessionCache packetCache,
+        ICommanderRulesetProvider rulesetProvider,
         ILogger<DeckComparisonService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
@@ -93,6 +97,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
         ArgumentNullException.ThrowIfNull(comparisonPromptRegistry);
         ArgumentNullException.ThrowIfNull(followUpPromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         _scryfallCardResolver = scryfallCardResolver;
         _scryfallReferenceResolver = scryfallReferenceResolver;
         _deckEntryLoader = deckEntryLoader;
@@ -100,6 +105,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
         _comparisonPromptRegistry = comparisonPromptRegistry;
         _followUpPromptRegistry = followUpPromptRegistry;
         _packetCache = packetCache;
+        _rulesetProvider = rulesetProvider;
         _logger = logger ?? NullLogger<DeckComparisonService>.Instance;
     }
 
@@ -274,7 +280,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
             timingSummary,
             ResolvedDeckACommander: deckA.CommanderName,
             ResolvedDeckBCommander: deckB.CommanderName,
-            RequestContextText: BuildRequestContextText(request),
+            RequestContextText: BuildRequestContextText(request, _rulesetProvider.Ruleset),
             StatTable: DeckComparisonStatTableBuilder.Build(
                 ResolveDeckName(request.DeckAName, CommanderLabel(deckA.CommanderNames), "Deck A"),
                 deckASummary.TableStats,
@@ -297,6 +303,9 @@ public sealed class DeckComparisonService : IDeckComparisonService
     /// Parsed via <see cref="RequestContextParser"/>; unknown keys are ignored.
     /// </summary>
     internal static string BuildRequestContextText(DeckComparisonRequest request)
+        => BuildRequestContextText(request, CommanderRuleset.LoadEmbedded());
+
+    private static string BuildRequestContextText(DeckComparisonRequest request, CommanderRuleset ruleset)
     {
         ArgumentNullException.ThrowIfNull(request);
         var builder = new StringBuilder();
@@ -304,7 +313,19 @@ public sealed class DeckComparisonService : IDeckComparisonService
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_a_name", request.DeckAName, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_b_name", request.DeckBName, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_a_bracket", request.DeckABracket, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
+        var tierParser = new CommanderTierReferenceParser(ruleset);
+        if (tierParser.TryResolveTier(request.DeckABracketTier, request.DeckABracket, out var deckATier))
+        {
+            PacketTextAssembler.AppendKeyValueLine(builder, "deck_a_bracket_tier", deckATier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, JsonTextFormatterService.NormalizeSingleLine);
+        }
+
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_b_bracket", request.DeckBBracket, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
+        if (tierParser.TryResolveTier(request.DeckBBracketTier, request.DeckBBracket, out var deckBTier))
+        {
+            PacketTextAssembler.AppendKeyValueLine(builder, "deck_b_bracket_tier", deckBTier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, JsonTextFormatterService.NormalizeSingleLine);
+        }
+
+        PacketTextAssembler.AppendKeyValueLine(builder, "commander_ruleset", ruleset.RulesetId, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_ai_platform", request.TargetAiPlatform, "ChatGPT", JsonTextFormatterService.NormalizeSingleLine);
         return builder.ToString().TrimEnd() + Environment.NewLine;
     }

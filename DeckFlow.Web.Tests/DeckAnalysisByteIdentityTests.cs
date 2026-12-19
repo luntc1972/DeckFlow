@@ -130,7 +130,7 @@ public sealed class DeckAnalysisByteIdentityTests
             WorkflowStep = 2,
             DeckSource = CompanionDeckUrl,
             Format = "Commander",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = PacketByteIdentityFixtures.ChatGpt,
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
         });
@@ -155,7 +155,7 @@ public sealed class DeckAnalysisByteIdentityTests
             WorkflowStep = 2,
             DeckSource = VersionedDeckUrl,
             Format = "Commander",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = PacketByteIdentityFixtures.ChatGpt,
             IncludeCardVersions = true,
             IncludeCandidateReferencesInAnalysis = true,
@@ -189,7 +189,7 @@ public sealed class DeckAnalysisByteIdentityTests
             WorkflowStep = 2,
             DeckSource = DeckUrl,
             Format = "Commander",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = PacketByteIdentityFixtures.ChatGpt,
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
             DeckName = PacketByteIdentityFixtures.WhitespaceDeckName,
@@ -222,8 +222,8 @@ public sealed class DeckAnalysisByteIdentityTests
     private static async Task<(string Analysis, string SetUpgrade)> BuildPromptsWithCompanionRulesetAsync(
         string platform, string[] companionOnly)
     {
-        var ruleset = TestCommanderRulesets.Load("companion-prompt-test", namedBans: ["Mana Crypt"], companionOnly: companionOnly);
-        var rulesetProvider = new CommanderBanRulesetProvider(ruleset);
+        var banJson = TestCommanderRulesets.CreateBanJson("companion-prompt-test", namedBans: ["Mana Crypt"], companionOnly: companionOnly);
+        var rulesetProvider = TestCommanderRulesetProvider.LoadWithBanJson(banJson);
         var service = PacketByteIdentityFixtures.CreateAnalysisService(
             moxfieldDeckImporter: new StaticMoxfieldDeckImporter(PacketByteIdentityFixtures.BaselineEntries()),
             flagCache: PacketByteIdentityFixtures.AllAnalysisFlagsOff(),
@@ -234,7 +234,7 @@ public sealed class DeckAnalysisByteIdentityTests
             WorkflowStep = 2,
             DeckSource = DeckUrl,
             Format = "Commander",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = platform,
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
         });
@@ -262,7 +262,7 @@ public sealed class DeckAnalysisByteIdentityTests
             WorkflowStep = 2,
             DeckSource = DeckUrl,
             Format = "Commander",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = platform,
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
         });

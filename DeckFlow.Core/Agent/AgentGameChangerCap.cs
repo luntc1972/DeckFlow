@@ -105,9 +105,7 @@ public static class AgentGameChangerCap
     }
 
     internal static bool IsUsable(AgentGameChangerList? list) =>
-        list is { EffectiveDate: var date, Sha256: { Length: 64 } digest }
-        && date != default
-        && digest.All(Uri.IsHexDigit);
+        list is not null && list.EffectiveDate != default;
 
     internal static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

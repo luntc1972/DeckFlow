@@ -151,8 +151,8 @@ public sealed class ManabaseViewRenderTests
     }
 
     [Theory]
-    [InlineData(3, ManabaseBracketSource.Fallback, "B3 Upgraded (")]
-    [InlineData(4, ManabaseBracketSource.Auto, "B4 Optimized (auto-detected)")]
+    [InlineData(3, ManabaseBracketSource.Fallback, "B3 Clash (")]
+    [InlineData(4, ManabaseBracketSource.Auto, "B4 High-Power (auto-detected)")]
     public async Task CommunityBaseline_GlobalSource_RendersBracketCopy_WithoutAttribution(int bracket, ManabaseBracketSource source, string label)
     {
         string html = await RenderManabaseViewAsync(
@@ -173,6 +173,30 @@ public sealed class ManabaseViewRenderTests
         Assert.Contains("Community baseline</strong> · " + label, html, StringComparison.Ordinal);
         Assert.DoesNotContain("Data from EDHREC", html, StringComparison.Ordinal);
         Assert.DoesNotContain("EDHREC decks for", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(4, " (approximate, old Optimized row)")]
+    [InlineData(null, "")]
+    public async Task CommunityBaseline_RendersApproximationNoteOnlyForApproximateRow(
+        int? approximateOldRow, string expectedNote)
+    {
+        string html = await RenderManabaseViewAsync(
+            BuildPopulatedModel(
+                showTapAnalyzer: false,
+                showCommunityBaseline: true,
+                communityBaseline: new ManabaseCommunityBaseline
+                {
+                    Bracket = 5,
+                    ApproximateOldRow = approximateOldRow,
+                    AvgLands = 35.9,
+                    DeckCount = 250,
+                    Source = "edhrec-pilot-aggregate",
+                    BracketSource = ManabaseBracketSource.Fallback,
+                    ValueSource = ManabaseBaselineSource.Global,
+                }));
+
+        Assert.Contains($"Community baseline</strong> · B5 Unlimited{expectedNote} (250 decks):", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -676,14 +700,31 @@ public sealed class ManabaseViewRenderTests
 
         Assert.Contains("then nudged 50% toward this commander's tournament land mean", html, StringComparison.Ordinal);
         Assert.Contains("safety floor 22", html, StringComparison.Ordinal);
+        Assert.Contains("−5.5 off the curve base", html, StringComparison.Ordinal);
         Assert.DoesNotContain("floored at 28", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CedhHowItWorks_EnabledTargetWithoutBlend_RendersOffsetAndFloor22()
+    {
+        string html = await RenderManabaseViewAsync(
+            BuildPopulatedModel(showTapAnalyzer: false, mode: ManabaseMode.Cedh, includeCedhRange: false));
+
+        Assert.Contains("cEDH adjustment (−5.5, floor 22 lands)", html, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task CedhHowItWorks_FlagOffStyleTarget_RendersFloor28WithoutBlendWording()
     {
-        string html = await RenderManabaseViewAsync(
-            BuildPopulatedModel(showTapAnalyzer: false, mode: ManabaseMode.Cedh, includeCedhRange: false, cedhSafetyFloor: 28.0, cedhBaselineBlended: false));
+        var model = BuildPopulatedModel(showTapAnalyzer: false, mode: ManabaseMode.Cedh, includeCedhRange: false,
+            cedhSafetyFloor: 28.0, cedhBaselineBlended: false);
+        var report = model.Report!;
+        string html = await RenderManabaseViewAsync(new ManabaseViewModel
+        {
+            Request = model.Request,
+            InputSummary = model.InputSummary,
+            Report = report with { LandTarget = report.LandTarget! with { CedhCurveOffset = 3.5 } },
+        });
 
         Assert.Contains("cEDH adjustment (−3.5, floor 28 lands)", html, StringComparison.Ordinal);
         Assert.DoesNotContain("nudged 50% toward this commander's tournament land mean", html, StringComparison.Ordinal);
@@ -1056,6 +1097,7 @@ public sealed class ManabaseViewRenderTests
                 BaseTarget = 31.0,
                 CedhAdjustment = mode == ManabaseMode.Cedh ? -3.0 : 0.0,
                 CedhSafetyFloor = cedhSafetyFloor ?? (mode == ManabaseMode.Cedh ? 22.0 : 0.0),
+                CedhCurveOffset = mode == ManabaseMode.Cedh ? KarstenManabase.CedhCurveOffset : 0.0,
                 CedhBaselineBlended = cedhBaselineBlended ?? (mode == ManabaseMode.Cedh && includeCedhRange),
                 RitualLandCredit = ritualLandCredit,
                 NetPositiveRitualCount = netPositiveRitualCount,

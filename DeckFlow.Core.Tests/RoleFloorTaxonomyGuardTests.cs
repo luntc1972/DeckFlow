@@ -48,6 +48,15 @@ public sealed class RoleFloorTaxonomyGuardTests
     }
 
     [Fact]
+    public void ValidateEdhrecScale_RejectsDecemberCellsForOldScaleBaselines()
+    {
+        Assert.Null(RoleFloorResearchCommandRunner.ValidateEdhrecScale(["old"]));
+        Assert.Equal(
+            "EDHREC cells must use the old bracket scale because the research baselines are old-scale.",
+            RoleFloorResearchCommandRunner.ValidateEdhrecScale(["december-2026"]));
+    }
+
+    [Fact]
     public void AppendBlock_NormalizesWindowsLineEndings_WithoutDoubleCarriageReturns()
     {
         var builder = new StringBuilder();

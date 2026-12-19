@@ -1,4 +1,5 @@
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
@@ -261,6 +262,7 @@ public sealed class DeckPrimerStalenessTests
         return new DeckPrimerPacketService(
             new PrimerPromptVariantRegistry([new TestPrimerPromptVariant(AiPlatform.ChatGpt)]),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: loadDeckEntriesAsyncOverride ?? ((_, _) => Task.FromResult<List<DeckEntry>>(
             [
                 CreateDeckEntry("Atraxa, Praetors' Voice", "commander"),
@@ -281,7 +283,7 @@ public sealed class DeckPrimerStalenessTests
 
                 1 Sol Ring
                 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedSectionIds =
             [
                 "verified-combos"

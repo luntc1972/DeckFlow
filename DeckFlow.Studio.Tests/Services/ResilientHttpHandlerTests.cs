@@ -47,6 +47,16 @@ public sealed class ResilientHttpHandlerTests
         // 1ms base delay so retries don't add real seconds to the test.
         => new(new ResilientHttpHandler(inner, TimeSpan.FromMilliseconds(1)));
 
+    /// <summary>Verifies that the default handler caps pooled connection lifetime at five minutes.</summary>
+    [Fact]
+    public void DefaultConstructor_CapsPooledConnectionLifetime()
+    {
+        using var handler = new ResilientHttpHandler();
+
+        var inner = Assert.IsType<SocketsHttpHandler>(handler.InnerHandler);
+        Assert.Equal(TimeSpan.FromMinutes(5), inner.PooledConnectionLifetime);
+    }
+
     [Fact]
     public async Task Get_TransientThenSuccess_RetriesAndSucceeds()
     {

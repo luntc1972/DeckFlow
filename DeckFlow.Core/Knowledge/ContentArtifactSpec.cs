@@ -18,7 +18,7 @@ public static class ContentArtifactSpec
         video_id: "XXXXXXXXXXX"
         tags:
           archetype: ["combo", "control"]
-          bracket: ["cEDH", "Optimized"]
+          bracket: ["Unlimited", "cEDH"]
           card_category: ["win-cons", "counter"]
         generated_utc: "2026-05-26T18:00:00Z"
         ---
@@ -36,7 +36,7 @@ public static class ContentArtifactSpec
         ## Tags
 
         **Archetypes/Strategy:** combo, control
-        **Format/Bracket:** cEDH, Optimized
+        **Format/Bracket:** Unlimited, cEDH
         **Card Categories:** win-cons, counter
         """;
 

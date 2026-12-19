@@ -37,8 +37,8 @@ public sealed class DeckPacketControllerTests
         var result = await controller.DeckComparison(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Upgraded",
-            DeckBBracket = "Upgraded",
+            DeckABracket = "Clash",
+            DeckBBracket = "Clash",
             DeckASource = "Commander\n1 Atraxa, Praetors' Voice",
             DeckBSource = "Commander\n1 Atraxa, Praetors' Voice"
         });
@@ -202,7 +202,7 @@ public sealed class DeckPacketControllerTests
         {
             WorkflowStep = 2,
             DeckSource = "Commander\n1 Atraxa, Praetors' Voice",
-            TargetCommanderBracket = "Upgraded"
+            TargetCommanderBracket = "Clash"
         });
 
         var view = Assert.IsType<ViewResult>(result);
@@ -231,7 +231,7 @@ public sealed class DeckPacketControllerTests
         {
             WorkflowStep = 3,
             DeckSource = "Commander\n1 Atraxa, Praetors' Voice",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["consistency"],
             DeckProfileJson = "{\"game_plan\":\"midrange\"}"
         });
@@ -263,7 +263,7 @@ public sealed class DeckPacketControllerTests
         {
             WorkflowStep = 3,
             DeckSource = "Commander\n1 Atraxa, Praetors' Voice",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["consistency", "strengths-weaknesses", "budget-upgrades"],
             BudgetUpgradeAmount = "75",
             DeckProfileJson = "{\"game_plan\":\"midrange\"}",
@@ -409,9 +409,9 @@ public sealed class DeckPacketControllerTests
         var result = await controller.DeckComparison(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = "Commander\n1 Atraxa, Praetors' Voice",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = "Commander\n1 Tymna the Weaver"
         });
 
@@ -682,10 +682,10 @@ public sealed class DeckPacketControllerTests
         var file = Assert.IsType<FileContentResult>(await controller.DeckComparisonDownload(new DeckComparisonRequest
         {
             DeckAName = "  Alpha Deck  ",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = "Commander\n1 Atraxa, Praetors' Voice",
             DeckBName = "Beta Deck",
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = "Commander\n1 Atraxa, Praetors' Voice",
             TargetAiPlatform = "ChatGPT"
         }));
@@ -728,10 +728,10 @@ public sealed class DeckPacketControllerTests
         var file = Assert.IsType<FileContentResult>(await controller.DeckComparisonDownload(new DeckComparisonRequest
         {
             DeckAName = "   ",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = "Commander\n1 Atraxa, Praetors' Voice",
             DeckBName = "  Beta Deck  ",
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = "Commander\n1 Atraxa, Praetors' Voice",
             TargetAiPlatform = "ChatGPT"
         }));

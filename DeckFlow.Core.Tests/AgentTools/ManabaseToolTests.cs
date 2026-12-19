@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.Manabase;
@@ -88,6 +89,18 @@ public sealed class ManabaseToolTests
         Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
         using var json = fixture.Json();
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("packet").ValueKind);
+    }
+
+    [Fact]
+    public async Task Manabase_ResultWithBracket_IncludesRulesetIdentity()
+    {
+        using var fixture = new ManabaseFixture();
+        Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
+        using var json = fixture.Json();
+        var data = json.RootElement.GetProperty("data");
+        var ruleset = CommanderRuleset.LoadEmbedded();
+        Assert.Equal(ruleset.RulesetId, data.GetProperty("commanderRulesetId").GetString());
+        Assert.Equal(FormattableString.Invariant($"{ruleset.EffectiveDate:yyyy-MM-dd}"), data.GetProperty("commanderRulesetDate").GetString());
     }
 
     [Fact]

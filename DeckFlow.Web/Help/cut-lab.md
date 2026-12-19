@@ -21,6 +21,8 @@ Pools under 101 cards are refused with per-board counts and advice to tick **Inc
 
 Before you start cutting, declare what the deck is trying to do. You can capture the primary plan, secondary plan, intended bracket, and target play experience.
 
+Choose an intended bracket from the December 2026 scale, or let the target play experience supply the default. The **cEDH** play experience sets competitive intent. Choosing **Unlimited** alone leaves that intent off.
+
 That context matters because Cut Lab measures tradeoffs against the deck's actual goal. A cut that is acceptable in a slower value shell may be wrong for a deck trying to hit a specific payoff window, so the workflow starts by making that intent explicit.
 
 ### Choose a deck archetype
@@ -46,6 +48,8 @@ Once the pool is loaded and locked, Cut Lab reads the deck's functional composit
 The pool view is also explorable in several lighter-weight ways: a **By type** section groups every card into one primary card-type bucket, and a **By subtype** search lets you ask "how many Allies / Lessons / Legendary cards do I have?" from the rendered pool itself.
 
 You can also set configurable minimums per role. The default ramp floor scales with the commander's mana value; the default draw floor is the low end of the Command Zone template's draw band (10), and both can be raised by commander data or plan strategies. Those floors become hard guardrails for the trimming process, so the deck does not accidentally cut below the baseline you want to preserve for lands, ramp, targeted removal, mass removal, tutors, or any other tracked role.
+
+Bracket-based role bands still use older data. Cut Lab marks approximate defaults with the old bracket band. When the tier comes from play experience, the floor label names that experience.
 
 Role counts are deliberately generous, since they are a decision aid rather than a verdict: ramp includes mana-symbol producers (rocks and dorks, not just "add one mana" text), draw counts you-anchored card draw of any size (including “draw that many” and “additional card” wording) plus clue/connive card-advantage, and the engines role is limited to repeatable permanents so a one-shot "draw two" spell is not mistaken for an engine. These Cut Lab role tallies are intentionally separate from the Commander Mana Base Analyzer tool's mana-source math, which is tuned for castability rather than counting. In Cut Lab, a land front face or a modal double-faced card with a land back face counts as a land and is excluded from the nonland mana curve. A transforming card with a land back face does not count as a land solely because of that back face. Treasure makers remain Ramp; Food, Clue/investigate and other noncreature artifact-token makers also count as Ramp when the pool can convert that token family into mana. Jaheira and Urza enable all such families; The Cabbage Merchant, Bilbo, Fellow Conspirator and Nuka-Cola Vending Machine enable Food; Academy Manufactor enables Food and Clue. A creature-only mana grant or a “Whenever you create … tokens” trigger condition does not establish token ramp. Every piece of a complete Commander Spellbook combo that wins or produces a qualifying non-mana infinite counts as a Win condition (two pieces count twice); infinite mana, Treasure, Powerstone, opponent-benefiting infinites, game draws and game losses do not qualify. Counterspells count as Targeted removal in every play experience.
 
@@ -111,6 +115,8 @@ You can also save named scenarios locally in your browser, which makes it easy t
 ## Save and move sessions
 
 Named scenarios keep alternative cut paths side by side, but they live only in the browser you saved them in. When you want to continue on another device — or keep a durable copy of where a build stands — use **Download session** below the step tabs (also in Scenarios) to save a `.json` file named after the deck when a name is available. Loading that file from the empty Cut Lab start page elsewhere restores the same run through the same scenario-restore path. Sessions stay on your machine; nothing is stored server-side.
+
+When a saved session has no bracket-scale marker, Cut Lab asks you to re-check its bracket before saving.
 
 ## Tune to exactly 100
 

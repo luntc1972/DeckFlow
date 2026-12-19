@@ -199,7 +199,7 @@ public sealed class CutLabViewModelWordingTests
         CutLabViewModel model = CutLabViewModel.From(request, result);
 
         Assert.Equal(
-            "Zur the Enchanter · 102 cards · B4 Optimized · Focused · Main 99 · Sideboard 2 · Considering/Maybe 1",
+            "Zur the Enchanter · 102 cards · B4 High-Power · Focused · Main 99 · Sideboard 2 · Considering/Maybe 1",
             model.IntakeSummaryText);
     }
 

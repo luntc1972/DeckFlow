@@ -397,6 +397,23 @@ public sealed class CutLabViewModelTests
         Assert.Equal("Default: 6 — based on Focused", rows[1].SourceDetail);
     }
 
+    [Theory]
+    [InlineData(null, "Casual", "Default: 4 — based on Casual")]
+    [InlineData(null, "Focused", "Default: 5 — based on Focused (approximate, old B3 band)")]
+    [InlineData(1, "Focused", "Default for B1: 4")]
+    [InlineData(2, "Focused", "Default for B2: 4")]
+    [InlineData(3, "Focused", "Default for B3 (approximate, old B3 band): 5")]
+    [InlineData(4, "Focused", "Default for B4 (approximate, old B4 band): 7")]
+    [InlineData(5, "Focused", "Default for B5 (approximate, old B4 band): 7")]
+    [InlineData(5, "cEDH", "Default for B5: 9")]
+    public void BuildFloorRows_MappedTier_DisplaysDefaultSource(int? tier, string playExperience, string expected)
+    {
+        var floors = CutLabFloorDefaults.ResolveDefaults(tier, playExperience, 3, [], null, null, null, []);
+        var rows = CutLabViewModel.BuildFloorRows(floors, new Dictionary<string, int>(), playExperience);
+
+        Assert.Equal(expected, Assert.Single(rows, row => row.RoleKey == "interaction-targeted").SourceDetail);
+    }
+
     [Fact]
     public void BuildFloorRows_PreservesInPoolAndAtFloorBehavior()
     {

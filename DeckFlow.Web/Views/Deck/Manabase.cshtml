@@ -466,7 +466,7 @@
             </p>
             @if (Model.CommunityBaseline is { } baseline)
             {
-                var bracketLabel = ManabaseWording.BracketLabel(baseline.Bracket);
+                var bracketLabel = baseline.BracketLabel;
                 var detected = baseline.BracketSource == ManabaseBracketSource.Auto ? $" ({ManabaseWording.AutoDetected})" : null;
                 var fromEdhrec = baseline.ValueSource is ManabaseBaselineSource.Commander or ManabaseBaselineSource.Blended;
                 <p class="manabase-summary-lands manabase-community-baseline">
@@ -1136,11 +1136,11 @@
                     {
                         if (lt.CedhBaselineBlended && report.BaselineDeckCount is { } n && report.BaselineLandsMean is { } bmean)
                         {
-                            <li>cEDH adjustment: −3.5 off the curve base @lt.BaseTarget.ToString("F1"), then nudged 50% toward this commander's tournament land mean (@bmean.ToString("F1") from @n cEDH decks@(string.IsNullOrWhiteSpace(report.BaselineMonth) ? "" : $", {report.BaselineMonth}")); safety floor @lt.CedhSafetyFloor.ToString("F0") = net <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong>, target ~@lt.FinalTarget.ToString("F1").</li>
+                            <li>cEDH adjustment: −@lt.CedhCurveOffset.ToString("0.0") off the curve base @lt.BaseTarget.ToString("F1"), then nudged 50% toward this commander's tournament land mean (@bmean.ToString("F1") from @n cEDH decks@(string.IsNullOrWhiteSpace(report.BaselineMonth) ? "" : $", {report.BaselineMonth}")); safety floor @lt.CedhSafetyFloor.ToString("F0") = net <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong>, target ~@lt.FinalTarget.ToString("F1").</li>
                         }
                         else
                         {
-                            <li>cEDH adjustment (−3.5, floor @lt.CedhSafetyFloor.ToString("F0") lands): <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong> from a base of @lt.BaseTarget.ToString("F1").</li>
+                            <li>cEDH adjustment (−@lt.CedhCurveOffset.ToString("0.0"), floor @lt.CedhSafetyFloor.ToString("F0") lands): <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong> from a base of @lt.BaseTarget.ToString("F1").</li>
                         }
                         @if (lt.RitualLandCredit > 0)
                         {
@@ -1234,7 +1234,7 @@
 <details id="manabase-details" class="result-panel nested-panel manabase-formula" data-manabase-formula="how">
     <summary>How the analysis works</summary>
     <div class="manabase-formula-body">
-        <p>The land count comes from <strong>Frank Karsten's source-count regression</strong> for singleton (Commander) decks: a target driven by average mana value, ramp and card draw at three mana or less, and fast mana, with a credit for each commander. Modal double-faced land-backs count directly toward the actual land total rather than adjusting this target. cEDH mode lowers that target for the faster competitive format (about a 3.5-land cut, crediting fast mana fully); when there is enough cEDH tournament data for the commander, the recommendation is nudged toward that real-deck land mean and shown as a range.</p>
+        <p>The land count comes from <strong>Frank Karsten's source-count regression</strong> for singleton (Commander) decks: a target driven by average mana value, ramp and card draw at three mana or less, and fast mana, with a credit for each commander. Modal double-faced land-backs count directly toward the actual land total rather than adjusting this target. cEDH mode lowers that target for the faster competitive format (a 5.5-land cut with cEDH recalibration enabled, 3.5 lands otherwise, crediting fast mana fully); when there is enough cEDH tournament data for the commander, the recommendation is nudged toward that real-deck land mean and shown as a range.</p>
         <p>Each spell's <strong>castability</strong> comes from a Monte-Carlo simulation. It draws an opening seven and applies the <strong>London mulligan</strong>, including <strong>Commander's free first mulligan</strong> — the first mulligan keeps seven at no cost; only later ones bottom a card (lowest-impact first, never lands). It then <strong>draws every turn, including turn 1</strong>. A card is judged on its mana-value turn, so by turn N it has seen its opening 7 plus one card per turn (7 + N cards). Each turn it deploys ramp as it comes online, credits fetchlands to the colors they can fetch, and applies any always-on cost reducers — then asks, on that turn, whether there is enough <strong>mana and the right colored pips together</strong> (a joint check, not two independent odds). The reported number is the share of simulated games where the card was castable on curve.</p>
         @if (Model.HasResult && report is { Mode: ManabaseMode.Cedh, InteractionLens: not null } && Model.ShowCedhInteractionLens)
         {

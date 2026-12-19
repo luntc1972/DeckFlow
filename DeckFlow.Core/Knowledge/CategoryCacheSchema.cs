@@ -99,7 +99,7 @@ internal sealed partial class CategoryCacheSchema
         var harvestedUtcColumnType = _connectionInfo.IsPostgres ? "TIMESTAMPTZ" : "TEXT";
         await CreateSourcesTableAsync(connection, _connectionInfo.Dialect.SurrogateIdColumnType, harvestedUtcColumnType, cancellationToken);
         await AddMissingColumnsAsync(connection, "sources", [("harvested_utc", harvestedUtcColumnType)], cancellationToken);
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = $"""
             CREATE TABLE IF NOT EXISTS deck_queue (
                 id {_connectionInfo.Dialect.SurrogateIdColumnType},
@@ -145,7 +145,7 @@ internal sealed partial class CategoryCacheSchema
                      ("has_stored_live_rows", "INTEGER NOT NULL DEFAULT 0"),
                  }, cancellationToken);
 
-        var crawlStateCommand = connection.CreateCommand();
+        await using var crawlStateCommand = connection.CreateCommand();
         crawlStateCommand.CommandText = """
             CREATE TABLE IF NOT EXISTS crawl_state (
                 key TEXT PRIMARY KEY,
@@ -193,7 +193,7 @@ internal sealed partial class CategoryCacheSchema
         // unconditionally — it cannot live inside the optional-index swallow-failures block below,
         // or a timed-out backfill would roll back the CREATE TABLE with it (F-52-PG-01).
         const string summaryIndexSql = "CREATE UNIQUE INDEX IF NOT EXISTS ux_processed_commander_summary_lower ON processed_commander_summary(LOWER(commander_name));";
-        var summaryTableCommand = connection.CreateCommand();
+        await using var summaryTableCommand = connection.CreateCommand();
         summaryTableCommand.CommandText = $$"""
             CREATE TABLE IF NOT EXISTS processed_commander_summary (
                 commander_name TEXT NOT NULL PRIMARY KEY,
@@ -215,7 +215,7 @@ internal sealed partial class CategoryCacheSchema
         }, cancellationToken);
 
         // Why: summary rows can predate skipped-deck filtering, so reconcile every schema initialization.
-        var backfillCommand = connection.CreateCommand();
+        await using var backfillCommand = connection.CreateCommand();
         backfillCommand.CommandText = """
             UPDATE processed_commander_summary
             SET deck_count = (SELECT g.deck_count FROM (SELECT LOWER(commander_name) AS name_key, COUNT(1) AS deck_count, MAX(last_checked_utc) AS last_processed_utc FROM deck_queue WHERE processed = 1 AND skipped = 0 AND commander_name IS NOT NULL GROUP BY LOWER(commander_name)) g WHERE g.name_key = LOWER(processed_commander_summary.commander_name)),
@@ -276,7 +276,7 @@ internal sealed partial class CategoryCacheSchema
             }
         }
 
-        var requiredIndexCommand = connection.CreateCommand();
+        await using var requiredIndexCommand = connection.CreateCommand();
         requiredIndexCommand.CommandText = """
             CREATE UNIQUE INDEX IF NOT EXISTS ux_cards_normalized ON cards(normalized_card_name);
             CREATE UNIQUE INDEX IF NOT EXISTS ux_sources_source ON sources(source);
@@ -313,7 +313,7 @@ internal sealed partial class CategoryCacheSchema
             await CompactLegacyPerDeckTablesAsync(connection, cancellationToken);
         }
 
-        var secondaryIndexCommand = connection.CreateCommand();
+        await using var secondaryIndexCommand = connection.CreateCommand();
         secondaryIndexCommand.CommandText = """
             CREATE INDEX IF NOT EXISTS ix_sources_deck_queue ON sources(deck_queue_id);
             -- Why: ix_obs_card, ix_totals_card, and ix_deck_queue_processed were removed as left-prefix duplicates of wider indexes; production drops them out-of-band with DROP INDEX CONCURRENTLY.
@@ -362,7 +362,7 @@ internal sealed partial class CategoryCacheSchema
         }
 
         // Why: the drain remains correct without this index; retrying a locking non-concurrent build can stall harvest writes, so production builds it out-of-band.
-        var refreshIndexCommand = connection.CreateCommand();
+        await using var refreshIndexCommand = connection.CreateCommand();
         refreshIndexCommand.CommandText = "CREATE INDEX IF NOT EXISTS ix_deck_queue_refresh_pending ON deck_queue(inserted_utc, deck_id) WHERE processed = 0 AND skipped = 0 AND refresh_requested_utc IS NOT NULL;";
         refreshIndexCommand.CommandTimeout = 15;
         try
@@ -377,7 +377,7 @@ internal sealed partial class CategoryCacheSchema
             _logger?.LogWarning(exception, "deck_queue refresh index creation failed; refresh drain continues without it.");
         }
 
-        var storedLiveIndexCommand = connection.CreateCommand();
+        await using var storedLiveIndexCommand = connection.CreateCommand();
         storedLiveIndexCommand.CommandText = "CREATE INDEX IF NOT EXISTS ix_deck_queue_stored_live ON deck_queue(LOWER(commander_name)) WHERE has_stored_live_rows = 1;";
         storedLiveIndexCommand.CommandTimeout = 15;
         try
@@ -505,7 +505,7 @@ internal sealed partial class CategoryCacheSchema
 
         await using var connection = _connectionInfo.CreateConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = "SELECT EXISTS(SELECT 1 FROM card_category_qualified);";
         if (commandTimeoutSeconds is int timeoutSeconds)
         {
@@ -625,7 +625,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task CreateCardsTableAsync(DbConnection connection, string surrogateIdColumnType, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = $"""
             CREATE TABLE IF NOT EXISTS cards (
                 id {surrogateIdColumnType},
@@ -638,7 +638,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task CreateSourcesTableAsync(DbConnection connection, string surrogateIdColumnType, string harvestedUtcColumnType, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         // Why: every source string is interned once so facts carry source_id;
         // deck_queue remains the harvest queue and URL/EDHREC sources stay out of it.
         command.CommandText = $"""
@@ -675,7 +675,7 @@ internal sealed partial class CategoryCacheSchema
             var primaryKeyName = await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
                 "SELECT con.conname FROM pg_constraint con INNER JOIN pg_class rel ON rel.oid = con.conrelid INNER JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace WHERE rel.relname = @tableName AND nsp.nspname = current_schema() AND con.contype = 'p';",
                 new { tableName }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            var command = connection.CreateCommand();
+            await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             var dropConstraint = primaryKeyName is not null && primaryKeyName != grainIndexName
                 ? $"ALTER TABLE {QuotePostgresIdentifier(tableName)} DROP CONSTRAINT {QuotePostgresIdentifier(primaryKeyName)};"
@@ -699,7 +699,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task CreateCardCategoryObservationsTableAsync(DbConnection connection, bool isPostgres, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         // Why: the write path owns fact/dimension integrity uniformly across dialects;
         // hard DB constraints would behave differently across SQLite and Postgres.
         command.CommandText = $"""
@@ -719,7 +719,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task CreateCardDeckTotalsTableAsync(DbConnection connection, bool isPostgres, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = $"""
             CREATE TABLE IF NOT EXISTS card_deck_totals (
                 source_id INTEGER NOT NULL,
@@ -770,7 +770,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task CreateCardCategorySummaryTableAsync(DbConnection connection, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = $"""
             CREATE TABLE IF NOT EXISTS card_category_summary (
                 card_id INTEGER NOT NULL,
@@ -785,7 +785,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task CreateCardCategoryQualifiedTableAsync(DbConnection connection, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
             CREATE TABLE IF NOT EXISTS card_category_qualified (
                 card_id INTEGER NOT NULL,
@@ -800,7 +800,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task BackfillCardCategorySummaryAsync(DbConnection connection, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         // Why: a populated summary is maintained incrementally, so avoid a full observation-index scan on every schema check.
         command.CommandText = "SELECT EXISTS(SELECT 1 FROM card_category_summary);";
         if (Convert.ToBoolean(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)))
@@ -821,7 +821,7 @@ internal sealed partial class CategoryCacheSchema
 
     private static async Task BackfillCardCategoryQualifiedAsync(DbConnection connection, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandTimeout = 300;
         command.CommandText = "SELECT EXISTS(SELECT 1 FROM card_category_qualified);";
         if (Convert.ToBoolean(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)))

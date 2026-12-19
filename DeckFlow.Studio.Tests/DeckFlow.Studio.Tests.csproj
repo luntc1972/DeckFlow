@@ -13,6 +13,8 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
     <PackageReference Include="bunit" Version="2.9.0" />
+    <!-- Why: bunit 2.9.0 pulls Microsoft.Extensions.Validation 10.0.10 transitively (NU1903, GHSA-rqwp-67g9-2w53, fixed in 10.0.16); remove when bunit's ASP.NET dependency reaches >= 10.0.16. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

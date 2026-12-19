@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
@@ -57,6 +58,9 @@ public sealed class CutLabToolTests
         Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
         using var json = fixture.Json();
         var data = json.RootElement.GetProperty("data");
+        var ruleset = CommanderRuleset.LoadEmbedded();
+        Assert.Equal(ruleset.RulesetId, data.GetProperty("commanderRulesetId").GetString());
+        Assert.Equal(ruleset.EffectiveDate, data.GetProperty("commanderRulesetDate").Deserialize<DateOnly>());
         Assert.Equal("Example", data.GetProperty("deckName").GetString());
         Assert.Equal(104, data.GetProperty("cardCount").GetInt32());
         Assert.False(data.GetProperty("isLegal").GetBoolean());

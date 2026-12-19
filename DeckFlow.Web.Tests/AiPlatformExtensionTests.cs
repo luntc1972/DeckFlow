@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -117,7 +118,7 @@ public sealed class AiPlatformExtensionTests
         var registry = new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
             new StubTestAnalysisVariant(),
         });
@@ -140,9 +141,9 @@ public sealed class AiPlatformExtensionTests
     {
         var registry = new SetUpgradePromptVariantRegistry(new ISetUpgradePromptVariant[]
         {
-            new ChatGptSetUpgradePromptVariant(),
-            new ClaudeSetUpgradePromptVariant(),
-            new GeminiSetUpgradePromptVariant(),
+            new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
             new StubTestSetUpgradeVariant(),
         });
 

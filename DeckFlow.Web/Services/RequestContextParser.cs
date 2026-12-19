@@ -1,4 +1,5 @@
 using System.Text;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace DeckFlow.Web.Services;
@@ -41,11 +42,16 @@ internal static partial class RequestContextParser
         string? deckName = null;
         string? commander = null;
         string? targetCommanderBracket = null;
+        int? targetCommanderBracketTier = null;
+        string? commanderRulesetId = null;
+        bool? cedhIntent = null;
         string? targetAiPlatform = null;
         string? deckAName = null;
         string? deckBName = null;
         string? deckABracket = null;
+        int? deckABracketTier = null;
         string? deckBBracket = null;
+        int? deckBBracketTier = null;
         bool? includeCandidateReferencesInAnalysis = null;
         List<string> cardSpecificQuestionCardNames = [];
         string? budgetUpgradeAmount = null;
@@ -87,6 +93,15 @@ internal static partial class RequestContextParser
                     case "target_commander_bracket":
                         targetCommanderBracket = inlineValue.Trim();
                         break;
+                    case "target_commander_bracket_tier":
+                        targetCommanderBracketTier = ParseTierNumber(inlineValue);
+                        break;
+                    case "commander_ruleset":
+                        commanderRulesetId = inlineValue.Trim();
+                        break;
+                    case "cedh_intent":
+                        cedhIntent = ParseBool(inlineValue);
+                        break;
                     case "target_ai_platform":
                         targetAiPlatform = inlineValue.Trim();
                         break;
@@ -99,8 +114,14 @@ internal static partial class RequestContextParser
                     case "deck_a_bracket":
                         deckABracket = inlineValue.Trim();
                         break;
+                    case "deck_a_bracket_tier":
+                        deckABracketTier = ParseTierNumber(inlineValue);
+                        break;
                     case "deck_b_bracket":
                         deckBBracket = inlineValue.Trim();
+                        break;
+                    case "deck_b_bracket_tier":
+                        deckBBracketTier = ParseTierNumber(inlineValue);
                         break;
                     case "include_candidate_references_in_analysis":
                         includeCandidateReferencesInAnalysis = ParseBool(inlineValue);
@@ -194,6 +215,9 @@ internal static partial class RequestContextParser
             DeckName = string.IsNullOrEmpty(deckName) ? null : deckName,
             Commander = string.IsNullOrEmpty(commander) ? null : commander,
             TargetCommanderBracket = string.IsNullOrEmpty(targetCommanderBracket) ? null : targetCommanderBracket,
+            TargetCommanderBracketTier = targetCommanderBracketTier,
+            CommanderRulesetId = string.IsNullOrEmpty(commanderRulesetId) ? null : commanderRulesetId,
+            CedhIntent = cedhIntent,
             IncludeCandidateReferencesInAnalysis = includeCandidateReferencesInAnalysis,
             CardSpecificQuestionCardNames = cardSpecificQuestionCardNames,
             BudgetUpgradeAmount = string.IsNullOrEmpty(budgetUpgradeAmount) ? null : budgetUpgradeAmount,
@@ -206,7 +230,9 @@ internal static partial class RequestContextParser
             DeckAName = string.IsNullOrEmpty(deckAName) ? null : deckAName,
             DeckBName = string.IsNullOrEmpty(deckBName) ? null : deckBName,
             DeckABracket = string.IsNullOrEmpty(deckABracket) ? null : deckABracket,
+            DeckABracketTier = deckABracketTier,
             DeckBBracket = string.IsNullOrEmpty(deckBBracket) ? null : deckBBracket,
+            DeckBBracketTier = deckBBracketTier,
             TimePeriod = string.IsNullOrEmpty(timePeriod) ? null : timePeriod,
             SortBy = string.IsNullOrEmpty(sortBy) ? null : sortBy,
             MinEventSize = minEventSize,
@@ -295,7 +321,12 @@ internal static partial class RequestContextParser
         return string.IsNullOrEmpty(value) ? null : value;
     }
 
-    private static bool? ParseBool(string raw)
+    internal static int? ParseTierNumber(string raw)
+        => int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tier) && tier is >= 1 and <= 5
+            ? tier
+            : null;
+
+    internal static bool? ParseBool(string raw)
         => raw.Trim() switch
         {
             "True" or "true" or "1" => true,
@@ -321,6 +352,12 @@ internal sealed record ParsedRequestContext
     public string? Commander { get; init; }
 
     public string? TargetCommanderBracket { get; init; }
+
+    public int? TargetCommanderBracketTier { get; init; }
+
+    public string? CommanderRulesetId { get; init; }
+
+    public bool? CedhIntent { get; init; }
 
     public bool? IncludeCandidateReferencesInAnalysis { get; init; }
 
@@ -353,8 +390,12 @@ internal sealed record ParsedRequestContext
     /// <summary>Comparison-page deck A bracket selection, if present.</summary>
     public string? DeckABracket { get; init; }
 
+    public int? DeckABracketTier { get; init; }
+
     /// <summary>Comparison-page deck B bracket selection, if present.</summary>
     public string? DeckBBracket { get; init; }
+
+    public int? DeckBBracketTier { get; init; }
 
     /// <summary>cEDH Step 1 filter — time period enum string, e.g. "ONE_YEAR".</summary>
     public string? TimePeriod { get; init; }

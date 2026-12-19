@@ -15,4 +15,11 @@ public sealed record ManabaseData(
     IReadOnlyList<string> NotAppliedOverrides,
     int? RequestedBracket,
     ManabaseBracketSource? RequestedBracketSource,
-    string EffectiveMode);
+    string EffectiveMode)
+{
+    /// <summary>Gets the identifier of the Commander ruleset used by the command.</summary>
+    public string CommanderRulesetId { get; init; } = string.Empty;
+
+    /// <summary>Gets the effective date of the Commander ruleset used by the command.</summary>
+    public DateOnly CommanderRulesetDate { get; init; }
+}

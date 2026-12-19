@@ -24,7 +24,7 @@ public sealed class LlmDistillationServiceTests
                 inputTokens: 202,
                 outputTokens: 22),
             CreateCompletion(
-                """{"archetype":["aristocrats"],"bracket":["Optimized"],"card_category":["draw","win-cons"]}""",
+                """{"archetype":["aristocrats"],"bracket":["High-Power"],"card_category":["draw","win-cons"]}""",
                 inputTokens: 303,
                 outputTokens: 33)
         ]);
@@ -55,7 +55,7 @@ public sealed class LlmDistillationServiceTests
             });
         Assert.Equal(new TokenUsage(202, 22), clips.Usage);
         Assert.Equal(["aristocrats"], tags.Archetype);
-        Assert.Equal(["Optimized"], tags.Bracket);
+        Assert.Equal(["High-Power"], tags.Bracket);
         Assert.Equal(["draw", "win-cons"], tags.CardCategory);
         Assert.Equal(new TokenUsage(303, 33), tags.Usage);
         Assert.Empty(completions);
@@ -185,7 +185,7 @@ public sealed class LlmDistillationServiceTests
                 inputTokens: 202,
                 outputTokens: 22),
             CreateCompletion(
-                """{"archetype":["aristocrats"],"bracket":["Optimized"],"card_category":["draw","win-cons"]}""",
+                """{"archetype":["aristocrats"],"bracket":["High-Power"],"card_category":["draw","win-cons"]}""",
                 inputTokens: 303,
                 outputTokens: 33)
         ]);
@@ -196,7 +196,7 @@ public sealed class LlmDistillationServiceTests
         Assert.Equal("Build around sacrifice payoffs.", result.Summary);
         Assert.Equal(3, result.Clips.Count);
         Assert.Equal(["aristocrats"], result.Archetype);
-        Assert.Equal(["Optimized"], result.Bracket);
+        Assert.Equal(["High-Power"], result.Bracket);
         Assert.Equal(["draw", "win-cons"], result.CardCategory);
         Assert.Equal(new TokenUsage(606, 66), result.Usage);
         Assert.Empty(completions);

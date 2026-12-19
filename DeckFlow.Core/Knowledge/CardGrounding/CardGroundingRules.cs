@@ -30,13 +30,11 @@ public static partial class CardGroundingRules
     /// </summary>
     /// <param name="cardName">The card name to resolve against the ban ruleset.</param>
     /// <param name="legalities">Scryfall legality map keyed by format name.</param>
-    /// <param name="banResolver">The resolver to use in place of the embedded default, when supplied.</param>
     /// <returns><see langword="true"/> for an explicit legal override or a deferred <c>legal</c> status.</returns>
-    public static bool IsLegalForCommander(string cardName, IReadOnlyDictionary<string, string>? legalities,
-        CommanderBanResolver? banResolver = null)
+    public static bool IsLegalForCommander(string cardName, IReadOnlyDictionary<string, string>? legalities)
     {
         var status = legalities?.GetValueOrDefault("commander");
-        return (banResolver ?? CommanderBanResolver.Default).Resolve(cardName, upstreamCommanderStatus: status).Status switch
+        return CommanderBanResolver.Default.Resolve(cardName, upstreamCommanderStatus: status).Status switch
         {
             CommanderBanStatus.Banned => false,
             CommanderBanStatus.Legal => true,

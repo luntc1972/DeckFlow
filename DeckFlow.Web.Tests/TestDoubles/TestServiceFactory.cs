@@ -1,11 +1,10 @@
 using System.Net.Http;
 using System;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using DeckFlow.Web.Services.PromptBuilders.Comparison;
 using DeckFlow.Web.Services.PromptBuilders.FollowUp;
@@ -125,26 +124,12 @@ internal static class TestServiceFactory
             commanderBanListService,
             scryfallSetService,
             commanderSpellbookService,
-            new EmptyGameChangerCatalogService(),
             BuildAnalysisPromptRegistry(),
             BuildSetUpgradePromptRegistry(),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             flagCache: null,
             logger: logger);
-    }
-
-    /// <summary>Empty catalog (no Game Changers / MLD / extra-turn cards) for tests that do not exercise
-    /// the multi-axis score path; bracket classification still runs from combo signals alone.</summary>
-    private sealed class EmptyGameChangerCatalogService : IGameChangerCatalogService
-    {
-        private static readonly GameChangerCatalog Catalog = new(
-            new DateOnly(2026, 2, 1),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<BracketTier>());
-
-        public GameChangerCatalog GetCatalog() => Catalog;
     }
 
     public static DeckComparisonService CreateDeckComparisonService(
@@ -166,6 +151,7 @@ internal static class TestServiceFactory
             BuildComparisonPromptRegistry(),
             BuildFollowUpPromptRegistry(),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             logger);
     }
 
@@ -194,16 +180,16 @@ internal static class TestServiceFactory
         => new(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
         });
 
     private static SetUpgradePromptVariantRegistry BuildSetUpgradePromptRegistry()
         => new(new ISetUpgradePromptVariant[]
         {
-            new ChatGptSetUpgradePromptVariant(),
-            new ClaudeSetUpgradePromptVariant(),
-            new GeminiSetUpgradePromptVariant(),
+            new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
         });
 
     private static ComparisonPromptVariantRegistry BuildComparisonPromptRegistry()

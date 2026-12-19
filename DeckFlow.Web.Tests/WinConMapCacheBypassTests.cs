@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
@@ -48,20 +49,20 @@ public sealed partial class DeckAnalysisPacketServiceTests
             new FakeCommanderBanListService(),
             new FakeScryfallSetService(),
             new FakeCommanderSpellbookService(),
-            new FakeGameChangerCatalogService(EmptyGameChangerCatalog()),
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),
-                new ClaudeAnalysisPromptVariant(),
+                new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
                 new GeminiAnalysisPromptVariant(),
             }),
             new SetUpgradePromptVariantRegistry(new ISetUpgradePromptVariant[]
             {
-                new ChatGptSetUpgradePromptVariant(),
-                new ClaudeSetUpgradePromptVariant(),
-                new GeminiSetUpgradePromptVariant(),
+                new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+                new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+                new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
             }),
             packetCache,
+            new EmbeddedCommanderRulesetProvider(),
             flagCache,
             NullLogger<DeckAnalysisPacketService>.Instance,
             normsProvider: normsProvider);
@@ -72,7 +73,7 @@ public sealed partial class DeckAnalysisPacketServiceTests
         DeckInputSource = DeckInputSource.PublicUrl,
         WorkflowStep = 2,
         DeckSource = "https://www.moxfield.com/decks/test-wincon-map-cache-bypass",
-        TargetCommanderBracket = "Upgraded",
+        TargetCommanderBracket = "Clash",
         TargetAiPlatform = "ChatGPT",
         SelectedAnalysisQuestions = ["strengths-weaknesses"],
     };

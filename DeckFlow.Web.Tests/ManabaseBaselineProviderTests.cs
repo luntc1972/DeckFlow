@@ -67,6 +67,17 @@ public sealed class ManabaseBaselineProviderTests : IDisposable
         }
         """;
 
+    [Theory]
+    [InlineData("""{"brackets":[]}""", ManabaseBaselineScale.Old)]
+    [InlineData("""{"bracketScale":"December2026","brackets":[]}""", ManabaseBaselineScale.December2026)]
+    public void BracketScale_OptionalMarker_ResolvesSnapshotScale(string json, ManabaseBaselineScale expected)
+    {
+        WriteFile(json);
+        var provider = CreateProvider();
+
+        Assert.Equal(expected, provider.BracketScale);
+    }
+
     [Fact]
     public void Known_bracket_returns_row()
     {

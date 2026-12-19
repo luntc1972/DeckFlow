@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Infrastructure;
@@ -25,6 +26,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
     private readonly IMetaGapService _metaGapService;
     private readonly PacketSessionCache _packetCache;
     private readonly ILogger<DeckPacketController> _logger;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IFeatureFlagCache? _flagCache;
     private readonly ICardSearchService? _cardSearchService;
 
@@ -38,7 +40,8 @@ public sealed class DeckPacketController : DeckToolControllerBase
         PacketSessionCache packetCache,
         ILogger<DeckPacketController> logger,
         IFeatureFlagCache? flagCache = null,
-        ICardSearchService? cardSearchService = null)
+        ICardSearchService? cardSearchService = null,
+        ICommanderRulesetProvider? rulesetProvider = null)
     {
         ArgumentNullException.ThrowIfNull(deckAnalysisPacketService);
         ArgumentNullException.ThrowIfNull(deckComparisonService);
@@ -51,6 +54,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
         _metaGapService = metaGapService;
         _packetCache = packetCache;
         _logger = logger;
+        _rulesetProvider = rulesetProvider ?? new EmbeddedCommanderRulesetProvider();
         _flagCache = flagCache;
         _cardSearchService = cardSearchService;
     }
@@ -175,6 +179,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             var result = await _deckAnalysisPacketService.BuildAsync(request, HttpContext.RequestAborted);
             // Carry the computed score forward through the hidden ScoreJson form field so the Step-3
             // early-return (no live Scryfall data to recompute from) can restore it. Omitting this write
@@ -244,6 +249,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             // Audit F-02: intentional asymmetry - DeckAnalysis has no response-JSON short-circuit tier (deck-analysis lacks a paste-response-only re-download path; Comparison + CedhMetaGap implement the full 3-tier order per Phase 999.3 D-10).
             // Phase 999.3 D-10: service-owned cache-key parity before BuildAsync; misses fall through silently.
             // Misses intentionally pay one extra deck load here before BuildAsync (D-11 accepted trade-off).
@@ -361,10 +367,11 @@ public sealed class DeckPacketController : DeckToolControllerBase
         }
 
         var request = new DeckAnalysisRequest();
+        string? bracketNotice = null;
         try
         {
             await using var stream = zipFile.OpenReadStream();
-            PacketArtifactStore.LoadFromZip(stream, request);
+            bracketNotice = PacketArtifactStore.LoadFromZip(stream, request);
             var result = await _deckAnalysisPacketService.BuildAsync(request, HttpContext.RequestAborted);
             if (result.Score is not null)
             {
@@ -396,7 +403,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 WinConMap = result.WinConMap,
                 SetUpgradeResponse = result.SetUpgradeResponse,
                 SetUpgradeCardText = result.SetUpgradeCardText ?? EmptySetUpgradeCardText,
-                ImportWarning = result.ImportWarning,
+                ImportWarning = bracketNotice is null ? result.ImportWarning : $"{bracketNotice} {result.ImportWarning}".TrimEnd(),
             });
         }
         catch (InvalidOperationException exception)
@@ -408,6 +415,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckAnalysis,
                 CommandZoneAwarenessEnabled = IsCommandZoneAwarenessEnabled(),
                 Request = new DeckAnalysisRequest(),
+                ImportWarning = bracketNotice,
                 ErrorMessage = errorMessage
             });
         }
@@ -434,18 +442,21 @@ public sealed class DeckPacketController : DeckToolControllerBase
     {
         request ??= new DeckComparisonRequest();
         request.NormalizeDeckSources();
-        if (!ModelState.IsValid)
-        {
-            return View("DeckComparison", new DeckComparisonViewModel
-            {
-                ActiveTab = DeckPageTab.DeckComparison,
-                Request = request,
-                ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
-            });
-        }
 
         try
         {
+            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+            if (!ModelState.IsValid)
+            {
+                return View("DeckComparison", new DeckComparisonViewModel
+                {
+                    ActiveTab = DeckPageTab.DeckComparison,
+                    Request = request,
+                    ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
+                });
+            }
+
             var result = await _deckComparisonService.BuildAsync(request, HttpContext.RequestAborted);
             return View("DeckComparison", new DeckComparisonViewModel
             {
@@ -502,18 +513,21 @@ public sealed class DeckPacketController : DeckToolControllerBase
     public async Task<IActionResult> DeckComparisonDownload(DeckComparisonRequest request)
     {
         request ??= new DeckComparisonRequest();
-        if (!ModelState.IsValid)
-        {
-            return View("DeckComparison", new DeckComparisonViewModel
-            {
-                ActiveTab = DeckPageTab.DeckComparison,
-                Request = request,
-                ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
-            });
-        }
 
         try
         {
+            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+            if (!ModelState.IsValid)
+            {
+                return View("DeckComparison", new DeckComparisonViewModel
+                {
+                    ActiveTab = DeckPageTab.DeckComparison,
+                    Request = request,
+                    ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
+                });
+            }
+
             if (string.IsNullOrWhiteSpace(request.DeckASource)
                 && string.IsNullOrWhiteSpace(request.DeckBSource)
                 && !string.IsNullOrWhiteSpace(request.ComparisonResponseJson))
@@ -654,49 +668,58 @@ public sealed class DeckPacketController : DeckToolControllerBase
         }
 
         var request = new DeckComparisonRequest();
+        string? deckANotice = null;
+        string? deckBNotice = null;
         try
         {
             using var stream = zipFile.OpenReadStream();
             var restored = PacketArtifactStore.LoadComparisonFromZip(stream, request);
+            deckANotice = restored.DeckABracketNotice;
+            deckBNotice = restored.DeckBBracketNotice;
             request.NormalizeDeckSources();
 
-            // Partial-zip case: response JSON not yet present (user downloaded
-            // mid-workflow). Render the form on the WorkflowStep the loader
-            // resolved (1 = re-paste decks, 2 = decks restored, ready to
-            // regenerate). ComparisonResponse stays null so Step 3 doesn't render.
-            if (string.IsNullOrWhiteSpace(request.ComparisonResponseJson))
+            var comparisonResponse = string.IsNullOrWhiteSpace(request.ComparisonResponseJson)
+                ? null
+                : DeckComparisonService.ParseComparisonResponse(request.ComparisonResponseJson);
+            if (comparisonResponse is not null)
             {
-                return View("DeckComparison", new DeckComparisonViewModel
+                request.DeckAName = comparisonResponse.DeckAName;
+                request.DeckBName = comparisonResponse.DeckBName;
+                if (request.DeckABracketTier is null && deckANotice is null)
                 {
-                    ActiveTab = DeckPageTab.DeckComparison,
-                    Request = request,
-                    InputSummary = restored.InputSummary,
-                    DeckAListText = restored.DeckAListText,
-                    DeckBListText = restored.DeckBListText,
-                    DeckAComboText = restored.DeckAComboText,
-                    DeckBComboText = restored.DeckBComboText,
-                    ComparisonContextText = restored.ComparisonContextText,
-                    ComparisonPromptText = restored.ComparisonPromptText,
-                    ComparisonSchemaJson = restored.ComparisonSchemaJson,
-                    FollowUpPromptText = restored.FollowUpPromptText
-                });
+                    var (tier, notice) = PacketBracketResolver.ResolveComparisonLabel(comparisonResponse.DeckABracket);
+                    request.DeckABracket = tier?.Name ?? string.Empty;
+                    request.DeckABracketTier = tier?.Number;
+                    deckANotice = notice;
+                }
+
+                if (request.DeckBBracketTier is null && deckBNotice is null)
+                {
+                    var (tier, notice) = PacketBracketResolver.ResolveComparisonLabel(comparisonResponse.DeckBBracket);
+                    request.DeckBBracket = tier?.Name ?? string.Empty;
+                    request.DeckBBracketTier = tier?.Number;
+                    deckBNotice = notice;
+                }
             }
 
-            var comparisonResponse = DeckComparisonService.ParseComparisonResponse(request.ComparisonResponseJson);
-            request.DeckAName = comparisonResponse.DeckAName;
-            request.DeckBName = comparisonResponse.DeckBName;
-            request.DeckABracket = comparisonResponse.DeckABracket;
-            request.DeckBBracket = comparisonResponse.DeckBBracket;
             return View("DeckComparison", new DeckComparisonViewModel
             {
                 ActiveTab = DeckPageTab.DeckComparison,
                 Request = request,
                 ComparisonResponse = comparisonResponse,
+                BracketRestoreNotice = GetBracketRestoreNotice(),
                 InputSummary = restored.InputSummary,
                 DeckAListText = restored.DeckAListText,
                 DeckBListText = restored.DeckBListText,
                 DeckAComboText = restored.DeckAComboText,
                 DeckBComboText = restored.DeckBComboText,
+                StalePromptRuleset = StalePromptRuleset.DetectForStoredPrompts(
+                    request.CommanderRulesetId,
+                    _rulesetProvider.Ruleset.RulesetId,
+                    restored.ComparisonContextText,
+                    restored.ComparisonPromptText,
+                    restored.ComparisonSchemaJson,
+                    restored.FollowUpPromptText),
                 ComparisonContextText = restored.ComparisonContextText,
                 ComparisonPromptText = restored.ComparisonPromptText,
                 ComparisonSchemaJson = restored.ComparisonSchemaJson,
@@ -711,6 +734,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
             {
                 ActiveTab = DeckPageTab.DeckComparison,
                 Request = new DeckComparisonRequest(),
+                BracketRestoreNotice = GetBracketRestoreNotice(),
                 ErrorMessage = errorMessage
             });
         }
@@ -723,6 +747,10 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 ErrorMessage = "The uploaded file is not a valid .zip archive."
             });
         }
+
+        string? GetBracketRestoreNotice() => deckANotice is null ? deckBNotice
+            : deckBNotice is null ? deckANotice
+            : $"{deckANotice} {deckBNotice}";
     }
 
     /// <summary>

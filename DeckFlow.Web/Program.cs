@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.OpenApi;
 using Polly.Registry;
 using Serilog;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -19,7 +20,6 @@ using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Security;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Analytics;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Services.Http;
@@ -107,9 +107,9 @@ public partial class Program
                 }
             });
 
-            app.Logger.LogInformation("Warming Game Changer catalog into memory cache during startup.");
-            app.Services.GetRequiredService<IGameChangerCatalogService>().GetCatalog();
-            app.Logger.LogInformation("Game Changer catalog warm-loaded.");
+            app.Logger.LogInformation("Warming the Commander ruleset during startup.");
+            var commanderRuleset = WarmCommanderRuleset(app.Services);
+            app.Logger.LogInformation("Commander ruleset {RulesetId} warm-loaded.", commanderRuleset.RulesetId);
 
             app.Logger.LogInformation("Warming cEDH land baseline into memory cache during startup.");
             app.Services.GetRequiredService<ICedhLandBaselineProvider>().EnsureLoaded();
@@ -150,6 +150,9 @@ public partial class Program
             Log.CloseAndFlush();
         }
     }
+
+    internal static CommanderRuleset WarmCommanderRuleset(IServiceProvider services) =>
+        services.GetRequiredService<ICommanderRulesetProvider>().Ruleset;
 
     /// <summary>
     /// Builds and fully configures the DeckFlow web host — every service registration plus the

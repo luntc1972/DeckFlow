@@ -1,6 +1,6 @@
 // Why: ADR-0001 — bracket prompt variants are intentionally decoupled; do not extract shared text.
 using System.Text;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
@@ -16,21 +16,17 @@ internal sealed class ChatGptBracketPromptVariant : IBracketPromptVariant
 
     /// <inheritdoc/>
     public string Build(
-        BracketClassification classification,
-        int? targetBracketNumber,
+        CommanderAssessment assessment,
         string? deckName,
-        IReadOnlyList<BracketTier> tiers,
-        GameChangerCatalog catalog,
+        CommanderRuleset ruleset,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(classification);
-        ArgumentNullException.ThrowIfNull(tiers);
-        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(assessment);
+        ArgumentNullException.ThrowIfNull(ruleset);
 
         var builder = new StringBuilder();
-        var classifiedTier = tiers.FirstOrDefault(t => t.Number == classification.BracketNumber);
-        var tierName = classifiedTier?.Name ?? $"Bracket {classification.BracketNumber}";
-        var tierLabel = classifiedTier?.Label ?? $"Bracket {classification.BracketNumber}";
+        var classifiedTier = ruleset.GetTier(assessment.Floor);
+        var tierLabel = $"Bracket {classifiedTier.Number}: {classifiedTier.Name}";
 
         builder.AppendLine("EXECUTE NOW — perform the entire task defined below and output the complete result in this reply. Do not ask which task to run, do not ask for confirmation, and do not wait for further instructions; the full task is specified below.");
         builder.AppendLine();
@@ -46,49 +42,33 @@ internal sealed class ChatGptBracketPromptVariant : IBracketPromptVariant
         }
 
         builder.AppendLine();
-        builder.AppendLine($"This deck classifies as **{tierLabel}** ({tierName}).");
+        builder.AppendLine($"This deck classifies as **{tierLabel}**.");
         builder.AppendLine();
 
         builder.AppendLine("## WHY THIS BRACKET");
         builder.AppendLine();
-        builder.Append(BracketClassificationFactsRenderer.Render(classification, tiers));
-        // Why: FIX A — no separate tutor-count gate; the October 2025 update dropped the old
-        // "count your tutors" rule, but specific high-impact tutors (Demonic Tutor, Vampiric
-        // Tutor, etc.) remain on the Game Changers list and DO count toward the GC total.
-        builder.AppendLine("- No separate tutor-count gate: the October 2025 update dropped the old tutor-density rule, but specific powerful tutors (Demonic Tutor, Vampiric Tutor, Worldly Tutor, etc.) remain on the official Game Changers list and still count as Game Changers.");
+        builder.Append(BracketClassificationFactsRenderer.Render(assessment, ruleset));
         builder.AppendLine();
 
-        // Effective-date stamp (BRACKET-05) — hand-coded per ADR-0001
-        builder.AppendLine($"Game Changers list effective {classification.EffectiveDate}. " +
-            "Re-confirm Game Changers membership before suggesting swaps.");
         builder.AppendLine("Recommend only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.");
         builder.AppendLine();
 
-        // Combo-unavailable disclosure (BRACKET-03, T-76-07) — hand-coded per ADR-0001
-        if (!classification.ComboDetectionAvailable)
-        {
-            builder.AppendLine("Note: combo detection was temporarily unavailable. " +
-                "A two-card win combo could place this deck a bracket higher than shown — " +
-                "please double-check for combos.");
-            builder.AppendLine();
-        }
-
         // ── Balancer block (only when target is below classified bracket) ───
 
-        if (targetBracketNumber is int target && classification.BracketNumber > target)
+        if (assessment.TargetTier is int target && assessment.Floor > target)
         {
-            var targetTier = tiers.FirstOrDefault(t => t.Number == target);
-            var targetTierName = targetTier?.Name ?? $"Bracket {target}";
-            var violations = targetTier is null ? null : classification.FloorViolations(targetTier);
+            var targetTier = ruleset.GetTier(target);
+            var targetTierName = targetTier.Name;
+            var reasons = assessment.TargetReasons;
 
             builder.AppendLine($"## FLOOR VIOLATIONS — cards that exceed B{target} {targetTierName}");
             builder.AppendLine();
-            if (violations is not null) AppendFloorViolations(builder, targetTier!, violations);
+            AppendFloorViolations(builder, reasons);
             builder.AppendLine();
 
             builder.AppendLine($"## STARTER CUTS to reach B{target} {targetTierName}");
             builder.AppendLine();
-            if (violations is not null) AppendStarterCuts(builder, targetTier!, violations);
+            AppendStarterCuts(builder, targetTier, reasons, assessment.Facts.ComboEvidence.Pairs);
             builder.AppendLine();
             builder.AppendLine("A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.");
         }
@@ -96,73 +76,58 @@ internal sealed class ChatGptBracketPromptVariant : IBracketPromptVariant
         return builder.ToString();
     }
 
-    // Why: FIX C — tier-aware violations via the FloorViolations domain method.
-    // Extra-turn cards are never listed (FIX B) — FloorViolationSet excludes them by design.
-    private static void AppendFloorViolations(
-        StringBuilder builder,
-        BracketTier targetTier,
-        FloorViolationSet violations)
+    private static void AppendFloorViolations(StringBuilder builder, IReadOnlyList<CommanderConstraintReason> reasons)
     {
-        // B5→B4 via cEDH heuristic: emit a count advisory, not per-card GC violations.
-        if (violations.IsCedhCountAdvisory)
+        foreach (var reason in reasons)
         {
-            builder.AppendLine($"- {violations.GameChangerCount} Game Changers [Trim below {BracketRubricThresholds.CedhGameChangerCount} to reach B4]");
-        }
-
-        foreach (var gc in violations.GameChangerViolations)
-        {
-            builder.AppendLine($"- {gc} [Game Changer]");
-        }
-
-        foreach (var combo in violations.ComboViolations)
-        {
-            foreach (var card in combo.CardNames)
+            var cards = BracketCardNameList.Join(reason.AffectedCards);
+            var text = reason.Code switch
             {
-                builder.AppendLine($"- {card} [Combo half]");
-            }
-        }
-
-        foreach (var mld in violations.MldViolations)
-        {
-            builder.AppendLine($"- {mld} [Mass land denial]");
+                CommanderConstraintCode.GameChangerTotal => $"{reason.Count} Game Changer{(reason.Count == 1 ? string.Empty : "s")}: {cards}.",
+                CommanderConstraintCode.GameChangerCategoryCap => $"{reason.Count} Permanent Fast Mana Game Changer{(reason.Count == 1 ? string.Empty : "s")}: {cards}.",
+                CommanderConstraintCode.TwoCardCombo => $"Two-card win combos: {cards}.",
+                CommanderConstraintCode.MassLandDenial => $"Mass land denial: {cards}.",
+                CommanderConstraintCode.DeclaredExtraTurns => "Declared multi-extra-turn plan.",
+                _ => throw new ArgumentOutOfRangeException(nameof(reasons)),
+            };
+            builder.AppendLine($"- {text}");
         }
     }
 
     private static void AppendStarterCuts(
         StringBuilder builder,
-        BracketTier targetTier,
-        FloorViolationSet violations)
+        CommanderTier tier,
+        IReadOnlyList<CommanderConstraintReason> reasons,
+        IReadOnlyList<CommanderTwoCardCombo> comboPairs)
     {
-        // FIX C: cEDH count advisory (B5→B4 via GC heuristic; B4 is uncapped so per-GC
-        // violations are not listed — only trim the count below CedhGameChangerCount to exit
-        // the B5 auto-classification).
-        if (violations.IsCedhCountAdvisory)
+        if (tier.MaxGameChangers is int gameChangers && tier.MaxPermanentFastManaGameChangers is int fastMana)
         {
-            builder.AppendLine(
-                $"- Trim Game Changers below {BracketRubricThresholds.CedhGameChangerCount} (currently {violations.GameChangerCount}) to drop from B5 to B4.");
+            var limits = fastMana switch
+            {
+                0 when gameChangers == 0 => "Run no Game Changers.",
+                0 => $"Keep at most {gameChangers} Game Changers, none of them Permanent Fast Mana.",
+                _ => $"Keep at most {gameChangers} Game Changers, at most {fastMana} of them Permanent Fast Mana.",
+            };
+            builder.AppendLine($"- {limits}");
         }
 
-        // Combo cuts (tier-aware: only populated when target is below B4).
-        foreach (var combo in violations.ComboViolations)
+        foreach (var reason in reasons)
         {
-            var half1 = combo.CardNames.Count > 0 ? combo.CardNames[0] : "combo piece";
-            var half2 = combo.CardNames.Count > 1 ? combo.CardNames[1] : "combo piece";
-            builder.AppendLine($"- Cut {half1} or {half2} — breaks the two-card win combo.");
-        }
-
-        // MLD cuts (tier-aware: only populated when target is below B4).
-        foreach (var mld in violations.MldViolations)
-        {
-            builder.AppendLine($"- Cut {mld} — no mass land denial at B{targetTier.Number}.");
-        }
-
-        // GC excess cuts (only when target has a cap and GCs exceed it).
-        if (violations.GameChangerViolations.Count > 0 && targetTier.MaxGameChangers >= 0)
-        {
-            var excess = violations.GameChangerCount - targetTier.MaxGameChangers;
-            var gcList = BracketCardNameList.Join(violations.GameChangerViolations);
-            builder.AppendLine(
-                $"- Trim {excess} of: {gcList} — B{targetTier.Number} allows up to {targetTier.MaxGameChangers} Game Changer{(targetTier.MaxGameChangers != 1 ? "s" : "")}; you run {violations.GameChangerCount}.");
+            switch (reason.Code)
+            {
+                case CommanderConstraintCode.TwoCardCombo:
+                    foreach (var pair in comboPairs)
+                    {
+                        builder.AppendLine($"- Cut {pair.FirstCard} or {pair.SecondCard}: breaks a two-card win combo.");
+                    }
+                    break;
+                case CommanderConstraintCode.MassLandDenial:
+                    builder.AppendLine($"- Remove mass land denial: {BracketCardNameList.Join(reason.AffectedCards)}.");
+                    break;
+                case CommanderConstraintCode.DeclaredExtraTurns:
+                    builder.AppendLine("- Remove the multi-extra-turn plan.");
+                    break;
+            }
         }
     }
 }

@@ -416,8 +416,10 @@ public sealed class CutLabFunctionalTwinsFlagTests
         }
 
         public bool TryGetCachedResolvedCards(IReadOnlyList<CutLabPoolCard> workingList, out IReadOnlyList<ScryfallCardData>? cards) { cards = null; return false; }
-        public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData>? preResolvedCards = null, string? poolKey = null, bool failOpenOnLookupErrors = true, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ScryfallCardData>>(workingList.Select(card => new ScryfallCardData { Name = card.Name, TypeLine = TypeLineFor(card.Name), Cmc = ManaValueFor(card.Name) }).ToArray());
+        public Task<CutLabPoolResolution> ResolvePoolCardsAsync(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData>? preResolvedCards = null, string? poolKey = null, bool failOpenOnLookupErrors = true, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CutLabPoolResolution(
+                workingList.Select(card => new ScryfallCardData { Name = card.Name, TypeLine = TypeLineFor(card.Name), Cmc = ManaValueFor(card.Name) }).ToArray(),
+                new Dictionary<string, string>()));
         public void PrimeResolvedCardsCache(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData> resolvedCards, IReadOnlyCollection<string>? unresolvedCardNames = null) { }
         public bool TrySeedDerivedPool(IReadOnlyList<CutLabPoolCard> workingList, IReadOnlyList<ScryfallCardData> sourceCards, out IReadOnlyList<ScryfallCardData>? seededCards) { seededCards = null; return false; }
     }
@@ -478,7 +480,14 @@ public sealed class CutLabFunctionalTwinsFlagTests
     }
 
     private sealed class FakeBanListService : ICommanderBanListService { public Task<IReadOnlyList<string>> GetBannedCardsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>([]); }
-    private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider { public void EnsureLoaded() { } public ManabaseBracketBaseline? TryGetBracketBaseline(int bracket) => null; public ManabaseCommanderBaseline? TryGetCommanderBaseline(IReadOnlyList<string> commanderNames) => null; }
+    private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
+    {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
+        public void EnsureLoaded() { }
+        public ManabaseBracketBaseline? TryGetBracketBaseline(int bracket) => null;
+        public ManabaseCommanderBaseline? TryGetCommanderBaseline(IReadOnlyList<string> commanderNames) => null;
+    }
     private sealed class FakeCedhLandBaselineProvider : ICedhLandBaselineProvider { public void EnsureLoaded() { } public bool TryGetBaseline(IReadOnlyList<string> commanderNames, out double mean, out int n, out double sd, out string? generated) { mean = 0; n = 0; sd = 0; generated = null; return false; } }
     private sealed class FakeCutLabWhatifService : ICutLabWhatifService
     {

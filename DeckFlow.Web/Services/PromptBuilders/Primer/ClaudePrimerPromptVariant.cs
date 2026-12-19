@@ -1,4 +1,5 @@
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 
@@ -60,7 +61,7 @@ internal sealed class ClaudePrimerPromptVariant : IPrimerPromptVariant
         builder.AppendLine("</evidence_rules>");
         builder.AppendLine();
         builder.AppendLine("<matchup_targets>");
-        AppendMatchupBlock(builder, top16Entries, bracketNumber);
+        AppendMatchupBlock(builder, top16Entries, bracketNumber == CommanderRuleset.CedhTierNumber && request.CedhIntent);
         builder.AppendLine("</matchup_targets>");
         builder.AppendLine();
         builder.AppendLine("<grounded_combos>");
@@ -101,7 +102,7 @@ internal sealed class ClaudePrimerPromptVariant : IPrimerPromptVariant
             builder.AppendLine("Keep verified combos only in the known-combos section, keep speculative ideas separate, and keep matchup guidance grounded in the supplied targets.");
             if (request.PrimerStyle == PrimerOutputStyle.FullCedh)
             {
-                builder.AppendLine("Add cEDH-depth guidance for fast mana and turn 1-turn 3 lines, including how Sol Ring, Mana Crypt, rituals, and early commander deployment accelerate the plan.");
+                builder.AppendLine("Add cEDH-depth guidance for fast mana and turn 1-turn 3 lines, including how Sol Ring, rituals, and early commander deployment accelerate the plan.");
                 builder.AppendLine("Explain how the deck operates under stax, tax, and denial pieces, including how to advance or win through common lock pieces and resource pressure.");
                 builder.AppendLine("Count and sequence free interaction when discussing contested wins, specifically free interaction such as Force of Will, Fierce Guardianship, and Pact effects used to defend or force through a line.");
                 builder.AppendLine("Include explicit win-by-turn guidance covering when to attempt the combo line versus hold, plus realistic turn windows for proactive and patient lines.");
@@ -114,9 +115,9 @@ internal sealed class ClaudePrimerPromptVariant : IPrimerPromptVariant
         return builder.ToString().TrimEnd();
     }
 
-    private static void AppendMatchupBlock(StringBuilder builder, IReadOnlyList<EdhTop16Entry>? top16Entries, int bracketNumber)
+    private static void AppendMatchupBlock(StringBuilder builder, IReadOnlyList<EdhTop16Entry>? top16Entries, bool isCedh)
     {
-        if (bracketNumber == 5 && top16Entries is { Count: > 0 })
+        if (isCedh && top16Entries is { Count: > 0 })
         {
             builder.AppendLine("Use these named cEDH archetypes when discussing matchup posture and mulligan pressure:");
             foreach (var entry in top16Entries)

@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Core.Tests;
@@ -48,6 +49,29 @@ public sealed class ContentTagVocabularyTests
         var isValid = ContentTagVocabulary.IsValid(ContentTagDimension.Archetype, "not-a-real-archetype");
 
         Assert.False(isValid);
+    }
+
+    /// <summary>
+    /// Verifies that the bracket allowlist contains exactly the embedded ruleset tier names and the cEDH content tag.
+    /// </summary>
+    [Fact]
+    public void Brackets_EmbeddedRuleset_ContainsTierNamesFollowedByCedh()
+    {
+        var expected = CommanderRuleset.LoadEmbedded().Tiers
+            .OrderBy(tier => tier.Number)
+            .Select(tier => tier.Name)
+            .Append("cEDH");
+
+        Assert.True(ContentTagVocabulary.Brackets.SetEquals(expected));
+    }
+
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("Upgraded")]
+    [InlineData("Optimized")]
+    public void IsValid_LegacyBracketName_RejectsValue(string legacyName)
+    {
+        Assert.False(ContentTagVocabulary.IsValid(ContentTagDimension.Bracket, legacyName));
     }
 
     /// <summary>

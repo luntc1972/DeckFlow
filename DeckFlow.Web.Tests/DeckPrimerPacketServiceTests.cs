@@ -1,4 +1,5 @@
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -52,7 +53,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(comboResult: null);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Contains("No verified combos available — treat all synergies as speculative.", prompt);
@@ -62,7 +63,7 @@ public sealed class DeckPrimerPacketServiceTests
     public async Task BuildAsync_UsesDeckNameForSuggestedTitleAndSummaryTitleLine_WhenPresent()
     {
         var service = CreateService();
-        var request = CreateRequest("Upgraded");
+        var request = CreateRequest("Clash");
         request.DeckName = "  Primer Deck  ";
 
         var result = await service.BuildAsync(request);
@@ -97,7 +98,7 @@ public sealed class DeckPrimerPacketServiceTests
             ],
             []));
 
-        var result = await service.BuildAsync(CreateRequest("Optimized"));
+        var result = await service.BuildAsync(CreateRequest("High-Power"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Contains("## Known Combos (ground truth — do not speculate)", prompt);
@@ -128,7 +129,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(categoryRows: []);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.DoesNotContain("CATEGORY_DISTRIBUTION:", prompt);
@@ -146,7 +147,7 @@ public sealed class DeckPrimerPacketServiceTests
             new CategoryKnowledgeRow("Interaction", "Force of Will", 1)
         ]);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Contains("CATEGORY_DISTRIBUTION: ramp=1, draw=1, tutor=1, interaction=2", prompt);
@@ -158,15 +159,17 @@ public sealed class DeckPrimerPacketServiceTests
         var service = CreateService(
             categoryRowsOverride: (_, _) => throw new InvalidOperationException("category store down"));
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         Assert.NotNull(result);
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.DoesNotContain("CATEGORY_DISTRIBUTION:", prompt);
     }
 
-    [Fact]
-    public async Task Bracket5_RoutesPerSpikeVerdict()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildAsync_TierFive_GatesCedhSectionsAndTop16ByIntent(bool cedhIntent)
     {
         var callCount = 0;
         var service = CreateService(
@@ -177,11 +180,31 @@ public sealed class DeckPrimerPacketServiceTests
             ],
             onTopArchetypesRequested: () => callCount++);
 
-        var result = await service.BuildAsync(CreateRequest("cEDH"));
+        var request = CreateRequest("Unlimited");
+        request.CedhIntent = cedhIntent;
+        request.SelectedSectionIds = ["commander-identity", "cedh-meta-macro-matchups"];
+        var result = await service.BuildAsync(request);
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
-        Assert.Equal(1, callCount);
-        Assert.Contains("TOP16: Kraum / Tymna, Kinnan", prompt);
+        Assert.Equal(cedhIntent ? 1 : 0, callCount);
+        Assert.Contains(cedhIntent ? "TOP16: Kraum / Tymna, Kinnan" : "TOP16: (none)", prompt);
+        Assert.Equal(cedhIntent, prompt.Contains("cedh-meta-macro-matchups", StringComparison.Ordinal));
+        Assert.Contains(cedhIntent ? "cedh_intent: true" : "cedh_intent: false", result.RequestContextText);
+    }
+
+    [Fact]
+    public async Task BuildAsync_TierFour_IgnoresPostedCedhIntent()
+    {
+        var service = CreateService();
+        var withIntent = CreateRequest("High-Power");
+        withIntent.CedhIntent = true;
+        var withoutIntent = CreateRequest("High-Power");
+
+        var result = await service.BuildAsync(withIntent);
+        var cached = await service.BuildAsync(withoutIntent);
+
+        Assert.Same(result, cached);
+        Assert.Contains("cedh_intent: false", result.RequestContextText);
     }
 
     [Fact]
@@ -190,7 +213,7 @@ public sealed class DeckPrimerPacketServiceTests
         var callCount = 0;
         var service = CreateService(onTopArchetypesRequested: () => callCount++);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Equal(0, callCount);
@@ -202,7 +225,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(geminiEnabled: false, includeAllPlatforms: true);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         Assert.Equal(["ChatGPT", "Claude"], result.PromptTextsByPlatform.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
     }
@@ -212,23 +235,25 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(geminiEnabled: true, includeAllPlatforms: true);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         Assert.Equal(["ChatGPT", "Claude", "Gemini"], result.PromptTextsByPlatform.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
-    public async Task FullCedhStyle_AtCedhBracket_ForcesCedhPresetSections_AndPreservesStyle()
+    public async Task BuildAsync_TierFiveWithIntent_PreservesFullCedhStyleAndForcesPreset()
     {
         var service = CreateService();
-        var request = CreateRequest("cEDH");
+        var request = CreateRequest("Unlimited");
+        request.CedhIntent = true;
         request.PrimerStyle = PrimerOutputStyle.FullCedh;
         request.SelectedSectionIds =
         [
             "commander-identity",
             "mulligan-principles"
         ];
-        var secondRequest = CreateRequest("cEDH");
+        var secondRequest = CreateRequest("Unlimited");
+        secondRequest.CedhIntent = true;
         secondRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
         secondRequest.SelectedSectionIds =
         [
@@ -240,7 +265,7 @@ public sealed class DeckPrimerPacketServiceTests
         var secondCacheKey = await service.TryComputeCacheKeyAsync(secondRequest, CancellationToken.None);
         var result = await service.BuildAsync(request);
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
-        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("cEDH");
+        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited", cedhIntent: true);
 
         Assert.NotNull(cacheKey);
         Assert.Equal(cacheKey, secondCacheKey);
@@ -253,36 +278,146 @@ public sealed class DeckPrimerPacketServiceTests
         Assert.Contains($"SECTIONS: {string.Join(", ", expectedSections)}", prompt);
     }
 
-    [Fact]
-    public async Task FullCedhStyle_OutsideCedhBracket_FallsBackToMoxfieldRich_WithoutForcedSections()
+    [Theory]
+    [InlineData("High-Power", true)]
+    [InlineData("Unlimited", false)]
+    public async Task BuildAsync_WithoutEffectiveIntent_FallsBackFromFullCedhStyle(string bracket, bool cedhIntent)
     {
         var service = CreateService();
-        var request = CreateRequest("Optimized");
+        var request = CreateRequest(bracket);
+        request.CedhIntent = cedhIntent;
         request.PrimerStyle = PrimerOutputStyle.FullCedh;
         request.SelectedSectionIds =
         [
             "verified-combos",
             "budget-cut-ladder"
         ];
-        var secondRequest = CreateRequest("Optimized");
+        var secondRequest = CreateRequest(bracket);
+        secondRequest.CedhIntent = cedhIntent;
         secondRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
         secondRequest.SelectedSectionIds =
         [
             "verified-combos"
         ];
 
+        var effectiveStyleRequest = CreateRequest(bracket);
+        effectiveStyleRequest.CedhIntent = cedhIntent;
+        effectiveStyleRequest.PrimerStyle = PrimerOutputStyle.MoxfieldRich;
+        effectiveStyleRequest.SelectedSectionIds = request.SelectedSectionIds;
+
         var cacheKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+        Assert.Equal(PrimerOutputStyle.FullCedh, request.PrimerStyle);
+
+        var effectiveStyleCacheKey = await service.TryComputeCacheKeyAsync(effectiveStyleRequest, CancellationToken.None);
         var secondCacheKey = await service.TryComputeCacheKeyAsync(secondRequest, CancellationToken.None);
         var result = await service.BuildAsync(request);
+        Assert.Equal(PrimerOutputStyle.FullCedh, request.PrimerStyle);
+
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
 
         Assert.NotNull(cacheKey);
+        Assert.Equal(effectiveStyleCacheKey, cacheKey);
         Assert.NotEqual(cacheKey, secondCacheKey);
         Assert.Contains("STYLE: MoxfieldRich", prompt);
         Assert.Contains("primer_style: MoxfieldRich", result.RequestContextText);
         Assert.Contains("SECTIONS: verified-combos, budget-cut-ladder", prompt);
         Assert.DoesNotContain("cedh-meta-macro-matchups", prompt);
         Assert.DoesNotContain("stack-wars-and-fast-mana", prompt);
+    }
+
+    [Theory]
+    [InlineData("Optimized", "High-Power", 4, PrimerOutputStyle.MoxfieldRich, "SECTIONS: verified-combos, budget-cut-ladder")]
+    [InlineData("cEDH", "Unlimited", 5, PrimerOutputStyle.FullCedh, "cedh-meta-macro-matchups")]
+    public async Task LegacyBracketName_MatchesCurrentTierSelectionsAndIntent(
+        string legacyName, string currentName, int tier, PrimerOutputStyle expectedStyle, string expectedSectionText)
+    {
+        var legacyRequest = CreateRequest(legacyName);
+        var currentRequest = CreateRequest(currentName);
+        currentRequest.CedhIntent = tier == 5;
+        legacyRequest.PrimerStyle = currentRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
+        legacyRequest.SelectedSectionIds = currentRequest.SelectedSectionIds =
+        [
+            "verified-combos",
+            "budget-cut-ladder",
+            "cedh-meta-macro-matchups"
+        ];
+
+        var legacyService = CreateService();
+        var currentService = CreateService();
+
+        var legacyResult = await legacyService.BuildAsync(legacyRequest);
+        var currentResult = await currentService.BuildAsync(currentRequest);
+        var prompt = legacyResult.PromptTextsByPlatform["ChatGPT"];
+
+        Assert.Equal(currentResult.PromptTextsByPlatform["ChatGPT"], prompt);
+        Assert.Equal(currentResult.RequestContextText, legacyResult.RequestContextText);
+        Assert.Contains($"target_commander_bracket_tier: {tier}", legacyResult.RequestContextText);
+        Assert.Equal(PrimerOutputStyle.FullCedh, legacyRequest.PrimerStyle);
+        Assert.Contains($"primer_style: {expectedStyle}", legacyResult.RequestContextText);
+        Assert.False(legacyRequest.CedhIntent);
+        Assert.Contains(tier == 5 ? "cedh_intent: true" : "cedh_intent: false", legacyResult.RequestContextText);
+        Assert.Contains(expectedSectionText, prompt);
+
+        var legacyCacheKey = await legacyService.TryComputeCacheKeyAsync(legacyRequest, CancellationToken.None);
+        var currentCacheKey = await currentService.TryComputeCacheKeyAsync(currentRequest, CancellationToken.None);
+        Assert.NotNull(legacyCacheKey);
+        Assert.Equal(currentCacheKey, legacyCacheKey);
+    }
+
+    [Fact]
+    public async Task TryComputeCacheKeyAsync_WhenOnlyCedhIntentDiffers_ReturnsDifferentKeys()
+    {
+        var service = CreateService();
+        var request = CreateRequest("Unlimited");
+        request.SelectedSectionIds = ["commander-identity"];
+        var withoutIntent = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+        request.CedhIntent = true;
+        var withIntent = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+
+        Assert.NotNull(withoutIntent);
+        Assert.NotNull(withIntent);
+        Assert.NotEqual(withoutIntent, withIntent);
+    }
+
+    [Fact]
+    public async Task TryComputeCacheKeyAsync_TierFour_PreservesPostedCedhIntent()
+    {
+        var service = CreateService();
+        var request = CreateRequest("High-Power");
+        request.CedhIntent = true;
+
+        var cacheKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+
+        Assert.NotNull(cacheKey);
+        Assert.True(request.CedhIntent);
+    }
+
+    [Fact]
+    public async Task PostedTierNumber_OverridesDisagreeingNameForSelectionsAndIntent()
+    {
+        var service = CreateService();
+        var request = CreateRequest("Clash");
+        request.TargetCommanderBracketTier = 5;
+        request.PrimerStyle = PrimerOutputStyle.FullCedh;
+        request.CedhIntent = true;
+
+        var tierFiveRequest = CreateRequest("Unlimited");
+        tierFiveRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
+        tierFiveRequest.CedhIntent = true;
+        var cacheKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+        var tierFiveCacheKey = await service.TryComputeCacheKeyAsync(tierFiveRequest, CancellationToken.None);
+
+        var result = await service.BuildAsync(request);
+        var prompt = result.PromptTextsByPlatform["ChatGPT"];
+        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited", cedhIntent: true);
+
+        Assert.NotNull(cacheKey);
+        Assert.Equal(tierFiveCacheKey, cacheKey);
+        Assert.Contains("STYLE: FullCedh", prompt);
+        Assert.Contains($"SECTIONS: {string.Join(", ", expectedSections)}", prompt);
+        Assert.Contains("target_commander_bracket: Unlimited", result.RequestContextText);
+        Assert.Contains("target_commander_bracket_tier: 5", result.RequestContextText);
+        Assert.Contains("cedh_intent: true", result.RequestContextText);
     }
 
     [Fact]
@@ -392,6 +527,7 @@ public sealed class DeckPrimerPacketServiceTests
         return new DeckPrimerPacketService(
             new PrimerPromptVariantRegistry(variants),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (_, _) => Task.FromResult<List<DeckEntry>>(
             [
                 CreateDeckEntry("Atraxa, Praetors' Voice", "commander"),

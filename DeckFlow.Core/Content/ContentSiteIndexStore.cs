@@ -630,7 +630,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
 
         if (_connectionInfo.IsSqlite)
         {
-            var command = connection.CreateCommand();
+            await using var command = connection.CreateCommand();
             command.CommandText = $"PRAGMA table_info({tableName});";
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -644,7 +644,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
             return columns;
         }
 
-        var pgCommand = connection.CreateCommand();
+        await using var pgCommand = connection.CreateCommand();
         pgCommand.CommandText = """
             SELECT column_name
             FROM information_schema.columns

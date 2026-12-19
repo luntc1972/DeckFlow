@@ -1,4 +1,5 @@
 using System.CommandLine;
+using DeckFlow.Core.Commander;
 using System.Net;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
@@ -22,6 +23,7 @@ internal sealed class AgentToolTestHost : IDisposable
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<ICommanderRulesetProvider, EmbeddedCommanderRulesetProvider>();
         services.AddSingleton<TService>(service);
         _provider = services.BuildServiceProvider();
         return _provider;

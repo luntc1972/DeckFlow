@@ -1,8 +1,8 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -58,15 +58,14 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<ICommanderBanListService>(),
                 sp.GetRequiredService<IScryfallSetService>(),
                 sp.GetRequiredService<ICommanderSpellbookService>(),
-                sp.GetRequiredService<IGameChangerCatalogService>(),
                 sp.GetRequiredService<AnalysisPromptVariantRegistry>(),
                 sp.GetRequiredService<SetUpgradePromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetService<IFeatureFlagCache>(),
                 sp.GetService<ILogger<DeckAnalysisPacketService>>(),
                 sp.GetRequiredService<IScryfallCollectionProtocol>(),
-                normsProvider: sp.GetRequiredService<ICommanderCategoryNormsProvider>(),
-                rulesetProvider: sp.GetService<CommanderBanRulesetProvider>()));
+                normsProvider: sp.GetRequiredService<ICommanderCategoryNormsProvider>()));
         services.AddScoped<IDeckComparisonService>(sp =>
             new DeckComparisonService(
                 sp.GetRequiredService<IScryfallCardResolver>(),
@@ -76,6 +75,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<ComparisonPromptVariantRegistry>(),
                 sp.GetRequiredService<FollowUpPromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetService<ILogger<DeckComparisonService>>()));
         services.AddScoped<IMetaGapService>(sp =>
             new MetaGapService(
@@ -94,6 +94,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<ICategoryKnowledgeReader>(),
                 sp.GetRequiredService<PrimerPromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetRequiredService<IOptions<AiPlatformOptions>>(),
                 sp.GetRequiredService<MoxfieldParser>(),
                 sp.GetRequiredService<ArchidektParser>(),

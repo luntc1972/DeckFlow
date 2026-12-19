@@ -9,7 +9,7 @@ import { uiDesignDir } from './support/ui-design-dir';
 //
 // What this spec covers:
 //   1. GET /bracket renders the empty classification form when the flag is ON.
-//   2. POST a known high-power Commander deck (B4 via 5 GCs + MLD) with target B3:
+//   2. POST a known high-power Commander deck (B5 via Armageddon) with target B3:
 //      asserts the bracket-badge--bN modifier, WHY THIS BRACKET reasons, FLOOR VIOLATIONS,
 //      STARTER CUTS, effective-date stamp (BRACKET-05), and a non-empty copy-prompt textarea.
 //   3. Captures 6 screenshots across Classic / Azorius / Nyx themes at the current Playwright
@@ -31,10 +31,10 @@ const baseUrl = `http://localhost:${resolveE2EPort()}`;
 // Why: "cycle13" names the artifact area; the Phase 75 screenshots for this spec live there.
 const screenshotDir = uiDesignDir('cycle13');
 
-// A high-power Commander deck that classifies above B3 (→ B4) via:
+// A Commander deck that classifies at B5 due to Armageddon.
 //   - 5 Game Changers (Force of Will, Cyclonic Rift, Demonic Tutor, Vampiric Tutor, Necropotence)
-//     ≥ 4 GCs triggers the B4 hard-floor per BracketClassifier.HardFloorGameChangerCount.
-//   - 1 mass land denial card (Armageddon) — also triggers the B4 hard-floor independently.
+//     Five Game Changers also exceed the target B3 cap.
+//   - 1 mass land denial card (Armageddon) establishes the B5 floor.
 // No URL import is needed; pasted Moxfield format is parsed locally (no Scryfall, no network).
 // The deck does not need to be exactly 100 cards; BracketClassificationService only checks
 // that at least one entry is present. Filler lands make the list look realistic.
@@ -116,7 +116,7 @@ test('POST classifies a high-power deck and renders badge / reasons / violations
   await page.locator('#bracket-input-source').selectOption('PasteText');
   await page.locator('#bracket-deck-text').fill(HIGH_POWER_DECK);
 
-  // Select target bracket B3 (Upgraded). With 5 GCs + MLD the deck lands at B4, triggering
+  // Select target bracket B3 (Clash). Armageddon puts the deck at B5, triggering
   // IsOverTarget, floor violations, and starter cuts.
     await clickManabasePillRadio(page, 'TargetBracketNumber', '3');
 
@@ -129,19 +129,18 @@ test('POST classifies a high-power deck and renders badge / reasons / violations
   // ── Badge: must carry a bracket-badge--bN modifier ──
   const badge = page.locator('.bracket-badge');
   await expect(badge).toBeVisible();
-  const badgeClass = await badge.getAttribute('class') ?? '';
-  expect(badgeClass, 'bracket-badge must carry a --b{N} level modifier').toMatch(
-    /bracket-badge--b[1-5]/,
-  );
+  await expect(badge).toHaveClass(/bracket-badge--b5/);
+  await expect(badge).toContainText('Unlimited');
 
   // ── WHY THIS BRACKET reasons ──
-  await expect(page.locator('.manabase-verdict')).toBeVisible();
+  const whyThisBracket = page.getByRole('region', { name: 'Why this bracket' });
+  await expect(whyThisBracket).toBeVisible();
   await expect(
-    page.locator('.manabase-verdict-heading', { hasText: 'WHY THIS BRACKET' }),
+    whyThisBracket.locator('.manabase-verdict-heading', { hasText: 'WHY THIS BRACKET' }),
   ).toBeVisible();
-  await expect(page.locator('.manabase-verdict .manabase-verdict-list li').first()).toBeVisible();
+  await expect(whyThisBracket.locator('.manabase-verdict-list li').first()).toBeVisible();
 
-  // ── FLOOR VIOLATIONS (IsOverTarget is true: B4 > B3) ──
+  // ── FLOOR VIOLATIONS (IsOverTarget is true: B5 > B3) ──
   await expect(
     page.locator('.manabase-verdict-heading', { hasText: 'FLOOR VIOLATIONS' }),
   ).toBeVisible();
@@ -162,7 +161,7 @@ test('POST classifies a high-power deck and renders badge / reasons / violations
   // ── Effective-date stamp (BRACKET-05) ──
   const stamp = page.locator('.bracket-stamp');
   await expect(stamp).toBeVisible();
-  await expect(stamp).toContainText('Game Changers list effective');
+  await expect(stamp).toContainText('Commander ruleset effective');
 
   // ── Copy-prompt textarea (balancer artifact must be non-empty) ──
   // The collapsible may be closed; open it if necessary before reading the value.

@@ -8,6 +8,10 @@
     ViewData["Title"] = "Compare Two MTG Commander Decks with AI";
     ViewData["Description"] = "Compare two Commander decks side by side — exact card diffs plus a one-paste analysis prompt to decide which build is stronger. Built for cEDH deck-builders.";
     var currentStep = Math.Clamp(Model.Request.WorkflowStep, 1, 3);
+    var stalePromptRuleset = Model.StalePromptRuleset;
+    var promptCopyDisabled = stalePromptRuleset is not null;
+    var promptCopyDisabledTitle = promptCopyDisabled ? "Regenerate before copying the prompt." : null;
+    var promptCopyDescription = promptCopyDisabled ? "stale-prompt-ruleset" : null;
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
     var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
@@ -162,6 +166,16 @@ Deck B ([DECK B NAME]):
     <div class="error-banner" role="alert">@Model.ErrorMessage</div>
 }
 
+@if (!string.IsNullOrWhiteSpace(Model.BracketRestoreNotice))
+{
+    <div class="warning-banner" role="status">@Model.BracketRestoreNotice</div>
+}
+
+@if (stalePromptRuleset is not null)
+{
+    <div id="stale-prompt-ruleset" class="warning-banner" role="status">@stalePromptRuleset.Message</div>
+}
+
 <div class="info-banner">
     Follow the steps in order: enter both decks, generate the comparison packet, paste <code>30-comparison-prompt.txt</code> into your AI, then paste the returned <code>deck_comparison</code> JSON into Step 3.
 </div>
@@ -269,7 +283,7 @@ Deck B ([DECK B NAME]):
                         <option value="">Select Deck A bracket</option>
                         @foreach (var bracket in commanderBrackets)
                         {
-                            <option value="@bracket.Value" selected="@(string.Equals(Model.Request.DeckABracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
+                            <option value="@bracket.Value" data-tier-number="@bracket.Number" selected="@(string.Equals(Model.Request.DeckABracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
                         }
                     </select>
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck A.</small>
@@ -316,7 +330,7 @@ Deck B ([DECK B NAME]):
                         <option value="">Select Deck B bracket</option>
                         @foreach (var bracket in commanderBrackets)
                         {
-                            <option value="@bracket.Value" selected="@(string.Equals(Model.Request.DeckBBracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
+                            <option value="@bracket.Value" data-tier-number="@bracket.Number" selected="@(string.Equals(Model.Request.DeckBBracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
                         }
                     </select>
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck B.</small>
@@ -547,7 +561,9 @@ Deck B ([DECK B NAME]):
                         <p>Structured comparison context derived from both decklists, the selected brackets, and Commander Spellbook combo lookup results.</p>
                     </div>
                     <div class="panel-heading__actions">
-                        <button type="button" class="copy-button" data-copy-target="comparison-context-output">Copy</button>
+                        <button type="button" class="copy-button" data-copy-target="comparison-context-output"
+                                disabled="@promptCopyDisabled" title="@promptCopyDisabledTitle"
+                                aria-describedby="@promptCopyDescription">Copy</button>
                         <button type="button" class="copy-button" data-expand-target="comparison-context-output" aria-expanded="false">Expand</button>
                     </div>
                 </div>
@@ -564,7 +580,9 @@ Deck B ([DECK B NAME]):
                         <p>Paste this into @aiPlatform.DisplayName to get the side-by-side comparison plus the required <code>deck_comparison</code> JSON.</p>
                     </div>
                     <div class="panel-heading__actions">
-                        <button type="button" class="copy-button" data-copy-target="comparison-prompt-output">Copy</button>
+                        <button type="button" class="copy-button" data-copy-target="comparison-prompt-output"
+                                disabled="@promptCopyDisabled" title="@promptCopyDisabledTitle"
+                                aria-describedby="@promptCopyDescription">Copy</button>
                         <button type="button" class="copy-button" data-expand-target="comparison-prompt-output" aria-expanded="false">Expand</button>
                     </div>
                 </div>
@@ -582,7 +600,9 @@ Deck B ([DECK B NAME]):
                         <h3>deck-comparison-schema.json</h3>
                         <p>@aiPlatform.DisplayName should return a <code>deck_comparison</code> JSON object matching this schema.</p>
                     </div>
-                    <button type="button" class="copy-button" data-copy-target="comparison-schema-output">Copy</button>
+                    <button type="button" class="copy-button" data-copy-target="comparison-schema-output"
+                            disabled="@promptCopyDisabled" title="@promptCopyDisabledTitle"
+                            aria-describedby="@promptCopyDescription">Copy</button>
                 </div>
                 <textarea autocomplete="off" id="comparison-schema-output" readonly spellcheck="false">@Model.ComparisonSchemaJson</textarea>
             </details>
@@ -597,7 +617,9 @@ Deck B ([DECK B NAME]):
                         <p>Paste this into the same @aiPlatform.DisplayName conversation after follow-up questions when you want an updated comparison and regenerated <code>deck_comparison</code> JSON.</p>
                     </div>
                     <div class="panel-heading__actions">
-                        <button type="button" class="copy-button" data-copy-target="comparison-follow-up-prompt-output">Copy</button>
+                        <button type="button" class="copy-button" data-copy-target="comparison-follow-up-prompt-output"
+                                disabled="@promptCopyDisabled" title="@promptCopyDisabledTitle"
+                                aria-describedby="@promptCopyDescription">Copy</button>
                         <button type="button" class="copy-button" data-expand-target="comparison-follow-up-prompt-output" aria-expanded="false">Expand</button>
                     </div>
                 </div>

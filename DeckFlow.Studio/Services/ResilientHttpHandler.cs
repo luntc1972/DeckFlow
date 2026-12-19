@@ -21,7 +21,8 @@ public sealed class ResilientHttpHandler : DelegatingHandler
 
     /// <summary>Creates the handler over a fresh <see cref="SocketsHttpHandler"/> with a 1s base retry delay.</summary>
     public ResilientHttpHandler()
-        : this(new SocketsHttpHandler(), TimeSpan.FromSeconds(1))
+        // Why: refresh pooled connections to avoid stale DNS, matching DeckFlow.Web.
+        : this(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }, TimeSpan.FromSeconds(1))
     {
     }
 

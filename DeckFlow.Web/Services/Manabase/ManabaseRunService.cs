@@ -113,8 +113,9 @@ public sealed class ManabaseRunService : IManabaseRunService
                 targetBracketNumber: null,
                 platform: "manabase",
                 deckName: deckName,
+                declaredExtraTurnPlan: false,
                 cancellationToken);
-            int bracket = Math.Max(2, classification.Classification.BracketNumber);
+            int bracket = Math.Max(2, classification.Assessment.Floor);
             return (bracket, ManabaseBracketSource.Auto);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

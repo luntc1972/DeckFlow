@@ -22,7 +22,7 @@ public sealed class CedhLandTargetHybridTests
         double target = KarstenManabase.CedhLandTarget(
             100, 1, 1.0, 11, 0, new CedhLandContext(null, 0, Enabled: true));
 
-        Assert.Equal(27.974, target, 3);
+        Assert.Equal(25.974, target, 3);
         Assert.True(target > 22.0);
         Assert.True(target < 28.0);
     }
@@ -33,7 +33,8 @@ public sealed class CedhLandTargetHybridTests
         double target = KarstenManabase.CedhLandTarget(
             100, 1, 1.1, 12, 0, new CedhLandContext(25.0, 10, Enabled: true));
 
-        Assert.Equal(26.50375, target, 3);
+        // The midpoint between the 26.0075 curve target and the 25.0 baseline is 25.50375.
+        Assert.Equal(25.50375, target, 3);
     }
 
     [Fact]
@@ -42,7 +43,7 @@ public sealed class CedhLandTargetHybridTests
         double target = KarstenManabase.CedhLandTarget(
             100, 1, 1.1, 12, 0, new CedhLandContext(25.0, 9, Enabled: true));
 
-        Assert.Equal(28.0075, target, 4);
+        Assert.Equal(26.0075, target, 4);
     }
 
     [Fact]
@@ -58,8 +59,9 @@ public sealed class CedhLandTargetHybridTests
     public void EnabledContext_HighBaseline_IsRaisedButClampedToCeiling()
     {
         double target = KarstenManabase.CedhLandTarget(
-            100, 1, 4.9, 0, 0, new CedhLandContext(46.8, 18, Enabled: true));
+            100, 1, 4.9, 0, 0, new CedhLandContext(49.0, 18, Enabled: true));
 
+        // The midpoint of 41.2805 and 49.0 is 45.14025 before the ceiling applies.
         Assert.Equal(45.0, target, 6);
     }
 
@@ -72,7 +74,7 @@ public sealed class CedhLandTargetHybridTests
         double target = KarstenManabase.CedhLandTarget(
             100, 1, 1.5, 14, 0, new CedhLandContext(mean, 18, Enabled: true));
 
-        Assert.Equal(28.7015, target, 4);
+        Assert.Equal(26.7015, target, 4);
     }
 
     [Fact]

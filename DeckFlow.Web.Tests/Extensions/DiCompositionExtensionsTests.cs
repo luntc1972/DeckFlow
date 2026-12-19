@@ -69,16 +69,13 @@ public sealed class DiCompositionExtensionsTests
         // Prompt variants (the Task-2 extension)
         services.AddDeckFlowPromptVariants();
 
-        // IDeckEntryLoader, ICategoryKnowledgeStore, and IGameChangerCatalogService are registered
-        // separately from the packet-services group. Provide them so ValidateOnBuild resolves
-        // (DeckAnalysisPacketService takes IGameChangerCatalogService as of Phase 77-04).
+        // The packet services need IDeckEntryLoader and ICategoryKnowledgeStore from
+        // separate registrations for ValidateOnBuild.
         services.AddScoped<IDeckEntryLoader, StubDeckEntryLoader>();
         services.AddDeckFlowManabaseServices();
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
         services.AddCategoryKnowledgeRoleForwarding();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
-        services.AddSingleton<DeckFlow.Web.Services.Bracket.IGameChangerCatalogService,
-            DeckFlow.Web.Services.Bracket.GameChangerCatalogService>();
 
         // Packet services (the Task-2 extension)
         services.AddDeckFlowPacketServices();
@@ -160,8 +157,6 @@ public sealed class DiCompositionExtensionsTests
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
         services.AddCategoryKnowledgeRoleForwarding();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
-        services.AddSingleton<DeckFlow.Web.Services.Bracket.IGameChangerCatalogService,
-            DeckFlow.Web.Services.Bracket.GameChangerCatalogService>();
         services.AddDeckFlowFeatureFlags();
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowHttpClients();

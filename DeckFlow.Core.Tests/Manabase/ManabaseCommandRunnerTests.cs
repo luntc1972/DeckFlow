@@ -8,7 +8,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using DeckFlow.CLI;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.Logging.Abstractions;
 using DeckFlow.Core.Manabase;
@@ -94,8 +94,23 @@ public sealed class ManabaseCommandRunnerTests
         Assert.Same(options, fake.Options);
         Assert.Null(fake.Name);
         Assert.Equal(1, fake.Calls);
-        Assert.Contains("Community baseline · B4 Optimized, from --bracket (72,399 decks): ~34.5 lands.", output);
+        var effectiveDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        Assert.Contains(FormattableString.Invariant($"Community baseline · B4 High-Power, from --bracket (72,399 decks): ~34.5 lands. Ruleset effective {effectiveDate:yyyy-MM-dd}."), output);
         Assert.DoesNotContain("Data from EDHREC", output);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ApproximateBaseline_PrintsOldRowNote()
+    {
+        var result = Result() with
+        {
+            CommunityBaseline = Baseline() with { Bracket = 5, ApproximateOldRow = 4 },
+        };
+
+        var (code, output, _) = await Execute(result);
+
+        Assert.Equal(0, code);
+        Assert.Contains("Community baseline · B5 Unlimited (approximate, old Optimized row), from --bracket", output);
     }
 
     [Theory]
@@ -106,7 +121,8 @@ public sealed class ManabaseCommandRunnerTests
         var result = Result() with { CommunityBaseline = Baseline() with { Bracket = 2, AvgLands = 37.2, DeckCount = 1500, BracketSource = ManabaseBracketSource.Fallback, ValueSource = source, CommanderDisplayName = "The Ur-Dragon" } };
         var (code, output, _) = await Execute(result);
         Assert.Equal(0, code);
-        Assert.Contains("Community baseline · B2 Core, from --mode: EDHREC decks for The Ur-Dragon average ~37.2 lands (1,500 decks).", output);
+        var effectiveDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        Assert.Contains(FormattableString.Invariant($"Community baseline · B2 Battlecruiser, from --mode: EDHREC decks for The Ur-Dragon average ~37.2 lands (1,500 decks). Ruleset effective {effectiveDate:yyyy-MM-dd}."), output);
         Assert.Contains("  Data from EDHREC (https://edhrec.com).", output);
     }
 
@@ -190,7 +206,7 @@ public sealed class ManabaseCommandRunnerTests
                 Report = Report() with { TargetLandsRangeLow = 27.6, TargetLandsRangeHigh = 31.4, BaselineDeckCount = 120, BaselineLandsMean = 29.5, BaselineLandsSd = 1.9 },
             };
             var (_, output, _) = await Execute(result);
-            Assert.Contains("Community baseline · B4 Optimized, from --mode (72,399 decks): ~34.5 lands.", output);
+            Assert.Contains("Community baseline · B4 High-Power, from --mode (72,399 decks): ~34.5 lands.", output);
             Assert.Contains("cEDH meta range ~28–31 lands (120 cEDH tournament decks; mean 29.5 ±1.9).", output);
         }
         finally
@@ -219,7 +235,8 @@ public sealed class ManabaseCommandRunnerTests
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        int code = await ManabaseCommandRunner.ExecuteAsync(service, Url, options ?? new(), prompt, output, error);
+        var rulesetDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        int code = await ManabaseCommandRunner.ExecuteAsync(service, Url, options ?? new(), prompt, output, error, rulesetDate);
         return (code, output.ToString(), error.ToString());
     }
 
@@ -264,8 +281,8 @@ public sealed class ManabaseCommandRunnerTests
     }
 
     [Theory]
-    [InlineData(ManabaseBaselineSource.Global, "Community baseline · B3 Upgraded, auto-detected (72,399 decks): ~34.5 lands.")]
-    [InlineData(ManabaseBaselineSource.Commander, "Community baseline · B3 Upgraded, auto-detected: EDHREC decks for The Ur-Dragon average ~34.5 lands (72,399 decks).")]
+    [InlineData(ManabaseBaselineSource.Global, "Community baseline · B3 Clash, auto-detected (72,399 decks): ~34.5 lands.")]
+    [InlineData(ManabaseBaselineSource.Commander, "Community baseline · B3 Clash, auto-detected: EDHREC decks for The Ur-Dragon average ~34.5 lands (72,399 decks).")]
     public async Task ExecuteAsync_AutoBaseline_PrintsSource(ManabaseBaselineSource source, string expected)
     {
         var result = Result() with
@@ -274,7 +291,8 @@ public sealed class ManabaseCommandRunnerTests
         };
         var (code, output, _) = await Execute(result);
         Assert.Equal(0, code);
-        Assert.Contains(expected, output);
+        var effectiveDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        Assert.Contains(FormattableString.Invariant($"{expected} Ruleset effective {effectiveDate:yyyy-MM-dd}."), output);
     }
 
     [Theory]
@@ -311,8 +329,6 @@ public sealed class ManabaseCommandRunnerTests
         services.AddSingleton<IDeckEntryLoader>(inner);
         services.RemoveAll<ICommanderSpellbookService>();
         services.AddSingleton<ICommanderSpellbookService>(new EmptySpellbook());
-        services.RemoveAll<IGameChangerCatalogService>();
-        services.AddSingleton<IGameChangerCatalogService>(new EmptyCatalog());
         services.RemoveAll<IScryfallCardResolver>();
         services.AddSingleton<IScryfallCardResolver>(new FakeResolver(cards));
         services.RemoveAll<IScryfallCollectionProtocol>();
@@ -344,16 +360,6 @@ public sealed class ManabaseCommandRunnerTests
     {
         public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
             => Task.FromResult<CommanderSpellbookResult?>(null);
-    }
-
-    private sealed class EmptyCatalog : IGameChangerCatalogService
-    {
-        public GameChangerCatalog GetCatalog() => new(new System.DateOnly(2026, 2, 9), [], [], [],
-            [new(1, "Exhibition", "Bracket 1", "Exhibition", "9+ turns", 0),
-             new(2, "Core", "Bracket 2", "Core", "8+ turns", 0),
-             new(3, "Upgraded", "Bracket 3", "Upgraded", "6+ turns", 3),
-             new(4, "Optimized", "Bracket 4", "Optimized", "4+ turns", -1),
-             new(5, "cEDH", "Bracket 5", "cEDH", "Any turn", -1)]);
     }
 
     private static (List<DeckEntry> Entries, List<ScryfallCard> Cards) Fixture()
@@ -464,6 +470,8 @@ public sealed class ManabaseCommandRunnerTests
 
     private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         private readonly IReadOnlyDictionary<int, ManabaseBracketBaseline> _rows;
         private readonly IReadOnlyDictionary<string, ManabaseCommanderBaseline> _commanderRows;
 
@@ -579,7 +587,13 @@ public sealed class ManabaseCommandRunnerTests
         public string? Platform { get; private set; }
         public Exception? Failure { get; set; }
 
-        public Task<BracketClassificationResult> ClassifyAsync(string deckSource, int? targetBracketNumber, string platform, string? deckName, CancellationToken cancellationToken = default)
+        public Task<BracketClassificationResult> ClassifyAsync(
+            string deckSource,
+            int? targetBracketNumber,
+            string platform,
+            string? deckName,
+            bool declaredExtraTurnPlan,
+            CancellationToken cancellationToken = default)
         {
             Calls++;
             DeckSource = deckSource;
@@ -589,7 +603,9 @@ public sealed class ManabaseCommandRunnerTests
             {
                 throw Failure;
             }
-            return Task.FromResult(new BracketClassificationResult(new BracketClassification(bracket, [], [], [], null, false, ""), [], "", null, null));
+            var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
+            var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone) with { Floor = bracket };
+            return Task.FromResult(new BracketClassificationResult(assessment, ruleset.Tiers, string.Empty, null, null));
         }
     }
 

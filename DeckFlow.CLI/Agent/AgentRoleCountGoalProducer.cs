@@ -122,7 +122,7 @@ internal sealed class AgentRoleCountGoalProducer(
                 cache.Set(poolKey, pinnedCards, pinnedMisses);
                 var resolved = await builder.ResolvePoolCardsAsync(cards, poolKey: poolKey, cancellationToken: cancellationToken);
                 cache.TryGetKnownMissingNames(poolKey, out var missingNames);
-                var resolvedByName = resolved.ToDictionary(
+                var resolvedByName = resolved.Cards.ToDictionary(
                     card => CutLabCardNames.Normalize(card.Name), CutLabCardNames.Comparer);
                 foreach (var (id, poolCard) in pool)
                 {

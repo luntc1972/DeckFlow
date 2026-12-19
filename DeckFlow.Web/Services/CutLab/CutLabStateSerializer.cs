@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
 
 namespace DeckFlow.Web.Services.CutLab;
@@ -52,12 +53,12 @@ public static class CutLabStateSerializer
     {
         if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > MaxUploadBytes)
         {
-            return new CutLabState();
+            return new CutLabState { BracketScale = ManabaseBaselineScale.December2026 };
         }
 
         try
         {
-            var state = JsonSerializer.Deserialize<CutLabState>(json, Options) ?? new CutLabState();
+            var state = JsonSerializer.Deserialize<CutLabState>(json, Options) ?? new CutLabState { BracketScale = ManabaseBaselineScale.December2026 };
             state = state with
             {
                 Pool = (state.Pool ?? [])
@@ -114,7 +115,7 @@ public static class CutLabStateSerializer
         }
         catch (JsonException)
         {
-            return new CutLabState();
+            return new CutLabState { BracketScale = ManabaseBaselineScale.December2026 };
         }
     }
 }

@@ -223,6 +223,8 @@ public sealed class ManabaseCommunityBaselineWiringTests
 
     private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         private readonly IReadOnlyDictionary<int, ManabaseBracketBaseline> _rows;
 
         public FakeManabaseBaselineProvider(IReadOnlyDictionary<int, ManabaseBracketBaseline> rows)

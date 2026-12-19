@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
@@ -20,7 +21,7 @@ public sealed class AnalysisPromptVariantNoExpertContextTests
     [Fact]
     public void Claude_build_omits_expert_context_header()
     {
-        var prompt = BuildPrompt(new ClaudeAnalysisPromptVariant());
+        var prompt = BuildPrompt(new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()));
 
         Assert.DoesNotContain("## Expert Context", prompt, StringComparison.Ordinal);
     }
@@ -39,7 +40,7 @@ public sealed class AnalysisPromptVariantNoExpertContextTests
             new DeckAnalysisRequest
             {
                 Format = "Commander",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             "1 Sol Ring",
             "Reference text",

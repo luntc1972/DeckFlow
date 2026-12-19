@@ -1,5 +1,8 @@
+using System.CommandLine;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -42,7 +45,8 @@ internal static class ManabaseCommandRunner
             {
                 Console.Error.WriteLine(focusedTierNote);
             }
-            int code = await ExecuteAsync(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>(), source, options, includeSwapPrompt, Console.Out, Console.Error);
+            var rulesetDate = scope.ServiceProvider.GetRequiredService<ICommanderRulesetProvider>().Ruleset.EffectiveDate;
+            int code = await ExecuteAsync(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>(), source, options, includeSwapPrompt, Console.Out, Console.Error, rulesetDate);
             ScryfallCacheStatisticsReporter.Report(provider.GetRequiredService<ScryfallCollectionCardCache>());
             return code;
         }
@@ -52,6 +56,12 @@ internal static class ManabaseCommandRunner
             return 1;
         }
     }
+
+    internal static Option<int?> CreateBracketOption() =>
+        new("--bracket")
+        {
+            Description = $"Community baseline bracket: {AgentToolOptions.DescribeBracketRange(2, 5)} (omitted: auto-classified from the deck, falling back to --mode if classification fails).",
+        };
 
     internal static bool TryBuildAnalysisInput(string? archidektUrl, string? moxfieldUrl, string? mode, int? bracket, out string deckSource, [NotNullWhen(true)] out ManabaseAnalysisOptions? options, [NotNullWhen(false)] out string? error)
     {
@@ -132,7 +142,7 @@ internal static class ManabaseCommandRunner
             ? WebsiteFocusedTierNote
             : null;
 
-    internal static async Task<int> ExecuteAsync(IManabaseAnalysisService analysisService, string deckSource, ManabaseAnalysisOptions options, bool includeSwapPrompt, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
+    internal static async Task<int> ExecuteAsync(IManabaseAnalysisService analysisService, string deckSource, ManabaseAnalysisOptions options, bool includeSwapPrompt, TextWriter output, TextWriter error, DateOnly rulesetDate, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -144,7 +154,7 @@ internal static class ManabaseCommandRunner
                     : "No valid commander could be identified for this deck, and it has no commander-eligible cards.");
                 return 2;
             }
-            PrintReport(result, output);
+            PrintReport(result, output, rulesetDate);
             if (includeSwapPrompt)
             {
                 output.WriteLine();
@@ -160,7 +170,7 @@ internal static class ManabaseCommandRunner
         }
     }
 
-    private static void PrintReport(ManabaseAnalysisResult result, TextWriter output)
+    private static void PrintReport(ManabaseAnalysisResult result, TextWriter output, DateOnly rulesetDate)
     {
         ManabaseReport report = result.Report!; // ExecuteAsync has already checked for a report.
         output.WriteLine();
@@ -182,7 +192,7 @@ internal static class ManabaseCommandRunner
         }
         if (result.CommunityBaseline is { } baseline)
         {
-            string label = ManabaseWording.BracketLabel(baseline.Bracket);
+            string label = baseline.BracketLabel;
             string source = baseline.BracketSource switch
             {
                 ManabaseBracketSource.Override => ", from --bracket",
@@ -191,11 +201,11 @@ internal static class ManabaseCommandRunner
             };
             if (baseline.CommanderDisplayName is null)
             {
-                WriteInvariant(output, $"Community baseline · {label}{source} ({baseline.DeckCount:N0} decks): ~{baseline.AvgLands:F1} lands.");
+                WriteInvariant(output, $"Community baseline · {label}{source} ({baseline.DeckCount:N0} decks): ~{baseline.AvgLands:F1} lands. Ruleset effective {rulesetDate:yyyy-MM-dd}.");
             }
             else
             {
-                WriteInvariant(output, $"Community baseline · {label}{source}: EDHREC decks for {baseline.CommanderDisplayName} average ~{baseline.AvgLands:F1} lands ({baseline.DeckCount:N0} decks).");
+                WriteInvariant(output, $"Community baseline · {label}{source}: EDHREC decks for {baseline.CommanderDisplayName} average ~{baseline.AvgLands:F1} lands ({baseline.DeckCount:N0} decks). Ruleset effective {rulesetDate:yyyy-MM-dd}.");
             }
             if (baseline.ValueSource is ManabaseBaselineSource.Commander or ManabaseBaselineSource.Blended)
             {

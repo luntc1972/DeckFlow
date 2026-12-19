@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Net;
 using System.Threading.Tasks;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -17,7 +18,10 @@ public sealed class DeckPrimerController : DeckToolControllerBase
     private readonly IDeckPrimerPacketService _deckPrimerPacketService;
     private readonly PacketSessionCache _packetCache;
     private readonly ILogger<DeckPrimerController> _logger;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IFeatureFlagCache? _flagCache;
+
+    private static string DefaultBracket => CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty;
 
     /// <summary>
     /// Creates the deck-primer controller.
@@ -26,7 +30,8 @@ public sealed class DeckPrimerController : DeckToolControllerBase
         IDeckPrimerPacketService deckPrimerPacketService,
         PacketSessionCache packetCache,
         ILogger<DeckPrimerController> logger,
-        IFeatureFlagCache? flagCache = null)
+        IFeatureFlagCache? flagCache = null,
+        ICommanderRulesetProvider? rulesetProvider = null)
     {
         ArgumentNullException.ThrowIfNull(deckPrimerPacketService);
         ArgumentNullException.ThrowIfNull(packetCache);
@@ -35,6 +40,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
         _deckPrimerPacketService = deckPrimerPacketService;
         _packetCache = packetCache;
         _logger = logger;
+        _rulesetProvider = rulesetProvider ?? new EmbeddedCommanderRulesetProvider();
         _flagCache = flagCache;
     }
 
@@ -50,13 +56,12 @@ public sealed class DeckPrimerController : DeckToolControllerBase
     [FeatureFlagGate("tool.deck-primer.enabled")]
     public IActionResult DeckPrimer()
     {
-        var defaultBracket = CommanderBracketCatalog.Find("Optimized")?.Value ?? string.Empty;
         return View("DeckPrimer", new DeckPrimerViewModel
         {
             ActiveTab = DeckPageTab.DeckPrimer,
             Request = new DeckPrimerRequest
             {
-                TargetCommanderBracket = defaultBracket,
+                TargetCommanderBracket = DefaultBracket,
             },
         });
     }
@@ -74,6 +79,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             var result = await _deckPrimerPacketService.BuildAsync(request, HttpContext.RequestAborted);
             var selectedPlatformKey = AiPlatform.Normalize(request.TargetAiPlatform).Key;
             var staleDetectionEnabled = IsStaleDetectionEnabled();
@@ -137,6 +143,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             var cacheKey = await _deckPrimerPacketService.TryComputeCacheKeyAsync(request, HttpContext.RequestAborted);
             DeckPrimerPacketResult? result = null;
             if (cacheKey is not null
@@ -214,7 +221,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.Find("Optimized")?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ErrorMessage = "Choose a .zip file produced by Download to import."
             });
@@ -227,7 +234,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.Find("Optimized")?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ErrorMessage = "Only .zip files produced by Download are accepted."
             });
@@ -235,31 +242,55 @@ public sealed class DeckPrimerController : DeckToolControllerBase
 
         var staleDetectionEnabled = IsStaleDetectionEnabled();
         var userSuppliedCurrentDeck = !string.IsNullOrWhiteSpace(request.DeckText);
+        var userSuppliedUploadDeck = staleDetectionEnabled
+            ? userSuppliedCurrentDeck
+            : !string.IsNullOrWhiteSpace(request.DeckSource);
         var submittedDeckText = request.DeckText;
-        var activeRequest = request;
+        var activeRequest = staleDetectionEnabled ? request : new DeckPrimerRequest();
+        string? bracketNotice = null;
         try
         {
             using var stream = zipFile.OpenReadStream();
+            var restore = PacketArtifactStore.LoadPrimerFromZip(stream, activeRequest);
+            bracketNotice = restore.BracketNotice;
+            if (!staleDetectionEnabled && userSuppliedUploadDeck)
+            {
+                activeRequest.DeckText = submittedDeckText;
+                activeRequest.DeckUrl = request.DeckUrl;
+                activeRequest.DeckInputSource = request.DeckInputSource;
+            }
+            else if (!userSuppliedUploadDeck && !string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
+            {
+                activeRequest.DeckText = restore.GenerationDeckSnapshotText.TrimEnd();
+                activeRequest.DeckInputSource = DeckInputSource.PasteText;
+            }
+
             if (!staleDetectionEnabled)
             {
-                var restoredRequest = new DeckPrimerRequest();
-                activeRequest = restoredRequest;
-                PacketArtifactStore.LoadPrimerFromZip(stream, restoredRequest);
-                var result = await _deckPrimerPacketService.BuildAsync(restoredRequest, HttpContext.RequestAborted);
-                var selectedPlatformKey = AiPlatform.Normalize(restoredRequest.TargetAiPlatform).Key;
+                if (activeRequest.TargetCommanderBracketTier is null && bracketNotice is not null)
+                {
+                    return View("DeckPrimer", new DeckPrimerViewModel
+                    {
+                        ActiveTab = DeckPageTab.DeckPrimer,
+                        Request = activeRequest,
+                        ImportWarning = bracketNotice,
+                    });
+                }
+
+                var result = await _deckPrimerPacketService.BuildAsync(activeRequest, HttpContext.RequestAborted);
+                var selectedPlatformKey = AiPlatform.Normalize(activeRequest.TargetAiPlatform).Key;
                 return View("DeckPrimer", new DeckPrimerViewModel
                 {
                     ActiveTab = DeckPageTab.DeckPrimer,
-                    Request = restoredRequest,
+                    Request = activeRequest,
                     InputSummary = result.InputSummary,
                     SuggestedChatTitle = result.SuggestedChatTitle,
                     PrimerPromptText = result.PromptTextsByPlatform.GetValueOrDefault(selectedPlatformKey) ?? string.Empty,
                     TimingSummary = result.TimingSummary,
-                    ImportWarning = result.ImportWarning,
+                    ImportWarning = bracketNotice is null ? result.ImportWarning : $"{bracketNotice} {result.ImportWarning}".TrimEnd(),
                 });
             }
 
-            var restore = PacketArtifactStore.LoadPrimerFromZip(stream, request);
             var restoredPlatformKey = AiPlatform.Normalize(request.TargetAiPlatform).Key;
             var restoredPrimerPromptText = restore.PrimerPromptTextsByPlatform.GetValueOrDefault(restoredPlatformKey)
                 ?? restore.PrimerPromptTextsByPlatform.Values.FirstOrDefault()
@@ -273,12 +304,6 @@ public sealed class DeckPrimerController : DeckToolControllerBase
             }
             else
             {
-                if (!string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
-                {
-                    request.DeckText = restore.GenerationDeckSnapshotText.TrimEnd();
-                    request.DeckInputSource = DeckInputSource.PasteText;
-                }
-
                 staleness = new PrimerStaleness(IsStale: false, ChangedCardCount: null, CurrentDeckHash: null);
             }
 
@@ -287,6 +312,11 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = request,
                 InputSummary = restore.InputSummary,
+                ImportWarning = bracketNotice,
+                StalePromptRuleset = StalePromptRuleset.DetectForStoredPrompts(
+                    restore.CommanderRulesetId,
+                    _rulesetProvider.Ruleset.RulesetId,
+                    restoredPrimerPromptText),
                 PrimerPromptText = restoredPrimerPromptText,
                 StaleDetectionEnabled = true,
                 GeneratedPrimerHash = restore.GeneratedPrimerHash,
@@ -303,8 +333,9 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.Find("Optimized")?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
+                ImportWarning = bracketNotice,
                 ErrorMessage = errorMessage,
             });
         }
@@ -315,7 +346,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.Find("Optimized")?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ErrorMessage = "The uploaded file is not a valid .zip archive."
             });
@@ -327,6 +358,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
             {
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = activeRequest,
+                ImportWarning = bracketNotice,
                 ErrorMessage = UpstreamErrorMessageBuilder.BuildScryfallMessage(exception),
             });
         }
@@ -338,8 +370,9 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.Find("Optimized")?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
+                ImportWarning = bracketNotice,
                 ErrorMessage = "Deck primer upload failed unexpectedly. Try again shortly.",
             });
         }

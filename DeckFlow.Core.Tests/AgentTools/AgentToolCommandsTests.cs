@@ -1,12 +1,53 @@
+using System.CommandLine;
 using System.Text.Json;
+using DeckFlow.CLI;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Commander;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 
 public sealed class AgentToolCommandsTests
 {
+    [Theory]
+    [InlineData("tool cutlab --help", 1)]
+    [InlineData("tool manabase --help", 2)]
+    [InlineData("manabase --help", 2)]
+    public async Task HelpOutput_BracketOptions_ListAcceptedTierNames(string arguments, int firstTier)
+    {
+        var root = new RootCommand
+        {
+            new Command("manabase") { ManabaseCommandRunner.CreateBracketOption() },
+            AgentToolCommands.Build(_ => throw new InvalidOperationException("Help should not build a tool host."),
+                (_, _) => Task.CompletedTask, _ => null, TextWriter.Null, TextWriter.Null, TextReader.Null),
+        };
+        using var stdout = new StringWriter();
+        var originalOut = Console.Out;
+        try
+        {
+            Console.SetOut(stdout);
+            Assert.Equal(0, await AgentToolCommandLine.InvokeAsync(root, arguments.Split(' ')));
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        var help = stdout.ToString();
+        Assert.Contains("--bracket", help);
+        var ruleset = CommanderRuleset.LoadEmbedded();
+        if (firstTier > 1)
+        {
+            Assert.DoesNotContain(ruleset.GetTier(1).Name, help);
+        }
+
+        foreach (var tier in ruleset.Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= 5))
+        {
+            Assert.Contains(tier.Name, help);
+        }
+    }
+
     [Theory]
     [InlineData("tool manabase --help", true)]
     [InlineData("tool manabase -h", true)]
@@ -66,6 +107,8 @@ public sealed class AgentToolCommandsTests
     [InlineData("category-suggest --knowledge-source local")]
     [InlineData("category-suggest --knowledge-source local --card X --mode invalid")]
     [InlineData("category-suggest --knowledge-source invalid --card X")]
+    [InlineData("bracket --deck missing-deck-input")]
+    [InlineData("bracket --knowledge-source local")]
     public async Task Tool_MissingKnowledgeSource_UsageErrorNoEnvelope(string arguments)
     {
         using var fixture = new KnowledgeToolFixture();
@@ -119,6 +162,7 @@ public sealed class AgentToolCommandsTests
     [Theory]
     [InlineData("compare --deck-a missing-deck-input --deck-b missing-deck-input --bracket-a 3 --bracket-b 3")]
     [InlineData("diff --moxfield missing-deck-input --archidekt missing-deck-input")]
+    [InlineData("bracket --deck missing-deck-input")]
     public async Task Tool_WithoutKnowledge_Prod_ReachesInputValidationWithoutPreflight(string command)
     {
         using var fixture = new KnowledgeToolFixture { ApiKey = "unit-test-only" };
@@ -138,6 +182,7 @@ public sealed class AgentToolCommandsTests
     [InlineData("manabase --deck missing-deck-input")]
     [InlineData("cutlab --deck missing-deck-input")]
     [InlineData("discover --commander X --role ramp")]
+    [InlineData("bracket --deck missing-deck-input")]
     public async Task Tool_MissingProdKey_Exit3(string command)
     {
         using var fixture = new KnowledgeToolFixture();

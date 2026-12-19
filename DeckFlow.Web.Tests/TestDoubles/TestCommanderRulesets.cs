@@ -8,8 +8,15 @@ internal static class TestCommanderRulesets
     internal static CommanderBanRuleset Load(string rulesetId, string[]? namedBans = null,
         string[]? companionOnly = null, string[]? unbanOverrides = null)
     {
+        using var stream = new MemoryStream(CreateBanJson(rulesetId, namedBans, companionOnly, unbanOverrides));
+        return CommanderBanRuleset.Load(stream);
+    }
+
+    internal static byte[] CreateBanJson(string rulesetId, string[]? namedBans = null,
+        string[]? companionOnly = null, string[]? unbanOverrides = null)
+    {
         const string effectiveDate = "2026-12-14";
-        using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new
+        return JsonSerializer.SerializeToUtf8Bytes(new
         {
             schemaVersion = 1,
             rulesetId,
@@ -18,7 +25,6 @@ internal static class TestCommanderRulesets
             namedBans = namedBans ?? [],
             companionOnly = companionOnly ?? [],
             unbanOverrides = (unbanOverrides ?? []).Select(name => new { name, effectiveDate }).ToArray(),
-        }));
-        return CommanderBanRuleset.Load(stream);
+        });
     }
 }

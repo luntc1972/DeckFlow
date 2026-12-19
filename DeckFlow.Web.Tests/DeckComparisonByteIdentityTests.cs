@@ -55,10 +55,10 @@ public sealed class DeckComparisonByteIdentityTests
         {
             WorkflowStep = 2,
             DeckAName = "Kraum Value",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = DeckAText,
             DeckBName = "Atraxa Superfriends",
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = DeckBText,
             TargetAiPlatform = platform,
         });
@@ -82,7 +82,7 @@ public sealed class DeckComparisonByteIdentityTests
         {
             WorkflowStep = 2,
             DeckAName = "Renamed Cards",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
                 Commander
                 1 Kraum, Ludevic's Opus
@@ -92,7 +92,7 @@ public sealed class DeckComparisonByteIdentityTests
                 1 Sol Ring
                 """,
             DeckBName = "Atraxa Superfriends",
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = DeckBText,
         });
 
@@ -119,9 +119,9 @@ public sealed class DeckComparisonByteIdentityTests
         var result = await service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = deckText,
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = deckText,
         });
 

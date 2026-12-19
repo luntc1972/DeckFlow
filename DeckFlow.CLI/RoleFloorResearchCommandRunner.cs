@@ -199,6 +199,17 @@ internal static class RoleFloorResearchCommandRunner
 
         try
         {
+            EdhrecReadResult? edhrecReadResult = null;
+            if (!string.IsNullOrWhiteSpace(edhrecDataPath))
+            {
+                (edhrecReadResult, string? edhrecError) = ReadAndValidateEdhrecData(edhrecDataPath);
+                if (edhrecError is not null)
+                {
+                    Console.Error.WriteLine(edhrecError);
+                    return 1;
+                }
+            }
+
             int? activeCommanderLimit = commanderLimit is > 0 ? commanderLimit : null;
             string runTimestampUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             string normalizedConnectionString = PostgresConnectionStringNormalizer.Normalize(resolvedConnectionString);
@@ -217,17 +228,6 @@ internal static class RoleFloorResearchCommandRunner
             {
                 Console.Error.WriteLine(taxonomyError);
                 return 1;
-            }
-
-            EdhrecReadResult? edhrecReadResult = null;
-            if (!string.IsNullOrWhiteSpace(edhrecDataPath))
-            {
-                edhrecReadResult = EdhrecCellReader.Read(edhrecDataPath, EdhrecMinCellDeckCount);
-                if (edhrecReadResult.Failure is not null)
-                {
-                    Console.Error.WriteLine(edhrecReadResult.Failure);
-                    return 1;
-                }
             }
 
             if (activeCommanderLimit.HasValue)
@@ -895,6 +895,19 @@ internal static class RoleFloorResearchCommandRunner
             : new Dictionary<string, ScryfallCardData>(persisted, StringComparer.OrdinalIgnoreCase);
     }
 
+    internal static (EdhrecReadResult Result, string? Error) ReadAndValidateEdhrecData(string dataPath)
+    {
+        EdhrecReadResult result = EdhrecCellReader.Read(dataPath, EdhrecMinCellDeckCount);
+        string? error = result.Failure
+            ?? ValidateEdhrecScale(result.Cells.Select(cell => cell.BracketScale).Prepend(result.BracketScale));
+        return (result, error);
+    }
+
+    internal static string? ValidateEdhrecScale(IEnumerable<string> bracketScales) =>
+        bracketScales.Any(scale => scale != "old")
+            ? "EDHREC cells must use the old bracket scale because the research baselines are old-scale."
+            : null;
+
     // Why: this seam is internal so DeckFlow.Core.Tests can exercise the real CLI guard through the
     // existing InternalsVisibleTo, matching the project rule that CLI additions carry Core test coverage.
     internal static string? ValidateTaxonomyAgainstAssigner(ManabaseMode mode)
@@ -1048,14 +1061,18 @@ internal static class RoleFloorResearchCommandRunner
         return baseline;
     }
 
-    private static List<EdhrecBracketCoverage> BuildEdhrecBracketCoverage(EdhrecReadResult readResult)
+    internal static List<EdhrecBracketCoverage> BuildEdhrecBracketCoverage(EdhrecReadResult readResult)
     {
         ArgumentNullException.ThrowIfNull(readResult);
 
         var brackets = new List<EdhrecBracketCoverage>(readResult.Brackets.Count);
-        for (int index = 0; index < readResult.Brackets.Count; index++)
+        foreach (string bracketSlug in readResult.Brackets)
         {
-            string bracketSlug = readResult.Brackets[index];
+            if (EdhrecCellReader.GetBracketIndex(readResult.BracketScale, bracketSlug) is not int bracketIndex)
+            {
+                continue;
+            }
+
             List<EdhrecCell> bracketCells = readResult.Cells
                 .Where(cell => string.Equals(cell.Bracket, bracketSlug, StringComparison.Ordinal))
                 .ToList();
@@ -1064,7 +1081,7 @@ internal static class RoleFloorResearchCommandRunner
             brackets.Add(new EdhrecBracketCoverage
             {
                 BracketSlug = bracketSlug,
-                BracketIndex = index + 1,
+                BracketIndex = bracketIndex,
                 CellsFetched = bracketCells.Count,
                 CellsQualifying = qualifyingCount,
                 MedianBackingDeckCount = bracketCells.Count == 0
@@ -2364,7 +2381,7 @@ internal static class RoleFloorResearchCommandRunner
     }
 
     /// <summary>Summarizes sample support for one EDHREC bracket in coverage reporting.</summary>
-    private sealed class EdhrecBracketCoverage
+    internal sealed class EdhrecBracketCoverage
     {
         public required string BracketSlug { get; init; }
         public int BracketIndex { get; init; }

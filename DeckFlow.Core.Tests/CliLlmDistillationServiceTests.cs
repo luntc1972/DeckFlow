@@ -246,7 +246,7 @@ public sealed class CliLlmDistillationServiceTests
             () => service.InferTagsAsync("transcript"));
 
         Assert.Equal(["aristocrats"], result.Archetype);
-        Assert.Equal(["Optimized"], result.Bracket);
+        Assert.Equal(["High-Power"], result.Bracket);
         Assert.Equal(["draw", "win-cons"], result.CardCategory);
         Assert.Equal(new TokenUsage(0, 0), result.Usage);
     }
@@ -256,7 +256,7 @@ public sealed class CliLlmDistillationServiceTests
     {
         var stdout = new Queue<string>(
         [
-            ClaudeEnvelope("""{"archetype":["banana","Aristocrats","ARISTOCRATS","tokens"],"bracket":["Optimized","optimized","battlecruiser"],"card_category":["artifacts","draw","DRAW","ramp"]}""")
+            ClaudeEnvelope("""{"archetype":["banana","Aristocrats","ARISTOCRATS","tokens"],"bracket":["High-Power","high-power","Optimized"],"card_category":["artifacts","draw","DRAW","ramp"]}""")
         ]);
         var service = CreateService(stdout);
 
@@ -265,7 +265,7 @@ public sealed class CliLlmDistillationServiceTests
             () => service.InferTagsAsync("transcript"));
 
         Assert.Equal(["aristocrats", "tokens"], result.Archetype);
-        Assert.Equal(["Optimized"], result.Bracket);
+        Assert.Equal(["High-Power"], result.Bracket);
         Assert.Equal(["draw", "ramp"], result.CardCategory);
         Assert.Empty(stdout);
     }
@@ -275,7 +275,7 @@ public sealed class CliLlmDistillationServiceTests
     {
         var stdout = new Queue<string>(
         [
-            ClaudeEnvelope("""{"archetype":null,"bracket":["battlecruiser"],"card_category":[" ","tempo"]}""")
+            ClaudeEnvelope("""{"archetype":null,"bracket":["Optimized"],"card_category":[" ","tempo"]}""")
         ]);
         var service = CreateService(stdout);
 
@@ -300,7 +300,7 @@ public sealed class CliLlmDistillationServiceTests
             {
                 capturedSpec = spec;
                 return Task.FromResult(ClaudeEnvelope($$"""
-                    {"summary":"{{longSummary}}","clips":[{"timestamp_seconds":-5,"excerpt":"drop"},{"timestamp_seconds":10,"excerpt":"1"},{"timestamp_seconds":20,"excerpt":"2"},{"timestamp_seconds":30,"excerpt":"3"},{"timestamp_seconds":40,"excerpt":"4"},{"timestamp_seconds":50,"excerpt":"5"},{"timestamp_seconds":60,"excerpt":"6"},{"timestamp_seconds":70,"excerpt":"7"},{"timestamp_seconds":80,"excerpt":"8"},{"timestamp_seconds":90,"excerpt":"9"}],"archetype":["banana","Aristocrats","ARISTOCRATS","tokens"],"bracket":["Optimized","optimized","battlecruiser"],"card_category":["artifacts","draw","DRAW","ramp"]}
+                    {"summary":"{{longSummary}}","clips":[{"timestamp_seconds":-5,"excerpt":"drop"},{"timestamp_seconds":10,"excerpt":"1"},{"timestamp_seconds":20,"excerpt":"2"},{"timestamp_seconds":30,"excerpt":"3"},{"timestamp_seconds":40,"excerpt":"4"},{"timestamp_seconds":50,"excerpt":"5"},{"timestamp_seconds":60,"excerpt":"6"},{"timestamp_seconds":70,"excerpt":"7"},{"timestamp_seconds":80,"excerpt":"8"},{"timestamp_seconds":90,"excerpt":"9"}],"archetype":["banana","Aristocrats","ARISTOCRATS","tokens"],"bracket":["High-Power","high-power","Optimized"],"card_category":["artifacts","draw","DRAW","ramp"]}
                     """));
             });
 
@@ -318,7 +318,7 @@ public sealed class CliLlmDistillationServiceTests
         Assert.Equal(8, result.Clips.Count);
         Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], result.Clips.Select(clip => clip.TimestampSeconds).ToArray());
         Assert.Equal(["aristocrats", "tokens"], result.Archetype);
-        Assert.Equal(["Optimized"], result.Bracket);
+        Assert.Equal(["High-Power"], result.Bracket);
         Assert.Equal(["draw", "ramp"], result.CardCategory);
         Assert.Equal(new TokenUsage(0, 0), result.Usage);
     }
@@ -517,7 +517,7 @@ public sealed class CliLlmDistillationServiceTests
         });
 
     private static string ValidTagsJson()
-        => """{"archetype":["aristocrats"],"bracket":["Optimized"],"card_category":["draw","win-cons"]}""";
+        => """{"archetype":["aristocrats"],"bracket":["High-Power"],"card_category":["draw","win-cons"]}""";
 
     private static async Task<T> WithCommandOverrideAsync<T>(
         string? overrideValue,

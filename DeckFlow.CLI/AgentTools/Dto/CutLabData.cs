@@ -17,4 +17,11 @@ public sealed record CutLabData(
     CutLabStructuralFindingsResult Findings,
     CutLabRoundPlan? RoundPlan,
     CutLabProposalDeltas? InitialProposalDeltas,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>Gets the identifier of the Commander ruleset used by the command.</summary>
+    public string CommanderRulesetId { get; init; } = string.Empty;
+
+    /// <summary>Gets the effective date of the Commander ruleset used by the command.</summary>
+    public DateOnly CommanderRulesetDate { get; init; }
+}

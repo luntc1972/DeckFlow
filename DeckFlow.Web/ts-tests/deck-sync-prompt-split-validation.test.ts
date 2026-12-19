@@ -32,11 +32,11 @@ beforeAll(async () => {
         <textarea name="DeckBText"></textarea>
         <select name="DeckABracket">
           <option value="">Choose</option>
-          <option value="cEDH">cEDH</option>
+          <option value="Unlimited">Unlimited</option>
         </select>
         <select name="DeckBBracket">
           <option value="">Choose</option>
-          <option value="cEDH">cEDH</option>
+          <option value="Unlimited">Unlimited</option>
         </select>
         <button type="button" data-prompt-comparison-next-step="2">Next</button>
       </section>
@@ -110,8 +110,8 @@ describe('deck-sync prompt split-field validation', () => {
   it('accepts deck comparison split text inputs when both brackets are chosen', () => {
     document.querySelector<HTMLTextAreaElement>('form[data-prompt-comparison-form] textarea[name="DeckAText"]')!.value = '1 Sol Ring';
     document.querySelector<HTMLTextAreaElement>('form[data-prompt-comparison-form] textarea[name="DeckBText"]')!.value = '1 Arcane Signet';
-    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckABracket"]')!.value = 'cEDH';
-    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckBBracket"]')!.value = 'cEDH';
+    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckABracket"]')!.value = 'Unlimited';
+    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckBBracket"]')!.value = 'Unlimited';
 
     const nextButton = document.querySelector<HTMLButtonElement>('[data-prompt-comparison-next-step="2"]')!;
     const errorNode = document.querySelector<HTMLElement>('[data-prompt-comparison-validation-error]')!;
@@ -124,8 +124,8 @@ describe('deck-sync prompt split-field validation', () => {
 
   it('requires Deck A before advancing deck comparison', () => {
     document.querySelector<HTMLTextAreaElement>('form[data-prompt-comparison-form] textarea[name="DeckBText"]')!.value = '1 Arcane Signet';
-    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckABracket"]')!.value = 'cEDH';
-    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckBBracket"]')!.value = 'cEDH';
+    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckABracket"]')!.value = 'Unlimited';
+    document.querySelector<HTMLSelectElement>('form[data-prompt-comparison-form] select[name="DeckBBracket"]')!.value = 'Unlimited';
 
     const nextButton = document.querySelector<HTMLButtonElement>('[data-prompt-comparison-next-step="2"]')!;
     const errorNode = document.querySelector<HTMLElement>('[data-prompt-comparison-validation-error]')!;

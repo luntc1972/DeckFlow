@@ -827,6 +827,10 @@ public sealed record ManabaseLandTargetBreakdown
     /// </summary>
     public double CedhSafetyFloor { get; init; }
 
+    /// <summary>Land offset from the cEDH curve: <see cref="KarstenManabase.CedhCurveOffset"/> when enabled,
+    /// <see cref="KarstenManabase.CedhDisabledCurveOffset"/> when disabled, and 0 outside cEDH mode.</summary>
+    public double CedhCurveOffset { get; init; }
+
     /// <summary>
     /// True when the enabled cEDH target was nudged toward the matched commander's baseline mean.
     /// Display-only; does not affect whether the range fields render.

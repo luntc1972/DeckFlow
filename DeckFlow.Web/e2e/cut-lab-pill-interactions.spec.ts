@@ -58,7 +58,7 @@ test('individual card pills lock cards and Lock All stays readable in Commander 
   }]);
   await page.goto('/cut-lab');
 
-  const b4Label = page.locator('label.manabase-pill').filter({ hasText: 'B4 Optimized' });
+  const b4Label = page.locator('label.manabase-pill').filter({ hasText: 'B4 High-Power' });
   await b4Label.click();
   await expect(page.locator('input[name="Bracket"][value="4"]')).toBeChecked();
 

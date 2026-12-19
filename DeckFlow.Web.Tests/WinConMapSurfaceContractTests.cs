@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -308,7 +309,7 @@ public sealed partial class DeckAnalysisPacketServiceTests
         var registry = new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
         });
 
@@ -317,7 +318,7 @@ public sealed partial class DeckAnalysisPacketServiceTests
             new DeckAnalysisRequest
             {
                 Format = "Commander",
-                TargetCommanderBracket = "cEDH",
+                TargetCommanderBracket = "Unlimited",
                 TargetAiPlatform = platformName
             },
             decklistText: "1 Sol Ring",

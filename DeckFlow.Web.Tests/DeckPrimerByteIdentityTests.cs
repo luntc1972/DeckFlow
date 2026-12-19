@@ -101,7 +101,7 @@ public sealed class DeckPrimerByteIdentityTests
             1 Arcane Signet
             1 Command Tower
             """,
-        TargetCommanderBracket = "Upgraded",
+        TargetCommanderBracket = "Clash",
         SelectedSectionIds =
         [
             "verified-combos",

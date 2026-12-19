@@ -1,4 +1,5 @@
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 
@@ -11,7 +12,7 @@ namespace DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 /// <summary>
 /// Builds a set-upgrade prompt body formatted for ChatGPT (markdown-headed, fenced JSON output).
 /// </summary>
-internal sealed class ChatGptSetUpgradePromptVariant(CommanderBanRulesetProvider? rulesetProvider = null) : ISetUpgradePromptVariant
+internal sealed class ChatGptSetUpgradePromptVariant(ICommanderRulesetProvider rulesetProvider) : ISetUpgradePromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
     public AiPlatform Platform => AiPlatform.ChatGpt;
@@ -81,7 +82,7 @@ internal sealed class ChatGptSetUpgradePromptVariant(CommanderBanRulesetProvider
         builder.AppendLine("- Cards listed under Possible Includes are not part of the current deck. Treat them only as candidate additions.");
         builder.AppendLine($"- Do not recommend cards from the official Commander banned list: {DeckAnalysisPacketService.FormatBannedCardsLine(bannedCards)}");
         if (DeckAnalysisPacketService.FormatCompanionOnlyBanSentence(
-                (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly) is { } companionOnlyBanSentence)
+                rulesetProvider.Ruleset.BanRuleset.CompanionOnly) is { } companionOnlyBanSentence)
         {
             builder.AppendLine($"- {companionOnlyBanSentence}");
         }

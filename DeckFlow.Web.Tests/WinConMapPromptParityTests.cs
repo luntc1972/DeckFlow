@@ -2,6 +2,7 @@
 // each concrete variant directly without a shared helper and proves Gemini is covered too.
 // WINCON-04: the win-condition/combo map block must appear in all three paste artifacts, and the
 // flag-OFF (null winConMapText) path must stay byte-identical.
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
@@ -20,7 +21,7 @@ public sealed class WinConMapPromptParityTests
         new(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
         });
 
@@ -28,7 +29,7 @@ public sealed class WinConMapPromptParityTests
         new()
         {
             Format = "Commander",
-            TargetCommanderBracket = "cEDH",
+            TargetCommanderBracket = "Unlimited",
         };
 
     private static string BuildDecklistText() => "1 Sol Ring";

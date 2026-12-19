@@ -8,7 +8,15 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **cEDH mana base:** The enabled hybrid land target now subtracts 5.5 lands from the singleton curve. In the December 2026 calibration on 3,768 tournament decks, 22.6% fell below the hybrid target, or 10.6% with ritual credit.
+
+### 2026.12.10 — December 2026 Commander brackets (2026-12-18)
+
+- **Cut Lab:** Pasted flavor names resolve to their Oracle card names so metrics and cut proposals work while exports retain the original printings.
 - **Commander ruleset:** Griselbrand and Sylvan Primordial are legal through unban overrides following the 2026-12-14 announcement. Lutri, the Spellchaser is banned as companion only. The Game Changer list now has 59 cards, with 10 additions and 4 removals. The embedded ruleset replaces the Wizards banned-list scrape.
+- **Commander brackets:** Bracket Check and the CLI `tool bracket` use the December 14, 2026 scale: Exhibition, Battlecruiser, Clash, High-Power, and Unlimited. Both check declared multi-extra-turn plans as well as Game Changers, two-card combos, and mass land denial.
+- **Commander prompts and baselines:** Analysis, Comparison, and Primer packets record the ruleset ID. Primer’s cEDH sections require Unlimited and cEDH intent. Manabase and Cut Lab identify approximate old-scale baseline rows.
+- **Content KB:** Operators can preview and re-distill legacy bracket-tagged content with `retag-legacy-bracket-content`. Follow the [legacy bracket retag runbook](ops/legacy-bracket-retag.md) before republishing.
 - **Deck Analysis:** The combo prompt lists Spellbook template requirements and marks those combos as conditional until the required pieces are confirmed.
 - **Commander Bracket Checker and Deck Analysis:** Two-card combo detection checks all included Spellbook matches and excludes combos that require additional template pieces from the two-card bracket floor. Combo reference lists still show up to 20 included matches.
 - **Creator profiles:** Run Crawl + Measure retries automatically when a timed-out attempt saved card tags, up to four attempts, and reports how many were saved if the run still times out.

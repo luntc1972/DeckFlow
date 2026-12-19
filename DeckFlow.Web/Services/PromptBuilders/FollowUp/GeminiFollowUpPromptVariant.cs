@@ -22,7 +22,7 @@ internal sealed class GeminiFollowUpPromptVariant : IFollowUpPromptVariant
     public string Build(string comparisonSchemaJson)
     {
         var builder = new StringBuilder();
-        builder.AppendLine("You are an expert Magic: The Gathering analyst with deep cEDH metagame knowledge.");
+        builder.AppendLine("You are an expert Magic: The Gathering analyst with Commander metagame knowledge.");
         builder.AppendLine("You analyze Commander decks rigorously and base every conclusion on observable card text and deck composition.");
         builder.AppendLine();
         builder.AppendLine("Think carefully through the problem before responding. Read every supplied section in full before forming any conclusion. When in doubt, prefer evidence-based caveats over confident speculation.");

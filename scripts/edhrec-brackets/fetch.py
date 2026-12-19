@@ -20,13 +20,42 @@ from pathlib import Path
 
 AVERAGES_DEFAULT = "artifacts/edhrec/averages-jul26-m5o50xfj/averages.csv"
 OUTDIR_DEFAULT = "_edhrec-brackets"
-DEFAULT_BRACKETS = ["exhibition", "core", "upgraded", "optimized", "cedh"]
-BRACKET_INDEX = {
-    "exhibition": 1,
-    "core": 2,
-    "upgraded": 3,
-    "optimized": 4,
-    "cedh": 5,
+DEFAULT_BRACKET_SCALE = "old"
+# The December slug table is unverified. On 2026-12-17, Atraxa's battlecruiser,
+# clash, high-power, highpower, and unlimited routes returned HTTP 403 AccessDenied.
+BRACKET_INDEXES = {
+    "old": {
+        "exhibition": 1,
+        "core": 2,
+        "upgraded": 3,
+        "optimized": 4,
+        "cedh": 5,
+    },
+    "december-2026": {
+        "exhibition": 1,
+        "battlecruiser": 2,
+        "clash": 3,
+        "high-power": 4,
+        "unlimited": 5,
+    },
+}
+SHARED_BRACKET_SLUGS = BRACKET_INDEXES["old"].keys() & BRACKET_INDEXES["december-2026"].keys()
+BRACKET_DISPLAY_NAMES = {
+    "old": {
+        "exhibition": "Exhibition",
+        "core": "Core",
+        "upgraded": "Upgraded",
+        "optimized": "Optimized",
+        "cedh": "cEDH",
+    },
+    # Unverified EDHREC headers. Names follow the December 2026 Commander ruleset.
+    "december-2026": {
+        "exhibition": "Exhibition",
+        "battlecruiser": "Battlecruiser",
+        "clash": "Clash",
+        "high-power": "High-Power",
+        "unlimited": "Unlimited",
+    },
 }
 USER_AGENT = "DeckFlow-EDHREC-brackets/1.0 (+https://github.com/luntc1972/DeckFlow/issues)"
 REQUEST_TIMEOUT_SECONDS = 60
@@ -53,9 +82,9 @@ def main() -> int:
             f"No solo commanders met --min-decks {args.min_decks} in {averages_path}."
         )
 
-    cells = build_cells(commanders, args.brackets)
+    cells = build_cells(commanders, args.brackets, args.bracket_scale)
     if args.dry_run:
-        print_dry_run(averages_path, commanders, args.brackets, cells)
+        print_dry_run(averages_path, commanders, args.brackets, args.bracket_scale, cells)
         return 0
 
     csv_size, csv_sha256 = file_metadata(averages_path)
@@ -74,20 +103,40 @@ def main() -> int:
         commander["slug"]: [] for commander in commanders
     }
     gate = RequestGate(args.throttle)
+    served_scale = None
+    ambiguous_cells: list[dict[str, object]] = []
+    cells.sort(key=lambda cell: cell["bracket"] in SHARED_BRACKET_SLUGS)
 
     for cell in cells:
         cell_path = cell_output_path(Path(args.outdir), cell["slug"], cell["bracket"])
-        if is_valid_json(cell_path):
+        shared_slug = cell["bracket"] in SHARED_BRACKET_SLUGS
+        if is_cached_cell_for_scale(
+            cell_path, args.bracket_scale, require_provenance=shared_slug
+        ):
+            if not shared_slug:
+                served_scale = args.bracket_scale
             stats["cells_skipped_existing"] += 1
             commander_statuses[cell["slug"]].append("present")
             print(f"skip existing {cell['slug']} [{cell['bracket']}]", file=sys.stderr)
             continue
 
+        ambiguous_path = None
+        if shared_slug and cell_path.is_file():
+            ambiguous_path = cell_path.with_suffix(".json.ambiguous")
+            if ambiguous_path.exists():
+                previous_index = 1
+                while (previous_path := ambiguous_path.with_suffix(f".ambiguous.{previous_index}")).exists():
+                    previous_index += 1
+                ambiguous_path.rename(previous_path)
+            cell_path.rename(ambiguous_path)
+
         stats["cells_attempted"] += 1
-        fetch_result = fetch_cell(cell, cell_path, args.user_agent, gate)
+        fetch_result = fetch_cell(cell, cell_path, args.user_agent, gate, served_scale)
         stats["request_attempts_total"] += fetch_result["request_attempts"]
 
         if fetch_result["status"] == "written":
+            if not shared_slug:
+                served_scale = args.bracket_scale
             stats["cells_written"] += 1
             commander_statuses[cell["slug"]].append("present")
             continue
@@ -96,6 +145,14 @@ def main() -> int:
             stats["cells_404"] += 1
             commander_statuses[cell["slug"]].append("404")
             missing_cells.append(cell_audit_record(cell, fetch_result["detail"]))
+            continue
+
+        if fetch_result["status"] == "ambiguous":
+            commander_statuses[cell["slug"]].append("ambiguous")
+            audit = cell_audit_record(cell, fetch_result["detail"])
+            if ambiguous_path is not None:
+                audit["path"] = str(ambiguous_path)
+            ambiguous_cells.append(audit)
             continue
 
         stats["cells_failed"] += 1
@@ -116,6 +173,7 @@ def main() -> int:
         },
         "min_decks": args.min_decks,
         "brackets": args.brackets,
+        "bracket_scale": args.bracket_scale,
         "commanders_selected": len(commanders),
         "selected_commanders": [
             {
@@ -136,6 +194,11 @@ def main() -> int:
         "missing_cells": missing_cells,
         "unresolved_slug_count": len(unresolved),
     }
+    ambiguity_summary = ""
+    if ambiguous_cells:
+        manifest["cells_ambiguous"] = len(ambiguous_cells)
+        manifest["ambiguous_cells"] = ambiguous_cells
+        ambiguity_summary = f" ambiguous={len(ambiguous_cells)}"
     write_json(Path(args.outdir) / "manifest.json", manifest)
     write_unresolved(Path(args.outdir) / "unresolved-slugs.txt", unresolved)
 
@@ -143,7 +206,8 @@ def main() -> int:
         "Summary: "
         f"selected={len(commanders)} cells={len(cells)} attempted={stats['cells_attempted']} "
         f"written={stats['cells_written']} skipped-existing={stats['cells_skipped_existing']} "
-        f"404={stats['cells_404']} failed={stats['cells_failed']} unresolved={len(unresolved)}",
+        f"404={stats['cells_404']} failed={stats['cells_failed']} unresolved={len(unresolved)}"
+        f"{ambiguity_summary}",
         file=sys.stderr,
     )
 
@@ -174,12 +238,19 @@ def parse_args() -> argparse.Namespace:
         help="Minimum number_decks required to fetch a commander (default: 8000).",
     )
     parser.add_argument(
+        "--bracket-scale",
+        choices=BRACKET_INDEXES,
+        default=DEFAULT_BRACKET_SCALE,
+        help=f"EDHREC bracket scale to request (default: {DEFAULT_BRACKET_SCALE}).",
+    )
+    parser.add_argument(
+        "--allow-unverified-scale",
+        action="store_true",
+        help="Allow requests for the unverified december-2026 scale.",
+    )
+    parser.add_argument(
         "--brackets",
-        default=",".join(DEFAULT_BRACKETS),
-        help=(
-            "Comma-separated bracket slugs to fetch "
-            f"(default: {','.join(DEFAULT_BRACKETS)})."
-        ),
+        help="Comma-separated bracket slugs to fetch (default: all slugs on the selected scale).",
     )
     parser.add_argument(
         "--throttle",
@@ -203,25 +274,31 @@ def parse_args() -> argparse.Namespace:
         help=f"Override the default HTTP User-Agent string (default: {USER_AGENT}).",
     )
     args = parser.parse_args()
+    if args.bracket_scale == "december-2026" and not args.allow_unverified_scale:
+        parser.error("--bracket-scale december-2026 is unverified; pass --allow-unverified-scale to request it.")
     if args.min_decks < 0:
         raise SystemExit("--min-decks must be >= 0.")
     if args.throttle < 0:
         raise SystemExit("--throttle must be >= 0.")
     if args.limit is not None and args.limit <= 0:
         raise SystemExit("--limit must be > 0 when provided.")
-    args.brackets = parse_brackets(args.brackets)
+    if args.brackets is None:
+        args.brackets = list(BRACKET_INDEXES[args.bracket_scale])
+    else:
+        args.brackets = parse_brackets(args.brackets, args.bracket_scale)
     return args
 
 
-def parse_brackets(value: str) -> list[str]:
+def parse_brackets(value: str, scale: str) -> list[str]:
+    indexes = BRACKET_INDEXES[scale]
     seen: dict[str, None] = {}
     for raw in value.split(","):
         bracket = raw.strip().lower()
         if not bracket:
             continue
-        if bracket not in BRACKET_INDEX:
+        if bracket not in indexes:
             raise SystemExit(
-                f"Unknown bracket '{raw}'. Expected one of: {', '.join(DEFAULT_BRACKETS)}."
+                f"Unknown bracket '{raw}' for scale '{scale}'. Expected one of: {', '.join(indexes)}."
             )
         seen.setdefault(bracket, None)
     brackets = list(seen)
@@ -265,7 +342,10 @@ def load_selected_commanders(
     return selected
 
 
-def build_cells(commanders: list[dict[str, str]], brackets: list[str]) -> list[dict[str, object]]:
+def build_cells(
+    commanders: list[dict[str, str]], brackets: list[str], scale: str
+) -> list[dict[str, object]]:
+    indexes = BRACKET_INDEXES[scale]
     cells: list[dict[str, object]] = []
     for commander in commanders:
         for bracket in brackets:
@@ -275,7 +355,8 @@ def build_cells(commanders: list[dict[str, str]], brackets: list[str]) -> list[d
                     "slug": commander["slug"],
                     "oracle_id": commander["oracle_id"],
                     "bracket": bracket,
-                    "bracket_index": BRACKET_INDEX[bracket],
+                    "bracket_index": indexes[bracket],
+                    "bracket_scale": scale,
                 }
             )
     return cells
@@ -285,10 +366,12 @@ def print_dry_run(
     averages_path: Path,
     commanders: list[dict[str, str]],
     brackets: list[str],
+    scale: str,
     cells: list[dict[str, object]],
 ) -> None:
     print(f"averages={averages_path}")
     print(f"commanders_selected={len(commanders)}")
+    print(f"bracket_scale={scale}")
     print(f"brackets={','.join(brackets)}")
     print(f"total_requests={len(cells)}")
     for commander in commanders:
@@ -303,6 +386,7 @@ def fetch_cell(
     cell_path: Path,
     user_agent: str,
     gate: "RequestGate",
+    established_scale: str | None,
 ) -> dict[str, object]:
     url = cell_url(cell["slug"], cell["bracket"])
     attempts = 0
@@ -350,6 +434,8 @@ def fetch_cell(
                 continue
 
             detail = http_error_detail(exc)
+            if exc.code == 403 and exc.fp is not None and b"<Code>AccessDenied</Code>" in exc.read(4096):
+                detail = "HTTP 403 AccessDenied: slug not served"
             print(f"failed {cell['slug']} [{cell['bracket']}] {detail}", file=sys.stderr)
             return {"status": "failed", "detail": detail, "request_attempts": attempts}
         except urllib.error.URLError as exc:
@@ -365,7 +451,25 @@ def fetch_cell(
             time.sleep(wait_seconds)
             continue
 
-        record = trim_payload(cell, payload)
+        header = payload.get("header")
+        served_scale = match_served_scale(header, cell["bracket"], cell["bracket_scale"], established_scale)
+        if served_scale == "ambiguous":
+            detail = f"Shared bracket {cell['bracket']!r} has no scale confirmation from a unique slug in this run."
+            print(f"ambiguous {cell['slug']} [{cell['bracket']}] {detail}", file=sys.stderr)
+            return {"status": "ambiguous", "detail": detail, "request_attempts": attempts}
+
+        if served_scale is None:
+            expected = BRACKET_DISPLAY_NAMES[cell["bracket_scale"]][cell["bracket"]]
+            detail = (
+                f"Unexpected response header {header!r}; expected bracket suffix "
+                f"{expected!r} for {cell['bracket']!r} on scale {cell['bracket_scale']!r}."
+            )
+            print(f"failed {cell['slug']} [{cell['bracket']}] {detail}", file=sys.stderr)
+            return {"status": "failed", "detail": detail, "request_attempts": attempts}
+
+        record = trim_payload(cell, payload, served_scale)
+        if cell["bracket"] in SHARED_BRACKET_SLUGS:
+            record["scale_confirmed_by_unique_slug"] = True
         write_json(cell_path, record)
         print(f"wrote {cell_path}", file=sys.stderr)
         return {"status": "written", "detail": None, "request_attempts": attempts}
@@ -375,6 +479,19 @@ def fetch_cell(
         "detail": "Retry loop exhausted unexpectedly.",
         "request_attempts": attempts,
     }
+
+
+def match_served_scale(
+    header: object, bracket: str, requested_scale: str, established_scale: str | None = None
+) -> str | None:
+    if isinstance(header, str):
+        _, separator, suffix = header.rpartition(" - ")
+        expected = BRACKET_DISPLAY_NAMES[requested_scale][bracket]
+        if separator and suffix.strip().casefold() == expected.casefold():
+            if bracket in SHARED_BRACKET_SLUGS and established_scale != requested_scale:
+                return "ambiguous"
+            return requested_scale
+    return None
 
 
 def read_json_url(url: str, user_agent: str) -> dict[str, object]:
@@ -390,7 +507,9 @@ def read_json_url(url: str, user_agent: str) -> dict[str, object]:
         return json.loads(response.read().decode("utf-8"))
 
 
-def trim_payload(cell: dict[str, object], payload: dict[str, object]) -> dict[str, object]:
+def trim_payload(
+    cell: dict[str, object], payload: dict[str, object], served_scale: str
+) -> dict[str, object]:
     bracket_index = str(cell["bracket_index"])
     bracket_counts = payload.get("bracket_counts")
     card = dig(payload, "container", "json_dict", "card")
@@ -403,6 +522,7 @@ def trim_payload(cell: dict[str, object], payload: dict[str, object]) -> dict[st
         "slug": cell["slug"],
         "bracket": cell["bracket"],
         "bracket_index": cell["bracket_index"],
+        "bracket_scale": served_scale,
         "n_decks": bracket_counts.get(bracket_index) if isinstance(bracket_counts, dict) else None,
         "deck": payload.get("deck") if isinstance(payload.get("deck"), list) else [],
         "land": payload.get("land"),
@@ -472,13 +592,17 @@ def cell_output_path(outdir: Path, slug: object, bracket: object) -> Path:
     return outdir / "cells" / f"{slug}__{bracket}.json"
 
 
-def is_valid_json(path: Path) -> bool:
+def is_cached_cell_for_scale(path: Path, scale: str, *, require_provenance: bool) -> bool:
     if not path.is_file():
         return False
     try:
         with path.open("r", encoding="utf-8") as handle:
-            json.load(handle)
-        return True
+            cached = json.load(handle)
+        return (
+            isinstance(cached, dict)
+            and cached.get("bracket_scale", "old") == scale
+            and (not require_provenance or cached.get("scale_confirmed_by_unique_slug") is True)
+        )
     except (OSError, json.JSONDecodeError):
         return False
 

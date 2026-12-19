@@ -13,6 +13,7 @@
   type PrimerElements = {
     form: HTMLFormElement;
     bracketSelect: HTMLSelectElement;
+    cedhIntentToggle: HTMLInputElement | null;
     standardStyleRadio: HTMLInputElement | null;
     richStyleRadio: HTMLInputElement | null;
     cedhStyleContainers: HTMLElement[];
@@ -25,7 +26,6 @@
 
   const win = window as DeckFlowWindow;
   const PRIMER_SECTIONS_KEY_PREFIX = 'deckflow.primer.sections.';
-  const CEDH_BRACKET = 'cEDH';
 
   const parseJsonStringArray = (value: string | undefined): string[] => {
     if (!value) {
@@ -68,9 +68,16 @@
     return ordered;
   };
 
-  const loadSectionsForBracket = (bracket: string): string[] | null => {
+  const loadSectionsForBracket = (key: string | null, bracket: string, isCedh: boolean): string[] | null => {
+    if (key === null) {
+      return null;
+    }
+
     try {
-      const raw = window.localStorage.getItem(`${PRIMER_SECTIONS_KEY_PREFIX}${bracket}`);
+      const storage = window.localStorage;
+      const raw = storage.getItem(key)
+        ?? (isCedh ? storage.getItem(`${PRIMER_SECTIONS_KEY_PREFIX}cEDH`) : null)
+        ?? storage.getItem(`${PRIMER_SECTIONS_KEY_PREFIX}${bracket}`);
       if (raw === null) {
         return null;
       }
@@ -93,21 +100,36 @@
     }
   };
 
-  const saveSectionsForBracket = (bracket: string, ids: string[]): void => {
+  const saveSectionsForBracket = (key: string | null, ids: string[]): void => {
+    if (key === null) {
+      return;
+    }
+
     try {
-      window.localStorage.setItem(`${PRIMER_SECTIONS_KEY_PREFIX}${bracket}`, JSON.stringify(dedupeIds(ids)));
+      window.localStorage.setItem(key, JSON.stringify(dedupeIds(ids)));
     } catch {
       return;
     }
   };
 
-  const isCedhBracket = (bracket: string): boolean =>
-    bracket.localeCompare(CEDH_BRACKET, undefined, { sensitivity: 'accent' }) === 0;
-
-  const presetForBracket = (bracketSelect: HTMLSelectElement, bracket: string): string[] => {
-    const option = Array.from(bracketSelect.options).find(candidate =>
+  const optionForBracket = (bracketSelect: HTMLSelectElement, bracket: string): HTMLOptionElement | undefined =>
+    Array.from(bracketSelect.options).find(candidate =>
       candidate.value.localeCompare(bracket, undefined, { sensitivity: 'accent' }) === 0);
-    return parseJsonStringArray(option?.dataset.presetIds);
+
+  const isTierFive = (elements: PrimerElements, bracket: string): boolean =>
+    optionForBracket(elements.bracketSelect, bracket)?.dataset.tierNumber === '5';
+
+  const isCedhBracket = (elements: PrimerElements, bracket: string): boolean =>
+    isTierFive(elements, bracket) && elements.cedhIntentToggle?.checked === true;
+
+  const sectionStorageKey = (elements: PrimerElements, bracket: string): string | null => {
+    const tier = optionForBracket(elements.bracketSelect, bracket)?.dataset.tierNumber;
+    return tier ? `${PRIMER_SECTIONS_KEY_PREFIX}${tier}${isCedhBracket(elements, bracket) ? '.cedh' : ''}` : null;
+  };
+
+  const presetForBracket = (elements: PrimerElements, bracket: string): string[] => {
+    const option = optionForBracket(elements.bracketSelect, bracket);
+    return parseJsonStringArray(isCedhBracket(elements, bracket) ? option?.dataset.cedhPresetIds : option?.dataset.presetIds);
   };
 
   const orderedSelectedIds = (elements: PrimerElements, selectedIds: Set<string>): string[] => {
@@ -144,7 +166,7 @@
   const enforceBracketGating = (elements: PrimerElements, bracket: string, selectedIds: Set<string>): Set<string> => {
     const cedhOnlyIds = new Set(parseJsonStringArray(elements.bracketSelect.dataset.cedhOnlyIds).map(id => id.toLowerCase()));
     const casualOnlyIds = new Set(parseJsonStringArray(elements.bracketSelect.dataset.casualOnlyIds).map(id => id.toLowerCase()));
-    const cedh = isCedhBracket(bracket);
+    const cedh = isCedhBracket(elements, bracket);
 
     elements.sectionCheckboxes.forEach(checkbox => {
       const row = checkbox.closest<HTMLElement>('[data-primer-section-row]');
@@ -173,13 +195,13 @@
   const syncSelection = (elements: PrimerElements, bracket: string, ids: string[]): string[] => {
     const selectedIds = enforceBracketGating(elements, bracket, new Set(dedupeIds(ids)));
     const orderedIds = orderedSelectedIds(elements, selectedIds);
-    saveSectionsForBracket(bracket, orderedIds);
+    saveSectionsForBracket(sectionStorageKey(elements, bracket), orderedIds);
     updateAllGroupBadges(elements);
     return orderedIds;
   };
 
   const syncCedhStyleVisibility = (elements: PrimerElements, bracket: string): void => {
-    const cedh = isCedhBracket(bracket);
+    const cedh = isCedhBracket(elements, bracket);
 
     elements.cedhStyleContainers.forEach(container => {
       container.hidden = !cedh;
@@ -189,6 +211,10 @@
       container.hidden = cedh;
       container.setAttribute('aria-hidden', cedh ? 'true' : 'false');
     });
+
+    if (elements.fullCedhStyleRadio) {
+      elements.fullCedhStyleRadio.disabled = !cedh;
+    }
 
     if (cedh || !elements.fullCedhStyleRadio?.checked) {
       return;
@@ -205,8 +231,8 @@
   };
 
   const restoreSectionsForBracket = (elements: PrimerElements, bracket: string): void => {
-    const savedIds = loadSectionsForBracket(bracket);
-    const ids = savedIds !== null ? savedIds : presetForBracket(elements.bracketSelect, bracket);
+    const savedIds = loadSectionsForBracket(sectionStorageKey(elements, bracket), bracket, isCedhBracket(elements, bracket));
+    const ids = savedIds ?? presetForBracket(elements, bracket);
     syncSelection(elements, bracket, ids);
   };
 
@@ -318,6 +344,7 @@
     const elements: PrimerElements = {
       form,
       bracketSelect,
+      cedhIntentToggle: form.querySelector<HTMLInputElement>('[data-primer-cedh-intent]'),
       standardStyleRadio: form.querySelector<HTMLInputElement>('input[type="radio"][name="PrimerStyle"][value="Standard"]'),
       richStyleRadio: form.querySelector<HTMLInputElement>('input[type="radio"][name="PrimerStyle"][value="MoxfieldRich"]'),
       cedhStyleContainers: Array.from(form.querySelectorAll<HTMLElement>('[data-primer-cedh-style]')),
@@ -333,15 +360,25 @@
     }
 
     let currentBracket = bracketSelect.value.trim();
-    syncCedhStyleVisibility(elements, currentBracket);
-    restoreSectionsForBracket(elements, currentBracket);
-
-    bracketSelect.addEventListener('change', () => {
-      syncSelection(elements, currentBracket, currentSelectedIds(elements));
-      currentBracket = bracketSelect.value.trim();
+    let currentSectionKey = sectionStorageKey(elements, currentBracket);
+    const syncBracket = (): void => {
+      if (elements.cedhIntentToggle) {
+        elements.cedhIntentToggle.disabled = !isTierFive(elements, currentBracket);
+      }
       syncCedhStyleVisibility(elements, currentBracket);
       restoreSectionsForBracket(elements, currentBracket);
-    });
+    };
+
+    const updateBracket = (): void => {
+      saveSectionsForBracket(currentSectionKey, currentSelectedIds(elements));
+      currentBracket = bracketSelect.value.trim();
+      currentSectionKey = sectionStorageKey(elements, currentBracket);
+      syncBracket();
+    };
+
+    syncBracket();
+    bracketSelect.addEventListener('change', updateBracket);
+    elements.cedhIntentToggle?.addEventListener('change', updateBracket);
 
     elements.sectionCheckboxes.forEach(checkbox => {
       checkbox.addEventListener('change', () => {

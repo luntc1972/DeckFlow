@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.Manabase;
@@ -17,7 +18,7 @@ internal static class ManabaseTool
         var deck = AgentToolOptions.Deck("--deck");
         var mode = new Option<string>("--mode", () => "casual", "Analysis mode: casual, focused, or cedh.")
             .FromAmong("casual", "focused", "cedh");
-        var bracket = new Option<int?>("--bracket", "Commander bracket override (2-5); otherwise auto-classified when enabled.");
+        var bracket = new Option<int?>("--bracket", $"Commander bracket override: {AgentToolOptions.DescribeBracketRange(2, 5)} (otherwise auto-classified when enabled).");
         var commander = new Option<string?>("--commander", "Commander name when selection is required.");
         var deckName = new Option<string?>("--deck-name", "Deck name.");
         command.AddOption(deck);
@@ -48,18 +49,23 @@ internal static class ManabaseTool
             var requestedMode = request.Mode;
             var result = await runService
                 .RunAsync(request, null, cancellationToken).ConfigureAwait(false);
-            return Map(result, requestedMode);
+            var ruleset = services.GetRequiredService<ICommanderRulesetProvider>().Ruleset;
+            return Map(result, requestedMode, ruleset);
         });
         return command;
     }
 
-    internal static AgentToolOutcome Map(ManabaseRunResult result, ManabaseMode requestedMode)
+    internal static AgentToolOutcome Map(ManabaseRunResult result, ManabaseMode requestedMode, CommanderRuleset ruleset)
     {
         var analysis = result.Analysis;
         var data = new ManabaseData(analysis.Report, analysis.Verdict, analysis.Budget, analysis.Suggestions,
             analysis.Unresolved, analysis.ImportWarning, analysis.CommanderSelectionRequired, analysis.CommanderChoices,
             result.NotAppliedOverrides, result.RequestedBracket, result.RequestedBracketSource,
-            result.EffectiveMode.ToString().ToLowerInvariant());
+            result.EffectiveMode.ToString().ToLowerInvariant())
+        {
+            CommanderRulesetId = ruleset.RulesetId,
+            CommanderRulesetDate = ruleset.EffectiveDate,
+        };
         IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(analysis.ImportWarning);
         if (requestedMode == ManabaseMode.Focused && !result.FocusedTierEnabled)
         {

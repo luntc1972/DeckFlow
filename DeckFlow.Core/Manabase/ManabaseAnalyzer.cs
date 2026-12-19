@@ -624,6 +624,9 @@ public static class ManabaseAnalyzer
         double cedhSafetyFloor = mode == ManabaseMode.Cedh
             ? (cedhContext.Enabled ? KarstenManabase.CedhSafetyFloor : KarstenManabase.CedhDisabledFloor)
             : 0.0;
+        double cedhCurveOffset = mode == ManabaseMode.Cedh
+            ? KarstenManabase.CedhCurveOffsetFor(cedhContext.Enabled)
+            : 0.0;
 
         return new ManabaseLandTargetBreakdown
         {
@@ -636,6 +639,7 @@ public static class ManabaseAnalyzer
             // The cEDH adjustment is the signed delta after the applied floor/clamp.
             CedhAdjustment = finalTarget - baseTarget,
             CedhSafetyFloor = cedhSafetyFloor,
+            CedhCurveOffset = cedhCurveOffset,
             CedhBaselineBlended = cedhBaselineBlended,
             RitualLandCredit = ritualLandCredit,
             NetPositiveRitualCount = netPositiveRitualCount,
@@ -1860,7 +1864,7 @@ public static class ManabaseAnalyzer
     {
         var sb = new StringBuilder();
 
-        sb.Append(CultureInfo.InvariantCulture, $"Mode: {ModeLabel(mode)} — ");
+        sb.Append(CultureInfo.InvariantCulture, $"Mode: {ManabaseLabels.Mode(mode)} — ");
         double delta = actualLands - targetLands;
         sb.Append(CultureInfo.InvariantCulture, $"Lands: {actualLands} vs ~{targetLands:F1} target ");
         if (delta >= -1)
@@ -1928,13 +1932,6 @@ public static class ManabaseAnalyzer
             .ThenBy(c => c.CastPercent)
             .First();
     }
-
-    private static string ModeLabel(ManabaseMode mode) => mode switch
-    {
-        ManabaseMode.Cedh => "cEDH",
-        ManabaseMode.Focused => "Focused",
-        _ => "Casual",
-    };
 }
 
 /// <summary>

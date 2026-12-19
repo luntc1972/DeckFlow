@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
@@ -130,6 +132,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     private readonly ICategoryKnowledgeReader? _knowledgeStore;
     private readonly PrimerPromptVariantRegistry _primerPromptRegistry;
     private readonly PacketSessionCache _packetCache;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly ILogger<DeckPrimerPacketService> _logger;
     private readonly AiPlatformOptions _aiPlatformOptions;
     private readonly MoxfieldParser _moxfieldParser;
@@ -149,6 +152,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     /// <param name="knowledgeStore">Category knowledge store.</param>
     /// <param name="primerPromptRegistry">Primer prompt variant registry.</param>
     /// <param name="packetCache">Dedicated packet cache.</param>
+    /// <param name="rulesetProvider">Current Commander ruleset provider.</param>
     /// <param name="aiPlatformOptions">AI-platform options controlling Gemini enablement.</param>
     /// <param name="moxfieldParser">Local Moxfield text parser.</param>
     /// <param name="archidektParser">Local Archidekt text parser.</param>
@@ -160,6 +164,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         ICategoryKnowledgeReader knowledgeStore,
         PrimerPromptVariantRegistry primerPromptRegistry,
         PacketSessionCache packetCache,
+        ICommanderRulesetProvider rulesetProvider,
         IOptions<AiPlatformOptions> aiPlatformOptions,
         MoxfieldParser moxfieldParser,
         ArchidektParser archidektParser,
@@ -171,6 +176,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         ArgumentNullException.ThrowIfNull(knowledgeStore);
         ArgumentNullException.ThrowIfNull(primerPromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         ArgumentNullException.ThrowIfNull(aiPlatformOptions);
         ArgumentNullException.ThrowIfNull(moxfieldParser);
         ArgumentNullException.ThrowIfNull(archidektParser);
@@ -181,6 +187,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         _knowledgeStore = knowledgeStore;
         _primerPromptRegistry = primerPromptRegistry;
         _packetCache = packetCache;
+        _rulesetProvider = rulesetProvider;
         _aiPlatformOptions = aiPlatformOptions.Value;
         _moxfieldParser = moxfieldParser;
         _archidektParser = archidektParser;
@@ -190,6 +197,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     internal DeckPrimerPacketService(
         PrimerPromptVariantRegistry primerPromptRegistry,
         PacketSessionCache packetCache,
+        ICommanderRulesetProvider rulesetProvider,
         Func<string, CancellationToken, Task<List<DeckEntry>>>? loadDeckEntriesAsyncOverride = null,
         Func<IReadOnlyList<DeckEntry>, CancellationToken, Task<CommanderSpellbookResult?>>? findCombosAsyncOverride = null,
         Func<int, CancellationToken, Task<IReadOnlyList<EdhTop16Entry>>>? getTopArchetypesAsyncOverride = null,
@@ -200,9 +208,11 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     {
         ArgumentNullException.ThrowIfNull(primerPromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
 
         _primerPromptRegistry = primerPromptRegistry;
         _packetCache = packetCache;
+        _rulesetProvider = rulesetProvider;
         _aiPlatformOptions = new AiPlatformOptions { GeminiEnabled = geminiEnabled };
         _logger = logger ?? NullLogger<DeckPrimerPacketService>.Instance;
         _loadDeckEntriesAsyncOverride = loadDeckEntriesAsyncOverride;
@@ -223,6 +233,17 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        return ResolveTargetBracket(request) is { } target
+            ? await TryComputeCacheKeyAsync(request, target.Bracket, target.CedhIntent, cancellationToken).ConfigureAwait(false)
+            : null;
+    }
+
+    private async Task<string?> TryComputeCacheKeyAsync(
+        DeckPrimerRequest request,
+        CommanderBracketOption bracket,
+        bool cedhIntent,
+        CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(request.DeckSource))
         {
             return null;
@@ -270,16 +291,16 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return null;
         }
 
-        var primerOptions = NormalizePrimerOptions(request);
-        request.PrimerStyle = primerOptions.EffectiveStyle;
+        var primerOptions = NormalizePrimerOptions(request, bracket, cedhIntent);
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
 
         var inputs = new PrimerCacheInputs(
             Commander: commanderName,
             NormalizedDeckSource: BuildCanonicalDeckSourceText(entries),
-            TargetBracket: NormalizeSingleLine(request.TargetCommanderBracket, string.Empty),
-            PrimerStyle: request.PrimerStyle,
+            TargetBracket: bracket.Value,
+            CedhIntent: cedhIntent,
+            PrimerStyle: primerOptions.EffectiveStyle,
             SelectedSectionIds: selectedSectionIds,
             GeminiEnabled: _aiPlatformOptions.GeminiEnabled);
 
@@ -299,7 +320,9 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         var overallStopwatch = Stopwatch.StartNew();
         var timings = new List<(string Label, long Ms, string? Detail)>();
 
-        var cacheKey = await TryComputeCacheKeyAsync(request, cancellationToken).ConfigureAwait(false);
+        var (bracket, cedhIntent) = ResolveTargetBracket(request)
+            ?? throw new InvalidOperationException("Choose a target Commander bracket before generating the primer packet.");
+        var cacheKey = await TryComputeCacheKeyAsync(request, bracket, cedhIntent, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(cacheKey)
             && _packetCache.TryGet<DeckPrimerPacketResult>(cacheKey, out var cached)
             && cached is not null)
@@ -307,15 +330,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return cached;
         }
 
-        var bracket = CommanderBracketCatalog.Find(request.TargetCommanderBracket)
-            ?? throw new InvalidOperationException("Choose a target Commander bracket before generating the primer packet.");
-        var bracketNumber = CommanderBracketCatalog.Options
-            .Select((option, index) => new { Option = option, Number = index + 1 })
-            .First(item => string.Equals(item.Option.Value, bracket.Value, StringComparison.OrdinalIgnoreCase))
-            .Number;
-
-        var primerOptions = NormalizePrimerOptions(request);
-        request.PrimerStyle = primerOptions.EffectiveStyle;
+        var primerOptions = NormalizePrimerOptions(request, bracket, cedhIntent);
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
         var selectedSections = PrimerSectionCatalog.AllSections
@@ -380,7 +395,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         timings.Add(("Category knowledge", categoryStopwatch.ElapsedMilliseconds, categoryDistribution is null ? "0 rows" : "grounded counts"));
 
         IReadOnlyList<EdhTop16Entry>? top16Entries = null;
-        if (string.Equals(bracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase)
+        if (cedhIntent
             && string.Equals(CedhArchetypeVerdict, "meta-query-available", StringComparison.Ordinal))
         {
             var top16Stopwatch = Stopwatch.StartNew();
@@ -398,25 +413,32 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         }
 
         var enabledPlatforms = GetEnabledPlatforms();
+        var promptRequest = new DeckPrimerRequest
+        {
+            Format = request.Format,
+            DeckName = request.DeckName,
+            CedhIntent = cedhIntent,
+            PrimerStyle = primerOptions.EffectiveStyle,
+        };
         var promptTextsByPlatform = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var platform in enabledPlatforms)
         {
             promptTextsByPlatform[platform.Key] = _primerPromptRegistry.Build(
                 platform,
-                request,
+                promptRequest,
                 decklistText,
                 selectedSections,
                 comboResult,
                 top16Entries,
                 categoryDistribution,
-                bracketNumber,
+                bracket.Number,
                 cancellationToken);
         }
 
         var result = new DeckPrimerPacketResult(
             InputSummary: BuildInputSummary(request, playableEntries, possibleIncludeEntries, commanderName, bracket, enabledPlatforms),
             SuggestedChatTitle: BuildSuggestedChatTitle(request, commanderName),
-            RequestContextText: BuildRequestContextText(request, commanderName, selectedSectionIds),
+            RequestContextText: BuildRequestContextText(request, commanderName, bracket, cedhIntent, primerOptions.EffectiveStyle, selectedSectionIds),
             PromptTextsByPlatform: promptTextsByPlatform,
             TimingSummary: BuildTimingSummary(timings, overallStopwatch.ElapsedMilliseconds),
             ImportWarning: _lastImportNotice,
@@ -700,16 +722,25 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
                 ? commanderName.Trim()
                 : fallback;
 
-    private static string BuildRequestContextText(DeckPrimerRequest request, string commanderName, IReadOnlyList<string> selectedSectionIds)
+    private string BuildRequestContextText(
+        DeckPrimerRequest request,
+        string commanderName,
+        CommanderBracketOption bracket,
+        bool cedhIntent,
+        PrimerOutputStyle effectiveStyle,
+        IReadOnlyList<string> selectedSectionIds)
     {
         var builder = new StringBuilder();
         builder.AppendLine($"workflow_step: {request.WorkflowStep}");
         PacketTextAssembler.AppendKeyValueLine(builder, "format", request.Format, "Commander", NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_name", request.DeckName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "commander", commanderName, string.Empty, NormalizeSingleLine);
-        PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket", request.TargetCommanderBracket, string.Empty, NormalizeSingleLine);
+        PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket", bracket.Value, string.Empty, NormalizeSingleLine);
+        PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket_tier", bracket.Number.ToString(CultureInfo.InvariantCulture), string.Empty, NormalizeSingleLine);
+        PacketTextAssembler.AppendKeyValueLine(builder, "commander_ruleset", _rulesetProvider.Ruleset.RulesetId, string.Empty, NormalizeSingleLine);
+        PacketTextAssembler.AppendKeyValueLine(builder, "cedh_intent", cedhIntent ? "true" : "false", string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_ai_platform", request.TargetAiPlatform, AiPlatform.Default.Key, NormalizeSingleLine);
-        builder.AppendLine($"primer_style: {request.PrimerStyle}");
+        builder.AppendLine($"primer_style: {effectiveStyle}");
         builder.AppendLine("selected_section_ids:");
         foreach (var sectionId in selectedSectionIds)
         {
@@ -721,18 +752,29 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         return builder.ToString().TrimEnd();
     }
 
-    private static PrimerPromptOptions NormalizePrimerOptions(DeckPrimerRequest request)
+    private (CommanderBracketOption Bracket, bool CedhIntent)? ResolveTargetBracket(DeckPrimerRequest request)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        var tierParser = new CommanderTierReferenceParser(_rulesetProvider.Ruleset);
+        if (!tierParser.TryResolveTier(request.TargetCommanderBracketTier, request.TargetCommanderBracket, out var tier))
+        {
+            return null;
+        }
 
-        var bracket = CommanderBracketCatalog.Find(request.TargetCommanderBracket);
-        var isCedh = CommanderBracketCatalog.IsCedh(request.TargetCommanderBracket);
-        var effectiveStyle = request.PrimerStyle == PrimerOutputStyle.FullCedh && !isCedh
+        var cedhIntent = tier.Number == CommanderRuleset.CedhTierNumber
+            && (request.CedhIntent || PacketBracketResolver.IsLegacyCedhName(request.TargetCommanderBracket));
+
+        var bracket = CommanderBracketCatalog.FindByNumber(tier.Number);
+        return bracket is null ? null : (bracket, cedhIntent);
+    }
+
+    private static PrimerPromptOptions NormalizePrimerOptions(DeckPrimerRequest request, CommanderBracketOption bracket, bool cedhIntent)
+    {
+        var effectiveStyle = request.PrimerStyle == PrimerOutputStyle.FullCedh && !cedhIntent
             ? PrimerOutputStyle.MoxfieldRich
             : request.PrimerStyle;
-        var selectedSectionIds = effectiveStyle == PrimerOutputStyle.FullCedh && isCedh
-            ? PrimerSectionCatalog.GetPresetForBracket(bracket!.Value)
-            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, request.TargetCommanderBracket);
+        var selectedSectionIds = effectiveStyle == PrimerOutputStyle.FullCedh && cedhIntent
+            ? PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent)
+            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, bracket.Value, cedhIntent);
 
         return new PrimerPromptOptions(effectiveStyle, selectedSectionIds);
     }
@@ -871,6 +913,7 @@ internal sealed record PrimerCacheInputs(
     string Commander,
     string NormalizedDeckSource,
     string TargetBracket,
+    bool CedhIntent,
     PrimerOutputStyle PrimerStyle,
     IReadOnlyList<string> SelectedSectionIds,
     bool GeminiEnabled);

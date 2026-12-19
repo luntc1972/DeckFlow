@@ -52,6 +52,8 @@ internal static class AnalysisTool
                 DeckUrl = input.Url,
                 DeckText = input.Text,
                 TargetCommanderBracket = selectedBracket.Value,
+                TargetCommanderBracketTier = selectedBracket.Number,
+                CommanderRulesetId = AgentToolOptions.Ruleset.RulesetId,
                 TargetAiPlatform = platformKey,
                 SelectedAnalysisQuestions = selectedQuestions.ToList(),
                 CardSpecificQuestionCardNames = (parsed.GetValueForOption(cards) ?? []).ToList(),

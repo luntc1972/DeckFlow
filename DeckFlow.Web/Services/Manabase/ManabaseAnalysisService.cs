@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -62,6 +63,9 @@ public sealed record ManabaseAnalysisOptions
 {
     /// <summary>The analysis profile (Casual default, cEDH lowers the land target).</summary>
     public ManabaseMode Mode { get; init; } = ManabaseMode.Casual;
+
+    /// <summary>Explicit cEDH intent. The cEDH analysis profile also supplies this intent.</summary>
+    public bool CedhIntent { get; init; }
 
     /// <summary>How heavily to weight the commander's colors (Standard default).</summary>
     public CommanderImportance CommanderImportance { get; init; } = CommanderImportance.Standard;
@@ -494,7 +498,8 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         // floor to the curve target) — so Enabled stays true even when the lookup misses. Core's
         // N>=10 guard decides whether the mean is actually applied. Flag off / non-cEDH = Disabled.
         CedhLandContext cedhContext = CedhLandContext.Disabled;
-        if (cedhLandTarget && options.Mode == ManabaseMode.Cedh)
+        var (tier, cedhIntent, bracketSource) = ResolveBaseline(options);
+        if (cedhLandTarget && cedhIntent)
         {
             double? baselineMean = null;
             int baselineN = 0;
@@ -582,7 +587,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             CommunityBaseline = TrackStage(
                 stageTracker,
                 "community baseline lookup",
-                () => BuildCommunityBaseline(options, resolved.CommanderNames, report)),
+                () => BuildCommunityBaseline(tier, cedhIntent, bracketSource, resolved.CommanderNames, report)),
             ShowFocusedTier = showFocusedTier,
             ShowTapAnalyzer = showTapAnalyzer,
             ShowMulliganEval = showMulliganEval,
@@ -633,21 +638,32 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
     }
 
     // Decide the baseline bracket AND how it was chosen in one place, so the value and its
-    // provenance label can never disagree. Casual -> Core(2), Focused -> Upgraded(3), Cedh -> cEDH(5)
+    // provenance label can never disagree. Casual defaults to tier 2, Focused to tier 3, and Cedh to tier 5
     // when no explicit bracket is given (Fallback); an explicit options.Bracket is an Override
     // (the controller sets it from classification / the selector in Increment 1b).
-    private static (int Bracket, ManabaseBracketSource Source) ResolveBaseline(ManabaseAnalysisOptions options)
-        => options.Bracket is int explicitBracket
-            ? (explicitBracket, options.BracketSource ?? ManabaseBracketSource.Override)
-            : (options.Mode switch
-            {
-                ManabaseMode.Cedh => 5,
-                ManabaseMode.Focused => 3,
-                _ => 2,
-            }, ManabaseBracketSource.Fallback);
+    private static (int Tier, bool CedhIntent, ManabaseBracketSource Source) ResolveBaseline(ManabaseAnalysisOptions options)
+    {
+        bool cedhIntent = options.CedhIntent || options.Mode == ManabaseMode.Cedh;
+        if (options.Bracket is int explicitBracket)
+        {
+            return (explicitBracket, cedhIntent, options.BracketSource ?? ManabaseBracketSource.Override);
+        }
+
+        return (GetFallbackTier(options.Mode), cedhIntent, ManabaseBracketSource.Fallback);
+    }
+
+    /// <summary>Gets the Commander tier to use when the player selects a mode without specifying a tier.</summary>
+    internal static int GetFallbackTier(ManabaseMode mode) => mode switch
+    {
+        ManabaseMode.Cedh => CommanderRuleset.CedhTierNumber,
+        ManabaseMode.Focused => 3,
+        _ => 2,
+    };
 
     private ManabaseCommunityBaseline? BuildCommunityBaseline(
-        ManabaseAnalysisOptions options,
+        int tier,
+        bool cedhIntent,
+        ManabaseBracketSource bracketSource,
         IReadOnlyList<string> commanderNames,
         ManabaseReport report)
     {
@@ -656,8 +672,8 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             return null;
         }
 
-        (int bracket, ManabaseBracketSource bracketSource) = ResolveBaseline(options);
-        ManabaseBracketBaseline? row = _manabaseBaseline.TryGetBracketBaseline(bracket);
+        var (rowNumber, isApproximate) = ManabaseBaselineRowMapper.Map(tier, cedhIntent, _manabaseBaseline.BracketScale);
+        ManabaseBracketBaseline? row = _manabaseBaseline.TryGetBracketBaseline(rowNumber);
         if (row is null)
         {
             return null;
@@ -675,7 +691,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         // Commander cell participates only at brackets 2-3: dump means are bracket-agnostic and the
         // EDHREC population is casual-dominated, so a popular commander's mean would drown the
         // optimized/cEDH bracket signal.
-        ManabaseCommanderBaseline? commanderRow = bracket is 2 or 3 && commanderNames.Count is 1 or 2
+        ManabaseCommanderBaseline? commanderRow = tier is 2 or 3 && commanderNames.Count is 1 or 2
             ? _manabaseBaseline.TryGetCommanderBaseline(commanderNames)
             : null;
 
@@ -688,7 +704,9 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
 
         return new ManabaseCommunityBaseline
         {
-            Bracket = bracket,
+            Bracket = tier,
+            CedhIntent = cedhIntent,
+            ApproximateOldRow = isApproximate && weighted.Lands.Source != ManabaseBaselineSource.Commander ? rowNumber : null,
             AvgLands = weighted.Lands.Value ?? row.AvgLands,
             DeckCount = commanderContributed ? commanderRow!.DeckCount : row.DeckCount,
             Source = commanderContributed ? ManabaseBaselineSnapshot.EdhrecAveragesSource : row.Source,

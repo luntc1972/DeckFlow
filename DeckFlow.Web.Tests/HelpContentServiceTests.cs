@@ -107,6 +107,20 @@ public class HelpContentServiceTests : IDisposable
         Assert.Contains("Commander Deck Tag Suggestions", topic.HtmlContent);
     }
 
+    [Fact]
+    public void Bracket_help_describes_ruleset_date_and_prompt_guidance()
+    {
+        var service = new HelpContentService(FindProjectHelpRoot());
+
+        var topic = service.GetBySlug("bracket");
+
+        Assert.NotNull(topic);
+        Assert.Contains("classification, floor violations, and starter cuts", topic!.HtmlContent);
+        Assert.Contains("Commander-legal swaps", topic.HtmlContent);
+        Assert.Contains("effective date of the Commander ruleset", topic.HtmlContent);
+        Assert.DoesNotContain("re-confirm", topic.HtmlContent, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string FindProjectHelpRoot()
     {
         var current = new DirectoryInfo(Directory.GetCurrentDirectory());

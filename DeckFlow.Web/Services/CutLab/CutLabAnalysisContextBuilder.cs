@@ -39,8 +39,8 @@ public interface ICutLabAnalysisContextBuilder
     /// <summary>Attempts to retrieve cached resolved cards for the provided pool.</summary>
     bool TryGetCachedResolvedCards(IReadOnlyList<CutLabPoolCard> workingList, out IReadOnlyList<ScryfallCardData>? cards);
 
-    /// <summary>Resolves the current pool into reusable Scryfall card payloads.</summary>
-    Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+    /// <summary>Resolves the current pool into Scryfall cards and their request-name mappings.</summary>
+    Task<CutLabPoolResolution> ResolvePoolCardsAsync(
         IReadOnlyList<CutLabPoolCard> workingList,
         IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
         string? poolKey = null,
@@ -90,6 +90,9 @@ public sealed record CutLabAnalysisContext(
 {
     /// <summary>Normalized names of pool entries that could not be resolved to card data.</summary>
     public IReadOnlySet<string> UnresolvedCardNames { get; init; } = FrozenSet<string>.Empty;
+
+    /// <summary>Oracle names keyed by normalized request names that differ from them.</summary>
+    public IReadOnlyDictionary<string, string> OracleNamesByRequest { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>Commander trigger families activated for this deck.</summary>
     public IReadOnlyList<string> ActiveTriggerFamilies { get; init; } = [];
@@ -240,15 +243,16 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         bool simFinalRoles = _simMode?.FinalRolesOn == true;
 
         string resolvedPoolKey = poolKey ?? CutLabResolvedCardCache.ComputePoolKey(workingList);
-        Task<IReadOnlyList<ScryfallCardData>> resolvedCardsTask = ResolveCardsAsync(
+        Task<CutLabPoolResolution> resolutionTask = ResolveCardsAsync(
             workingList,
             resolvedPoolKey,
             preResolvedCards,
             failOpenOnLookupErrors: true,
             cancellationToken);
         Task<CutLabClassificationContext> classificationTask = LoadClassificationContextAsync(workingList, commanderNames, cancellationToken);
-        await Task.WhenAll(resolvedCardsTask, classificationTask).ConfigureAwait(false);
-        IReadOnlyList<ScryfallCardData> resolvedCards = await resolvedCardsTask.ConfigureAwait(false);
+        await Task.WhenAll(resolutionTask, classificationTask).ConfigureAwait(false);
+        CutLabPoolResolution resolution = await resolutionTask.ConfigureAwait(false);
+        IReadOnlyList<ScryfallCardData> resolvedCards = resolution.Cards;
         CutLabClassificationContext classification = await classificationTask.ConfigureAwait(false);
 
         HashSet<string> commanderNameSet = commanderNames
@@ -371,6 +375,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
             resolvedCards)
         {
             UnresolvedCardNames = unresolvedCardNames?.ToFrozenSet(CutLabCardNames.Comparer) ?? FrozenSet<string>.Empty,
+            OracleNamesByRequest = resolution.OracleNamesByRequest,
             ActiveTriggerFamilies = activeFamilies,
             TagSourcedRolesByCardName = tagSourcedRolesByCardName
         };
@@ -518,7 +523,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<ScryfallCardData>> ResolvePoolCardsAsync(
+    public Task<CutLabPoolResolution> ResolvePoolCardsAsync(
         IReadOnlyList<CutLabPoolCard> workingList,
         IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
         string? poolKey = null,
@@ -535,7 +540,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
             cancellationToken);
     }
 
-    private async Task<IReadOnlyList<ScryfallCardData>> ResolveCardsAsync(
+    private async Task<CutLabPoolResolution> ResolveCardsAsync(
         IReadOnlyList<CutLabPoolCard> workingList,
         string poolKey,
         IReadOnlyList<ScryfallCardData>? preResolvedCards,
@@ -583,13 +588,28 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 && _resolvedCardCache.Refresh(poolKey))
             {
                 _unattemptedNamesByPoolKey.Remove(poolKey);
-                return cachedCards;
+                return new CutLabPoolResolution(cachedCards, FrozenDictionary<string, string>.Empty);
             }
         }
 
         foreach (ScryfallCardData resolvedCard in AugmentResolvedCardsWithSyntheticBasics(workingList, resolvedByName.Values.ToArray()))
         {
             resolvedByName[CutLabCardNames.Normalize(resolvedCard.Name)] = resolvedCard;
+        }
+
+        Dictionary<string, string> oracleNamesByRequest = new(CutLabCardNames.Comparer);
+        // Why: the pool cache contains Oracle cards. Recover successful request names from the
+        // shared per-card cache so repeated intake can reuse the same resolution.
+        foreach (CutLabPoolCard poolCard in workingList)
+        {
+            string requestName = CutLabCardNames.Normalize(poolCard.Name);
+            if (!resolvedByName.ContainsKey(requestName)
+                && _resolvedCardCache.FindCard(requestName) is { } card
+                && !CutLabCardNames.Comparer.Equals(requestName, CutLabCardNames.Normalize(card.Name)))
+            {
+                resolvedByName[requestName] = card;
+                oracleNamesByRequest[requestName] = card.Name;
+            }
         }
 
         List<CutLabPoolCard> missingPoolCards = EnumerateMissingPoolCards(workingList, resolvedByName, knownMissingNames);
@@ -625,7 +645,16 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 foreach (ScryfallReferenceResolution resolution in batchResolution.Resolutions)
                 {
                     ScryfallCardData cardData = ScryfallCardDataMapper.ToCardData(resolution.Card);
-                    resolvedByName[CutLabCardNames.Normalize(cardData.Name)] = cardData;
+                    string oracleName = CutLabCardNames.Normalize(cardData.Name);
+                    string requestName = CutLabCardNames.Normalize(resolution.RequestName);
+                    resolvedByName[oracleName] = cardData;
+                    if (!CutLabCardNames.Comparer.Equals(requestName, oracleName))
+                    {
+                        // Why: intake needs the request identity until it can build the Oracle-named pool.
+                        resolvedByName[requestName] = cardData;
+                        oracleNamesByRequest[requestName] = cardData.Name;
+                        _resolvedCardCache.RememberCard(requestName, cardData);
+                    }
                 }
 
                 foreach (string unresolvedName in requestNames.Where(name => !resolvedRequestNames.Contains(CutLabCardNames.Normalize(name))))
@@ -686,7 +715,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         // stays cached. Skipping the write on a partial pool would instead force a full re-resolve of
         // the whole pool on retry -- more Scryfall traffic, not less.
         _resolvedCardCache.Set(poolKey, resolvedCards, knownMissingNamesSet);
-        return resolvedCards;
+        return new CutLabPoolResolution(resolvedCards, oracleNamesByRequest.ToFrozenDictionary(CutLabCardNames.Comparer));
     }
 
     /// <summary>
@@ -735,8 +764,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         foreach (CutLabPoolCard poolCard in workingList)
         {
             string normalizedName = CutLabCardNames.Normalize(poolCard.Name);
-            if (!seen.Add(normalizedName)
-                || !resolvedByName.TryGetValue(normalizedName, out ScryfallCardData? resolvedCard))
+            if (!resolvedByName.TryGetValue(normalizedName, out ScryfallCardData? resolvedCard)
+                || !seen.Add(CutLabCardNames.Normalize(resolvedCard.Name)))
             {
                 continue;
             }

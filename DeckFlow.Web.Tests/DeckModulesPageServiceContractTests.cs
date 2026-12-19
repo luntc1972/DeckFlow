@@ -1,9 +1,8 @@
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Models.DeckModules;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -62,7 +61,7 @@ public sealed class DeckModulesPageServiceContractTests
             SwapPlan = new ModularDeckSwapPlan { ToAdd = [], ToRemove = [], ToReset = [] },
         };
         var pageService = new CountingDeckModulesPageService(compilation);
-        var service = new ConfigurationAnalysisService(pageService, new StubManabaseAnalysisService(), NullLogger<ConfigurationAnalysisService>.Instance, new StubGameChangerCatalogService());
+        var service = new ConfigurationAnalysisService(pageService, new StubManabaseAnalysisService(), NullLogger<ConfigurationAnalysisService>.Instance, new EmbeddedCommanderRulesetProvider());
         var request = new ConfigurationAnalysisRequest
         {
             Configuration = new DeckModulesCompilationRequest
@@ -105,11 +104,6 @@ public sealed class DeckModulesPageServiceContractTests
         }
 
         public Task<DeckModulesServiceResult<DeckModulesViewModel>> ImportAsync(DeckModulesImportRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class StubGameChangerCatalogService : IGameChangerCatalogService
-    {
-        public GameChangerCatalog GetCatalog() => new(new DateOnly(2026, 9, 1), [], [], [], []);
     }
 
     private sealed class StubManabaseAnalysisService : IManabaseAnalysisService

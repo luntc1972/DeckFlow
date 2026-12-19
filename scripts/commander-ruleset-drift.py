@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Report drift between the shipped Commander snapshots and Scryfall.
+# Report drift between the shipped Commander ruleset and Scryfall.
 # Usage: python3 scripts/commander-ruleset-drift.py [--help]
 
 import argparse
@@ -92,13 +92,12 @@ def section(title, entries):
 
 def report():
     ruleset = json.loads((ROOT / "DeckFlow.Core/Commander/commander-ruleset.json").read_bytes())
-    bracket = json.loads((ROOT / "DeckFlow.Web/Data/bracket-data.json").read_bytes())
     named = ruleset["namedBans"]
     companions = ruleset["companionOnly"]
     overrides = [entry["name"] for entry in ruleset["unbanOverrides"]]
-    game_changers = bracket["gameChangers"]
+    game_changers = [entry["name"] for entry in ruleset["gameChangers"]]
     scryfall = Scryfall()
-    print(f"Commander ban snapshot {ruleset['effectiveDate']}, Game Changers {bracket['effectiveDate']}")
+    print(f"Commander ban snapshot {ruleset['effectiveDate']}, Game Changers {ruleset['effectiveDate']}")
     names = sorted(set(named + companions + overrides + game_changers), key=str.casefold)
     cards, missing = scryfall.collection(names)
 

@@ -15,17 +15,29 @@ Useful variants:
 ```bash
 python3 scripts/edhrec-brackets/fetch.py --dry-run
 python3 scripts/edhrec-brackets/fetch.py --limit 5 --dry-run
-python3 scripts/edhrec-brackets/fetch.py --min-decks 12000 --brackets core,optimized,cedh
+python3 scripts/edhrec-brackets/fetch.py --min-decks 12000 --bracket-scale old --brackets core,optimized,cedh
 ```
 
 Notes:
 
 - Default input: `artifacts/edhrec/averages-jul26-m5o50xfj/averages.csv`
 - Default threshold: `--min-decks 8000`
-- Default brackets: `exhibition,core,upgraded,optimized,cedh`
+- Default scale: `old` with `exhibition,core,upgraded,optimized,cedh`
+- The unverified December scale requires `--bracket-scale december-2026 --allow-unverified-scale`.
+  Its candidate slugs are `exhibition,battlecruiser,clash,high-power,unlimited`. On 2026-12-17,
+  Atraxa's December-specific routes returned HTTP 403 with an S3 `AccessDenied` body.
+- Use `--brackets` to request a subset of the chosen scale.
 - Default throttle: `--throttle 1.3`
 - At the default threshold this plans 305 commanders x 5 brackets = 1,525 requests, so the throttle floor
   alone is about 33 minutes before any retries or backoff.
+
+To re-verify a slug, substitute it for `high-power` below and check for HTTP 200 and the
+expected bracket suffix in the JSON `header`. Verify a December-specific slug to distinguish
+December support from the shared `exhibition` route.
+
+```bash
+curl -i https://json.edhrec.com/pages/average-decks/atraxa-praetors-voice/high-power.json
+```
 
 ## Output Layout
 
@@ -41,9 +53,12 @@ _edhrec-brackets/
     ...
 ```
 
-- `cells/<slug>__<bracket>.json` is the trimmed record for one bracket cell.
+- `cells/<slug>__<bracket>.json` is the trimmed record for one bracket cell. Each new cell records
+  `bracket_scale` as `old` or `december-2026`. The reader treats unmarked cells as `old`.
 - `manifest.json` records fetch start/end UTC, the user-agent used, input CSV provenance, commander
-  selection, requested brackets, and complete coverage counts for written / skipped / 404 / failed cells.
+  selection, the requested scale and brackets, and coverage counts for written / skipped / 404 / failed
+  cells. Missing or unexpected header suffixes are recorded as failures in the manifest. HTTP 403
+  responses with an `AccessDenied` body are recorded as `slug not served` failures.
 - `unresolved-slugs.txt` lists commanders whose requested cells all returned `404`, one per line as
   `<commander>\t<slug>`.
 
@@ -51,8 +66,10 @@ _edhrec-brackets/
 
 The fetcher is resumable by design:
 
-- If a cell file already exists and parses as valid JSON, the script skips it without re-requesting.
-- If a cell file exists but is truncated or corrupt, the script re-fetches that cell.
+- The script reuses valid JSON cell files with the requested scale. For cache reuse, an absent
+  marker counts as `old`.
+- The script re-fetches truncated, corrupt, and other-scale cells. Separate output directories
+  preserve both versions of a shared slug such as `exhibition`.
 - Re-running after a full successful fetch should make zero network requests.
 
 ## Coverage And Failure Rules
@@ -105,7 +122,8 @@ path resolves to nothing, so the recorded run had to pass the absolute MAIN-work
 ```bash
 python3 scripts/edhrec-brackets/fetch.py \
   --averages /mnt/c/users/chrislunt/source/personal/deckflow/artifacts/edhrec/averages-jul26-m5o50xfj/averages.csv \
-  --outdir _edhrec-brackets
+  --outdir _edhrec-brackets \
+  --bracket-scale old
 ```
 
 ## `--min-decks` is the SELECTION floor, not the cell floor
@@ -154,6 +172,7 @@ basic
 battle
 bracket
 bracket_index
+bracket_scale
 budget_counts
 commander
 commander_card
@@ -179,6 +198,7 @@ Manifest keys, as written to `_edhrec-brackets/manifest.json`:
 
 ```text
 averages_csv
+bracket_scale
 brackets
 cells_404
 cells_attempted

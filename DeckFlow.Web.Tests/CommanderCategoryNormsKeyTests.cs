@@ -82,7 +82,7 @@ public sealed class CommanderCategoryNormsKeyTests
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/byte-identity-versioned",
             Format = "Commander",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = "ChatGPT",
             IncludeCardVersions = true,
             IncludeCandidateReferencesInAnalysis = true,

@@ -1,4 +1,5 @@
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 
@@ -70,7 +71,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
         var gameplayBlock = BuildGameplayBlock(selectedSections, decklistText, emittedSectionNumbers);
         AppendIfFits(builder, gameplayBlock, "Gameplay", omittedSections);
 
-        var matchupBlock = BuildMatchupBlock(selectedSections, top16Entries, bracketNumber, emittedSectionNumbers);
+        var matchupBlock = BuildMatchupBlock(selectedSections, top16Entries, bracketNumber == CommanderRuleset.CedhTierNumber && request.CedhIntent, emittedSectionNumbers);
         AppendIfFits(builder, matchupBlock, "Matchups", omittedSections);
 
         var maintenanceBlock = BuildMaintenanceBlock(selectedSections, emittedSectionNumbers);
@@ -147,7 +148,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
         return builder.ToString();
     }
 
-    private static string BuildMatchupBlock(IReadOnlyList<PrimerSectionEntry> selectedSections, IReadOnlyList<EdhTop16Entry>? top16Entries, int bracketNumber, IReadOnlyDictionary<string, int> emittedSectionNumbers)
+    private static string BuildMatchupBlock(IReadOnlyList<PrimerSectionEntry> selectedSections, IReadOnlyList<EdhTop16Entry>? top16Entries, bool isCedh, IReadOnlyDictionary<string, int> emittedSectionNumbers)
     {
         var matchupSections = selectedSections.Where(section => string.Equals(section.Group, "Matchups", StringComparison.OrdinalIgnoreCase)).ToList();
         if (matchupSections.Count == 0)
@@ -165,7 +166,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
 
         builder.AppendLine();
         builder.AppendLine("## MATCHUP TARGETS");
-        if (bracketNumber == 5 && top16Entries is { Count: > 0 })
+        if (isCedh && top16Entries is { Count: > 0 })
         {
             builder.AppendLine("Use these named cEDH archetypes when discussing matchup posture and mulligan pressure:");
             foreach (var entry in top16Entries)
@@ -230,7 +231,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
             builder.AppendLine("Keep verified combos only in the known-combos section, keep speculative ideas separate, and keep matchup guidance grounded in the supplied targets.");
             if (primerStyle == PrimerOutputStyle.FullCedh)
             {
-                builder.AppendLine("Add cEDH-depth guidance for fast mana and turn 1-turn 3 lines, including how Sol Ring, Mana Crypt, rituals, and early commander deployment accelerate the plan.");
+                builder.AppendLine("Add cEDH-depth guidance for fast mana and turn 1-turn 3 lines, including how Sol Ring, rituals, and early commander deployment accelerate the plan.");
                 builder.AppendLine("Explain how the deck operates under stax, tax, and denial pieces, including how to advance or win through common lock pieces and resource pressure.");
                 builder.AppendLine("Count and sequence free interaction when discussing contested wins, specifically free interaction such as Force of Will, Fierce Guardianship, and Pact effects used to defend or force through a line.");
                 builder.AppendLine("Include explicit win-by-turn guidance covering when to attempt the combo line versus hold, plus realistic turn windows for proactive and patient lines.");

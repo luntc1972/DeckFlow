@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\DeckFlow.Core.Tests\Commander\SharedBracketFixture.cs" Link="Bracket\SharedBracketFixture.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Commander\FakeSpellbookService.cs" Link="Bracket\FakeSpellbookService.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="Manabase\avatar-facts.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -34,9 +39,6 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Fixtures\CutLab\proven-equivalence-cases.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\DeckFlow.Web\Data\bracket-data.json" Link="Data\bracket-data.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.CLI.AgentTools;
@@ -6,6 +7,10 @@ namespace DeckFlow.CLI.AgentTools;
 /// <summary>Shared option definitions and parsing for agent tools.</summary>
 internal static class AgentToolOptions
 {
+    internal static CommanderRuleset Ruleset { get; } = CommanderRuleset.LoadEmbedded();
+
+    private static readonly CommanderTierReferenceParser TierReferenceParser = new(Ruleset);
+
     internal static Option<string> Deck(string name = "--deck") =>
         new(name, "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
 
@@ -16,9 +21,20 @@ internal static class AgentToolOptions
     internal static string PlatformKey(string? value) =>
         value == "chatgpt" ? AiPlatform.ChatGpt.Key : AiPlatform.Claude.Key;
 
-    internal static CommanderBracketOption RequireBracket(string? value) =>
-        CommanderBracketCatalog.Find(value)
-        ?? throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", CommanderBracketCatalog.Options.Select(option => option.Value))}.");
+    internal static string DescribeBracketRange(int firstTier, int lastTier) =>
+        string.Join(", ", Ruleset.Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= lastTier)
+            .Select(tier => $"{tier.Number} ({tier.Name})"));
+
+    internal static CommanderBracketOption RequireBracket(string? value)
+    {
+        if (TierReferenceParser.TryParse(value, out var tier, out var form)
+            && form != CommanderTierReferenceForm.LegacyName)
+        {
+            return CommanderBracketCatalog.FindByNumber(tier.Number)!;
+        }
+
+        throw new AgentToolInputException($"Unknown bracket. Valid values: {DescribeBracketRange(1, CommanderRuleset.CedhTierNumber)}.");
+    }
 
     internal static (AgentDeckInput A, AgentDeckInput B) ParseDeckPair(
         string a, string b, TextReader stdin, string nameA = "--deck-a", string nameB = "--deck-b")

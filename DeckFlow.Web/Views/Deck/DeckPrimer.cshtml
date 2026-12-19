@@ -8,17 +8,21 @@
 @{
     ViewData["Title"] = "Generate an MTG Commander Deck Primer";
     ViewData["Description"] = "Build a primer for your Commander deck — strategy, lines, and key combos — as a one-paste ChatGPT prompt.";
+    var stalePromptRuleset = Model.StalePromptRuleset;
+    var promptCopyDisabled = stalePromptRuleset is not null;
+    var promptCopyDisabledTitle = promptCopyDisabled ? "Regenerate before copying the prompt." : null;
+    var promptCopyDescription = promptCopyDisabled ? "stale-prompt-ruleset" : null;
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
     var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
     var selectedBracket = DeckFlow.Web.Models.CommanderBracketCatalog.Find(Model.Request.TargetCommanderBracket)
-        ?? DeckFlow.Web.Models.CommanderBracketCatalog.Find("Optimized")
+        ?? DeckFlow.Web.Models.CommanderBracketCatalog.FindByNumber(4)
         ?? commanderBrackets.First();
     var selectedSectionIds = Model.Request.SelectedSectionIds.Count > 0
-        ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value)
-        : DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value);
+        ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value, Model.Request.CedhIntent)
+        : DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value, Model.Request.CedhIntent);
     var selectedSectionSet = new HashSet<string>(selectedSectionIds, StringComparer.OrdinalIgnoreCase);
-    var isCedhBracket = DeckFlow.Web.Models.CommanderBracketCatalog.IsCedh(selectedBracket.Value);
+    var isCedhBracket = selectedBracket.Number == 5 && Model.Request.CedhIntent;
     var selectedPrimerStyle = Model.Request.PrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh && !isCedhBracket
         ? DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich
         : Model.Request.PrimerStyle;
@@ -54,6 +58,11 @@
 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
 {
     <div class="error-banner" role="alert">@Model.ErrorMessage</div>
+}
+
+@if (stalePromptRuleset is not null)
+{
+    <div id="stale-prompt-ruleset" class="warning-banner" role="status">@stalePromptRuleset.Message</div>
 }
 
 <div class="info-banner">
@@ -182,12 +191,18 @@
                         data-casual-only-ids='@casualOnlySectionIdsJson'>
                     @foreach (var bracket in commanderBrackets)
                     {
-                        <option value="@bracket.Value"
+                        <option value="@bracket.Value" data-tier-number="@bracket.Number"
                                 selected="@(string.Equals(selectedBracket.Value, bracket.Value, StringComparison.OrdinalIgnoreCase))"
-                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value))">@bracket.Label</option>
+                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))"
+                                data-cedh-preset-ids="@(bracket.Number == 5 ? JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: true)) : null)">@bracket.Label</option>
                     }
                 </select>
                 <small class="sync-column__hint">The bracket preset controls the default primer emphasis and gates cEDH-only versus casual-only sections.</small>
+            </label>
+            <label class="prompt-question-option">
+                <input type="checkbox" name="CedhIntent" value="true" checked="@Model.Request.CedhIntent"
+                       disabled="@(selectedBracket.Number != 5)" data-primer-cedh-intent />
+                <span>cEDH intent</span>
             </label>
         </div>
 
@@ -218,13 +233,14 @@
                     <input type="radio"
                            name="PrimerStyle"
                            value="@DeckFlow.Web.Models.PrimerOutputStyle.FullCedh"
+                           disabled="@(!isCedhBracket)"
                            checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh ? "checked" : null)" />
                     <span>Full cEDH primer</span>
                 </label>
             </div>
             <p class="manabase-help"
                data-primer-noncedh-help
-               @(DeckFlow.Web.Models.CommanderBracketCatalog.IsCedh(selectedBracket.Value) ? "hidden" : null)>Moxfield-style adds a clickable table of contents, callout boxes, collapsible combo lines, matchup tables, and ASCII or markdown visuals.</p>
+               @(isCedhBracket ? "hidden" : null)>Moxfield-style adds a clickable table of contents, callout boxes, collapsible combo lines, matchup tables, and ASCII or markdown visuals.</p>
             <p class="manabase-help" data-primer-cedh-style @(isCedhBracket ? null : "hidden")>Full cEDH primer builds the most complete cEDH primer: all cEDH sections plus fast-mana, stax, free-interaction, and meta-matchup depth.</p>
         </fieldset>
 
@@ -233,8 +249,8 @@
             var visibleSections = group.Sections
                 .Where(entry =>
                     string.IsNullOrWhiteSpace(entry.BracketGate)
-                    || (string.Equals(entry.BracketGate, "cedh-only", StringComparison.OrdinalIgnoreCase) && string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase))
-                    || (string.Equals(entry.BracketGate, "casual-only", StringComparison.OrdinalIgnoreCase) && !string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase)))
+                    || (string.Equals(entry.BracketGate, "cedh-only", StringComparison.OrdinalIgnoreCase) && isCedhBracket)
+                    || (string.Equals(entry.BracketGate, "casual-only", StringComparison.OrdinalIgnoreCase) && !isCedhBracket))
                 .ToList();
             var visibleSelectedCount = visibleSections.Count(entry => selectedSectionSet.Contains(entry.Id));
             <details class="result-panel nested-panel primer-group" data-primer-group="@group.Id" open>
@@ -248,8 +264,8 @@
                         var isCedhOnly = string.Equals(entry.BracketGate, "cedh-only", StringComparison.OrdinalIgnoreCase);
                         var isCasualOnly = string.Equals(entry.BracketGate, "casual-only", StringComparison.OrdinalIgnoreCase);
                         var isAvailable = !isCedhOnly && !isCasualOnly
-                            || (isCedhOnly && string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase))
-                            || (isCasualOnly && !string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase));
+                            || (isCedhOnly && isCedhBracket)
+                            || (isCasualOnly && !isCedhBracket);
                         <div class="primer-section"
                              data-primer-section-row
                              data-primer-group-id="@group.Id"
@@ -359,7 +375,9 @@
                         }
                     </div>
                     <div class="panel-heading__actions">
-                        <button type="button" class="copy-button" data-copy-target="primer-output">Copy</button>
+                        <button type="button" class="copy-button" data-copy-target="primer-output"
+                                disabled="@promptCopyDisabled" title="@promptCopyDisabledTitle"
+                                aria-describedby="@promptCopyDescription">Copy</button>
                         <button type="button" class="copy-button" data-expand-target="primer-output" aria-expanded="false">Expand</button>
                     </div>
                 </div>

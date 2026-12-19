@@ -106,7 +106,7 @@ public sealed class DeckComparisonRequest
     }
 
     /// <summary>
-    /// Target Commander bracket for deck A (e.g., casual / focused / cEDH).
+    /// Target Commander bracket for deck A (for example, Unlimited for tier 5).
     /// </summary>
     public string DeckABracket
     {
@@ -115,13 +115,22 @@ public sealed class DeckComparisonRequest
     }
 
     /// <summary>
-    /// Target Commander bracket for deck B (e.g., casual / focused / cEDH).
+    /// Target Commander bracket for deck B (for example, Unlimited for tier 5).
     /// </summary>
     public string DeckBBracket
     {
         get => _deckBBracket;
         set => _deckBBracket = value ?? string.Empty;
     }
+
+    /// <summary>Gets or sets the numeric target Commander bracket for deck A.</summary>
+    public int? DeckABracketTier { get; set; }
+
+    /// <summary>Gets or sets the numeric target Commander bracket for deck B.</summary>
+    public int? DeckBBracketTier { get; set; }
+
+    /// <summary>Gets or sets the Commander ruleset ID associated with the bracket fields.</summary>
+    public string? CommanderRulesetId { get; set; }
 
     /// <summary>
     /// Serialized comparison-response JSON round-tripped between workflow steps and through the comparison artifact zip.

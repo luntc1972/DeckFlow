@@ -1,4 +1,4 @@
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
@@ -58,7 +58,7 @@ public sealed class GeminiVariantSizeTests
             {
                 Format = "Commander",
                 DeckName = "Kraum / Tymna cEDH Primer",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             RepresentativeDecklistText(),
             RepresentativeReferenceText(),
@@ -87,7 +87,7 @@ public sealed class GeminiVariantSizeTests
             {
                 Format = "Commander",
                 DeckName = "Kraum / Tymna cEDH Primer",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             RepresentativeDecklistText(),
             RepresentativeReferenceText(),
@@ -120,31 +120,25 @@ public sealed class GeminiVariantSizeTests
             + "    rule: Tutors and draw improve access to key cards.\n"
             + "Cross-check: Consistent with the computed cEDH bracket.\n"
             + "(These bands are DeckFlow heuristic estimates from decklist signals - re-check and refine.)";
-        var classification = new BracketClassification(
-            5,
-            ["Demonic Tutor", "Vampiric Tutor", "Mystical Tutor", "Rhystic Study", "Underworld Breach"],
-            ["Armageddon"],
-            ["Time Warp"],
+        var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
+        var assessment = new CommanderEvaluator(ruleset).Evaluate(
+            ["Demonic Tutor", "Vampiric Tutor", "Mystical Tutor", "Rhystic Study", "Underworld Breach", "Armageddon", "Time Warp"],
+            CommanderComboEvidence.FromPairs(
             [
-                new TwoCardCombo(["Thassa's Oracle", "Demonic Consultation"], ["Win the game"]),
-                new TwoCardCombo(["Thassa's Oracle", "Tainted Pact"], ["Win the game"]),
-                new TwoCardCombo(["Isochron Scepter", "Dramatic Reversal"], ["Infinite mana"]),
-                new TwoCardCombo(["Heliod, Sun-Crowned", "Walking Ballista"], ["Infinite damage"]),
-                new TwoCardCombo(["Underworld Breach", "Lion's Eye Diamond", "Brain Freeze"], ["Mill the library"]),
-            ],
-            true,
-            "2026-11-16");
+                new CommanderTwoCardCombo("Thassa's Oracle", "Demonic Consultation"),
+                new CommanderTwoCardCombo("Thassa's Oracle", "Tainted Pact"),
+                new CommanderTwoCardCombo("Isochron Scepter", "Dramatic Reversal"),
+                new CommanderTwoCardCombo("Heliod, Sun-Crowned", "Walking Ballista"),
+            ]));
         // Production passes the renderer output directly; the variant adds the facts framing.
-        var bracketFacts = BracketClassificationFactsRenderer.Render(
-            classification,
-            [new BracketTier(5, "cEDH", "Bracket 5", "Competitive decks", "Any turn", -1)]);
+        var bracketFacts = BracketClassificationFactsRenderer.Render(assessment, ruleset);
         var variant = new GeminiAnalysisPromptVariant();
         var prompt = variant.Build(
             new DeckAnalysisRequest
             {
                 Format = "Commander",
                 DeckName = "Kraum / Tymna cEDH Primer",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             RepresentativeDecklistText(),
             RepresentativeReferenceText(),
@@ -221,7 +215,7 @@ public sealed class GeminiVariantSizeTests
         var result = await service.BuildAsync(new DeckPrimerRequest
         {
             DeckText = RepresentativeDecklistText(),
-            TargetCommanderBracket = "cEDH",
+            TargetCommanderBracket = "Unlimited",
             SelectedSectionIds =
             [
                 "verified-combos",
@@ -261,6 +255,7 @@ public sealed class GeminiVariantSizeTests
         return new DeckPrimerPacketService(
             new PrimerPromptVariantRegistry(variants),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (_, _) => Task.FromResult(RepresentativeDeckEntries().ToList()),
             findCombosAsyncOverride: (_, _) => Task.FromResult<CommanderSpellbookResult?>(RepresentativeComboResult()),
             getTopArchetypesAsyncOverride: (_, _) => Task.FromResult<IReadOnlyList<EdhTop16Entry>>(
@@ -374,7 +369,7 @@ public sealed class GeminiVariantSizeTests
         => new(
             Name: name,
             CommanderName: commander,
-            Bracket: CommanderBracketCatalog.Find("cEDH")!,
+            Bracket: CommanderBracketCatalog.Find("Unlimited")!,
             MainboardCount: 99,
             Lands: 30,
             Creatures: 12,

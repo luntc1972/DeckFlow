@@ -62,7 +62,7 @@ afterEach(() => {
 });
 
 describe('cut-lab scenario storage', () => {
-  it('preserves quantity adjustments when scenario save rebuilds hidden state from the DOM', () => {
+  it('marks a re-saved session and preserves its quantity adjustments', () => {
     document.body.innerHTML = `
       <form data-cache-key="cut-lab">
         <input type="hidden" name="CutLabStateJson" value='${JSON.stringify({
@@ -132,6 +132,12 @@ describe('cut-lab scenario storage', () => {
           </tr>
         </tbody>
       </table>
+      <div class="warning-banner" role="status">
+        <ul>
+          <li data-cut-lab-legacy-bracket-scale="true">Re-check this session's bracket.</li>
+          <li>Banned-card check unavailable</li>
+        </ul>
+      </div>
       <input data-cut-lab-scenario-name value="Exact 100" />
       <button type="button" data-cut-lab-scenario-save>Save</button>
       <div data-cut-lab-scenario-list></div>
@@ -139,6 +145,9 @@ describe('cut-lab scenario storage', () => {
     `;
 
     document.dispatchEvent(new Event('DOMContentLoaded'));
+    const rebuiltState = document.querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')?.value;
+    expect(JSON.parse(rebuiltState ?? '{}')).toMatchObject({ commander: 'Zur the Enchanter' });
+    expect(rebuiltState).not.toContain('"bracketScale"');
     document.querySelector<HTMLElement>('[data-cut-lab-scenario-save]')?.click();
 
     const [scenario] = scenarioApi().listScenarios();
@@ -146,9 +155,14 @@ describe('cut-lab scenario storage', () => {
 
     const savedState = scenarioApi().loadScenario(scenario.id);
     expect(savedState).toContain('"quantityAdjustments":[{"name":"Island","delta":-2,"isAddedBasic":false}]');
+    expect(savedState).toContain('"bracketScale":"December2026"');
+    expect(document.querySelector('[data-cut-lab-legacy-bracket-scale]')).toBeNull();
+    expect(document.querySelector('.warning-banner li')?.textContent).toBe('Banned-card check unavailable');
+    expect(document.querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')?.value)
+      .toContain('"bracketScale":"December2026"');
   });
 
-  it('saves, lists, loads, and deletes a scenario using the exact state JSON', () => {
+  it('saves, lists, loads, and deletes a scenario with a December bracket scale', () => {
     const api = scenarioApi();
     const stateJson = '{"goals":{"commanderByTurn":3},"pool":["Sol Ring"]}';
 
@@ -158,7 +172,10 @@ describe('cut-lab scenario storage', () => {
     expect(scenarios).toHaveLength(1);
     expect(scenarios[0].name).toBe('Goldfish opener');
     expect(scenarios[0].savedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(api.loadScenario(scenarios[0].id)).toBe(stateJson);
+    expect(JSON.parse(api.loadScenario(scenarios[0].id)!)).toEqual({
+      ...JSON.parse(stateJson),
+      bracketScale: 'December2026',
+    });
 
     expect(api.deleteScenario(scenarios[0].id)).toBe(true);
     expect(api.listScenarios()).toEqual([]);
@@ -255,7 +272,7 @@ describe('cut-lab scenario storage', () => {
     expect(document.querySelector<HTMLSelectElement>('#cut-lab-input-source')?.value).toBe('PasteText');
     expect(document.querySelector<HTMLInputElement>('#cut-lab-deck-url')?.value).toBe('');
     expect(document.querySelector<HTMLTextAreaElement>('#cut-lab-deck-text')?.value).toBe('');
-    expect(document.querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')?.value).toBe(savedStateJson);
+    expect(document.querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')?.value).toBe(api.loadScenario(savedScenario.id));
     expect(removeItemSpy).toHaveBeenCalledWith('decksync-form-state-cut-lab');
     expect(removeItemSpy).toHaveBeenCalledWith('decksync-form-state-cut-lab:savedAt');
     expect(clearLastDeckSpy).toHaveBeenCalledOnce();

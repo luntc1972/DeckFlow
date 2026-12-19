@@ -120,6 +120,36 @@ public sealed class AnalysisPromptApiControllerTests
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 
+    [Fact]
+    public async Task PostAsync_LegacyBracket_ReturnsValidationMessage()
+    {
+        var service = new FakePacketService();
+        var controller = CreateController(service);
+        var request = new AnalysisPromptApiRequest { DeckText = "1 Sol Ring", TargetCommanderBracket = "Optimized" };
+
+        var result = await controller.PostAsync(request, CancellationToken.None);
+
+        var error = Assert.IsType<BadRequestObjectResult>(result.Result);
+        var body = System.Text.Json.JsonSerializer.SerializeToElement(error.Value);
+        Assert.Equal(LiveBracketValidationTests.ValidBracketError, body.GetProperty("Message").GetString());
+        Assert.Null(service.LastRequest);
+    }
+
+    [Theory]
+    [InlineData("High-Power")]
+    [InlineData("4")]
+    public async Task PostAsync_CurrentBracket_BuildsAnalysisWithCanonicalName(string bracket)
+    {
+        var service = new FakePacketService();
+        var controller = CreateController(service);
+        var request = new AnalysisPromptApiRequest { DeckText = "1 Sol Ring", TargetCommanderBracket = bracket };
+
+        var result = await controller.PostAsync(request, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Equal("High-Power", Assert.IsType<DeckAnalysisRequest>(service.LastRequest).TargetCommanderBracket);
+    }
+
     private static AnalysisPromptApiController CreateController(
         IDeckAnalysisPacketService service,
         string environment = "Development")

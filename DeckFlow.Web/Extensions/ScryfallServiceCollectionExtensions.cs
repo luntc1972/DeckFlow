@@ -1,4 +1,5 @@
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
@@ -53,7 +54,8 @@ public static class ScryfallServiceCollectionExtensions
         services.AddSingleton<ICardDiscoveryProvider>(sp =>
             new ScryfallCardDiscoveryProvider(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
-                sp.GetRequiredService<ResiliencePipelineProvider<string>>()));
+                sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>()));
         services.AddSingleton<CardLookupCache>();
         services.AddSingleton(sp =>
             new ScryfallCardLookupService(
@@ -82,7 +84,7 @@ public static class ScryfallServiceCollectionExtensions
             sp.GetRequiredService<ScryfallCollectionCardCache>()));
         services.AddSingleton<ICanonicalCardNameResolver, ScryfallCanonicalCardNameResolver>();
         services.AddSingleton<IMechanicLookupService, WotcMechanicLookupService>();
-        services.AddSingleton(_ => CommanderBanRulesetProvider.Default);
+        services.AddSingleton<ICommanderRulesetProvider, EmbeddedCommanderRulesetProvider>();
         services.AddSingleton<ICommanderBanListService, CommanderBanListService>();
         services.AddSingleton<ICommanderSpellbookService>(sp =>
             new CommanderSpellbookService(

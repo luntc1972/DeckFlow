@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers;
@@ -29,6 +30,7 @@ public sealed class DeckPrimerStalenessControllerTests
         });
         var controller = CreateController(service, staleFlagEnabled: false);
         var request = CreateRequest(DeckV1Text);
+        request.TargetCommanderBracket = "Exhibition";
 
         var postModel = await PostModel(controller, request);
         var download = Assert.IsType<FileContentResult>(await controller.DeckPrimerDownload(request));
@@ -41,6 +43,7 @@ public sealed class DeckPrimerStalenessControllerTests
         Assert.Null(postModel.GeneratedPrimerHash);
         Assert.False(postModel.IsStale);
         Assert.Null(postModel.ChangedCardCount);
+        Assert.Null(uploadModel.ErrorMessage);
         Assert.False(uploadModel.StaleDetectionEnabled);
         Assert.Null(uploadModel.GeneratedPrimerHash);
         Assert.False(uploadModel.IsStale);
@@ -118,6 +121,76 @@ public sealed class DeckPrimerStalenessControllerTests
         Assert.Equal(callsBeforeUpload, loadCallCount);
     }
 
+    [Theory]
+    [InlineData(DeckV2Text)]
+    [InlineData(null)]
+    public async Task FlagOff_UploadBuildsWithSubmittedDeckOrArchivedSnapshot(string? submittedDeckText)
+    {
+        var loadedSources = new List<string>();
+        var service = CreateService(source =>
+        {
+            loadedSources.Add(source);
+            return EntriesForSource(source);
+        });
+        var controller = CreateController(service, staleFlagEnabled: false);
+        var download = Assert.IsType<FileContentResult>(await controller.DeckPrimerDownload(CreateRequest(DeckV1Text)));
+        Assert.Contains(DeckV1Text, loadedSources);
+        loadedSources.Clear();
+
+        using var stream = new MemoryStream(download.FileContents);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var reader = new StreamReader(archive.GetEntry("10-primer-deck-list.txt")!.Open());
+        var archivedDeck = (await reader.ReadToEndAsync()).TrimEnd();
+        var uploadModel = await UploadModel(controller, download.FileContents, new DeckPrimerRequest
+        {
+            DeckText = submittedDeckText ?? string.Empty,
+            DeckInputSource = DeckInputSource.PasteText,
+        });
+
+        Assert.Null(uploadModel.ErrorMessage);
+        Assert.NotEmpty(loadedSources);
+        Assert.All(loadedSources, source => Assert.Equal(submittedDeckText ?? archivedDeck, source));
+        Assert.Equal(DeckInputSource.PasteText, uploadModel.Request.DeckInputSource);
+        Assert.Equal("Clash", uploadModel.Request.TargetCommanderBracket);
+    }
+
+    [Theory]
+    [InlineData("https://moxfield.com/decks/test-deck", DeckV2Text, DeckInputSource.PublicUrl)]
+    [InlineData("https://moxfield.com/decks/test-deck", "", DeckInputSource.PublicUrl)]
+    [InlineData(" ", DeckV2Text, DeckInputSource.PasteText)]
+    public async Task FlagOff_UploadBuildsWithSubmittedUrlOrArchivedSnapshot(
+        string deckUrl, string deckText, DeckInputSource expectedInputSource)
+    {
+        var loadedSources = new List<string>();
+        var service = CreateService(source =>
+        {
+            loadedSources.Add(source);
+            return EntriesForSource(source);
+        });
+        var controller = CreateController(service, staleFlagEnabled: false);
+        var download = Assert.IsType<FileContentResult>(await controller.DeckPrimerDownload(CreateRequest(DeckV1Text)));
+        loadedSources.Clear();
+
+        using var stream = new MemoryStream(download.FileContents);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var reader = new StreamReader(archive.GetEntry("10-primer-deck-list.txt")!.Open());
+        var archivedDeck = (await reader.ReadToEndAsync()).TrimEnd();
+        var uploadModel = await UploadModel(controller, download.FileContents, new DeckPrimerRequest
+        {
+            DeckInputSource = DeckInputSource.PublicUrl,
+            DeckUrl = deckUrl,
+            DeckText = deckText,
+        });
+
+        var usesSubmittedUrl = expectedInputSource == DeckInputSource.PublicUrl;
+        Assert.Null(uploadModel.ErrorMessage);
+        Assert.NotEmpty(loadedSources);
+        Assert.All(loadedSources, source => Assert.Equal(usesSubmittedUrl ? deckUrl : archivedDeck, source));
+        Assert.Equal(expectedInputSource, uploadModel.Request.DeckInputSource);
+        Assert.Equal(usesSubmittedUrl ? deckUrl : string.Empty, uploadModel.Request.DeckUrl);
+        Assert.Equal(usesSubmittedUrl ? deckText : archivedDeck, uploadModel.Request.DeckText);
+    }
+
     [Fact]
     public async Task FlagOn_UploadWithoutCurrentDeck_RestoresSnapshotAndSuppressesStaleBanner()
     {
@@ -167,6 +240,39 @@ public sealed class DeckPrimerStalenessControllerTests
         Assert.Equal(generatedModel.PrimerPromptText, uploadModel.PrimerPromptText);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeckPrimer_LegacyBracket_ShowsValidationError(bool download)
+    {
+        var controller = new DeckPrimerController(
+            new StubDeckPrimerPacketService(),
+            new PacketSessionCache(),
+            NullLogger<DeckPrimerController>.Instance);
+        var request = CreateRequest(DeckV1Text);
+        request.TargetCommanderBracket = "Upgraded";
+
+        var result = download ? await controller.DeckPrimerDownload(request) : await controller.DeckPrimer(request);
+
+        Assert.Equal(LiveBracketValidationTests.ValidBracketError, ViewModel(result).ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("Clash")]
+    [InlineData("3")]
+    public async Task DeckPrimer_CurrentBracket_BuildsPrimerWithCanonicalName(string bracket)
+    {
+        var controller = CreateController(CreateService(EntriesForSource), staleFlagEnabled: true);
+        var request = CreateRequest(DeckV1Text);
+        request.TargetCommanderBracket = bracket;
+
+        var model = await PostModel(controller, request);
+
+        Assert.Null(model.ErrorMessage);
+        Assert.False(string.IsNullOrWhiteSpace(model.PrimerPromptText));
+        Assert.Equal("Clash", model.Request.TargetCommanderBracket);
+    }
+
     private static async Task<DeckPrimerViewModel> PostModel(DeckPrimerController controller, DeckPrimerRequest request)
     {
         var result = await controller.DeckPrimer(request);
@@ -205,6 +311,7 @@ public sealed class DeckPrimerStalenessControllerTests
         => new(
             new PrimerPromptVariantRegistry([new TestPrimerPromptVariant(AiPlatform.ChatGpt)]),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (source, _) => Task.FromResult(loadEntries(source).ToList()),
             findCombosAsyncOverride: (_, _) => Task.FromResult<CommanderSpellbookResult?>(null),
             getTopArchetypesAsyncOverride: (_, _) => Task.FromResult<IReadOnlyList<EdhTop16Entry>>([]),
@@ -236,7 +343,7 @@ public sealed class DeckPrimerStalenessControllerTests
         => new()
         {
             DeckText = deckText,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = AiPlatform.ChatGpt.Key,
             SelectedSectionIds = ["verified-combos"]
         };

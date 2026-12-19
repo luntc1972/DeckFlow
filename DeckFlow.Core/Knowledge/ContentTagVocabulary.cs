@@ -1,3 +1,5 @@
+using DeckFlow.Core.Commander;
+
 namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
@@ -26,16 +28,13 @@ public static class ContentTagVocabulary
         "value-engine"
     };
 
-    /// <summary>Allowlisted Wizards February 2025 Commander bracket tag values.</summary>
+    /// <summary>The competitive Commander content tag.</summary>
+    public const string Cedh = "cEDH";
+
+    /// <summary>Allowlisted Commander ruleset tier names and the competitive Commander content tag.</summary>
     public static readonly IReadOnlySet<string> Brackets = new HashSet<string>(
-        StringComparer.OrdinalIgnoreCase)
-    {
-        "Exhibition",
-        "Core",
-        "Upgraded",
-        "Optimized",
-        "cEDH"
-    };
+        CommanderRuleset.LoadEmbedded().Tiers.Select(tier => tier.Name).Append(Cedh),
+        StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Allowlisted functional card category tag values.</summary>
     public static readonly IReadOnlySet<string> CardCategories = new HashSet<string>(

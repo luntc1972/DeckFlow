@@ -400,6 +400,11 @@ summary:focus-visible,
   flex-shrink: 0;
 }
 
+.copy-button:disabled[aria-describedby="stale-prompt-ruleset"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .run-button:disabled,
 .run-button[aria-disabled="true"],
 .clear-cache-button:disabled,
@@ -4197,7 +4202,7 @@ details.cutlab-collapsible > div.cutlab-package-help > p.cutlab-package-help__he
   color: var(--ink, #2d3748);
 }
 
-/* .bracket-stamp: effective-date + re-confirm advisory (BRACKET-05). Quieter than
+/* .bracket-stamp: Commander ruleset effective date (BRACKET-05). Quieter than
    .bracket-badge — left rule in --accent, small muted text so it does not compete visually. */
 .bracket-stamp {
   font-size: var(--fs-xs, 0.75rem);

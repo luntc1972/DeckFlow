@@ -164,13 +164,19 @@ public sealed class DeckAnalysisRequest
     }
 
     /// <summary>
-    /// Target Commander bracket the user wants the AI to grade the deck against (e.g., casual / focused / cEDH).
+    /// Target Commander bracket the user wants the AI to grade the deck against (for example, Unlimited for tier 5).
     /// </summary>
     public string TargetCommanderBracket
     {
         get => _targetCommanderBracket;
         set => _targetCommanderBracket = value ?? string.Empty;
     }
+
+    /// <summary>Gets or sets the numeric target Commander bracket.</summary>
+    public int? TargetCommanderBracketTier { get; set; }
+
+    /// <summary>Gets or sets the Commander ruleset ID associated with the bracket fields.</summary>
+    public string? CommanderRulesetId { get; set; }
 
     /// <summary>
     /// The AI platform the user intends to paste the generated artifact into.

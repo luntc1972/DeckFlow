@@ -122,6 +122,79 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await CheckRetagSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<(string KeyType, string Key, string TagValue, string? Transcript)>(new CommandDefinition(
+            ListLegacyBracketTaggedItemsSql,
+            new
+            {
+                bracket = ContentTagDimension.Bracket,
+                youtube = ContentSourceType.Youtube,
+                podcast = ContentSourceType.Podcast,
+                core = "Core",
+                upgraded = "Upgraded",
+                optimized = "Optimized",
+                cedh = ContentTagVocabulary.Cedh,
+                unlimited = "Unlimited"
+            },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return rows.GroupBy(row => (row.KeyType, row.Key))
+            .OrderBy(group => group.Key.KeyType, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Key, StringComparer.Ordinal)
+            .Select(group => new LegacyBracketTaggedItem(
+                group.Key.KeyType,
+                group.Key.Key,
+                group.Select(row => row.TagValue).OrderBy(tag => tag, StringComparer.Ordinal).ToArray(),
+                group.First().Transcript))
+            .ToArray();
+    }
+
+    private async Task CheckRetagSchemaAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        var sql = _connectionInfo.IsSqlite
+            ? "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN @tables"
+            : """
+              SELECT table_name FROM information_schema.tables
+               WHERE table_schema = ANY(current_schemas(false))
+                 AND table_type = 'BASE TABLE' AND table_name = ANY(@tables)
+              """;
+        string[] tables = ["content_videos", "content_tags", "content_transcripts"];
+        var existing = await connection.QueryAsync<string>(
+            new CommandDefinition(sql, new { tables }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        var missing = tables.Except(existing, StringComparer.Ordinal).ToArray();
+        if (missing.Length > 0)
+        {
+            throw new MissingContentSchemaException(missing);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<ContentVideo?> GetVideoByNaturalKeyAsync(
+        string keyType,
+        string key,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var parameters = keyType switch
+        {
+            ContentSourceType.Youtube => new { youtubeVideoId = (string?)key, rssGuid = (string?)null },
+            ContentSourceType.Podcast => new { youtubeVideoId = (string?)null, rssGuid = (string?)key },
+            _ => throw new ArgumentOutOfRangeException(nameof(keyType), keyType, "Unknown content natural-key type.")
+        };
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await connection.QuerySingleOrDefaultAsync<ContentVideo>(new CommandDefinition(
+            GetVideoByNaturalKeySql,
+            parameters,
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<ContentVideo>> ListVideosPendingDistillAsync(
         long sourceId,
         CancellationToken cancellationToken = default)
@@ -298,6 +371,50 @@ public sealed class ContentVideoStore : IContentVideoStore
             ClearDistillOutputSql,
             new { videoId },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task ReplaceDistillOutputAsync(
+        long videoId,
+        string body,
+        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(body);
+        ArgumentNullException.ThrowIfNull(clips);
+        ArgumentNullException.ThrowIfNull(tagsByDimension);
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteAsync(new CommandDefinition(
+            ClearDistillOutputSql, new { videoId }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            InsertSummarySql, new { videoId, body }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        foreach (var (timestampS, excerpt, sortOrder) in clips)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(excerpt);
+            await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                InsertClipSql, new { videoId, timestampS, excerpt, sortOrder }, transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+        }
+
+        foreach (var (dimension, tags) in tagsByDimension)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(dimension);
+            foreach (var tagValue in tags)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(tagValue);
+                await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                    InsertTagSql, new { videoId, dimension, tagValue }, transaction,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -546,6 +663,42 @@ public sealed class ContentVideoStore : IContentVideoStore
           FROM content_videos
          WHERE source_id = @sourceId
            AND youtube_video_id = @youtubeVideoId;
+        """;
+
+    private const string ListLegacyBracketTaggedItemsSql = """
+        WITH bracket_tags AS (
+            SELECT video_id, tag_value, LOWER(tag_value) AS normalized_tag
+              FROM content_tags
+             WHERE dimension = @bracket
+        ), legacy_items AS (
+            SELECT video_id
+              FROM bracket_tags
+             GROUP BY video_id
+            HAVING MAX(CASE WHEN normalized_tag IN (LOWER(@core), LOWER(@upgraded), LOWER(@optimized)) THEN 1 ELSE 0 END) = 1
+                OR (MAX(CASE WHEN normalized_tag = LOWER(@cedh) THEN 1 ELSE 0 END) = 1
+                    AND MAX(CASE WHEN normalized_tag = LOWER(@unlimited) THEN 1 ELSE 0 END) = 0)
+        )
+        SELECT CASE WHEN v.youtube_video_id IS NOT NULL THEN @youtube ELSE @podcast END,
+               COALESCE(v.youtube_video_id, v.rss_guid),
+               t.tag_value,
+               (SELECT body FROM content_transcripts WHERE video_id = v.id ORDER BY id DESC LIMIT 1)
+          FROM legacy_items l
+          JOIN content_videos v ON v.id = l.video_id
+          JOIN bracket_tags t ON t.video_id = l.video_id;
+        """;
+
+    private const string GetVideoByNaturalKeySql = """
+        SELECT id,
+               source_id,
+               youtube_video_id,
+               rss_guid,
+               title,
+               video_url,
+               published_utc,
+               transcript_status,
+               created_utc
+          FROM content_videos
+         WHERE youtube_video_id = @youtubeVideoId OR rss_guid = @rssGuid;
         """;
 
     private const string ListVideosPendingDistillSql = """

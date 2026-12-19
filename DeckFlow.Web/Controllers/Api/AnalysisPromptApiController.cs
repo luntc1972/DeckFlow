@@ -1,4 +1,5 @@
 using System.Net;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.Api;
 using DeckFlow.Web.Security;
@@ -35,6 +36,7 @@ public sealed class AnalysisPromptApiController : ControllerBase
     private readonly IDeckAnalysisPacketService _deckAnalysisPacketService;
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger<AnalysisPromptApiController> _logger;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
 
     /// <summary>
     /// Creates the development-only analysis-prompt API controller.
@@ -42,10 +44,12 @@ public sealed class AnalysisPromptApiController : ControllerBase
     /// <param name="deckAnalysisPacketService">Service that loads the deck and builds the analysis prompt.</param>
     /// <param name="environment">Host environment used to gate the endpoint to Development.</param>
     /// <param name="logger">Logger for validation/upstream warnings.</param>
+    /// <param name="rulesetProvider">Provider for the active Commander ruleset.</param>
     public AnalysisPromptApiController(
         IDeckAnalysisPacketService deckAnalysisPacketService,
         IWebHostEnvironment environment,
-        ILogger<AnalysisPromptApiController> logger)
+        ILogger<AnalysisPromptApiController> logger,
+        ICommanderRulesetProvider? rulesetProvider = null)
     {
         ArgumentNullException.ThrowIfNull(deckAnalysisPacketService);
         ArgumentNullException.ThrowIfNull(environment);
@@ -54,6 +58,7 @@ public sealed class AnalysisPromptApiController : ControllerBase
         _deckAnalysisPacketService = deckAnalysisPacketService;
         _environment = environment;
         _logger = logger;
+        _rulesetProvider = rulesetProvider ?? new EmbeddedCommanderRulesetProvider();
     }
 
     /// <summary>
@@ -106,7 +111,6 @@ public sealed class AnalysisPromptApiController : ControllerBase
             DeckText = request.DeckText ?? string.Empty,
             Format = string.IsNullOrWhiteSpace(request.Format) ? "Commander" : request.Format,
             DeckName = request.DeckName ?? string.Empty,
-            TargetCommanderBracket = request.TargetCommanderBracket ?? string.Empty,
             TargetAiPlatform = string.IsNullOrWhiteSpace(request.TargetAiPlatform) ? "ChatGPT" : request.TargetAiPlatform,
             SelectedAnalysisQuestions = questions,
             IncludeCandidateReferencesInAnalysis = request.IncludeCandidateReferencesInAnalysis,
@@ -114,6 +118,7 @@ public sealed class AnalysisPromptApiController : ControllerBase
 
         try
         {
+            deckRequest.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket ?? string.Empty, _rulesetProvider.Ruleset);
             var result = await _deckAnalysisPacketService.BuildAsync(deckRequest, cancellationToken).ConfigureAwait(false);
             var promptText = result.AnalysisPromptText ?? string.Empty;
             return Ok(new AnalysisPromptApiResponse(

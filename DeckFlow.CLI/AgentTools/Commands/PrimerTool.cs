@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,17 +16,25 @@ internal static class PrimerTool
         var command = new Command("primer", "Build a deck-primer prompt packet.");
         var deck = AgentToolOptions.Deck("--deck");
         var bracket = new Option<string>("--bracket", "Target Commander bracket.") { IsRequired = true };
+        var cedhIntent = new Option<bool>("--cedh-intent", "Set cEDH intent for tier 5.");
         var platform = AgentToolOptions.Platform();
         var format = new Option<string>("--format", () => "Commander", "Target Magic format.");
         var deckName = new Option<string?>("--deck-name", "Optional deck name.");
         command.AddOption(deck);
         command.AddOption(bracket);
+        command.AddOption(cedhIntent);
         command.AddOption(platform);
         command.AddOption(format);
         command.AddOption(deckName);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
             var selectedBracket = AgentToolOptions.RequireBracket(parsed.GetValueForOption(bracket));
+            var hasCedhIntent = parsed.GetValueForOption(cedhIntent);
+            if (hasCedhIntent && selectedBracket.Number != CommanderRuleset.CedhTierNumber)
+            {
+                throw new AgentToolInputException($"--cedh-intent is valid only with tier {CommanderRuleset.CedhTierNumber} ({AgentToolOptions.Ruleset.GetTier(CommanderRuleset.CedhTierNumber).Name}).");
+            }
+
             var platformKey = AgentToolOptions.PlatformKey(parsed.GetValueForOption(platform));
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
             var request = new DeckPrimerRequest
@@ -35,6 +44,9 @@ internal static class PrimerTool
                 DeckUrl = input.Url,
                 DeckText = input.Text,
                 TargetCommanderBracket = selectedBracket.Value,
+                TargetCommanderBracketTier = selectedBracket.Number,
+                CommanderRulesetId = AgentToolOptions.Ruleset.RulesetId,
+                CedhIntent = hasCedhIntent,
                 TargetAiPlatform = platformKey,
                 Format = parsed.GetValueForOption(format)!,
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,

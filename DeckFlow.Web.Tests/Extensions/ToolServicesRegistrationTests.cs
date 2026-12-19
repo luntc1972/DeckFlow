@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -30,7 +31,6 @@ public sealed class ToolServicesRegistrationTests
 {
     private static readonly (Type ServiceType, ServiceLifetime Lifetime)[] OriginalServices =
     [
-        (typeof(IGameChangerCatalogService), ServiceLifetime.Singleton),
         (typeof(ICedhLandBaselineProvider), ServiceLifetime.Singleton),
         (typeof(IRoleFloorBaselineProvider), ServiceLifetime.Singleton),
         (typeof(IManabaseBaselineProvider), ServiceLifetime.Singleton),
@@ -93,6 +93,22 @@ public sealed class ToolServicesRegistrationTests
                 Assert.NotSame(first, second);
             }
         }
+    }
+
+    [Fact]
+    public async Task WarmCommanderRuleset_RegisteredProvider_LoadsRulesetForStartupAndDeckModules()
+    {
+        using var dataDirectory = new RealHostDataDirectory();
+        await using var app = Program.BuildApp(Array.Empty<string>());
+
+        var ruleset = Program.WarmCommanderRuleset(app.Services);
+        Assert.Equal("commander-2026-12-14", ruleset.RulesetId);
+        var provider = app.Services.GetRequiredService<ICommanderRulesetProvider>();
+        Assert.Same(ruleset, provider.Ruleset);
+
+        using var scope = app.Services.CreateScope();
+        Assert.Same(provider, scope.ServiceProvider.GetRequiredService<ICommanderRulesetProvider>());
+        Assert.IsType<ConfigurationAnalysisService>(scope.ServiceProvider.GetRequiredService<IConfigurationAnalysisService>());
     }
 
     [Theory]

@@ -162,7 +162,7 @@
         <ul>
             @foreach (var warning in Model.Warnings)
             {
-                <li>@(CutLabCardNames.ToDisplayName(warning))</li>
+                <li data-cut-lab-legacy-bracket-scale="@(warning == CutLabPageService.LegacyBracketScaleNotice ? "true" : null)">@(CutLabCardNames.ToDisplayName(warning))</li>
             }
         </ul>
     </div>
@@ -285,7 +285,7 @@
                 <ul>
                     @foreach (var warning in Model.Warnings)
                     {
-                        <li>@(CutLabCardNames.ToDisplayName(warning))</li>
+                        <li data-cut-lab-legacy-bracket-scale="@(warning == CutLabPageService.LegacyBracketScaleNotice ? "true" : null)">@(CutLabCardNames.ToDisplayName(warning))</li>
                     }
                 </ul>
             </div>

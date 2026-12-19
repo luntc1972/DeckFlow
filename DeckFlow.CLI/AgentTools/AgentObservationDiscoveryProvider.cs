@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.Http;
@@ -10,14 +11,15 @@ namespace DeckFlow.CLI.AgentTools;
 /// <summary>Uses the shared discovery provider without following Scryfall pagination in a session.</summary>
 internal sealed class AgentObservationDiscoveryProvider(
     IScryfallRestClientFactory clientFactory,
-    ResiliencePipelineProvider<string> pipelineProvider) : ICardDiscoveryProvider
+    ResiliencePipelineProvider<string> pipelineProvider,
+    ICommanderRulesetProvider rulesetProvider) : ICardDiscoveryProvider
 {
     public async Task<DiscoverySearchPage> SearchAsync(DiscoveryQuery query, CancellationToken cancellationToken = default)
     {
         using var client = clientFactory.Create();
         var pipeline = pipelineProvider.GetPipeline<RestResponse>("scryfall") ?? ResiliencePipeline<RestResponse>.Empty;
         var truncated = false;
-        var provider = new ScryfallCardDiscoveryProvider(clientFactory, pipelineProvider, client,
+        var provider = new ScryfallCardDiscoveryProvider(clientFactory, pipelineProvider, rulesetProvider, client,
             async (request, token) =>
             {
                 var response = await ScryfallThrottle.ExecuteAsync(

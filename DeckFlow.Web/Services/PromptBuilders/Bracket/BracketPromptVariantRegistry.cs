@@ -1,4 +1,4 @@
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
@@ -29,25 +29,21 @@ internal sealed class BracketPromptVariantRegistry
     /// <paramref name="platform"/> is not registered.
     /// </summary>
     /// <param name="platform">AI platform to render for.</param>
-    /// <param name="classification">The computed bracket classification for the deck.</param>
-    /// <param name="targetBracketNumber">Target bracket number, or null for classify-only.</param>
+    /// <param name="assessment">The computed Commander assessment, including the chosen target if any.</param>
     /// <param name="deckName">Optional deck name for context labelling.</param>
-    /// <param name="tiers">The five bracket tier definitions from the catalog.</param>
-    /// <param name="catalog">The Game Changers catalog used for this classification.</param>
+    /// <param name="ruleset">The Commander ruleset used for the assessment.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The rendered bracket prompt body for the target platform.</returns>
     public string Build(
         AiPlatform platform,
-        BracketClassification classification,
-        int? targetBracketNumber,
+        CommanderAssessment assessment,
         string? deckName,
-        IReadOnlyList<BracketTier> tiers,
-        GameChangerCatalog catalog,
+        CommanderRuleset ruleset,
         CancellationToken cancellationToken = default)
     {
         var variant = _variants.TryGetValue(platform, out var found)
             ? found
             : _variants[AiPlatform.Default];
-        return variant.Build(classification, targetBracketNumber, deckName, tiers, catalog, cancellationToken);
+        return variant.Build(assessment, deckName, ruleset, cancellationToken);
     }
 }

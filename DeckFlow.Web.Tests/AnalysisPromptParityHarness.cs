@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 
@@ -13,12 +14,12 @@ internal static class AnalysisPromptParityHarness
         var registry = new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
         });
         return registry.Build(
             AiPlatform.Normalize(platformName),
-            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "cEDH" },
+            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "Unlimited" },
             "1 Sol Ring", "Reference text", "{}", commanderName: null,
             selectedQuestionIds: [], bannedCards: [], comboResult: null,
             includeCardVersions: false, enrichments: enrichments);

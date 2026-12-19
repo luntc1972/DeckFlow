@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using AngleSharp.Html.Parser;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
@@ -198,19 +199,79 @@ public sealed class DeckPrimerBannerRenderTests
         // lacks an existing equivalent render harness in this test project.
     }
 
+    [Fact]
+    public async Task BracketOptions_RenderCurrentNamesWithStableTierNumbers()
+    {
+        string html = await RenderDeckPrimerViewAsync(BuildModel(
+            staleDetectionEnabled: false,
+            generatedPrimerHash: null,
+            isStale: false,
+            changedCardCount: null,
+            primerPromptText: string.Empty));
+        var document = new HtmlParser().ParseDocument(html);
+        var options = document.QuerySelectorAll("select[data-primer-bracket] option");
+
+        Assert.Collection(options,
+            option => AssertBracketOption(option, "Exhibition", "1"),
+            option => AssertBracketOption(option, "Battlecruiser", "2"),
+            option => AssertBracketOption(option, "Clash", "3"),
+            option => AssertBracketOption(option, "High-Power", "4"),
+            option => AssertBracketOption(option, "Unlimited", "5"));
+
+        static void AssertBracketOption(AngleSharp.Dom.IElement option, string value, string tierNumber)
+        {
+            Assert.Equal(value, option.GetAttribute("value"));
+            Assert.Equal(tierNumber, option.GetAttribute("data-tier-number"));
+        }
+    }
+
+    [Theory]
+    [InlineData("High-Power", true, true, false)]
+    [InlineData("Unlimited", false, false, false)]
+    [InlineData("Unlimited", true, false, true)]
+    public async Task DeckPrimerView_WithCedhIntent_RendersToggleAndStyleGates(
+        string bracket, bool cedhIntent, bool toggleDisabled, bool effectiveCedh)
+    {
+        string html = await RenderDeckPrimerViewAsync(BuildModel(
+            staleDetectionEnabled: false,
+            generatedPrimerHash: null,
+            isStale: false,
+            changedCardCount: null,
+            primerPromptText: string.Empty,
+            bracket: bracket,
+            cedhIntent: cedhIntent));
+        var document = new HtmlParser().ParseDocument(html);
+
+        var toggle = Assert.Single(document.QuerySelectorAll("form[data-primer-form] input[name=CedhIntent]"));
+        Assert.Equal("checkbox", toggle.GetAttribute("type"));
+        Assert.Equal("true", toggle.GetAttribute("value"));
+        Assert.True(toggle.HasAttribute("data-primer-cedh-intent"));
+        Assert.Equal(cedhIntent, toggle.HasAttribute("checked"));
+        Assert.Equal(toggleDisabled, toggle.HasAttribute("disabled"));
+
+        var tierFive = Assert.Single(document.QuerySelectorAll("option[data-tier-number='5']"));
+        Assert.DoesNotContain("cedh-meta-macro-matchups", tierFive.GetAttribute("data-preset-ids"));
+        Assert.Contains("cedh-meta-macro-matchups", tierFive.GetAttribute("data-cedh-preset-ids"));
+        var style = Assert.Single(document.QuerySelectorAll("input[name=PrimerStyle][value=FullCedh]"));
+        Assert.Equal(!effectiveCedh, style.HasAttribute("disabled"));
+    }
+
     private static DeckPrimerViewModel BuildModel(
         bool staleDetectionEnabled,
         string? generatedPrimerHash,
         bool isStale,
         int? changedCardCount,
-        string primerPromptText) => new()
+        string primerPromptText,
+        string bracket = "High-Power",
+        bool cedhIntent = false) => new()
         {
             Request = new DeckPrimerRequest
             {
                 DeckInputSource = DeckInputSource.PasteText,
                 DeckText = "1 Sol Ring",
                 TargetAiPlatform = "ChatGPT",
-                TargetCommanderBracket = "Optimized",
+                TargetCommanderBracket = bracket,
+                CedhIntent = cedhIntent,
             },
             InputSummary = "Test deck · 99 cards + 1 commander",
             SuggestedChatTitle = "Test Commander Primer",

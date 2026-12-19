@@ -1,11 +1,12 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Modular;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Modular;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -14,10 +15,10 @@ namespace DeckFlow.Core.Tests.Agent;
 /// <summary>Exercises the sealed cap with in-memory catalog and card facts.</summary>
 public sealed class AgentGameChangerTests
 {
-    private const string Digest = "900ecfb3c5934608aeeb67188a60780c89f4320ba493157c9a2ef559ffea487e";
-    private const string ChangedDigest = "b5c77d70666533592233d33d82f7c1101c0c88368e43321076f7a511af2861df";
-    private static readonly DateOnly EffectiveDate = new(2026, 12, 11);
-    private static readonly IReadOnlyList<string> GameChangerNames = ["Fixture First // Fixture Reverse", "Fixture Second"];
+    private const string Digest = "5f4287bfd0e78d5743130c2098ccdfd4b3e334bf1490c798c9c2cabbd5fc297a";
+    private const string ChangedDigest = "0c74ea6672f2d3d705e2cd4f151d4a9c03f92ea359dc742412915aca85cf3f9f";
+    private const string Tergrid = "Tergrid, God of Fright";
+    private static readonly DateOnly EffectiveDate = new(2026, 12, 14);
     private static readonly Guid Commander = new("00000000-0000-0000-0000-000000000001");
     private static readonly Guid First = new("00000000-0000-0000-0000-000000000002");
     private static readonly Guid Second = new("00000000-0000-0000-0000-000000000003");
@@ -27,7 +28,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_ZeroCap_RejectsKnownGameChanger()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First));
         var result = await Validate(source, Seal(source, deck, new AgentConstraints { GameChangerCap = 0 }), deck);
 
@@ -38,11 +39,29 @@ public sealed class AgentGameChangerTests
         Assert.Equal(1L, cap.GameChangerQuantity);
     }
 
+    /// <summary>A real alias from the embedded ruleset counts against the cap.</summary>
+    [Fact]
+    public async Task Validate_EmbeddedGameChangerAlias_CountsAgainstCap()
+    {
+        var source = new RulesetSource();
+        var deck = Deck(Card(First));
+        var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
+        var names = Names();
+        names[First] = "Tergrid, God of Fright // Tergrid's Lantern";
+
+        var result = await Validate(source, spec, deck, names);
+
+        var cap = Cap(result);
+        Assert.Equal(AgentGameChangerCapStatus.Fail, cap.Status);
+        Assert.Equal(1L, cap.GameChangerQuantity);
+        Assert.Equal(First, Assert.Single(cap.Offenders).CardId);
+    }
+
     /// <summary>Validation passes when the canonical names match the list and the cap is met.</summary>
     [Fact]
     public async Task Validate_MaxCap_CountsCanonicalCards()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First, 2), Card(Second), Card(Similar));
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 3 });
         IReadOnlyList<AgentCardQuantity> duplicateRows = [Card(First), Card(First), .. deck.Skip(1)];
@@ -59,13 +78,13 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_UnavailableOrStaleCatalog_Unknown()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck();
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
         source.Current = null;
         var unavailable = await Validate(source, spec, deck);
 
-        source.Current = CatalogJson(EffectiveDate.AddDays(1), GameChangerNames);
+        source.Current = RulesetJson(EffectiveDate.AddDays(1));
         var stale = await Validate(source, spec, deck);
 
         Assert.Equal(AgentGameChangerCapStatus.Unknown, Cap(unavailable).Status);
@@ -78,7 +97,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_ProhibitedOverlap_NoDoubleCount()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First));
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0, ProhibitedCards = [First] });
         var result = await Validate(source, spec, deck);
@@ -92,7 +111,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_LockedGameChangersExceedCap_Blocks()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First), Card(Second));
         var spec = Seal(source, deck, new AgentConstraints
         {
@@ -111,7 +130,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_LockAndPackagesOverlap_MergedByCanonicalIdAndZone()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First, 2));
         var main = Card(First, 2);
         var command = Card(First, zone: AgentZone.CommandZone);
@@ -132,7 +151,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_UnknownCap_ReportedUnknownNotPass()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First), Card(Second));
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
         var names = Names();
@@ -152,7 +171,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public void Init_CapSealed_AutoSealsCatalogDigestAndDate()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var spec = Seal(source, Deck(), new AgentConstraints { GameChangerCap = 0 }, new AgentToolSettings
         {
             Bracket = 4,
@@ -161,11 +180,29 @@ public sealed class AgentGameChangerTests
         });
 
         Assert.Equal(Digest, spec.ToolSettings.GameChangerCatalogSha256);
-        Assert.Equal("2026-12-11", spec.ToolSettings.GameChangerCatalogEffectiveDate);
+        Assert.Equal("2026-12-14", spec.ToolSettings.GameChangerCatalogEffectiveDate);
         Assert.Equal(4, spec.ToolSettings.Bracket);
         Assert.Equal(spec.ToolSettings.GameChangerCatalogEffectiveDate,
             JsonSerializer.Deserialize<AgentToolSettings>(JsonSerializer.Serialize(spec.ToolSettings))!.GameChangerCatalogEffectiveDate);
         Assert.Equal(1, source.Reads);
+    }
+
+    /// <summary>Cap-enabled init seals the embedded ruleset through the default run-store container.</summary>
+    [Fact]
+    public void Init_DefaultRunStoreContainer_SealsEmbeddedRulesetDigestAndDate()
+    {
+        using var services = AgentValidationComposition.AddRunStore(new ServiceCollection(), getEnvironment: _ => null)
+            .BuildServiceProvider();
+        var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
+
+        var result = Initialize(services, Deck(), new AgentConstraints { GameChangerCap = 0 });
+
+        Assert.Null(result.Error);
+        var spec = Assert.IsType<AgentRunSpec>(result.Spec);
+        var digest = Assert.IsType<string>(spec.ToolSettings.GameChangerCatalogSha256);
+        Assert.Matches("^[0-9a-f]{64}$", digest);
+        Assert.Equal(ruleset.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            spec.ToolSettings.GameChangerCatalogEffectiveDate);
     }
 
     [Fact]
@@ -178,11 +215,11 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_CatalogChangedMidRun_CapUnknownNamesBothDigests()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First));
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 1 });
         var before = await Validate(source, spec, deck);
-        source.Current = CatalogJson(EffectiveDate, [.. GameChangerNames, "Fixture Third"]);
+        source.Current = ChangedRulesetJson();
 
         var after = await Validate(source, spec, deck);
 
@@ -198,12 +235,12 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_NoCapSealed_CatalogNotRequired()
     {
-        var source = new CatalogSource { Current = null, Unreadable = true };
+        var source = new RulesetSource { Current = null, Unreadable = true };
         var deck = Deck(Card(First));
         var spec = Seal(source, deck, new AgentConstraints(), new AgentToolSettings
         {
             GameChangerCatalogSha256 = Digest,
-            GameChangerCatalogEffectiveDate = "2026-12-11"
+            GameChangerCatalogEffectiveDate = "2026-12-14"
         });
 
         var result = await Validate(source, spec, deck);
@@ -219,7 +256,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_OverCapOffenders_AllCountedIdsOrderIndependent()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(Second), Card(First, 2));
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 2 });
 
@@ -237,7 +274,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public async Task Validate_CatalogLoad_NotChargedAsObservation()
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck();
         // Catalog loading works with zero observation allowance and may not resolve the run store.
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
@@ -254,7 +291,7 @@ public sealed class AgentGameChangerTests
         Assert.IsType<AgentGameChangerCapResult>(result.GameChangerCap);
 
     private static AgentRunSpec Seal(
-        CatalogSource source, IReadOnlyList<AgentCardQuantity> deck, AgentConstraints constraints, AgentToolSettings? toolSettings = null)
+        RulesetSource source, IReadOnlyList<AgentCardQuantity> deck, AgentConstraints constraints, AgentToolSettings? toolSettings = null)
     {
         var result = Initialize(source, deck, constraints, toolSettings);
         Assert.Null(result.Error);
@@ -262,9 +299,16 @@ public sealed class AgentGameChangerTests
     }
 
     private static AgentRunInitResult Initialize(
-        CatalogSource source, IReadOnlyList<AgentCardQuantity> deck, AgentConstraints constraints, AgentToolSettings? toolSettings = null)
+        RulesetSource source, IReadOnlyList<AgentCardQuantity> deck, AgentConstraints constraints, AgentToolSettings? toolSettings = null)
     {
         using var services = Services(source);
+        return Initialize(services, deck, constraints, toolSettings);
+    }
+
+    private static AgentRunInitResult Initialize(
+        IServiceProvider services, IReadOnlyList<AgentCardQuantity> deck, AgentConstraints constraints,
+        AgentToolSettings? toolSettings = null)
+    {
         return AgentValidationComposition.Initialize(services, new AgentRunInitRequest
         {
             Initiator = AgentAuthority.User,
@@ -279,7 +323,7 @@ public sealed class AgentGameChangerTests
     }
 
     private static async Task<AgentDeckValidationResult> Validate(
-        CatalogSource source, AgentRunSpec spec, IReadOnlyList<AgentCardQuantity> deck, Dictionary<Guid, string>? names = null)
+        RulesetSource source, AgentRunSpec spec, IReadOnlyList<AgentCardQuantity> deck, Dictionary<Guid, string>? names = null)
     {
         using var services = Services(source);
         names ??= Names();
@@ -288,8 +332,8 @@ public sealed class AgentGameChangerTests
         return validator.Validate(spec, deck, names);
     }
 
-    private static ServiceProvider Services(CatalogSource source) => new ServiceCollection()
-        .AddSingleton<IGameChangerCatalogService>(source)
+    private static ServiceProvider Services(RulesetSource source) => new ServiceCollection()
+        .AddSingleton<ICommanderRulesetProvider>(source)
         .AddSingleton<AgentRunStore>(_ => throw new InvalidOperationException("Catalog reads must not resolve the run store."))
         .AddSingleton<IModularCardLegalityResolver>(new LegalityFacts())
         .BuildServiceProvider();
@@ -297,10 +341,10 @@ public sealed class AgentGameChangerTests
     private static Dictionary<Guid, string> Names() => new()
     {
         [AgentGameChangerTests.Commander] = "Fixture Commander",
-        [First] = "Fixture First // Fixture Reverse",
-        [Second] = "Fixture Second",
+        [First] = Tergrid,
+        [Second] = "Rhystic Study",
         [Land] = "Island",
-        [Similar] = "Fixture First // Another Reverse"
+        [Similar] = "Tergrid, God of Night // Another Reverse"
     };
 
     private static AgentCardQuantity Card(Guid id, int quantity = 1, AgentZone zone = AgentZone.MainDeck) =>
@@ -312,40 +356,40 @@ public sealed class AgentGameChangerTests
     private static AgentRequiredPackage Package(string id, params AgentCardQuantity[] cards) =>
         new() { Id = id, Cards = cards };
 
-    private static string CatalogJson(DateOnly effectiveDate, IReadOnlyList<string>? names) =>
-        JsonSerializer.Serialize(new
-        {
-            EffectiveDate = effectiveDate,
-            GameChangers = names,
-            MassLandDenialCards = Array.Empty<string>(),
-            ExtraTurnCards = Array.Empty<string>(),
-            Tiers = Array.Empty<BracketTier>()
-        });
-
-    private sealed class CatalogSource : IGameChangerCatalogService
+    private static string RulesetJson(DateOnly effectiveDate, Action<JsonObject>? configure = null)
     {
-        public string? Current { get; set; } = CatalogJson(EffectiveDate, GameChangerNames);
+        using var stream = typeof(CommanderRuleset).Assembly.GetManifestResourceStream("DeckFlow.Core.Commander.Ruleset.json")!;
+        var json = JsonNode.Parse(stream)!.AsObject();
+        json["effectiveDate"] = effectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        configure?.Invoke(json);
+        return json.ToJsonString();
+    }
+
+    private static string ChangedRulesetJson() => RulesetJson(EffectiveDate, json =>
+    {
+        var entry = json["gameChangers"]!.AsArray().Single(card => card!["name"]!.GetValue<string>() == Tergrid);
+        entry!["aliases"]!.AsArray().Add("Fixture Third");
+    });
+
+    private sealed class RulesetSource : ICommanderRulesetProvider
+    {
+        public string? Current { get; set; } = RulesetJson(EffectiveDate);
         public bool Unreadable { get; set; }
         public int Reads { get; private set; }
 
-        public GameChangerCatalog GetCatalog()
+        public CommanderRuleset Ruleset
         {
-            Reads++;
-            if (Unreadable)
+            get
             {
-                throw new JsonException("Unreadable fixture catalog.");
-            }
-            var json = Current ?? throw new FileNotFoundException("Missing fixture catalog.");
-            var path = Path.GetTempFileName();
-            try
-            {
-                File.WriteAllText(path, json);
-                using var cache = new MemoryCache(new MemoryCacheOptions());
-                return new GameChangerCatalogService(path, cache).GetCatalog();
-            }
-            finally
-            {
-                File.Delete(path);
+                Reads++;
+                if (Unreadable)
+                {
+                    throw new JsonException("Unreadable fixture catalog.");
+                }
+
+                var json = Current ?? throw new FileNotFoundException("Missing fixture catalog.");
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+                return CommanderRuleset.Load(stream);
             }
         }
     }
@@ -388,7 +432,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public void Init_UnavailableCatalog_RejectsSealingCap()
     {
-        var source = new CatalogSource { Current = null };
+        var source = new RulesetSource { Current = null };
         var constraints = new AgentConstraints { GameChangerCap = 0 };
 
         var missing = Initialize(source, Deck(), constraints);
@@ -405,13 +449,13 @@ public sealed class AgentGameChangerTests
     [Fact]
     public void ReservePreview_CatalogDigestChanged_RejectsWithoutCharging()
     {
-        AssertPreviewRejectedBeforeCharge(CatalogJson(EffectiveDate, [.. GameChangerNames, "Fixture Third"]), Digest, ChangedDigest);
+        AssertPreviewRejectedBeforeCharge(ChangedRulesetJson(), Digest, ChangedDigest);
     }
 
     private static void AssertPreviewRejectedBeforeCharge(
         string? currentCatalog, params string[] expectedDiagnosticParts)
     {
-        var source = new CatalogSource();
+        var source = new RulesetSource();
         var deck = Deck(Card(First));
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 1 });
         var initial = new AgentDeckRevision
@@ -427,7 +471,7 @@ public sealed class AgentGameChangerTests
 
         try
         {
-            var registrations = new ServiceCollection().AddSingleton<IGameChangerCatalogService>(source);
+            var registrations = new ServiceCollection().AddSingleton<ICommanderRulesetProvider>(source);
             AgentValidationComposition.AddRunStore(registrations, root.FullName);
             registrations.AddSingleton<IAgentRunRootProbe>(new LocalRunRootProbe());
             registrations.AddSingleton<TimeProvider>(new RunClock(spec.Authorization.Budget.StartedAt));
@@ -472,10 +516,8 @@ public sealed class AgentGameChangerTests
     public async Task Validate_GameChangerCommander_CountsTowardCap()
     {
         var names = Names();
-        var source = new CatalogSource
-        {
-            Current = CatalogJson(EffectiveDate, [names[AgentGameChangerTests.Commander]])
-        };
+        names[AgentGameChangerTests.Commander] = Tergrid;
+        var source = new RulesetSource();
         var deck = Deck();
         var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
 
@@ -495,16 +537,16 @@ public sealed class AgentGameChangerTests
     {
         string[] malformed =
         [
-            CatalogJson(default, GameChangerNames),
-            CatalogJson(EffectiveDate, null),
-            CatalogJson(EffectiveDate, [" ", .. GameChangerNames])
+            RulesetJson(default),
+            RulesetJson(EffectiveDate, json => json["gameChangers"] = null),
+            RulesetJson(EffectiveDate, json => json["gameChangers"]![0]!["name"] = " ")
         ];
         var deck = Deck();
         var constraints = new AgentConstraints { GameChangerCap = 0 };
 
         Assert.All(malformed, catalog =>
         {
-            var result = Initialize(new CatalogSource { Current = catalog }, deck, constraints);
+            var result = Initialize(new RulesetSource { Current = catalog }, deck, constraints);
 
             Assert.Equal(AgentErrorCode.GameChangerCapUnknown, result.Error);
             Assert.Null(result.Spec);

@@ -14,7 +14,7 @@ public sealed class PrimerPromptVariantTests
     {
         Format = "Commander",
         DeckName = "Atraxa Primer",
-        TargetCommanderBracket = "cEDH",
+        TargetCommanderBracket = "Unlimited",
         SelectedSectionIds = PrimerSectionCatalog.AllSections.Select(section => section.Id).ToList()
     };
 
@@ -75,13 +75,27 @@ public sealed class PrimerPromptVariantTests
 
     [Theory]
     [MemberData(nameof(Platforms))]
-    public void Bracket5_WithEntries_EmitsNamedArchetypes(string platform)
+    public void Build_TierFiveWithIntent_EmitsNamedCedhArchetypes(string platform)
     {
-        var prompt = BuildPrompt(platform, SampleComboResult, SampleTop16Entries, bracketNumber: 5);
+        var prompt = BuildPrompt(platform, AllSections, SampleComboResult, SampleTop16Entries, bracketNumber: 5, cedhIntent: true);
+
+        Assert.Contains("Use these named cEDH archetypes", prompt, StringComparison.Ordinal);
 
         Assert.Contains("Kraum / Tymna", prompt, StringComparison.Ordinal);
         Assert.Contains("Kinnan", prompt, StringComparison.Ordinal);
         Assert.Contains("Sisay", prompt, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Platforms))]
+    public void Build_TierFiveWithoutIntent_OmitsCedhText(string platform)
+    {
+        var preset = PrimerSectionCatalog.GetPresetForBracket("Unlimited", cedhIntent: false);
+        var sections = AllSections.Where(section => preset.Contains(section.Id)).ToList();
+        var prompt = BuildPrompt(platform, sections, SampleComboResult, SampleTop16Entries, bracketNumber: 5);
+
+        Assert.DoesNotContain("cEDH", prompt, StringComparison.OrdinalIgnoreCase);
+        AssertGenericBuckets(prompt);
     }
 
     [Theory]
@@ -260,7 +274,8 @@ public sealed class PrimerPromptVariantTests
         IReadOnlyList<EdhTop16Entry>? top16Entries,
         int bracketNumber,
         PrimerOutputStyle primerStyle = PrimerOutputStyle.Standard,
-        string? decklistText = null)
+        string? decklistText = null,
+        bool cedhIntent = false)
     {
         IPrimerPromptVariant variant = platform switch
         {
@@ -276,6 +291,7 @@ public sealed class PrimerPromptVariantTests
             DeckName = SampleRequest.DeckName,
             TargetCommanderBracket = SampleRequest.TargetCommanderBracket,
             PrimerStyle = primerStyle,
+            CedhIntent = cedhIntent,
             SelectedSectionIds = selectedSections.Select(section => section.Id).ToList()
         };
 

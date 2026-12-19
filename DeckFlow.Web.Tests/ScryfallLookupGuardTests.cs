@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
@@ -26,7 +27,7 @@ public sealed class ScryfallLookupGuardTests
         IAnalysisPromptVariant[] variants =
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant()
         };
 
@@ -35,7 +36,7 @@ public sealed class ScryfallLookupGuardTests
             {
                 Format = "Commander",
                 DeckName = "Guard Fixture",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             DecklistText(),
             ReferenceText(),
@@ -84,9 +85,9 @@ public sealed class ScryfallLookupGuardTests
     {
         ISetUpgradePromptVariant[] variants =
         {
-            new ChatGptSetUpgradePromptVariant(),
-            new ClaudeSetUpgradePromptVariant(),
-            new GeminiSetUpgradePromptVariant()
+            new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider())
         };
 
         return variants.Select(v => v.Build(
@@ -94,7 +95,7 @@ public sealed class ScryfallLookupGuardTests
             {
                 Format = "Commander",
                 DeckName = "Guard Fixture",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             DecklistText(),
             "{}",
@@ -174,7 +175,7 @@ public sealed class ScryfallLookupGuardTests
         => new(
             Name: name,
             CommanderName: commander,
-            Bracket: CommanderBracketCatalog.Find("cEDH")!,
+            Bracket: CommanderBracketCatalog.Find("Unlimited")!,
             MainboardCount: 99,
             Lands: 30,
             Creatures: 12,

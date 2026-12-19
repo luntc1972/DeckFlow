@@ -1,4 +1,4 @@
-@using DeckFlow.Core.Bracket
+@using DeckFlow.Core.Commander
 @using DeckFlow.Web.Configuration
 @using DeckFlow.Web.Models
 @using DeckFlow.Web.Services.PromptBuilders.Bracket
@@ -10,23 +10,15 @@
 @{
     ViewData["Title"] = "MTG Commander Bracket Checker";
     ViewData["Description"] = "Check a Commander deck against the official Magic: The Gathering bracket system and get a local classification, target-bracket gaps, and recommended cuts.";
-    var cl = Model.Classification;
+    var cl = Model.Assessment;
 
-    // Tiers: from the classification result or a static fallback so the pill picker always renders.
-    var tiers = (IReadOnlyList<BracketTier>)(Model.Tiers ?? new[]
-    {
-        new BracketTier(1, "Exhibition", "Bracket 1: Exhibition", "Theme-first showcase decks; optimization takes a back seat.", "Expect 9+ turns", 0),
-        new BracketTier(2, "Core", "Bracket 2: Core", "Unoptimized, straightforward decks with incremental, disruptable wins.", "Expect 8+ turns", 0),
-        new BracketTier(3, "Upgraded", "Bracket 3: Upgraded", "Strong synergy and card quality with meaningful interaction; explosive but earned wins.", "Expect 6+ turns", 3),
-        new BracketTier(4, "Optimized", "Bracket 4: Optimized", "Fast, lethal, efficient decks with Game Changers, fast mana, and explosive lines.", "Expect 4+ turns", -1),
-        new BracketTier(5, "cEDH", "Bracket 5: cEDH", "Metagame-tuned competitive Commander built for maximum efficiency and consistency.", "Games can end any turn", -1),
-    });
+    var tiers = Model.Tiers;
 
     // Target-tier lookup (for bracket cap and labels in the result panel).
     var targetTier = Model.TargetBracketNumber.HasValue
         ? tiers.FirstOrDefault(t => t.Number == Model.TargetBracketNumber.Value)
         : null;
-    var currentTier = cl is not null ? tiers.FirstOrDefault(t => t.Number == cl.BracketNumber) : null;
+    var currentTier = cl is not null ? tiers.FirstOrDefault(t => t.Number == cl.Floor) : null;
     var platformSlashList = AiPlatformCopy.PlatformSlashList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
 }
 
@@ -36,7 +28,7 @@
     <p class="lede">Classify a Commander deck into its official 1-5 bracket and balance it toward a target — the classification is computed locally, no AI needed.</p>
     <details class="hero-detail">
         <summary>How it works</summary>
-        <p>The official bracket system (effective late 2025) sorts decks by what they do, not how strong each card is: how many Game Changers they run, whether they pack a two-card win combo, and whether they lean on mass land denial, extra turns, or mass extra-card draw. There is no separate tutor-count gate — the old "count your tutors" rule was dropped in 2025 — but specific powerful tutors such as Demonic Tutor and Vampiric Tutor appear on the official Game Changers list and still count. Pick a target bracket and we list the specific cards pushing you over it, plus starter cuts — then a copy-ready prompt has an AI refine them into fair swaps.</p>
+        <p>DeckFlow checks Game Changers, two-card win combos, mass land denial, and declared multi-extra-turn plans against the Commander ruleset. Choose a target to see which constraints the deck exceeds and get a prompt for suggested swaps.</p>
     </details>
 </section>
 
@@ -85,6 +77,13 @@
         <p class="manabase-help">Leave unset to just classify. Pick a target to get the cards that exceed it plus suggested cuts.</p>
     </fieldset>
 
+    <div class="field">
+        <label>
+            <input type="checkbox" name="declaredExtraTurnPlan" value="true" checked="@Model.DeclaredExtraTurnPlan" />
+            This deck has a multi-extra-turn plan
+        </label>
+    </div>
+
     @await Html.PartialAsync("_AiSelector", Model.Request.TargetAiPlatform)
 
     <div class="toolbar">
@@ -99,15 +98,15 @@
     <section class="result-panel" id="results" tabindex="-1" aria-label="Results" data-scroll-on-load>
         @* Bracket badge — classified tier headline *@
         @{
-            var badgeModifier = "bracket-badge--b" + cl.BracketNumber.ToString();
-            var currentTierName = currentTier?.Name ?? cl.BracketNumber.ToString();
-            var badgeAriaLabel = "Classified as bracket " + cl.BracketNumber.ToString() + ", " + currentTierName;
+            var badgeModifier = "bracket-badge--b" + cl.Floor.ToString();
+            var currentTierName = currentTier?.Name ?? cl.Floor.ToString();
+            var badgeAriaLabel = "Classified as bracket " + cl.Floor.ToString() + ", " + currentTierName;
         }
         <div class="bracket-badge @badgeModifier" aria-label="@badgeAriaLabel">
             <p class="bracket-badge__eyebrow">THIS DECK CLASSIFIES AS</p>
-            <p class="bracket-badge__tier">B@(cl.BracketNumber)</p>
+            <p class="bracket-badge__tier">B@(cl.Floor)</p>
             <p class="bracket-badge__name">@(currentTier?.Name ?? string.Empty)</p>
-            <p class="bracket-badge__meta">@(currentTier?.Summary ?? string.Empty)</p>
+            <p class="bracket-badge__meta">Expected setup turns: @(currentTier?.SetupTurns)</p>
         </div>
 
         @* Target comparison line *@
@@ -115,7 +114,7 @@
         {
             if (Model.IsOverTarget)
             {
-                var bracketDiff = cl.BracketNumber - Model.TargetBracketNumber!.Value;
+                var bracketDiff = cl.Floor - Model.TargetBracketNumber!.Value;
                 var overText = "Target: B" + targetTier.Number.ToString() + " " + targetTier.Name
                     + " — this deck is " + bracketDiff.ToString()
                     + " bracket" + (bracketDiff == 1 ? string.Empty : "s") + " over.";
@@ -127,171 +126,150 @@
             }
         }
 
-        @* WHY THIS BRACKET reasons verdict *@
-        @{
-            var gcCount = cl.DetectedGameChangers.Count;
-            var targetMaxGC = targetTier?.MaxGameChangers ?? -1;
-
-            // Build the Game Changers summary line.
-            string gcLine;
-            if (targetTier is not null && targetMaxGC >= 0)
-            {
-                // Current bracket may or may not have a cap.
-                var currentCapPart = cl.BracketNumber >= 4 ? "has no cap" : "allows up to " + (currentTier?.MaxGameChangers >= 0 ? currentTier!.MaxGameChangers.ToString() : "0");
-                gcLine = gcCount.ToString() + " Game Changer" + (gcCount != 1 ? "s" : string.Empty)
-                    + " (B" + cl.BracketNumber.ToString() + " " + currentCapPart
-                    + "; B" + targetTier.Number.ToString() + " allows up to " + targetMaxGC.ToString() + ").";
-            }
-            else if (cl.BracketNumber >= 4)
-            {
-                gcLine = gcCount.ToString() + " Game Changer" + (gcCount != 1 ? "s" : string.Empty)
-                    + " (no cap at B" + cl.BracketNumber.ToString() + ").";
-            }
-            else
-            {
-                gcLine = gcCount.ToString() + " Game Changer" + (gcCount != 1 ? "s" : string.Empty) + ".";
-            }
-        }
-        <section class="manabase-verdict manabase-verdict--issues" aria-label="Why this bracket">
+        <section class="manabase-verdict" aria-label="Why this bracket">
             <p class="manabase-verdict-heading">WHY THIS BRACKET</p>
             <ul class="manabase-verdict-list">
-                <li>@gcLine</li>
-
-                @* Two-card win combos *@
-                @if (cl.TwoCardCombos is { } combos && combos.Count > 0)
+                <li>@cl.Facts.GameChangers.Count Game Changer@(cl.Facts.GameChangers.Count == 1 ? "" : "s")</li>
+                @foreach (var category in cl.Facts.GameChangers.GroupBy(card => card.Category).OrderBy(group => group.Key))
                 {
-                    foreach (var combo in combos)
+                    var categoryName = category.Key switch
                     {
-                        <li>1 two-card win combo: @string.Join(" + ", combo.CardNames).</li>
-                    }
+                        CommanderGameChangerCategory.PermanentFastMana => "Permanent Fast Mana",
+                        CommanderGameChangerCategory.ResourceAdvantage => "Resource Advantage",
+                        CommanderGameChangerCategory.ComboPieces => "Combo Pieces",
+                        _ => category.Key.ToString(),
+                    };
+                    <li>@categoryName: @BracketCardNameList.Join(category.Select(card => card.Name))</li>
                 }
-
-                @* Mass land denial *@
-                @if (cl.DetectedMassLandDenial.Count > 0)
+                @{
+                    var fastManaCount = cl.Facts.GameChangers.Count(card => card.Category == CommanderGameChangerCategory.PermanentFastMana);
+                }
+                @if (cl.Floor == 5)
                 {
-                    <li>@cl.DetectedMassLandDenial.Count mass land denial: @string.Join(", ", cl.DetectedMassLandDenial).</li>
+                    <li>@BracketClassificationFactsRenderer.DescribeTierFourExclusion(cl)</li>
                 }
-
-                @* Extra-turn cards (informational) + static extra-card-draw line (RESEARCH A2:
-                   mass extra-card-draw is covered by Game Changers; this is a fixed informational line
-                   with no detected count or list behind it — always shows "0 mass extra-card draw". *@
-                <li>@(cl.DetectedExtraTurnCards.Count) extra-turn loop@(cl.DetectedExtraTurnCards.Count != 1 ? "s" : string.Empty) · 0 mass extra-card draw.</li>
+                else if (currentTier is not null)
+                {
+                    var limits = (currentTier.MaxGameChangers, currentTier.MaxPermanentFastManaGameChangers) switch
+                    {
+                        (0, _) => "Run no Game Changers.",
+                        (int maxGc, 0) => $"Keep at most {maxGc} Game Changers, none of them Permanent Fast Mana.",
+                        (int maxGc, int maxFastMana) => $"Keep at most {maxGc} Game Changers, at most {maxFastMana} of them Permanent Fast Mana.",
+                        (int maxGc, null) => $"Keep at most {maxGc} Game Changers.",
+                        (null, int maxFastMana) => $"Keep at most {maxFastMana} Permanent Fast Mana Game Changers.",
+                        _ => "No cap on Game Changers."
+                    };
+                    <li>@limits</li>
+                }
+                <li>@fastManaCount Permanent Fast Mana Game Changer@(fastManaCount == 1 ? "" : "s")</li>
+                @if (cl.Facts.ComboEvidence.Status == CommanderComboEvidenceStatus.CheckedNone)
+                {
+                    <li>No two-card win combos detected.</li>
+                }
+                else if (cl.Facts.ComboEvidence.Status == CommanderComboEvidenceStatus.Unavailable)
+                {
+                    <li>Two-card combo detection unavailable.</li>
+                }
+                @foreach (var pair in cl.Facts.ComboEvidence.Pairs)
+                {
+                    <li>Two-card win combo: @pair.FirstCard + @pair.SecondCard</li>
+                }
+                @if (cl.Facts.MassLandDenialCards.Count > 0)
+                {
+                    <li>Mass land denial (Bracket 5 floor reason): @BracketCardNameList.Join(cl.Facts.MassLandDenialCards)</li>
+                }
+                @if (cl.Facts.ExtraTurnIntent == CommanderExtraTurnIntent.Declared)
+                {
+                    <li>Declared multi-extra-turn plan (requires at least Bracket 4).</li>
+                }
+                @if (cl.ReviewExtraTurnCards.Count > 0)
+                {
+                    <li>Extra-turn cards for review: @BracketCardNameList.Join(cl.ReviewExtraTurnCards)</li>
+                }
+                @foreach (var finding in cl.BanFindings)
+                {
+                    <li>Commander ban finding: @finding.CardName (@finding.Placement)</li>
+                }
             </ul>
-            <p class="manabase-help">No separate tutor-count gate: the October 2025 update dropped the old tutor-density rule, but specific powerful tutors on the Game Changers list (e.g., Demonic Tutor, Vampiric Tutor) still count as Game Changers.</p>
+            @if (cl.IsProvisional)
+            {
+                <p class="manabase-help">Provisional floor: a complete two-card combo could raise this floor.</p>
+            }
         </section>
 
-        @* Combo-unavailable disclosure (graceful degradation — never assert "no combos" when unavailable) *@
-        @if (!cl.ComboDetectionAvailable)
-        {
-            <p role="note" class="manabase-help">Combo detection is temporarily unavailable, so a two-card win combo could place this deck a bracket higher than shown. The copied prompt asks the AI to double-check for combos.</p>
-        }
-
-        @* Floor violations and starter cuts (only when over target) *@
         @if (Model.IsOverTarget && targetTier is not null)
         {
-            @* FIX B + FIX C: violations and cuts wrapped in a single div so @{} is in HTML context.
-               tier-aware via FloorViolations domain method; extra-turn cards never shown as violations. *@
-            <div>
-                @{
-                    // FIX C: derive tier-aware violation set from domain method.
-                    // Extra-turn cards are never included (FIX B: informational only per WotC rubric).
-                    // B4 target with B5-via-heuristic deck: count advisory only, no per-GC violations (FIX C).
-                    var violations = cl.FloorViolations(targetTier);
-
-                    // Build starter cuts list up front so both sections share the same data.
-                    var starterCuts = new System.Collections.Generic.List<string>();
-
-                    // FIX C: cEDH count advisory cut (B5→B4 via GC heuristic; B4 is uncapped so
-                    // individual GCs are not violations, but trimming below 10 exits B5 auto-classification).
-                    if (violations.IsCedhCountAdvisory)
-                    {
-                        starterCuts.Add($"Trim Game Changers below {BracketRubricThresholds.CedhGameChangerCount} (currently "
-                            + violations.GameChangerCount.ToString()
-                            + ") to drop from B5 to B4.");
-                    }
-
-                    // Combo cuts (tier-aware via FloorViolationSet: only populated when target < B4)
-                    if (violations.ComboViolations.Count > 0)
-                    {
-                        foreach (var combo in violations.ComboViolations)
-                        {
-                            starterCuts.Add("Cut " + string.Join(" or ", combo.CardNames) + " — breaks the two-card win.");
-                        }
-                    }
-
-                    // MLD cuts (tier-aware via FloorViolationSet: only populated when target < B4)
-                    if (violations.MldViolations.Count > 0)
-                    {
-                        foreach (var card in violations.MldViolations)
-                        {
-                            starterCuts.Add("Cut " + card + " — no mass land denial at B" + targetTier.Number.ToString() + ".");
-                        }
-                    }
-
-                    // GC excess cuts (when the target has a GC cap and the deck exceeds it)
-                    if (violations.GameChangerViolations.Count > 0 && targetTier.MaxGameChangers >= 0)
-                    {
-                        var excessCount = violations.GameChangerCount - targetTier.MaxGameChangers;
-                        var gcListStr = BracketCardNameList.Join(violations.GameChangerViolations);
-                        starterCuts.Add("Trim " + excessCount.ToString() + " of: " + gcListStr
-                            + " — B" + targetTier.Number.ToString() + " allows up to " + targetTier.MaxGameChangers.ToString()
-                            + " Game Changer" + (targetTier.MaxGameChangers != 1 ? "s" : string.Empty)
-                            + "; you run " + violations.GameChangerCount.ToString() + ".");
-                    }
-                }
-                <p class="manabase-verdict-heading">FLOOR VIOLATIONS — cards that exceed B@(targetTier.Number)</p>
+            <div class="manabase-verdict">
+                <p class="manabase-verdict-heading">FLOOR VIOLATIONS — cards that exceed B@(targetTier.Number) @targetTier.Name</p>
                 <ul class="bracket-violation-list">
-                    @* FIX C: B5→B4 via 10+ GC heuristic — count advisory instead of per-card violations *@
-                    @if (violations.IsCedhCountAdvisory)
+                    @foreach (var reason in cl.TargetReasons)
                     {
-                        <li class="bracket-violation">
-                            <span class="bracket-violation__name">@(violations.GameChangerCount) Game Changers (currently)</span>
-                            <span class="bracket-violation__tag bracket-violation__tag--gamechanger">Trim below @BracketRubricThresholds.CedhGameChangerCount to reach B4</span>
-                        </li>
-                    }
-                    @foreach (var card in violations.GameChangerViolations)
-                    {
-                        <li class="bracket-violation">
-                            <span class="bracket-violation__name">@card</span>
-                            <span class="bracket-violation__tag bracket-violation__tag--gamechanger">Game Changer</span>
-                        </li>
-                    }
-                    @foreach (var combo in violations.ComboViolations)
-                    {
-                        foreach (var cardName in combo.CardNames)
+                        var (label, modifier) = reason.Code switch
                         {
-                            <li class="bracket-violation">
-                                <span class="bracket-violation__name">@cardName</span>
-                                <span class="bracket-violation__tag bracket-violation__tag--combo">Combo half</span>
-                            </li>
-                        }
-                    }
-                    @foreach (var card in violations.MldViolations)
-                    {
+                            CommanderConstraintCode.GameChangerTotal => ($"{reason.Count} Game Changer{(reason.Count == 1 ? "" : "s")}", "gc"),
+                            CommanderConstraintCode.GameChangerCategoryCap => ($"{reason.Count} Permanent Fast Mana Game Changer{(reason.Count == 1 ? "" : "s")}", "gc"),
+                            CommanderConstraintCode.TwoCardCombo => ("Two-card win combo", "combo"),
+                            CommanderConstraintCode.MassLandDenial => ("Mass land denial", "mld"),
+                            CommanderConstraintCode.DeclaredExtraTurns => ("Declared multi-extra-turn plan", "combo"),
+                            _ => (reason.Code.ToString(), "gc"),
+                        };
                         <li class="bracket-violation">
-                            <span class="bracket-violation__name">@card</span>
-                            <span class="bracket-violation__tag bracket-violation__tag--mld">Mass land denial</span>
+                            <span class="bracket-violation__name">@BracketCardNameList.Join(reason.AffectedCards)</span>
+                            <span class="bracket-violation__tag bracket-violation__tag--@modifier">@label</span>
                         </li>
                     }
-                    @* Extra-turn cards are informational only — never floor violations (FIX B) *@
                 </ul>
-                @if (starterCuts.Count > 0)
-                {
-                    <p class="manabase-verdict-heading">STARTER CUTS to reach B@(targetTier.Number)</p>
-                    <ul class="manabase-verdict-list">
-                        @foreach (var cut in starterCuts)
+
+                <p class="manabase-verdict-heading">STARTER CUTS to reach B@(targetTier.Number)</p>
+                <ul class="manabase-verdict-list">
+                    @if (targetTier.MaxGameChangers is int gameChangers && targetTier.MaxPermanentFastManaGameChangers is int fastMana)
+                    {
+                        var limits = fastMana switch
                         {
-                            <li>@cut</li>
+                            0 when gameChangers == 0 => "Run no Game Changers.",
+                            0 => $"Keep at most {gameChangers} Game Changers, none of them Permanent Fast Mana.",
+                            _ => $"Keep at most {gameChangers} Game Changers, at most {fastMana} of them Permanent Fast Mana.",
+                        };
+                        <li>@limits</li>
+                    }
+                    @foreach (var reason in cl.TargetReasons)
+                    {
+                        switch (reason.Code)
+                        {
+                            case CommanderConstraintCode.GameChangerTotal:
+                                var excessCount = reason.Count - reason.Limit;
+                                var gcListStr = BracketCardNameList.Join(reason.AffectedCards);
+                                var allowedGameChangers = reason.Limit switch
+                                {
+                                    0 => "no Game Changers",
+                                    1 => "up to 1 Game Changer",
+                                    _ => $"up to {reason.Limit} Game Changers",
+                                };
+                                var cut = "Trim " + excessCount.ToString() + " of: " + gcListStr
+                                    + " — B" + targetTier.Number.ToString() + " allows " + allowedGameChangers
+                                    + "; you run " + reason.Count.ToString() + ".";
+                                <li>@cut</li>
+                                break;
+                            case CommanderConstraintCode.TwoCardCombo:
+                                foreach (var pair in cl.Facts.ComboEvidence.Pairs)
+                                {
+                                    <li>Cut @pair.FirstCard or @pair.SecondCard: breaks a two-card win combo.</li>
+                                }
+                                break;
+                            case CommanderConstraintCode.MassLandDenial:
+                                <li>Remove mass land denial: @BracketCardNameList.Join(reason.AffectedCards).</li>
+                                break;
+                            case CommanderConstraintCode.DeclaredExtraTurns:
+                                <li>Remove the multi-extra-turn plan.</li>
+                                break;
                         }
-                    </ul>
-                    <p class="manabase-help">A starting point, not a verdict — the prompt below has an AI turn these into power-equivalent swaps.</p>
-                }
+                    }
+                </ul>
             </div>
         }
 
-        @* Effective-date stamp (BRACKET-05) *@
         <aside class="bracket-stamp">
-            Game Changers list effective @cl.EffectiveDate. The copied prompt asks the AI to re-confirm current Game Changers membership before suggesting swaps, so a stale list degrades gracefully instead of misclassifying silently.
+            Commander ruleset effective @cl.EffectiveDate.ToString("yyyy-MM-dd").
         </aside>
 
         @if (!string.IsNullOrWhiteSpace(Model.ImportWarning))
@@ -304,7 +282,7 @@
         {
             <details class="result-panel nested-panel">
                 <summary>Want fair swaps? Copy this prompt for @platformSlashList</summary>
-                <p class="manabase-help">The cuts above are a starting point. Paste this to have an AI replace each over-bracket card with a power-equivalent legal swap and re-confirm the bracket.</p>
+                <p class="manabase-help">The cuts above are a starting point. Paste this to have an AI replace each over-bracket card with a power-equivalent legal swap and check the result against the bracket.</p>
                 <button type="button" class="copy-button" data-copy-target="bracket-prompt">Copy</button>
                 <textarea id="bracket-prompt" readonly spellcheck="false">@Model.PromptArtifact</textarea>
             </details>
@@ -316,15 +294,29 @@
 <details class="result-panel nested-panel">
     <summary>How brackets are determined</summary>
     <div>
-        <p>The official Commander bracket system (WotC Brackets Beta, October 2025) classifies decks by measurable signals — not raw card power. The four signals are:</p>
+        <p>Commander ruleset effective @Model.RulesetEffectiveDate.ToString("yyyy-MM-dd"). The floor is the lowest tier from 2 through 5 that allows the deck. Bracket 1 is available as a target.</p>
         <ul>
-            <li><strong>Game Changers</strong> — cards on the official WotC Game Changers list. Three or fewer keeps a deck in Bracket 3; four or more pushes to Bracket 4; ten or more (product heuristic) signals Bracket 5 territory.</li>
-            <li><strong>Two-card win combos</strong> — any pair of cards that produces an automatic win when assembled. A single two-card win combo hard-floors a deck at Bracket 4.</li>
-            <li><strong>Mass land denial</strong> — cards like Armageddon that destroy all lands at once. Any MLD card hard-floors at Bracket 4.</li>
-            <li><strong>Extra turns</strong> — informational; does not change the bracket number per the current WotC rubric.</li>
+            @foreach (var tier in tiers)
+            {
+                var gcLimit = tier.MaxGameChangers switch
+                {
+                    0 => "no Game Changers",
+                    int maxGc => $"at most {maxGc} Game Changers",
+                    null => "no cap on Game Changers"
+                };
+                var fastManaLimit = (tier.MaxGameChangers, tier.MaxPermanentFastManaGameChangers) switch
+                {
+                    (0, _) => "",
+                    (_, 0) => ", none of them Permanent Fast Mana",
+                    (_, int maxFastMana) => $", at most {maxFastMana} Permanent Fast Mana Game Changers",
+                    _ => ", no cap on Permanent Fast Mana Game Changers"
+                };
+                var combos = tier.TwoCardCombosAllowed ? "allowed" : "prohibited";
+                var extraTurns = tier.DeclaredMultiExtraTurnPlanAllowed ? "allowed" : "prohibited";
+                var massLandDenial = tier.MassLandDenialAllowed ? "allowed" : "prohibited";
+                <li><strong>B@(tier.Number) @tier.Name</strong> — @(gcLimit + fastManaLimit). Two-card combos @combos, declared multi-extra-turn plans @extraTurns, mass land denial @massLandDenial.</li>
+            }
         </ul>
-        <p>There is no separate tutor-count gate: the October 2025 update dropped the old tutor-density rule. However, specific powerful tutors such as Demonic Tutor, Vampiric Tutor, and Worldly Tutor appear on the official Game Changers list and still count as Game Changers.</p>
-        <p>Bracket 1 (Exhibition) is self-declared and is never auto-assigned. Zero signals defaults to Bracket 2 (Core).</p>
         <p class="manabase-help">The classification is computed directly in DeckFlow — no AI needed for the bracket number itself. The AI prompt is only for the optional balancer step (fair swaps to reach a target bracket).</p>
     </div>
 </details>

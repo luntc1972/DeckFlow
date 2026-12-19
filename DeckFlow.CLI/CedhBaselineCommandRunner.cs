@@ -8,7 +8,7 @@ using DeckFlow.Core.Manabase;
 namespace DeckFlow.CLI;
 
 /// <summary>
-/// Runs the <c>cedh-land-baseline</c> command: load cached EDHTop16/Scryfall calibration data,
+/// Runs the <c>cedh-land-baseline</c> command: load cached TopDeck.gg/Scryfall calibration data,
 /// classify each deck with DeckFlow's mana-base pipeline, apply the cEDH gate, and emit the
 /// committed monthly land-baseline artifacts consumed by the web app.
 /// </summary>

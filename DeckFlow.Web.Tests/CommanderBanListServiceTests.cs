@@ -13,6 +13,22 @@ namespace DeckFlow.Web.Tests;
 public sealed class CommanderBanListServiceTests
 {
     [Fact]
+    public async Task GetBannedCardsAsync_UsesSingletonEmbeddedCommanderRulesetProvider()
+    {
+        var services = new ServiceCollection();
+        services.AddDeckFlowScryfallServices();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        var rulesetProvider = provider.GetRequiredService<ICommanderRulesetProvider>();
+        Assert.IsType<EmbeddedCommanderRulesetProvider>(rulesetProvider);
+        Assert.Same(rulesetProvider, Assert.Single(provider.GetServices<ICommanderRulesetProvider>()));
+
+        var service = provider.GetRequiredService<ICommanderBanListService>();
+        IReadOnlyList<string> bannedCards = await service.GetBannedCardsAsync();
+        Assert.Same(rulesetProvider.Ruleset.BanRuleset.NamedBans, bannedCards);
+    }
+
+    [Fact]
     public async Task GetBannedCardsAsync_ResolvesEmbeddedNamedBansWithoutHttpClient()
     {
         var services = new ServiceCollection();

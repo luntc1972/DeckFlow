@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Xunit;
@@ -13,7 +14,7 @@ public sealed class CompareToolTests
     public async Task Compare_BothDecksAndBrackets_RequestNormalized(string platform, string key)
     {
         using var fixture = new CompareFixture();
-        Assert.Equal(0, await fixture.InvokeAsync($"--deck-a https://archidekt.com/decks/123 --deck-b - --bracket-a cedh --bracket-b CEDH --deck-a-name Alpha --deck-b-name Beta --ai-platform {platform}"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--deck-a https://archidekt.com/decks/123 --deck-b - --bracket-a 5 --bracket-b hIgH-pOwEr --deck-a-name Alpha --deck-b-name Beta --ai-platform {platform}"));
         var request = Assert.IsType<DeckComparisonRequest>(fixture.Request);
         Assert.Equal(DeckInputSource.PublicUrl, request.DeckAInputSource);
         Assert.Equal("https://archidekt.com/decks/123", request.DeckAUrl);
@@ -23,8 +24,11 @@ public sealed class CompareToolTests
         Assert.Equal("1 Sol Ring", request.DeckBText);
         Assert.Equal(request.DeckBText, request.DeckBSource);
         Assert.Equal(string.Empty, request.DeckBUrl);
-        Assert.Equal(CommanderBracketCatalog.Find("cedh")!.Value, request.DeckABracket);
-        Assert.Equal(request.DeckABracket, request.DeckBBracket);
+        Assert.Equal("Unlimited", request.DeckABracket);
+        Assert.Equal("High-Power", request.DeckBBracket);
+        Assert.Equal(5, request.DeckABracketTier);
+        Assert.Equal(4, request.DeckBBracketTier);
+        Assert.Equal(CommanderRuleset.LoadEmbedded().RulesetId, request.CommanderRulesetId);
         Assert.Equal("Alpha", request.DeckAName);
         Assert.Equal("Beta", request.DeckBName);
         Assert.Equal(key, request.TargetAiPlatform);
@@ -55,6 +59,20 @@ public sealed class CompareToolTests
     }
 
     [Fact]
+    public async Task Compare_TrimmedBrackets_MapToTierFive()
+    {
+        using var fixture = new CompareFixture();
+        var tier = CommanderRuleset.LoadEmbedded().GetTier(5);
+
+        Assert.Equal(0, await fixture.InvokeAsync(
+            $"--deck-a https://archidekt.com/decks/123 --deck-b - --bracket-a \"5 \" --bracket-b \" {tier.Name} \""));
+
+        var request = Assert.IsType<DeckComparisonRequest>(fixture.Request);
+        Assert.Equal(5, request.DeckABracketTier);
+        Assert.Equal(5, request.DeckBBracketTier);
+    }
+
+    [Fact]
     public async Task Compare_StdinAndFile_MapsInputsAndDefaults()
     {
         var path = Path.GetTempFileName();
@@ -62,7 +80,7 @@ public sealed class CompareToolTests
         {
             await File.WriteAllTextAsync(path, "1 Mana Vault");
             using var fixture = new CompareFixture();
-            Assert.Equal(0, await fixture.InvokeAsync($"--deck-a - --deck-b \"{path}\" --bracket-a cedh --bracket-b cedh"));
+            Assert.Equal(0, await fixture.InvokeAsync($"--deck-a - --deck-b \"{path}\" --bracket-a Unlimited --bracket-b Unlimited"));
             var request = Assert.IsType<DeckComparisonRequest>(fixture.Request);
             Assert.Equal(DeckInputSource.PasteText, request.DeckAInputSource);
             Assert.Equal("1 Sol Ring", request.DeckASource);
@@ -82,22 +100,23 @@ public sealed class CompareToolTests
     public async Task Compare_BothDecksStdin_Exit4Input()
     {
         using var fixture = new CompareFixture();
-        Assert.Equal(4, await fixture.InvokeAsync("--deck-a - --deck-b - --bracket-a cedh --bracket-b cedh"));
+        Assert.Equal(4, await fixture.InvokeAsync("--deck-a - --deck-b - --bracket-a Unlimited --bracket-b Unlimited"));
         AssertError(fixture, "input", "stdin");
         Assert.Null(fixture.Request);
     }
 
     [Theory]
-    [InlineData("unknown", "cedh")]
-    [InlineData("cedh", "unknown")]
-    public async Task Compare_UnknownBracket_Exit4ListsValid(string bracketA, string bracketB)
+    [InlineData("unknown", "Unlimited")]
+    [InlineData("Unlimited", "unknown")]
+    [InlineData("Optimized", "Unlimited")]
+    [InlineData("Unlimited", "Optimized")]
+    [InlineData("cEDH", "Unlimited")]
+    [InlineData("Unlimited", "cEDH")]
+    public async Task Compare_InvalidBracket_Exit4ListsValid(string bracketA, string bracketB)
     {
         using var fixture = new CompareFixture();
         Assert.Equal(4, await fixture.InvokeAsync($"--deck-a - --deck-b https://moxfield.com/decks/123 --bracket-a {bracketA} --bracket-b {bracketB}"));
-        foreach (var bracket in CommanderBracketCatalog.Options)
-        {
-            AssertError(fixture, "input", bracket.Value);
-        }
+        AssertError(fixture, "input", "Unknown bracket. Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).");
         Assert.Null(fixture.Request);
     }
 
@@ -107,7 +126,7 @@ public sealed class CompareToolTests
     public async Task Compare_DeckLoadFails_Exit4ToolErrorWithMessage(string side)
     {
         using var fixture = new CompareFixture { ErrorMessage = $"Deck {side} parse failed: private deck" };
-        Assert.Equal(4, await fixture.InvokeAsync("--deck-a - --deck-b https://moxfield.com/decks/123 --bracket-a cedh --bracket-b cedh"));
+        Assert.Equal(4, await fixture.InvokeAsync("--deck-a - --deck-b https://moxfield.com/decks/123 --bracket-a Unlimited --bracket-b Unlimited"));
         AssertError(fixture, "tool-error", fixture.ErrorMessage);
     }
 

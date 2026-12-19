@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Globalization;
 using DeckFlow.Core.Analysis;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -86,10 +86,9 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IMechanicLookupService _mechanicLookupService;
     private readonly ICommanderBanListService _commanderBanListService;
-    private readonly CommanderBanRulesetProvider _rulesetProvider;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IScryfallSetService _scryfallSetService;
     private readonly ICommanderSpellbookService _commanderSpellbookService;
-    private readonly IGameChangerCatalogService _catalogService;
     private readonly IScryfallCardResolver _scryfallCardResolver;
     private readonly ScryfallReferenceResolver _scryfallReferenceResolver;
     private readonly IScryfallCollectionProtocol _collectionProtocol;
@@ -201,16 +200,15 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         ICommanderBanListService commanderBanListService,
         IScryfallSetService scryfallSetService,
         ICommanderSpellbookService commanderSpellbookService,
-        IGameChangerCatalogService catalogService,
         AnalysisPromptVariantRegistry analysisPromptRegistry,
         SetUpgradePromptVariantRegistry setUpgradePromptRegistry,
         PacketSessionCache packetCache,
+        ICommanderRulesetProvider rulesetProvider,
         IFeatureFlagCache? flagCache = null,
         ILogger<DeckAnalysisPacketService>? logger = null,
         IScryfallCollectionProtocol? collectionProtocol = null,
         TimeProvider? timeProvider = null,
-        ICommanderCategoryNormsProvider? normsProvider = null,
-        CommanderBanRulesetProvider? rulesetProvider = null)
+        ICommanderCategoryNormsProvider? normsProvider = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
         ArgumentNullException.ThrowIfNull(scryfallReferenceResolver);
@@ -219,20 +217,19 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         ArgumentNullException.ThrowIfNull(commanderBanListService);
         ArgumentNullException.ThrowIfNull(scryfallSetService);
         ArgumentNullException.ThrowIfNull(commanderSpellbookService);
-        ArgumentNullException.ThrowIfNull(catalogService);
         ArgumentNullException.ThrowIfNull(analysisPromptRegistry);
         ArgumentNullException.ThrowIfNull(setUpgradePromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         _scryfallCardResolver = scryfallCardResolver;
         _scryfallReferenceResolver = scryfallReferenceResolver;
         _collectionProtocol = collectionProtocol ?? new ScryfallCollectionProtocol(scryfallCardResolver);
         _deckEntryLoader = deckEntryLoader;
         _mechanicLookupService = mechanicLookupService;
         _commanderBanListService = commanderBanListService;
-        _rulesetProvider = rulesetProvider ?? CommanderBanRulesetProvider.Default;
+        _rulesetProvider = rulesetProvider;
         _scryfallSetService = scryfallSetService;
         _commanderSpellbookService = commanderSpellbookService;
-        _catalogService = catalogService;
         _analysisPromptRegistry = analysisPromptRegistry;
         _setUpgradePromptRegistry = setUpgradePromptRegistry;
         _packetCache = packetCache;
@@ -671,7 +668,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         var decklistText = PacketTextAssembler.BuildSectionedDecklistText(deckEntries, possibleIncludeEntries);
         var requiresFullDecklists = AnalysisQuestionCatalog.RequiresFullDecklistOutput(request.SelectedAnalysisQuestions);
         var deckProfileSchemaJson = BuildDeckProfileSchemaJson(commanderName, request.Format, requiresFullDecklists);
-        var requestContextText = BuildRequestContextText(request, commanderName);
+        var requestContextText = BuildRequestContextText(request, commanderName, _rulesetProvider.Ruleset);
 
         string? referenceText = null;
         string? analysisPromptText = null;
@@ -848,17 +845,19 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
 
                     var scoreTwoCardCombos = SpellbookTwoCardCombos.Select(comboResult);
 
-                    var catalog = _catalogService.GetCatalog();
-                    var bracketClassification = BracketClassifier.Classify(
-                        deckEntries, catalog, scoreTwoCardCombos);
-                    bracketFactsText = BracketClassificationFactsRenderer.Render(bracketClassification, catalog.Tiers);
+                    var ruleset = _rulesetProvider.Ruleset;
+                    var assessment = new CommanderEvaluator(ruleset).Evaluate(
+                        deckEntries.Where(entry => entry.Board is "mainboard" or "commander").Select(entry => entry.Name).ToArray(),
+                        CommanderComboEvidence.FromCombos(scoreTwoCardCombos));
+                    bracketFactsText = BracketClassificationFactsRenderer.Render(assessment, ruleset);
 
                     computedScore = MultiAxisScorer.Score(
                         scoreStats,
-                        bracketClassification.DetectedGameChangers.Count,
+                        assessment.Facts.GameChangers.Count,
                         scoreTwoCardCombos?.Count ?? 0,
                         comboDetectionAvailable,
-                        bracketClassification.BracketNumber);
+                        assessment.Floor,
+                        assessment.FloorReasons.Select(reason => reason.Code).ToArray());
                     scoreBlockText = BuildScoreBlockText(computedScore);
                 }
 
@@ -1227,7 +1226,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         builder.AppendLine($"official_commander_banned_cards: {FormatBannedCardsLine(bannedCards)}");
-        if (FormatCompanionOnlyBanSentence(_rulesetProvider.CompanionOnly) is { } companionOnlyBanSentence)
+        if (FormatCompanionOnlyBanSentence(_rulesetProvider.Ruleset.BanRuleset.CompanionOnly) is { } companionOnlyBanSentence)
         {
             builder.AppendLine(companionOnlyBanSentence);
         }
@@ -2192,6 +2191,9 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     }
 
     internal static string BuildRequestContextText(DeckAnalysisRequest request, string? commanderName)
+        => BuildRequestContextText(request, commanderName, CommanderRuleset.LoadEmbedded());
+
+    private static string BuildRequestContextText(DeckAnalysisRequest request, string? commanderName, CommanderRuleset ruleset)
     {
         var builder = new StringBuilder();
         builder.AppendLine($"workflow_step: {request.WorkflowStep}");
@@ -2199,6 +2201,13 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_name", request.DeckName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "commander", commanderName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket", request.TargetCommanderBracket, string.Empty, NormalizeSingleLine);
+        var tierParser = new CommanderTierReferenceParser(ruleset);
+        if (tierParser.TryResolveTier(request.TargetCommanderBracketTier, request.TargetCommanderBracket, out var tier))
+        {
+            PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket_tier", tier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, NormalizeSingleLine);
+        }
+
+        PacketTextAssembler.AppendKeyValueLine(builder, "commander_ruleset", ruleset.RulesetId, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_ai_platform", request.TargetAiPlatform, "ChatGPT", NormalizeSingleLine);
         builder.AppendLine($"include_candidate_references_in_analysis: {request.IncludeCandidateReferencesInAnalysis}");
         builder.AppendLine("card_specific_question_card_names:");

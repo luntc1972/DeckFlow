@@ -1,13 +1,13 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RestSharp;
@@ -27,11 +27,7 @@ internal static class AgentValidationComposition
 
         services.AddSingleton<IAgentRunRootProbe, DriveInfoAgentRunRootProbe>();
         services.AddSingleton(TimeProvider.System);
-        if (!services.Any(service => service.ServiceType == typeof(IGameChangerCatalogService)))
-        {
-            services.AddMemoryCache();
-            services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
-        }
+        services.TryAddSingleton<ICommanderRulesetProvider, EmbeddedCommanderRulesetProvider>();
 
         return services.AddSingleton(provider => new AgentRunStore(
             runRoot,
@@ -213,10 +209,14 @@ internal static class AgentValidationComposition
     {
         try
         {
-            var catalog = services.GetService<IGameChangerCatalogService>()?.GetCatalog();
-            return catalog is null ? null : AgentGameChangerList.TryCreate(catalog.EffectiveDate, catalog.GameChangers);
+            var ruleset = services.GetService<ICommanderRulesetProvider>()?.Ruleset;
+            return ruleset is null ? null : AgentGameChangerList.TryCreate(
+                ruleset.EffectiveDate,
+                ruleset.GameChangers.Select(entry => (entry.Name, entry.Aliases)),
+                name => ruleset.TryGetGameChanger(name, out _));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
+            or JsonException or InvalidOperationException)
         {
             return null;
         }

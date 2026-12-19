@@ -1,4 +1,4 @@
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 
 namespace DeckFlow.Web.Models;
 
@@ -18,10 +18,16 @@ public sealed class BracketViewModel
     public string? ErrorMessage { get; init; }
 
     /// <summary>The computed bracket classification, or null before a successful submit.</summary>
-    public BracketClassification? Classification { get; init; }
+    public CommanderAssessment? Assessment { get; init; }
 
     /// <summary>The five bracket tier definitions from the catalog (for UI rendering).</summary>
-    public IReadOnlyList<BracketTier>? Tiers { get; init; }
+    public IReadOnlyList<CommanderTier> Tiers { get; init; } = [];
+
+    /// <summary>Whether the deck has a declared multi-extra-turn plan.</summary>
+    public bool DeclaredExtraTurnPlan { get; init; }
+
+    /// <summary>The effective date of the active Commander ruleset.</summary>
+    public DateOnly RulesetEffectiveDate { get; init; }
 
     /// <summary>The user-requested target bracket number (1–5), or null for classify-only.</summary>
     public int? TargetBracketNumber { get; init; }
@@ -33,7 +39,7 @@ public sealed class BracketViewModel
     public string? ImportWarning { get; init; }
 
     /// <summary>True when a classification result is present and should be rendered.</summary>
-    public bool HasResult => Classification is not null;
+    public bool HasResult => Assessment is not null;
 
     /// <summary>True when a target bracket number was supplied.</summary>
     public bool HasTarget => TargetBracketNumber.HasValue;
@@ -43,5 +49,5 @@ public sealed class BracketViewModel
     /// exceeds the target (floor violations and starter cuts should be rendered).
     /// </summary>
     public bool IsOverTarget => HasResult && HasTarget &&
-        Classification!.BracketNumber > TargetBracketNumber;
+        Assessment!.Floor > TargetBracketNumber;
 }

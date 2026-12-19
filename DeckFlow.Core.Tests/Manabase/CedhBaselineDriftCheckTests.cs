@@ -15,6 +15,8 @@ public sealed class CedhBaselineDriftCheckTests
         MinEstablishedN = 10,
         MinPopulousN = 20,
         MaxSampleDropPct = 40,
+        SmallSampleBelowN = 50,
+        SmallSampleMaxDropPct = 60,
         MoverThresholdLands = 0.5,
         MinMoversForDirectionTest = 10,
         MaxOneSidedPct = 90,
@@ -176,6 +178,59 @@ public sealed class CedhBaselineDriftCheckTests
     }
 
     [Fact]
+    public void Evaluate_SmallPopulousCommanderDropWithinSmallLimit_Passes()
+    {
+        CedhLandBaselineSnapshot previous = Snapshot("2026-07", ("Vivi Ornitier", 42, 28.3));
+        CedhLandBaselineSnapshot candidate = Snapshot("2026-07", ("Vivi Ornitier", 21, 28.3));
+
+        CedhDriftVerdict verdict = CedhBaselineDriftCheck.Evaluate(previous, candidate, Thresholds);
+
+        Assert.True(verdict.Passed);
+    }
+
+    [Fact]
+    public void Evaluate_LargeCommanderDropPastLargeLimit_Fails()
+    {
+        CedhLandBaselineSnapshot previous = Snapshot("2026-07", ("Vivi Ornitier", 66, 28.3));
+        CedhLandBaselineSnapshot candidate = Snapshot("2026-07", ("Vivi Ornitier", 28, 28.3));
+
+        CedhDriftVerdict verdict = CedhBaselineDriftCheck.Evaluate(previous, candidate, Thresholds);
+
+        Assert.False(verdict.Passed);
+        CedhDriftFinding finding = Assert.Single(verdict.Findings);
+        Assert.Equal("SampleCollapse", finding.Rule);
+        Assert.Contains("limit is 40%.", finding.Detail);
+    }
+
+    [Fact]
+    public void Evaluate_SmallPopulousCommanderDropPastSmallLimit_Fails()
+    {
+        CedhLandBaselineSnapshot previous = Snapshot("2026-07", ("Vivi Ornitier", 40, 28.3));
+        CedhLandBaselineSnapshot candidate = Snapshot("2026-07", ("Vivi Ornitier", 12, 28.3));
+
+        CedhDriftVerdict verdict = CedhBaselineDriftCheck.Evaluate(previous, candidate, Thresholds);
+
+        Assert.False(verdict.Passed);
+        CedhDriftFinding finding = Assert.Single(verdict.Findings);
+        Assert.Equal("SampleCollapse", finding.Rule);
+        Assert.Contains("limit is 60%.", finding.Detail);
+    }
+
+    [Fact]
+    public void Evaluate_CommanderAtSmallSampleBoundary_UsesLargeLimit()
+    {
+        CedhLandBaselineSnapshot previous = Snapshot("2026-07", ("Vivi Ornitier", 50, 28.3));
+        CedhLandBaselineSnapshot candidate = Snapshot("2026-07", ("Vivi Ornitier", 25, 28.3));
+
+        CedhDriftVerdict verdict = CedhBaselineDriftCheck.Evaluate(previous, candidate, Thresholds);
+
+        Assert.False(verdict.Passed);
+        CedhDriftFinding finding = Assert.Single(verdict.Findings);
+        Assert.Equal("SampleCollapse", finding.Rule);
+        Assert.Contains("limit is 40%.", finding.Detail);
+    }
+
+    [Fact]
     public void Evaluate_ThinCommanderSampleCollapses_Passes()
     {
         // Below MinPopulousN the swing is noise, not signal.
@@ -285,6 +340,8 @@ public sealed class CedhBaselineDriftCheckTests
               "minEstablishedN": 10,
               "minPopulousN": 20,
               "maxSampleDropPct": 40,
+              "smallSampleBelowN": 50,
+              "smallSampleMaxDropPct": 60,
               "moverThresholdLands": 0.5,
               "minMoversForDirectionTest": 10,
               "maxOneSidedPct": 90
@@ -296,6 +353,8 @@ public sealed class CedhBaselineDriftCheckTests
         Assert.Equal(10, thresholds.MinEstablishedN);
         Assert.Equal(20, thresholds.MinPopulousN);
         Assert.Equal(40, thresholds.MaxSampleDropPct);
+        Assert.Equal(50, thresholds.SmallSampleBelowN);
+        Assert.Equal(60, thresholds.SmallSampleMaxDropPct);
         Assert.Equal(0.5, thresholds.MoverThresholdLands);
         Assert.Equal(10, thresholds.MinMoversForDirectionTest);
         Assert.Equal(90, thresholds.MaxOneSidedPct);
@@ -310,6 +369,8 @@ public sealed class CedhBaselineDriftCheckTests
               "minEstablishedN": 10,
               "minPopulousN": 20,
               "maxSampleDropPct": 40,
+              "smallSampleBelowN": 50,
+              "smallSampleMaxDropPct": 60,
               "moverThresholdLands": 0.5,
               "minMoversForDirectionTest": 10
             }

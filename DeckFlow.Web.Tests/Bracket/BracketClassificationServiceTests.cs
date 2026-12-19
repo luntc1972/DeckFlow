@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Tests.Commander;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.PromptBuilders.Bracket;
@@ -21,10 +22,10 @@ public sealed class BracketClassificationServiceTests
 {
     // ── Helpers ────────────────────────────────────────────────────────────
 
-    private static BracketClassificationService BuildService(
+    private static IBracketClassificationService BuildService(
         FakeSpellbookService spellbook,
-        IGameChangerCatalogService? catalog = null,
-        List<DeckEntry>? entries = null)
+        List<DeckEntry>? entries = null,
+        string? detectedCompanionName = null)
     {
         var registry = new BracketPromptVariantRegistry(new IBracketPromptVariant[]
         {
@@ -34,9 +35,9 @@ public sealed class BracketClassificationServiceTests
         });
 
         return new BracketClassificationService(
-            new FakeDeckEntryLoader(entries ?? FixtureDeck()),
+            new FakeDeckEntryLoader(entries ?? FixtureDeck(), detectedCompanionName),
             spellbook,
-            catalog ?? BuildFakeCatalogService(gcCards: []),
+            new EmbeddedCommanderRulesetProvider(),
             registry,
             NullLogger<BracketClassificationService>.Instance);
     }
@@ -47,11 +48,8 @@ public sealed class BracketClassificationServiceTests
     /// </summary>
     private static List<DeckEntry> FixtureDeck() =>
     [
-        Entry("Rhystic Study"),
-        Entry("Cyclonic Rift"),
-        Entry("Mana Vault"),
-        Entry("Smothering Tithe"),
-        Entry("Armageddon"),
+        Entry("Island"),
+        Entry("Mountain"),
     ];
 
     private static DeckEntry Entry(string name) => new()
@@ -62,31 +60,6 @@ public sealed class BracketClassificationServiceTests
         Board = "mainboard",
     };
 
-    /// <summary>
-    /// Catalog with zero Game Changers and no MLD cards by default (so only combo drives B4 in tests).
-    /// Pass gcCards/mldCards to add signal cards.
-    /// </summary>
-    private static FakeGameChangerCatalogService BuildFakeCatalogService(
-        IReadOnlyList<string>? gcCards = null,
-        IReadOnlyList<string>? mldCards = null)
-    {
-        var tiers = new List<BracketTier>
-        {
-            new(1, "Exhibition", "Bracket 1: Exhibition", "Exhibition.", "9+ turns.", 0),
-            new(2, "Core",       "Bracket 2: Core",       "Core.",       "8+ turns.", 0),
-            new(3, "Upgraded",   "Bracket 3: Upgraded",   "Upgraded.",   "6+ turns.", 3),
-            new(4, "Optimized",  "Bracket 4: Optimized",  "Optimized.",  "4+ turns.", -1),
-            new(5, "cEDH",       "Bracket 5: cEDH",       "cEDH.",       "Any turn.", -1),
-        };
-        var catalog = new GameChangerCatalog(
-            new DateOnly(2026, 2, 9),
-            gcCards ?? [],
-            mldCards ?? [],
-            ["Time Warp"],
-            tiers);
-        return new FakeGameChangerCatalogService(catalog);
-    }
-
     // ── Tests ──────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -96,16 +69,15 @@ public sealed class BracketClassificationServiceTests
     /// detection evidence.
     /// </summary>
     [Fact]
-    public async Task ClassifyAsync_NullSpellbook_SetsComboDetectionAvailableFalse()
+    public async Task ClassifyAsync_NullSpellbook_SetsUnavailableAndProvisional()
     {
         var service = BuildService(new FakeSpellbookService(comboResult: null));
 
         var result = await service.ClassifyAsync(
-            "paste", targetBracketNumber: null, "ChatGPT", "Test Deck");
+            "paste", targetBracketNumber: null, "ChatGPT", "Test Deck", declaredExtraTurnPlan: false);
 
-        Assert.False(result.Classification.ComboDetectionAvailable,
-            "ComboDetectionAvailable must be false when spellbook returns null (API unavailable).");
-        Assert.Null(result.Classification.TwoCardCombos); // TwoCardCombos must be null when detection is unavailable — not an empty list.
+        Assert.Equal(CommanderComboEvidenceStatus.Unavailable, result.Assessment.Facts.ComboEvidence.Status);
+        Assert.True(result.Assessment.IsProvisional);
 
         // The artifact must disclose that combo detection was unavailable (BRACKET-03).
         Assert.Contains("combo detection", result.PromptArtifact, StringComparison.OrdinalIgnoreCase);
@@ -133,14 +105,12 @@ public sealed class BracketClassificationServiceTests
         var service = BuildService(new FakeSpellbookService(twoCardComboResult));
 
         var result = await service.ClassifyAsync(
-            "paste", targetBracketNumber: null, "ChatGPT", null);
+            "paste", targetBracketNumber: null, "ChatGPT", null, declaredExtraTurnPlan: false);
 
-        Assert.True(result.Classification.BracketNumber >= 4,
-            $"A two-card combo must gate the deck to B4; got B{result.Classification.BracketNumber}.");
-        Assert.True(result.Classification.ComboDetectionAvailable,
-            "ComboDetectionAvailable must be true when the spellbook returned a non-null result.");
-        Assert.NotNull(result.Classification.TwoCardCombos);
-        Assert.Single(result.Classification.TwoCardCombos!);
+        Assert.True(result.Assessment.Floor >= 4,
+            $"A two-card combo must gate the deck to B4; got B{result.Assessment.Floor}.");
+        Assert.Equal(CommanderComboEvidenceStatus.Found, result.Assessment.Facts.ComboEvidence.Status);
+        Assert.Single(result.Assessment.Facts.ComboEvidence.Pairs);
     }
 
     [Fact]
@@ -176,12 +146,12 @@ public sealed class BracketClassificationServiceTests
         Assert.All(comboResult.IncludedCombos, displayedCombo => Assert.Equal(3, displayedCombo.CardNames.Count));
 
         var service = BuildService(new FakeSpellbookService(comboResult), entries: entries);
-        var result = await service.ClassifyAsync("paste", targetBracketNumber: null, "ChatGPT", null);
+        var result = await service.ClassifyAsync("paste", targetBracketNumber: null, "ChatGPT", null, declaredExtraTurnPlan: false);
 
-        Assert.Equal(4, result.Classification.BracketNumber);
-        Assert.True(result.Classification.ComboDetectionAvailable);
-        var combo = Assert.Single(result.Classification.TwoCardCombos!);
-        Assert.Equal(new[] { "Isochron Scepter", "Dramatic Reversal" }, combo.CardNames);
+        Assert.Equal(4, result.Assessment.Floor);
+        Assert.Equal(CommanderComboEvidenceStatus.Found, result.Assessment.Facts.ComboEvidence.Status);
+        var combo = Assert.Single(result.Assessment.Facts.ComboEvidence.Pairs);
+        Assert.Equal(new CommanderTwoCardCombo("Isochron Scepter", "Dramatic Reversal"), combo);
     }
 
     [Fact]
@@ -203,12 +173,11 @@ public sealed class BracketClassificationServiceTests
         var service = BuildService(new FakeSpellbookService(comboResult));
 
         var result = await service.ClassifyAsync(
-            "paste", targetBracketNumber: null, "ChatGPT", null);
+            "paste", targetBracketNumber: null, "ChatGPT", null, declaredExtraTurnPlan: false);
 
-        Assert.True(result.Classification.BracketNumber < 4);
-        Assert.True(result.Classification.ComboDetectionAvailable);
-        Assert.NotNull(result.Classification.TwoCardCombos);
-        Assert.Empty(result.Classification.TwoCardCombos);
+        Assert.True(result.Assessment.Floor < 4);
+        Assert.Equal(CommanderComboEvidenceStatus.CheckedNone, result.Assessment.Facts.ComboEvidence.Status);
+        Assert.Empty(result.Assessment.Facts.ComboEvidence.Pairs);
     }
 
     /// <summary>
@@ -232,17 +201,16 @@ public sealed class BracketClassificationServiceTests
         var service = BuildService(new FakeSpellbookService(threeCardComboResult));
 
         var result = await service.ClassifyAsync(
-            "paste", targetBracketNumber: null, "ChatGPT", null);
+            "paste", targetBracketNumber: null, "ChatGPT", null, declaredExtraTurnPlan: false);
 
         // Three-card combos do not trigger the two-card B4 gate.
         // With zero GC, no MLD, and no two-card combo, the result must be B2 or B3.
-        Assert.True(result.Classification.BracketNumber < 4,
-            $"A three-card-only combo must NOT gate the deck to B4; got B{result.Classification.BracketNumber}.");
-        Assert.True(result.Classification.ComboDetectionAvailable,
-            "ComboDetectionAvailable must be true when the spellbook returned a non-null result.");
+        Assert.True(result.Assessment.Floor < 4,
+            $"A three-card-only combo must NOT gate the deck to B4; got B{result.Assessment.Floor}.");
+        Assert.Equal(CommanderComboEvidenceStatus.CheckedNone, result.Assessment.Facts.ComboEvidence.Status);
 
         // The three-card combo should NOT appear in TwoCardCombos.
-        Assert.Empty(result.Classification.TwoCardCombos ?? []);
+        Assert.Empty(result.Assessment.Facts.ComboEvidence.Pairs);
     }
 
     /// <summary>
@@ -255,7 +223,7 @@ public sealed class BracketClassificationServiceTests
         var service = BuildService(new FakeSpellbookService(comboResult: null));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.ClassifyAsync("   ", null, "ChatGPT", null));
+            () => service.ClassifyAsync("   ", null, "ChatGPT", null, declaredExtraTurnPlan: false));
     }
 
     /// <summary>
@@ -269,26 +237,119 @@ public sealed class BracketClassificationServiceTests
             new FakeSpellbookService(comboResult: null));
 
         var result = await service.ClassifyAsync(
-            "paste", targetBracketNumber: null, "Claude", "My Deck");
+            "paste", targetBracketNumber: null, "Claude", "My Deck", declaredExtraTurnPlan: false);
 
         Assert.False(string.IsNullOrWhiteSpace(result.PromptArtifact),
             "PromptArtifact must not be empty after a successful classification.");
         Assert.Contains("WHY THIS BRACKET", result.PromptArtifact, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ClassifyAsync_DeclaredExtraTurnPlanChangesFloor_WithoutDeclarationCardsAreForReview()
+    {
+        var service = BuildService(
+            new FakeSpellbookService(new CommanderSpellbookResult([], [])),
+            entries: [Entry("Time Warp"), Entry("Temporal Manipulation")]);
+
+        var declared = await service.ClassifyAsync("paste", null, "ChatGPT", null, declaredExtraTurnPlan: true);
+        var undeclared = await service.ClassifyAsync("paste", null, "ChatGPT", null, declaredExtraTurnPlan: false);
+
+        Assert.Equal(4, declared.Assessment.Floor);
+        Assert.Equal(CommanderConstraintCode.DeclaredExtraTurns, Assert.Single(declared.Assessment.FloorReasons).Code);
+        Assert.Empty(declared.Assessment.ReviewExtraTurnCards);
+        Assert.Equal(2, undeclared.Assessment.Floor);
+        Assert.Empty(undeclared.Assessment.FloorReasons);
+        Assert.Equal(2, undeclared.Assessment.ReviewExtraTurnCards.Count);
+        Assert.Contains("Time Warp", undeclared.Assessment.ReviewExtraTurnCards);
+        Assert.Contains("Temporal Manipulation", undeclared.Assessment.ReviewExtraTurnCards);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClassifyAsync_LutriBanDependsOnMoxfieldPlacement(bool isCompanion)
+    {
+        const string lutri = "Lutri, the Spellchaser";
+        var service = BuildService(
+            new FakeSpellbookService(comboResult: null),
+            entries: isCompanion ? [Entry("Island")] : [Entry(lutri), Entry("Island")],
+            detectedCompanionName: isCompanion ? lutri : null);
+
+        var result = await service.ClassifyAsync(
+            "https://www.moxfield.com/decks/example", null, "ChatGPT", null, declaredExtraTurnPlan: false);
+
+        if (isCompanion)
+        {
+            var finding = Assert.Single(result.Assessment.BanFindings);
+            Assert.Equal(lutri, finding.CardName);
+            Assert.Equal(CommanderCardPlacement.Companion, finding.Placement);
+        }
+        else
+        {
+            Assert.Empty(result.Assessment.BanFindings);
+        }
+    }
+
+    [Fact]
+    public async Task ClassifyAsync_ArmageddonAndOrdinaryGameChanger_MassLandDenialIsOnlyFloorReason()
+    {
+        var service = BuildService(new FakeSpellbookService(comboResult: null),
+            entries: [Entry("Armageddon"), Entry("Rhystic Study")]);
+
+        var result = await service.ClassifyAsync("paste", 4, "ChatGPT", null, declaredExtraTurnPlan: false);
+
+        Assert.Equal(5, result.Assessment.Floor);
+        Assert.Equal("Rhystic Study", Assert.Single(result.Assessment.Facts.GameChangers).Name);
+        Assert.Equal(CommanderConstraintCode.MassLandDenial, Assert.Single(result.Assessment.FloorReasons).Code);
+        Assert.Contains("Mass land denial (Bracket 5 floor reason): Armageddon", result.PromptArtifact, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Armageddon", "maybeboard")]
+    [InlineData("Rhystic Study", "sideboard")]
+    public async Task ClassifyAsync_OffBoardCard_MatchesAssessmentWithoutCard(string cardName, string board)
+    {
+        var spellbook = new FakeSpellbookService(comboResult: null);
+        var baselineService = BuildService(spellbook, entries: [Entry("Island")]);
+        var service = BuildService(spellbook, entries: [Entry("Island"), Entry(cardName) with { Board = board }]);
+
+        var baseline = await baselineService.ClassifyAsync("paste", 2, "ChatGPT", null, declaredExtraTurnPlan: false);
+        var result = await service.ClassifyAsync("paste", 2, "ChatGPT", null, declaredExtraTurnPlan: false);
+
+        Assert.Equal(baseline.Assessment.Floor, result.Assessment.Floor);
+        Assert.Empty(result.Assessment.Facts.GameChangers);
+        Assert.Empty(result.Assessment.Facts.MassLandDenialCards);
+        Assert.Empty(result.Assessment.TargetReasons);
+        Assert.Equal(baseline.PromptArtifact, result.PromptArtifact);
+    }
+
+    [Theory]
+    [MemberData(nameof(SharedBracketFixture.Cases), MemberType = typeof(SharedBracketFixture))]
+    public async Task ClassifyAsync_SharedBracketFixture_MatchesExpectedAssessment(string name)
+    {
+        var fixture = SharedBracketFixture.Decks[name];
+        var service = BuildService(FakeSpellbookService.None, fixture.Cards.Select(Entry).ToList(), fixture.Companion);
+
+        var result = await service.ClassifyAsync(
+            "paste", null, "ChatGPT", null, declaredExtraTurnPlan: fixture.DeclaredExtraTurnPlan);
+        var assessment = result.Assessment;
+
+        Assert.Equal(SharedBracketFixture.RulesetId, assessment.RulesetId);
+        Assert.Equal(fixture.Floor, assessment.Floor);
+        Assert.Equal<CommanderConstraintCode>(fixture.FloorReasonCodes, assessment.FloorReasons.Select(reason => reason.Code));
+        Assert.Equal<CommanderBanFinding>(fixture.BanFindings, assessment.BanFindings);
+    }
+
     // ── Test doubles ───────────────────────────────────────────────────────
 
-    private sealed class FakeDeckEntryLoader : IDeckEntryLoader
+    private sealed class FakeDeckEntryLoader(List<DeckEntry> entries, string? detectedCompanionName) : IDeckEntryLoader
     {
-        private readonly List<DeckEntry> _entries;
-
-        public FakeDeckEntryLoader(List<DeckEntry> entries) => _entries = entries;
 
         public Task<DeckSourceLoadResult> LoadFromSourceAsync(
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new DeckSourceLoadResult(_entries, FallbackNotice: null));
+            => Task.FromResult(new DeckSourceLoadResult(entries, FallbackNotice: null, DetectedCompanionName: detectedCompanionName));
 
         public Task<List<DeckEntry>> LoadAsync(
             DeckLoadRequest request,
@@ -301,27 +362,5 @@ public sealed class BracketClassificationServiceTests
             int requiredDeckSize = 100)
         {
         }
-    }
-
-    private sealed class FakeSpellbookService : ICommanderSpellbookService
-    {
-        private readonly CommanderSpellbookResult? _comboResult;
-
-        public FakeSpellbookService(CommanderSpellbookResult? comboResult) =>
-            _comboResult = comboResult;
-
-        public Task<CommanderSpellbookResult?> FindCombosAsync(
-            IReadOnlyList<DeckEntry> entries,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(_comboResult);
-    }
-
-    private sealed class FakeGameChangerCatalogService : IGameChangerCatalogService
-    {
-        private readonly GameChangerCatalog _catalog;
-
-        public FakeGameChangerCatalogService(GameChangerCatalog catalog) => _catalog = catalog;
-
-        public GameChangerCatalog GetCatalog() => _catalog;
     }
 }

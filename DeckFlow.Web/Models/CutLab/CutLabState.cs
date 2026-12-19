@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DeckFlow.Core.Manabase;
 
 namespace DeckFlow.Web.Models.CutLab;
 
@@ -8,6 +9,10 @@ namespace DeckFlow.Web.Models.CutLab;
 /// </summary>
 public sealed record CutLabState
 {
+    /// <summary>Bracket scale recorded when the session was created or saved. Older sessions omit it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ManabaseBaselineScale? BracketScale { get; init; }
+
     /// <summary>Resolved commander name for the working session, or empty when unknown.</summary>
     public string Commander { get; init; } = string.Empty;
 

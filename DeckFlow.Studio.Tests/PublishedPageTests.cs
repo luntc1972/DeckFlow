@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests;
 
+[Collection("PublishedPageSerial")]
 public sealed class PublishedPageTests : BunitContext
 {
     [Fact]
@@ -152,7 +153,7 @@ public sealed class PublishedPageTests : BunitContext
                 video_id: video-a
                 tags:
                   archetype: ["Aggro", "Control"]
-                  bracket: ["Core"]
+                  bracket: ["Battlecruiser"]
                 ---
                 ## Summary
                 Alpha clip
@@ -163,7 +164,7 @@ public sealed class PublishedPageTests : BunitContext
                 title: Artifact B
                 tags:
                   archetype: ["Aggro"]
-                  bracket: ["Upgraded"]
+                  bracket: ["Clash"]
                 ---
                 Beta clip
                 """);
@@ -188,8 +189,8 @@ public sealed class PublishedPageTests : BunitContext
             Assert.Contains("1 of 2 artifacts", cut.Markup);
             Assert.Equal("true", Chip("Control").GetAttribute("aria-pressed"));
             Assert.Contains("✓", Chip("Control").TextContent);
-            Assert.True(Chip("Upgraded").HasAttribute("disabled"));
-            Assert.Contains("(0)", Chip("Upgraded").TextContent);
+            Assert.True(Chip("Clash").HasAttribute("disabled"));
+            Assert.Contains("(0)", Chip("Clash").TextContent);
             Assert.Contains("all must match", cut.Find(".published-filter-summary").TextContent);
 
             JSInterop.SetupVoid("studioScroll.intoViewIfHidden", _ => true).SetVoidResult();
@@ -211,7 +212,7 @@ public sealed class PublishedPageTests : BunitContext
             await cut.InvokeAsync(() => cut.Find("#published-search").Input("Beta"));
             Assert.Contains("1 of 2 artifacts", cut.Markup);
             Assert.Contains("Search: Beta", cut.Find(".published-filter-summary").TextContent);
-            Assert.True(Chip("Core").HasAttribute("disabled"));
+            Assert.True(Chip("Battlecruiser").HasAttribute("disabled"));
             await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Clear filters").Click());
             Assert.Contains("2 of 2 artifacts", cut.Markup);
 

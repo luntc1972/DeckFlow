@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,7 @@ internal static class CutLabTool
         var deck = AgentToolOptions.Deck("--deck");
         var primaryPlan = new Option<string?>("--primary-plan", "Primary plan for the finished deck.");
         var secondaryPlan = new Option<string?>("--secondary-plan", "Secondary plan for the finished deck.");
-        var bracket = new Option<int?>("--bracket", "Commander bracket override (1-5).");
+        var bracket = new Option<int?>("--bracket", $"Commander bracket override: {AgentToolOptions.DescribeBracketRange(1, 5)}.");
         var playExperience = new Option<string?>("--play-experience", "Desired play experience.");
         var commander = new Option<string?>("--commander", "Commander name when selection is required.");
         var includeSideboard = new Option<bool>("--include-sideboard", "Include sideboard cards in the cut pool.");
@@ -53,12 +54,13 @@ internal static class CutLabTool
             };
             var result = await services.GetRequiredService<ICutLabPageService>()
                 .ProcessAsync(request, cancellationToken).ConfigureAwait(false);
-            return Map(result);
+            var ruleset = services.GetRequiredService<ICommanderRulesetProvider>().Ruleset;
+            return Map(result, ruleset);
         });
         return command;
     }
 
-    internal static AgentToolOutcome Map(CutLabProcessResult result)
+    internal static AgentToolOutcome Map(CutLabProcessResult result, CommanderRuleset ruleset)
     {
         if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
         {
@@ -73,7 +75,11 @@ internal static class CutLabTool
         var data = new CutLabData(result.DeckName, result.CardCount, result.BoardCounts, result.IsLegal,
             result.BannedCardsPresent, result.CommanderSelectionRequired, result.CommanderChoices,
             result.RoleAssignmentsByCardName, result.ResolvedFloors, result.Findings, result.RoundPlan,
-            result.InitialProposalDeltas, result.Warnings);
+            result.InitialProposalDeltas, result.Warnings)
+        {
+            CommanderRulesetId = ruleset.RulesetId,
+            CommanderRulesetDate = ruleset.EffectiveDate,
+        };
         return new AgentToolOutcome(data, null, result.Warnings, null);
     }
 }

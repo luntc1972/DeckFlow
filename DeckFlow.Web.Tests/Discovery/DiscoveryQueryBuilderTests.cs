@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
@@ -6,6 +7,7 @@ namespace DeckFlow.Web.Tests.Discovery;
 
 public sealed class DiscoveryQueryBuilderTests
 {
+    private static readonly CommanderBanRuleset EmbeddedBans = CommanderRuleset.LoadEmbedded().BanRuleset;
     private static readonly DiscoveryQuery Empty = new([], null, null, null, null, null);
 
     [Fact]
@@ -28,32 +30,32 @@ public sealed class DiscoveryQueryBuilderTests
 
     [Fact]
     public void Build_PartnerIdentity_EmitsIdLessOrEqual()
-        => Assert.Contains("id<=wug", DiscoveryQueryBuilder.Build(Empty with { ColorIdentity = ["W", "U", "G"] }));
+        => Assert.Contains("id<=wug", DiscoveryQueryBuilder.Build(Empty with { ColorIdentity = ["W", "U", "G"] }, EmbeddedBans));
 
     [Fact]
     public void Build_ColorlessIdentity_EmitsIdC()
-        => Assert.Contains("id:c", DiscoveryQueryBuilder.Build(Empty));
+        => Assert.Contains("id:c", DiscoveryQueryBuilder.Build(Empty, EmbeddedBans));
 
     [Fact]
     public void Build_OracleTextWithOperators_IsSingleQuotedPhrase()
-        => Assert.Contains("o:\"draw or -x\"", DiscoveryQueryBuilder.Build(Empty with { OracleText = "draw or -x" }));
+        => Assert.Contains("o:\"draw or -x\"", DiscoveryQueryBuilder.Build(Empty with { OracleText = "draw or -x" }, EmbeddedBans));
 
     [Fact]
     public void Build_OracleTextWithQuote_Throws()
-        => Assert.Throws<ArgumentException>(() => DiscoveryQueryBuilder.Build(Empty with { OracleText = "draw\"" }));
+        => Assert.Throws<ArgumentException>(() => DiscoveryQueryBuilder.Build(Empty with { OracleText = "draw\"" }, EmbeddedBans));
 
     [Fact]
     public void Build_TypeWithSpace_Throws()
-        => Assert.Throws<ArgumentException>(() => DiscoveryQueryBuilder.Build(Empty with { TypeLine = "legendary creature" }));
+        => Assert.Throws<ArgumentException>(() => DiscoveryQueryBuilder.Build(Empty with { TypeLine = "legendary creature" }, EmbeddedBans));
 
     [Fact]
     public void Build_RoleWithoutTag_OmitsRoleClause()
-        => Assert.Equal(DiscoveryQueryBuilder.Build(Empty), DiscoveryQueryBuilder.Build(Empty with { RoleKey = "engines" }));
+        => Assert.Equal(DiscoveryQueryBuilder.Build(Empty, EmbeddedBans), DiscoveryQueryBuilder.Build(Empty with { RoleKey = "engines" }, EmbeddedBans));
 
     [Fact]
     public void Build_ManaBounds_EmitsMv()
     {
-        var query = DiscoveryQueryBuilder.Build(Empty with { MinManaValue = 1.5, MaxManaValue = 3 });
+        var query = DiscoveryQueryBuilder.Build(Empty with { MinManaValue = 1.5, MaxManaValue = 3 }, EmbeddedBans);
         Assert.Contains("mv>=1.5", query);
         Assert.Contains("mv<=3", query);
     }
@@ -61,7 +63,7 @@ public sealed class DiscoveryQueryBuilderTests
     [Fact]
     public void Build_EmbeddedUnbanOverrides_ExpandsCommanderClause()
     {
-        var query = DiscoveryQueryBuilder.Build(new DiscoveryQuery(["B"], "draw", 1.5, 8, "Creature", "draw"));
+        var query = DiscoveryQueryBuilder.Build(new DiscoveryQuery(["B"], "draw", 1.5, 8, "Creature", "draw"), EmbeddedBans);
 
         Assert.Equal(
             """(legal:commander or !"Griselbrand" or !"Sylvan Primordial") -is:extra game:paper id<=b mv>=1.5 mv<=8 t:Creature (-t:land or is:mdfc or is:transform) o:"draw" otag:draw""",
@@ -88,12 +90,12 @@ public sealed class DiscoveryQueryBuilderTests
 
     [Fact]
     public void Build_NoTypeLine_ExcludesLandsKeepingMdfc()
-        => Assert.Contains("(-t:land or is:mdfc or is:transform)", DiscoveryQueryBuilder.Build(Empty));
+        => Assert.Contains("(-t:land or is:mdfc or is:transform)", DiscoveryQueryBuilder.Build(Empty, EmbeddedBans));
 
     [Fact]
     public void Build_TypeLineArtifact_ExcludesLands()
     {
-        var query = DiscoveryQueryBuilder.Build(Empty with { TypeLine = "Artifact" });
+        var query = DiscoveryQueryBuilder.Build(Empty with { TypeLine = "Artifact" }, EmbeddedBans);
         Assert.Contains("t:Artifact (-t:land or is:mdfc or is:transform)", query);
     }
 
@@ -102,7 +104,7 @@ public sealed class DiscoveryQueryBuilderTests
     [InlineData("land")]
     public void Build_TypeLineLand_DoesNotExcludeLands(string typeLine)
     {
-        var query = DiscoveryQueryBuilder.Build(Empty with { TypeLine = typeLine });
+        var query = DiscoveryQueryBuilder.Build(Empty with { TypeLine = typeLine }, EmbeddedBans);
         Assert.Contains("t:" + typeLine, query);
         Assert.DoesNotContain("-t:land", query);
     }

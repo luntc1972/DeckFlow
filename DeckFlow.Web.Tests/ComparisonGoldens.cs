@@ -77,8 +77,8 @@ JSON requirements:
     "deck_b_commander": "Kraum, Ludevic\u0027s Opus",
     "deck_a_gameplan": "",
     "deck_b_gameplan": "",
-    "deck_a_bracket": "Bracket 3: Upgraded",
-    "deck_b_bracket": "Bracket 3: Upgraded",
+    "deck_a_bracket": "Bracket 3: Clash",
+    "deck_b_bracket": "Bracket 3: Clash",
     "shared_themes": [],
     "major_differences": [],
     "deck_a_strengths": [],
@@ -107,9 +107,9 @@ JSON requirements:
 ## DECK A
 Name: Kraum Value
 Commander: Kraum, Ludevic's Opus
-Bracket: Bracket 3: Upgraded
-Bracket summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-Bracket turn expectation: Expect to play at least six turns before you win or lose.
+Bracket: Bracket 3: Clash
+Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+Bracket turn expectation: about 7
 Normalized decklist:
 Commander
 1 Kraum, Ludevic's Opus
@@ -120,7 +120,7 @@ Mainboard
 
 Combo summary:
 Kraum Value combos
-Commander bracket: Bracket 3: Upgraded
+Commander bracket: Bracket 3: Clash
 Complete combos: 0
 Near-combos: 0
 
@@ -133,9 +133,9 @@ Near-combos:
 ## DECK B
 Name: Atraxa Superfriends
 Commander: Kraum, Ludevic's Opus
-Bracket: Bracket 3: Upgraded
-Bracket summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-Bracket turn expectation: Expect to play at least six turns before you win or lose.
+Bracket: Bracket 3: Clash
+Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+Bracket turn expectation: about 7
 Normalized decklist:
 Commander
 1 Kraum, Ludevic's Opus
@@ -146,7 +146,7 @@ Mainboard
 
 Combo summary:
 Atraxa Superfriends combos
-Commander bracket: Bracket 3: Upgraded
+Commander bracket: Bracket 3: Clash
 Complete combos: 0
 Near-combos: 0
 
@@ -161,18 +161,18 @@ comparison_context:
 generated_at_utc: <TIMESTAMP>
 
 commander_bracket_definitions:
-- Bracket 1: Exhibition: Prioritize theme, unusual ideas, flexible legality, and showcase gameplay over optimization. Expect to play at least nine turns before you win or lose.
-- Bracket 2: Core: Unoptimized and straightforward decks with incremental, disruptable wins and low-pressure gameplay. Expect to play at least eight turns before you win or lose.
-- Bracket 3: Upgraded: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins. Expect to play at least six turns before you win or lose.
-- Bracket 4: Optimized: Fast, lethal, efficient decks with strong game changers, fast mana, tutors, and explosive play. Expect to play at least four turns before you win or lose.
-- Bracket 5: cEDH: Metagame-tuned competitive Commander decks built for maximum efficiency and consistency. Games can end on any turn.
+- Bracket 1: Exhibition: This tier allows no Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 9
+- Bracket 2: Battlecruiser: This tier allows no Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 8
+- Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
+- Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
+- Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
 
 deck_a:
   name: Kraum Value
   commander: Kraum, Ludevic's Opus
-  bracket: Bracket 3: Upgraded
-  bracket_summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-  bracket_turn_expectation: Expect to play at least six turns before you win or lose.
+  bracket: Bracket 3: Clash
+  bracket_summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+  bracket_turn_expectation: about 7
   mainboard_cards: 2
   lands: 0
   creatures: 0
@@ -189,9 +189,9 @@ deck_a:
 deck_b:
   name: Atraxa Superfriends
   commander: Kraum, Ludevic's Opus
-  bracket: Bracket 3: Upgraded
-  bracket_summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-  bracket_turn_expectation: Expect to play at least six turns before you win or lose.
+  bracket: Bracket 3: Clash
+  bracket_summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+  bracket_turn_expectation: about 7
   mainboard_cards: 2
   lands: 0
   creatures: 0
@@ -225,9 +225,9 @@ You are an expert Magic: The Gathering deck analyst specializing in Commander.
   <name>Kraum Value</name>
   <commander>Kraum, Ludevic's Opus</commander>
   <bracket>
-    <label>Bracket 3: Upgraded</label>
-    <summary>Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.</summary>
-    <turn_expectation>Expect to play at least six turns before you win or lose.</turn_expectation>
+    <label>Bracket 3: Clash</label>
+    <summary>This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.</summary>
+    <turn_expectation>about 7</turn_expectation>
   </bracket>
   <list>
 Commander
@@ -239,7 +239,7 @@ Mainboard
   </list>
   <combos>
 Kraum Value combos
-Commander bracket: Bracket 3: Upgraded
+Commander bracket: Bracket 3: Clash
 Complete combos: 0
 Near-combos: 0
 
@@ -255,9 +255,9 @@ Near-combos:
   <name>Atraxa Superfriends</name>
   <commander>Kraum, Ludevic's Opus</commander>
   <bracket>
-    <label>Bracket 3: Upgraded</label>
-    <summary>Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.</summary>
-    <turn_expectation>Expect to play at least six turns before you win or lose.</turn_expectation>
+    <label>Bracket 3: Clash</label>
+    <summary>This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.</summary>
+    <turn_expectation>about 7</turn_expectation>
   </bracket>
   <list>
 Commander
@@ -269,7 +269,7 @@ Mainboard
   </list>
   <combos>
 Atraxa Superfriends combos
-Commander bracket: Bracket 3: Upgraded
+Commander bracket: Bracket 3: Clash
 Complete combos: 0
 Near-combos: 0
 
@@ -286,18 +286,18 @@ comparison_context:
 generated_at_utc: <TIMESTAMP>
 
 commander_bracket_definitions:
-- Bracket 1: Exhibition: Prioritize theme, unusual ideas, flexible legality, and showcase gameplay over optimization. Expect to play at least nine turns before you win or lose.
-- Bracket 2: Core: Unoptimized and straightforward decks with incremental, disruptable wins and low-pressure gameplay. Expect to play at least eight turns before you win or lose.
-- Bracket 3: Upgraded: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins. Expect to play at least six turns before you win or lose.
-- Bracket 4: Optimized: Fast, lethal, efficient decks with strong game changers, fast mana, tutors, and explosive play. Expect to play at least four turns before you win or lose.
-- Bracket 5: cEDH: Metagame-tuned competitive Commander decks built for maximum efficiency and consistency. Games can end on any turn.
+- Bracket 1: Exhibition: This tier allows no Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 9
+- Bracket 2: Battlecruiser: This tier allows no Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 8
+- Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
+- Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
+- Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
 
 deck_a:
   name: Kraum Value
   commander: Kraum, Ludevic's Opus
-  bracket: Bracket 3: Upgraded
-  bracket_summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-  bracket_turn_expectation: Expect to play at least six turns before you win or lose.
+  bracket: Bracket 3: Clash
+  bracket_summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+  bracket_turn_expectation: about 7
   mainboard_cards: 2
   lands: 0
   creatures: 0
@@ -314,9 +314,9 @@ deck_a:
 deck_b:
   name: Atraxa Superfriends
   commander: Kraum, Ludevic's Opus
-  bracket: Bracket 3: Upgraded
-  bracket_summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-  bracket_turn_expectation: Expect to play at least six turns before you win or lose.
+  bracket: Bracket 3: Clash
+  bracket_summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+  bracket_turn_expectation: about 7
   mainboard_cards: 2
   lands: 0
   creatures: 0
@@ -351,8 +351,8 @@ average_mana_value_gap: Kraum Value 1.50 vs Atraxa Superfriends 1.50
     "deck_b_commander": "Kraum, Ludevic\u0027s Opus",
     "deck_a_gameplan": "",
     "deck_b_gameplan": "",
-    "deck_a_bracket": "Bracket 3: Upgraded",
-    "deck_b_bracket": "Bracket 3: Upgraded",
+    "deck_a_bracket": "Bracket 3: Clash",
+    "deck_b_bracket": "Bracket 3: Clash",
     "shared_themes": [],
     "major_differences": [],
     "deck_a_strengths": [],
@@ -417,7 +417,7 @@ You MUST return the JSON inside a fenced ```json code block (triple-backtick jso
 </task>
 """,
         "Gemini" => """
-You are an expert Magic: The Gathering analyst with deep cEDH metagame knowledge.
+You are an expert Magic: The Gathering analyst with Commander metagame knowledge.
 You analyze Commander decks rigorously and base every conclusion on observable card text and deck composition.
 
 Think carefully through the problem before responding. Read every supplied section in full before forming any conclusion. When in doubt, prefer evidence-based caveats over confident speculation.
@@ -488,8 +488,8 @@ JSON requirements:
     "deck_b_commander": "Kraum, Ludevic\u0027s Opus",
     "deck_a_gameplan": "",
     "deck_b_gameplan": "",
-    "deck_a_bracket": "Bracket 3: Upgraded",
-    "deck_b_bracket": "Bracket 3: Upgraded",
+    "deck_a_bracket": "Bracket 3: Clash",
+    "deck_b_bracket": "Bracket 3: Clash",
     "shared_themes": [],
     "major_differences": [],
     "deck_a_strengths": [],
@@ -518,9 +518,9 @@ JSON requirements:
 ## DECK A
 Name: Kraum Value
 Commander: Kraum, Ludevic's Opus
-Bracket: Bracket 3: Upgraded
-Bracket summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-Bracket turn expectation: Expect to play at least six turns before you win or lose.
+Bracket: Bracket 3: Clash
+Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+Bracket turn expectation: about 7
 Normalized decklist:
 Commander
 1 Kraum, Ludevic's Opus
@@ -531,7 +531,7 @@ Mainboard
 
 Combo summary:
 Kraum Value combos
-Commander bracket: Bracket 3: Upgraded
+Commander bracket: Bracket 3: Clash
 Complete combos: 0
 Near-combos: 0
 
@@ -544,9 +544,9 @@ Near-combos:
 ## DECK B
 Name: Atraxa Superfriends
 Commander: Kraum, Ludevic's Opus
-Bracket: Bracket 3: Upgraded
-Bracket summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-Bracket turn expectation: Expect to play at least six turns before you win or lose.
+Bracket: Bracket 3: Clash
+Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+Bracket turn expectation: about 7
 Normalized decklist:
 Commander
 1 Kraum, Ludevic's Opus
@@ -557,7 +557,7 @@ Mainboard
 
 Combo summary:
 Atraxa Superfriends combos
-Commander bracket: Bracket 3: Upgraded
+Commander bracket: Bracket 3: Clash
 Complete combos: 0
 Near-combos: 0
 
@@ -572,18 +572,18 @@ comparison_context:
 generated_at_utc: <TIMESTAMP>
 
 commander_bracket_definitions:
-- Bracket 1: Exhibition: Prioritize theme, unusual ideas, flexible legality, and showcase gameplay over optimization. Expect to play at least nine turns before you win or lose.
-- Bracket 2: Core: Unoptimized and straightforward decks with incremental, disruptable wins and low-pressure gameplay. Expect to play at least eight turns before you win or lose.
-- Bracket 3: Upgraded: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins. Expect to play at least six turns before you win or lose.
-- Bracket 4: Optimized: Fast, lethal, efficient decks with strong game changers, fast mana, tutors, and explosive play. Expect to play at least four turns before you win or lose.
-- Bracket 5: cEDH: Metagame-tuned competitive Commander decks built for maximum efficiency and consistency. Games can end on any turn.
+- Bracket 1: Exhibition: This tier allows no Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 9
+- Bracket 2: Battlecruiser: This tier allows no Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 8
+- Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
+- Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
+- Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
 
 deck_a:
   name: Kraum Value
   commander: Kraum, Ludevic's Opus
-  bracket: Bracket 3: Upgraded
-  bracket_summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-  bracket_turn_expectation: Expect to play at least six turns before you win or lose.
+  bracket: Bracket 3: Clash
+  bracket_summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+  bracket_turn_expectation: about 7
   mainboard_cards: 2
   lands: 0
   creatures: 0
@@ -600,9 +600,9 @@ deck_a:
 deck_b:
   name: Atraxa Superfriends
   commander: Kraum, Ludevic's Opus
-  bracket: Bracket 3: Upgraded
-  bracket_summary: Strong synergy, high card quality, meaningful interaction, and explosive but earned wins.
-  bracket_turn_expectation: Expect to play at least six turns before you win or lose.
+  bracket: Bracket 3: Clash
+  bracket_summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
+  bracket_turn_expectation: about 7
   mainboard_cards: 2
   lands: 0
   creatures: 0
@@ -669,8 +669,8 @@ commander role, game plan, speed, ramp, draw, spot interaction, sweepers, recurs
     "deck_b_commander": "Kraum, Ludevic\u0027s Opus",
     "deck_a_gameplan": "",
     "deck_b_gameplan": "",
-    "deck_a_bracket": "Bracket 3: Upgraded",
-    "deck_b_bracket": "Bracket 3: Upgraded",
+    "deck_a_bracket": "Bracket 3: Clash",
+    "deck_b_bracket": "Bracket 3: Clash",
     "shared_themes": [],
     "major_differences": [],
     "deck_a_strengths": [],
@@ -710,8 +710,8 @@ You are an expert Magic: The Gathering deck analyst specializing in Commander.
     "deck_b_commander": "Kraum, Ludevic\u0027s Opus",
     "deck_a_gameplan": "",
     "deck_b_gameplan": "",
-    "deck_a_bracket": "Bracket 3: Upgraded",
-    "deck_b_bracket": "Bracket 3: Upgraded",
+    "deck_a_bracket": "Bracket 3: Clash",
+    "deck_b_bracket": "Bracket 3: Clash",
     "shared_themes": [],
     "major_differences": [],
     "deck_a_strengths": [],
@@ -753,7 +753,7 @@ Regenerate the full JSON inside a fenced ```json code block (triple-backtick jso
 </task>
 """,
         "Gemini" => """
-You are an expert Magic: The Gathering analyst with deep cEDH metagame knowledge.
+You are an expert Magic: The Gathering analyst with Commander metagame knowledge.
 You analyze Commander decks rigorously and base every conclusion on observable card text and deck composition.
 
 Think carefully through the problem before responding. Read every supplied section in full before forming any conclusion. When in doubt, prefer evidence-based caveats over confident speculation.
@@ -792,8 +792,8 @@ Place your readable analysis BEFORE the <result> tag. Inside the <result> wrappe
     "deck_b_commander": "Kraum, Ludevic\u0027s Opus",
     "deck_a_gameplan": "",
     "deck_b_gameplan": "",
-    "deck_a_bracket": "Bracket 3: Upgraded",
-    "deck_b_bracket": "Bracket 3: Upgraded",
+    "deck_a_bracket": "Bracket 3: Clash",
+    "deck_b_bracket": "Bracket 3: Clash",
     "shared_themes": [],
     "major_differences": [],
     "deck_a_strengths": [],
@@ -830,8 +830,11 @@ MANDATORY — DO NOT SKIP: Your response MUST end with a <result>...</result> bl
 workflow_step: 2
 deck_a_name: Kraum Value
 deck_b_name: Atraxa Superfriends
-deck_a_bracket: Upgraded
-deck_b_bracket: Upgraded
+deck_a_bracket: Clash
+deck_a_bracket_tier: 3
+deck_b_bracket: Clash
+deck_b_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: ChatGPT
 
 """,
@@ -839,8 +842,11 @@ target_ai_platform: ChatGPT
 workflow_step: 2
 deck_a_name: Kraum Value
 deck_b_name: Atraxa Superfriends
-deck_a_bracket: Upgraded
-deck_b_bracket: Upgraded
+deck_a_bracket: Clash
+deck_a_bracket_tier: 3
+deck_b_bracket: Clash
+deck_b_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: Claude
 
 """,
@@ -848,8 +854,11 @@ target_ai_platform: Claude
 workflow_step: 2
 deck_a_name: Kraum Value
 deck_b_name: Atraxa Superfriends
-deck_a_bracket: Upgraded
-deck_b_bracket: Upgraded
+deck_a_bracket: Clash
+deck_a_bracket_tier: 3
+deck_b_bracket: Clash
+deck_b_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: Gemini
 
 """,

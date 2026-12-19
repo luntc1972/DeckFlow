@@ -20,6 +20,7 @@ End-user documentation is served by the running web app at `/help` (feature guid
 - [Studio setup](DeckFlow.Studio/STUDIO-SETUP.md) — local-only content knowledge base and creator tools.
 - [Integrations](docs/integrations.md) — integrations, APIs, command-line, and browser extension guidance.
 - [Release notes](docs/release-notes.md) — release history.
+- [Legacy bracket retag runbook](docs/ops/legacy-bracket-retag.md) — preview, re-distill, and republish Content KB items with legacy bracket tags.
 
 ## Form behavior conventions
 
@@ -61,6 +62,10 @@ Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site
 service and print one JSON envelope. Run one tool command at a time.
 Use `dotnet run --project DeckFlow.CLI -- tool <name> --help` for command help.
 
+Commander tiers under the December 14, 2026 ruleset are 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. Pass a tier number or current name to `tool analysis`, `tool compare`, or `tool primer`. For example, replace the legacy label `Optimized` with `4` or `High-Power`. Manabase takes numeric overrides from 2 to 5. Cut Lab and `tool bracket --target` also take numeric tiers.
+
+Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competitive primer. `tool bracket` runs the same assessment as the web checker, including the optional `--declared-extra-turn-plan`. Bracket, Cut Lab, and Manabase output show the ruleset date. Analysis, Comparison, and Primer packets identify the ruleset by ID.
+
 The tool commands share these options. `draft-run-spec` does not accept `--knowledge-source` or require category knowledge.
 
 | Option | Meaning |
@@ -79,13 +84,16 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
 | `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. |
-| `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`. Builds a primer prompt packet. |
+| `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`, `--cedh-intent` (tier 5 only). Builds a primer prompt packet. |
 | `analysis` | `--deck <input>`, `--bracket <bracket>`, `--question <identifier>` | `--card <name>`, `--budget <amount>`, `--export-format <format>`, `--strategy-notes <text>`, `--meta-notes <text>`, `--ai-platform chatgpt\|claude` (default `claude`). `--question` and `--card` accept multiple values via repeated options. Builds an analysis prompt packet. |
 | `compare` | `--deck-a <input>`, `--deck-b <input>`, `--bracket-a <bracket>`, `--bracket-b <bracket>` | `--deck-a-name <name>`, `--deck-b-name <name>`, `--ai-platform chatgpt\|claude` (default `claude`). Builds a deck-comparison prompt packet. |
+| `bracket` | `--deck <input>` | `--target <1-5>`, `--declared-extra-turn-plan`, `--ai-platform chatgpt\|claude` (default `claude`), `--deck-name <name>`. Classifies a Commander deck and builds a bracket prompt. |
 | `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`. Analyzes the manabase. |
 | `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
 | `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
 | `discover` | `--role <key>` and either `--commander <name>` (repeatable, max 2) or `--deck <input>` | `--min-mana-value <number>`, `--max-mana-value <number>`, `--type <type>`, `--oracle-text <phrase>`, `--exclude <name>` (repeatable), `--play-experience casual\|focused\|cedh`, `--limit <1-50>` (default `10`). Finds ranked Commander-legal cards within the deck color identity, with role and category evidence. |
+
+The `bracket`, `manabase` and `cutlab` JSON responses include the Commander ruleset ID and effective date.
 
 Discovery roles: `ramp`, `draw`, `interaction-targeted`, `interaction-mass`,
 `protection`, `engines`, `payoffs`, `wincons`, `tutor`, `recursion`, and `stax`.

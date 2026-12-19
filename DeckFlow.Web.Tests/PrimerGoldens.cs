@@ -17,7 +17,7 @@ Build a pilot-facing deck primer that is grounded in the supplied decklist and r
 
 ## DECK CONTEXT
 format: Commander
-target_bracket: Bracket 3: Upgraded
+target_bracket: Bracket 3: Clash
 selected_sections: 4
 
 ## EVIDENCE RULES
@@ -74,7 +74,7 @@ You are an expert Magic: The Gathering primer writer specializing in Commander.
 
 <context>
 format: Commander
-target_bracket: Bracket 3: Upgraded
+target_bracket: Bracket 3: Clash
 selected_sections: 4
 </context>
 
@@ -140,7 +140,7 @@ Think carefully through the problem before responding.
 
 ## DECK CONTEXT
 format: Commander
-target_bracket: Bracket 3: Upgraded
+target_bracket: Bracket 3: Clash
 selected_sections: 4
 
 ## EVIDENCE RULES
@@ -194,7 +194,10 @@ workflow_step: 1
 format: Commander
 deck_name: 
 commander: Kraum, Ludevic's Opus
-target_commander_bracket: Upgraded
+target_commander_bracket: Clash
+target_commander_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
+cedh_intent: false
 target_ai_platform: ChatGPT
 primer_style: Standard
 selected_section_ids:
@@ -226,7 +229,10 @@ workflow_step: 1
 format: Commander
 deck_name: Kraum Partner Deck
 commander: Kraum, Ludevic's Opus
-target_commander_bracket: Upgraded
+target_commander_bracket: Clash
+target_commander_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
+cedh_intent: false
 target_ai_platform: ChatGPT
 primer_style: Standard
 selected_section_ids:

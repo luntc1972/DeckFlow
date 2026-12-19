@@ -70,8 +70,8 @@ internal sealed class FakeDeckComparisonService : IDeckComparisonService
             DeckBCommander = "Tymna the Weaver",
             DeckAGameplan = "Snowball permanents.",
             DeckBGameplan = "Interactive value.",
-            DeckABracket = "Bracket 3: Upgraded",
-            DeckBBracket = "Bracket 4: Optimized",
+            DeckABracket = "Bracket 3: Clash",
+            DeckBBracket = "Bracket 4: High-Power",
             ManaConsistencyComparison = "Deck B is smoother.",
             ComboComparison = "Deck A has the cleaner combo finish."
         },

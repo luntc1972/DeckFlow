@@ -6,6 +6,11 @@ namespace DeckFlow.Web.Models;
 public sealed class DeckPrimerViewModel
 {
     /// <summary>
+    /// Gets the ruleset mismatch for restored prompt text that must be regenerated before copying.
+    /// </summary>
+    public StalePromptRuleset? StalePromptRuleset { get; init; }
+
+    /// <summary>
     /// Gets the active tab for the shared deck tool navigation.
     /// </summary>
     public DeckPageTab ActiveTab { get; init; } = DeckPageTab.DeckPrimer;
@@ -65,7 +70,7 @@ public sealed class DeckPrimerViewModel
     public string? TimingSummary { get; init; }
 
     /// <summary>
-    /// Gets a warning surfaced when the user's deck import succeeded with caveats.
+    /// Gets a warning about deck import or a notice about the restored Commander bracket.
     /// </summary>
     public string? ImportWarning { get; init; }
 }

@@ -363,6 +363,8 @@ public sealed class CutLabOriginalEntriesTests
 
     private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         public void EnsureLoaded()
         {
         }
