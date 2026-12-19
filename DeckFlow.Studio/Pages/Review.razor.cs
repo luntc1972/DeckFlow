@@ -72,25 +72,29 @@ public partial class Review
     // SUI-05: creator filter layered on top of the tab filter. Rendering, ToggleSelectAll,
     // and the batch bar all route through this so a creator-hidden row can never be acted on.
     // The hide-published filter is folded in here too.
-    private List<ReviewViewModel> CreatorFilteredRows =>
-        [.. _filteredRows.Where(r => MatchesCreatorFilter(r) && (!_hidePublished ||
-            Deriver.Derive(r.PushedToProdUtc, r.IsVisible, r.IndexedUtc) is not
-                (PublishState.Published or PublishState.PushedHidden)))];
+    private List<ReviewViewModel> VisibleRows =>
+        [.. _filteredRows.Where(r => MatchesCreatorFilter(r) && !(_hidePublished && IsPublished(r)))];
+
+    private bool IsPublished(ReviewViewModel row) =>
+        Deriver.Derive(row.PushedToProdUtc, row.IsVisible, row.IndexedUtc) is
+            PublishState.Published or PublishState.PushedHidden;
 
     private bool MatchesCreatorFilter(ReviewViewModel row) =>
         string.IsNullOrEmpty(_reviewCreatorFilter) ||
         CreatorNameResolver.FromArtifactPath(row.ArtifactPath) == _reviewCreatorFilter;
 
     // ── Empty state copy ───────────────────────────────────────────────────
-    private string EmptyStateMessage => _hidePublished && _filteredRows.Any(MatchesCreatorFilter)
+    private bool HasHiddenPublishedRows => _hidePublished && _filteredRows.Any(MatchesCreatorFilter);
+
+    private string EmptyStateMessage => HasHiddenPublishedRows
         ? "All entries here are already published. Untick \"Hide published\" to see them."
         : _activeTab switch
-    {
-        "pending" => "No entries pending review. All entries have been approved or rejected.",
-        "approved" => "No approved entries yet. Approve entries from the Pending tab.",
-        "rejected" => "No rejected entries.",
-        _ => "No distilled entries in the knowledge base. Run Harvest + Distill first.",
-    };
+        {
+            "pending" => "No entries pending review. All entries have been approved or rejected.",
+            "approved" => "No approved entries yet. Approve entries from the Pending tab.",
+            "rejected" => "No rejected entries.",
+            _ => "No distilled entries in the knowledge base. Run Harvest + Distill first.",
+        };
 
     // ── Lifecycle ──────────────────────────────────────────────────────────
     /// <summary>Loads suppression state and review rows, then applies the requested initial tab.</summary>
@@ -178,7 +182,7 @@ public partial class Review
     {
         _allSelected = !_allSelected;
         // SUI-05: only toggle the visible (creator-filtered) rows so a hidden row stays deselected.
-        foreach (var vm in CreatorFilteredRows)
+        foreach (var vm in VisibleRows)
         {
             vm.Selected = _allSelected;
         }

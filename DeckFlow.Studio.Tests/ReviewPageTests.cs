@@ -250,6 +250,9 @@ public sealed class ReviewPageTests : BunitContext
         });
     }
 
+    private static Task UntickHidePublishedAsync(IRenderedComponent<Review> cut) =>
+        cut.EventAsync(() => cut.Find("#reviewHidePublished").Change(false));
+
     private static ContentSiteIndexRow[] MixedPublishStateRows()
     {
         var published = MakeYoutubeRow(1, "published") with { IsVisible = true };
@@ -277,7 +280,7 @@ public sealed class ReviewPageTests : BunitContext
             Assert.Equal("4", cut.Find("button[role='tab'] .badge").TextContent.Trim());
         });
 
-        await cut.EventAsync(() => cut.Find("#reviewHidePublished").Change(false));
+        await UntickHidePublishedAsync(cut);
 
         Assert.Single(cut.FindAll("input[aria-label='Select Video 1']"));
         Assert.Single(cut.FindAll("input[aria-label='Select Video 2']"));
@@ -306,7 +309,7 @@ public sealed class ReviewPageTests : BunitContext
         await cut.EventAsync(() => cut.Find("input[aria-label='Select all']").Click());
         Assert.Contains("2 entries selected", cut.Markup);
 
-        await cut.EventAsync(() => cut.Find("#reviewHidePublished").Change(false));
+        await UntickHidePublishedAsync(cut);
 
         Assert.Empty(cut.FindAll("tbody input[type='checkbox'][checked]"));
         Assert.False(cut.Find("input[aria-label='Select all']").HasAttribute("checked"));
@@ -316,7 +319,14 @@ public sealed class ReviewPageTests : BunitContext
     [Fact]
     public void HidePublished_AllPublishedShowsSpecificEmptyMessage()
     {
-        var (cut, _) = RenderReview(MixedPublishStateRows()[..2]);
+        var published = MakeYoutubeRow(1, "published") with { IsVisible = true };
+        var pushedHidden = MakeYoutubeRow(2, "pushed-hidden") with
+        {
+            PushedToProdUtc = published.IndexedUtc,
+            IsVisible = false,
+        };
+        var (cut, _) = RenderReview(
+            [published with { PushedToProdUtc = published.IndexedUtc }, pushedHidden]);
 
         cut.WaitForAssertion(() =>
         {
@@ -332,7 +342,7 @@ public sealed class ReviewPageTests : BunitContext
     {
         var (cut, _) = RenderReview(MixedPublishStateRows());
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("#reviewHidePublished")));
-        await cut.EventAsync(() => cut.Find("#reviewHidePublished").Change(false));
+        await UntickHidePublishedAsync(cut);
 
         await cut.EventAsync(() => cut.FindAll("button[role='tab']")[3].Click());
 
