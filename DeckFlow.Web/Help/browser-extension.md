@@ -20,7 +20,7 @@ Importing a Moxfield URL in a supported form requires DeckFlow Bridge. With the 
 4. Load it unpacked via `chrome://extensions` or `edge://extensions` (enable Developer mode first).
 5. Version 0.1.1 and later allow the public `deckflow.gg` site by default. Version 0.1.3 and later also allow `localhost` and `127.0.0.1` on any port over HTTP or HTTPS by default. If you run DeckFlow on another host, open the extension's Options page and add that origin to the allowed-origin list.
 
-The bridge accepts deck imports only from allowed DeckFlow origins. The Moxfield URL import works anywhere DeckFlow serves the deck tools (Moxfield–Archidekt Deck Sync, Deck Analysis, Commander Mana Base Analyzer, and Deck Primer).
+The bridge accepts deck imports only from allowed DeckFlow origins. Use the extension wherever DeckFlow offers a Moxfield URL field.
 
 ## What it contains
 

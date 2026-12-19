@@ -195,12 +195,14 @@ and run.
 1. Unzip `DeckFlowStudio-<date>.zip` to any folder on the target Windows machine.
 2. Double-click **`DeckFlow.Studio.exe`** (or run it from a command prompt / PowerShell).
    - The console window shows startup messages, including any errors (e.g. port already in
-     use — kill whatever is on 5271 or override the port via `Kestrel__Endpoints__Http__Url`).
+     use — free port 5271 or set a different loopback port as described below).
    - Set `MTG_DATA_DIR` to the absolute directory containing local Web’s `category-knowledge.db` before launching the published executable. If relocating existing Studio data, follow the migration note above.
 3. Studio **opens your default browser automatically** at **http://localhost:5271** once it
    finishes starting. If it doesn't (or you closed the tab), browse there manually.
-   (`appsettings.json` pins Kestrel to this port; you can override it at runtime with
-   `Kestrel__Endpoints__Http__Url=http://localhost:XXXX` — the auto-open follows the actual bound URL.)
+   The startup log recommends `ASPNETCORE_URLS=http://localhost:NNNN`. Studio ships with a
+   Kestrel endpoint, which takes precedence over `ASPNETCORE_URLS`. Set
+   `Kestrel__Endpoints__Http__Url=http://localhost:NNNN` to change that endpoint. The browser
+   opens the actual bound URL.
    Studio accepts only loopback bindings such as `localhost`, `127.0.0.1`, or `[::1]`.
    A wildcard, routable IP address, or non-localhost hostname prevents startup.
    To suppress the auto-open, set `DECKFLOW_DISABLE_AUTO_BROWSER=1` before launching.
@@ -247,7 +249,7 @@ variables** (configuration key `:` separator → `__` in env vars):
 | (env-only) | `MTG_DATA_DIR` | Shared local category database |
 | `DECKFLOW_LLM_PROVIDER` | `DECKFLOW_LLM_PROVIDER` | LLM distill (default=openai) |
 | (env-only) | `OPENAI_API_KEY` | OpenAI distill path |
-| (override port) | `Kestrel__Endpoints__Http__Url` | Only if overriding the pinned 5271 port |
+| (override port) | `Kestrel__Endpoints__Http__Url` | Overrides the packaged Kestrel endpoint on port 5271 |
 
 Example `_launch-studio.bat` wrapper that sets configuration then runs the exe:
 

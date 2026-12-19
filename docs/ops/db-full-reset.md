@@ -52,9 +52,12 @@ Review the inventory and build one `TRUNCATE TABLE` statement listing every
 existing application table by its schema-qualified name. Include
 `card_category_archive`, `card_category_deck_archive`, `card_deck_totals_archive`,
 `deck_category_archive_manifest`, and `processed_commander_summary` if present.
-End the statement with `RESTART IDENTITY RESTRICT;` so an omitted foreign-key
-dependency causes the statement to fail. Check every table on the reviewed list
-for zero rows before restarting the app and following the verification above.
+End the statement with `RESTART IDENTITY RESTRICT;`. It only catches an omitted
+table that references a table being truncated through a foreign key. Most
+application tables, including category cache and archive tables, have no foreign
+keys, so an omitted table can retain rows. Use the reviewed inventory and check
+every listed table for zero rows before restarting the app and following the
+verification above.
 
 ## Step B — Re-harvest
 
