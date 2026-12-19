@@ -37,7 +37,7 @@ public sealed partial class AgentObservationSession
     private readonly IAgentObservationSanitizer _sanitizer;
     private readonly Func<HttpMessageHandler>? _transportHandlerFactory;
     private readonly int _maxNestedRequests;
-    private readonly Func<string> _readCommanderRulesetId;
+    private readonly Func<string?> _readCommanderRulesetId;
 
     /// <summary>Creates an adapter for a stored run and resolves the configured host context once.</summary>
     public AgentObservationSession(
@@ -60,7 +60,7 @@ public sealed partial class AgentObservationSession
         Guid? expectedRevisionId = null,
         IReadOnlyDictionary<string, bool>? sealedFeatureFlags = null,
         int maxNestedRequests = AgentCostTable.MaxNestedRequests,
-        Func<string>? readCommanderRulesetId = null)
+        Func<string?>? readCommanderRulesetId = null)
     {
         _store = store;
         _runId = runId;
@@ -275,14 +275,29 @@ public sealed partial class AgentObservationSession
         var settings = state.RunSpec.ToolSettings;
         if (requiresRuleset || (tool == Candidates && settings.Bracket.HasValue))
         {
-            var currentRulesetId = _readCommanderRulesetId();
-            if (!string.Equals(settings.CommanderRulesetId, currentRulesetId, StringComparison.Ordinal))
+            string? currentRulesetId;
+            try
             {
+                currentRulesetId = _readCommanderRulesetId();
+            }
+            catch (Exception)
+            {
+                currentRulesetId = null;
+            }
+
+            var sealedRulesetId = settings.CommanderRulesetId;
+            var missingSeal = string.IsNullOrWhiteSpace(sealedRulesetId);
+            var unavailable = string.IsNullOrWhiteSpace(currentRulesetId);
+            if (missingSeal || unavailable || !string.Equals(sealedRulesetId, currentRulesetId, StringComparison.Ordinal))
+            {
+                var currentDiagnostic = unavailable
+                    ? "Current Commander ruleset: unavailable. The current Commander ruleset could not be read."
+                    : $"Current Commander ruleset: {currentRulesetId}.";
                 return new AgentRunStoreResult<AgentEvidence<T>>
                 {
                     Error = AgentErrorCode.InvalidRunInput,
-                    Diagnostic = $"Sealed Commander ruleset: {settings.CommanderRulesetId ?? "none"}. "
-                        + $"Current Commander ruleset: {currentRulesetId}. The run must be re-initialised."
+                    Diagnostic = $"Sealed Commander ruleset: {(missingSeal ? "none" : sealedRulesetId)}. "
+                        + $"{currentDiagnostic} The run must be re-initialised."
                 };
             }
         }

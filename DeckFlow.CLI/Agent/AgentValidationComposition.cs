@@ -36,6 +36,13 @@ internal static class AgentValidationComposition
             readGameChangerList: () => ReadGameChangerList(provider)));
     }
 
+    internal static AgentObservationSession CreateObservationSession(
+        IServiceProvider services, string runId, string dataDir, Func<string, string?> getEnvironment,
+        Guid? expectedRevisionId = null, IReadOnlyDictionary<string, bool>? sealedFeatureFlags = null) =>
+        new(services.GetRequiredService<AgentRunStore>(), runId, dataDir, null,
+            services.GetRequiredService<TimeProvider>(), getEnvironment, expectedRevisionId: expectedRevisionId,
+            sealedFeatureFlags: sealedFeatureFlags, readCommanderRulesetId: () => ReadCommanderRuleset(services)?.RulesetId);
+
     /// <summary>Initializes a run with the supported role keys, the Commander ruleset, and any requested Game Changer catalog seal.</summary>
     public static AgentRunInitResult Initialize(
         IServiceProvider services, AgentRunInitRequest request, IAgentUserBudgetFiles budgetFiles, DateTimeOffset startedAt)

@@ -147,7 +147,7 @@ internal sealed class AgentCommandSession(
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, state);
         var identities = catalog.Names.ToDictionary(pair => pair.Value, pair => catalog.Identity(pair.Key), StringComparer.Ordinal);
-        var observation = new AgentObservationSession(store, request.RunId!, _dataDir!, null, clock, getEnvironment);
+        var observation = AgentValidationComposition.CreateObservationSession(services, request.RunId!, _dataDir!, getEnvironment);
         var names = observation.CheckImportNames(
             input.Commanders.Concat(input.Cards).Select(card => card.Name).ToArray(), identities);
         if (names.Error is { } error)
@@ -499,7 +499,7 @@ internal sealed class AgentCommandSession(
 
         var dir = _dataDir!;
         var observation = observationFactory?.Invoke(store, request.RunId!, dir).ForRevision(revisionId)
-            ?? new AgentObservationSession(store, request.RunId!, dir, null, clock, getEnvironment,
+            ?? AgentValidationComposition.CreateObservationSession(services, request.RunId!, dir, getEnvironment,
                 expectedRevisionId: revisionId, sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
         var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
             ? AgentKnowledgeSource.Local

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
+using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Modular;
@@ -259,6 +260,51 @@ public sealed class AgentGameChangerTests
         var settings = Assert.IsType<AgentRunSpec>(result.Spec).ToolSettings;
         Assert.Equal(rulesetId, settings.CommanderRulesetId);
         Assert.Null(settings.GameChangerCatalogSha256);
+    }
+
+    /// <summary>Production observation composition checks the same registered ruleset that init seals.</summary>
+    [Fact]
+    public async Task Observe_RegisteredRulesetMatchesInitSeal_PassesRulesetGuard()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = new RulesetSource { Current = ChangedRulesetJson() };
+            var registrations = new ServiceCollection().AddSingleton<ICommanderRulesetProvider>(source);
+            AgentValidationComposition.AddRunStore(registrations, root.FullName);
+            registrations.AddSingleton<IAgentRunRootProbe>(new LocalRunRootProbe());
+            registrations.AddSingleton<TimeProvider>(new RunClock(DateTimeOffset.UnixEpoch));
+            using var services = registrations.BuildServiceProvider();
+            var result = Initialize(services, Deck(), new AgentConstraints(), new AgentToolSettings { Bracket = 4 });
+            Assert.Null(result.Error);
+            var spec = Assert.IsType<AgentRunSpec>(result.Spec);
+            var sealedId = spec.ToolSettings.CommanderRulesetId;
+            Assert.Equal(source.Ruleset.RulesetId, sealedId);
+            Assert.NotEqual(AgentToolOptions.Ruleset.RulesetId, sealedId);
+
+            var initial = new AgentDeckRevision
+            {
+                RevisionId = Guid.NewGuid(),
+                DeckHash = spec.InitialDeckHash,
+                Entries = Deck(),
+                IntentRevisionId = Guid.NewGuid(),
+                CreatedAt = spec.Authorization.Budget.StartedAt
+            };
+            var runId = spec.RunId.ToString("D");
+            var store = services.GetRequiredService<AgentRunStore>();
+            Assert.Null(store.Create(spec, initial).Error);
+            var session = AgentValidationComposition.CreateObservationSession(services, runId, root.FullName, _ => null,
+                expectedRevisionId: initial.RevisionId, sealedFeatureFlags: spec.ToolSettings.FeatureFlags);
+
+            // A source mismatch stops observation after the ruleset guard without invoking any providers.
+            var observation = await session.ObserveCandidatesAsync(AgentKnowledgeSource.Prod, spec, initial, Names());
+
+            Assert.Equal(AgentErrorCode.ObservationSourceMismatch, observation.Error);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     /// <summary>Uncapped init fails when the ruleset required for the seal is unavailable.</summary>

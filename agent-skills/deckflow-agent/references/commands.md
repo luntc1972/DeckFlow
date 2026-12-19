@@ -132,7 +132,8 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 
 | Error codes | Model action |
 | --- | --- |
-| `MalformedInput`, `InvalidRunInput`, `InvalidChangeSet`, `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
+| `InvalidRunInput` with a Commander ruleset diagnostic | This is a ruleset error, not a syntax problem. Do not retry. Stop bracket-dependent observations and tell the owner the run must be re-initialised. |
+| `MalformedInput`, other `InvalidRunInput`, `InvalidChangeSet`, `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. Try a shallower stored version if time and Proposals remain. |
 | `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |
@@ -145,3 +146,5 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `UnsupportedRoleCountSubject` | The RoleCount goal names a subject outside the configured role keys. Use a configured role key before retrying `init`. |
 | `ObservationFailed`, `ObservationTimedOut`, `ObservationCancelled`, `UnresolvedImportName`, `CardFactsCardinality` | Treat the evidence as unavailable or incomplete. Check the budget and value of a retry first. |
 | `RunRootRejected`, `PathTraversal`, `StateMissing`, `ParentRunNotFound`, `ReservationNotFound`, `RunLocked`, `StateCorrupt`, `RunStorageFailure`, `ExecutionFailure` | Report the failure. Refresh status after a transient lock clears. Leave storage and path corrections to the user. |
+
+`GameChangerCapUnknown` at init can mean the Commander ruleset could not be read, even for a run without a cap.

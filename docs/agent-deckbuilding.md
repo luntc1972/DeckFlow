@@ -47,6 +47,8 @@ Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Ba
 
 Initialization seals the current `toolSettings.commanderRulesetId` even when the run has no Game Changer cap. If the ID is missing or differs from the current ruleset, re-initialise the run. Until then, `analysis`, `compare`, `cutlab`, `manabase`, and `candidates` with a sealed bracket refuse to run, even when matching evidence is cached.
 
+`GameChangerCapUnknown` at init can mean the Commander ruleset could not be read, even for a run without a cap.
+
 ### Seal candidate boards
 
 Set `candidateBoards` to an ordered list of objects with `kind` and `cardIds`. The supported kinds are `Maybeboard`, `Sideboard`, and `Considering`. Use canonical IDs from `canonicalCards`. Archidekt drafts use Maybeboard. Moxfield drafts use Sideboard, then Considering. File and standard-input drafts use Sideboard, then Maybeboard. EDHREC follows all sealed boards in observation results.

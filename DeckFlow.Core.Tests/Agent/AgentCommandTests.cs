@@ -1725,6 +1725,54 @@ public sealed partial class AgentCommandTests
         Assert.Equal(providerCalls, run.ProviderCalls);
     }
 
+    /// <summary>Empty and whitespace Commander ruleset seals are reported as missing.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Observe_BlankRulesetSeal_RejectsAsMissing(string sealedId)
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        await run.InitAsync();
+        RewriteRulesetSeal(run.Root, run.RunId, sealedId);
+
+        AssertRulesetRejection(await run.InvokeAsync("", await DeckToolArgsAsync(run, "analysis")), null);
+        Assert.Equal(0, run.ProviderCalls);
+    }
+
+    /// <summary>A missing current ruleset cannot match a missing seal or invoke the tool.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Observe_MissingCurrentRulesetAndSeal_RejectsWithoutInvokingTool(string? currentId)
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        run.ReadCommanderRulesetId = () => currentId;
+        await run.InitAsync();
+        RewriteRulesetSeal(run.Root, run.RunId, null);
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "analysis"));
+
+        AssertRulesetRejection(response, null, "unavailable");
+        Assert.Contains("The current Commander ruleset could not be read.", Text(response.Json.GetProperty("error"), "message"));
+        Assert.Equal(0, run.ProviderCalls);
+    }
+
+    /// <summary>A reader exception rejects the observation before the tool runs.</summary>
+    [Fact]
+    public async Task Observe_CurrentRulesetReaderThrows_RejectsWithoutInvokingTool()
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        run.ReadCommanderRulesetId = () => throw new InvalidOperationException("Fixture ruleset reader failed.");
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "analysis"));
+
+        AssertRulesetRejection(response, run.State.RunSpec.ToolSettings.CommanderRulesetId, "unavailable");
+        Assert.Contains("The current Commander ruleset could not be read.", Text(response.Json.GetProperty("error"), "message"));
+        Assert.Equal(0, run.ProviderCalls);
+    }
+
     /// <summary>A cached observation cannot bypass the Commander ruleset guard.</summary>
     [Fact]
     public async Task Observe_CachedAnalysisWithMismatchedRuleset_RejectsWithoutInvokingTool()
@@ -2088,7 +2136,7 @@ public sealed partial class AgentCommandTests
         internal string RunId { get; private set; } = "";
         internal Guid InitialId { get; private set; }
         internal int ProviderCalls { get; private set; }
-        internal Func<string>? ReadCommanderRulesetId { get; set; }
+        internal Func<string?>? ReadCommanderRulesetId { get; set; }
         internal AgentRunStore Store => new(Root, new Probe(), Clock);
         internal AgentRunState State => Require(Store.Open(RunId));
         internal Dictionary<string, string> EnvironmentOverrides { get; } = new();
