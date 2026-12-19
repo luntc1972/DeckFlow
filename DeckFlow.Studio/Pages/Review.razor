@@ -94,9 +94,14 @@
 
         @* ─── SUI-05: Creator filter ─── *@
         @RenderCreatorFilter()
+        <div class="form-check mb-2">
+            <input type="checkbox" id="reviewHidePublished" class="form-check-input"
+                   checked="@_hidePublished" @onchange="OnHidePublishedChanged" />
+            <label for="reviewHidePublished" class="form-check-label">Hide published</label>
+        </div>
 
         @* ─── Queue Table ─── *@
-        @if (CreatorFilteredRows.Count == 0)
+        @if (VisibleRows.Count == 0)
         {
             <p class="text-muted mt-3">@EmptyStateMessage</p>
         }
@@ -121,7 +126,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var vm in CreatorFilteredRows)
+                        @foreach (var vm in VisibleRows)
                         {
                             var rowClass = vm.ApprovalStatus switch
                             {
@@ -302,7 +307,7 @@
     private RenderFragment RenderBatchBar()
     {
         // SUI-05: batch bar acts on visible (creator-filtered) rows only.
-        var checkedRows = CreatorFilteredRows.Where(r => r.Selected).ToList();
+        var checkedRows = VisibleRows.Where(r => r.Selected).ToList();
         var approveEligible = checkedRows.Where(r => r.ApprovalStatus != "approved" && !IsArtifactMissing(r)).ToList();
         var rejectEligible = checkedRows.Where(r => r.ApprovalStatus != "rejected").ToList();
 

@@ -250,6 +250,106 @@ public sealed class ReviewPageTests : BunitContext
         });
     }
 
+    private static Task UntickHidePublishedAsync(IRenderedComponent<Review> cut) =>
+        cut.EventAsync(() => cut.Find("#reviewHidePublished").Change(false));
+
+    private static ContentSiteIndexRow[] MixedPublishStateRows()
+    {
+        var published = MakeYoutubeRow(1, "published") with { IsVisible = true };
+        var localNewer = MakeYoutubeRow(4, "local-newer") with { IsVisible = true };
+        return
+        [
+            published with { PushedToProdUtc = published.IndexedUtc },
+            MakeYoutubeRow(2, "pushed-hidden") with { PushedToProdUtc = published.IndexedUtc, IsVisible = false },
+            MakeYoutubeRow(3, "never-published"),
+            localNewer with { PushedToProdUtc = localNewer.IndexedUtc.AddDays(-1) },
+        ];
+    }
+
+    [Fact]
+    public async Task HidePublished_DefaultShowsOnlyRowsNeedingExport_UntickingShowsAllRows()
+    {
+        var (cut, _) = RenderReview(MixedPublishStateRows());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Find("#reviewHidePublished").HasAttribute("checked"));
+            Assert.Empty(cut.FindAll("input[aria-label='Select Video 1']"));
+            Assert.Empty(cut.FindAll("input[aria-label='Select Video 2']"));
+            Assert.Single(cut.FindAll("input[aria-label='Select Video 3']"));
+            Assert.Single(cut.FindAll("input[aria-label='Select Video 4']"));
+            Assert.Equal("4", cut.Find("button[role='tab'] .badge").TextContent.Trim());
+        });
+
+        await UntickHidePublishedAsync(cut);
+
+        Assert.Single(cut.FindAll("input[aria-label='Select Video 1']"));
+        Assert.Single(cut.FindAll("input[aria-label='Select Video 2']"));
+        Assert.Single(cut.FindAll("input[aria-label='Select Video 3']"));
+        Assert.Single(cut.FindAll("input[aria-label='Select Video 4']"));
+    }
+
+    [Fact]
+    public async Task HidePublished_SelectAllOnlySelectsVisibleRows()
+    {
+        var (cut, _) = RenderReview(MixedPublishStateRows());
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("input[aria-label='Select all']")));
+
+        await cut.EventAsync(() => cut.Find("input[aria-label='Select all']").Click());
+
+        Assert.Equal(2, cut.FindAll("tbody input[type='checkbox'][checked]").Count);
+        Assert.Contains("2 entries selected", cut.Markup);
+        Assert.Contains("Reject Selected (2)", cut.Markup);
+    }
+
+    [Fact]
+    public async Task HidePublished_ChangingCheckboxClearsSelectionsAndSelectAll()
+    {
+        var (cut, _) = RenderReview(MixedPublishStateRows());
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("input[aria-label='Select all']")));
+        await cut.EventAsync(() => cut.Find("input[aria-label='Select all']").Click());
+        Assert.Contains("2 entries selected", cut.Markup);
+
+        await UntickHidePublishedAsync(cut);
+
+        Assert.Empty(cut.FindAll("tbody input[type='checkbox'][checked]"));
+        Assert.False(cut.Find("input[aria-label='Select all']").HasAttribute("checked"));
+        Assert.DoesNotContain("entries selected", cut.Markup);
+    }
+
+    [Fact]
+    public void HidePublished_AllPublishedShowsSpecificEmptyMessage()
+    {
+        var published = MakeYoutubeRow(1, "published") with { IsVisible = true };
+        var pushedHidden = MakeYoutubeRow(2, "pushed-hidden") with
+        {
+            PushedToProdUtc = published.IndexedUtc,
+            IsVisible = false,
+        };
+        var (cut, _) = RenderReview(
+            [published with { PushedToProdUtc = published.IndexedUtc }, pushedHidden]);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains(
+                "All entries here are already published. Untick \"Hide published\" to see them.",
+                cut.Find("p.text-muted.mt-3").TextContent);
+            Assert.DoesNotContain("No entries pending review", cut.Markup);
+        });
+    }
+
+    [Fact]
+    public async Task HidePublished_SwitchingTabsPreservesUncheckedState()
+    {
+        var (cut, _) = RenderReview(MixedPublishStateRows());
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("#reviewHidePublished")));
+        await UntickHidePublishedAsync(cut);
+
+        await cut.EventAsync(() => cut.FindAll("button[role='tab']")[3].Click());
+
+        Assert.False(cut.Find("#reviewHidePublished").HasAttribute("checked"));
+        Assert.Single(cut.FindAll("input[aria-label='Select Video 1']"));
+    }
+
     [Fact]
     public void ReviewPage_PublishStateColumn_ShowsNeverPublishedForUnpushedRow()
     {
