@@ -247,6 +247,20 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         Assert.Equal(databaseBytes, await File.ReadAllBytesAsync(DatabasePath));
     }
 
+    /// <summary>Rejects report destinations reserved for SQLite sidecar files.</summary>
+    [Theory]
+    [InlineData("-wal")]
+    [InlineData("-shm")]
+    [InlineData("-journal")]
+    public async Task Preview_WithSQLiteSidecarReportPath_Refuses(string suffix)
+    {
+        var reportPath = DatabasePath + suffix;
+        var result = await InvokeAsync(["--db", DatabasePath, "--report", reportPath]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--report must differ from the SQLite database and the reviewed preview report.", result.Error);
+    }
+
     [Fact]
     public async Task Apply_WithUnreadableReportDestination_Refuses()
     {

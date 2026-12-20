@@ -76,6 +76,10 @@ internal static class LegacyBracketRetagCommand
             var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (string.Equals(reportPath, expected?.FullName, pathComparison)
                 || string.Equals(reportPath, sqlitePath, pathComparison)
+                || (sqlitePath is not null && (
+                    string.Equals(reportPath, sqlitePath + "-wal", pathComparison)
+                    || string.Equals(reportPath, sqlitePath + "-shm", pathComparison)
+                    || string.Equals(reportPath, sqlitePath + "-journal", pathComparison)))
                 || ReportContainsProtectedContent(reportPath, apply ? expected?.FullName : null))
             {
                 error.WriteLine("--report must differ from the SQLite database and the reviewed preview report.");
