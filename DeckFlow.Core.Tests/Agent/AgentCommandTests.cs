@@ -1081,6 +1081,30 @@ public sealed partial class AgentCommandTests
         Assert.Equal("Tune", Text(data, "mode"));
     }
 
+    /// <summary>Reports the Build mode and exact starting command zone.</summary>
+    [Fact]
+    public async Task Status_BuildRun_ReportsBuildModeAndCommanderDraft()
+    {
+        using var run = new Fixture(configureSpec: spec => spec with
+        {
+            Mode = AgentMode.Build,
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)],
+            PoolMode = AgentPoolMode.ApprovedList,
+            ApprovedPool = [Card(Land, 99)],
+            ApproveAllLegal = false,
+            Goals = []
+        });
+        await run.InitAsync();
+
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+
+        Assert.Equal("Build", Text(data, "mode"));
+        var commander = Assert.Single(data.GetProperty("decklist").EnumerateArray());
+        Assert.Equal(Commander, commander.GetProperty("cardId").GetGuid());
+        Assert.Equal(nameof(AgentZone.CommandZone), Text(commander, "zone"));
+        Assert.Equal(1, commander.GetProperty("quantity").GetInt32());
+    }
+
     [Fact]
     public async Task Status_TrimRun_ReportsTrimMode()
     {

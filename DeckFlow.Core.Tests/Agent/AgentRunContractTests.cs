@@ -366,14 +366,69 @@ public sealed class AgentRunContractTests
         Assert.Equal(AgentErrorCode.MissingUserBudgetFile, AgentRunInitializer.Initialize(Request(), new BudgetFiles(null), Started, () => CommanderRuleset.LoadEmbedded().RulesetId).Error);
     }
 
-    [Fact]
-    public void Initialize_BuildMode_RejectsUnsupportedMode()
+    /// <summary>Accepts only a sealed approved list for Build.</summary>
+    [Theory]
+    [InlineData(AgentPoolMode.OriginalOnly, AgentErrorCode.UnsupportedPool)]
+    [InlineData(AgentPoolMode.AllLegal, AgentErrorCode.UnsupportedPool)]
+    [InlineData(AgentPoolMode.ApprovedList, null)]
+    public void Initialize_BuildMode_RequiresApprovedList(AgentPoolMode poolMode, AgentErrorCode? expected)
     {
-        var result = Init(Request() with { Mode = AgentMode.Build });
+        var request = BuildRequest() with
+        {
+            PoolMode = poolMode,
+            ApproveAllLegal = poolMode == AgentPoolMode.AllLegal,
+            ApprovedPool = poolMode == AgentPoolMode.ApprovedList ? [Entry(Card, 99)] : []
+        };
 
-        Assert.Null(result.Spec);
-        Assert.Equal("UnsupportedMode", result.Error?.ToString());
+        var result = Init(request);
+
+        Assert.Equal(expected, result.Error);
+        Assert.Equal(expected is null, result.Spec is not null);
     }
+
+    /// <summary>Requires cards in the Build pool.</summary>
+    [Fact]
+    public void Initialize_BuildMode_RejectsEmptyApprovedPool()
+    {
+        Assert.Equal(AgentErrorCode.UnsupportedPool, Init(BuildRequest() with { ApprovedPool = [] }).Error);
+    }
+
+    /// <summary>Requires a sealed commander for Build.</summary>
+    [Fact]
+    public void Initialize_BuildMode_RequiresCommander()
+    {
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(BuildRequest() with { Commanders = [] }).Error);
+    }
+
+    /// <summary>Requires an incomplete starting deck for Build.</summary>
+    [Fact]
+    public void Initialize_BuildMode_RejectsCompleteDeck()
+    {
+        var request = BuildRequest();
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(request with
+        {
+            InitialDeck = [.. request.InitialDeck, Entry(Card, 99)]
+        }).Error);
+    }
+
+    /// <summary>Seals the restored Build batch cap by default.</summary>
+    [Fact]
+    public void Initialize_BuildMode_DefaultBatchLimitAdds25()
+    {
+        var spec = Assert.IsType<AgentRunSpec>(Init(BuildRequest()).Spec);
+
+        Assert.Equal(25, spec.Authorization.BatchLimits.Adds);
+        Assert.Equal(0, spec.Authorization.BatchLimits.Removes);
+    }
+
+    private static AgentRunInitRequest BuildRequest() => Request() with
+    {
+        Mode = AgentMode.Build,
+        InitialDeck = [Entry(Commander, 1, AgentZone.CommandZone)],
+        PoolMode = AgentPoolMode.ApprovedList,
+        ApprovedPool = [Entry(Card, 99)],
+        BatchLimits = null
+    };
 
     [Fact]
     public void CostTable_NestedRequestCap_FailsCharged()
