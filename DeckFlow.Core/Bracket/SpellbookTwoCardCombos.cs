@@ -1,7 +1,6 @@
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Integration;
 
-namespace DeckFlow.Web.Services.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 internal static class SpellbookTwoCardCombos
 {

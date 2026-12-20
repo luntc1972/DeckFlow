@@ -1,7 +1,7 @@
 namespace DeckFlow.Core.Integration;
 
 /// <summary>Resolves requested names to canonical Scryfall card names.</summary>
-internal interface ICanonicalCardNameResolver
+public interface ICanonicalCardNameResolver
 {
     /// <summary>
     /// Returns canonical names keyed by the exact request names, compared using

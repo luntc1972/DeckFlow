@@ -1,5 +1,6 @@
 using System.Text;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 

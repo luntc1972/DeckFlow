@@ -1,9 +1,8 @@
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
 /// Adapts the Commander Spellbook lookup to the Core <see cref="IBracketComboEvidenceProvider"/> port.

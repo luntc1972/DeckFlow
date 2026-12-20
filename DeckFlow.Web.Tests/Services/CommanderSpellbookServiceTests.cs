@@ -264,8 +264,8 @@ public sealed class CommanderSpellbookServiceTests
             return Task.FromResult<string?>(json);
         }
 
-        var defaultService = new CommanderSpellbookService(factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync);
-        var agentService = new CommanderSpellbookService(
+        var defaultService = CommanderSpellbookComposition.Create(factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync);
+        var agentService = CommanderSpellbookComposition.Create(
             factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync, includeAgentDetail: true);
         DeckEntry[] entries = [MainboardEntry("Sol Ring"), MainboardEntry("Island")];
 

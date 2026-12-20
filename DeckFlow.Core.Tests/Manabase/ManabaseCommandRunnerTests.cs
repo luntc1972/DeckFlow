@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;

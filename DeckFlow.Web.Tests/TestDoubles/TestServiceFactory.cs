@@ -80,7 +80,7 @@ internal static class TestServiceFactory
         ILogger<CommanderSpellbookService>? logger = null,
         Func<string, CancellationToken, Task<string?>>? postJsonAsync = null,
         ICanonicalCardNameResolver? canonicalCardNameResolver = null)
-        => new(
+        => CommanderSpellbookComposition.Create(
             httpClientFactory,
             new FakeResiliencePipelineProvider(),
             memoryCache,

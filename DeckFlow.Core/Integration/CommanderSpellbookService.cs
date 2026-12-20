@@ -1,51 +1,12 @@
-using System.Net.Http;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Polly;
-using Polly.Registry;
-using RestSharp;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Bracket;
-using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Web.Services.Bracket;
-using DeckFlow.Web.Services.Scryfall;
 
-namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// The combo lookup result for a deck.
-/// </summary>
-public sealed record CommanderSpellbookResult(
-    IReadOnlyList<SpellbookCombo> IncludedCombos,
-    IReadOnlyList<SpellbookAlmostCombo> AlmostIncludedCombos)
-{
-    /// <summary>Per-list cap metadata. Null by default when no counts are available.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public SpellbookResultTruncation? Truncation { get; init; }
-
-    /// <summary>Two-card combos selected from all included variants during parsing.</summary>
-    internal IReadOnlyList<TwoCardCombo>? TwoCardCombos { get; init; }
-}
-
-/// <summary>
-/// Looks up combos for a deck using the Commander Spellbook API.
-/// </summary>
-public interface ICommanderSpellbookService
-{
-    /// <summary>
-    /// Returns combos that are fully in the deck and combos that are one card away,
-    /// within the deck's color identity. Entries are sent under canonical Scryfall names when resolvable.
-    /// Returns null if the API call fails.
-    /// </summary>
-    Task<CommanderSpellbookResult?> FindCombosAsync(
-        IReadOnlyList<DeckEntry> entries,
-        CancellationToken cancellationToken = default);
-}
+namespace DeckFlow.Core.Integration;
 
 /// <summary>
 /// Fetches and caches combo data from the Commander Spellbook backend API.
@@ -56,33 +17,32 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     private const int MaxAlmostIncluded = 15;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
 
-    private readonly IMemoryCache _memoryCache;
+    private readonly ICommanderSpellbookCache _memoryCache;
     private readonly ICanonicalCardNameResolver _canonicalCardNameResolver;
-    private readonly ILogger<CommanderSpellbookService> _logger;
+    private readonly ILogger _logger;
     private readonly Func<string, CancellationToken, Task<string?>> _postJsonAsync;
     private readonly bool _includeAgentDetail;
 
-    internal CommanderSpellbookService(
-        IHttpClientFactory httpClientFactory,
-        ResiliencePipelineProvider<string> pipelineProvider,
-        IMemoryCache memoryCache,
+    /// <summary>Creates the service over a typed cache, name resolver and Spellbook POST delegate.</summary>
+    /// <param name="memoryCache">Typed cache with absolute expiration.</param>
+    /// <param name="canonicalCardNameResolver">Resolves card names to canonical Scryfall names.</param>
+    /// <param name="postJsonAsync">Posts a request body to Spellbook and returns the response JSON.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
+    /// <param name="includeAgentDetail">Whether parsed combos carry agent inventory detail.</param>
+    public CommanderSpellbookService(
+        ICommanderSpellbookCache memoryCache,
         ICanonicalCardNameResolver canonicalCardNameResolver,
-        ILogger<CommanderSpellbookService>? logger = null,
-        Func<string, CancellationToken, Task<string?>>? postJsonAsync = null,
+        Func<string, CancellationToken, Task<string?>> postJsonAsync,
+        ILogger? logger = null,
         bool includeAgentDetail = false)
     {
-        ArgumentNullException.ThrowIfNull(httpClientFactory);
-        ArgumentNullException.ThrowIfNull(pipelineProvider);
         ArgumentNullException.ThrowIfNull(memoryCache);
         ArgumentNullException.ThrowIfNull(canonicalCardNameResolver);
-        // Why: the transport resolves the "spellbook" pipeline eagerly, as this constructor did before.
-        var transport = new CommanderSpellbookTransport(
-            () => httpClientFactory.CreateClient(CommanderSpellbookTransport.HttpClientName),
-            pipelineProvider);
+        ArgumentNullException.ThrowIfNull(postJsonAsync);
         _memoryCache = memoryCache;
         _canonicalCardNameResolver = canonicalCardNameResolver;
-        _logger = logger ?? NullLogger<CommanderSpellbookService>.Instance;
-        _postJsonAsync = postJsonAsync ?? transport.PostJsonAsync;
+        _logger = logger ?? NullLogger.Instance;
+        _postJsonAsync = postJsonAsync;
         _includeAgentDetail = includeAgentDetail;
     }
 
@@ -241,7 +201,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     private static string ToSpellbookName(string name)
     {
         // Why: Spellbook uses the same combined face-name form as Scryfall.
-        return ScryfallCardResolver.NormalizeForScryfall(name.Trim());
+        // Why: Core cannot reference the Web resolver; this mirrors ScryfallCardResolver.NormalizeForScryfall.
+        return name.Trim().Replace(" / ", " // ");
     }
 
     /// <summary>Parses combos while preserving Spellbook's original card names.</summary>

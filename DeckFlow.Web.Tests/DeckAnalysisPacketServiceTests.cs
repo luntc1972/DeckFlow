@@ -2,6 +2,7 @@ using System.Net;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;

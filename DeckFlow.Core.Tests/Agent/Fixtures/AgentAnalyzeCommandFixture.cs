@@ -6,6 +6,7 @@ using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Services;

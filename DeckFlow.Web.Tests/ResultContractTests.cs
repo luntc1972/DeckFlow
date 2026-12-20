@@ -1,4 +1,5 @@
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -354,7 +355,7 @@ public sealed class ResultContractTests
             myDeckEntries: Array.Empty<DeckFlow.Core.Models.DeckEntry>(),
             myDeckCombos: null,
             selectedEntries: Array.Empty<EdhTop16Entry>(),
-            referenceDeckCombos: Array.Empty<DeckFlow.Web.Services.CommanderSpellbookResult?>(),
+            referenceDeckCombos: Array.Empty<DeckFlow.Core.Integration.CommanderSpellbookResult?>(),
             oracleNameMap: new Dictionary<string, string>(),
             schemaJson: "{}");
 
@@ -371,7 +372,7 @@ public sealed class ResultContractTests
             myDeckEntries: Array.Empty<DeckFlow.Core.Models.DeckEntry>(),
             myDeckCombos: null,
             selectedEntries: Array.Empty<EdhTop16Entry>(),
-            referenceDeckCombos: Array.Empty<DeckFlow.Web.Services.CommanderSpellbookResult?>(),
+            referenceDeckCombos: Array.Empty<DeckFlow.Core.Integration.CommanderSpellbookResult?>(),
             oracleNameMap: new Dictionary<string, string>(),
             schemaJson: "{}");
 
@@ -391,7 +392,7 @@ public sealed class ResultContractTests
             myDeckEntries: Array.Empty<DeckFlow.Core.Models.DeckEntry>(),
             myDeckCombos: null,
             selectedEntries: Array.Empty<EdhTop16Entry>(),
-            referenceDeckCombos: Array.Empty<DeckFlow.Web.Services.CommanderSpellbookResult?>(),
+            referenceDeckCombos: Array.Empty<DeckFlow.Core.Integration.CommanderSpellbookResult?>(),
             oracleNameMap: new Dictionary<string, string>(),
             schemaJson: "{}");
 

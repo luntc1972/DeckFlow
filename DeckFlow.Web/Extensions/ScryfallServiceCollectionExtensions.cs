@@ -93,12 +93,12 @@ public static class ScryfallServiceCollectionExtensions
         services.AddSingleton<ICommanderRulesetProvider, EmbeddedCommanderRulesetProvider>();
         services.AddSingleton<ICommanderBanListService, CommanderBanListService>();
         services.AddSingleton<ICommanderSpellbookService>(sp =>
-            new CommanderSpellbookService(
+            CommanderSpellbookComposition.Create(
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
                 sp.GetRequiredService<IMemoryCache>(),
                 sp.GetRequiredService<ICanonicalCardNameResolver>(),
-                sp.GetService<ILogger<CommanderSpellbookService>>(),
+                sp.GetService<ILoggerFactory>()?.CreateLogger(CommanderSpellbookComposition.LoggerCategory),
                 includeAgentDetail: includeAgentDetail));
         services.AddSingleton<IScryfallSetService>(sp =>
             new ScryfallSetService(

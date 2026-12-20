@@ -106,7 +106,7 @@ public sealed class AgentComboInventoryTests : IDisposable
             .ConfigurePrimaryHttpMessageHandler(() => new SpellbookHandler(response));
         registrations.AddDeckFlowResiliencePipelines();
         registrations.AddMemoryCache();
-        registrations.AddSingleton<ICommanderSpellbookService>(services => new CommanderSpellbookService(
+        registrations.AddSingleton<ICommanderSpellbookService>(services => CommanderSpellbookComposition.Create(
             services.GetRequiredService<IHttpClientFactory>(),
             services.GetRequiredService<ResiliencePipelineProvider<string>>(),
             services.GetRequiredService<IMemoryCache>(),
@@ -454,7 +454,7 @@ public sealed class AgentComboInventoryTests : IDisposable
         registrations.AddDeckFlowResiliencePipelines();
         registrations.AddMemoryCache();
         using var services = registrations.BuildServiceProvider();
-        var service = new CommanderSpellbookService(
+        var service = CommanderSpellbookComposition.Create(
             services.GetRequiredService<IHttpClientFactory>(),
             services.GetRequiredService<ResiliencePipelineProvider<string>>(),
             services.GetRequiredService<IMemoryCache>(),
@@ -1085,7 +1085,7 @@ public sealed class AgentComboInventoryTests : IDisposable
         registrations.AddDeckFlowResiliencePipelines();
         registrations.AddMemoryCache();
         using var services = registrations.BuildServiceProvider();
-        var service = new CommanderSpellbookService(
+        var service = CommanderSpellbookComposition.Create(
             services.GetRequiredService<IHttpClientFactory>(),
             services.GetRequiredService<ResiliencePipelineProvider<string>>(),
             services.GetRequiredService<IMemoryCache>(),

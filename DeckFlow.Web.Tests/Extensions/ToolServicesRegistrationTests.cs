@@ -177,6 +177,7 @@ public sealed class ToolServicesRegistrationTests
 
         // Why: the registered classifier must be the Core implementation, composed through the Web adapters.
         Assert.IsType<BracketClassificationService>(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
+        Assert.IsType<CommanderSpellbookService>(provider.GetRequiredService<ICommanderSpellbookService>());
         var first = Loader(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
         Assert.Same(first, Loader(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>()));
         var second = Loader(otherScope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
