@@ -1138,7 +1138,7 @@ public sealed partial class AgentCommandTests
         {
             Constraints = spec.Constraints with
             {
-                RequiredPackages = [new AgentRequiredPackage { Id = "island", Cards = [Card(Land)] }]
+                RequiredPackages = [new AgentRequiredPackage { Id = "island", Cards = [spec.InitialDeck.Single(card => card.CardId == Land)] }]
             },
             ToolSettings = new AgentToolSettings { Parameters = AgentGoldfishTests.GoldfishParameters(), Seed = 7 }
         });
