@@ -27,17 +27,18 @@ public static class ManabaseServiceCollectionExtensions
         services.AddScoped<IManabaseAnalysisService>(sp =>
             new ManabaseAnalysisService(
                 sp.GetRequiredService<MemoizingDeckEntryLoader>(),
-                sp.GetRequiredService<IScryfallCardResolver>(),
+                new ManabaseScryfallCardResolver(
+                    sp.GetRequiredService<IScryfallCardResolver>(),
+                    // Why: require the singleton so a dropped registration fails loudly instead of disabling the shared protocol.
+                    sp.GetRequiredService<IScryfallCollectionProtocol>(),
+                    // Why: require the singleton so a dropped registration fails loudly instead of disabling the cache.
+                    sp.GetRequiredService<ScryfallCollectionCardCache>()),
                 sp.GetService<IFeatureFlagCache>(),
                 sp.GetService<ICategoryKnowledgeReader>(),
                 sp.GetService<ICommanderSpellbookService>(),
                 sp.GetService<ILogger<ManabaseAnalysisService>>(),
                 sp.GetService<ICedhLandBaselineProvider>(),
-                sp.GetService<IManabaseBaselineProvider>(),
-                // Why: require the singleton so a dropped registration fails loudly instead of disabling the cache.
-                sp.GetRequiredService<ScryfallCollectionCardCache>(),
-                // Why: require the singleton so a dropped registration fails loudly instead of disabling the shared protocol.
-                sp.GetRequiredService<IScryfallCollectionProtocol>()));
+                sp.GetService<IManabaseBaselineProvider>()));
 
         return services;
     }

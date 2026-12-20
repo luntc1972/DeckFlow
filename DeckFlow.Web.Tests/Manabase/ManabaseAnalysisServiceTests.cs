@@ -2224,6 +2224,49 @@ public sealed class ManabaseAnalysisServiceTests
     }
 
     [Fact]
+    public async Task AnalyzeLoadedDeckAsync_TypedCardResolver_UsesIndexAndSingleNameLookupWithoutTransportProviders()
+    {
+        var entries = new List<DeckEntry>
+        {
+            Entry("Wilson, Refined Grizzly", 1, "commander"),
+            Land("Forest", 20),
+            Land("Mountain", 14),
+            Entry("Cultivate", 1, "mainboard"),
+            Entry("Arcane Signet", 1, "mainboard"),
+        };
+        var resolver = new FakeTypedCardResolver(
+            indexed: new[]
+            {
+                TypedBasicLand("Forest", "G"),
+                TypedBasicLand("Mountain", "R"),
+                TypedSpell("Wilson, Refined Grizzly", "{1}{G}", 2, "Legendary Creature — Bear Warrior"),
+                TypedSpell("Cultivate", "{2}{G}", 3, "Sorcery"),
+                TypedSpell("Arcane Signet", "{2}", 2, "Artifact"),
+            },
+            singles: new[] { TypedSpell("Jegantha, the Wellspring", "{4}{R/G}", 5, "Legendary Creature — Elemental Elk") });
+
+        // Typed constructor: no IScryfallCardResolver, collection protocol or card cache is supplied.
+        var service = new ManabaseAnalysisService(
+            new NoSourceLoader(),
+            resolver,
+            new FakeFeatureFlagCache(new Dictionary<string, bool>
+            {
+                [ManabaseAnalysisService.CommanderCastabilityFlagKey] = true,
+            }));
+
+        ManabaseAnalysisResult result = await service.AnalyzeLoadedDeckAsync(
+            new DeckSourceLoadResult(entries, null, "Jegantha, the Wellspring"), "Typed Deck");
+
+        Assert.NotNull(result.Report);
+        Assert.Empty(result.Unresolved);
+        Assert.Equal(34, result.Report.ActualLands);
+        Assert.Equal("Jegantha, the Wellspring", GetResultCompanionRow(result)?.Name);
+        Assert.Equal(1, resolver.BatchCalls);
+        Assert.Equal(new[] { "Jegantha, the Wellspring" }, resolver.SingleLookups);
+        Assert.Empty(resolver.FallbackLookups);
+    }
+
+    [Fact]
     public async Task AnalyzeLoadedDeckAsync_NullEntries_Throws()
     {
         var service = new ManabaseAnalysisService(new NoSourceLoader(), new FakeResolver(new List<ScryfallCard>()));
@@ -2269,8 +2312,8 @@ public sealed class ManabaseAnalysisServiceTests
             }
 
             var resolver = new StubResolver([Response(HttpStatusCode.OK, new List<ScryfallCard> { first, second }.Where(card => card != cachedCard).ToList())]);
-            var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
-            var index = await InvokeResolveCardsAsync(service, entries);
+            var cardResolver = new ManabaseScryfallCardResolver(resolver, collectionCardCache: cache);
+            var index = await cardResolver.ResolveCardsAsync(entries);
 
             Assert.True(index.TryResolve("Shared", null, null, out ScryfallCardData? resolved));
             return resolved!.CollectorNumber;
@@ -2298,9 +2341,9 @@ public sealed class ManabaseAnalysisServiceTests
             // would die on an empty queue; with it the test fails as "Expected: 1, Actual: 2".
             Response(HttpStatusCode.OK, [BasicLand("Card 75", "W")]),
         ]);
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
+        var cardResolver = new ManabaseScryfallCardResolver(resolver, collectionCardCache: cache);
 
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
 
         Assert.Equal(1, resolver.CollectionCallCount);
     }
@@ -2310,12 +2353,11 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var entries = new List<DeckEntry> { Land("Plains", 1), Land("Island", 1) };
         var protocol = new RecordingCollectionProtocol([BasicLand("Plains", "W"), BasicLand("Island", "U")]);
-        var service = new ManabaseAnalysisService(
-            new FakeLoader(entries),
+        var cardResolver = new ManabaseScryfallCardResolver(
             new ThrowingCollectionResolver(),
             collectionProtocol: protocol);
 
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
 
         ScryfallCollectionProtocolRequest request = Assert.Single(protocol.Requests);
         Assert.Equal(["Plains", "Island"], request.Identifiers.Select(identifier => identifier.Name));
@@ -2329,14 +2371,14 @@ public sealed class ManabaseAnalysisServiceTests
         var card = BasicLand(combinedName, "R");
         var protocol = new RecordingCollectionProtocol([card]);
         var cache = new ScryfallCollectionCardCache();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
+        var cardResolver = new ManabaseScryfallCardResolver(new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         Assert.Equal(["Etali, Primal Conqueror"], protocol.Requests.Single().Identifiers.Select(identifier => identifier.Name));
         Assert.True(index.TryResolve(combinedName, null, null, out _));
         Assert.True(cache.TryGetName("Etali, Primal Conqueror", out _));
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
         Assert.Single(protocol.Requests);
     }
 
@@ -2351,9 +2393,9 @@ public sealed class ManabaseAnalysisServiceTests
         };
         var protocol = new RecordingCollectionProtocol([BasicLand(combinedName, "R")]);
         var cache = new ScryfallCollectionCardCache();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
+        var cardResolver = new ManabaseScryfallCardResolver(new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         Assert.Equal(["Etali, Primal Conqueror"], protocol.Requests.Single().Identifiers.Select(identifier => identifier.Name));
         Assert.True(index.TryResolve(combinedName, null, null, out _));
@@ -2368,9 +2410,9 @@ public sealed class ManabaseAnalysisServiceTests
         var cache = new ScryfallCollectionCardCache();
         cache.SetNamePositive("Cached", BasicLand("Cached", "W"));
         var resolver = new StubResolver([Response(HttpStatusCode.OK, [BasicLand("Uncached One", "U"), BasicLand("Uncached Two", "B")])]);
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
+        var cardResolver = new ManabaseScryfallCardResolver(resolver, collectionCardCache: cache);
 
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
 
         string?[] submittedNames = SubmittedIdentifierNames(resolver);
         Assert.Equal(2, submittedNames.Length);
@@ -2406,8 +2448,8 @@ public sealed class ManabaseAnalysisServiceTests
                 : cacheLater
                     ? [Response(HttpStatusCode.OK, cards.Take(75).ToList())]
                     : [Response(HttpStatusCode.OK, cards.Take(75).ToList()), Response(HttpStatusCode.OK, cards.Skip(75).ToList())];
-            var service = new ManabaseAnalysisService(new FakeLoader(entries), new StubResolver(responses), collectionCardCache: cache);
-            var index = await InvokeResolveCardsAsync(service, entries);
+            var cardResolver = new ManabaseScryfallCardResolver(new StubResolver(responses), collectionCardCache: cache);
+            var index = await cardResolver.ResolveCardsAsync(entries);
 
             Assert.True(index.TryResolve("Shared", null, null, out ScryfallCardData? resolved));
             return resolved!.CollectorNumber;
@@ -2437,9 +2479,9 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Shared", "{W}", 1, "Creature", set: "abc", cn: "9"),
             Spell("Shared", "{U}", 1, "Creature", set: "abc", cn: "1"),
         };
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new StubResolver([Response(HttpStatusCode.OK, cards)]));
+        var cardResolver = new ManabaseScryfallCardResolver(new StubResolver([Response(HttpStatusCode.OK, cards)]));
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         Assert.True(index.TryResolve("Shared", null, null, out ScryfallCardData? resolved));
         Assert.Equal("9", resolved!.CollectorNumber);
@@ -2461,9 +2503,9 @@ public sealed class ManabaseAnalysisServiceTests
             Response(HttpStatusCode.OK, firstChunk),
             Response(HttpStatusCode.OK, [Spell("Shared", "{W}", 1, "Creature", set: "abc", cn: "99")]),
         };
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new StubResolver(responses));
+        var cardResolver = new ManabaseScryfallCardResolver(new StubResolver(responses));
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         // Why: chunk 1 returns a "Shared" (abc|1) that matched no submission, so it is unpaired.
         // Chunk 2 submits "Shared" and pairs abc|99 to it. The printing tiebreak would pick the
@@ -2492,22 +2534,17 @@ public sealed class ManabaseAnalysisServiceTests
 
     // --- helpers -------------------------------------------------------------
 
-    // Why: ResolveCardsAsync is private; every test that needs the batch/cache path directly goes
-    // through this one seam rather than repeating the reflection boilerplate.
-    private static Task<ScryfallCardNameIndex> InvokeResolveCardsAsync(ManabaseAnalysisService service, IReadOnlyList<DeckEntry> entries)
-    {
-        MethodInfo method = typeof(ManabaseAnalysisService).GetMethod("ResolveCardsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return (Task<ScryfallCardNameIndex>)method.Invoke(service, [entries, CancellationToken.None])!;
-    }
-
-    // Why: the bands are private consts on the service. Reflecting them is weaker than a behavioral
-    // test, but fallback-vs-unpaired is only observable through a Scryfall response shape the
-    // resolver does not produce, so pinning the decision beats leaving the ordering unguarded.
+    // Why: the bands are private consts split across two types: the search-fallback band stays on
+    // the service, the unpaired/paired bands moved to the Scryfall card resolver. Reflecting them is
+    // weaker than a behavioral test, but fallback-vs-unpaired is only observable through a Scryfall
+    // response shape the resolver does not produce, so pinning the decision beats leaving the
+    // ordering unguarded.
     private static int PriorityBand(string name) =>
-        (int)typeof(ManabaseAnalysisService).GetField(name, BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
+        (int)(name == "SearchFallbackPriority" ? typeof(ManabaseAnalysisService) : typeof(ManabaseScryfallCardResolver))
+            .GetField(name, BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
 
     private static int PairedBand(int globalPosition) =>
-        (int)typeof(ManabaseAnalysisService).GetMethod("PairedPriority", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [globalPosition])!;
+        (int)typeof(ManabaseScryfallCardResolver).GetMethod("PairedPriority", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [globalPosition])!;
 
     private static string?[] SubmittedIdentifierNames(StubResolver resolver)
     {
@@ -2826,6 +2863,70 @@ public sealed class ManabaseAnalysisServiceTests
 
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
         {
+        }
+    }
+
+    private static ScryfallCardData TypedBasicLand(string name, string color) => new()
+    {
+        Name = name,
+        TypeLine = $"Basic Land — {name}",
+        Layout = "normal",
+        Cmc = 0,
+        ProducedMana = new[] { color },
+        Rarity = "common",
+    };
+
+    private static ScryfallCardData TypedSpell(string name, string manaCost, double cmc, string typeLine) => new()
+    {
+        Name = name,
+        ManaCost = manaCost,
+        TypeLine = typeLine,
+        OracleText = "...",
+        Layout = "normal",
+        Cmc = cmc,
+        Rarity = "rare",
+    };
+
+    // Typed port double: serves a prebuilt index and single-name hits, with no Scryfall transport.
+    private sealed class FakeTypedCardResolver : IManabaseCardResolver
+    {
+        private readonly IReadOnlyList<ScryfallCardData> _indexed;
+        private readonly Dictionary<string, ScryfallCardData> _singles;
+
+        public FakeTypedCardResolver(IReadOnlyList<ScryfallCardData> indexed, IReadOnlyList<ScryfallCardData> singles)
+        {
+            _indexed = indexed;
+            _singles = singles.ToDictionary(card => card.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public int BatchCalls { get; private set; }
+
+        public List<string> SingleLookups { get; } = new();
+
+        public List<string> FallbackLookups { get; } = new();
+
+        public Task<ScryfallCardNameIndex> ResolveCardsAsync(IReadOnlyList<DeckEntry> deckCards, CancellationToken cancellationToken = default)
+        {
+            BatchCalls++;
+            var index = new ScryfallCardNameIndex();
+            foreach (ScryfallCardData card in _indexed)
+            {
+                index.Add(card);
+            }
+
+            return Task.FromResult(index);
+        }
+
+        public Task<ScryfallCardData?> ResolveCardAsync(string cardName, CancellationToken cancellationToken = default)
+        {
+            SingleLookups.Add(cardName);
+            return Task.FromResult(_singles.GetValueOrDefault(cardName));
+        }
+
+        public Task<ScryfallCardData?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken = default)
+        {
+            FallbackLookups.Add(cardName);
+            return Task.FromResult<ScryfallCardData?>(null);
         }
     }
 
