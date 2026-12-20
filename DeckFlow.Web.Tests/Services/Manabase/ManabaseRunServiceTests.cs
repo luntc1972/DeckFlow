@@ -133,12 +133,13 @@ public sealed class ManabaseRunServiceTests
         Assert.Equal("Commander", analysis.Options.SelectedCommander);
         Assert.Equal("{U}", analysis.Options.CostOverrides!["Counterspell"]);
         Assert.Equal(new[] { "broken", "Unknown spell" }, run.NotAppliedOverrides);
-        Assert.Equal(bracket is null && baseline ? 1 : 0, classifier.CallCount);
-        if (classifier.CallCount == 1)
+        Assert.Equal(bracket is null && baseline ? 1 : 0, classifier.LoadedCallCount);
+        // Why: a loaded run classifies the identical payload analysis receives; it never falls back to the source.
+        Assert.Equal(0, classifier.CallCount);
+        if (classifier.LoadedCallCount == 1)
         {
-            // Why: the classifier still reads the original deck source, not an adapted typed payload.
-            Assert.Equal("1 Island", classifier.LastDeckSource);
-            Assert.Equal("Example", classifier.LastDeckName);
+            Assert.Same(loaded, classifier.LastLoadedDeck);
+            Assert.Equal("Example", classifier.LastLoadedDeckName);
         }
     }
 
@@ -157,6 +158,26 @@ public sealed class ManabaseRunServiceTests
     }
 
     [Fact]
+    public async Task RunAsync_SourceDeckAutoBracket_ClassifiesTheSourceNotATypedPayload()
+    {
+        var classifier = new FakeBracketClassificationService { Result = FakeBracketClassificationService.CreateResult(4) };
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
+        });
+        var service = ManabaseRunComposition.Create(new CapturingAnalysis(), flags, classifier, NullLogger<ManabaseRunService>.Instance);
+
+        var run = await service.RunAsync(new ManabaseRequest { DeckUrl = "1 Island", DeckName = "Example" }, null);
+
+        Assert.Equal(1, classifier.CallCount);
+        Assert.Equal("1 Island", classifier.LastDeckSource);
+        Assert.Equal("Example", classifier.LastDeckName);
+        Assert.Equal(0, classifier.LoadedCallCount);
+        Assert.Equal(4, run.RequestedBracket);
+        Assert.Equal(ManabaseBracketSource.Auto, run.RequestedBracketSource);
+    }
+
+    [Fact]
     public async Task RunLoadedDeckAsync_ClassificationCanceled_PropagatesCancellation()
     {
         var classifier = new FakeBracketClassificationService { Exception = new OperationCanceledException() };
@@ -170,6 +191,7 @@ public sealed class ManabaseRunServiceTests
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             service.RunLoadedDeckAsync(new ManabaseRequest(), new DeckSourceLoadResult([], FallbackNotice: null), null));
         Assert.Equal(0, analysis.LoadedCalls);
+        Assert.Equal(1, classifier.LoadedCallCount);
     }
 
     [Theory]

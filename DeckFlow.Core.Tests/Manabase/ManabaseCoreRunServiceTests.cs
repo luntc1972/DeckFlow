@@ -87,18 +87,53 @@ public sealed class ManabaseCoreRunServiceTests
     }
 
     [Fact]
-    public async Task RunLoadedDeckAsync_UsesRequestSourceForClassifierAndLoadedDeckForAnalysis()
+    public async Task RunLoadedDeckAsync_AutoClassifiesTheSameLoadedPayloadAsAnalysis()
     {
-        var classifier = new FakeClassifier(3);
+        var classifier = new FakeClassifier(1);
         var analysis = new FakeAnalysis();
         var loaded = new DeckSourceLoadResult([], FallbackNotice: null);
 
-        await Create(new FakeFeatures(ManabaseAnalysisFeature.Baseline), classifier, analysis)
-            .RunLoadedDeckAsync(new ManabaseRunRequest { DeckSource = "revision-id" }, loaded, null);
+        var result = await Create(new FakeFeatures(ManabaseAnalysisFeature.Baseline), classifier, analysis)
+            .RunLoadedDeckAsync(new ManabaseRunRequest { DeckSource = "revision-id", DeckName = "Deck" }, loaded, null);
 
-        Assert.Equal("revision-id", Assert.Single(classifier.Calls).Source);
+        var call = Assert.Single(classifier.LoadedCalls);
+        Assert.Same(loaded, call.Deck);
+        Assert.Equal("Deck", call.Name);
+        Assert.Empty(classifier.Calls);
         Assert.Same(loaded, analysis.LoadedDeck);
         Assert.Null(analysis.DeckSource);
+        Assert.Equal(2, result.RequestedBracket);
+        Assert.Equal(ManabaseBracketSource.Auto, result.RequestedBracketSource);
+    }
+
+    [Fact]
+    public async Task RunLoadedDeckAsync_ExplicitBracketOrDisabledBaseline_NeverClassifies()
+    {
+        var classifier = new FakeClassifier(4);
+        var loaded = new DeckSourceLoadResult([], FallbackNotice: null);
+
+        await Create(new FakeFeatures(ManabaseAnalysisFeature.Baseline), classifier, new FakeAnalysis())
+            .RunLoadedDeckAsync(new ManabaseRunRequest { DeckSource = Source, Bracket = 5 }, loaded, null);
+        await Create(new FakeFeatures(), classifier, new FakeAnalysis())
+            .RunLoadedDeckAsync(new ManabaseRunRequest { DeckSource = Source }, loaded, null);
+
+        Assert.Empty(classifier.LoadedCalls);
+        Assert.Empty(classifier.Calls);
+    }
+
+    [Fact]
+    public async Task RunLoadedDeckAsync_ClassifierFailure_FailsOpenButCancellationPropagates()
+    {
+        var loaded = new DeckSourceLoadResult([], FallbackNotice: null);
+
+        var failed = await Create(
+                new FakeFeatures(ManabaseAnalysisFeature.Baseline), new FakeClassifier(new InvalidOperationException("boom")), new FakeAnalysis())
+            .RunLoadedDeckAsync(new ManabaseRunRequest { DeckSource = Source }, loaded, null);
+
+        Assert.Null(failed.RequestedBracket);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Create(
+                new FakeFeatures(ManabaseAnalysisFeature.Baseline), new FakeClassifier(new OperationCanceledException()), new FakeAnalysis())
+            .RunLoadedDeckAsync(new ManabaseRunRequest { DeckSource = Source }, loaded, null));
     }
 
     [Fact]
@@ -138,9 +173,22 @@ public sealed class ManabaseCoreRunServiceTests
 
         public List<(string Source, string? Name)> Calls { get; } = [];
 
+        public List<(DeckSourceLoadResult Deck, string? Name)> LoadedCalls { get; } = [];
+
         public Task<int> ClassifyFloorAsync(string deckSource, string? deckName, CancellationToken cancellationToken)
         {
             Calls.Add((deckSource, deckName));
+            return Result();
+        }
+
+        public Task<int> ClassifyLoadedDeckFloorAsync(DeckSourceLoadResult loadedDeck, string? deckName, CancellationToken cancellationToken)
+        {
+            LoadedCalls.Add((loadedDeck, deckName));
+            return Result();
+        }
+
+        private Task<int> Result()
+        {
             if (_pending is not null)
             {
                 return _pending;

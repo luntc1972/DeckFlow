@@ -871,6 +871,32 @@ internal sealed class FakeBracketClassificationService : IBracketClassificationS
         return Task.FromResult(Result);
     }
 
+    public int LoadedCallCount { get; private set; }
+
+    public DeckSourceLoadResult? LastLoadedDeck { get; private set; }
+
+    public string? LastLoadedDeckName { get; private set; }
+
+    public Task<BracketClassificationResult> ClassifyLoadedDeckAsync(
+        DeckSourceLoadResult loadedDeck,
+        int? targetBracketNumber,
+        string platform,
+        string? deckName,
+        bool declaredExtraTurnPlan,
+        CancellationToken cancellationToken = default)
+    {
+        LoadedCallCount++;
+        LastLoadedDeck = loadedDeck;
+        LastLoadedDeckName = deckName;
+
+        if (Exception is not null)
+        {
+            throw Exception;
+        }
+
+        return Task.FromResult(Result);
+    }
+
     public static BracketClassificationResult CreateResult(int bracketNumber)
     {
         var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;

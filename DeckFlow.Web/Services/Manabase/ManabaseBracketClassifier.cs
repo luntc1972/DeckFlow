@@ -1,3 +1,4 @@
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.Bracket;
 
@@ -23,6 +24,22 @@ internal sealed class ManabaseBracketClassifier : IManabaseBracketClassifier
     {
         BracketClassificationResult classification = await _bracketClassification.ClassifyAsync(
             deckSource,
+            targetBracketNumber: null,
+            platform: "manabase",
+            deckName: deckName,
+            declaredExtraTurnPlan: false,
+            cancellationToken);
+        return classification.Assessment.Floor;
+    }
+
+    /// <inheritdoc />
+    public async Task<int> ClassifyLoadedDeckFloorAsync(
+        DeckSourceLoadResult loadedDeck,
+        string? deckName,
+        CancellationToken cancellationToken = default)
+    {
+        BracketClassificationResult classification = await _bracketClassification.ClassifyLoadedDeckAsync(
+            loadedDeck,
             targetBracketNumber: null,
             platform: "manabase",
             deckName: deckName,

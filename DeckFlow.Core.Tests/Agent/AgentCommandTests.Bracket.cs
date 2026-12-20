@@ -3,6 +3,8 @@ using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Services.Bracket;
 using Xunit;
 
@@ -23,8 +25,17 @@ public sealed partial class AgentCommandTests
 
         var result = (await BracketEvidenceAsync(run)).GetProperty("result");
 
+        // Why: the stored entries go to the typed route; the revision id is never handed to the raw source route.
         Assert.Equal(1, classifier.Calls);
-        Assert.Equal(run.InitialId.ToString("D"), classifier.DeckSource);
+        Assert.Equal(1, classifier.LoadedCalls);
+        Assert.Equal(0, classifier.RawCalls);
+        Assert.Null(classifier.DeckSource);
+        var loaded = Assert.IsType<DeckSourceLoadResult>(classifier.LoadedDeck);
+        Assert.Null(loaded.FallbackNotice);
+        Assert.Null(loaded.DetectedCompanionName);
+        Assert.Equal(
+            [("Fixture Commander", 1, "commander"), ("Fixture Cut", 1, "mainboard"), ("Island", 99, "mainboard")],
+            classifier.LoadedEntries.Select(entry => (entry.Name, entry.Quantity, entry.Board)).Order().ToArray());
         Assert.Equal(expectedTier, classifier.TargetTier);
         Assert.Equal("Claude", classifier.Platform);
         Assert.Null(classifier.DeckName);
@@ -238,7 +249,11 @@ public sealed partial class AgentCommandTests
         internal bool IsProvisional { get; init; }
         internal CommanderComboEvidence ComboEvidence { get; init; } = CommanderComboEvidence.CheckedNone;
         internal int Calls { get; private set; }
+        internal int RawCalls { get; private set; }
+        internal int LoadedCalls { get; private set; }
         internal string? DeckSource { get; private set; }
+        internal DeckSourceLoadResult? LoadedDeck { get; private set; }
+        internal IReadOnlyList<DeckEntry> LoadedEntries { get; private set; } = [];
         internal int? TargetTier { get; private set; }
         internal string? Platform { get; private set; }
         internal string? DeckName { get; private set; }
@@ -248,7 +263,25 @@ public sealed partial class AgentCommandTests
             string? deckName, bool declaredExtraTurnPlan, CancellationToken cancellationToken = default)
         {
             Calls++;
+            RawCalls++;
             DeckSource = deckSource;
+            return Record(targetBracketNumber, platform, deckName, declaredExtraTurnPlan);
+        }
+
+        public Task<BracketClassificationResult> ClassifyLoadedDeckAsync(DeckSourceLoadResult loadedDeck, int? targetBracketNumber,
+            string platform, string? deckName, bool declaredExtraTurnPlan, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            LoadedCalls++;
+            LoadedDeck = loadedDeck;
+            // Why: copy in received order so the test sees the exact sequence, not a later mutation of the payload.
+            LoadedEntries = loadedDeck.Entries.ToArray();
+            return Record(targetBracketNumber, platform, deckName, declaredExtraTurnPlan);
+        }
+
+        private Task<BracketClassificationResult> Record(int? targetBracketNumber, string platform, string? deckName,
+            bool declaredExtraTurnPlan)
+        {
             TargetTier = targetBracketNumber;
             Platform = platform;
             DeckName = deckName;

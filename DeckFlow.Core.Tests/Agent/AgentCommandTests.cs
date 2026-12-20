@@ -1968,7 +1968,7 @@ public sealed partial class AgentCommandTests
         Assert.Equal(AgentToolOptions.Ruleset.RulesetId, request.CommanderRulesetId);
     }
 
-    /// <summary>Manabase observation hands the stored entries to the typed run and keeps the revision ID for bracket loading.</summary>
+    /// <summary>Manabase observation hands the stored entries to the typed run and keeps the revision ID as the request source.</summary>
     [Theory]
     [InlineData(4)]
     [InlineData(null)]

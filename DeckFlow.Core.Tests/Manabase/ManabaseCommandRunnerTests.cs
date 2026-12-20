@@ -607,6 +607,16 @@ public sealed class ManabaseCommandRunnerTests
             var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone) with { Floor = bracket };
             return Task.FromResult(new BracketClassificationResult(assessment, ruleset.Tiers, string.Empty, null, null));
         }
+
+        // Why: the standalone Manabase CLI classifies from its raw source; a typed call would be a routing regression.
+        public Task<BracketClassificationResult> ClassifyLoadedDeckAsync(
+            DeckSourceLoadResult loadedDeck,
+            int? targetBracketNumber,
+            string platform,
+            string? deckName,
+            bool declaredExtraTurnPlan,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("The direct CLI classifies from its source, not a loaded deck.");
     }
 
     private sealed class FakeService(ManabaseAnalysisResult result) : IManabaseAnalysisService

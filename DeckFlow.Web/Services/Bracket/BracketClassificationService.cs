@@ -78,14 +78,57 @@ public sealed class BracketClassificationService : IBracketClassificationService
             throw new InvalidOperationException(exception.Message, exception);
         }
 
-        if (load.Entries.Count == 0)
-        {
-            throw new InvalidOperationException("That deck looks empty.");
-        }
+        EnsureNotEmpty(load);
 
         _logger.LogInformation(
             "BracketClassify: loaded {CardCount} entries from source.", load.Entries.Count);
 
+        return await EvaluateAsync(load, targetBracketNumber, platform, deckName, declaredExtraTurnPlan, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<BracketClassificationResult> ClassifyLoadedDeckAsync(
+        DeckSourceLoadResult loadedDeck,
+        int? targetBracketNumber,
+        string platform,
+        string? deckName,
+        bool declaredExtraTurnPlan,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(loadedDeck);
+        ArgumentNullException.ThrowIfNull(loadedDeck.Entries);
+
+        // Why: a typed caller never reaches the provider path on an already-cancelled token.
+        cancellationToken.ThrowIfCancellationRequested();
+
+        EnsureNotEmpty(loadedDeck);
+
+        _logger.LogInformation(
+            "BracketClassify: using {CardCount} entries from a loaded deck.", loadedDeck.Entries.Count);
+
+        return await EvaluateAsync(loadedDeck, targetBracketNumber, platform, deckName, declaredExtraTurnPlan, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static void EnsureNotEmpty(DeckSourceLoadResult load)
+    {
+        if (load.Entries.Count == 0)
+        {
+            throw new InvalidOperationException("That deck looks empty.");
+        }
+    }
+
+    // Why: the source and typed entry points differ only in how the deck arrives; evaluation is shared
+    // so both routes see identical combo evidence, rules, prompt generation and output.
+    private async Task<BracketClassificationResult> EvaluateAsync(
+        DeckSourceLoadResult load,
+        int? targetBracketNumber,
+        string platform,
+        string? deckName,
+        bool declaredExtraTurnPlan,
+        CancellationToken cancellationToken)
+    {
         // Null means unavailable. Select uses the full set of complete Spellbook pairs.
         CommanderSpellbookResult? comboResult = await _spellbookService
             .FindCombosAsync(load.Entries, cancellationToken)

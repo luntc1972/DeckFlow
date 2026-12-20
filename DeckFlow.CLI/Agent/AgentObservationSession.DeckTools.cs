@@ -172,16 +172,18 @@ public sealed partial class AgentObservationSession
                     ? "Commander Spellbook combo data was unavailable."
                     : null),
             "bracket" => await Run<BracketClassificationResult, ObservedBracket>(
+                // Why: the stored entries go straight to the typed Bracket service, so the revision id is never reloaded.
                 (services, token) => services.GetRequiredService<IBracketClassificationService>()
-                    .ClassifyAsync(current, bracket!.Number, AgentToolOptions.PlatformKey(null),
+                    .ClassifyLoadedDeckAsync(new DeckSourceLoadResult(entries.ToList(), FallbackNotice: null),
+                        bracket!.Number, AgentToolOptions.PlatformKey(null),
                         deckName: null, declaredExtraTurnPlan: false, token),
                 result => ObserveBracket(result.Assessment),
                 partialReason: result => result.Assessment.Facts.ComboEvidence.Status == CommanderComboEvidenceStatus.Unavailable
                     ? "Commander Spellbook combo data was unavailable."
                     : null),
             "manabase" => await Run<ManabaseRunResult, ObservedManabase>(
-                // Why: the stored entries go straight to analysis; DeckSource stays the revision id so
-                // automatic bracket classification still loads through the scoped observation loader.
+                // Why: the stored entries go straight to analysis, and automatic bracket classification
+                // evaluates that same loaded payload through typed Bracket intake; DeckSource stays the revision id.
                 (services, token) => services.GetRequiredService<IManabaseRunService>().RunLoadedDeckAsync(new ManabaseRunRequest
                 {
                     DeckSource = current,

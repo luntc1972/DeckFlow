@@ -37,6 +37,7 @@ public sealed class ManabaseRunService : IManabaseRunService
             request,
             (options, tracker, token) => _manabaseAnalysisService.AnalyzeAsync(
                 request.DeckSource, request.DeckName, options, tracker, token),
+            token => _bracketClassification.ClassifyFloorAsync(request.DeckSource, request.DeckName, token),
             stageTracker,
             cancellationToken);
 
@@ -50,14 +51,16 @@ public sealed class ManabaseRunService : IManabaseRunService
             request,
             (options, tracker, token) => _manabaseAnalysisService.AnalyzeLoadedDeckAsync(
                 loadedDeck, request.DeckName, options, tracker, token),
+            token => _bracketClassification.ClassifyLoadedDeckFloorAsync(loadedDeck, request.DeckName, token),
             stageTracker,
             cancellationToken);
 
     // Why: both entry points share flags, knob normalization, bracket choice and result wrapping;
-    // only the analysis call differs. The request's DeckSource still feeds the bracket classifier.
+    // only the analysis call and the matching floor classification (source vs loaded deck) differ.
     private async Task<ManabaseRunResult> RunCoreAsync(
         IManabaseRunRequest request,
         Func<ManabaseAnalysisOptions, ManabaseStageTracker, CancellationToken, Task<ManabaseAnalysisResult>> analyzeAsync,
+        Func<CancellationToken, Task<int>> classifyFloorAsync,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken)
     {
@@ -66,7 +69,7 @@ public sealed class ManabaseRunService : IManabaseRunService
         NormalizeKnobs(request, focusedTierEnabled);
         var parsed = ManabaseCostOverrideParser.ParseWithDiagnostics(request.CostOverridesText);
         (int? bracket, ManabaseBracketSource? bracketSource) =
-            await ResolveEffectiveBracketAsync(request, baselineEnabled, cancellationToken);
+            await ResolveEffectiveBracketAsync(request, baselineEnabled, classifyFloorAsync, cancellationToken);
         var options = new ManabaseAnalysisOptions
         {
             Mode = request.Mode,
@@ -108,6 +111,7 @@ public sealed class ManabaseRunService : IManabaseRunService
     private async Task<(int? Bracket, ManabaseBracketSource? Source)> ResolveEffectiveBracketAsync(
         IManabaseRunRequest request,
         bool baselineEnabled,
+        Func<CancellationToken, Task<int>> classifyFloorAsync,
         CancellationToken cancellationToken)
     {
         if (request.Bracket is int chosen)
@@ -120,7 +124,7 @@ public sealed class ManabaseRunService : IManabaseRunService
             return (null, null);
         }
 
-        return await AutoClassifyBracketAsync(_bracketClassification, request.DeckSource, request.DeckName, _logger, cancellationToken);
+        return await AutoClassifyBracketCoreAsync(classifyFloorAsync, _logger, cancellationToken);
     }
 
     /// <summary>
@@ -133,16 +137,25 @@ public sealed class ManabaseRunService : IManabaseRunService
     /// <param name="logger">Receives the fail-open warning.</param>
     /// <param name="cancellationToken">Cancellation token; cancellation propagates rather than failing open.</param>
     /// <returns>The clamped bracket (at least 2) tagged as automatic, or <c>(null, null)</c> when classification fails.</returns>
-    public static async Task<(int? Bracket, ManabaseBracketSource? Source)> AutoClassifyBracketAsync(
+    public static Task<(int? Bracket, ManabaseBracketSource? Source)> AutoClassifyBracketAsync(
         IManabaseBracketClassifier classifier,
         string deckSource,
         string? deckName,
         ILogger logger,
         CancellationToken cancellationToken)
+        => AutoClassifyBracketCoreAsync(
+            token => classifier.ClassifyFloorAsync(deckSource, deckName, token), logger, cancellationToken);
+
+    // Why: the source and loaded-deck routes share the floor clamp, Auto marker and fail-open policy;
+    // only the floor lookup differs.
+    private static async Task<(int? Bracket, ManabaseBracketSource? Source)> AutoClassifyBracketCoreAsync(
+        Func<CancellationToken, Task<int>> classifyFloorAsync,
+        ILogger logger,
+        CancellationToken cancellationToken)
     {
         try
         {
-            int floor = await classifier.ClassifyFloorAsync(deckSource, deckName, cancellationToken);
+            int floor = await classifyFloorAsync(cancellationToken);
             int bracket = Math.Max(2, floor);
             return (bracket, ManabaseBracketSource.Auto);
         }

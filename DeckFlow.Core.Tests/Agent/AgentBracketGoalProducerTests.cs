@@ -2,6 +2,7 @@ using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.DependencyInjection;
@@ -275,5 +276,11 @@ public sealed class AgentBracketGoalProducerTests
                 CommanderDeckFacts.Create([], ruleset, combos));
             return new BracketClassificationResult(assessment, [], string.Empty, targetBracketNumber, null);
         }
+
+        // Why: the goal producer still classifies by revision id; a typed call here would be a routing regression.
+        public Task<BracketClassificationResult> ClassifyLoadedDeckAsync(DeckSourceLoadResult loadedDeck,
+            int? targetBracketNumber, string platform, string? deckName, bool declaredExtraTurnPlan,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("The bracket goal producer classifies by revision id, not a loaded deck.");
     }
 }
