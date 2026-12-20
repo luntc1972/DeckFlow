@@ -2165,6 +2165,91 @@ public sealed class ManabaseAnalysisServiceTests
     }
 
     [Fact]
+    public async Task AnalyzeLoadedDeckAsync_SameDeckAsSource_MatchesReportUnresolvedAndNotice_WithoutLoadingSource()
+    {
+        // Headerless deck so the shared inferred-commander reflag runs, plus one card Scryfall cannot
+        // resolve so the unresolved list is non-trivial.
+        const string notice = "Imported from the fallback parser.";
+        var entries = new List<DeckEntry>
+        {
+            Entry("Bello, Bard of the Brambles", 1, "mainboard", set: "blc", cn: "101"),
+            Entry("Aggravated Assault", 1, "mainboard"),
+            Entry("Ancient Tomb", 1, "mainboard"),
+            Land("Forest", 34),
+            Entry("Missing Card", 1, "mainboard"),
+        };
+        var cards = new List<ScryfallCard>
+        {
+            BasicLand("Forest", "G"),
+            Spell("Bello, Bard of the Brambles", "{2}{R}{G}", 4, "Legendary Creature — Elemental Bard",
+                set: "blc", cn: "101"),
+            Spell("Aggravated Assault", "{2}{R}", 3, "Enchantment"),
+            Spell("Ancient Tomb", "{0}", 0, "Land"),
+        };
+        List<DeckEntry> callerEntries = entries.ToList();
+
+        var sourceService = new ManabaseAnalysisService(new FakeLoader(entries, fallbackNotice: notice), new FakeResolver(cards));
+        var typedService = new ManabaseAnalysisService(new NoSourceLoader(), new FakeResolver(cards));
+
+        ManabaseAnalysisResult source = await sourceService.AnalyzeAsync("paste", "Bello Deck");
+        ManabaseAnalysisResult typed = await typedService.AnalyzeLoadedDeckAsync(
+            new DeckSourceLoadResult(callerEntries, notice), "Bello Deck");
+
+        Assert.NotNull(typed.Report);
+        Assert.Equal(source.Report.ActualLands, typed.Report.ActualLands);
+        Assert.Equal(source.Report.TargetLands, typed.Report.TargetLands);
+        Assert.Equal(source.Report.ColorFindings.Count, typed.Report.ColorFindings.Count);
+        Assert.Equal(
+            source.Report.Castability.Select(FormatCastabilityRow),
+            typed.Report.Castability.Select(FormatCastabilityRow));
+        Assert.Equal("Bello, Bard of the Brambles", Assert.Single(typed.Report.Castability, c => c.IsCommander).Name);
+        Assert.Equal(new[] { "Missing Card" }, typed.Unresolved);
+        Assert.Equal(source.Unresolved, typed.Unresolved);
+        Assert.Equal(notice, typed.ImportWarning);
+        Assert.Equal(source.ImportWarning, typed.ImportWarning);
+        Assert.Equal(source.InputSummary, typed.InputSummary);
+        Assert.Equal(source.PromptSwapPrompt, typed.PromptSwapPrompt);
+
+        // The inferred-commander reflag must work on a copy, never on the caller's list or records.
+        Assert.Equal(entries, callerEntries);
+        Assert.All(callerEntries, entry => Assert.Equal("mainboard", entry.Board));
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_NullLoadedDeck_Throws()
+    {
+        var service = new ManabaseAnalysisService(new NoSourceLoader(), new FakeResolver(new List<ScryfallCard>()));
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.AnalyzeLoadedDeckAsync(null!, "Deck"));
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_NullEntries_Throws()
+    {
+        var service = new ManabaseAnalysisService(new NoSourceLoader(), new FakeResolver(new List<ScryfallCard>()));
+
+        await Assert.ThrowsAsync<ArgumentNullException>(
+            () => service.AnalyzeLoadedDeckAsync(new DeckSourceLoadResult(null!, null), "Deck"));
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_CancelledToken_ThrowsBeforeResolvingCards()
+    {
+        var entries = new List<DeckEntry> { Land("Forest", 40) };
+        var service = new ManabaseAnalysisService(
+            new NoSourceLoader(),
+            new FakeResolver(new List<ScryfallCard> { BasicLand("Forest", "G") }));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => service.AnalyzeLoadedDeckAsync(
+                new DeckSourceLoadResult(entries, null),
+                "Deck",
+                cancellationToken: cancellation.Token));
+    }
+
+    [Fact]
     public async Task ResolveCardsAsync_CacheWarmth_DoesNotChangeCanonicalNameWinner()
     {
         var first = Spell("Shared", "{W}", 1, "Creature", set: "abc", cn: "1");
@@ -2721,21 +2806,40 @@ public sealed class ManabaseAnalysisServiceTests
     {
         private readonly List<DeckEntry> _entries;
         private readonly string? _detectedCompanionName;
+        private readonly string? _fallbackNotice;
 
-        public FakeLoader(List<DeckEntry> entries, string? detectedCompanionName = null)
+        public FakeLoader(List<DeckEntry> entries, string? detectedCompanionName = null, string? fallbackNotice = null)
         {
             _entries = entries;
             _detectedCompanionName = detectedCompanionName;
+            _fallbackNotice = fallbackNotice;
         }
 
         public Task<DeckSourceLoadResult> LoadFromSourceAsync(
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new DeckSourceLoadResult(_entries, null, _detectedCompanionName));
+            => Task.FromResult(new DeckSourceLoadResult(_entries, _fallbackNotice, _detectedCompanionName));
 
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
+
+        public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
+        {
+        }
+    }
+
+    // Fails the test if the typed entry point reaches back into source loading.
+    private sealed class NoSourceLoader : IDeckEntryLoader
+    {
+        public Task<DeckSourceLoadResult> LoadFromSourceAsync(
+            string deckSource,
+            UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
+            CancellationToken cancellationToken = default)
+            => throw new Xunit.Sdk.XunitException("The typed Manabase entry point must not load from a deck source.");
+
+        public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
+            => throw new Xunit.Sdk.XunitException("The typed Manabase entry point must not load deck entries.");
 
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
         {

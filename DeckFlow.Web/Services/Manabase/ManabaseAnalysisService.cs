@@ -397,6 +397,60 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         ManabaseAnalysisOptions? options,
         ManabaseStageTracker stageTracker,
         CancellationToken cancellationToken = default)
+        => await AnalyzeCoreAsync(
+                ct => LoadDeckSourceAsync(deckSource, ct),
+                deckName,
+                options,
+                stageTracker,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <summary>
+    /// Analyzes an already loaded deck through the same analysis pipeline as the source-based
+    /// overloads, so the same deck yields the same report.
+    /// </summary>
+    /// <param name="loadedDeck">The loaded deck. It keeps its parsed entries and metadata.</param>
+    /// <param name="deckName">Optional display name for the deck.</param>
+    /// <param name="options">Optional settings. Default options apply when null.</param>
+    /// <param name="stageTracker">Optional stage timing tracker. A new stage tracker is created when null.</param>
+    /// <param name="cancellationToken">Token that cancels the analysis.</param>
+    /// <returns>The analysis result, identical in shape to the source-based overloads.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="loadedDeck"/> or its <see cref="DeckSourceLoadResult.Entries"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The deck has no analyzable cards, exceeds the card limit, or none of its cards resolve.
+    /// </exception>
+    public async Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(
+        DeckSourceLoadResult loadedDeck,
+        string? deckName,
+        ManabaseAnalysisOptions? options = null,
+        ManabaseStageTracker? stageTracker = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(loadedDeck);
+        ArgumentNullException.ThrowIfNull(loadedDeck.Entries);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return await AnalyzeCoreAsync(
+                _ => Task.FromResult(loadedDeck),
+                deckName,
+                options,
+                stageTracker ?? new ManabaseStageTracker(),
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    // Shared analysis body for the source and typed entry points. The deck arrives through a deferred
+    // loader so the feature-flag snapshot reads below still happen before any source loading, exactly
+    // as they did when loading lived inside ResolveAndClassifyAsync.
+    private async Task<ManabaseAnalysisResult> AnalyzeCoreAsync(
+        Func<CancellationToken, Task<DeckSourceLoadResult>> loadDeckAsync,
+        string? deckName,
+        ManabaseAnalysisOptions? options,
+        ManabaseStageTracker stageTracker,
+        CancellationToken cancellationToken)
     {
         options ??= new ManabaseAnalysisOptions();
 
@@ -431,7 +485,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         bool cedhLandTarget = IsFlagOn(CedhLandTargetFlagKey);
 
         ResolvedManabaseDeck resolved = await ResolveAndClassifyAsync(
-                deckSource,
+                loadDeckAsync,
                 rampCreditV2,
                 landRampSim,
                 payLifeUntapped,
@@ -617,7 +671,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         // Load surfaces cost suggestions only; neither the ramp-credit land target nor the land-ramp sim
         // source is used here, so the flag values are immaterial — pass false.
         ResolvedManabaseDeck resolved = await ResolveAndClassifyAsync(
-                deckSource,
+                ct => LoadDeckSourceAsync(deckSource, ct),
                 rampCreditV2: false,
                 landRampSim: false,
                 payLifeUntapped: false,
@@ -725,11 +779,38 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             && flags.Snapshot().TryGetValue(key, out bool enabled)
             && enabled;
 
-    // Shared front half of both entry points: validate input, load + board-filter the deck, resolve
-    // every card through Scryfall, and classify it into a ManabaseDeck (which carries the detected
-    // cost suggestions). Stops short of the castability simulation so Load can reuse it cheaply.
+    // Validates the raw source text and loads it through the shared loader. Source-only concerns live
+    // here so the typed entry point, which already holds parsed entries, never touches them.
+    private async Task<DeckSourceLoadResult> LoadDeckSourceAsync(string deckSource, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(deckSource))
+        {
+            throw new InvalidOperationException("Provide a public deck URL or paste a decklist.");
+        }
+
+        if (deckSource.Length > MaxDeckSourceChars)
+        {
+            throw new InvalidOperationException("That deck input is too large to analyze.");
+        }
+
+        try
+        {
+            return await _deckEntryLoader.LoadFromSourceAsync(deckSource, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (DeckParseException exception)
+        {
+            // Surface a parse failure as a user-facing validation error, not a 500.
+            throw new InvalidOperationException(exception.Message, exception);
+        }
+    }
+
+    // Shared front half of every entry point: obtain the parsed deck (via the deferred loader, so
+    // callers control when loading happens), board-filter it, resolve every card through Scryfall,
+    // and classify it into a ManabaseDeck (which carries the detected cost suggestions). Stops short
+    // of the castability simulation so Load can reuse it cheaply.
     private async Task<ResolvedManabaseDeck> ResolveAndClassifyAsync(
-        string deckSource,
+        Func<CancellationToken, Task<DeckSourceLoadResult>> loadDeckAsync,
         bool rampCreditV2,
         bool landRampSim,
         bool payLifeUntapped,
@@ -743,27 +824,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         CancellationToken cancellationToken,
         ManabaseStageTracker stageTracker)
     {
-        if (string.IsNullOrWhiteSpace(deckSource))
-        {
-            throw new InvalidOperationException("Provide a public deck URL or paste a decklist.");
-        }
-
-        if (deckSource.Length > MaxDeckSourceChars)
-        {
-            throw new InvalidOperationException("That deck input is too large to analyze.");
-        }
-
-        DeckSourceLoadResult load;
-        try
-        {
-            load = await _deckEntryLoader.LoadFromSourceAsync(deckSource, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (DeckParseException exception)
-        {
-            // Surface a parse failure as a user-facing validation error, not a 500.
-            throw new InvalidOperationException(exception.Message, exception);
-        }
+        DeckSourceLoadResult load = await loadDeckAsync(cancellationToken).ConfigureAwait(false);
 
         // Moxfield plaintext exports carry no "Commander" section header — the commander is
         // simply the leading card. Reflag inferred commander(s) to the commander board so the
