@@ -642,7 +642,7 @@ public sealed class AgentAnalyzeTests
         Assert.Equal(0, run.CategoryExecutions);
     }
 
-    /// <summary>Reports sealed goldfish settings validity for an analyze run.</summary>
+    /// <summary>Reports Analyze as the mode of an analyze run.</summary>
     [Fact]
     public async Task Status_AnalyzeRun_ReportsAnalyzeMode()
     {
@@ -653,6 +653,20 @@ public sealed class AgentAnalyzeTests
         Assert.Equal("Analyze", data.GetProperty("mode").GetString());
     }
 
+    /// <summary>Lists every sealed goal for an analyze run.</summary>
+    [Fact]
+    public async Task Status_AnalyzeRun_ListsEverySealedGoalWithKind()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goal: RoleGoal());
+
+        var data = (await AssertOkAsync(run.CommandAsync("status"))).GetProperty("data");
+        var goal = Assert.Single(data.GetProperty("goals").EnumerateArray());
+
+        Assert.Equal(0, goal.GetProperty("goalIndex").GetInt32());
+        Assert.Equal(run.State.RunSpec.Goals.Single().Kind.ToString(), goal.GetProperty("kind").GetString());
+    }
+
+    /// <summary>Reports sealed goldfish settings validity for an analyze run.</summary>
     [Fact]
     public async Task Status_AnalyzeRun_ReportsGoldfishValidity()
     {

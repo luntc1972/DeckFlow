@@ -121,6 +121,8 @@ public sealed partial class AgentCommandTests
 
         AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
         Assert.DoesNotContain(sentinel, result.Json.GetRawText());
+        Assert.Equal("--input requires a regular file directly in DECKFLOW_AGENT_INPUT_DIR.",
+            Text(result.Json.GetProperty("error"), "message"));
     }
 
     /// <summary>Verifies that preview rejects a symbolic link to a file outside the session input directory.</summary>
@@ -1005,10 +1007,12 @@ public sealed partial class AgentCommandTests
     }
 
     /// <summary>Lists sealed goals in order before any evaluation exists.</summary>
-    [Fact]
-    public async Task Status_FreshRun_ListsEverySealedGoalWithKind()
+    [Theory]
+    [InlineData(true, "Tune")]
+    [InlineData(false, "Trim")]
+    public async Task Status_FreshRun_ListsEverySealedGoalWithKind(bool complete, string mode)
     {
-        using var run = new Fixture(complete: true, goals:
+        using var run = new Fixture(complete: complete, goals:
         [
             AgentAnalyzeWorkflowFixture.RoleGoal(),
             new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }
@@ -1017,12 +1021,16 @@ public sealed partial class AgentCommandTests
 
         var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
         var goals = data.GetProperty("goals");
+        var sealedGoals = run.State.RunSpec.Goals;
 
+        Assert.Equal(mode, Text(data, "mode"));
         Assert.Equal(run.Spec.Goals.Count, goals.GetArrayLength());
+        Assert.Equal(sealedGoals.Count, goals.GetArrayLength());
         for (var index = 0; index < run.Spec.Goals.Count; index++)
         {
             Assert.Equal(index, goals[index].GetProperty("goalIndex").GetInt32());
             Assert.Equal(run.Spec.Goals[index].Kind.ToString(), Text(goals[index], "kind"));
+            Assert.Equal(sealedGoals[index].Kind.ToString(), Text(goals[index], "kind"));
         }
     }
 
@@ -1039,7 +1047,9 @@ public sealed partial class AgentCommandTests
 
         Assert.DoesNotContain(status.GetProperty("status").GetProperty("unmetRequirements").EnumerateArray(),
             goal => Text(goal, "kind") == nameof(AgentGoalKind.StrategicAssessment));
-        var strategicGoal = status.GetProperty("data").GetProperty("goals")[strategicGoalIndex];
+        var goals = status.GetProperty("data").GetProperty("goals");
+        Assert.Equal(2, goals.GetArrayLength());
+        var strategicGoal = goals[strategicGoalIndex];
         Assert.Equal(strategicGoalIndex, strategicGoal.GetProperty("goalIndex").GetInt32());
         Assert.Equal(nameof(AgentGoalKind.StrategicAssessment), Text(strategicGoal, "kind"));
     }
@@ -1115,6 +1125,42 @@ public sealed partial class AgentCommandTests
         var (code, observation) = await run.ObserveAsync();
         Assert.True(code == AgentCommandExitCodes.Ok, observation.GetRawText());
         Assert.False(observation.GetProperty("status").TryGetProperty("goldfish", out _));
+    }
+
+    /// <summary>Reports sealed goldfish validity for active, finalized, and expired trim runs.</summary>
+    [Theory]
+    [InlineData("Active")]
+    [InlineData("Finalized")]
+    [InlineData("DeadlineExpired")]
+    public async Task Status_TrimRun_ReportsGoldfishValidityAcrossRunStates(string state)
+    {
+        using var run = new Fixture(configureSpec: spec => spec with
+        {
+            Constraints = spec.Constraints with
+            {
+                RequiredPackages = [new AgentRequiredPackage { Id = "island", Cards = [Card(Land)] }]
+            },
+            ToolSettings = new AgentToolSettings { Parameters = AgentGoldfishTests.GoldfishParameters(), Seed = 7 }
+        });
+        await run.InitAsync();
+        if (state == "Finalized")
+        {
+            AssertOk(await run.InvokeAsync("", "apply", run.RunId, await run.PreviewCutAsync()), "apply");
+            AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish");
+        }
+        else if (state == "DeadlineExpired")
+        {
+            run.Clock.Now = run.State.RunSpec.Authorization.Budget.Deadline;
+        }
+
+        var envelope = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
+        var data = envelope.GetProperty("data");
+        var goldfish = data.GetProperty("goldfish");
+
+        Assert.Equal("Trim", Text(data, "mode"));
+        Assert.Equal(state, Text(envelope.GetProperty("status"), "state"));
+        Assert.True(goldfish.GetProperty("isValid").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, goldfish.GetProperty("rejection").ValueKind);
     }
 
     [Fact]
@@ -1227,8 +1273,10 @@ public sealed partial class AgentCommandTests
         var beforeCost = run.State.GetChargedCost();
         var beforeFiles = SnapshotFiles();
 
-        AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
 
+        Assert.Equal(run.InitialId, data.GetProperty("decklistRevisionId").GetGuid());
+        Assert.NotEmpty(data.GetProperty("decklist").EnumerateArray());
         Assert.Equal(beforeCost, run.State.GetChargedCost());
         Assert.Equal(beforeFiles, SnapshotFiles());
         Assert.Equal(0, run.ProviderCalls);
@@ -1272,6 +1320,9 @@ public sealed partial class AgentCommandTests
         using var run = new Fixture();
         await run.InitAsync();
 
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+        Assert.NotEmpty(data.GetProperty("decklist").EnumerateArray());
+
         var envelope = AssertOk(await run.InvokeAsync("", "observe", run.RunId, run.InitialId.ToString("D"),
             "commander-categories"), "observe");
 
@@ -1280,6 +1331,15 @@ public sealed partial class AgentCommandTests
         Assert.False(status.TryGetProperty("decklist", out _));
         Assert.False(status.TryGetProperty("decklistRevisionId", out _));
         Assert.False(status.TryGetProperty("mode", out _));
+        Assert.False(ContainsDecklist(status));
+
+        static bool ContainsDecklist(JsonElement element) => element.ValueKind switch
+        {
+            JsonValueKind.Object => element.EnumerateObject().Any(property =>
+                property.Name is "decklist" or "decklistRevisionId" || ContainsDecklist(property.Value)),
+            JsonValueKind.Array => element.EnumerateArray().Any(ContainsDecklist),
+            _ => false
+        };
     }
 
     [Fact]

@@ -45,6 +45,24 @@ public sealed class AgentRoleCountProducerTests
         Assert.DoesNotContain(fixture.Requests, uri => uri.Host.Contains("spellbook", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Builds role-count evidence from pinned facts without making outbound requests.</summary>
+    [Fact]
+    public async Task MeasureAsync_WithPinnedRoleCountFacts_MakesNoOutboundRequests()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+        var initial = await MeasurePairAsync(run, fixture);
+        Assert.All(initial.Values, goals => Assert.NotNull(goals[0].Evidence));
+        Assert.NotEmpty(fixture.Requests);
+
+        fixture.Requests.Clear();
+        var measured = await MeasurePairAsync(run, fixture);
+
+        Assert.Equal(2, measured.Count);
+        Assert.All(measured.Values, goals => Assert.NotNull(goals[0].Evidence));
+        Assert.Empty(fixture.Requests);
+    }
+
     /// <summary>Produces complete evidence with Scryfall and local categories as the only inputs.</summary>
     [Fact]
     public async Task RoleCount_SuppressedProviders_StillComplete()
