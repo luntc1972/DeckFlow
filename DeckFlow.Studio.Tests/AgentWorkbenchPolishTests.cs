@@ -1,0 +1,148 @@
+using Bunit;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Extensions;
+using DeckFlow.Studio.Models.Agent;
+using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Shared.Agent;
+using DeckFlow.Studio.ViewModels.Agent;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DeckFlow.Studio.Tests;
+
+/// <summary>Checks desktop Workbench presentation through its rendered components.</summary>
+public sealed class AgentWorkbenchPolishTests : BunitContext
+{
+    /// <summary>Registers the Studio preview services.</summary>
+    public AgentWorkbenchPolishTests()
+    {
+        Services.AddAgentWorkbench();
+    }
+
+    /// <summary>T1 fails on the scaffold because the Tune page renders raw enum identifiers.</summary>
+    [Fact]
+    public void TunePageUsesDisplayText()
+    {
+        var markup = RenderTune().Markup;
+        foreach (var identifier in new[] { "CommandZone", "MainDeck", "OriginalOnly", "SupervisedOptimization", "PercentagePoints" })
+        {
+            Assert.DoesNotContain(identifier, markup);
+        }
+
+        Assert.Contains("Commander", markup);
+        Assert.Contains("Main deck", markup);
+    }
+
+    /// <summary>T2 fails on the scaffold because there is no shared display mapping.</summary>
+    [Fact]
+    public void DisplayTextCoversAllMappedEnums()
+    {
+        AssertDisplayText<AgentZone>(AgentDisplayText.Format);
+        AssertDisplayText<AgentMode>(AgentDisplayText.Format);
+        AssertDisplayText<AgentPoolMode>(AgentDisplayText.Format);
+        AssertDisplayText<AgentGoalUnit>(AgentDisplayText.Format);
+        AssertDisplayText<AgentProvider>(AgentDisplayText.Format);
+        AssertDisplayText<AgentEvidenceStatus>(AgentDisplayText.Format);
+        AssertDisplayText<AgentEvidenceFreshness>(AgentDisplayText.Format);
+        AssertDisplayText<AgentEvidenceCompleteness>(AgentDisplayText.Format);
+        AssertDisplayText<AgentEvaluationStoppingReason>(AgentDisplayText.Format);
+        AssertDisplayText<AgentDisplayStatus>(AgentDisplayText.Format);
+        AssertDisplayText<AgentWorkbenchRunState>(AgentDisplayText.Format);
+        AssertDisplayText<AgentAutonomyLevel>(AgentDisplayText.Format);
+        AssertDisplayText<AgentGoalKind>(AgentDisplayText.Format);
+        AssertDisplayText<AgentCandidateBoardKind>(AgentDisplayText.Format);
+        AssertDisplayText<AgentDraftDeckSourceKind>(AgentDisplayText.Format);
+        AssertDisplayText<AgentProviderData>(AgentDisplayText.Format);
+        AssertDisplayText<AgentObservationTool>(AgentDisplayText.Format);
+        AssertDisplayText<AgentWorkbenchOperation>(AgentDisplayText.Format);
+    }
+
+    /// <summary>T3 fails on the scaffold because evidence displays a GUID in place of the revision label.</summary>
+    [Fact]
+    public void EvidenceShowsRevisionLabelWithoutGuid()
+    {
+        var evidence = RenderTune().Find(".workbench-evidence");
+        Assert.Contains("Revision 02", evidence.TextContent);
+        Assert.DoesNotMatch(@"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b", evidence.TextContent);
+    }
+
+    /// <summary>T4 fails on the scaffold because cost and markers run together without marker classes.</summary>
+    [Fact]
+    public void DeckCardSeparatesCostAndMarkers()
+    {
+        var row = RenderTune().Find(".deck-card-row");
+        Assert.Equal("{3}{G}", row.QuerySelector(".deck-card-cost")?.TextContent);
+        Assert.Equal(new[] { "Protected", "Required package" },
+            row.QuerySelectorAll(".workbench-marker").Select(marker => marker.TextContent));
+        Assert.DoesNotContain("}ProtectedRequired", row.TextContent);
+    }
+
+    /// <summary>Checks grouped evaluation rows and budget progress values.</summary>
+    [Fact]
+    public void EvaluationRowsAndBudgetProgressExposeValues()
+    {
+        var page = RenderTune();
+        Assert.Equal(2, page.FindAll(".evaluation-list").Count);
+        var gate = page.Find(".evaluation-list[aria-labelledby='workbench-evaluation-gates'] .evaluation-row");
+        Assert.Equal("Deck size", gate.QuerySelector(".evaluation-label")!.TextContent.Trim());
+        Assert.Contains("Pass", gate.QuerySelector(".gate-status")!.TextContent);
+        Assert.Equal("100", gate.QuerySelector(".evaluation-before")!.TextContent);
+        Assert.Equal("100", gate.QuerySelector(".evaluation-after")!.TextContent);
+        Assert.Equal("count", gate.QuerySelector(".evaluation-unit")!.TextContent);
+
+        var goal = page.Find(".evaluation-list[aria-labelledby='workbench-evaluation-goals'] .evaluation-row");
+        Assert.Equal("Early mana", goal.QuerySelector(".evaluation-label")!.TextContent.Trim());
+        Assert.Contains("Unknown", goal.QuerySelector(".gate-status")!.TextContent);
+        Assert.Equal("65", goal.QuerySelector(".evaluation-before")!.TextContent);
+        Assert.Equal("71", goal.QuerySelector(".evaluation-after")!.TextContent);
+        Assert.Equal("percentage points", goal.QuerySelector(".evaluation-unit")!.TextContent);
+        Assert.Contains("Before 65", goal.QuerySelector(".evaluation-values")!.TextContent);
+        Assert.Contains("After 71", goal.QuerySelector(".evaluation-values")!.TextContent);
+
+        var progress = page.FindAll(".budget-row progress");
+        Assert.NotEmpty(progress);
+        Assert.All(progress, bar =>
+        {
+            Assert.True(bar.HasAttribute("value"));
+            Assert.True(bar.HasAttribute("max"));
+        });
+    }
+
+    /// <summary>T6 fails on the scaffold because rendered controls lack Bootstrap form classes.</summary>
+    [Fact]
+    public void TunePageAndWizardUseBootstrapControls()
+    {
+        AssertFormClasses(RenderTune());
+        AssertFormClasses(Render<RunSetupWizard>(parameters => parameters.Add(wizard => wizard.Draft, new AgentRunDraftState())));
+    }
+
+    private IRenderedComponent<AgentWorkbench> RenderTune()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");
+        return Render<AgentWorkbench>();
+    }
+
+    private static void AssertDisplayText<T>(Func<T, string> format) where T : struct, Enum
+    {
+        foreach (var value in Enum.GetValues<T>())
+        {
+            var label = format(value);
+            Assert.False(string.IsNullOrWhiteSpace(label));
+            if (System.Text.RegularExpressions.Regex.IsMatch(value.ToString(), "[a-z][A-Z]"))
+            {
+                Assert.NotEqual(value.ToString(), label);
+            }
+        }
+    }
+
+    private static void AssertFormClasses<T>(IRenderedComponent<T> component) where T : IComponent
+    {
+        var controls = component.FindAll("input, select, textarea");
+        Assert.NotEmpty(controls);
+        Assert.All(controls, control => Assert.Contains(
+            control.LocalName == "select" ? "form-select" :
+            control.GetAttribute("type") == "checkbox" ? "form-check-input" : "form-control",
+            control.ClassList));
+    }
+}

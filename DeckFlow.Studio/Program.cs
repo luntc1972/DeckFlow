@@ -197,6 +197,7 @@ public partial class Program
         builder.Services.AddDeckFlowResiliencePipelines();
         builder.Services.AddDeckFlowScryfallServices();
         builder.Services.AddStudioFeatureFlags();
+        builder.Services.AddAgentWorkbench();
         builder.Services.AddDeckFlowDeckImporters();
         builder.Services.AddOptions<CreatorStyleOptions>().BindConfiguration("CreatorStyle");
         builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath), contentKbDatabasePath);

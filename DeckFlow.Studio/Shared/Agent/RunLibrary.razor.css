@@ -1,0 +1,23 @@
+.run-library {
+    margin-block-start: var(--sp-3);
+}
+
+.run-library li + li {
+    margin-block-start: var(--sp-2);
+}
+
+.run-library span,
+.run-library time {
+    display: block;
+}
+
+@media (min-width: 768px) {
+    #run-library-heading {
+        font-size: var(--fs-title);
+    }
+
+    time {
+        font-size: var(--fs-meta);
+        color: var(--studio-muted);
+    }
+}

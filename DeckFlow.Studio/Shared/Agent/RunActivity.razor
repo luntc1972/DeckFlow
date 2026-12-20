@@ -1,0 +1,27 @@
+@using DeckFlow.Studio.Models.Agent
+
+@if (Entries.Count == 0)
+{
+    <p>No run activity.</p>
+}
+else
+{
+    <ol>
+        @foreach (var entry in Entries.OrderByDescending(entry => entry.Time))
+        {
+            <li>
+                <strong>@entry.Operation</strong> — @entry.State
+                <time datetime="@entry.Time.ToString("O")">@(entry.TimeLabel ?? entry.Time.ToString("g"))</time>
+                @if (entry.Outcome is { } outcome)
+                {
+                    <p>@outcome</p>
+                }
+            </li>
+        }
+    </ol>
+}
+
+@code {
+    /// <summary>The selected run activity entries.</summary>
+    [Parameter] public IReadOnlyList<AgentActivityEntry> Entries { get; init; } = [];
+}

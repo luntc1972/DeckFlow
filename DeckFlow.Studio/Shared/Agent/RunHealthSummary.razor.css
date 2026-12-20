@@ -1,0 +1,41 @@
+.run-health {
+    background-color: var(--studio-surface);
+    padding: var(--sp-2);
+    border: 1px solid var(--studio-border);
+    margin-block: var(--sp-2);
+}
+
+/* Match workbench headings inside the child components. */
+.run-health ::deep h3 {
+    font-size: var(--fs-body);
+    font-weight: bold;
+    margin-block: var(--sp-2) var(--sp-1);
+}
+
+.run-health[open] {
+    max-height: 25dvh;
+    overflow: auto;
+}
+
+.health-pill {
+    display: inline-block;
+    border: 1px solid var(--studio-control-border);
+    border-radius: var(--sp-3);
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-meta);
+}
+
+.health-pill-unknown {
+    background-color: var(--studio-warning-bg);
+    border-color: var(--studio-warning-border);
+}
+
+.health-pill-ok {
+    background-color: var(--studio-success-bg);
+    border-color: var(--studio-success);
+}
+
+.health-pill-failing {
+    background-color: var(--studio-secondary-bg);
+    border-color: var(--studio-secondary);
+}

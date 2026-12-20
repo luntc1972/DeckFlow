@@ -1,0 +1,6 @@
+.gate-status {
+    border: 1px solid var(--studio-border);
+    border-radius: 0.25rem;
+    padding-inline: var(--sp-1);
+    white-space: nowrap;
+}

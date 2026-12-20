@@ -1,0 +1,464 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Core.Agent.Workbench
+@using DeckFlow.Studio.ViewModels.Agent
+@using DeckFlow.Studio.Models.Agent
+
+<section aria-labelledby="run-setup-heading">
+    <h2 id="run-setup-heading">New run</h2>
+    <p>Step @_step of 4</p>
+    <fieldset disabled="@_busy">
+        @switch (_step)
+        {
+            case 1:
+                <legend>Import deck</legend>
+                <label>Deck source
+                    <select class="form-select" @bind="Draft.SourceKind" @bind:after="ClearImport">
+                        <option value="@AgentDraftDeckSourceKind.DecklistText">@AgentDisplayText.Format(AgentDraftDeckSourceKind.DecklistText)</option>
+                        <option value="@AgentDraftDeckSourceKind.Url">@AgentDisplayText.Format(AgentDraftDeckSourceKind.Url)</option>
+                    </select>
+                </label>
+                <label>Deck URL or decklist <textarea class="form-control" @bind="Draft.Source" @bind:event="oninput" @bind:after="ClearImport"></textarea></label>
+                @if (CanDraft)
+                {
+                    <button type="button" class="btn btn-outline-secondary" disabled="@string.IsNullOrWhiteSpace(Draft.Source)"
+                            aria-describedby="@(DraftHint is null ? null : "workbench-draft-hint")" @onclick="ImportAsync">Draft deck</button>
+                    <DisabledControlHint Id="workbench-draft-hint" Text="@DraftHint" />
+                }
+                @if (Imported is { } imported)
+                {
+                    <p>Commanders: @string.Join(", ", imported.Commanders.Select(commander => Name(commander.CardId)))</p>
+                    <p>Imported cards: @(imported.InitialDeck.Sum(card => card.Quantity))</p>
+                    @foreach (var board in imported.CandidateBoards ?? [])
+                    {
+                        <p>@AgentDisplayText.Format(board.Kind) · @board.CardIds.Count candidate cards</p>
+                    }
+                    @foreach (var warning in ImportNotices)
+                    {
+                        <p>@warning</p>
+                    }
+                }
+                break;
+            case 2:
+                <legend>Mode and scope</legend>
+                <label>Mode
+                    <select class="form-select" @bind="Draft.Mode" @bind:after="ChangeMode">
+                        <option value="@AgentMode.Tune">@AgentDisplayText.Format(AgentMode.Tune)</option>
+                        <option value="@AgentMode.Trim">@AgentDisplayText.Format(AgentMode.Trim)</option>
+                        <option value="@AgentMode.Analyze">@AgentDisplayText.Format(AgentMode.Analyze)</option>
+                    </select>
+                </label>
+                <p>@ModeDescription</p>
+                <label>Candidate pool
+                    <select class="form-select" @bind="Draft.Pool" @bind:after="ClearPoolApproval">
+                        <option value="@AgentPoolMode.OriginalOnly">@AgentDisplayText.Format(AgentPoolMode.OriginalOnly)</option>
+                        @if (Draft.Mode != AgentMode.Trim)
+                        {
+                            <option value="@AgentPoolMode.ApprovedList">@AgentDisplayText.Format(AgentPoolMode.ApprovedList)</option>
+                            <option value="@AgentPoolMode.AllLegal">@AgentDisplayText.Format(AgentPoolMode.AllLegal)</option>
+                        }
+                    </select>
+                </label>
+                @if (Draft.Pool == AgentPoolMode.AllLegal)
+                {
+                    <label><input class="form-check-input" type="checkbox" @bind="Draft.ApproveAllLegal" /> I approve the all-legal card pool</label>
+                }
+                @if (Draft.Pool == AgentPoolMode.ApprovedList)
+                {
+                    <fieldset>
+                        <legend>Approve candidate cards</legend>
+                        @foreach (var id in CandidateCards)
+                        {
+                            <label><input class="form-check-input" type="checkbox" checked="@Draft.ApprovedCards.Contains(id)"
+                                          @onchange="e => Toggle(Draft.ApprovedCards, id, e)" /> @Name(id)</label>
+                        }
+                        @if (CandidateCards.Length == 0)
+                        {
+                            <p>No imported candidate cards available.</p>
+                        }
+                    </fieldset>
+                }
+                break;
+            case 3:
+                <legend>Goals and constraints</legend>
+                <h3>Required constraints</h3>
+                <p>Unknown evidence does not establish compliance.</p>
+                <label>Game Changer cap <input class="form-control" type="number" min="0" @bind="Draft.GameChangerCap" @bind:event="oninput" /></label>
+                @foreach (var card in Imported?.InitialDeck.DistinctBy(card => card.CardId) ?? [])
+                {
+                    <label><input class="form-check-input" type="checkbox" checked="@Draft.ProtectedCards.Contains(card.CardId)"
+                                  @onchange="e => Toggle(Draft.ProtectedCards, card.CardId, e)" /> Protect @Name(card.CardId)</label>
+                }
+                @foreach (var package in Imported?.Constraints.RequiredPackages ?? [])
+                {
+                    <p>Required package: @package.Id</p>
+                }
+                @if (Imported is { } packageSpec)
+                {
+                    <label>New required package name <input class="form-control" @bind="Draft.PackageName" @bind:event="oninput" /></label>
+                    @foreach (var card in packageSpec.InitialDeck.DistinctBy(card => card.CardId))
+                    {
+                        <label><input class="form-check-input" type="checkbox" checked="@Draft.PackageCards.Contains(card.CardId)"
+                                      @onchange="e => Toggle(Draft.PackageCards, card.CardId, e)" /> Include @Name(card.CardId) in package</label>
+                    }
+                }
+                <p>Commander ruleset: @(Imported?.ToolSettings.CommanderRulesetId ?? "Not available") · @(Imported?.ToolSettings.GameChangerCatalogEffectiveDate ?? "Date not available")</p>
+                <h3>Optimization objectives</h3>
+                <label><input class="form-check-input" type="checkbox" @bind="Draft.ImproveCastability" /> Improve castability</label>
+                <label>Bracket floor measurement <input class="form-control" type="number" min="1" max="5" @bind="Draft.BracketFloor" @bind:event="oninput" /></label>
+                <p>The bracket floor is an objective. A strict bracket ceiling is unavailable.</p>
+                <label>Strategy notes <textarea class="form-control" @bind="Draft.Strategy"></textarea></label>
+                break;
+            case 4:
+                <legend>Budget, knowledge and permissions</legend>
+                <label>Observations <input class="form-control" type="number" min="0" @bind="Draft.Observations" @bind:event="oninput" /></label>
+                <label>Proposals <input class="form-control" type="number" min="0" @bind="Draft.Proposals" @bind:event="oninput" /></label>
+                @if (Draft.Mode != AgentMode.Analyze)
+                {
+                    <label>Accepted revisions <input class="form-control" type="number" min="0" @bind="Draft.Revisions" @bind:event="oninput" /></label>
+                }
+                @if (Draft.Mode == AgentMode.Analyze)
+                {
+                    <label>Maximum lineage depth <input class="form-control" type="number" min="1" max="16" @bind="Draft.LineageDepth" @bind:event="oninput" /></label>
+                }
+                <label>Duration in minutes <input class="form-control" type="number" min="1" @bind="Draft.DurationMinutes" @bind:event="oninput" /></label>
+                <label>Knowledge source
+                    <select class="form-select" @bind="Draft.Knowledge">
+                        <option value="@AgentProvider.Local">@AgentDisplayText.Format(AgentProvider.Local)</option>
+                        <option value="@AgentProvider.ProductionCategories">@AgentDisplayText.Format(AgentProvider.ProductionCategories)</option>
+                    </select>
+                </label>
+                @foreach (var provider in ExternalProviders)
+                {
+                    <fieldset>
+                        <legend>@AgentDisplayText.Format(provider) permissions</legend>
+                        @foreach (var category in Categories(provider))
+                        {
+                            var permission = (provider, category);
+                            <label><input class="form-check-input" type="checkbox" checked="@Draft.Permissions.Contains(permission)"
+                                          @onchange="e => Toggle(Draft.Permissions, permission, e)" /> @AgentDisplayText.Format(category)</label>
+                        }
+                    </fieldset>
+                }
+                @if (Draft.Knowledge == AgentProvider.ProductionCategories && !HasProductionPermission)
+                {
+                    <p>Authorize a production categories data category to use this knowledge source.</p>
+                }
+                <h3>Review run policy</h3>
+                <dl>
+                    <dt>Deck source</dt><dd>@AgentDisplayText.Format(Draft.SourceKind) · @(Imported is null ? "Import not available" : "Imported")</dd>
+                    <dt>Imported deck</dt><dd>@(Imported is { } reviewed ? string.Join(", ", reviewed.Commanders.Select(commander => Name(commander.CardId))) : "Not available")</dd>
+                    <dt>Mode and pool</dt><dd>@AgentDisplayText.Format(Draft.Mode) · @AgentDisplayText.Format(Draft.Pool) @(Draft.ApproveAllLegal ? "· Explicitly approved" : "")</dd>
+                    <dt>Approved cards</dt><dd>@(Draft.Pool == AgentPoolMode.ApprovedList ? SelectedNames(Draft.ApprovedCards) : "Not applicable")</dd>
+                    <dt>Protected cards</dt><dd>@SelectedNames(Draft.ProtectedCards)</dd>
+                    <dt>Required packages</dt><dd>@(Imported is { Constraints.RequiredPackages.Count: > 0 } spec ? string.Join(", ", spec.Constraints.RequiredPackages.Select(package => package.Id)) : "None imported")</dd>
+                    @if (Draft.PackageCards.Count > 0)
+                    {
+                        <dt>New required package</dt><dd>@Draft.PackageName · @SelectedNames(Draft.PackageCards)</dd>
+                    }
+                    <dt>Bracket floor measurement</dt><dd>@(Draft.BracketFloor?.ToString() ?? "None")</dd>
+                    @if (Draft.Mode == AgentMode.Analyze)
+                    {
+                        <dt>Maximum lineage depth</dt><dd>@Draft.LineageDepth</dd>
+                    }
+                    <dt>Game Changer cap</dt><dd>@(Draft.GameChangerCap?.ToString() ?? "None")</dd>
+                    <dt>Optimization</dt><dd>@(Draft.ImproveCastability ? "Improve castability" : "No added objective")</dd>
+                    <dt>Strategy notes</dt><dd>@(string.IsNullOrWhiteSpace(Draft.Strategy) ? "None" : Draft.Strategy)</dd>
+                    <dt>Budget</dt><dd>@Draft.Observations observations · @Draft.Proposals proposals · @AcceptedRevisions accepted revisions · @Draft.DurationMinutes minutes</dd>
+                    <dt>Knowledge source</dt><dd>@AgentDisplayText.Format(Draft.Knowledge)</dd>
+                    <dt>External permissions</dt><dd>@(Draft.Permissions.Count == 0 ? "None" : string.Join(", ", Draft.Permissions.OrderBy(item => item.Provider).ThenBy(item => item.Data).Select(item => $"{AgentDisplayText.Format(item.Provider)} / {AgentDisplayText.Format(item.Data)}")))</dd>
+                </dl>
+                @if (CanInitialize)
+                {
+                    <button type="button" class="btn btn-primary" disabled="@(!ValidBudget)"
+                            aria-describedby="@(InitializeHint is null ? null : "workbench-initialize-hint")" @onclick="InitializeAsync">Initialize</button>
+                    <DisabledControlHint Id="workbench-initialize-hint" Text="@InitializeHint" />
+                }
+                break;
+        }
+
+        <div class="wizard-navigation">
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+            @if (_step > 1)
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => MoveToStepAsync(_step - 1)">Back</button>
+            }
+            @if (_step < 4)
+            {
+                <button type="button" class="btn btn-primary" disabled="@(!CanContinue)" @onclick="NextAsync">Continue</button>
+            }
+        </div>
+    </fieldset>
+</section>
+
+@code {
+    /// <summary>Gets or sets the editable run draft.</summary>
+    [Parameter, EditorRequired] public AgentRunDraftState Draft { get; set; } = default!;
+
+    /// <summary>Gets or sets whether the page offers the draft operation.</summary>
+    [Parameter] public bool CanDraft { get; set; }
+
+    /// <summary>Gets or sets whether the page offers initialization.</summary>
+    [Parameter] public bool CanInitialize { get; set; }
+
+    /// <summary>Gets or sets the callback that imports a deck into the draft.</summary>
+    [Parameter] public EventCallback<AgentDraftRunSpecRequest> OnDraft { get; set; }
+
+    /// <summary>Gets or sets the callback that initializes the reviewed spec, when available.</summary>
+    [Parameter] public EventCallback<AgentInitializeRunRequest?> OnInitialize { get; set; }
+
+    /// <summary>Gets or sets the step to show when the wizard opens.</summary>
+    [Parameter] public int InitialStep { get; set; } = 1;
+
+    /// <summary>Gets or sets the callback that remembers a step change.</summary>
+    [Parameter] public EventCallback<int> OnStepChanged { get; set; }
+
+    /// <summary>Gets or sets the callback that discards the setup draft.</summary>
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private static readonly AgentProvider[] ExternalProviders =
+        [AgentProvider.Scryfall, AgentProvider.Spellbook, AgentProvider.Edhrec, AgentProvider.ProductionCategories];
+
+    private int _step;
+    private bool _busy;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => _step = InitialStep;
+
+    private Task MoveToStepAsync(int step)
+    {
+        _step = step;
+        return OnStepChanged.InvokeAsync(step);
+    }
+
+    private AgentWorkbenchRunSpec? Imported => Draft.Import?.Value?.Spec;
+
+    private IEnumerable<string> ImportNotices => Draft.Import?.Value is { } draft
+        ? draft.Warnings.Concat(draft.OwnerSettings) : [];
+
+    private Guid[] CandidateCards => Imported?.CandidateBoards?.SelectMany(board => board.CardIds)
+        .Where(id => Imported?.CanonicalCards.ContainsKey(id) == true).Distinct().ToArray() ?? [];
+
+    private int AcceptedRevisions => Draft.Mode == AgentMode.Analyze ? 0 : Draft.Revisions;
+
+    private bool HasProductionPermission => Draft.Permissions.Any(item => item.Provider == AgentProvider.ProductionCategories);
+
+    private string? DraftHint => _busy ? "Wait for the current request to finish."
+        : string.IsNullOrWhiteSpace(Draft.Source) ? "Enter a deck URL or decklist." : null;
+
+    private string? InitializeHint => _busy ? "Wait for the current request to finish."
+        : ValidBudget ? null
+        : Draft.Knowledge != AgentProvider.Local && !HasProductionPermission
+            ? "Authorize a production categories data category."
+        : Draft.DurationMinutes <= 0 ? "Enter a duration of at least one minute."
+        : Draft.Mode == AgentMode.Analyze && Draft.LineageDepth is < 1 or > 16
+            ? "Enter a lineage depth from 1 to 16."
+            : "Enter nonnegative budget counts.";
+
+    private bool ValidBudget => Draft.Observations >= 0 && Draft.Proposals >= 0
+        && AcceptedRevisions >= 0 && Draft.DurationMinutes > 0
+        && (Draft.Knowledge == AgentProvider.Local || HasProductionPermission)
+        && (Draft.Mode != AgentMode.Analyze || Draft.LineageDepth is >= 1 and <= 16);
+
+    private bool CanContinue => _step switch
+    {
+        1 => CanDraft && !string.IsNullOrWhiteSpace(Draft.Source),
+        2 => Draft.Pool switch
+        {
+            AgentPoolMode.AllLegal => Draft.ApproveAllLegal,
+            AgentPoolMode.ApprovedList => Draft.ApprovedCards.Count > 0,
+            _ => true
+        },
+        3 => (Draft.GameChangerCap is null or >= 0) && (Draft.BracketFloor is null or >= 1 and <= 5)
+            && (Draft.PackageCards.Count == 0) == string.IsNullOrWhiteSpace(Draft.PackageName),
+        _ => false
+    };
+
+    private string ModeDescription => Draft.Mode switch
+    {
+        AgentMode.Trim => "Remove cards from the original pool to reach the target deck size.",
+        AgentMode.Analyze => "Evaluate and compare alternative versions.",
+        _ => "Tune the deck within the approved pool and constraints."
+    };
+
+    private void ChangeMode()
+    {
+        if (Draft.Mode == AgentMode.Trim)
+        {
+            Draft.Pool = AgentPoolMode.OriginalOnly;
+        }
+
+        ClearPoolApproval();
+    }
+
+    private void ClearPoolApproval() => Draft.ApproveAllLegal = false;
+
+    private void ClearImport()
+    {
+        Draft.Import = null;
+        Draft.ProtectedCards.Clear();
+        Draft.ApprovedCards.Clear();
+        Draft.PackageName = "";
+        Draft.PackageCards.Clear();
+    }
+
+    private async Task NextAsync()
+    {
+        if (_busy || !CanContinue)
+        {
+            return;
+        }
+
+        if (_step == 1 && Imported is null && Draft.Import?.Outcome != AgentWorkbenchOutcome.NotConnected)
+        {
+            await ImportAsync();
+        }
+
+        if (_step != 1 || Imported is not null || Draft.Import?.Outcome == AgentWorkbenchOutcome.NotConnected)
+        {
+            await MoveToStepAsync(_step + 1);
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (_busy || !CanDraft)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            // Why: Pasted input stays decklist text even when it resembles a file path.
+            // Only the explicit URL option uses the URL source kind.
+            await OnDraft.InvokeAsync(new() { SourceKind = Draft.SourceKind, Source = Draft.Source });
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string Name(Guid id) => Imported?.CanonicalCards.GetValueOrDefault(id)?.Name ?? id.ToString();
+
+    private string SelectedNames(IEnumerable<Guid> ids) =>
+        ids.Any() ? string.Join(", ", ids.Select(Name).Order()) : "None";
+
+    private static void Toggle<T>(HashSet<T> values, T value, ChangeEventArgs change)
+    {
+        if (change.Value is true)
+        {
+            values.Add(value);
+        }
+        else
+        {
+            values.Remove(value);
+        }
+    }
+
+    private async Task InitializeAsync()
+    {
+        if (_busy || !CanInitialize || !ValidBudget)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await OnInitialize.InvokeAsync(Imported is { } spec ? BuildRequest(spec) : null);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private AgentInitializeRunRequest BuildRequest(AgentWorkbenchRunSpec spec) => new()
+    {
+        Spec = spec with
+        {
+            Mode = Draft.Mode,
+            PoolMode = Draft.Pool,
+            ApproveAllLegal = Draft.ApproveAllLegal,
+            ApprovedPool = Draft.Pool == AgentPoolMode.ApprovedList
+                ? [..spec.InitialDeck, ..CandidateCards.Where(id => Draft.ApprovedCards.Contains(id)
+                    && !spec.InitialDeck.Any(card => card.CardId == id && card.Zone == AgentZone.MainDeck))
+                    .Select(id => new AgentCardQuantity
+                {
+                    CardId = id,
+                    Quantity = 1,
+                    Zone = AgentZone.MainDeck
+                })]
+                : [],
+            InitialStrategy = Draft.Strategy,
+            Goals = [..spec.Goals, ..AddedGoals()],
+            Constraints = spec.Constraints with
+            {
+                GameChangerCap = Draft.GameChangerCap,
+                RequiredPackages = Draft.PackageCards.Count == 0 ? spec.Constraints.RequiredPackages
+                    : [..spec.Constraints.RequiredPackages, new()
+                    {
+                        Id = Draft.PackageName.Trim(),
+                        Cards = spec.InitialDeck.Where(card => Draft.PackageCards.Contains(card.CardId)).ToArray()
+                    }],
+                LockedCards = [..spec.Constraints.LockedCards, ..spec.InitialDeck.Where(card =>
+                    Draft.ProtectedCards.Contains(card.CardId) && !spec.Constraints.LockedCards.Any(locked =>
+                        locked.CardId == card.CardId && locked.Zone == card.Zone))]
+            },
+            KnowledgeSource = Draft.Knowledge,
+            Providers = Draft.Permissions.GroupBy(item => item.Provider).Select(group => new AgentProviderPermission
+            {
+                Provider = group.Key,
+                AllowedData = group.Select(item => item.Data).ToArray()
+            }).ToArray(),
+            // Why: The draft tool emits an Analyze-only lineage parameter.
+            ToolSettings = spec.ToolSettings with
+            {
+                Parameters = ToolParameters(spec.ToolSettings.Parameters)
+            },
+            BatchLimits = Draft.Mode == AgentMode.Analyze ? spec.BatchLimits : null
+        },
+        Budget = new()
+        {
+            Observations = Draft.Observations, Proposals = Draft.Proposals, AcceptedRevisions = AcceptedRevisions,
+            Duration = TimeSpan.FromMinutes(Draft.DurationMinutes)
+        }
+    };
+
+    private IEnumerable<AgentGoal> AddedGoals()
+    {
+        if (Draft.ImproveCastability)
+        {
+            yield return new() { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints, Direction = AgentGoalDirection.Increase };
+        }
+
+        if (Draft.BracketFloor is { } floor)
+        {
+            yield return new() { Kind = AgentGoalKind.Bracket, Unit = AgentGoalUnit.Count, Floor = floor, Direction = AgentGoalDirection.Increase };
+        }
+    }
+
+    private static IEnumerable<AgentProviderData> Categories(AgentProvider provider) => provider switch
+    {
+        AgentProvider.Edhrec => [AgentProviderData.CommanderName],
+        AgentProvider.ProductionCategories => [AgentProviderData.CardName, AgentProviderData.CommanderName],
+        _ => Enum.GetValues<AgentProviderData>()
+    };
+
+    private Dictionary<string, string> ToolParameters(IReadOnlyDictionary<string, string> imported)
+    {
+        const string lineageKey = "analyze.maxLineageDepth";
+        var parameters = new Dictionary<string, string>(imported);
+        if (Draft.Mode == AgentMode.Analyze)
+        {
+            parameters[lineageKey] = Draft.LineageDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            parameters.Remove(lineageKey);
+        }
+
+        return parameters;
+    }
+}

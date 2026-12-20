@@ -1,0 +1,92 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+<h3 id="workbench-evaluation-gates">Constraints</h3>
+@if (Snapshot.Gates.Count > 0)
+{
+    @EvaluationRows(Snapshot.Gates, "workbench-evaluation-gates")
+}
+else
+{
+    <p>Constraint results not available.</p>
+}
+@if (Snapshot.UnverifiedGates.Count > 0)
+{
+    <h3>Unverified gates</h3>
+    <ul>
+        @foreach (var gate in Snapshot.UnverifiedGates)
+        {
+            <li>@gate.Label · @AgentDisplayText.Format(gate.Status)</li>
+        }
+    </ul>
+}
+@if (Snapshot.UnmetGoals is null)
+{
+    <p>Unmet goals not available.</p>
+}
+else if (Snapshot.UnmetGoals is { Count: > 0 } unmetGoals)
+{
+    <h3>Unmet goals</h3>
+    <ul>
+        @foreach (var goal in unmetGoals)
+        {
+            <li>@AgentDisplayText.Format(goal.Kind) · @goal.Reason</li>
+        }
+    </ul>
+}
+else
+{
+    <p>No unmet goals.</p>
+}
+<h3 id="workbench-evaluation-goals">Goals</h3>
+@if (Snapshot.Goals.Count == 0)
+{
+    <p>Goal measurements not available.</p>
+}
+else
+{
+    @EvaluationRows(Snapshot.Goals, "workbench-evaluation-goals")
+}
+
+@code {
+    /// <summary>Gets or sets the workbench snapshot.</summary>
+    [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+
+    private static RenderFragment EvaluationRows(IReadOnlyList<AgentEvaluationRow> rows, string headingId) => @<ul class="evaluation-list" aria-labelledby="@headingId">
+        @foreach (var row in rows)
+        {
+            <li class="evaluation-row">
+                <div class="evaluation-row-heading">
+                    <span class="evaluation-label">@row.Label</span>
+                    <span class="gate-status"><span aria-hidden="true">@StatusIcon(row.Status)</span> @AgentDisplayText.Format(row.Status)</span>
+                </div>
+                <div class="evaluation-values workbench-meta">
+                    <span>Before <span class="evaluation-before">@(row.Before ?? "Not available")</span></span> →
+                    <span>After <span class="evaluation-after">@(row.After ?? "Not available")</span></span>
+                    @if (row.Unit != AgentGoalUnit.None)
+                    {
+                        @(" ")<span class="evaluation-unit">@AgentDisplayText.Format(row.Unit)</span>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(row.Detail))
+                {
+                    <div class="evaluation-detail workbench-meta">@row.Detail</div>
+                }
+            </li>
+        }
+    </ul>;
+
+    private static string StatusIcon(AgentDisplayStatus status) => status switch
+    {
+        AgentDisplayStatus.Pass => "✓",
+        AgentDisplayStatus.Fail => "×",
+        AgentDisplayStatus.NotApplicable => "—",
+        AgentDisplayStatus.Inherited => "↳",
+        AgentDisplayStatus.Provisional => "~",
+        AgentDisplayStatus.NoMeasuredImprovement => "–",
+        AgentDisplayStatus.NoData => "∅",
+        AgentDisplayStatus.Unavailable => "!",
+        AgentDisplayStatus.Assessed => "–",
+        _ => "?"
+    };
+}

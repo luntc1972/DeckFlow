@@ -1,0 +1,115 @@
+@using DeckFlow.Studio.Models.Agent
+
+<article class="proposal-card rounded p-3 mb-3">
+    <h4>@(Analyze ? "saved alternative version" : "Proposed changes")</h4>
+    <p class="workbench-meta">
+        @(Proposal.IsStale ? "Stale" : "Current") · @(Proposal.IsEligible ? "Eligible" : "Ineligible")
+        @if (Proposal.GateStatus != AgentDisplayStatus.Pass)
+        {
+            @(" · ")@AgentDisplayText.Format(Proposal.GateStatus)
+        }
+    </p>
+    <RevisionChanges Adds="Proposal.Adds" Removes="Proposal.Removes" />
+    <h5>Affected goals</h5>
+    @if (Proposal.Goals.Count == 0)
+    {
+        <p>Goal changes unavailable.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var goal in Proposal.Goals)
+            {
+                <li>@goal.Label: @(goal.Before ?? "Unknown") → @(goal.After ?? "Unknown") <span class="workbench-meta">@AgentDisplayText.Format(goal.Unit)</span> (@AgentDisplayText.Format(goal.Status))</li>
+            }
+        </ul>
+    }
+    <p>@Proposal.Rationale</p>
+    @if (ShowActions)
+    {
+        <ProposalActions Analyze="Analyze" Accept="Accept" Reject="Reject" Compare="Compare"
+                         Explanation="Explanation" Observe="Observe" OnAccept="OnAccept" OnReject="OnReject"
+                         OnCompare="OnCompare" OnExplanation="OnExplanation" OnObserve="OnObserve"
+                         DisabledReason="@DisabledReason" NoEligibleProposal="NoEligibleProposal" />
+    }
+    <details open="@(Proposal.Unknowns.Count > 0)">
+        <summary>Unknowns (@Proposal.Unknowns.Count)</summary>
+        @Entries(Proposal.Unknowns)
+    </details>
+    <details>
+        <summary>Evidence (@(Proposal.MeasuredEvidence.Count + Proposal.QualitativeJudgment.Count + Proposal.EvidenceSources.Count))</summary>
+        <h5>Measured evidence</h5>
+        @Entries(Proposal.MeasuredEvidence)
+        <h5>Qualitative judgment</h5>
+        @Entries(Proposal.QualitativeJudgment)
+        <h5>Evidence sources</h5>
+        @Entries(Proposal.EvidenceSources)
+    </details>
+    <details>
+        <summary>Trade-offs (@Proposal.TradeOffs.Count)</summary>
+        @Entries(Proposal.TradeOffs)
+    </details>
+    <details>
+        <summary>Gates and required packages (@(Proposal.Gates.Count(gate => gate.Status == AgentDisplayStatus.Pass)) of @Proposal.Gates.Count passed)</summary>
+        @Entries(Proposal.Gates.Select(gate => $"{gate.Label}: {AgentDisplayText.Format(gate.Status)}").ToArray())
+    </details>
+    <details>
+        <summary>Technical details</summary>
+        <dl>
+            <dt>Preview ID</dt><dd class="workbench-meta proposal-id">@Proposal.PreviewId</dd>
+            <dt>Base revision</dt><dd class="workbench-meta proposal-id">@(Proposal.BaseRevisionLabel ?? Proposal.BaseRevisionId)</dd>
+            <dt>Candidate revision</dt><dd class="workbench-meta proposal-id">@(Proposal.CandidateRevisionLabel ?? Proposal.CandidateRevisionId)</dd>
+        </dl>
+    </details>
+</article>
+
+@code {
+    /// <summary>The proposal to review.</summary>
+    [Parameter] public AgentWorkbenchProposal Proposal { get; init; } = default!;
+    /// <summary>Whether the proposal is a saved Analyze alternative.</summary>
+    [Parameter] public bool Analyze { get; init; }
+    /// <summary>Page-supplied availability for acceptance.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Accept { get; init; }
+    /// <summary>Page-supplied availability for rejection.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Reject { get; init; }
+    /// <summary>Page-supplied availability for comparison.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Compare { get; init; }
+    /// <summary>Page-supplied availability for an explanation.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Explanation { get; init; }
+    /// <summary>Page-supplied availability for additional observations.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Observe { get; init; }
+    /// <summary>Raised when the owner requests acceptance.</summary>
+    [Parameter] public EventCallback OnAccept { get; init; }
+    /// <summary>Raised when the owner requests rejection with a required reason.</summary>
+    [Parameter] public EventCallback<string> OnReject { get; init; }
+    /// <summary>Raised when the owner requests comparison.</summary>
+    [Parameter] public EventCallback OnCompare { get; init; }
+    /// <summary>Raised when the owner requests an explanation.</summary>
+    [Parameter] public EventCallback OnExplanation { get; init; }
+    /// <summary>Raised when the owner requests additional observations.</summary>
+    [Parameter] public EventCallback OnObserve { get; init; }
+    /// <summary>Explains why proposal review actions are unavailable.</summary>
+    [Parameter] public string DisabledReason { get; init; } = "Action unavailable for this proposal.";
+
+    /// <summary>Whether a connected run has no proposal eligible for acceptance.</summary>
+    [Parameter] public bool NoEligibleProposal { get; init; }
+
+    /// <summary>Whether to render actions inline when the card is used outside the stage.</summary>
+    [Parameter] public bool ShowActions { get; init; } = true;
+
+    private static RenderFragment Entries(IReadOnlyList<string> entries) => @<text>
+        @if (entries.Count == 0)
+        {
+            <p>No information reported.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var entry in entries)
+                {
+                    <li>@entry</li>
+                }
+            </ul>
+        }
+    </text>;
+}

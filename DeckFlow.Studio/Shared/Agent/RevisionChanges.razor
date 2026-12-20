@@ -1,0 +1,27 @@
+@using DeckFlow.Studio.Models.Agent
+
+@Changes("Additions", Adds)
+@Changes("Removals", Removes)
+
+@code {
+    /// <summary>Card additions.</summary>
+    [Parameter] public IReadOnlyList<AgentCardChange> Adds { get; init; } = [];
+    /// <summary>Card removals.</summary>
+    [Parameter] public IReadOnlyList<AgentCardChange> Removes { get; init; } = [];
+    private static RenderFragment Changes(string title, IReadOnlyList<AgentCardChange> cards) => @<section>
+        <h5>@title</h5>
+        @if (cards.Count == 0)
+        {
+            <p>No card changes reported.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var card in cards)
+                {
+                    <li>@card.Quantity × @card.Name (@AgentDisplayText.Format(card.Zone))</li>
+                }
+            </ul>
+        }
+    </section>;
+}

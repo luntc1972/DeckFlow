@@ -1,0 +1,49 @@
+@media (min-width: 768px) {
+    #run-setup-heading {
+        font-size: var(--fs-title);
+    }
+
+    section h3,
+    section > fieldset > legend {
+        font-size: var(--fs-body);
+        font-weight: bold;
+    }
+
+    section h4,
+    fieldset fieldset > legend {
+        font-size: var(--fs-meta);
+        font-weight: bold;
+    }
+
+    .wizard-navigation {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-2);
+    }
+}
+
+section {
+    margin-block: var(--sp-3);
+    padding: var(--sp-3);
+    border: 1px solid var(--studio-border);
+}
+
+fieldset {
+    min-inline-size: 0;
+    margin-block: var(--sp-2);
+}
+
+label {
+    display: block;
+    margin-block: var(--sp-2);
+}
+
+textarea {
+    display: block;
+    inline-size: 100%;
+    min-block-size: 6rem;
+}
+
+dd {
+    overflow-wrap: anywhere;
+}

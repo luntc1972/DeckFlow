@@ -1,0 +1,120 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+@if (ComposerOnly is not true)
+{
+<div aria-label="Conversation">
+    @if (Snapshot.Messages.Count == 0)
+    {
+        <p>No conversation messages.</p>
+    }
+    else
+    {
+        <ol>
+            @foreach (var message in Snapshot.Messages)
+            {
+                <li>
+                    <strong>@message.Role</strong>
+                    @if (message.Kind == AgentConversationKind.ToolSummary)
+                    {
+                        <AgentToolResultSummary Text="@message.Text" />
+                    }
+                    else if (message.Kind == AgentConversationKind.StrategicRationale)
+                    {
+                        <dl><dt>Strategic rationale</dt><dd class="conversation-text">@message.Text</dd></dl>
+                    }
+                    else
+                    {
+                        <p class="conversation-text">@message.Text</p>
+                    }
+                </li>
+            }
+        </ol>
+    }
+    @if (Snapshot.TurnState is { } state)
+    {
+        <p>Turn status: @state</p>
+    }
+    <details>
+        <summary>Developer view</summary>
+        @if (Snapshot.SanitizedToolEnvelopes.Count == 0)
+        {
+            <p>No sanitized tool envelopes available.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var envelope in Snapshot.SanitizedToolEnvelopes)
+                {
+                    <li>@envelope</li>
+                }
+            </ul>
+        }
+    </details>
+    <div class="d-flex flex-wrap gap-2 my-2" role="group" aria-label="Suggested actions">
+        <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Diagnose weaknesses")'>Diagnose weaknesses</button>
+        @if (Snapshot.Run.Mode == AgentMode.Trim)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Preserve combo packages and trim the original pool")'>Preserve combo packages and trim the original pool</button>
+        }
+        else if (Snapshot.Run.Mode == AgentMode.Tune)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Improve mana consistency")'>Improve mana consistency</button>
+        }
+        @if (Snapshot.Revisions.Count > 1)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Compare these alternatives")'>Compare these alternatives</button>
+        }
+        @if (Snapshot.Deck.Count > 0)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Explain why a card belongs")'>Explain why a card belongs</button>
+        }
+    </div>
+</div>
+}
+@if (ComposerOnly is not false)
+{
+<div>
+    <label for="workbench-message">Message</label>
+    <textarea @key="_sentCount" id="workbench-message" class="form-control"
+              @oninput="args => _message = args.Value?.ToString() ?? string.Empty">@_message</textarea>
+    <button type="button" class="btn @(PrimarySend ? "btn-primary" : "btn-outline-secondary") mt-2" disabled="@string.IsNullOrWhiteSpace(_message)"
+            aria-describedby="@(string.IsNullOrWhiteSpace(_message) ? "workbench-send-hint" : null)"
+            @onclick="SendAsync">Send</button>
+    <DisabledControlHint Id="workbench-send-hint" Text="@(string.IsNullOrWhiteSpace(_message) ? "Enter a message." : null)" />
+</div>
+}
+
+@code {
+    /// <summary>Chooses the composer or transcript when they occupy separate stage areas.</summary>
+    [Parameter] public bool? ComposerOnly { get; init; }
+
+    /// <summary>Whether Send is the active stage action.</summary>
+    [Parameter] public bool PrimarySend { get; init; }
+
+    /// <summary>The conversation for the active run and revision.</summary>
+    [Parameter] public AgentWorkbenchSnapshot Snapshot { get; init; } = default!;
+    /// <summary>Raised with the text of a suggested action.</summary>
+    [Parameter] public EventCallback<string> OnMessage { get; init; }
+
+    /// <summary>Raised with the submitted draft and the confirmation to call after a successful send.</summary>
+    [Parameter] public EventCallback<(string Text, Action ConfirmSent)> OnSend { get; init; }
+
+    private string _message = "";
+    private int _sentCount;
+
+    private Task SendAsync()
+    {
+        var submitted = _message;
+        return OnSend.InvokeAsync((submitted, () =>
+        {
+            // Why: A response must not erase edits made while the send was pending.
+            if (_message == submitted)
+            {
+                _message = "";
+                // Why: A browser retains an edited textarea's live value when only its text changes.
+                _sentCount++;
+            }
+        }));
+    }
+}

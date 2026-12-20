@@ -1,0 +1,55 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+@if (Comparison is not { } comparison)
+{
+    <p>No revision comparison available.</p>
+}
+else
+{
+    <h3>@comparison.First → @comparison.Second</h3>
+    @if (comparison.Relation == AgentAnalyzeRankingRelation.Tied)
+    {
+        <p>Tie</p>
+    }
+    else if (comparison.Relation == AgentAnalyzeRankingRelation.Incomparable)
+    {
+        <p>Not comparable</p>
+    }
+    @if (comparison.HasCardChanges)
+    {
+        <h4>Card changes</h4>
+        <RevisionChanges Adds="comparison.Adds" Removes="comparison.Removes" />
+    }
+    else
+    {
+        <p>Card changes unavailable.</p>
+    }
+    @Details("Measured goal differences", comparison.Goals.Select(goal =>
+        $"{goal.Label}: {goal.Before ?? "Unknown"} → {goal.After ?? "Unknown"} {AgentDisplayText.Format(goal.Unit)}").ToArray())
+    @Details("Legality", comparison.Legality)
+    @Details("Required packages", comparison.RequiredPackages)
+    @Details("Bracket evidence", comparison.BracketEvidence)
+    @Details("Qualitative trade-offs", comparison.TradeOffs)
+}
+
+@code {
+    /// <summary>The two revisions and their reported differences.</summary>
+    [Parameter] public AgentRevisionComparison? Comparison { get; init; }
+    private static RenderFragment Details(string heading, IReadOnlyList<string> values) => @<section>
+        <h4>@heading</h4>
+        @if (values.Count == 0)
+        {
+            <p>@(heading): not available for this comparison.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var value in values)
+                {
+                    <li>@value</li>
+                }
+            </ul>
+        }
+    </section>;
+}

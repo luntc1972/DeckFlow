@@ -1,0 +1,66 @@
+@using DeckFlow.Studio.Models.Agent
+
+<section class="workbench-export" role="region" aria-labelledby="workbench-export-heading" @onkeydown="HandleKeyAsync">
+    <h3 id="workbench-export-heading" tabindex="-1" @ref="_heading">Export deck</h3>
+    @if (Revision is not { } revision)
+    {
+        <p>Selected revision decklist unavailable.</p>
+    }
+    else
+    {
+        <p><span>@(RevisionLabel ?? "Revision label unavailable")</span> · Status: @AgentDisplayText.Format(revision.Status)</p>
+        @if (revision.Status != AgentDisplayStatus.Pass)
+        {
+            <p>Validation is incomplete or has failed. Review available evidence before using this deck.</p>
+        }
+        @if (revision.StoppingReason is { } reason)
+        {
+            <p>Stopping reason: @AgentDisplayText.Format(reason)</p>
+        }
+        @if (revision.UnmetGoals.Count > 0)
+        {
+            <p>Unmet goals</p>
+            <ul>
+                @foreach (var goal in revision.UnmetGoals)
+                {
+                    <li>@goal</li>
+                }
+            </ul>
+        }
+        @if (revision.EvidenceGaps.Count > 0)
+        {
+            <p>Open evidence gaps</p>
+            <ul>
+                @foreach (var gap in revision.EvidenceGaps)
+                {
+                    <li>@gap</li>
+                }
+            </ul>
+        }
+        <label for="workbench-export-text">Moxfield import text</label>
+        <textarea id="workbench-export-text" class="form-control" rows="5" readonly>@revision.GetMoxfieldText()</textarea>
+    }
+    <button type="button" class="btn btn-outline-secondary mt-2" @onclick="OnClose">Close</button>
+</section>
+
+@code {
+    /// <summary>The selected revision export data.</summary>
+    [Parameter] public AgentRevisionExport? Revision { get; init; }
+    /// <summary>The selected revision's display label.</summary>
+    [Parameter] public string? RevisionLabel { get; init; }
+    /// <summary>Raised when the owner closes the export panel.</summary>
+    [Parameter] public EventCallback OnClose { get; init; }
+    private Task HandleKeyAsync(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    private ElementReference _heading;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _heading.FocusAsync();
+        }
+    }
+}

@@ -1,0 +1,82 @@
+@using DeckFlow.Studio.Models.Agent
+
+@if (Revisions.Count == 0)
+{
+    <p>No revisions to display.</p>
+}
+else if (Analyze)
+{
+    @Lineage(null, new HashSet<string>())
+}
+else
+{
+    <div class="revision-history-list">
+        <ul class="list-unstyled mb-2">
+            @foreach (var revision in Revisions.OrderBy(revision => revision.Created))
+            {
+                <li>@RevisionButton(revision)</li>
+            }
+        </ul>
+        @RollbackAction
+    </div>
+}
+@if (!Analyze && Revisions.Count == 0)
+{
+    @RollbackAction
+}
+
+@code {
+    /// <summary>The revisions in this run.</summary>
+    [Parameter] public IReadOnlyList<AgentRevisionEntry> Revisions { get; init; } = [];
+    /// <summary>Whether to display Analyze lineage.</summary>
+    [Parameter] public bool Analyze { get; init; }
+    /// <summary>The current revision identifier.</summary>
+    [Parameter] public string? Current { get; init; }
+    /// <summary>The selected revision identifier.</summary>
+    [Parameter] public string? Selected { get; init; }
+    /// <summary>Page-supplied rollback availability.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Rollback { get; init; }
+    /// <summary>Explains why rollback is disabled.</summary>
+    [Parameter] public string RollbackReason { get; init; } = "Rollback unavailable for this revision.";
+    /// <summary>Raised with the selected revision identifier.</summary>
+    [Parameter] public EventCallback<string> OnSelect { get; init; }
+    /// <summary>Raised when rollback is requested.</summary>
+    [Parameter] public EventCallback OnRollback { get; init; }
+    private RenderFragment RollbackAction => @<text>
+        @if (Rollback.Visible)
+        {
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Rollback.Enabled)"
+                    aria-describedby="@(Rollback.Enabled ? null : "workbench-rollback-hint")"
+                    @onclick="OnRollback">Rollback</button>
+            <DisabledControlHint Id="workbench-rollback-hint" Text="@(Rollback.Enabled ? null : RollbackReason)" />
+        }
+    </text>;
+
+    private RenderFragment RevisionButton(AgentRevisionEntry revision) => @<button type="button"
+        class="btn btn-outline-secondary mb-1 @(revision.Id == Selected ? "revision-selected" : null)" aria-pressed="@(revision.Id == Selected ? "true" : "false")"
+        @onclick="() => OnSelect.InvokeAsync(revision.Id)">
+        @revision.Label
+        @(revision.Id == Current ? " (Current)" : "")
+        @(revision.Id == Selected ? " (Selected)" : "")
+    </button>;
+
+    private RenderFragment Lineage(string? parent, HashSet<string> seen) => @<text>
+        @{
+            // Why: A partial history may omit parents, and malformed lineage must never recurse indefinitely.
+            var children = Revisions.Where(revision => revision.ParentId == parent ||
+                (parent is null && !Revisions.Any(candidate => candidate.Id == revision.ParentId))).ToArray();
+        }
+        @if (children.Length > 0)
+        {
+            <ul>
+                @foreach (var child in children)
+                {
+                    if (seen.Add(child.Id))
+                    {
+                        <li>@RevisionButton(child) @Lineage(child.Id, seen)</li>
+                    }
+                }
+            </ul>
+        }
+    </text>;
+}

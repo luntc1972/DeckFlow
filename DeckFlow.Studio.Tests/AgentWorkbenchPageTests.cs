@@ -1,0 +1,1578 @@
+using Bunit;
+using DeckFlow.Studio.Services;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Extensions;
+using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Services.Agent;
+using DeckFlow.Studio.Shared;
+using DeckFlow.Studio.Shared.Agent;
+using DeckFlow.Studio.ViewModels.Agent;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using AgentDisplayText = DeckFlow.Studio.Models.Agent.AgentDisplayText;
+
+namespace DeckFlow.Studio.Tests;
+
+/// <summary>Exercises the preview workbench through its Studio entry points.</summary>
+public sealed class AgentWorkbenchPageTests : BunitContext
+{
+    /// <summary>Registers the same preview services used by the Studio host.</summary>
+    public AgentWorkbenchPageTests()
+    {
+        Services.AddAgentWorkbench();
+        Services.AddScoped<NavRailState>();
+    }
+
+    [Fact]
+    public void NavMenuLinksToAgentWorkbench()
+    {
+        JSInterop.Setup<string>("studioTheme.get").SetResult("light");
+        var menu = Render<NavMenu>();
+
+        Assert.Equal("Agent Workbench", menu.Find("a[href='agent-workbench']").TextContent.Trim());
+    }
+
+    [Fact]
+    public void LibraryListsBothPreviewRuns()
+    {
+        var page = Render<AgentWorkbench>();
+
+        Assert.Equal("Sample Tune run", page.Find("a[href='agent-workbench?run=sample-tune']").TextContent);
+        Assert.Equal("Sample Analyze run", page.Find("a[href='agent-workbench?run=sample-analyze']").TextContent);
+        Assert.False(FindButton(page, "New run").HasAttribute("disabled"));
+    }
+
+    /// <summary>Checks that a bare Workbench URL restores the last opened run.</summary>
+    [Fact]
+    public async Task BareWorkbenchReopensLastRun()
+    {
+        var initial = OpenRun("sample-tune");
+        initial.WaitForAssertion(() => Assert.Equal("Sample Tune run", initial.Find("h1").TextContent.Trim()));
+        await DisposeComponentsAsync();
+
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/agent-workbench");
+        var page = Render<AgentWorkbench>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.EndsWith("/agent-workbench?run=sample-tune", navigation.Uri);
+            Assert.Equal("Sample Tune run", page.Find("h1").TextContent.Trim());
+        });
+    }
+
+    /// <summary>Checks that leaving via Run library forgets the open run.</summary>
+    [Fact]
+    public async Task RunLibraryClearsRememberedRunForLaterVisits()
+    {
+        var page = OpenRun("sample-tune");
+        FindButton(page, "Run library").Click();
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".run-library")));
+        Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId);
+
+        await DisposeComponentsAsync();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+        navigation.NavigateTo("/agent-workbench");
+        var reopened = Render<AgentWorkbench>();
+
+        reopened.WaitForAssertion(() => Assert.NotNull(reopened.Find(".run-library")));
+        Assert.EndsWith("/agent-workbench", navigation.Uri);
+    }
+
+    /// <summary>Checks that reopening an evicted run stops after one navigation.</summary>
+    [Fact]
+    public async Task MissingRememberedRunShowsLibraryAfterOneNavigation()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+        page.WaitForAssertion(() => Assert.Equal(runId,
+            Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId));
+        await DisposeComponentsAsync();
+        agent.StatusMissing = true;
+
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/agent-workbench");
+        var destinations = new List<string>();
+        navigation.LocationChanged += (_, args) => destinations.Add(args.Location);
+        var reopened = Render<AgentWorkbench>();
+
+        reopened.WaitForAssertion(() =>
+        {
+            Assert.NotNull(reopened.Find(".run-library"));
+            Assert.Contains("The selected run is unavailable.", reopened.Markup);
+            Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId);
+            Assert.EndsWith($"/agent-workbench?run={runId}", Assert.Single(destinations));
+        });
+    }
+
+    /// <summary>Checks that wizard fields and step survive disposal in the same scope.</summary>
+    [Fact]
+    public async Task WizardRestoresFieldsAndStepAfterPageDisposal()
+    {
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        page.Find("textarea").Input("1 Sample Commander");
+        FindButton(page, "Continue").Click();
+        Assert.Contains("Step 2 of 4", page.Markup);
+        await DisposeComponentsAsync();
+
+        var reopened = Render<AgentWorkbench>();
+
+        Assert.Contains("Step 2 of 4", reopened.Markup);
+        FindButton(reopened, "Back").Click();
+        Assert.Contains("1 Sample Commander", reopened.Find("textarea").OuterHtml);
+    }
+
+    /// <summary>Checks that Cancel and successful initialization discard the wizard draft.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelOrSuccessfulInitializeClearsDraft(bool initialize)
+    {
+        var agent = initialize ? Connect(AgentMode.Tune) : null;
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        page.Find("textarea").Input("1 Sample Commander");
+        if (initialize)
+        {
+            FindButton(page, "Continue").Click();
+            FindButton(page, "Continue").Click();
+            FindButton(page, "Continue").Click();
+            FindButton(page, "Initialize").Click();
+            page.WaitForAssertion(() => Assert.Equal(agent!.RunId.ToString(),
+                Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId));
+            Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().Draft);
+            FindButton(page, "Run library").Click();
+        }
+        else
+        {
+            var cancel = FindButton(page, "Cancel");
+            Assert.Contains("btn-outline-secondary", cancel.ClassList);
+            cancel.Click();
+        }
+
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".run-library")));
+        Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().Draft);
+        await DisposeComponentsAsync();
+
+        var reopened = Render<AgentWorkbench>();
+        Assert.NotNull(reopened.Find(".run-library"));
+        Assert.Empty(reopened.FindAll(".wizard-navigation"));
+    }
+
+    /// <summary>Checks the primary setup action and that the wizard replaces the library.</summary>
+    [Fact]
+    public void NewRunIsPrimaryAndWizardReplacesLibrary()
+    {
+        var page = Render<AgentWorkbench>();
+        var newRun = FindButton(page, "New run");
+
+        Assert.Contains("btn-primary", newRun.ClassList);
+        newRun.Click();
+
+        Assert.Contains("Step 1 of 4", page.Markup);
+        Assert.Empty(page.FindAll(".run-library"));
+    }
+
+    /// <summary>Checks that two Studio service scopes do not share session memory.</summary>
+    [Fact]
+    public void FreshScopeHasNoRememberedRunOrDraft()
+    {
+        var services = new ServiceCollection();
+        services.AddAgentWorkbench();
+        using var provider = services.BuildServiceProvider();
+        using var firstScope = provider.CreateScope();
+        var first = firstScope.ServiceProvider.GetRequiredService<AgentWorkbenchSessionState>();
+        first.LastRunId = "sample-tune";
+        first.Draft = (new AgentRunDraftState(), 2);
+        Assert.Same(first, firstScope.ServiceProvider.GetRequiredService<AgentWorkbenchSessionState>());
+
+        using var secondScope = provider.CreateScope();
+        var second = secondScope.ServiceProvider.GetRequiredService<AgentWorkbenchSessionState>();
+
+        Assert.Null(second.LastRunId);
+        Assert.Null(second.Draft);
+    }
+
+    /// <summary>Checks that the dock's selected class matches the pressed button as selection changes.</summary>
+    [Fact]
+    public void DockSelectedClassFollowsPressedView()
+    {
+        var page = OpenRun("sample-tune");
+        var initial = Assert.Single(page.FindAll(".stage-dock .dock-selected"));
+        Assert.Equal("true", initial.GetAttribute("aria-pressed"));
+        Assert.Contains("dock-selected", FindProposalsButton(page).ClassList);
+
+        FindButton(page, "History").Click();
+
+        var selected = Assert.Single(page.FindAll(".stage-dock .dock-selected"));
+        Assert.Equal("true", selected.GetAttribute("aria-pressed"));
+        Assert.Equal("History", selected.TextContent.Trim());
+        Assert.DoesNotContain("dock-selected", FindProposalsButton(page).ClassList);
+    }
+
+    /// <summary>Checks that preview setup keeps its input when initialization is disconnected.</summary>
+    [Fact]
+    public void DisconnectedInitializeRetainsEditableDraft()
+    {
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        page.Find("textarea").Input("1 Sample Commander");
+        FindButton(page, "Continue").Click();
+        FindButton(page, "Continue").Click();
+        FindButton(page, "Continue").Click();
+        FindButton(page, "Initialize").Click();
+
+        Assert.Contains("not connected", page.Find("[aria-live='polite']").TextContent);
+        Assert.Contains("Review run policy", page.Markup);
+
+        FindButton(page, "Back").Click();
+        FindButton(page, "Back").Click();
+        FindButton(page, "Back").Click();
+        Assert.Contains("1 Sample Commander", page.Find("textarea").OuterHtml);
+    }
+
+    [Fact]
+    public void SelectedRunShowsPreviewBannerAndWorkspaceHeadings()
+    {
+        var page = OpenRun("sample-tune");
+
+        Assert.Equal("Preview data — not connected to the agent", page.Find(".preview-banner").TextContent);
+        Assert.Equal(new[] { "Proposal review", "Deck" },
+            page.FindAll(".workspace-panel h2").Select(heading => heading.TextContent));
+    }
+
+    [Fact]
+    public void AnalyzeRunOffersRejectAndOmitsFinishRollbackAndAccept()
+    {
+        var page = OpenRun("sample-analyze");
+
+        Assert.Equal("Sample Analyze run", page.Find("header h1").TextContent);
+        FindProposalsButton(page).Click();
+        Assert.NotNull(FindButton(page, "Reject…"));
+        Assert.DoesNotContain(page.FindAll("button"), button =>
+            button.TextContent.Trim() is "Finish run" or "Rollback" or "Accept");
+    }
+
+    [Fact]
+    public async Task DisconnectedCoordinatorLoadsPreviewAndDisablesStaleAcceptance()
+    {
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = Assert.IsType<DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot>(
+            await coordinator.LoadAsync("sample-tune"));
+        Assert.True(snapshot.IsPreview);
+        Assert.True(Assert.Single(snapshot.Proposals).IsStale);
+
+        var page = OpenRun("sample-tune");
+        FindProposalsButton(page).Click();
+        Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.True(FindButton(page, "Finish run").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void PreviewHeaderShowsUnenforcedAutonomy()
+    {
+        var header = OpenRun("sample-tune").Find("header").TextContent;
+        Assert.Contains("Supervised optimization", header);
+        Assert.Contains("(not enforced)", header);
+        Assert.DoesNotContain("Approval required", header);
+    }
+
+    /// <summary>Checks connected revision labels throughout the workbench.</summary>
+    [Fact]
+    public async Task ConnectedWorkbenchDisplaysRevisionLabels()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.HistoricalLabel = null;
+        agent.PreviewCandidateId = agent.HistoricalRevisionId;
+        agent.RevisionValidationReason = AgentDeckValidationReason.LegalityUnknown;
+        var current = "Current";
+        var historical = $"Revision {agent.HistoricalRevisionId.ToString("N")[..8]}";
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.ListRunsAsync();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(agent.RunId.ToString());
+        Assert.Equal(current, page.FindAll("header dt").Single(term => term.TextContent == "Revision").NextElementSibling!.TextContent);
+        FindProposalsButton(page).Click();
+        Assert.Equal(new[] { current, historical }, page.FindAll(".proposal-id").Skip(1).Select(item => item.TextContent.Trim()));
+        FindButton(page, "History").Click();
+        Assert.Contains(page.FindAll(".revision-history-list button"), button => button.TextContent.Trim().StartsWith(current, StringComparison.Ordinal));
+        FindButton(page, historical).Click();
+        Assert.Contains($"Selected revision {historical}.", page.Markup);
+        FindButton(page, "Compare versions").Click();
+        Assert.Equal($"{current} → {historical}", page.Find("#workbench-stage article h3").TextContent.Trim());
+        Assert.Contains($"{current}: Inherited", page.Find("#workbench-stage article").TextContent);
+        Assert.Contains($"{historical}: Inherited", page.Find("#workbench-stage article").TextContent);
+        AssertNoRenderedGuid(page);
+    }
+
+    /// <summary>Checks the library revision label for a connected run.</summary>
+    [Fact]
+    public void ConnectedLibraryDisplaysShortRevisionLabel()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = Render<AgentWorkbench>();
+        Assert.Contains($"Revision {agent.CurrentRevisionId.ToString("N")[..8]}", page.Find(".run-library li span").TextContent);
+        AssertNoRenderedGuid(page);
+    }
+
+    private static void AssertNoRenderedGuid(IRenderedComponent<AgentWorkbench> page)
+    {
+        foreach (var root in page.Nodes.OfType<AngleSharp.Dom.IElement>())
+        {
+            var display = (AngleSharp.Dom.IElement)root.Clone(true);
+            foreach (var export in display.QuerySelectorAll(".workbench-export textarea"))
+            {
+                export.Remove();
+            }
+
+            Assert.DoesNotMatch(@"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", display.TextContent);
+        }
+    }
+
+    [Fact]
+    public async Task TuneCompareUsesCurrentThenSelectedHistoricalRevisionAndShowsEvidence()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenRun(agent.RunId.ToString());
+
+        FindButton(page, "History").Click();
+        FindButton(page, "Older").Click();
+        FindButton(page, "Compare versions").Click();
+
+        Assert.Equal((agent.RunId, agent.CurrentRevisionId, agent.OlderRevisionId),
+            Assert.Single(agent.RevisionComparisons));
+        Assert.Empty(agent.AnalyzeComparisons);
+        var evidence = page.Find(".evidence-list li").TextContent;
+        Assert.Contains("Scryfall", evidence);
+        Assert.Contains("Current", evidence);
+        Assert.DoesNotContain(agent.CurrentRevisionId.ToString(), evidence);
+        Assert.Contains("Provisional", evidence);
+        Assert.Contains("Compared revisions", page.Find("[aria-live='polite']").TextContent);
+
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.ObserveAsync(new()
+        {
+            RunId = agent.RunId,
+            RevisionId = agent.CurrentRevisionId,
+            Tool = AgentObservationTool.Bracket
+        });
+
+        var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
+        var bracket = Assert.Single(snapshot.Evidence, item => item.ObservationTool == AgentObservationTool.Bracket);
+        // Vary display text independently of tool identity so this catches filters that use the display label.
+        await coordinator.CompareAsync(snapshot with { Evidence = [bracket with { Tool = "Bracket rating" }] },
+            agent.OlderRevisionId.ToString());
+        var comparison = Assert.Single(coordinator.GetSnapshot(agent.RunId.ToString())!.Comparisons);
+        Assert.Contains("Current:", Assert.Single(comparison.BracketEvidence));
+    }
+
+    [Fact]
+    public void AnalyzeCompareUsesRunComparison()
+    {
+        var agent = Connect(AgentMode.Analyze);
+        var page = OpenRun(agent.RunId.ToString());
+
+        FindButton(page, "History").Click();
+        FindButton(page, "Compare versions").Click();
+
+        Assert.Equal(agent.RunId, Assert.Single(agent.AnalyzeComparisons));
+        Assert.Empty(agent.RevisionComparisons);
+    }
+
+    [Fact]
+    public void ConnectedRunRendersInheritedGateAndSealedKnowledgeSource()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenRun(agent.RunId.ToString());
+
+        Assert.Contains("Inherited", page.Find(".gate-status").TextContent);
+        Assert.Contains("Production categories", page.Find("header").TextContent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnknownGoalOrStalePreviewDisablesAcceptanceOnConnectedRun(bool stale)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = stale ? agent.HistoricalRevisionId : agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(agent.RunId.ToString());
+        FindProposalsButton(page).Click();
+
+        Assert.Contains(stale ? "Stale preview" : "Unknown goal preview", page.Find("#workbench-stage").TextContent);
+        var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
+        Assert.Equal(stale, Assert.Single(snapshot.Proposals).IsStale);
+        Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+    }
+
+    /// <summary>Checks acceptance against the authoritative candidate decision and required gates.</summary>
+    /// <param name="decision">The candidate decision.</param>
+    /// <param name="gate">The required gate status.</param>
+    [Theory]
+    [InlineData(AgentEvaluationDecision.Accepted, AgentEvaluationGateStatus.Failed)]
+    [InlineData(AgentEvaluationDecision.Rejected, AgentEvaluationGateStatus.Passed)]
+    [InlineData(AgentEvaluationDecision.Accepted, AgentEvaluationGateStatus.Unknown)]
+    public async Task FailedBlockedOrUnknownRequiredGateDisablesAcceptance(
+        AgentEvaluationDecision decision, AgentEvaluationGateStatus gate)
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.PreviewEvaluation = new()
+        {
+            Decision = decision,
+            Reason = "Review required",
+            Gates = [new() { Status = gate, Reason = "Required gate" }]
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(agent.RunId.ToString());
+        FindProposalsButton(page).Click();
+
+        Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.Contains("Required gate", page.Find("#workbench-stage").TextContent);
+    }
+
+    [Fact]
+    public async Task AnalyzeCanRejectAConnectedPreview()
+    {
+        var agent = Connect(AgentMode.Analyze);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(agent.RunId.ToString());
+        FindProposalsButton(page).Click();
+        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        focus.SetVoidResult();
+        FindButton(page, "Reject…").Click();
+        var reason = ".stage-actions input[required][maxlength=2048]";
+        Assert.Single(focus.Invocations).Arguments[0].ShouldBeElementReferenceTo(page.Find(reason));
+        page.Find(reason).Input("   ");
+        Assert.True(FindButton(page, "Reject").HasAttribute("disabled"));
+        FindButton(page, "Reject").Click();
+
+        Assert.Empty(agent.RejectRequests);
+        Assert.Equal("   ", ((AngleSharp.Html.Dom.IHtmlInputElement)page.Find(reason)).Value);
+        Assert.Contains("Rejection reason (required)", page.Find(reason).ParentElement!.TextContent);
+
+        const string rationale = "  Keep the current revision  ";
+        page.Find(reason).Input(rationale);
+
+        Assert.False(FindButton(page, "Reject").HasAttribute("disabled"));
+        Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Accept");
+
+        FindButton(page, "Reject").Click();
+
+        Assert.Equal(rationale, Assert.Single(agent.RejectRequests).Rationale);
+    }
+
+    [Fact]
+    public async Task DoubleClickFinishSharesInFlightCallAndDisablesButton()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenRun(agent.RunId.ToString());
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
+
+        var click = FindButton(page, "Finish run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        try
+        {
+            await agent.FinishStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            page.WaitForAssertion(() => Assert.True(FindButton(page, "Finish run").HasAttribute("disabled")));
+            var first = coordinator.FinishAsync(snapshot);
+            var second = coordinator.FinishAsync(snapshot);
+            Assert.Same(first, second);
+            var context = Assert.Single(agent.FinishCalls);
+            Assert.Equal(AgentWorkbenchCaller.Owner, context.Caller);
+            Assert.NotEqual(Guid.Empty, context.OperationId);
+        }
+        finally
+        {
+            agent.FinishCompletion.TrySetResult(AgentWorkbenchResult<AgentRunOutcome>.Succeeded(Guid.NewGuid(),
+                new() { SelectedRevisionId = agent.OlderRevisionId, IsFinalized = true }, "Finished"));
+            await click;
+        }
+
+        Assert.Equal("Finished", page.Find("[aria-live='polite']").TextContent);
+        Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        FindButton(page, "Export").Click();
+        Assert.Contains("Selected final revision Older differs from current revision Current",
+            page.Find("#workbench-stage").TextContent);
+    }
+
+    [Fact]
+    public void GateBadgeShowsStatusText()
+    {
+        var page = OpenRun("sample-tune");
+
+        Assert.Contains("Pass", page.Find(".gate-status").TextContent);
+        Assert.Equal("true", page.Find(".gate-status span").GetAttribute("aria-hidden"));
+    }
+
+    [Fact]
+    public void TabsKeepAccessibleStateAndRunHealthReplacesEvaluationColumn()
+    {
+        var page = OpenRun("sample-tune");
+
+        FindButton(page, "Activity").Click();
+        Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
+        Assert.Equal("true", FindButton(page, "Activity").GetAttribute("aria-pressed"));
+
+        Assert.Equal("Deck", page.Find("#workbench-deck h2").TextContent);
+
+        Assert.Empty(page.FindAll(".evaluation-toggle, .evaluation-panel, #workbench-evaluation"));
+        Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Evaluation");
+        Assert.False(page.Find("details.run-health").HasAttribute("open"));
+        Assert.StartsWith("Run health:", page.Find(".run-health > summary").TextContent.Trim());
+    }
+
+    /// <summary>Checks that a GUID in the URL resolves to the same run used by observations.</summary>
+    [Fact]
+    public async Task UppercaseRunIdLoadsAndObserves()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString().ToUpperInvariant());
+        var message = await coordinator.ObserveAsync(new()
+        {
+            RunId = agent.RunId,
+            RevisionId = agent.CurrentRevisionId,
+            Tool = AgentObservationTool.Analysis
+        });
+
+        Assert.Equal(agent.RunId.ToString(), snapshot?.Run.RunId);
+        Assert.Equal("Observation outcome", message);
+        Assert.Single(coordinator.GetSnapshot(agent.RunId.ToString())!.Evidence);
+    }
+
+    /// <summary>Checks that a missing status after an observation does not hide its outcome.</summary>
+    [Fact]
+    public async Task ObservationReturnsOutcomeWhenRefreshFindsNoStatus()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+        agent.StatusMissing = true;
+
+        var message = await coordinator.ObserveAsync(new()
+        {
+            RunId = agent.RunId,
+            RevisionId = agent.CurrentRevisionId,
+            Tool = AgentObservationTool.Analysis
+        });
+
+        Assert.Equal("Observation outcome", message);
+        Assert.Null(coordinator.GetSnapshot(agent.RunId.ToString()));
+    }
+
+    /// <summary>Checks how the coordinator displays measured goal outcomes.</summary>
+    /// <param name="status">The Core evaluation status.</param>
+    /// <param name="bounds">Whether the measurement met its bounds.</param>
+    /// <param name="evidence">The measurement evidence status.</param>
+    /// <param name="expected">The expected display status.</param>
+    [Theory]
+    [InlineData(AgentGoalEvaluationStatus.Improved, false, AgentEvidenceStatus.Available, "Fail")]
+    [InlineData(AgentGoalEvaluationStatus.RegressionBeyondTolerance, true, AgentEvidenceStatus.Available, "Fail")]
+    [InlineData(AgentGoalEvaluationStatus.Improved, true, AgentEvidenceStatus.Available, "Pass")]
+    [InlineData(AgentGoalEvaluationStatus.ToleratedRegression, true, AgentEvidenceStatus.Available, "Pass")]
+    [InlineData(AgentGoalEvaluationStatus.Neutral, true, AgentEvidenceStatus.Available, "NoMeasuredImprovement")]
+    [InlineData(AgentGoalEvaluationStatus.Unknown, null, AgentEvidenceStatus.Available, "Unknown")]
+    [InlineData(AgentGoalEvaluationStatus.Unknown, null, AgentEvidenceStatus.Partial, "Provisional")]
+    public async Task MapsMeasuredGoalStatus(AgentGoalEvaluationStatus status, bool? bounds,
+        AgentEvidenceStatus evidence, string expected)
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.RevisionGoal = new()
+        {
+            GoalIndex = 0,
+            Goal = new(),
+            Status = status,
+            Reason = "Evaluation outcome",
+            MeetsBounds = bounds,
+            Measurement = new() { Status = evidence }
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+
+        Assert.Equal(expected, Assert.Single(snapshot!.Goals).Status.ToString());
+    }
+
+    /// <summary>Checks that distinct evidence and qualitative outcomes have distinct labels.</summary>
+    /// <param name="status">The Core evaluation status.</param>
+    /// <param name="evidence">The evidence status, if Core supplied a measurement.</param>
+    /// <param name="expected">The text shown for the goal outcome.</param>
+    [Theory]
+    [InlineData(AgentGoalEvaluationStatus.Unknown, AgentEvidenceStatus.NoData, "No data (verified)")]
+    [InlineData(AgentGoalEvaluationStatus.Unknown, AgentEvidenceStatus.Unavailable, "Not available")]
+    [InlineData(AgentGoalEvaluationStatus.Assessed, null, "Assessed")]
+    public async Task DisplaysGoalEvidenceAndQualitativeAssessment(AgentGoalEvaluationStatus status,
+        AgentEvidenceStatus? evidence, string expected)
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.RevisionGoal = new()
+        {
+            GoalIndex = 0,
+            Goal = new(),
+            Status = status,
+            Reason = "Evaluation outcome",
+            Measurement = evidence is { } value ? new() { Status = value } : null
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+
+        var panel = Render<GoalEvaluationPanel>(parameters => parameters.Add(component => component.Snapshot, snapshot!));
+
+        var goal = Assert.Single(panel.FindAll(".evaluation-list[aria-labelledby='workbench-evaluation-goals'] .evaluation-row"));
+        Assert.Equal(Assert.Single(snapshot!.Goals).Label, goal.QuerySelector(".evaluation-label")!.TextContent.Trim());
+        var badge = (AngleSharp.Dom.IElement)goal.QuerySelector(".gate-status")!.Clone(true);
+        badge.QuerySelector("[aria-hidden=true]")!.Remove();
+        Assert.Equal(expected, badge.TextContent.Trim());
+        Assert.Equal("Not available", goal.QuerySelector(".evaluation-before")!.TextContent);
+        Assert.Equal("Not available", goal.QuerySelector(".evaluation-after")!.TextContent);
+        Assert.Null(goal.QuerySelector(".evaluation-unit"));
+        Assert.Equal("Evaluation outcome", goal.QuerySelector(".evaluation-detail")!.TextContent.Trim());
+    }
+
+    /// <summary>Checks that a failed comparison clears the previous result.</summary>
+    /// <param name="mode">The run mode and corresponding comparison path.</param>
+    [Theory]
+    [InlineData(AgentMode.Analyze)]
+    [InlineData(AgentMode.Tune)]
+    [InlineData(AgentMode.Trim)]
+    public async Task FailedCompareClearsPreviousComparison(AgentMode mode)
+    {
+        var agent = Connect(mode);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        var snapshot = (await coordinator.LoadAsync(runId))!;
+        var historical = agent.HistoricalRevisionId.ToString();
+
+        await coordinator.CompareAsync(snapshot, historical);
+        snapshot = coordinator.GetSnapshot(runId)!;
+        Assert.Single(snapshot.Comparisons);
+
+        agent.CompareFails = true;
+        var message = await coordinator.CompareAsync(snapshot, historical);
+
+        Assert.Equal("Comparison failed", message);
+        Assert.Empty(coordinator.GetSnapshot(runId)!.Comparisons);
+    }
+
+    /// <summary>Checks that a failed in-flight comparison preserves its outcome after eviction.</summary>
+    [Fact]
+    public async Task FailedCompareReturnsOutcomeAfterRunEviction()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        var snapshot = (await coordinator.LoadAsync(runId))!;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.CompareRelease = completion.Task;
+        agent.CompareFails = true;
+
+        var pending = coordinator.CompareAsync(snapshot, agent.HistoricalRevisionId.ToString());
+        Assert.False(pending.IsCompleted);
+        agent.StatusMissing = true;
+        Assert.Null(await coordinator.LoadAsync(runId));
+        agent.StatusMissing = false;
+        completion.SetResult();
+
+        Assert.Equal("Comparison failed", await pending);
+        Assert.Null(coordinator.GetSnapshot(runId));
+    }
+
+    /// <summary>Checks that an in-flight preview preserves its outcome after eviction.</summary>
+    [Fact]
+    public async Task PreviewReturnsOutcomeAfterRunEviction()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        await coordinator.LoadAsync(runId);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.PreviewRelease = completion.Task;
+
+        var pending = coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+        Assert.False(pending.IsCompleted);
+        agent.StatusMissing = true;
+        Assert.Null(await coordinator.LoadAsync(runId));
+        agent.StatusMissing = false;
+        completion.SetResult();
+
+        var message = await pending;
+        Assert.Equal("Success", message);
+        Assert.Null(coordinator.GetSnapshot(runId));
+    }
+
+    /// <summary>Checks that a successful compare clears stale results when a deck cannot be loaded.</summary>
+    /// <param name="missingCurrent">Whether to omit the current deck instead of the historical deck.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SuccessfulCompareClearsPreviousComparisonWhenDeckMissing(bool missingCurrent)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        var snapshot = (await coordinator.LoadAsync(runId))!;
+        var historical = agent.HistoricalRevisionId.ToString();
+
+        await coordinator.CompareAsync(snapshot, historical);
+        snapshot = coordinator.GetSnapshot(runId)!;
+        Assert.Single(snapshot.Comparisons);
+
+        agent.MissingRevisionId = missingCurrent ? agent.CurrentRevisionId : agent.HistoricalRevisionId;
+        var message = await coordinator.CompareAsync(snapshot, historical);
+
+        Assert.Equal("Compared revisions", message);
+        Assert.Empty(coordinator.GetSnapshot(runId)!.Comparisons);
+    }
+
+    private FakeAgentServices Connect(AgentMode mode)
+    {
+        var agent = new FakeAgentServices(mode);
+        Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService>(agent);
+        Services.AddSingleton<IAgentObservationService>(agent);
+        return agent;
+    }
+
+    /// <summary>Checks the disconnected response and preserves the typed draft.</summary>
+    [Fact]
+    public void DisconnectedSendRetainsMessage()
+    {
+        var page = OpenRun("sample-tune");
+        FindButton(page, "Chat").Click();
+        page.Find("#workbench-message").Input("Keep this draft");
+        FindButton(page, "Send").Click();
+
+        Assert.Contains("not connected", page.Find("[aria-live='polite']").TextContent);
+        Assert.Equal("Keep this draft", ((AngleSharp.Html.Dom.IHtmlTextAreaElement)page.Find("#workbench-message")).Value);
+    }
+
+    /// <summary>Checks that source input updates Continue immediately.</summary>
+    [Fact]
+    public void WizardEnablesContinueOnInput()
+    {
+        // The source currently binds on change, leaving Continue disabled after input.
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        Assert.True(FindButton(page, "Continue").HasAttribute("disabled"));
+        page.Find("textarea").Input("1 Sample Commander");
+        Assert.False(FindButton(page, "Continue").HasAttribute("disabled"));
+    }
+
+    /// <summary>Checks descriptions for disabled preview and setup actions.</summary>
+    [Fact]
+    public void DisabledSampleActionsHaveVisibleDescriptions()
+    {
+        var page = OpenRun("sample-tune");
+        FindButton(page, "Chat").Click();
+        AssertHint(page, "Send");
+        AssertHint(page, "Finish run");
+        FindButton(page, "History").Click();
+        AssertHint(page, "Compare versions");
+        AssertHint(page, "Rollback");
+        FindProposalsButton(page).Click();
+        AssertHint(page, "Accept");
+        AssertHint(page, "Reject…");
+        AssertHint(page, "Compare");
+        AssertHint(page, "Request explanation");
+        var reasons = page.FindAll(".stage-actions button[disabled][aria-describedby]")
+            .Where(button => button.Closest("[hidden]") is null)
+            .Select(button => page.Find($"#{button.GetAttribute("aria-describedby")}")).Distinct();
+        Assert.Equal("Not connected to the agent",
+            Assert.Single(reasons, hint => !hint.ClassList.Contains("visually-hidden")).TextContent.Trim());
+
+        FindButton(page, "Run library").Click();
+        FindButton(page, "New run").Click();
+        AssertHint(page, "Draft deck");
+        page.Find("textarea").Input("1 Sample Commander");
+        FindButton(page, "Continue").Click();
+        FindButton(page, "Continue").Click();
+        FindButton(page, "Continue").Click();
+        page.FindAll("input[type=number]").Last().Input("0");
+        AssertHint(page, "Initialize");
+    }
+
+    /// <summary>Checks the selected history row and Rollback share the history container.</summary>
+    [Fact]
+    public void HistoryMarksSelectedRevisionAndContainsRollback()
+    {
+        var page = OpenRun("sample-tune");
+        FindButton(page, "History").Click();
+        FindButton(page, "Revision 01").Click();
+        var history = page.Find(".revision-history-list");
+        var selected = history.QuerySelector("li button[aria-pressed='true']");
+        Assert.NotNull(selected);
+        Assert.Contains("revision-selected", selected.ClassList);
+        Assert.Contains("(Selected)", selected.TextContent);
+        Assert.Contains("(Current)", history.TextContent);
+        Assert.Contains("Rollback", history.TextContent);
+    }
+
+    /// <summary>Checks the accessible export panel, display label, and Escape behavior.</summary>
+    [Fact]
+    public void ExportShowsRevisionLabelAndClosesOnEscape()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var agent = Connect(AgentMode.Analyze);
+        var page = OpenRun(agent.RunId.ToString());
+        FindButton(page, "Export").Click();
+        var panel = page.Find(".workbench-export");
+        Assert.Equal("Export deck", panel.QuerySelector("h3")?.TextContent.Trim());
+        Assert.Contains("Current · Status:", panel.TextContent);
+        var panelWithoutPayload = (AngleSharp.Dom.IElement)panel.Clone(true);
+        panelWithoutPayload.QuerySelector("textarea")!.Remove();
+        var displayText = panelWithoutPayload.TextContent;
+        Assert.DoesNotMatch(@"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", displayText);
+        panel.KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        Assert.Empty(page.FindAll(".workbench-export"));
+    }
+
+    /// <summary>Checks that closing export restores focus to the button that opened it.</summary>
+    /// <param name="escape">Whether to close with Escape.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExportRestoresFocusToTrigger(bool escape)
+    {
+        const string focus = "Blazor._internal.domWrapper.focus";
+        var invocation = JSInterop.SetupVoid(focus, _ => true);
+        invocation.SetVoidResult();
+        var page = OpenRun("sample-tune");
+        FindButton(page, "Export").Click();
+        Assert.Single(invocation.Invocations).Arguments[0]
+            .ShouldBeElementReferenceTo(page.Find("#workbench-export-heading"));
+
+        if (escape)
+        {
+            page.Find(".workbench-export").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        }
+        else
+        {
+            FindButton(page, "Close").Click();
+        }
+
+        Assert.Empty(page.FindAll(".workbench-export"));
+        Assert.Equal(2, invocation.Invocations.Count);
+        // Why: bUnit renders this trigger with an empty element-reference attribute, so the reference cannot be matched to markup.
+        var restored = Assert.IsType<Microsoft.AspNetCore.Components.ElementReference>(invocation.Invocations[focus][1].Arguments[0]);
+        Assert.NotEqual(Assert.IsType<Microsoft.AspNetCore.Components.ElementReference>(invocation.Invocations[focus][0].Arguments[0]).Id, restored.Id);
+    }
+
+    /// <summary>Checks missing comparison values identify their sections.</summary>
+    [Fact]
+    public void ComparisonHasNoBareUnavailableParagraph()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenRun(agent.RunId.ToString());
+        FindButton(page, "History").Click();
+        FindButton(page, "Older").Click();
+        FindButton(page, "Compare versions").Click();
+        var comparison = page.Find("#workbench-stage article");
+        Assert.Contains("not available for this comparison", comparison.TextContent);
+        Assert.DoesNotContain(comparison.QuerySelectorAll("p"), paragraph => paragraph.TextContent.Trim() == "Unavailable.");
+        Assert.Equal("Back to chat", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        FindButton(page, "Back to chat").Click();
+        Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
+    }
+
+    private static void AssertHint(IRenderedComponent<AgentWorkbench> page, string label)
+    {
+        var button = page.FindAll("button").Single(element => element.TextContent.Trim() == label);
+        Assert.True(button.HasAttribute("disabled"));
+        var description = button.GetAttribute("aria-describedby");
+        Assert.False(string.IsNullOrWhiteSpace(description));
+        var hint = page.Find($"#{description}");
+        Assert.False(string.IsNullOrWhiteSpace(hint.TextContent));
+        Assert.False(hint.HasAttribute("hidden"));
+    }
+
+    /// <summary>Checks that opening and closing export uses the already loaded revision.</summary>
+    [Fact]
+    public void ExportDeckDoesNotReadOrChangeRun()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var agent = Connect(AgentMode.Analyze);
+        var page = OpenRun(agent.RunId.ToString());
+        var requests = agent.ReadRequests;
+
+        FindButton(page, "Export").Click();
+
+        Assert.True(page.Find(".workbench-export textarea").HasAttribute("readonly"));
+        Assert.DoesNotContain("final", page.Find(".workbench-export").TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("best", page.Find(".workbench-export").TextContent, StringComparison.OrdinalIgnoreCase);
+        FindButton(page, "Close").Click();
+        Assert.Empty(page.FindAll(".workbench-export"));
+        Assert.Equal(requests, agent.ReadRequests);
+        Assert.Empty(agent.AnalyzeComparisons);
+        Assert.Empty(agent.FinishCalls);
+    }
+
+    /// <summary>Checks that export uses the selected revision decklist.</summary>
+    [Fact]
+    public void ExportUsesSelectedSampleRevision()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var page = OpenRun("sample-tune");
+        FindButton(page, "History").Click();
+        FindButton(page, "Revision 01").Click();
+        FindButton(page, "Export").Click();
+
+        var panel = page.Find(".workbench-export");
+        Assert.Contains("Revision 01", panel.TextContent);
+        Assert.Contains("Sample Creature A", panel.TextContent);
+        Assert.DoesNotContain("Sample Creature B", panel.TextContent);
+        Assert.Contains("Provisional", panel.TextContent);
+    }
+
+    /// <summary>Checks that the deck pane matches an earlier revision being exported.</summary>
+    [Fact]
+    public void ExportShowsSelectedRevisionDeckWithoutProposalMarkers()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var page = OpenRun("sample-tune");
+        FindButton(page, "History").Click();
+        FindButton(page, "Revision 01").Click();
+        FindButton(page, "Export").Click();
+
+        var deck = page.Find("#workbench-deck");
+        Assert.Contains("Selected revision Revision 01. Run health shows the current revision.", deck.TextContent);
+        Assert.Contains("Sample Earlier Creature", deck.TextContent);
+        Assert.DoesNotContain("Sample Creature B", deck.TextContent);
+        Assert.Empty(deck.QuerySelectorAll(".proposal-marker"));
+        var exportText = page.Find(".workbench-export textarea").TextContent;
+        Assert.Contains("Sample Earlier Creature", exportText);
+        Assert.DoesNotContain("Sample Creature B", exportText);
+    }
+
+    /// <summary>Checks that exporting the current revision preserves the current deck pane.</summary>
+    [Fact]
+    public void ExportShowsCurrentDeckWhenNoEarlierRevisionIsSelected()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var page = OpenRun("sample-tune");
+        FindButton(page, "Export").Click();
+
+        var deck = page.Find("#workbench-deck");
+        Assert.Contains("Sample Creature B", deck.TextContent);
+        Assert.DoesNotContain("Sample Earlier Creature", deck.TextContent);
+        Assert.DoesNotContain("Selected revision", deck.TextContent);
+        var markers = deck.QuerySelectorAll(".proposal-marker").Select(marker => marker.TextContent);
+        Assert.Contains("← IN", markers);
+        Assert.Contains("→ OUT", markers);
+    }
+
+    /// <summary>Checks the proposal default, same-run choice, and reset when another run loads.</summary>
+    [Fact]
+    public void ProposalViewDefaultsPerRunAndPreservesSameRunChoice()
+    {
+        var page = OpenRun("sample-tune");
+        Assert.Equal("Proposal review", page.Find("#workbench-stage h2").TextContent);
+        Assert.Equal("true", FindButton(page, "Proposal (1)").GetAttribute("aria-pressed"));
+
+        FindButton(page, "Activity").Click();
+        page.Render();
+        Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-analyze");
+        page.WaitForAssertion(() =>
+            Assert.Equal("Proposal review", page.Find("#workbench-stage h2").TextContent));
+    }
+
+    /// <summary>Checks that an empty proposal list has a distinct state.</summary>
+    [Fact]
+    public void ConnectedRunCanHaveNoProposals()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenRun(agent.RunId.ToString());
+        Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
+        Assert.Equal("Proposal (0)", FindProposalsButton(page).TextContent.Trim());
+        FindProposalsButton(page).Click();
+        Assert.Contains("No proposals to review", page.Find("#workbench-stage").TextContent);
+    }
+
+    /// <summary>Checks that every wizard pool option uses its shared display label.</summary>
+    [Fact]
+    public void WizardPoolOptionsUseSharedDisplayText()
+    {
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        page.Find("textarea").Input("1 Sample Commander");
+        FindButton(page, "Continue").Click();
+
+        var options = page.Find("option[value='OriginalOnly']").ParentElement!.QuerySelectorAll("option");
+        Assert.Equal(3, options.Length);
+        Assert.All(options, option => Assert.Equal(
+            AgentDisplayText.Format(Enum.Parse<AgentPoolMode>(option.GetAttribute("value")!)), option.TextContent.Trim()));
+    }
+
+    /// <summary>Checks that returning to History restores its selected deck after reviewing a proposal.</summary>
+    [Fact]
+    public void DeckFollowsStageWhileRememberingHistoricalRevision()
+    {
+        const string revision = "Revision 01";
+        const string historicalCard = "Sample Earlier Creature";
+        var page = OpenRun("sample-tune");
+        const string deck = "#workbench-deck";
+        FindButton(page, "History").Click();
+        FindButton(page, revision).Click();
+
+        FindProposalsButton(page).Click();
+
+        var markers = page.FindAll(deck + " .proposal-marker").Select(marker => marker.TextContent);
+        Assert.Contains("← IN", markers);
+        Assert.Contains("→ OUT", markers);
+        Assert.Contains(page.FindAll(deck + " .deck-card-button"),
+            button => button.TextContent.Contains("Sample Creature B", StringComparison.Ordinal));
+        Assert.DoesNotContain(page.FindAll(deck + " .deck-card-button"),
+            button => button.TextContent.Contains(historicalCard, StringComparison.Ordinal));
+        Assert.DoesNotContain("Selected revision", page.Find(deck).TextContent);
+
+        FindButton(page, "Chat").Click();
+
+        Assert.Contains("← IN", page.FindAll(deck + " .proposal-marker").Select(marker => marker.TextContent));
+        Assert.DoesNotContain("Selected revision", page.Find(deck).TextContent);
+
+        FindButton(page, "History").Click();
+
+        Assert.Contains(historicalCard, page.Find(deck).TextContent);
+        Assert.DoesNotContain("Sample Creature B", page.Find(deck).TextContent);
+        Assert.Contains($"Selected revision {revision}. Run health shows the current revision.", page.Find(deck).TextContent);
+        Assert.Empty(page.FindAll(deck + " .proposal-marker"));
+    }
+
+    /// <summary>Checks that the disabled explanation describes the run's connection state.</summary>
+    /// <param name="connected">Whether the run uses the connected service.</param>
+    /// <param name="reason">Expected explanation hint.</param>
+    [Theory]
+    [InlineData(true, "Action unavailable for this run.")]
+    [InlineData(false, "Not connected to the agent")]
+    public async Task DisabledExplanationUsesRunAvailabilityReason(bool connected, string reason)
+    {
+        var runId = "sample-tune";
+        if (connected)
+        {
+            var agent = Connect(AgentMode.Tune);
+            var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+            runId = agent.RunId.ToString();
+            await coordinator.LoadAsync(runId);
+            await coordinator.PreviewAsync(new()
+            {
+                RunId = agent.RunId,
+                ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+            });
+        }
+
+        var page = OpenRun(runId);
+        var explanation = FindButton(page, "Request explanation");
+        Assert.True(explanation.HasAttribute("disabled"));
+        Assert.Equal(reason, page.Find($"#{explanation.GetAttribute("aria-describedby")}").TextContent.Trim());
+    }
+
+    /// <summary>Checks that leaving a comparison focuses the dock for the restored view.</summary>
+    /// <param name="fromProposal">Whether the comparison was opened from Proposal.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BackFromComparisonFocusesRestoredViewDock(bool fromProposal)
+    {
+        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        focus.SetVoidResult();
+        var agent = Connect(AgentMode.Analyze);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        await coordinator.LoadAsync(runId);
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(runId);
+        if (fromProposal)
+        {
+            FindButton(page, "Compare").Click();
+        }
+        else
+        {
+            FindButton(page, "History").Click();
+            FindButton(page, "Older").Click();
+            FindButton(page, "Compare versions").Click();
+        }
+
+        Assert.Empty(focus.Invocations);
+        FindButton(page, fromProposal ? "Back to proposal" : "Back to chat").Click();
+
+        Assert.Equal("true", (fromProposal ? FindProposalsButton(page) : FindButton(page, "Chat")).GetAttribute("aria-pressed"));
+        Assert.Single(focus.Invocations);
+    }
+
+    /// <summary>Checks that the stage renders after a disconnected dock focus call.</summary>
+    [Fact]
+    public async Task BackFromComparisonKeepsStageVisibleWhenDockFocusDisconnects()
+    {
+        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        focus.SetException(new Microsoft.JSInterop.JSDisconnectedException("The circuit disconnected."));
+        var agent = Connect(AgentMode.Analyze);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        await coordinator.LoadAsync(runId);
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(runId);
+        FindButton(page, "Compare").Click();
+        Assert.Empty(focus.Invocations);
+
+        FindButton(page, "Back to proposal").Click();
+
+        Assert.Single(focus.Invocations);
+        Assert.Equal("Proposal review", page.Find("#workbench-stage-heading").TextContent);
+    }
+
+    /// <summary>Checks dock focus only when a proposal decision removes its control.</summary>
+    /// <param name="reject">Whether to reject the proposal.</param>
+    /// <param name="succeeds">Whether the service completes the decision successfully.</param>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task DecisionFocusesProposalDockOnlyWhenControlIsRemoved(bool reject, bool succeeds)
+    {
+        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        focus.SetVoidResult();
+        var agent = Connect(AgentMode.Tune);
+        agent.RejectSucceeds = succeeds;
+        agent.PreviewEvaluation = new() { Decision = AgentEvaluationDecision.Accepted, Reason = "Evaluation accepted" };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        await coordinator.LoadAsync(runId);
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(runId);
+        if (reject)
+        {
+            FindButton(page, "Reject…").Click();
+            page.Find(".stage-actions input[required]").Input("Keep the current deck");
+        }
+
+        var focusCount = focus.Invocations.Count;
+        var label = reject ? "Reject" : "Accept";
+        var decision = FindButton(page, label);
+        Assert.False(decision.HasAttribute("disabled"));
+        decision.Click();
+
+        Assert.Equal("true", FindProposalsButton(page).GetAttribute("aria-pressed"));
+        Assert.Equal(!succeeds, page.FindAll(".stage-actions button").Any(button => button.TextContent.Trim() == label));
+        Assert.Equal(focusCount + (succeeds ? 1 : 0), focus.Invocations.Count);
+    }
+
+    /// <summary>Checks that an explicit run link takes precedence over the remembered run.</summary>
+    [Fact]
+    public void ExplicitRunOverridesRememberedRun()
+    {
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        session.LastRunId = "sample-tune";
+
+        var page = OpenRun("sample-analyze");
+
+        page.WaitForAssertion(() => Assert.Equal("Sample Analyze run", page.Find("h1").TextContent.Trim()));
+        Assert.Equal("sample-analyze", session.LastRunId);
+    }
+
+    private IRenderedComponent<AgentWorkbench> OpenRun(string runId)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}");
+        return Render<AgentWorkbench>();
+    }
+
+    [Fact]
+    public void FinishedRunDefaultsToExport()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var agent = Connect(AgentMode.Tune);
+        agent.HasFinalRevision = true;
+        var page = OpenRun(agent.RunId.ToString());
+
+        Assert.Equal("Export", page.Find("#workbench-stage h2").TextContent);
+        Assert.Equal("true", FindButton(page, "Export").GetAttribute("aria-pressed"));
+        Assert.Equal("Download decklist", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task ProposalReviewPinsActionsAndOnlyEnablesDecisionsForStoredProposal()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.PreviewCandidateId = agent.HistoricalRevisionId;
+        agent.PreviewEvaluation = new() { Decision = AgentEvaluationDecision.Accepted, Reason = "Meets goals" };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var page = OpenRun(agent.RunId.ToString());
+        var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
+        var stored = Assert.Single(snapshot.Proposals);
+        var alternative = stored with { PreviewId = "another-proposal", Rationale = "Second proposal rationale" };
+        // The coordinator currently projects one stored proposal. Supply the additional summary only to the page.
+        typeof(AgentWorkbench).GetField("_snapshot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(page.Instance, snapshot with { Proposals = [stored, alternative] });
+        FindProposalsButton(page).Click();
+
+        Assert.Contains("Proposal 1 of 2", page.Find("#workbench-stage [role=status]").TextContent);
+        Assert.Empty(page.FindAll("#workbench-stage article button"));
+        Assert.Equal("Accept", Assert.Single(page.FindAll(".btn-primary")).TextContent.Trim());
+        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+
+        FindButton(page, "Next").Click();
+        Assert.Contains("Proposal 2 of 2", page.Find("#workbench-stage [role=status]").TextContent);
+        Assert.Contains(alternative.Rationale, page.Find("#workbench-stage article").TextContent);
+        AssertHint(page, "Accept");
+        AssertHint(page, "Reject…");
+        Assert.Contains("not the current decision target", page.Find(".stage-actions").TextContent);
+        Assert.Empty(agent.RejectRequests);
+
+        FindButton(page, "Previous").Click();
+        FindButton(page, "Compare").Click();
+        Assert.Equal("Comparison", page.Find("#workbench-stage h2").TextContent);
+        Assert.Equal("Back to proposal", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        FindButton(page, "Back to proposal").Click();
+        Assert.Equal("Proposal review", page.Find("#workbench-stage h2").TextContent);
+
+        FindButton(page, "Chat").Click();
+        Assert.Equal("Send", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
+    }
+
+    [Fact]
+    public void DockReplacesLegacyRegionsAndRunNameIsTheOnlyHeadingOne()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var page = Render<AgentWorkbench>();
+        Assert.Equal("Agent Workbench", Assert.Single(page.FindAll("h1")).TextContent);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");
+
+        page.WaitForAssertion(() => Assert.Equal("Sample Tune run", Assert.Single(page.FindAll("h1")).TextContent));
+        Assert.Equal("button", FindButton(page, "Run library").GetAttribute("type"));
+        var finish = page.Find("header .run-actions button.btn-outline-secondary");
+        Assert.Equal("Finish run", finish.TextContent.Trim());
+        Assert.True(finish.HasAttribute("disabled"));
+        Assert.Empty(page.FindAll("#workbench-versions, #workbench-comparison-heading, .workbench-footer, .agent-tabs"));
+        FindButton(page, "History").Click();
+        Assert.NotNull(page.Find("#workbench-stage .revision-history-list"));
+        FindButton(page, "Export").Click();
+        Assert.NotNull(page.Find("#workbench-stage .workbench-export"));
+        FindButton(page, "Close").Click();
+        Assert.Equal("History", page.Find("#workbench-stage h2").TextContent);
+    }
+
+    private static AngleSharp.Dom.IElement FindProposalsButton(IRenderedComponent<AgentWorkbench> page) =>
+        page.FindAll(".stage-dock button").Single(button => button.TextContent.Trim().StartsWith("Proposal (", StringComparison.Ordinal));
+
+    private static AngleSharp.Dom.IElement FindButton(IRenderedComponent<AgentWorkbench> page, string label) =>
+        page.FindAll("button").Single(button => button.TextContent.Trim() == label);
+}
+
+internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAgentProposalService, IAgentObservationService
+{
+    internal int ReadRequests { get; private set; }
+    internal bool StatusMissing { get; set; }
+    internal bool HasFinalRevision { get; set; }
+    internal bool CompareFails { get; set; }
+    internal bool RejectSucceeds { get; set; }
+    internal Guid? MissingRevisionId { get; set; }
+    internal Task CompareRelease { get; set; } = Task.CompletedTask;
+    internal Task PreviewRelease { get; set; } = Task.CompletedTask;
+    internal AgentGoalEvaluation? RevisionGoal { get; set; }
+    internal string? HistoricalLabel { get; set; } = "Historical";
+    internal Guid? PreviewCandidateId { get; set; }
+    internal AgentDeckValidationReason? RevisionValidationReason { get; set; }
+    internal List<AgentRejectRequest> RejectRequests { get; } = [];
+    internal AgentEvaluationResult? PreviewEvaluation { get; set; }
+
+    public Guid RunId { get; } = Guid.NewGuid();
+    public Guid CurrentRevisionId { get; } = Guid.NewGuid();
+    public Guid HistoricalRevisionId { get; } = Guid.NewGuid();
+    public Guid OlderRevisionId { get; } = Guid.NewGuid();
+
+    public List<(Guid RunId, Guid RevisionId, Guid AgainstRevisionId)> RevisionComparisons { get; } = [];
+    public List<Guid> AnalyzeComparisons { get; } = [];
+    public List<AgentWorkbenchOperationContext> FinishCalls { get; } = [];
+    public TaskCompletionSource FinishStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource<AgentWorkbenchResult<AgentRunOutcome>> FinishCompletion { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        ReadRequests++;
+        Assert.Equal(RunId, runId);
+        if (StatusMissing)
+        {
+            return Task.FromResult(new AgentWorkbenchResult<AgentRunStatus>
+            {
+                Outcome = AgentWorkbenchOutcome.ExecutionFailure,
+                Message = "Status missing"
+            });
+        }
+
+        return Success(new AgentRunStatus
+        {
+            RunId = RunId,
+            Mode = mode,
+            Pool = AgentPoolMode.OriginalOnly,
+            KnowledgeSource = AgentProvider.ProductionCategories,
+            DecklistRevisionId = CurrentRevisionId,
+            Goldfish = new() { IsValid = false },
+            Status = new()
+            {
+                State = HasFinalRevision ? AgentWorkbenchRunState.Finalized : AgentWorkbenchRunState.Active,
+                CurrentRevisionId = CurrentRevisionId,
+                SelectedRevisionId = HasFinalRevision ? CurrentRevisionId : null,
+                Deadline = DateTimeOffset.UtcNow.AddDays(1),
+                Budget = new() { Observations = new(), Proposals = new(), AcceptedRevisions = new() }
+            }
+        });
+    }
+
+    public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(Guid runId,
+        CancellationToken cancellationToken = default) => Success<IReadOnlyList<AgentRunRevisionLineageEntry>>(
+        [
+            new() { RevisionId = CurrentRevisionId, Label = "Current" },
+            new() { RevisionId = HistoricalRevisionId, Label = HistoricalLabel },
+            new() { RevisionId = OlderRevisionId, Label = "Older" }
+        ]);
+
+    public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
+        CancellationToken cancellationToken = default)
+    {
+        ReadRequests++;
+        if (revisionId == MissingRevisionId)
+        {
+            return Task.FromResult(new AgentWorkbenchResult<AgentRunRevisionDetail>
+            {
+                Outcome = AgentWorkbenchOutcome.ExecutionFailure,
+                Message = "Revision missing"
+            });
+        }
+
+        return Success(new AgentRunRevisionDetail
+        {
+            Lineage = new() { RevisionId = revisionId },
+            Evaluation = new()
+            {
+                Decision = AgentEvaluationDecision.Accepted,
+                Reason = "Evaluation complete",
+                Goals = RevisionGoal is { } goal ? [goal] : [],
+                Gates = [new() { Status = AgentEvaluationGateStatus.Diagnostic, Reason = "Inherited violation", ValidationReason = RevisionValidationReason }]
+            }
+        });
+    }
+
+    public async Task<AgentWorkbenchResult<AgentObservationResult>> CompareRevisionsAsync(Guid runId, Guid revisionId,
+        Guid againstRevisionId, AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
+    {
+        RevisionComparisons.Add((runId, revisionId, againstRevisionId));
+        await CompareRelease;
+        if (CompareFails)
+        {
+            return await FailedComparison<AgentObservationResult>();
+        }
+
+        Assert.Equal(AgentWorkbenchCaller.Owner, context.Caller);
+        Assert.NotEqual(Guid.Empty, context.OperationId);
+        return await Success(new AgentObservationResult
+        {
+            Tool = AgentObservationTool.Compare,
+            Provider = AgentProvider.Scryfall,
+            RevisionId = revisionId,
+            MeasuredAt = DateTimeOffset.UtcNow,
+            IsProvisional = true
+        }, "Compared revisions");
+    }
+
+    public Task<AgentWorkbenchResult<AgentAnalyzeResult>> CompareAnalyzeAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        AnalyzeComparisons.Add(runId);
+        if (CompareFails)
+        {
+            return FailedComparison<AgentAnalyzeResult>();
+        }
+
+        return Success(new AgentAnalyzeResult
+        {
+            Ranking =
+            [
+                new()
+                {
+                    Relation = AgentAnalyzeRankingRelation.Tied, Basis = AgentAnalyzeRankingBasis.Measured,
+                    VersionIds = [CurrentRevisionId, HistoricalRevisionId], EvidenceIds = []
+                }
+            ],
+            Diagnosis = [],
+            FailingVersions = [],
+            GoldfishContext = [],
+            TradeOffs = [],
+            Unknowns = [],
+            Lineage = [],
+            ExactList = new Dictionary<Guid, IReadOnlyList<AgentAnalyzeCard>>()
+        });
+    }
+
+    public async Task<AgentWorkbenchResult<AgentProposalPreview>> PreviewAsync(AgentPreviewRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
+    {
+        await PreviewRelease;
+        Assert.True(AgentPreviewId.TryParse(new string('a', 64), out var previewId));
+        var stale = request.ChangeSet.BaseRevisionId != CurrentRevisionId;
+        return await Success(new AgentProposalPreview
+        {
+            PreviewId = previewId,
+            BaseRevisionId = request.ChangeSet.BaseRevisionId,
+            CandidateRevisionId = PreviewCandidateId ?? Guid.NewGuid(),
+            Rationale = stale ? "Stale preview" : "Unknown goal preview",
+            Evaluation = PreviewEvaluation ?? new()
+            {
+                Decision = AgentEvaluationDecision.Accepted,
+                Reason = "Goal is unknown",
+                Goals = stale ? [] : [new() { GoalIndex = 0, Goal = new(), Status = AgentGoalEvaluationStatus.Unknown, Reason = "Unknown" }]
+            }
+        });
+    }
+
+    public Task<AgentWorkbenchResult<AgentRunOutcome>> FinishAsync(Guid runId,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
+    {
+        FinishCalls.Add(context);
+        FinishStarted.TrySetResult();
+        return FinishCompletion.Task;
+    }
+
+    /// <inheritdoc />
+    public Task<AgentWorkbenchResult<AgentObservationResult>> ObserveAsync(AgentObserveRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+        Success(new AgentObservationResult
+        {
+            Tool = request.Tool,
+            RevisionId = request.RevisionId,
+            Provider = AgentProvider.Scryfall,
+            MeasuredAt = DateTimeOffset.UtcNow
+        }, "Observation outcome");
+
+    /// <inheritdoc />
+    public Task<AgentWorkbenchResult<AgentObservationResult>> DiscoverAsync(AgentDiscoverRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    private static Task<AgentWorkbenchResult<T>> FailedComparison<T>() =>
+        Task.FromResult(new AgentWorkbenchResult<T>
+        {
+            Outcome = AgentWorkbenchOutcome.ExecutionFailure,
+            Message = "Comparison failed"
+        });
+
+    private static Task<AgentWorkbenchResult<T>> Success<T>(T value, string message = "Success") =>
+        Task.FromResult(AgentWorkbenchResult<T>.Succeeded(Guid.NewGuid(), value, message));
+
+    public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var commanderId = Guid.Parse("b3694291-47f0-4644-8d9c-24587506ad3a");
+        return Success(new AgentRunSpecDraft
+        {
+            Spec = new()
+            {
+                SchemaVersion = 1,
+                RunId = RunId,
+                Mode = mode,
+                Commanders = [new() { CardId = commanderId, Slot = 1 }],
+                InitialDeck = [new() { CardId = commanderId, Zone = AgentZone.CommandZone, Quantity = 1 }],
+                KnowledgeSource = AgentProvider.Local,
+                CanonicalCards = new Dictionary<Guid, AgentWorkbenchCardIdentity>
+                {
+                    [commanderId] = new() { Name = "Commander" }
+                }
+            }
+        });
+    }
+
+    public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+        GetStatusAsync(RunId, cancellationToken);
+
+    public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>> ListRunsAsync(AgentRunListFilter filter,
+        CancellationToken cancellationToken = default) =>
+        Success<IReadOnlyList<AgentRunSummary>>(
+        [
+            new() { RunId = RunId, DisplayName = "Connected run", Mode = mode, Pool = AgentPoolMode.OriginalOnly,
+                State = AgentWorkbenchRunState.Active, CurrentRevisionId = CurrentRevisionId }
+        ]);
+
+    public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentPreviewId previewId,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+        Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Fake accept outcome"));
+
+    public Task<AgentWorkbenchResult> RejectAsync(AgentRejectRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
+    {
+        RejectRequests.Add(request);
+        return Task.FromResult(RejectSucceeds
+            ? AgentWorkbenchResult.Succeeded(context.OperationId, "Fake reject outcome")
+            : AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Fake reject outcome"));
+    }
+
+    public Task<AgentWorkbenchResult<AgentEvaluationResult>> RollbackAsync(AgentRollbackRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<AgentWorkbenchResult<AgentDeckRevision>> ImportAsync(AgentImportRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+}

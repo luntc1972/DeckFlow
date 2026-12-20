@@ -1,0 +1,26 @@
+@using DeckFlow.Studio.Models.Agent
+
+<h3>Card inspector</h3>
+@if (Card is { } card)
+{
+    <h4>@card.Name</h4>
+    <dl>
+        <dt>Zone</dt><dd>@AgentDisplayText.Format(card.Zone)</dd>
+        <dt>Quantity</dt><dd>@card.Quantity</dd>
+        <dt>Type</dt><dd>@Available(card.TypeGroup)</dd>
+        <dt>Mana cost</dt><dd>@Available(card.ManaCost)</dd>
+        <dt>Protection</dt><dd>@(card.IsProtected switch { true => "Protected", false => "Not protected", null => "Not available" })</dd>
+        <dt>Package membership</dt><dd>@(card.IsRequired switch { true => "Required package", false => "Not in a required package", null => "Not available" })</dd>
+    </dl>
+}
+else
+{
+    <p>Select a card to inspect it.</p>
+}
+
+@code {
+    /// <summary>Gets or sets the selected card, if any.</summary>
+    [Parameter] public AgentDeckCardRow? Card { get; set; }
+
+    private static string Available(string? value) => string.IsNullOrWhiteSpace(value) ? "Not available" : value;
+}
