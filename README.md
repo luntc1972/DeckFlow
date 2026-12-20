@@ -16,7 +16,7 @@ End-user documentation is served by the running web app at `/help` (feature guid
 - [Features](docs/features.md) — product highlights.
 - [Getting started](docs/getting-started.md) — setup, development, and deployment guidance.
 - [Deck analysis](docs/deck-analysis.md) — analysis workflows, question buckets, comparisons, and cEDH meta guidance.
-- [Deckbuilding agent](docs/agent-deckbuilding.md) — supervised Commander tuning, trimming, and analysis.
+- [Deckbuilding agent](docs/agent-deckbuilding.md) — supervised Commander construction, tuning, trimming, and analysis.
 - [Studio setup](DeckFlow.Studio/STUDIO-SETUP.md) — local-only content knowledge base and creator tools.
 - [Integrations](docs/integrations.md) — integrations, APIs, command-line, and browser extension guidance.
 - [Release notes](docs/release-notes.md) — release history.
@@ -56,8 +56,14 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 ## Agent CLI
 
 The [deckbuilding agent guide](docs/agent-deckbuilding.md) documents the
-`agent` command group for supervised Commander deck work. On Linux or WSL,
-see [how to publish the native Linux CLI](docs/agent-deckbuilding.md#publish-the-linux-cli)
+`agent` command group for supervised Commander deck work. Build starts from
+sealed commander slots and an incomplete draft, using only an approved pool.
+Apply batches that increase the draft count and meet hard constraints. Finish
+requires a legal 100-card deck that meets the sealed packages and goal targets.
+A blocked or exhausted run reports its current draft. Build does not discover
+cards outside the approved pool.
+
+On Linux or WSL, see [how to publish the native Linux CLI](docs/agent-deckbuilding.md#publish-the-linux-cli)
 and the [Linux run storage rules](docs/agent-deckbuilding.md#native-linux-run-storage).
 
 Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site

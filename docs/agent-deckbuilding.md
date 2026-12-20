@@ -6,9 +6,8 @@ The DeckFlow `agent` command group works with an existing Commander deck. The us
 | --- | --- |
 | `Tune` | Refine a deck through small changes, such as swapping a high-cost spell for ramp from an approved pool. |
 | `Trim` | Cut an oversized list using removals from the original pool. Discovery is rejected before charging. |
+| `Build` | Start with the sealed commanders and construct a legal 100-card deck using an approved pool. |
 | `Analyze` | Diagnose and compare versions. Preview from the original or any stored analyze version, or compare against a version the user imported. Each preview or import creates a stored version without moving the current revision. Use `compare` for the report. Apply, rollback, and finish are unavailable in this mode. |
-
-Build mode, which starts a deck from scratch, is deferred and outside MVP A.
 
 ## Set up a run
 
@@ -26,6 +25,12 @@ Use `initialStrategy` to describe how the deck plans to play. For example, a ram
 - `OriginalOnly` is the default pool and the only pool for trim. It uses the initial deck as the pool.
 - `ApprovedList` uses the user-supplied `approvedPool` and requires a nonempty list.
 - `AllLegal` requires explicit user approval through `approveAllLegal`. Legality, constraints, and batch limits still apply.
+
+For Build, set `mode` to `Build` and provide `commanders` and an `initialDeck` of fewer than 100 cards with those commanders in the command zone. The commanders alone are a valid starting deck. Set `poolMode` to `ApprovedList` and provide a nonempty `approvedPool` covering the initial main deck and the available additions, with their maximum quantities. The default batch allows 25 additions and zero removals.
+
+Each accepted draft batch increases the card count and must pass the hard deck constraints. Goals and required packages are checked on the completed deck. At 100 cards, including commanders, the deck must be legal, preserve the sealed constraints, contain the required packages, and meet its goals against their sealed targets. Use absolute floors or ceilings for goals that ask for an increase or decrease. Build does not compare measurements from different-sized drafts.
+
+Build candidates are limited to approved cards on sealed candidate boards. The discovery command is unavailable in Build. Finish succeeds only for the applied deck that passes final checks. If the run is blocked or exhausts its budget or deadline, finish reports the exact current draft, remaining slots, and any unresolved facts without finalizing it.
 
 ### Native Linux run storage
 
@@ -121,7 +126,7 @@ dotnet run --project DeckFlow.CLI -- agent import "$RUN_ID" --authorization "$AU
 dotnet run --project DeckFlow.CLI -- agent compare "$RUN_ID"
 ```
 
-Observe the current revision in tune and trim. Analyze can observe the initial revision or any indexed version. Use `--role` only for discovery and `--against` only for the `compare` and `diff` observation tools. The standalone analyze `agent compare` reads stored evidence. It is separate from the charged `agent observe … compare` tool. Each ranking group reports a `basis` of `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. See the [command reference](../agent-skills/deckflow-agent/references/commands.md) for all tools and options.
+Observe the current revision in tune, trim, and build. Analyze can observe the initial revision or any indexed version. Use `--role` only for discovery and `--against` only for the `compare` and `diff` observation tools. The standalone analyze `agent compare` reads stored evidence. It is separate from the charged `agent observe … compare` tool. Each ranking group reports a `basis` of `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. See the [command reference](../agent-skills/deckflow-agent/references/commands.md) for all tools and options.
 
 Use `cutlab` for an oversized pool with more than 100 cards and 101 to 150 non-commander cards. An out-of-range pool returns `ObservationUnsupported` without charging the Observation budget when its size is certain before the call, while a deck whose commander Cut Lab cannot confirm may still be charged and return `ObservationFailed`. For role evidence on a 100-card deck, use `discover --role`.
 

@@ -31,7 +31,9 @@ agent finish <runId>
 
 `data.goldfish` reports sealed goldfish settings validity in the status response. `isValid` is `true` with `rejection: null` when the settings are valid. When `isValid` is `false`, `rejection` contains the rejected `parameterName` and the validator's `reason` as an enum name. Status reports settings validity only. The goldfish observation checks version eligibility when it runs.
 
-Use `data.decklistRevisionId` as the base revision for a tune or trim preview and take the `cardId` and `zone` for preview `removes` from the matching entries in `data.decklist`. Refresh status after a revision change before preparing another preview. Status is free. It uses stored data without charging budget, calling providers, or recording evidence.
+Use `data.decklistRevisionId` as the base revision for a tune, trim, or build preview and take the `cardId` and `zone` for preview `removes` from the matching entries in `data.decklist`. Refresh status after a revision change before preparing another preview. Status is free. It uses stored data without charging budget, calling providers, or recording evidence.
+
+Build uses a nonempty `ApprovedList` pool and an initial commander deck below 100 cards. The sealed commander slots stay in the command zone. Draft batches must increase the count within the sealed limits. The default permits up to 25 additions and zero removals. For the batch that reaches 100 cards, evaluate final legality, constraints, packages, and goals against the sealed targets. Build does not use goal comparisons between drafts.
 
 ## Observation tools
 
@@ -69,6 +71,8 @@ The `bracket` evidence reports the Commander ruleset, floor and target tier with
 Each candidate has `cardName`, a one-based `rank` within the source, `inPool`, and `isNew`. `inPool` reflects the sealed pool. With an approved list, it uses the board card ID or the normalized EDHREC name. A board candidate includes `canonicalCardId`. An EDHREC candidate carries `canonicalCardId` when resolved from the run catalog or an authorized Scryfall exact-name lookup, and `canonicalCardId` is `null` otherwise. When it is not `null`, use the ID directly in preview `adds`. Preview still validates legality, color identity, and pool membership. EDHREC candidates can include `listHeader`, `decks` (deck count), `potentialDecks` (eligible deck count), `lift`, and `synergy`. Deck share is `decks / potentialDecks` when the eligible deck count is positive. EDHREC ranks its main entries by descending deck share, then descending deck count, then name, and caps them at 75. Eligible, distinct New Cards entries are included beyond the cap if they were not already returned. A card found in EDHREC's New Cards list is flagged with `isNew` even if it appears on a board or in the main EDHREC list. Lift does not affect rank.
 
 Each source has a `kind`, `rank`, `status`, `note`, and `candidates` list. `Ok` means the source returned eligible cards. `Empty` means it returned none. EDHREC reports the actual `page` used (a bracket slug or `unfiltered`) and sets `fallbackReason` when it successfully falls back after a failed or empty bracket page. It reports `NotAuthorized` without commander-name permission, or `Unavailable` with a note if it cannot supply a page, including for multi-commander runs. Both statuses return an empty EDHREC list and preserve board results. Standard observations allow up to four nested provider requests. For `candidates`, the EDHREC page request, any EDHREC fallback request, and Scryfall name-lookup requests share that cap. A capped or failed Scryfall lookup is reported in the EDHREC source note. The evidence is not marked truncated, and later observations retry the lookup instead of reusing the evidence. Deck-tool observations, including `goldfish`, allow up to eight.
+
+Build does not support `discover`. In Build, `candidates` only surfaces approved cards from sealed candidate boards.
 
 ## Import standard input and authorization
 
@@ -132,6 +136,8 @@ On a successful `finish`, `data.outcome` gives the `selectedRevisionId`, `isFina
 
 The outcome also lists `preservedRequiredPackageIds`, `lostRequiredPackageIds`, and `unverifiedRequiredPackageIds` for the selected deck, along with `stoppingReason` and `uncertainties` about incomplete or unavailable evidence.
 
+A Build `finish` finalizes only the applied deck that passes all final requirements. When Build stops blocked or exhausted, `data.outcome` contains the current draft with `isFinalized: false` and describes missing requirements or unknown facts. Read `data.totalCardCount` and `data.missingCardCount` for construction progress. The exit code is 4 when blocked and 5 when the budget or deadline is exhausted.
+
 | Code | Name in `AgentCommandExitCodes.cs` | Meaning |
 | --- | --- | --- |
 | 0 | `Ok` | Command completed |
@@ -151,7 +157,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `MalformedInput`, other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. While time and Proposals remain, retry against a shallower stored base whose depth plus one fits the limit. The initial revision is a stored base at depth zero. Each retry against another base costs one Proposal. |
-| `UnsupportedMode` | The CLI rejects initialization in Build mode (exit code 4). Choose a supported mode. |
+| `UnsupportedMode` | Reserved error identifier. Initialization accepts Build, Trim, Tune, and Analyze. |
 | `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |
 | `UnresolvedImportName`, `ImportCommanderMismatch` | Verify canonical names and the sealed commander set before asking the user to authorize revised input. |
 | `BudgetExhausted` | Check the operation’s counter in `status`. Use commands with remaining capacity. |

@@ -39,6 +39,12 @@ Use the repository root for CLI calls. Read the command reference appended below
 - Each time you use `candidates`, assess every card flagged `isNew` in any source. Report the proposal that tried each card or the reason you rejected it. Expect low deck counts for new cards. A low count alone does not justify rejection.
 - Use lift as supporting evidence only when the deck count is meaningful. Lift measures relative inclusion. Near 1 means this commander's decks include the card about as often as eligible decks overall. Well above 1 means more often, and below 1 means less often. Lift does not measure card strength, and it is noise at low deck counts.
 
+## Build workflow
+
+Use a user-sealed `Build` spec with the commander slots, an initial draft below 100 cards, and a nonempty `ApprovedList` pool. A commander-only draft is valid. Keep the commanders in their sealed slots and use approved card IDs and quantities. Follow the run's sealed batch limit. The default allows 25 additions and zero removals. Use sealed candidate boards for optional candidate evidence. Build does not discover cards outside the approved pool.
+
+Apply batches that increase the deck count and pass the hard constraints. Judge the 100-card deck against final legality, the sealed constraints and goal targets, and the required packages. Avoid comparing goal measurements from incomplete drafts. Use `finish` on the applied deck. On rejection or exhaustion, report the returned draft and missing slots or unresolved facts without calling it finalized.
+
 ## Goal evidence
 
 Preview and user-authorized import automatically measure sealed RoleCount, Castability, and Bracket goals when the producer and Observation capacity are available. A measurement of the baseline and candidate costs one Observation total. New previews and imports require Proposal capacity. Apply requires AcceptedRevisions capacity. Bracket goals are soft only and use the Count unit. They measure the deck’s Commander bracket floor tier (1–5). A provisional floor, unavailable combo data, or a missing or mismatched sealed Commander ruleset yields Unknown. Bracket measurement requires sealed `CardName` permission for both `Spellbook` and `Scryfall`. If either permission is missing, Bracket goals stay Unknown with an omission reason.
