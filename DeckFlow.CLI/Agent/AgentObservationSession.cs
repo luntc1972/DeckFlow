@@ -322,7 +322,7 @@ public sealed partial class AgentObservationSession
 
         var discovers = tool == Discover;
         var candidates = tool == Candidates;
-        var usesEdhrec = candidates && state.RunSpec.Mode != AgentMode.Build && AllowsEdhrec(authorization);
+        var usesEdhrec = candidates && AllowsEdhrec(authorization);
         var usesSpellbook = tool == Spellbook;
         var goldfish = tool == Goldfish;
         var deckTool = goldfish || IsDeckTool(tool);
