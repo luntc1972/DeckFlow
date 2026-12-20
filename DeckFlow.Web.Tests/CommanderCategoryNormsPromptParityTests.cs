@@ -1,6 +1,7 @@
 // Why: ADR-0001 keeps analysis prompt variants intentionally decoupled; D-11 requires each
 // concrete paste artifact to carry commander-category norms without changing its null path.
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;

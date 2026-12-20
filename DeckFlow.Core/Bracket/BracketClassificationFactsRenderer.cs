@@ -1,7 +1,7 @@
 using System.Text;
 using DeckFlow.Core.Commander;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
 /// Renders computed classification facts only, shared under the ADR-0001 addendum.

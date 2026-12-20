@@ -1,15 +1,14 @@
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
 /// Dispatches bracket prompt construction to the registered <see cref="IBracketPromptVariant"/>
 /// for the requested <see cref="AiPlatform"/>. Falls back to <see cref="AiPlatform.Default"/> when
 /// an unrecognised platform is supplied.
 /// </summary>
-internal sealed class BracketPromptVariantRegistry : IBracketArtifactBuilder
+public sealed class BracketPromptVariantRegistry : IBracketArtifactBuilder
 {
     private readonly IReadOnlyDictionary<AiPlatform, IBracketPromptVariant> _variants;
 
@@ -49,7 +48,7 @@ internal sealed class BracketPromptVariantRegistry : IBracketArtifactBuilder
     }
 
     /// <inheritdoc />
-    // Why: Core hands over the raw platform key; Web owns normalizing it to an AiPlatform.
+    // Why: callers hand over the raw platform key; AiPlatform.Normalize maps it to an AiPlatform.
     string IBracketArtifactBuilder.Build(
         string platform,
         CommanderAssessment assessment,

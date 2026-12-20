@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Bracket;
 /// <summary>
 /// Adapts the Commander Spellbook lookup to the Core <see cref="IBracketComboEvidenceProvider"/> port.
 /// </summary>
-internal sealed class BracketSpellbookComboEvidenceProvider : IBracketComboEvidenceProvider
+public sealed class BracketSpellbookComboEvidenceProvider : IBracketComboEvidenceProvider
 {
     private readonly ICommanderSpellbookService _spellbookService;
 

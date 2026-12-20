@@ -1,5 +1,6 @@
+using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.PromptBuilders.Comparison;
 using DeckFlow.Web.Services.PromptBuilders.Evolution;
 using DeckFlow.Web.Services.PromptBuilders.FollowUp;

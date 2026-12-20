@@ -1,18 +1,18 @@
 // Why: ADR-0001 — bracket prompt variants are intentionally decoupled; do not extract shared text.
 using System.Text;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
-/// Builds a bracket classification and optional balancer prompt body formatted for Gemini.
-/// Uses markdown persona-scaffold framing per Gemini's prompt contract.
+/// Builds a bracket classification and optional balancer prompt body formatted for Claude.
+/// Uses XML-tagged prompt structure per Claude's <c>&lt;bracket_classification&gt;</c> contract.
 /// </summary>
-internal sealed class GeminiBracketPromptVariant : IBracketPromptVariant
+public sealed class ClaudeBracketPromptVariant : IBracketPromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
-    public AiPlatform Platform => AiPlatform.Gemini;
+    public AiPlatform Platform => AiPlatform.Claude;
 
     /// <inheritdoc/>
     public string Build(
@@ -28,31 +28,26 @@ internal sealed class GeminiBracketPromptVariant : IBracketPromptVariant
         var classifiedTier = ruleset.GetTier(assessment.Floor);
         var tierLabel = $"Bracket {classifiedTier.Number}: {classifiedTier.Name}";
 
-        builder.AppendLine("You are an expert Commander deck analyst. Review the following bracket classification and provide guidance.");
-        builder.AppendLine();
-        builder.AppendLine("Think carefully through the evidence before responding.");
-        builder.AppendLine();
+        builder.AppendLine("<bracket_classification>");
 
         if (!string.IsNullOrWhiteSpace(deckName))
         {
-            builder.AppendLine($"## Bracket Classification: {deckName}");
-        }
-        else
-        {
-            builder.AppendLine("## Bracket Classification");
+            builder.AppendLine($"<deck_name>{deckName}</deck_name>");
         }
 
-        builder.AppendLine();
-        builder.AppendLine($"This deck classifies as **{tierLabel}**.");
+        builder.AppendLine($"<verdict>This deck classifies as {tierLabel}.</verdict>");
         builder.AppendLine();
 
-        builder.AppendLine("## WHY THIS BRACKET");
+        builder.AppendLine("<why_this_bracket>");
+        builder.AppendLine("WHY THIS BRACKET");
         builder.AppendLine();
         builder.Append(BracketClassificationFactsRenderer.Render(assessment, ruleset));
+        builder.AppendLine("</why_this_bracket>");
         builder.AppendLine();
 
-        builder.AppendLine("Suggest only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.");
-        builder.AppendLine();
+        builder.AppendLine("<recommendation_guidance>");
+        builder.AppendLine("When recommending cards, choose only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.");
+        builder.AppendLine("</recommendation_guidance>");
 
         // ── Balancer block (only when target is below classified bracket) ───
 
@@ -62,17 +57,20 @@ internal sealed class GeminiBracketPromptVariant : IBracketPromptVariant
             var targetTierName = targetTier.Name;
             var reasons = assessment.TargetReasons;
 
-            builder.AppendLine($"## FLOOR VIOLATIONS — cards that exceed B{target} {targetTierName}");
             builder.AppendLine();
+            builder.AppendLine("<balancer>");
+            builder.AppendLine($"<floor_violations heading=\"FLOOR VIOLATIONS — cards that exceed B{target} {targetTierName}\">");
             AppendFloorViolations(builder, reasons);
+            builder.AppendLine("</floor_violations>");
             builder.AppendLine();
-
-            builder.AppendLine($"## STARTER CUTS to reach B{target} {targetTierName}");
-            builder.AppendLine();
+            builder.AppendLine($"<starter_cuts heading=\"STARTER CUTS to reach B{target} {targetTierName}\">");
             AppendStarterCuts(builder, targetTier, reasons, assessment.Facts.ComboEvidence.Pairs);
-            builder.AppendLine();
             builder.AppendLine("A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.");
+            builder.AppendLine("</starter_cuts>");
+            builder.AppendLine("</balancer>");
         }
+
+        builder.AppendLine("</bracket_classification>");
 
         return builder.ToString();
     }

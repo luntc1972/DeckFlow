@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>Joins card names without making commas inside names ambiguous.</summary>
 public static class BracketCardNameList

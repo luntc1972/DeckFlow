@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.CLI.AgentTools;

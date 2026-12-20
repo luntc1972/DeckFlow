@@ -1,3 +1,4 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
@@ -9,7 +10,6 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.PromptBuilders.Comparison;
 using DeckFlow.Web.Services.PromptBuilders.Evolution;
 using DeckFlow.Web.Services.PromptBuilders.FollowUp;

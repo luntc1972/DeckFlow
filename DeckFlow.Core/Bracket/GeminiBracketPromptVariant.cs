@@ -1,18 +1,18 @@
 // Why: ADR-0001 — bracket prompt variants are intentionally decoupled; do not extract shared text.
 using System.Text;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
-/// Builds a bracket classification and optional balancer prompt body formatted for ChatGPT.
-/// Uses markdown <c>##</c> headers per ChatGPT's markdown-headed prompt contract.
+/// Builds a bracket classification and optional balancer prompt body formatted for Gemini.
+/// Uses markdown persona-scaffold framing per Gemini's prompt contract.
 /// </summary>
-internal sealed class ChatGptBracketPromptVariant : IBracketPromptVariant
+public sealed class GeminiBracketPromptVariant : IBracketPromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
-    public AiPlatform Platform => AiPlatform.ChatGpt;
+    public AiPlatform Platform => AiPlatform.Gemini;
 
     /// <inheritdoc/>
     public string Build(
@@ -28,10 +28,11 @@ internal sealed class ChatGptBracketPromptVariant : IBracketPromptVariant
         var classifiedTier = ruleset.GetTier(assessment.Floor);
         var tierLabel = $"Bracket {classifiedTier.Number}: {classifiedTier.Name}";
 
-        builder.AppendLine("EXECUTE NOW — perform the entire task defined below and output the complete result in this reply. Do not ask which task to run, do not ask for confirmation, and do not wait for further instructions; the full task is specified below.");
+        builder.AppendLine("You are an expert Commander deck analyst. Review the following bracket classification and provide guidance.");
+        builder.AppendLine();
+        builder.AppendLine("Think carefully through the evidence before responding.");
         builder.AppendLine();
 
-        // ── Classification block (always present) ───────────────────────────
         if (!string.IsNullOrWhiteSpace(deckName))
         {
             builder.AppendLine($"## Bracket Classification: {deckName}");
@@ -50,7 +51,7 @@ internal sealed class ChatGptBracketPromptVariant : IBracketPromptVariant
         builder.Append(BracketClassificationFactsRenderer.Render(assessment, ruleset));
         builder.AppendLine();
 
-        builder.AppendLine("Recommend only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.");
+        builder.AppendLine("Suggest only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.");
         builder.AppendLine();
 
         // ── Balancer block (only when target is below classified bracket) ───

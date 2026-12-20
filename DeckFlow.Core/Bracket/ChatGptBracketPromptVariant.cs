@@ -1,18 +1,18 @@
 // Why: ADR-0001 — bracket prompt variants are intentionally decoupled; do not extract shared text.
 using System.Text;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
-/// Builds a bracket classification and optional balancer prompt body formatted for Claude.
-/// Uses XML-tagged prompt structure per Claude's <c>&lt;bracket_classification&gt;</c> contract.
+/// Builds a bracket classification and optional balancer prompt body formatted for ChatGPT.
+/// Uses markdown <c>##</c> headers per ChatGPT's markdown-headed prompt contract.
 /// </summary>
-internal sealed class ClaudeBracketPromptVariant : IBracketPromptVariant
+public sealed class ChatGptBracketPromptVariant : IBracketPromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
-    public AiPlatform Platform => AiPlatform.Claude;
+    public AiPlatform Platform => AiPlatform.ChatGpt;
 
     /// <inheritdoc/>
     public string Build(
@@ -28,26 +28,30 @@ internal sealed class ClaudeBracketPromptVariant : IBracketPromptVariant
         var classifiedTier = ruleset.GetTier(assessment.Floor);
         var tierLabel = $"Bracket {classifiedTier.Number}: {classifiedTier.Name}";
 
-        builder.AppendLine("<bracket_classification>");
+        builder.AppendLine("EXECUTE NOW — perform the entire task defined below and output the complete result in this reply. Do not ask which task to run, do not ask for confirmation, and do not wait for further instructions; the full task is specified below.");
+        builder.AppendLine();
 
+        // ── Classification block (always present) ───────────────────────────
         if (!string.IsNullOrWhiteSpace(deckName))
         {
-            builder.AppendLine($"<deck_name>{deckName}</deck_name>");
+            builder.AppendLine($"## Bracket Classification: {deckName}");
+        }
+        else
+        {
+            builder.AppendLine("## Bracket Classification");
         }
 
-        builder.AppendLine($"<verdict>This deck classifies as {tierLabel}.</verdict>");
+        builder.AppendLine();
+        builder.AppendLine($"This deck classifies as **{tierLabel}**.");
         builder.AppendLine();
 
-        builder.AppendLine("<why_this_bracket>");
-        builder.AppendLine("WHY THIS BRACKET");
+        builder.AppendLine("## WHY THIS BRACKET");
         builder.AppendLine();
         builder.Append(BracketClassificationFactsRenderer.Render(assessment, ruleset));
-        builder.AppendLine("</why_this_bracket>");
         builder.AppendLine();
 
-        builder.AppendLine("<recommendation_guidance>");
-        builder.AppendLine("When recommending cards, choose only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.");
-        builder.AppendLine("</recommendation_guidance>");
+        builder.AppendLine("Recommend only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.");
+        builder.AppendLine();
 
         // ── Balancer block (only when target is below classified bracket) ───
 
@@ -57,20 +61,17 @@ internal sealed class ClaudeBracketPromptVariant : IBracketPromptVariant
             var targetTierName = targetTier.Name;
             var reasons = assessment.TargetReasons;
 
+            builder.AppendLine($"## FLOOR VIOLATIONS — cards that exceed B{target} {targetTierName}");
             builder.AppendLine();
-            builder.AppendLine("<balancer>");
-            builder.AppendLine($"<floor_violations heading=\"FLOOR VIOLATIONS — cards that exceed B{target} {targetTierName}\">");
             AppendFloorViolations(builder, reasons);
-            builder.AppendLine("</floor_violations>");
             builder.AppendLine();
-            builder.AppendLine($"<starter_cuts heading=\"STARTER CUTS to reach B{target} {targetTierName}\">");
-            AppendStarterCuts(builder, targetTier, reasons, assessment.Facts.ComboEvidence.Pairs);
-            builder.AppendLine("A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.");
-            builder.AppendLine("</starter_cuts>");
-            builder.AppendLine("</balancer>");
-        }
 
-        builder.AppendLine("</bracket_classification>");
+            builder.AppendLine($"## STARTER CUTS to reach B{target} {targetTierName}");
+            builder.AppendLine();
+            AppendStarterCuts(builder, targetTier, reasons, assessment.Facts.ComboEvidence.Pairs);
+            builder.AppendLine();
+            builder.AppendLine("A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.");
+        }
 
         return builder.ToString();
     }

@@ -1,13 +1,13 @@
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
 /// Strategy interface for building a bracket classification and optional balancer
 /// prompt body targeting a specific AI platform.
 /// </summary>
-internal interface IBracketPromptVariant
+public interface IBracketPromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
     AiPlatform Platform { get; }

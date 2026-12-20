@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services;

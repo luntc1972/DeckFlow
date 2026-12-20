@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Models;
 
 /// <summary>
 /// Single source of truth for the set of AI platforms DeckFlow supports.

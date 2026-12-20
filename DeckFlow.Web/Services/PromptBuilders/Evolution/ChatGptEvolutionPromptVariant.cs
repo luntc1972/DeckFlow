@@ -1,5 +1,6 @@
 using System.Text;
 using DeckFlow.Core.History;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services.PromptBuilders.Evolution;
