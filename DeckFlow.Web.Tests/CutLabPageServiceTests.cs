@@ -59,6 +59,78 @@ public sealed class CutLabPageServiceTests
         Assert.Equal("My Deck", model.DeckName);
     }
 
+    [Fact]
+    public async Task AnalyzeAsync_OversizedPool_MatchesPageAdapterCountCommanderAndRoles()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        var page = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+        var typed = new CutLabAnalysisService(new FakeResolver(cards), new FakeBanListService([]));
+
+        var pageResult = await page.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+        });
+        var typedResult = await typed.AnalyzeAsync(entries, new CutLabAnalysisOptions());
+
+        Assert.True(pageResult.HasResult);
+        Assert.True(typedResult.HasResult);
+        Assert.Equal(120, typedResult.CardCount);
+        Assert.Equal(pageResult.CardCount, typedResult.CardCount);
+        Assert.Equal(pageResult.BoardCounts.MainboardCount, typedResult.BoardCounts.MainboardCount);
+        Assert.Equal("Atraxa, Praetors' Voice", typedResult.State!.Commander);
+        Assert.Equal(pageResult.State!.Commander, typedResult.State.Commander);
+        Assert.Equal(FlattenRoles(pageResult.RoleAssignmentsByCardName), FlattenRoles(typedResult.RoleAssignmentsByCardName));
+        Assert.Equal(pageResult.Warnings, typedResult.Warnings);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_TypedEntries_NeedNoLoaderReturnNoPageSessionAndKeepInputOrder()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        string[] orderBefore = entries.Select(entry => $"{entry.Name}|{entry.Board}|{entry.Quantity}").ToArray();
+        // No IDeckEntryLoader exists anywhere in this construction: the typed path cannot load sources.
+        var typed = new CutLabAnalysisService(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await typed.AnalyzeAsync(entries, new CutLabAnalysisOptions());
+
+        Assert.True(result.HasResult);
+        Assert.Null(typeof(CutLabAnalysisResult).GetProperty(nameof(CutLabProcessResult.SerializedStateJson)));
+        Assert.Null(typeof(CutLabAnalysisResult).GetProperty(nameof(CutLabProcessResult.DeckName)));
+        Assert.Equal(orderBefore, entries.Select(entry => $"{entry.Name}|{entry.Board}|{entry.Quantity}").ToArray());
+        // A null prior state is a fresh December 2026 session, so the legacy-scale notice stays silent.
+        Assert.DoesNotContain(CutLabPageService.LegacyBracketScaleNotice, result.Warnings);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_NoEntries_ReturnsEmptyAnalyzedBoardError()
+    {
+        var typed = new CutLabAnalysisService(new FakeResolver([]), new FakeBanListService([]));
+
+        var result = await typed.AnalyzeAsync([], new CutLabAnalysisOptions());
+
+        Assert.False(result.HasResult);
+        Assert.Equal("No mainboard or commander cards were found in that deck.", result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_CancelledToken_ThrowsBeforeAnalysis()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var typed = new CutLabAnalysisService(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => typed.AnalyzeAsync(entries, new CutLabAnalysisOptions(), cancelled.Token));
+    }
+
+    private static string[] FlattenRoles(IReadOnlyDictionary<string, IReadOnlyList<string>> roles) =>
+        roles.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(pair => $"{pair.Key}:{string.Join(',', pair.Value.Order(StringComparer.Ordinal))}")
+            .ToArray();
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

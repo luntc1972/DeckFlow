@@ -1388,7 +1388,7 @@ public sealed partial class AgentCommandTests
     }
 
     [Theory]
-    [InlineData("cutlab", typeof(ICutLabPageService))]
+    [InlineData("cutlab", typeof(ICutLabAnalysisService))]
     [InlineData("manabase", typeof(IManabaseRunService))]
     [InlineData("analysis", typeof(IDeckAnalysisPacketService))]
     [InlineData("compare", typeof(IDeckComparisonService))]
@@ -1463,6 +1463,15 @@ public sealed partial class AgentCommandTests
         AssertOk(response, "observe");
         Assert.Equal(1, run.State.GetChargedCost().Observations);
         Assert.Equal(1, tools.CutLabCalls);
+        // The typed seam receives the stored entries themselves, not a pasted revision id.
+        Assert.Equal(2, tools.CutLabEntries.Count);
+        Assert.Contains(tools.CutLabEntries, entry => entry.Board == "commander" && entry.Quantity == 1);
+        Assert.Contains(tools.CutLabEntries, entry => entry.Board == "mainboard" && entry.Quantity == mainDeckQuantity);
+        var options = Assert.IsType<CutLabAnalysisOptions>(tools.CutLabOptions);
+        Assert.Null(options.PriorState);
+        Assert.False(options.IncludeSideboard);
+        Assert.False(options.IncludeMaybeboard);
+        Assert.Equal(string.Empty, options.SelectedCommander);
     }
 
     [Fact]
@@ -2543,12 +2552,14 @@ public sealed partial class AgentCommandTests
             throw new InvalidOperationException("Sealed host wiring must resolve without HTTP requests.");
     }
 
-    private sealed class DeckToolFakes(BracketToolFake? bracket = null) : ICutLabPageService, IManabaseRunService, IDeckAnalysisPacketService,
+    private sealed class DeckToolFakes(BracketToolFake? bracket = null) : ICutLabAnalysisService, IManabaseRunService, IDeckAnalysisPacketService,
         IDeckComparisonService, IDeckSyncService, ICategorySuggestionService
     {
         internal const string Sentinel = "forbidden-provider-text-93043";
 
         internal int CutLabCalls { get; private set; }
+        internal IReadOnlyList<DeckEntry> CutLabEntries { get; private set; } = [];
+        internal CutLabAnalysisOptions? CutLabOptions { get; private set; }
         internal DeckAnalysisRequest? AnalysisRequest { get; private set; }
         internal DeckComparisonRequest? ComparisonRequest { get; private set; }
 
@@ -2581,7 +2592,7 @@ public sealed partial class AgentCommandTests
         {
             var services = new ServiceCollection();
             invocation.ConfigureServices?.Invoke(services);
-            services.AddSingleton<ICutLabPageService>(this);
+            services.AddSingleton<ICutLabAnalysisService>(this);
             services.AddSingleton<IManabaseRunService>(this);
             if (bracket is not null)
             {
@@ -2609,17 +2620,17 @@ public sealed partial class AgentCommandTests
             };
         }
 
-        public Task<CutLabProcessResult> ProcessAsync(CutLabRequest request, CancellationToken cancellationToken = default)
+        public Task<CutLabAnalysisResult> AnalyzeAsync(IReadOnlyList<DeckEntry> entries, CutLabAnalysisOptions options,
+            CancellationToken cancellationToken = default)
         {
             CutLabCalls++;
-            Assert.True(Guid.TryParse(request.DeckText, out _));
-            return Task.FromResult(new CutLabProcessResult
+            CutLabEntries = entries.ToArray();
+            CutLabOptions = options;
+            return Task.FromResult(new CutLabAnalysisResult
             {
                 HasResult = true,
                 ComboDataAvailable = true,
                 CardCount = 101,
-                DeckName = Sentinel,
-                SerializedStateJson = Sentinel,
                 Warnings = [Sentinel]
             });
         }

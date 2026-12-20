@@ -154,13 +154,10 @@ public sealed partial class AgentObservationSession
 
         return tool switch
         {
-            "cutlab" => await Run<CutLabProcessResult, ObservedCutLab>(
-                (services, token) => services.GetRequiredService<ICutLabPageService>().ProcessAsync(new CutLabRequest
-                {
-                    DeckInputSource = DeckInputSource.PasteText,
-                    DeckText = current,
-                    Bracket = settings.Bracket,
-                }, token),
+            // Why: the typed analyzer takes the stored entries directly, so no pasted text or page session is built.
+            "cutlab" => await Run<CutLabAnalysisResult, ObservedCutLab>(
+                (services, token) => services.GetRequiredService<ICutLabAnalysisService>().AnalyzeAsync(
+                    entries, new CutLabAnalysisOptions { Bracket = settings.Bracket }, token),
                 result => new ObservedCutLab(result.CardCount, result.BoardCounts.MainboardCount, result.IsLegal,
                     CatalogNames(result.BannedCardsPresent), result.CommanderSelectionRequired, CatalogNames(result.CommanderChoices),
                     result.RoleAssignmentsByCardName
