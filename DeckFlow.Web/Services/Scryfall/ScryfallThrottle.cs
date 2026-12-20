@@ -29,14 +29,11 @@ internal static class ScryfallThrottle
     // build completes" vs "packet build fails with try-again-shortly".
     private static readonly TimeSpan RetryAfterCap = TimeSpan.FromSeconds(30);
 
-    // Fallback delay used when a 429 response is missing/unparseable Retry-After (Cloudflare BIC
-    // and burst-detection 429s often omit it). Conservative — long enough to clear the typical
-    // Cloudflare burst window without making single-call latency feel broken.
-    private static readonly TimeSpan FallbackRetryDelay = TimeSpan.FromSeconds(2);
+    // Minimum delay when a 429 includes a usable Retry-After.
+    private static readonly TimeSpan MinRetryDelay = TimeSpan.FromSeconds(2);
 
-    // Maximum number of 429-recovery retries from inside the throttle. Two retries keep total
-    // wall time bounded (worst case 2 * RetryAfterCap = 60s) while giving the request enough
-    // attempts to ride out brief Cloudflare 429 spikes that the packet build flow tends to see.
+    // Retries apply only to 429s with a parseable Retry-After at or below RetryAfterCap.
+    // Two retries keep total wait time bounded (worst case 2 * RetryAfterCap = 60s).
     private const int MaxRetryAttempts = 2;
 
     /// <summary>
@@ -62,8 +59,8 @@ internal static class ScryfallThrottle
     /// <summary>
     /// Executes a Scryfall request under that endpoint's own throttle gate. If the response is
     /// 429 the call is retried up to <see cref="MaxRetryAttempts"/> times, honoring Retry-After
-    /// when present (delta-seconds OR HTTP-date) and falling back to a short delay when the
-    /// header is missing.
+    /// when parseable (delta-seconds or HTTP-date) and at or below the cap. Scryfall blocks
+    /// clients for 30 seconds after a 429, so a missing or unparseable header ends retries.
     /// </summary>
     public static async Task<RestResponse<T>> ExecuteAsync<T>(
         ScryfallEndpoint endpoint,
@@ -140,18 +137,14 @@ internal static class ScryfallThrottle
     }
 
     /// <summary>
-    /// Resolves the actual delay to honor for a 429 response. Returns the upstream-provided
-    /// Retry-After (capped at <see cref="RetryAfterCap"/>) when present and parseable; falls
-    /// back to <see cref="FallbackRetryDelay"/> when the header is missing/unparseable; returns
-    /// null when the upstream is asking us to wait longer than the cap (caller should give up).
+    /// Applies the minimum delay to a parseable Retry-After at or below <see cref="RetryAfterCap"/>.
+    /// Returns null when the header is missing, unparseable, or above the cap.
     /// </summary>
     private static TimeSpan? ResolveRetryDelay(TimeSpan? retryAfter)
     {
         if (retryAfter is null)
         {
-            // No usable Retry-After header — Cloudflare BIC/burst 429s commonly omit it. A short
-            // fallback wait clears the typical burst window without surfacing the 429 to the user.
-            return FallbackRetryDelay;
+            return null;
         }
 
         if (retryAfter.Value > RetryAfterCap)
@@ -160,7 +153,7 @@ internal static class ScryfallThrottle
             return null;
         }
 
-        return retryAfter.Value < FallbackRetryDelay ? FallbackRetryDelay : retryAfter.Value;
+        return retryAfter.Value < MinRetryDelay ? MinRetryDelay : retryAfter.Value;
     }
 
     private static TimeSpan? ReadRetryAfter(RestResponse response)

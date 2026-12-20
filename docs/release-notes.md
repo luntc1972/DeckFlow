@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Scryfall:** A 429 response without a usable `Retry-After` header now fails immediately. Scryfall blocks the client for 30 seconds after a 429, so the old 2-second retry could not succeed. A 429 with a `Retry-After` of 30 seconds or less still triggers up to two retries.
 - **cEDH mana base:** The enabled hybrid land target now subtracts 5.5 lands from the singleton curve. In the December 2026 calibration on 3,768 tournament decks, 22.6% fell below the hybrid target, or 10.6% with ritual credit.
 - **Studio Review:** Published and published-hidden entries are hidden by default. Clear **Hide published** to see them.
 - **Studio:** When the port is already in use, the startup log now tells you to set `Kestrel__Endpoints__Http__Url`. It previously suggested `ASPNETCORE_URLS`, which the packaged Studio endpoint overrides.

@@ -190,7 +190,9 @@ public sealed class ScryfallTaggerLookupServiceTests
         await sut.LookupOracleTagsAsync("Thrasios, Triton Hero", CancellationToken.None);
         await sut.LookupOracleTagsAsync("Thrasios, Triton Hero", CancellationToken.None);
 
-        Assert.Equal(6, scryfallMock.GetMatchCount(route));
+        // Why: a 429 without Retry-After is not retried inside ScryfallThrottle, so each
+        // lookup makes one request; 2 (not 1) proves the failure is not cached across calls.
+        Assert.Equal(2, scryfallMock.GetMatchCount(route));
     }
 
     [Fact]

@@ -63,7 +63,7 @@ public sealed class ScryfallThrottleTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_Generic_RetriesFor429WithFallbackDelay_WhenRetryAfterMissing()
+    public async Task ExecuteAsync_Generic_DoesNotRetryFor429_WhenRetryAfterMissing()
     {
         var response = CreateResponse<int>(HttpStatusCode.TooManyRequests);
         var calls = 0;
@@ -75,8 +75,23 @@ public sealed class ScryfallThrottleTests
         }, CancellationToken.None);
 
         Assert.Same(response, result);
-        // MaxRetryAttempts (=2) + 1 initial call = 3 total; ScryfallThrottle.cs:30 const is private — see CONTEXT D-06 / Codex 2026-05-21 verification.
-        Assert.Equal(3, calls);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Generic_DoesNotRetryFor429_WhenRetryAfterUnparseable()
+    {
+        var response = CreateResponse<int>(HttpStatusCode.TooManyRequests, ("Retry-After", "invalid"));
+        var calls = 0;
+
+        var result = await ScryfallThrottle.ExecuteAsync<int>(ScryfallEndpoint.Collection, _ =>
+        {
+            calls++;
+            return Task.FromResult(response);
+        }, CancellationToken.None);
+
+        Assert.Same(response, result);
+        Assert.Equal(1, calls);
     }
 
     [Fact]
@@ -129,7 +144,7 @@ public sealed class ScryfallThrottleTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_NonGeneric_RetriesFor429WithFallbackDelay_WhenRetryAfterMissing()
+    public async Task ExecuteAsync_NonGeneric_DoesNotRetryFor429_WhenRetryAfterMissing()
     {
         var response = CreateResponse(HttpStatusCode.TooManyRequests);
         var calls = 0;
@@ -141,8 +156,23 @@ public sealed class ScryfallThrottleTests
         }, CancellationToken.None);
 
         Assert.Same(response, result);
-        // MaxRetryAttempts (=2) + 1 initial call = 3 total; ScryfallThrottle.cs:30 const is private — see CONTEXT D-06 / Codex 2026-05-21 verification.
-        Assert.Equal(3, calls);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NonGeneric_DoesNotRetryFor429_WhenRetryAfterUnparseable()
+    {
+        var response = CreateResponse(HttpStatusCode.TooManyRequests, ("Retry-After", "invalid"));
+        var calls = 0;
+
+        var result = await ScryfallThrottle.ExecuteAsync(ScryfallEndpoint.Named, _ =>
+        {
+            calls++;
+            return Task.FromResult(response);
+        }, CancellationToken.None);
+
+        Assert.Same(response, result);
+        Assert.Equal(1, calls);
     }
 
     [Fact]
