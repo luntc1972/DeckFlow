@@ -20,7 +20,7 @@ namespace DeckFlow.Web.Tests;
 public sealed class ManabaseCommunityBaselineWiringTests
 {
     [Fact]
-    public void PortableContracts_LiveInCoreAssembly_ImplementationsStayInWeb()
+    public void PortableContractsAndAnalyzer_LiveInCore_BaselineProvidersStayInWeb()
     {
         var core = typeof(ManabaseReport).Assembly;
         Type[] portable =
@@ -31,7 +31,7 @@ public sealed class ManabaseCommunityBaselineWiringTests
         ];
 
         Assert.All(portable, type => Assert.Same(core, type.Assembly));
-        Assert.NotSame(core, typeof(ManabaseAnalysisService).Assembly);
+        Assert.Same(core, typeof(ManabaseAnalysisService).Assembly);
         Assert.NotSame(core, typeof(ManabaseBaselineProvider).Assembly);
         Assert.NotSame(core, typeof(CedhLandBaselineProvider).Assembly);
     }
@@ -40,12 +40,12 @@ public sealed class ManabaseCommunityBaselineWiringTests
     public async Task AnalyzeAsync_BaselineFlagOff_LeavesCommunityBaselineNull()
     {
         var (entries, cards) = Fixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = false,
             }),
             manabaseBaseline: new FakeManabaseBaselineProvider(
                 new Dictionary<int, ManabaseBracketBaseline>
@@ -105,12 +105,12 @@ public sealed class ManabaseCommunityBaselineWiringTests
     public async Task AnalyzeAsync_BaselineFlagOn_NullProvider_ReturnsNullCommunityBaseline()
     {
         var (entries, cards) = Fixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync("paste", "Baseline Deck", new ManabaseAnalysisOptions { Mode = ManabaseMode.Cedh });
@@ -124,12 +124,12 @@ public sealed class ManabaseCommunityBaselineWiringTests
         IReadOnlyDictionary<int, ManabaseBracketBaseline> rows)
     {
         var (entries, cards) = Fixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
             }),
             manabaseBaseline: new FakeManabaseBaselineProvider(rows));
 

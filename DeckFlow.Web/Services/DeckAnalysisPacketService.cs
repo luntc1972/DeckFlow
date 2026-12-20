@@ -182,7 +182,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         // of manabase or merged text cannot replay a stale flag-ON prompt (cf. WinConMap and the
         // followup_packet_cache_flag_replay regression). Live byte-identity is guarded by the
         // flag-gated append in ManabaseReportTextBuilder.
-        ManabaseAnalysisService.KeepShapesFlagKey,
+        ManabaseAnalysisFlagKeys.KeepShapesFlagKey,
     ];
 
     /// <summary>

@@ -25,21 +25,21 @@ public static class ManabaseServiceCollectionExtensions
 
         services.AddMemoizingDeckEntryLoader();
         services.AddScoped<IManabaseAnalysisService>(sp =>
-            new ManabaseAnalysisService(
+            ManabaseAnalysisComposition.Create(
                 sp.GetRequiredService<MemoizingDeckEntryLoader>(),
-                new ManabaseScryfallCardResolver(
-                    sp.GetRequiredService<IScryfallCardResolver>(),
-                    // Why: require the singleton so a dropped registration fails loudly instead of disabling the shared protocol.
-                    sp.GetRequiredService<IScryfallCollectionProtocol>(),
-                    // Why: require the singleton so a dropped registration fails loudly instead of disabling the cache.
-                    sp.GetRequiredService<ScryfallCollectionCardCache>()),
-                new ManabaseAnalysisFeatureFlags(sp.GetService<IFeatureFlagCache>()),
-                new ManabaseRoleEvidenceProvider(
-                    sp.GetService<ICategoryKnowledgeReader>(),
-                    sp.GetService<ICommanderSpellbookService>()),
-                sp.GetService<ILogger<ManabaseAnalysisService>>(),
-                sp.GetService<ICedhLandBaselineProvider>(),
-                sp.GetService<IManabaseBaselineProvider>()));
+                sp.GetRequiredService<IScryfallCardResolver>(),
+                // Why: named arguments keep the original resolution order (protocol, then cache, then optional services).
+                // Require the protocol singleton so a dropped registration fails loudly instead of disabling it.
+                collectionProtocol: sp.GetRequiredService<IScryfallCollectionProtocol>(),
+                // Why: require the singleton so a dropped registration fails loudly instead of disabling the cache.
+                collectionCardCache: sp.GetRequiredService<ScryfallCollectionCardCache>(),
+                featureFlags: sp.GetService<IFeatureFlagCache>(),
+                categoryKnowledge: sp.GetService<ICategoryKnowledgeReader>(),
+                spellbook: sp.GetService<ICommanderSpellbookService>(),
+                // Why: the factory's category string keeps the logger category the Web-hosted service used.
+                logger: sp.GetService<ILoggerFactory>()?.CreateLogger(ManabaseAnalysisComposition.LoggerCategory),
+                cedhLandBaseline: sp.GetService<ICedhLandBaselineProvider>(),
+                manabaseBaseline: sp.GetService<IManabaseBaselineProvider>()));
 
         return services;
     }

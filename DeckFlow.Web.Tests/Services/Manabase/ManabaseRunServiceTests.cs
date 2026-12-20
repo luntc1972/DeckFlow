@@ -35,7 +35,7 @@ public sealed class ManabaseRunServiceTests
         };
         var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
         {
-            [ManabaseAnalysisService.BaselineFlagKey] = baseline,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = baseline,
         });
         var controller = new ManabaseController(analysis, new StubCardSearchService(),
             new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance, new PacketSessionCache())
@@ -98,7 +98,7 @@ public sealed class ManabaseRunServiceTests
         };
         var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
         {
-            [ManabaseAnalysisService.BaselineFlagKey] = baseline,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = baseline,
         });
         var service = new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
         var request = new ManabaseRequest
@@ -162,7 +162,7 @@ public sealed class ManabaseRunServiceTests
         var classifier = new FakeBracketClassificationService { Exception = new OperationCanceledException() };
         var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
         {
-            [ManabaseAnalysisService.BaselineFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var analysis = new CapturingAnalysis();
         var service = new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
@@ -228,7 +228,7 @@ public sealed class ManabaseRunServiceTests
         var classifier = new FakeBracketClassificationService { Exception = new OperationCanceledException() };
         var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
         {
-            [ManabaseAnalysisService.BaselineFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var service = new ManabaseRunService(new CapturingAnalysis(), flags, classifier,
             NullLogger<ManabaseRunService>.Instance);
@@ -240,8 +240,8 @@ public sealed class ManabaseRunServiceTests
     {
         var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
         {
-            [ManabaseAnalysisService.FocusedTierFlagKey] = true,
-            [ManabaseAnalysisService.BaselineFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var request = new ManabaseRequest { Mode = ManabaseMode.Focused, Bracket = 5 };
         var service = new ManabaseRunService(new CapturingAnalysis(), flags,
@@ -259,8 +259,8 @@ public sealed class ManabaseRunServiceTests
         var analysis = new CapturingAnalysis();
         var runFlags = new FakeFeatureFlagCache(new Dictionary<string, bool>
         {
-            [ManabaseAnalysisService.FocusedTierFlagKey] = true,
-            [ManabaseAnalysisService.BaselineFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var controller = new ManabaseController(analysis, new StubCardSearchService(), new ManabaseRunService(analysis, runFlags,
                 new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
@@ -286,8 +286,8 @@ public sealed class ManabaseRunServiceTests
         IManabaseRunService service = new ManabaseRunService(new CapturingAnalysis(),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.FocusedTierFlagKey] = enabled,
-                [ManabaseAnalysisService.BaselineFlagKey] = enabled,
+                [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = enabled,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = enabled,
             }), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance);
         Assert.Equal(enabled, service.IsFocusedTierEnabled());
         Assert.Equal(enabled, service.IsBaselineFlagEnabled());
@@ -380,8 +380,8 @@ public sealed class ManabaseRunServiceTests
             bool enabled = ++SnapshotCalls <= 2;
             return new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.FocusedTierFlagKey] = enabled,
-                [ManabaseAnalysisService.BaselineFlagKey] = enabled,
+                [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = enabled,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = enabled,
             };
         }
     }

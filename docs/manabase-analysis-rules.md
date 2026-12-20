@@ -11,7 +11,7 @@ to the repo root; `MA` = `DeckFlow.Core/Manabase/ManabaseAnalyzer.cs`,
 `RDB` = `DeckFlow.Core/Manabase/ManabaseRampDrawBudget.cs`,
 `VS` = `DeckFlow.Core/Manabase/ManabaseVerdictSynthesizer.cs`,
 `PRC` = `DeckFlow.Core/Manabase/PlanRoleClassifier.cs`,
-`MAS` = `DeckFlow.Web/Services/Manabase/ManabaseAnalysisService.cs`.
+`MAS` = `DeckFlow.Core/Manabase/ManabaseAnalysisService.cs`.
 
 ## Pipeline
 
@@ -25,9 +25,9 @@ decklist
   → 6. Verdict synthesis         (Mdl health, VS, PrimaryFix) → four-tier health, biggest fix, plain-language
 ```
 
-Nearly every accuracy knob is a **feature flag**, read from the current cached snapshot on each `IsFlagOn` call
+Nearly every accuracy knob is a **feature flag**, read from the current cached snapshot on each `IsFeatureOn` call
 and threaded down as a plain argument; see the [Feature Flag Catalog](#feature-flag-catalog).
-`IsFlagOn` is **fail-safe OFF** — a missing key reads `false` ([`MAS:723–726`](../DeckFlow.Web/Services/Manabase/ManabaseAnalysisService.cs#L723-L726)),
+`IsFeatureOn` is **fail-safe OFF** — a missing key reads `false` ([`MAS:388–389`](../DeckFlow.Core/Manabase/ManabaseAnalysisService.cs#L388-L389)),
 deliberately unlike the generic cache default.
 
 ---
@@ -336,7 +336,7 @@ Strict priority: **ColorSources** (largest `Deficit > 1`) → **Lands** (only if
 1. Per-color issues from `ColorIssueFindings` (the exact set the health band uses, so the verdict can't say "no changes needed" beside a Workable/Needs-work chip) — [`VS:49–57`](../DeckFlow.Core/Manabase/ManabaseVerdictSynthesizer.cs#L49-L57).
 2. Land line if `LandDelta < −1 && !LandShortfallCoveredByRamp` — [`VS:59–65`](../DeckFlow.Core/Manabase/ManabaseVerdictSynthesizer.cs#L59-L65).
 3. Ramp-light / draw-light budget lines, each tagged "(community heuristic, not Karsten math)" — [`VS:107–111`](../DeckFlow.Core/Manabase/ManabaseVerdictSynthesizer.cs#L107-L111), [`ManabaseWording.cs:50–52`](../DeckFlow.Core/Manabase/ManabaseWording.cs#L50-L52).
-Per-color "add N sources" wording is now explicitly tagged as **heuristic guidance** on the page, in the `.txt` artifact, and in the swap prompt; the shortfall count is advisory wording only, not a new math path. The same shared helper also removed the last user-visible `(s)` artifacts from the summary / biggest-fix / lens surfaces. No-issue path: on the balanced budget → "in balance"; on a surplus/heavy side → "is outside the community ramp target / draw band" (deliberately not "close enough" or "in balance") — [`VS:132–140`](../DeckFlow.Core/Manabase/ManabaseVerdictSynthesizer.cs#L132-L140). cEDH uses the flag as a UI-gloss gate ([`MAS:561–566`](../DeckFlow.Web/Services/Manabase/ManabaseAnalysisService.cs#L561-L566)).
+Per-color "add N sources" wording is now explicitly tagged as **heuristic guidance** on the page, in the `.txt` artifact, and in the swap prompt; the shortfall count is advisory wording only, not a new math path. The same shared helper also removed the last user-visible `(s)` artifacts from the summary / biggest-fix / lens surfaces. No-issue path: on the balanced budget → "in balance"; on a surplus/heavy side → "is outside the community ramp target / draw band" (deliberately not "close enough" or "in balance") — [`VS:132–140`](../DeckFlow.Core/Manabase/ManabaseVerdictSynthesizer.cs#L132-L140). cEDH uses the flag as a UI-gloss gate ([`MAS:305–311`](../DeckFlow.Core/Manabase/ManabaseAnalysisService.cs#L305-L311)).
 
 ---
 
@@ -369,7 +369,7 @@ Keys read via `MAS.IsFlagOn` (fail-safe OFF). Seed defaults in `FeatureFlagStore
 | `analysis.manabase.restricted-lands` | **OFF** | Ships OFF by default and is enabled on deckflow.gg. Enable the restricted-land approximation for Cavern of Souls, Unclaimed Territory, Ancient Ziggurat, and Nykthos, Shrine to Nyx. Off = byte-identical; on also surfaces name-matched land-row disclosure markers, a gated footnote, and one unsupported-interactions entry naming the affected lands. |
 | `analysis.manabase.cedh-land-target` | **OFF** | cEDH only. Replaces the flat 28-floor target with a curve-anchored target that can blend halfway toward a committed commander baseline when the baseline has `n ≥ 10`. Off = byte-identical. |
 
-**Hardcoded, no flag**: `gateRampOnCastable = true` — P4 gated-ramp is always on ([`MAS:526–534`](../DeckFlow.Web/Services/Manabase/ManabaseAnalysisService.cs#L526-L534)); before crediting a ramp piece the sim verifies the ramp's own colored cost is payable.
+**Hardcoded, no flag**: `gateRampOnCastable = true` — P4 gated-ramp is always on ([`MAS:269–272`](../DeckFlow.Core/Manabase/ManabaseAnalysisService.cs#L269-L272)); before crediting a ramp piece the sim verifies the ramp's own colored cost is payable.
 
 ---
 

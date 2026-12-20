@@ -13,19 +13,19 @@ public sealed class CliBaselineFlagOverlayTests
     public void Snapshot_BaselineMissingOrFalse_OverridesOnlyBaseline(bool present)
     {
         var inner = new FakeCache();
-        if (present) inner.Flags[ManabaseAnalysisService.BaselineFlagKey] = false;
+        if (present) inner.Flags[ManabaseAnalysisFlagKeys.BaselineFlagKey] = false;
         inner.Flags["accuracy"] = false;
         inner.Flags["scry-credit"] = true;
         var overlay = new CliBaselineFlagOverlay(inner);
         var snapshot = overlay.Snapshot();
-        Assert.True(snapshot[ManabaseAnalysisService.BaselineFlagKey]);
+        Assert.True(snapshot[ManabaseAnalysisFlagKeys.BaselineFlagKey]);
         Assert.False(snapshot["accuracy"]);
         Assert.True(snapshot["scry-credit"]);
         Assert.False(snapshot.ContainsKey("absent"));
-        Assert.True(overlay.IsEnabled(ManabaseAnalysisService.BaselineFlagKey));
+        Assert.True(overlay.IsEnabled(ManabaseAnalysisFlagKeys.BaselineFlagKey));
         Assert.False(overlay.IsEnabled("accuracy"));
         Assert.True(overlay.IsEnabled("scry-credit"));
-        Assert.False(inner.IsEnabled(ManabaseAnalysisService.BaselineFlagKey));
+        Assert.False(inner.IsEnabled(ManabaseAnalysisFlagKeys.BaselineFlagKey));
         inner.Flags["scry-credit"] = false;
         Assert.True(snapshot["scry-credit"]);
     }

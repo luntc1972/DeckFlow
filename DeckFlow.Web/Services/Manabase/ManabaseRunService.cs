@@ -154,11 +154,11 @@ public sealed class ManabaseRunService : IManabaseRunService
 
     /// <inheritdoc />
     public bool IsBaselineFlagEnabled()
-        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.BaselineFlagKey, out bool enabled)
+        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisFlagKeys.BaselineFlagKey, out bool enabled)
             && enabled;
 
     /// <inheritdoc />
     public bool IsFocusedTierEnabled()
-        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.FocusedTierFlagKey, out bool enabled)
+        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisFlagKeys.FocusedTierFlagKey, out bool enabled)
             && enabled;
 }

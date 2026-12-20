@@ -2,17 +2,13 @@ using System.Diagnostics;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
-using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
-using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <inheritdoc />
 public sealed class ManabaseAnalysisService : IManabaseAnalysisService
@@ -34,166 +30,33 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
     private static readonly HashSet<string> AnalyzedBoards =
         new(StringComparer.OrdinalIgnoreCase) { "mainboard", "commander" };
 
-    /// <summary>
-    /// Flag key: bundles the settled sim-accuracy knobs (mana quantity, ramp-credit-v2,
-    /// color-aware mulligan, land-ramp sim, health-band headline floor, pay-life untapped, and the
-    /// conditional-untapped land census). MDFC land backs are modeled as real lands unconditionally
-    /// (no longer gated by this flag). Seeded ON.
-    /// </summary>
-    public const string AccuracyFlagKey = "analysis.manabase.accuracy";
-
-    /// <summary>
-    /// MQ-health-band flag key: when enabled, the composite-weakest color's worst-spell cast %
-    /// feeds the health-band verdict (Functional→Workable when below the mode's support threshold).
-    /// Seeded OFF — promoted to ON after a full 9-deck calibration regression guard passes.
-    /// </summary>
-    public const string HealthBandCastabilityFlagKey = "analysis.manabase.health-band-castability";
-
-    /// <summary>
-    /// Phase-71 flag key: when enabled, Casual mode computes a deterministic plain-language verdict
-    /// plus ramp/draw budget advisory; cEDH uses the same gate for UI glosses only. Seeded OFF.
-    /// </summary>
-    public const string PlainLanguageVerdictFlagKey = "analysis.manabase.plain-language-verdict";
-
-    /// <summary>
-    /// Phase-72 flag key: seeded OFF; gates the command-zone castability callout plus companion
-    /// modeling in Casual mode.
-    /// </summary>
-    public const string CommanderCastabilityFlagKey = "analysis.manabase.commander-castability";
-
-    /// <summary>
-    /// Phase-75 flag key: seeded OFF; gates the tap-analyzer card on the mana base page plus the
-    /// "Untapped Sources:" block in the paste artifact. Read fail-safe OFF; off = byte-identical output.
-    /// </summary>
-    public const string TapAnalyzerFlagKey = "analysis.manabase.tap-analyzer";
-
-    /// <summary>
-    /// Phase-81 flag key: seeded OFF; gates the opening-hand / mulligan-evaluator block on the mana
-    /// base page plus the "Opening Hand (mulligan)" block in the paste artifact. Read fail-safe OFF;
-    /// off = byte-identical output.
-    /// </summary>
-    public const string MulliganEvalFlagKey = "analysis.manabase.mulligan-eval";
-
-    /// <summary>
-    /// cEDH interaction-lens flag key: seeded ON; gates the cEDH-only early-interaction lens, the
-    /// full castability-table exposure in cEDH mode, and the related prompt-artifact blocks. Read
-    /// fail-safe OFF; off = byte-identical output.
-    /// </summary>
-    public const string CedhInteractionLensFlagKey = "analysis.manabase.cedh-interaction-lens";
-
-    /// <summary>
-    /// Plan-presence flag key: seeded OFF. Gates the "with a plan" opener stat; the role-classification
-    /// I/O it shares with the cEDH interaction lens (batched category lookup + Commander Spellbook combo
-    /// fetch) also runs when that lens flag is on in cEDH mode. Read fail-safe OFF.
-    /// </summary>
-    public const string PlanPresenceFlagKey = "analysis.manabase.plan-presence";
-
-    /// <summary>
-    /// cEDH three-shape opening-hand keep gate (explosive / early-engine / interaction-bridge) plus the
-    /// casual curve-coverage read. Seeded OFF; flip after UAT. Off = byte-identical output.
-    /// </summary>
-    public const string KeepShapesFlagKey = "analysis.manabase.keep-shapes";
-
-    /// <summary>
-    /// Focused mid-power tier flag key: seeded OFF. Gates the third deck-type radio and the 85%
-    /// color-support threshold path; off = byte-identical to Casual.
-    /// </summary>
-    public const string FocusedTierFlagKey = "analysis.manabase.focused-tier";
-
-    /// <summary>
-    /// Display-only source-list flag key: seeded OFF. Gates the nested source disclosures inside the
-    /// untapped-sources lens; analyzer data stays unconditional and deterministic.
-    /// </summary>
-    public const string SourceListFlagKey = "analysis.manabase.source-list"; // Why: display-only; never mutates prompt or packet artifacts.
-
-    /// <summary>
-    /// Ritual-burst flag key: seeded OFF. Credits instant/sorcery rituals (Dark Ritual, Rite of Flame,
-    /// Cabal Ritual) as one-shot burst mana in the castability sim, cEDH mode only. Read fail-safe OFF;
-    /// off = byte-identical output.
-    /// </summary>
-    public const string RitualBurstFlagKey = "analysis.manabase.ritual-burst-mana";
-
-    /// <summary>
-    /// Ritual land-credit flag key: seeded OFF. Applies a cEDH-only strategic land-target credit
-    /// for net-positive rituals. Deliberately separate from ritual-burst-mana, which changes only
-    /// the tactical castability sim.
-    /// </summary>
-    public const string RitualLandCreditFlagKey = "analysis.manabase.ritual-land-credit";
-
-    /// <summary>
-    /// Cheap scry source-credit flag key: seeded ON. Adds 0.2 any-color effective sources per
-    /// qualifying cheap scry spell copy, analyzer-only; castability and land target stay unchanged.
-    /// </summary>
-    public const string ScryCreditFlagKey = "analysis.manabase.scry-credit";
-
-    /// <summary>
-    /// Colorless/snow requirement flag key: seeded ON. Tracks true <c>{C}</c> and snow <c>{S}</c>
-    /// costs as separate source categories in the analyzer and castability sim; off = byte-identical.
-    /// </summary>
-    public const string ColorlessSnowFlagKey = "analysis.manabase.colorless-snow";
-
-    /// <summary>
-    /// Restricted-lands flag key: seeded OFF. When enabled, the classifier applies the D-03
-    /// composition-gated approximation for Cavern/Unclaimed/Ziggurat/Nykthos and surfaces the
-    /// deck-level disclosure names; off = byte-identical historic output.
-    /// </summary>
-    public const string RestrictedLandsFlagKey = "analysis.manabase.restricted-lands";
-
-    /// <summary>
-    /// cEDH land-target flag key: seeded OFF. When enabled, cEDH uses the hybrid curve-anchored land
-    /// target with an optional commander baseline nudge; off = byte-identical historic behavior.
-    /// </summary>
-    public const string CedhLandTargetFlagKey = "analysis.manabase.cedh-land-target";
-
-    /// <summary>
-    /// Community-baseline flag key: when ON, attaches the empirical per-bracket land baseline block
-    /// to the result (display-only, beside Karsten). Seeded OFF; OFF → byte-identical output.
-    /// </summary>
-    public const string BaselineFlagKey = "analysis.manabase.baseline";
-
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IManabaseCardResolver _cardResolver;
     private readonly IManabaseAnalysisFeatures? _features;
     private readonly IManabaseRoleEvidenceProvider? _roleEvidence;
-    private readonly ILogger<ManabaseAnalysisService> _logger;
+    private readonly ILogger _logger;
     private readonly ICedhLandBaselineProvider? _cedhLandBaseline;
     private readonly IManabaseBaselineProvider? _manabaseBaseline;
 
-    /// <summary>Creates the analysis service over the Scryfall transport providers.</summary>
-    /// <remarks>
-    /// Compatibility overload: wraps the providers in a <c>ManabaseScryfallCardResolver</c> and the flag
-    /// cache, category reader and Spellbook service in their typed Web adapters.
-    /// </remarks>
-    public ManabaseAnalysisService(
-        IDeckEntryLoader deckEntryLoader,
-        IScryfallCardResolver scryfallCardResolver,
-        IFeatureFlagCache? featureFlags = null,
-        ICategoryKnowledgeReader? categoryKnowledge = null,
-        ICommanderSpellbookService? spellbook = null,
-        ILogger<ManabaseAnalysisService>? logger = null,
-        ICedhLandBaselineProvider? cedhLandBaseline = null,
-        IManabaseBaselineProvider? manabaseBaseline = null,
-        ScryfallCollectionCardCache? collectionCardCache = null,
-        IScryfallCollectionProtocol? collectionProtocol = null)
-        : this(
-            deckEntryLoader,
-            new ManabaseScryfallCardResolver(scryfallCardResolver, collectionProtocol, collectionCardCache),
-            new ManabaseAnalysisFeatureFlags(featureFlags),
-            new ManabaseRoleEvidenceProvider(categoryKnowledge, spellbook),
-            logger,
-            cedhLandBaseline,
-            manabaseBaseline)
-    {
-    }
-
     /// <summary>Creates the analysis service over typed card, feature and role-evidence ports.</summary>
-    /// <remarks>Absent features read as off; absent role evidence behaves as no combo and no category source.</remarks>
-    internal ManabaseAnalysisService(
+    /// <remarks>
+    /// Absent features read as off; absent role evidence behaves as no combo and no category source.
+    /// Hosts that hold raw transport adapters compose the ports before calling this constructor.
+    /// </remarks>
+    /// <param name="deckEntryLoader">Loads and normalizes the deck entries for a submitted source or URL.</param>
+    /// <param name="cardResolver">Resolves the deck's cards to normalized Scryfall card data.</param>
+    /// <param name="features">Feature decisions for the analysis; <see langword="null"/> reads every feature as off.</param>
+    /// <param name="roleEvidence">Combo and category evidence for plan-role tagging; <see langword="null"/> means no combo and no category source.</param>
+    /// <param name="logger">Receives stage timing and fail-open warnings; <see langword="null"/> uses <see cref="NullLogger.Instance"/>.</param>
+    /// <param name="cedhLandBaseline">Optional cEDH land-target baseline provider.</param>
+    /// <param name="manabaseBaseline">Optional community land-count baseline provider.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="deckEntryLoader"/> or <paramref name="cardResolver"/> is <see langword="null"/>.</exception>
+    public ManabaseAnalysisService(
         IDeckEntryLoader deckEntryLoader,
         IManabaseCardResolver cardResolver,
         IManabaseAnalysisFeatures? features = null,
         IManabaseRoleEvidenceProvider? roleEvidence = null,
-        ILogger<ManabaseAnalysisService>? logger = null,
+        ILogger? logger = null,
         ICedhLandBaselineProvider? cedhLandBaseline = null,
         IManabaseBaselineProvider? manabaseBaseline = null)
     {
@@ -204,7 +67,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         _cardResolver = cardResolver;
         _features = features;
         _roleEvidence = roleEvidence;
-        _logger = logger ?? NullLogger<ManabaseAnalysisService>.Instance;
+        _logger = logger ?? NullLogger.Instance;
         _cedhLandBaseline = cedhLandBaseline;
         _manabaseBaseline = manabaseBaseline;
     }

@@ -277,7 +277,7 @@ public sealed class ManabaseBracketResolutionTests
             new Dictionary<int, ManabaseBracketBaseline>(),
             flags: new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
             },
             cedhLandBaseline: new FakeCedhLandBaselineProvider(success: true, mean: 30.2, deckCount: 42, sd: 1.3, generated: "2026-07"));
 
@@ -302,8 +302,8 @@ public sealed class ManabaseBracketResolutionTests
             commanderRows: new Dictionary<string, ManabaseCommanderBaseline>(),
             flags: new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = true,
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
             },
             cedhLandBaseline: new FakeCedhLandBaselineProvider(success: true, mean: 30.2, deckCount: 42, sd: 1.3, generated: "2026-07"));
 
@@ -351,7 +351,7 @@ public sealed class ManabaseBracketResolutionTests
             service,
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
             }),
             classifier);
 
@@ -380,7 +380,7 @@ public sealed class ManabaseBracketResolutionTests
             service,
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
             }),
             classifier);
 
@@ -411,7 +411,7 @@ public sealed class ManabaseBracketResolutionTests
             service,
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
             }),
             classifier);
 
@@ -439,7 +439,7 @@ public sealed class ManabaseBracketResolutionTests
             service,
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = false,
             }),
             classifier);
 
@@ -467,12 +467,12 @@ public sealed class ManabaseBracketResolutionTests
         ManabaseBaselineScale baselineScale = ManabaseBaselineScale.Old)
     {
         (List<DeckEntry> fixtureEntries, List<ScryfallCard> fixtureCards) = Fixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader((entries ?? fixtureEntries).ToList()),
             new FakeResolver((cards ?? fixtureCards).ToList()),
             new FakeFeatureFlagCache((flags ?? new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.BaselineFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
             }).ToDictionary(kvp => kvp.Key, kvp => kvp.Value)),
             manabaseBaseline: new FakeManabaseBaselineProvider(rows, commanderRows) { BracketScale = baselineScale },
             cedhLandBaseline: cedhLandBaseline);
@@ -496,13 +496,13 @@ public sealed class ManabaseBracketResolutionTests
         var memo = new MemoizingDeckEntryLoader(inner);
         var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
         {
-            [ManabaseAnalysisService.BaselineFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var spellbook = new EmptySpellbook();
         var classifier = new BracketClassificationService(memo, spellbook, new EmbeddedCommanderRulesetProvider(),
             new BracketPromptVariantRegistry([new ChatGptBracketPromptVariant(), new ClaudeBracketPromptVariant(), new GeminiBracketPromptVariant()]),
             NullLogger<BracketClassificationService>.Instance);
-        var analyzer = new ManabaseAnalysisService(memo, new FakeResolver(cards), flags,
+        var analyzer = ManabaseAnalysisComposition.Create(memo, new FakeResolver(cards), flags,
             spellbook: spellbook,
             manabaseBaseline: new FakeManabaseBaselineProvider(new Dictionary<int, ManabaseBracketBaseline>
             {

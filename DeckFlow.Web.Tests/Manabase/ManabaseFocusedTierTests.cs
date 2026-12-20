@@ -202,7 +202,7 @@ public sealed class ManabaseFocusedTierTests
             new StubCardSearchService(),
             new ManabaseRunService(service, new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.FocusedTierFlagKey] = focusedTierEnabled,
+                [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = focusedTierEnabled,
             }), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())

@@ -99,7 +99,9 @@ public sealed class DiCompositionExtensionsTests
         Assert.NotNull(sp.GetRequiredService<IDeckPrimerPacketService>());
         var manabaseService = sp.GetRequiredService<IManabaseAnalysisService>();
         Assert.NotNull(manabaseService);
-        AssertUsesCollectionCacheSingleton(sp, manabaseService);
+        Assert.IsType<ManabaseAnalysisService>(manabaseService);
+        Assert.Same(typeof(ManabaseReport).Assembly, manabaseService.GetType().Assembly);
+        AssertUsesCollectionCacheSingleton(sp, GetManabaseCardResolverAdapter(manabaseService));
 
         // Resolve the eight prompt-variant registries (singletons)
         Assert.NotNull(sp.GetRequiredService<AnalysisPromptVariantRegistry>());
@@ -188,9 +190,19 @@ public sealed class DiCompositionExtensionsTests
             Assert.Same(resolver, field.GetValue(consumer));
         }
 
-        var protocolField = manabaseService.GetType().GetField("_collectionProtocol", BindingFlags.Instance | BindingFlags.NonPublic);
+        var manabaseResolver = GetManabaseCardResolverAdapter(manabaseService);
+        var protocolField = manabaseResolver.GetType().GetField("_collectionProtocol", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(protocolField);
-        Assert.Same(scope.ServiceProvider.GetRequiredService<IScryfallCollectionProtocol>(), protocolField.GetValue(manabaseService));
+        Assert.Same(scope.ServiceProvider.GetRequiredService<IScryfallCollectionProtocol>(), protocolField.GetValue(manabaseResolver));
+    }
+
+    // Why: the raw Scryfall dependencies moved off the analyzer; the Core analyzer now holds only
+    // the IManabaseCardResolver port, and the Web adapter behind it owns the cache and protocol.
+    private static ManabaseScryfallCardResolver GetManabaseCardResolverAdapter(object manabaseService)
+    {
+        var resolverField = manabaseService.GetType().GetField("_cardResolver", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(resolverField);
+        return Assert.IsType<ManabaseScryfallCardResolver>(resolverField.GetValue(manabaseService));
     }
 
     // Why: both guards prove the SAME invariant — a service resolved from the container holds the

@@ -306,7 +306,7 @@ public sealed class ManabaseCommandRunnerTests
         var flags = new CliBaselineFlagOverlayTests.FakeCache();
         if (enabled.HasValue)
         {
-            flags.Flags[ManabaseAnalysisService.FocusedTierFlagKey] = enabled.Value;
+            flags.Flags[ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = enabled.Value;
         }
 
         var services = ManabaseCommandRunner.CreateManabaseServices();
