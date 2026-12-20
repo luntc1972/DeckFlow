@@ -28,7 +28,8 @@ internal static class CutLabAnalysisComposition
         services.GetService<ICutLabPlanAffinityFactory>(),
         services.GetService<IEdhrecCommanderThemeService>(),
         services.GetService<ICutLabSimMode>(),
-        services.GetService<ICutLabSimRolesProvider>());
+        services.GetService<ICutLabSimRolesProvider>(),
+        services.GetService<ICutLabAnalysisDiagnostics>());
 
     internal static CutLabAnalysisService Create(
         IScryfallCardResolver cardResolver,
@@ -44,7 +45,8 @@ internal static class CutLabAnalysisComposition
         ICutLabPlanAffinityFactory? planAffinityFactory = null,
         IEdhrecCommanderThemeService? themeService = null,
         ICutLabSimMode? simMode = null,
-        ICutLabSimRolesProvider? simRolesProvider = null)
+        ICutLabSimRolesProvider? simRolesProvider = null,
+        ICutLabAnalysisDiagnostics? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(cardResolver);
         ArgumentNullException.ThrowIfNull(banListService);
@@ -66,7 +68,8 @@ internal static class CutLabAnalysisComposition
             themeService ?? NullEdhrecCommanderThemeService.Instance,
             simRolesProvider ?? new CutLabSimRolesProvider(analysisContextBuilder),
             logger ?? NullLogger<CutLabPageService>.Instance,
-            simMode);
+            simMode,
+            diagnostics ?? CutLabAnalysisDiagnostics.Instance);
     }
 
     /// <summary>Supplies empty simulation results when Cut Lab simulation is not configured.</summary>

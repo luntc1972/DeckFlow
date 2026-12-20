@@ -1,7 +1,6 @@
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>
 /// Typed Cut Lab analysis entry point. Accepts already-loaded deck entries so callers that hold

@@ -189,7 +189,7 @@ public sealed class CutLabPlanAffinityFactory : ICutLabPlanAffinityFactory
     }
 
     private Task<EdhrecThemeResult> FetchCommanderThemesAsync(string commanderName, CancellationToken cancellationToken)
-        => CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger!, [commanderName], cancellationToken);
+        => CutLabPlanThemes.FetchPlanThemeResultAsync(_themeService, _logger!, [commanderName], cancellationToken);
 
     private async Task<(IReadOnlyList<string> Names, bool Succeeded)> FetchThemeCardNamesAsync(string commanderName, string themeSlug, CancellationToken cancellationToken)
     {

@@ -52,5 +52,12 @@ public static class CutLabPoolRules
     /// <param name="nonCommanderCardCount">Quantity the caller chose to compare.</param>
     /// <returns><see langword="true"/> when the quantity is between <see cref="MinPoolCards"/> and <see cref="MaxPoolCards"/> inclusive.</returns>
     public static bool IsWithinBounds(int nonCommanderCardCount) =>
-        nonCommanderCardCount is >= MinPoolCards and <= MaxPoolCards;
+        IsAccepted(nonCommanderCardCount, validateMaximum: true);
+
+    /// <summary>Reports whether a pool size is accepted, optionally deferring the upper bound until resolution is final.</summary>
+    /// <param name="nonCommanderCardCount">Non-commander pool quantity to compare.</param>
+    /// <param name="validateMaximum">Whether counts above <see cref="MaxPoolCards"/> are rejected.</param>
+    /// <returns><see langword="false"/> when the count is below the minimum, or above the maximum while the maximum is validated.</returns>
+    public static bool IsAccepted(int nonCommanderCardCount, bool validateMaximum) =>
+        nonCommanderCardCount >= MinPoolCards && (!validateMaximum || nonCommanderCardCount <= MaxPoolCards);
 }

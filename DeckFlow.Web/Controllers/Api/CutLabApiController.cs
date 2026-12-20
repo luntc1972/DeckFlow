@@ -556,7 +556,7 @@ public sealed class CutLabApiController : ControllerBase
 
             IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
             (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags.Snapshot());
-            EdhrecThemeResult planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderNames, cancellationToken).ConfigureAwait(false);
+            EdhrecThemeResult planThemeResult = await CutLabPlanThemes.FetchPlanThemeResultAsync(_themeService, _logger, commanderNames, cancellationToken).ConfigureAwait(false);
 
             CutLabPlanProfile? postedProfile = state.Intent.PlanProfile;
             CutLabPlanProfile rebuiltProfile = CutLabPageService.BuildPlanProfile(

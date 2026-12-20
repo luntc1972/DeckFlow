@@ -1,5 +1,4 @@
 using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
 
 namespace DeckFlow.Web.Services.CutLab;
 
@@ -51,6 +50,25 @@ public static class CutLabPoolValidator
         bool commanderResolved = true,
         CutLabBoardSelection? boardSelection = null)
     {
+        if (CutLabPoolRules.IsAccepted(nonCommanderCardCount, validateMaximum))
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(DescribeRejection(nonCommanderCardCount, boardCounts, commanderResolved, boardSelection));
+    }
+
+    /// <summary>Builds the user-facing message for a pool size <see cref="CutLabPoolRules.IsAccepted"/> rejected.</summary>
+    /// <param name="nonCommanderCardCount">Rejected non-commander pool card count.</param>
+    /// <param name="boardCounts">Loaded per-board counts used for the breakdown display.</param>
+    /// <param name="commanderResolved">Whether at least one commander has been identified.</param>
+    /// <param name="boardSelection">Loaded board quantities and inclusion choices used for undersized-pool advice.</param>
+    internal static string DescribeRejection(
+        int nonCommanderCardCount,
+        BoardCounts? boardCounts,
+        bool commanderResolved,
+        CutLabBoardSelection? boardSelection)
+    {
         if (nonCommanderCardCount < MinPoolCards)
         {
             string message = "This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.";
@@ -71,31 +89,26 @@ public static class CutLabPoolValidator
                 }
             }
 
-            throw new InvalidOperationException(message);
+            return message;
         }
 
-        if (validateMaximum && nonCommanderCardCount > MaxPoolCards)
+        BoardCounts counts = boardCounts ?? new BoardCounts { MainboardCount = nonCommanderCardCount };
+        int excessCards = nonCommanderCardCount - MaxPoolCards;
+        string advice = (counts.SideboardCount >= excessCards, counts.MaybeboardCount >= excessCards) switch
         {
-            BoardCounts counts = boardCounts ?? new BoardCounts { MainboardCount = nonCommanderCardCount };
-            int excessCards = nonCommanderCardCount - MaxPoolCards;
-            string advice = (counts.SideboardCount >= excessCards, counts.MaybeboardCount >= excessCards) switch
-            {
-                (true, true) => " Deselect the sideboard or considering list to fit.",
-                (true, false) => " Deselect the sideboard to fit.",
-                (false, true) => " Deselect the considering list to fit.",
-                _ when counts.SideboardCount + counts.MaybeboardCount >= excessCards
-                    => " Deselect both the sideboard and considering list to fit.",
-                _ => string.Empty,
-            };
+            (true, true) => " Deselect the sideboard or considering list to fit.",
+            (true, false) => " Deselect the sideboard to fit.",
+            (false, true) => " Deselect the considering list to fit.",
+            _ when counts.SideboardCount + counts.MaybeboardCount >= excessCards
+                => " Deselect both the sideboard and considering list to fit.",
+            _ => string.Empty,
+        };
 
-            if (!commanderResolved)
-            {
-                throw new InvalidOperationException(
-                    $"No commander was identified. Add a Commander section and retry. Cut Lab supports at most {MaxPoolCards} non-commander cards.{advice}");
-            }
-
-            throw new InvalidOperationException(
-                $"This pool has {nonCommanderCardCount} non-commander cards — over Cut Lab's {MaxPoolCards} max. {counts.ToBreakdown()}.{advice}");
+        if (!commanderResolved)
+        {
+            return $"No commander was identified. Add a Commander section and retry. Cut Lab supports at most {MaxPoolCards} non-commander cards.{advice}";
         }
+
+        return $"This pool has {nonCommanderCardCount} non-commander cards — over Cut Lab's {MaxPoolCards} max. {counts.ToBreakdown()}.{advice}";
     }
 }

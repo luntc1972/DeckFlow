@@ -51,13 +51,7 @@ public sealed class CutLabResolvedCardCache
     {
         ArgumentNullException.ThrowIfNull(pool);
 
-        var normalized = pool
-            .Select(entry => new PoolKeyEntry(CutLabCardNames.Normalize(entry.Name), entry.Quantity))
-            .OrderBy(entry => entry.Name, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Quantity)
-            .ToArray();
-
-        return PacketSessionCache.ComputeKey(normalized);
+        return CutLabPoolKey.Compute(pool);
     }
 
     /// <summary>
@@ -69,7 +63,7 @@ public sealed class CutLabResolvedCardCache
     {
         ArgumentNullException.ThrowIfNull(pool);
 
-        return ComputePoolKey(pool.Select(card => (card.Name, card.Quantity)).ToArray());
+        return CutLabPoolKey.Compute(pool);
     }
 
     /// <summary>
@@ -287,7 +281,4 @@ public sealed class CutLabResolvedCardCache
 
         return Math.Max(total, 1);
     }
-
-    /// <summary>Contributes a normalized card name and quantity to a deterministic Cut Lab pool cache key.</summary>
-    private sealed record PoolKeyEntry(string Name, int Quantity);
 }

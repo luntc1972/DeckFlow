@@ -13,10 +13,9 @@ namespace DeckFlow.Web.Services.CutLab;
 /// <summary>Fail-open EDHREC theme source with bounded response parsing and memory caching.</summary>
 public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeService, IDisposable
 {
-    // Why: planning retained these product defaults for unobtrusive initial selection.
-    internal const double PreselectMinimumShare = 0.05;
-    // Why: planning retained these product defaults for unobtrusive initial selection.
-    internal const int PreselectMaximumThemes = 3;
+    // Why: the defaults live in Core beside the selector so every host preselects identically.
+    internal const double PreselectMinimumShare = CutLabPlanThemes.PreselectMinimumShare;
+    internal const int PreselectMaximumThemes = CutLabPlanThemes.PreselectMaximumThemes;
     internal const int MaxResponseBytes = 4 * 1024 * 1024;
     // Why: HttpClient bounds response bytes; this remains a defense against unexpectedly large text.
     internal const int MaxResponseCharacters = 4 * 1024 * 1024;
@@ -291,10 +290,7 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
     }
 
     internal static IReadOnlyList<CutLabCommanderTheme> SelectDefaultThemes(IReadOnlyList<CutLabCommanderTheme> themes)
-    {
-        var total = themes.Sum(x => x.DeckCount);
-        return total <= 0 ? [] : themes.Where(x => (double)x.DeckCount / total >= PreselectMinimumShare).Take(PreselectMaximumThemes).ToList();
-    }
+        => CutLabPlanThemes.SelectDefaultThemes(themes);
 
     private async Task<FetchResult> FetchAsync(string resource, string fileName, CancellationToken cancellationToken)
     {

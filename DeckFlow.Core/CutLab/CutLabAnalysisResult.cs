@@ -1,13 +1,10 @@
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>
-/// Result of typed Cut Lab analysis. Wraps the portable <see cref="CutLabAnalysisFacts"/> with the Web-only
-/// round plan, archetype suggestion and the raw inputs the page adapter projects into card text and combo
+/// Result of typed Cut Lab analysis. Wraps the portable <see cref="CutLabAnalysisFacts"/> with the
+/// round plan, archetype suggestion and the raw inputs the Web page adapter projects into card text and combo
 /// badge views. The page-only <c>DeckName</c>, <c>SerializedStateJson</c> and view dictionaries are filled in
 /// by the Web adapter.
 /// </summary>

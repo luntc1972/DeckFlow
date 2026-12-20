@@ -134,29 +134,6 @@ internal static class CutLabSharedHelpers
             })
             .ToArray();
     }
-
-    internal static async Task<EdhrecThemeResult> FetchPlanThemeResultAsync(
-        IEdhrecCommanderThemeService themeService,
-        ILogger logger,
-        IReadOnlyList<string> commanderNames,
-        CancellationToken cancellationToken)
-    {
-        string? commanderName = commanderNames.Count > 0 ? commanderNames[0] : null;
-        if (string.IsNullOrWhiteSpace(commanderName))
-        {
-            return new EdhrecThemeResult([], true);
-        }
-
-        try
-        {
-            return await themeService.GetCommanderThemesAsync(commanderName, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogWarning(exception, "Cut Lab: plan EDHREC theme lookup failed; continuing unavailable.");
-            return new EdhrecThemeResult([], true);
-        }
-    }
 }
 
 /// <summary>Default Cut Lab live-patch projection service.</summary>

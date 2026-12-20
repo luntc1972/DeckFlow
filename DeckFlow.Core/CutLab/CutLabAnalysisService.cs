@@ -1,6 +1,5 @@
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Commander;
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Loading;
@@ -8,19 +7,16 @@ using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Models.CutLab;
-using DeckFlow.Web.Services;
 using Microsoft.Extensions.Logging;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>
 /// Default typed Cut Lab analyzer: commander detection, pool checks, shared card resolution,
 /// working-list analysis, role overrides, findings, optional simulation, and warnings.
-/// Source loading and page-session serialization stay in <see cref="CutLabPageService"/>.
+/// Source loading and page-session serialization stay in the host's page adapter.
 /// </summary>
-internal sealed class CutLabAnalysisService : ICutLabAnalysisService
+public sealed class CutLabAnalysisService : ICutLabAnalysisService
 {
     /// <summary>Warning shown for a stored session with no bracket scale marker.</summary>
     public const string LegacyBracketScaleNotice =
@@ -39,8 +35,20 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
     private readonly ILogger _logger;
     private readonly ICutLabPlanAffinityFactory _planAffinityFactory;
     private readonly IEdhrecCommanderThemeService _themeService;
+    private readonly ICutLabAnalysisDiagnostics _diagnostics;
 
     /// <summary>Creates the analyzer using the providers resolved by its host.</summary>
+    /// <param name="banListService">Commander ban-list source.</param>
+    /// <param name="analysisContextBuilder">Shared card-resolution and analysis-context builder.</param>
+    /// <param name="simulationService">Simulation service for baseline and current metrics.</param>
+    /// <param name="features">Feature flags read per analysis.</param>
+    /// <param name="floorResolver">Role-floor resolver.</param>
+    /// <param name="planAffinityFactory">Plan-affinity source.</param>
+    /// <param name="themeService">Commander theme source. Failures degrade to an unavailable result.</param>
+    /// <param name="simRolesProvider">Final-roles provider used when simulation roles are enabled.</param>
+    /// <param name="logger">Logger for degraded-analysis warnings.</param>
+    /// <param name="simMode">Optional simulation mode flags.</param>
+    /// <param name="diagnostics">Optional host wording for lookup and pool-size failures. Defaults to plain Core text.</param>
     public CutLabAnalysisService(
         ICommanderBanListService banListService,
         ICutLabAnalysisContextBuilder analysisContextBuilder,
@@ -51,7 +59,8 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         IEdhrecCommanderThemeService themeService,
         ICutLabSimRolesProvider simRolesProvider,
         ILogger logger,
-        ICutLabSimMode? simMode = null)
+        ICutLabSimMode? simMode = null,
+        ICutLabAnalysisDiagnostics? diagnostics = null)
     {
         _banListService = banListService ?? throw new ArgumentNullException(nameof(banListService));
         _analysisContextBuilder = analysisContextBuilder ?? throw new ArgumentNullException(nameof(analysisContextBuilder));
@@ -63,6 +72,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         _simRolesProvider = simRolesProvider ?? throw new ArgumentNullException(nameof(simRolesProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _simMode = simMode;
+        _diagnostics = diagnostics ?? DefaultCutLabAnalysisDiagnostics.Instance;
     }
 
     internal ICutLabFloorResolver FloorResolver { get; }
@@ -106,7 +116,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         }
         catch (HttpRequestException exception)
         {
-            return Error(UpstreamErrorMessageBuilder.BuildScryfallMessage(exception), warnings);
+            return Error(_diagnostics.DescribeLookupFailure(exception), warnings);
         }
 
         IReadOnlyList<CutLabPoolCard> resolutionPool = analyzedEntries
@@ -133,14 +143,15 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         bool upperBoundValidationDeferred = _analysisContextBuilder.HasUnattemptedCards(resolutionPool);
         var commanderResolution = ResolveCommanderSelection(resolvedEntries, options.SelectedCommander);
 
-        int nonCommanderCardCount;
-        try
+        string? poolRejection = ValidateAnalyzedPool(
+            resolvedEntries,
+            commanderResolution,
+            boardSelection,
+            out int nonCommanderCardCount,
+            !upperBoundValidationDeferred);
+        if (poolRejection is not null)
         {
-            nonCommanderCardCount = ValidateAnalyzedPool(resolvedEntries, commanderResolution, boardSelection, !upperBoundValidationDeferred);
-        }
-        catch (InvalidOperationException exception)
-        {
-            return Error(exception.Message, warnings);
+            return Error(poolRejection, warnings);
         }
 
         // Why: a null prior state is an empty hidden-field round trip, which starts on the December 2026 scale.
@@ -150,7 +161,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
             warnings.Add(LegacyBracketScaleNotice);
         }
 
-        EdhrecThemeResult planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
+        EdhrecThemeResult planThemeResult = await CutLabPlanThemes.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<string> initialCommanderNames = commanderResolution.CommanderNames;
         var (preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey) = await RunAnalysisPassAsync(priorState, resolvedEntries, commanderResolution.CommanderNames, options, planThemeResult, resolutionPool, cancellationToken).ConfigureAwait(false);
 
@@ -170,16 +181,13 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
             {
                 // Why: final recovery can change commander identity, so theme validation must not
                 // retain results fetched for the earlier commander resolution snapshot.
-                planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
+                planThemeResult = await CutLabPlanThemes.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
             }
 
-            try
+            poolRejection = ValidateAnalyzedPool(finalResolvedEntries, commanderResolution, boardSelection, out nonCommanderCardCount);
+            if (poolRejection is not null)
             {
-                nonCommanderCardCount = ValidateAnalyzedPool(finalResolvedEntries, commanderResolution, boardSelection);
-            }
-            catch (InvalidOperationException exception)
-            {
-                return Error(exception.Message, warnings);
+                return Error(poolRejection, warnings);
             }
         }
 
@@ -277,7 +285,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
                 CutLabSimRoles? poolRoles = simRoles;
                 if (flagOn)
                 {
-                    string fullPoolKey = CutLabResolvedCardCache.ComputePoolKey(state.Pool);
+                    string fullPoolKey = CutLabPoolKey.Compute(state.Pool);
                     if (!string.Equals(poolKey, fullPoolKey, StringComparison.Ordinal))
                     {
                         poolRoles = await _simRolesProvider.BuildAsync(
@@ -516,7 +524,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
             unresolvedEntryNames,
             resolutionPool);
 
-        string poolKey = CutLabResolvedCardCache.ComputePoolKey(derivedWorkingList);
+        string poolKey = CutLabPoolKey.Compute(derivedWorkingList);
         CutLabAnalysisContext analysisContext = await _analysisContextBuilder.BuildAsync(
             derivedWorkingList,
             options.PlayExperience,
@@ -747,25 +755,35 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         return new CommanderResolution([], fallbackChoices, fallbackChoices.Length > 0);
     }
 
-    private static int ValidateAnalyzedPool(
+    /// <summary>Returns the host's rejection message when the pool size is unsupported, or <see langword="null"/> when it is supported.</summary>
+    private string? ValidateAnalyzedPool(
         IReadOnlyList<ResolvedCutLabEntry> entries,
         CommanderResolution commanderResolution,
         CutLabBoardSelection boardSelection,
+        out int total,
         bool validateMaximum = true)
     {
-        var counts = CutLabPoolValidator.CountPool(
+        CutLabPoolCounts counts = CutLabPoolRules.Count(
             entries.Select(entry => (entry.Name, entry.Source.Board, entry.Quantity)),
             commanderResolution.CommanderNames);
-        int total = counts.MainboardCount + counts.SideboardCount + counts.MaybeboardCount;
+        total = counts.MainboardCount + counts.SideboardCount + counts.MaybeboardCount;
         // Why: the picker accepts one commander. A pair must be marked in the Commander section.
-        bool fitsAfterSelection = commanderResolution.HasEligibleChoices && total == CutLabPoolValidator.MaxPoolCards + 1;
-        CutLabPoolValidator.ValidateCardCount(
+        bool fitsAfterSelection = commanderResolution.HasEligibleChoices && total == CutLabPoolRules.MaxPoolCards + 1;
+        if (CutLabPoolRules.IsAccepted(total, validateMaximum && !fitsAfterSelection))
+        {
+            return null;
+        }
+
+        return _diagnostics.DescribeRejectedPool(
             total,
-            counts,
-            validateMaximum: validateMaximum && !fitsAfterSelection,
-            commanderResolved: commanderResolution.CommanderNames.Count > 0,
-            boardSelection: boardSelection);
-        return total;
+            new BoardCounts
+            {
+                MainboardCount = counts.MainboardCount,
+                SideboardCount = counts.SideboardCount,
+                MaybeboardCount = counts.MaybeboardCount,
+            },
+            commanderResolution.CommanderNames.Count > 0,
+            boardSelection);
     }
 
     private static IReadOnlySet<string> BuildAnalyzedBoards(CutLabAnalysisOptions options)
@@ -940,7 +958,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
     /// Filters posted strategy and theme slugs into a validated <see cref="CutLabPlanProfile"/> — shared by
     /// the intake form projection above and the <c>/api/cut-lab/plan-apply</c> round trip, which posts the
     /// checked slugs already embedded in the client-carried session state rather than in a
-    /// <see cref="CutLabRequest"/>. Strategy slugs are dropped unless they resolve against
+    /// <c>CutLabRequest</c>. Strategy slugs are dropped unless they resolve against
     /// <c>DeckPlanStrategyCatalog</c>; theme slugs are dropped unless they resolve against the commander's
     /// EDHREC-fetched theme list, which also supplies the authoritative display name and deck count for any
     /// slug that survives (T-08-07-01).
@@ -985,7 +1003,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         }
         else if (isFirstPresentation && requestedThemeSlugs.Count == 0)
         {
-            checkedThemes = EdhrecCommanderThemeService.SelectDefaultThemes(planThemeResult.Themes);
+            checkedThemes = CutLabPlanThemes.SelectDefaultThemes(planThemeResult.Themes);
         }
         else
         {

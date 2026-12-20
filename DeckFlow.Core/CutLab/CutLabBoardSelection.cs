@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Loaded board quantities and the user's board inclusion choices at intake.</summary>
 /// <param name="SideboardIncluded">Whether the sideboard was selected for inclusion.</param>

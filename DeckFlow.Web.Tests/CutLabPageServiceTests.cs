@@ -4244,6 +4244,9 @@ public sealed class CutLabPageServiceTests
         var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
         Assert.Same(analyzer, service.AnalysisService);
+        // Why: production tool composition must resolve the analyzer from Core.
+        Assert.Same(typeof(CutLabAnalysisFacts).Assembly, analyzer.GetType().Assembly);
+        Assert.Same(typeof(CutLabAnalysisFacts).Assembly, typeof(ICutLabAnalysisService).Assembly);
         Assert.True(Assert.IsType<CutLabFloorResolver>(analyzer.FloorResolver).HasBaselineProviders);
         Assert.Same(scope.ServiceProvider.GetRequiredService<ICutLabSimulationService>(), analyzer.SimulationService);
         // Scoped lifetime: one analyzer per scope, so request-scoped collaborators are not shared across requests.
