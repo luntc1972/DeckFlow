@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
 

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>
 /// Reads an optional string field that may arrive as a non-string token (number, object, array) and treats it as absent.

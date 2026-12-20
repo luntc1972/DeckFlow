@@ -1,6 +1,6 @@
 using DeckFlow.Core.Manabase;
 
-namespace DeckFlow.Web.Models.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Stable seeded defaults and supported bounds for persisted Cut Lab turn goals.</summary>
 public static class CutLabGoalDefaults
@@ -19,17 +19,4 @@ public static class CutLabGoalDefaults
 
     /// <summary>Default representative-line target seeded from the calibrated plan-line cap.</summary>
     public const int RepresentativeLineByTurn = CedhMulliganCalibration.RepresentativeLineTurnCap;
-}
-
-/// <summary>Serializable user-adjusted turn goals for the three existing Cut Lab by-turn metrics.</summary>
-public sealed record CutLabGoalSettings
-{
-    /// <summary>Target turn by which the commander should be castable.</summary>
-    public int CommanderByTurn { get; init; } = CutLabGoalDefaults.CommanderByTurn;
-
-    /// <summary>Target turn by which an engine card should be castable.</summary>
-    public int EngineByTurn { get; init; } = CutLabGoalDefaults.EngineByTurn;
-
-    /// <summary>Target turn by which a representative plan line should be castable.</summary>
-    public int RepresentativeLineByTurn { get; init; } = CutLabGoalDefaults.RepresentativeLineByTurn;
 }

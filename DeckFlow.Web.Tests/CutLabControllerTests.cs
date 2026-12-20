@@ -136,7 +136,7 @@ public sealed class CutLabControllerTests
         {
             Result = new CutLabProcessResult
             {
-                State = new DeckFlow.Web.Models.CutLab.CutLabState(),
+                State = new DeckFlow.Core.CutLab.CutLabState(),
                 SerializedStateJson = "{\"pool\":[]}",
                 CardCount = 120,
                 IsLegal = true,

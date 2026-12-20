@@ -1,8 +1,6 @@
-using DeckFlow.Web.Models.CutLab;
+namespace DeckFlow.Core.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
-
-/// <summary>Explicit inputs for <see cref="ICutLabAnalysisService.AnalyzeAsync"/>; every field has a headless default.</summary>
+/// <summary>Typed options for Cut Lab deck analysis; every field has a headless default.</summary>
 public sealed record CutLabAnalysisOptions
 {
     /// <summary>Primary plan for the intended finished deck.</summary>

@@ -9,6 +9,7 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Manabase;
