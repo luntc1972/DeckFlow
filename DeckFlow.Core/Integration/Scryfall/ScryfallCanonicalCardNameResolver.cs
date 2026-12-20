@@ -1,9 +1,9 @@
 using DeckFlow.Core.Integration;
 
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>Resolves canonical names through the shared Scryfall collection cache and reference resolver.</summary>
-internal sealed class ScryfallCanonicalCardNameResolver : ICanonicalCardNameResolver
+public sealed class ScryfallCanonicalCardNameResolver : ICanonicalCardNameResolver
 {
     private readonly ScryfallReferenceResolver _referenceResolver;
     private readonly Func<string, CancellationToken, Task<ScryfallCard?>> _fallbackStrategy;

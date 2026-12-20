@@ -2,6 +2,7 @@ using System.Net.Http;
 using System;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Services;
@@ -239,11 +240,11 @@ internal static class TestServiceFactory
         => new(
             CreateScryfallRestClientFactory(),
             new FakeResiliencePipelineProvider(),
-            null,
-            executeCollectionAsync,
-            executeSearchAsync,
-            executeNamedAsync,
-            collectionCardCache);
+            collectionCardCache ?? new ScryfallCollectionCardCache(),
+            restClientOverride: null,
+            executeCollectionAsyncOverride: executeCollectionAsync,
+            executeSearchAsyncOverride: executeSearchAsync,
+            executeNamedAsyncOverride: executeNamedAsync);
 
     private static DeckEntryLoader CreateDeckEntryLoader(
         IMoxfieldDeckImporter moxfieldDeckImporter,

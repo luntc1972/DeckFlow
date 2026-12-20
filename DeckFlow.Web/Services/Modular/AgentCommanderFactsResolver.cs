@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;

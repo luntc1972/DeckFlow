@@ -1,5 +1,6 @@
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services.Http;
 using Polly;
 using Polly.Registry;

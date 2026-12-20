@@ -5,6 +5,7 @@ using System.Text;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
@@ -2290,6 +2291,7 @@ Commander
                 BaseAddress = new Uri("https://api.scryfall.com/")
             }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: executeCollectionAsync ?? ((request, _) => Task.FromResult(CreateCollectionResponse(request))),
             executeSearchAsyncOverride: executeSearchAsync ?? ((request, _) => Task.FromResult(CreateSearchResponse(request))),
             executeNamedAsyncOverride: executeNamedAsync ?? ((request, _) => Task.FromResult(CreateNamedResponse(request))));

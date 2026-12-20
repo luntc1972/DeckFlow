@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 using Microsoft.Extensions.Caching.Memory;
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
@@ -311,6 +312,7 @@ internal static class PacketByteIdentityFixtures
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: (request, _) => Task.FromResult(CreateCollectionResponse(request)),
             executeSearchAsyncOverride: (request, _) => Task.FromResult(CreateSearchResponse(request)),
             executeNamedAsyncOverride: (request, _) => Task.FromResult(CreateNamedResponse(request)));

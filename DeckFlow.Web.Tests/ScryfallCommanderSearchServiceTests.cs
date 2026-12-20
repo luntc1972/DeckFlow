@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.Caching.Memory;
 using RestSharp;

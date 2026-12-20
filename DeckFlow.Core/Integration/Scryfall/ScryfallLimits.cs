@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Shared Scryfall API request limits. The <c>/cards/collection</c> endpoint accepts at most 75

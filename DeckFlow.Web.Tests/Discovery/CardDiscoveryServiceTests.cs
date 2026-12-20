@@ -1,5 +1,6 @@
 using System.Net;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;

@@ -8,6 +8,7 @@ using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;

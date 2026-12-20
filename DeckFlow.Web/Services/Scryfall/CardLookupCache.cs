@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;

@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Executes typed Scryfall collection protocol requests.

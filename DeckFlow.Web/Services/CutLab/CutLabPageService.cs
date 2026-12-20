@@ -2,6 +2,7 @@ using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Exporting;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -13,7 +14,6 @@ using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
-using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

@@ -1,7 +1,7 @@
 using System.Net;
 using RestSharp;
 
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Routes collection protocol requests through the shared Scryfall resolver safeguards.

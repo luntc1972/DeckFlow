@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Typed cards/collection response retaining its HTTP status and payload.

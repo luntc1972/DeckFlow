@@ -1,4 +1,5 @@
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Reporting;

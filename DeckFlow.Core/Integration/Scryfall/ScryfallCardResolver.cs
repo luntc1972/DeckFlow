@@ -1,77 +1,12 @@
 using System.Net;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Http;
 using Polly;
 using Polly.Registry;
 using RestSharp;
 using CoreScryfallCollectionIdentifier = DeckFlow.Core.Normalization.ScryfallCollectionIdentifier;
 
-namespace DeckFlow.Web.Services.Scryfall;
-
-/// <summary>Resolves Scryfall card references for packet services.</summary>
-public interface IScryfallCardResolver
-{
-    /// <summary>
-    /// Executes a single Scryfall collection request and returns the raw response.
-    /// </summary>
-    Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
-        => ExecuteCollectionAsync(request, cancellationToken, null);
-
-    /// <summary>
-    /// Executes a collection request, invoking the admission callback immediately before an upstream attempt.
-    /// </summary>
-    Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted);
-
-    /// <summary>
-    /// Performs the shared exact-name fallback search used when collection lookup misses a card.
-    /// </summary>
-    Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Performs the analysis-specific printed-name fallback search used when collection lookup misses a card.
-    /// </summary>
-    Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Batch-capable sibling of <see cref="SearchFallbackCardAsync"/>: resolves many exact-name misses
-    /// with as few <c>cards/search</c> requests as possible. Returns <c>null</c> (not an empty list)
-    /// only when the batched query itself was rejected (HTTP 400) -- a caller must then degrade to
-    /// per-card resolution over the SAME name list rather than treating a 400 as "nothing matched".
-    /// Every other outcome (including a 404, meaning every term missed) returns a non-null,
-    /// possibly-empty list. The default body preserves today's exact behavior for every implementer
-    /// that does not override it: it loops <see cref="SearchFallbackCardAsync"/> once per name, so
-    /// existing test doubles keep their current per-name call-count assertions with zero edits.
-    /// </summary>
-    async Task<IReadOnlyList<ScryfallCard>?> SearchFallbackCardsAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken)
-    {
-        var results = new List<ScryfallCard>();
-        foreach (var cardName in cardNames)
-        {
-            var card = await SearchFallbackCardAsync(cardName, cancellationToken).ConfigureAwait(false);
-            if (card is not null)
-            {
-                results.Add(card);
-            }
-        }
-
-        return results;
-    }
-
-    /// <summary>
-    /// Executes a strict fuzzy <c>/cards/named</c> lookup and returns the raw response for downstream 404-body inspection.
-    /// </summary>
-    Task<RestResponse<ScryfallCard>> ExecuteNamedFuzzyAsync(string cardName, CancellationToken cancellationToken)
-        => throw new NotSupportedException(
-            $"{nameof(ExecuteNamedFuzzyAsync)} requires a concrete {nameof(ScryfallCardResolver)} implementation.");
-
-    /// <summary>
-    /// Resolves a single card by name: an exact collection lookup with a normalized-name match, falling
-    /// back to the exact-name search when the collection misses. Returns null when nothing matches.
-    /// </summary>
-    Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken);
-}
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Executes Scryfall collection and fallback-search requests through the shared throttle and resilience pipeline.
@@ -85,7 +20,7 @@ public sealed class ScryfallCardResolver : IScryfallCardResolver
     private readonly Func<RestRequest, CancellationToken, Action?, Task<RestResponse<ScryfallCollectionResponse>>> _executeCollectionAsync;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>> _executeSearchAsync;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>> _executeNamedAsync;
-    private readonly ScryfallCollectionCardCache _collectionCardCache;
+    private readonly IScryfallCollectionNameCache _collectionCardCache;
 
     /// <summary>
     /// Creates a resolver using the DI-managed Scryfall client factory and resilience pipeline.
@@ -93,31 +28,32 @@ public sealed class ScryfallCardResolver : IScryfallCardResolver
     public ScryfallCardResolver(
         IScryfallRestClientFactory scryfallRestClientFactory,
         ResiliencePipelineProvider<string> pipelineProvider,
-        ScryfallCollectionCardCache collectionCardCache)
+        IScryfallCollectionNameCache collectionCardCache)
         : this(
             scryfallRestClientFactory,
             pipelineProvider,
+            collectionCardCache,
             null,
             null,
             null,
-            null,
-            collectionCardCache)
+            null)
     {
     }
 
     internal ScryfallCardResolver(
         IScryfallRestClientFactory scryfallRestClientFactory,
         ResiliencePipelineProvider<string> pipelineProvider,
+        IScryfallCollectionNameCache collectionCardCache,
         RestClient? restClientOverride = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsyncOverride = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsyncOverride = null,
-        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>>? executeNamedAsyncOverride = null,
-        ScryfallCollectionCardCache? collectionCardCache = null)
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>>? executeNamedAsyncOverride = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallRestClientFactory);
         ArgumentNullException.ThrowIfNull(pipelineProvider);
-        // Why: this internal constructor is a test seam; production construction must supply the DI-managed singleton.
-        _collectionCardCache = collectionCardCache ?? new ScryfallCollectionCardCache();
+        ArgumentNullException.ThrowIfNull(collectionCardCache);
+        // Why: Core cannot construct the Web cache; every caller supplies the shared instance explicitly.
+        _collectionCardCache = collectionCardCache;
         var pipeline = pipelineProvider.GetPipeline<RestResponse>("scryfall") ?? ResiliencePipeline<RestResponse>.Empty;
         var client = restClientOverride ?? scryfallRestClientFactory.Create();
         _executeCollectionAsync = executeCollectionAsyncOverride is not null

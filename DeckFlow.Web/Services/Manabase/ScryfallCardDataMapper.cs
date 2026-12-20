@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services;
 

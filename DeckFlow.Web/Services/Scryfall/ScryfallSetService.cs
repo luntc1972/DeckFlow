@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Models;
 using Microsoft.Extensions.Caching.Memory;
 using Polly;

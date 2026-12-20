@@ -1,6 +1,6 @@
 using System.Net;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using Xunit;
 

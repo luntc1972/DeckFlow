@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
@@ -9,7 +10,6 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Packets;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
-using DeckFlow.Web.Services.Scryfall;
 using Polly;
 using Polly.Registry;
 using System.Net;

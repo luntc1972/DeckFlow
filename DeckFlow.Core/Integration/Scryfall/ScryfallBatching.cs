@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Shared batching helpers for Scryfall request limits.

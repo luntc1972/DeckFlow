@@ -1,5 +1,6 @@
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
@@ -34,6 +35,7 @@ public sealed partial class DeckAnalysisPacketServiceTests
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: (request, _) => Task.FromResult(CreateCollectionResponse(request)),
             executeSearchAsyncOverride: (request, _) => Task.FromResult(CreateSearchResponse(request)),
             executeNamedAsyncOverride: (request, _) => Task.FromResult(CreateNamedResponse(request)));

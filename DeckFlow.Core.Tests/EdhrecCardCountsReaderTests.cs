@@ -1,4 +1,5 @@
 using System.Reflection;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Research;
 
 namespace DeckFlow.Core.Tests;

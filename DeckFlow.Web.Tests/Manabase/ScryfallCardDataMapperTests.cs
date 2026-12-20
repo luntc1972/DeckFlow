@@ -1,4 +1,5 @@
 using System.Linq;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Manabase;
 using Xunit;

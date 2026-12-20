@@ -1,6 +1,7 @@
 using System.Reflection;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Web.Controllers.Api;
 using DeckFlow.Web.Extensions;

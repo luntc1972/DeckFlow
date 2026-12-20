@@ -3,12 +3,12 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Manabase;
-using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using Xunit;
 

@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Logging;
@@ -9,7 +10,7 @@ namespace DeckFlow.Web.Services.Scryfall;
 /// <summary>
 /// Process-local cache of individual <c>cards/collection</c> results.
 /// </summary>
-public sealed class ScryfallCollectionCardCache
+public sealed class ScryfallCollectionCardCache : IScryfallCollectionNameCache
 {
     private const int CacheCapacityChars = 10_000_000;
     private const string FlagKey = "service.scryfall-collection-cache.enabled";

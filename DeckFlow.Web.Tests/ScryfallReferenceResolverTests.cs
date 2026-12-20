@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
@@ -39,6 +40,7 @@ public sealed class ScryfallReferenceResolverTests
         var resolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: (request, _) =>
             {
                 requestBody = ExtractRequestBody(request);
@@ -737,7 +739,7 @@ public sealed class ScryfallReferenceResolverTests
         Assert.NotEmpty(constructors);
         Assert.All(constructors, constructor =>
             Assert.Contains(constructor.GetParameters(), parameter =>
-                parameter.ParameterType == typeof(ScryfallCollectionCardCache) && !parameter.IsOptional));
+                parameter.ParameterType == typeof(IScryfallCollectionNameCache) && !parameter.IsOptional));
     }
 
     /// <summary>
@@ -1422,6 +1424,7 @@ public sealed class ScryfallReferenceResolverTests
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: (_, _) => Task.FromResult(CreateCollectionResponse(new List<ScryfallCard>())),
             executeSearchAsyncOverride: (request, _) =>
             {
@@ -1475,6 +1478,7 @@ public sealed class ScryfallReferenceResolverTests
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: (_, _) => Task.FromResult(CreateCollectionResponse(new List<ScryfallCard>())),
             executeSearchAsyncOverride: (request, _) =>
             {
@@ -1555,6 +1559,7 @@ public sealed class ScryfallReferenceResolverTests
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: executeCollectionAsync,
             executeSearchAsyncOverride: executeSearchAsync ?? ((request, _) =>
                 Task.FromResult(new RestResponse<ScryfallSearchResponse>(request)

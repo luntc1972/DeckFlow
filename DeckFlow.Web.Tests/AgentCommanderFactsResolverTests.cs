@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;

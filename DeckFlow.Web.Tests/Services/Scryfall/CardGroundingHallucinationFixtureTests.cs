@@ -1,4 +1,5 @@
 using System.Net;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;

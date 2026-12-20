@@ -1,10 +1,10 @@
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.Scryfall;
 using Xunit;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
 

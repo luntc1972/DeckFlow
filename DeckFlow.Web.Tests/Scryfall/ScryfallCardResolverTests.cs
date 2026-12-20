@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
@@ -299,6 +300,7 @@ public sealed class ScryfallCardResolverTests
         => new(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: (request, _) => Task.FromResult(collection(request)),
             executeSearchAsyncOverride: (request, _) => Task.FromResult(search(request)));
 

@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
@@ -1286,6 +1287,7 @@ public sealed class CutLabAnalysisContextBuilderTests
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: (request, _) =>
             {
                 collectionCalls++;

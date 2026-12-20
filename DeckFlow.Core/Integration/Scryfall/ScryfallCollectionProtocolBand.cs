@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// The resolution band that produced a Scryfall collection result.

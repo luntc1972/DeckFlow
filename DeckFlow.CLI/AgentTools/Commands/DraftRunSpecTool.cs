@@ -2,6 +2,7 @@ using System.CommandLine;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;

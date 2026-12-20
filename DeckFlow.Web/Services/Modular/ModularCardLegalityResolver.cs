@@ -1,8 +1,8 @@
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 
 namespace DeckFlow.Web.Services.Modular;

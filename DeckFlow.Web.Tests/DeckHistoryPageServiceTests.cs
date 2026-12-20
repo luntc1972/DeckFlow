@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using DeckFlow.Core.History;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;

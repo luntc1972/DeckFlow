@@ -1,5 +1,6 @@
 using System.Net;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Tests.TestDoubles;

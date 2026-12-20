@@ -5,7 +5,7 @@ using DeckFlow.Core.Normalization;
 using RestSharp;
 using CoreScryfallCollectionIdentifier = DeckFlow.Core.Normalization.ScryfallCollectionIdentifier;
 
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Raised when the shared <c>cards/collection</c> batch call itself returns a non-success status or a
@@ -84,10 +84,10 @@ internal sealed record ScryfallBatchResolution(
 /// name map" -- mechanic-name extraction, <c>CardReference</c> construction, the Analysis
 /// <c>displayName</c> logic, and stat-input mapping stay in each consuming service.
 /// </remarks>
-internal sealed partial class ScryfallReferenceResolver
+public sealed partial class ScryfallReferenceResolver
 {
     private readonly IScryfallCollectionProtocol _collectionProtocol;
-    private readonly ScryfallCollectionCardCache _collectionCardCache;
+    private readonly IScryfallCollectionNameCache _collectionCardCache;
 
     /// <summary>Reads an already-cached card identity without making a network request.</summary>
     internal IReadOnlyList<string>? GetCachedColorIdentity(string cardName)
@@ -105,14 +105,17 @@ internal sealed partial class ScryfallReferenceResolver
     /// </remarks>
     public ScryfallReferenceResolver(
         IScryfallCardResolver scryfallCardResolver,
-        ScryfallCollectionCardCache collectionCardCache)
+        IScryfallCollectionNameCache collectionCardCache)
         : this(new ScryfallCollectionProtocol(scryfallCardResolver), collectionCardCache)
     {
     }
 
+    /// <summary>
+    /// Creates a resolver over an explicit collection protocol and the shared collection cache.
+    /// </summary>
     public ScryfallReferenceResolver(
         IScryfallCollectionProtocol collectionProtocol,
-        ScryfallCollectionCardCache collectionCardCache)
+        IScryfallCollectionNameCache collectionCardCache)
     {
         ArgumentNullException.ThrowIfNull(collectionProtocol);
         ArgumentNullException.ThrowIfNull(collectionCardCache);
