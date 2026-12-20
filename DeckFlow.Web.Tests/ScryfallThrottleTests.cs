@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using RestSharp;
 using Xunit;

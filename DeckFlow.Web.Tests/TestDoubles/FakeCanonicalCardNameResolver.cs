@@ -1,4 +1,4 @@
-using DeckFlow.Web.Services.Scryfall;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 

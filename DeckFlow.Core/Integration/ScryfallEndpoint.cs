@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Integration;
 
 /// <summary>
 /// Identifies the Scryfall REST resource a paced request targets, used to key

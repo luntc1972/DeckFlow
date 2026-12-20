@@ -1,6 +1,7 @@
 using System.Net;
 using DeckFlow.CLI.ScryfallBulk;
 using DeckFlow.Core.Tests.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;

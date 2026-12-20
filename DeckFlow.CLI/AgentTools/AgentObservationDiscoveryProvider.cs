@@ -1,4 +1,5 @@
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.Http;

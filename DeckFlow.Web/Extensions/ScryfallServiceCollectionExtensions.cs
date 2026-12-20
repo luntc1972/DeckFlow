@@ -1,5 +1,6 @@
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
@@ -36,7 +37,12 @@ public static class ScryfallServiceCollectionExtensions
 
         // IScryfallRestClientFactory - defined in Task 4 with static back-compat shim;
         // full IHttpClientFactory wiring lands in Task 10.
-        services.AddSingleton<IScryfallRestClientFactory, ScryfallRestClientFactory>();
+        services.AddSingleton<IScryfallRestClientFactory>(sp =>
+        {
+            var httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
+            return new ScryfallRestClientFactory(
+                () => httpClientFactory.CreateClient(ScryfallRestClientFactory.HttpClientName));
+        });
 
         // CSRF + cookie session store for the Tagger flow (D-07, HIGH-2: 270s TTL).
         services.AddSingleton<ITaggerSessionCache, TaggerSessionCache>();

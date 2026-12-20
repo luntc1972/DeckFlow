@@ -52,13 +52,10 @@ public interface ICommanderSpellbookService
 /// </summary>
 public sealed class CommanderSpellbookService : ICommanderSpellbookService
 {
-    private const string ApiUrl = "https://backend.commanderspellbook.com/find-my-combos";
     private const int MaxIncluded = 20;
     private const int MaxAlmostIncluded = 15;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
 
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly ResiliencePipeline<RestResponse> _resiliencePipeline;
     private readonly IMemoryCache _memoryCache;
     private readonly ICanonicalCardNameResolver _canonicalCardNameResolver;
     private readonly ILogger<CommanderSpellbookService> _logger;
@@ -78,12 +75,14 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         ArgumentNullException.ThrowIfNull(pipelineProvider);
         ArgumentNullException.ThrowIfNull(memoryCache);
         ArgumentNullException.ThrowIfNull(canonicalCardNameResolver);
-        _httpClientFactory = httpClientFactory;
-        _resiliencePipeline = pipelineProvider.GetPipeline<RestResponse>("spellbook") ?? ResiliencePipeline<RestResponse>.Empty;
+        // Why: the transport resolves the "spellbook" pipeline eagerly, as this constructor did before.
+        var transport = new CommanderSpellbookTransport(
+            () => httpClientFactory.CreateClient(CommanderSpellbookTransport.HttpClientName),
+            pipelineProvider);
         _memoryCache = memoryCache;
         _canonicalCardNameResolver = canonicalCardNameResolver;
         _logger = logger ?? NullLogger<CommanderSpellbookService>.Instance;
-        _postJsonAsync = postJsonAsync ?? PostJsonAsync;
+        _postJsonAsync = postJsonAsync ?? transport.PostJsonAsync;
         _includeAgentDetail = includeAgentDetail;
     }
 
@@ -647,27 +646,5 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         }
 
         return string.Empty;
-    }
-
-    private async Task<string?> PostJsonAsync(string requestBody, CancellationToken cancellationToken)
-    {
-        var httpClient = _httpClientFactory.CreateClient("commander-spellbook");
-        var restClient = new RestClient(httpClient);
-        var request = new RestRequest(ApiUrl, Method.Post);
-        request.AddStringBody(requestBody, ContentType.Json);
-
-        var response = await _resiliencePipeline.ExecuteAsync(
-            async ct => await restClient.ExecuteAsync(request, ct).ConfigureAwait(false),
-            cancellationToken).ConfigureAwait(false);
-
-        if (!response.IsSuccessful)
-        {
-            throw new HttpRequestException(
-                $"Spellbook POST failed: HTTP {(int)response.StatusCode}",
-                inner: null,
-                statusCode: response.StatusCode);
-        }
-
-        return response.Content;
     }
 }

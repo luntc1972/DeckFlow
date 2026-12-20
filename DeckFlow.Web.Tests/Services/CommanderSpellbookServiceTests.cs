@@ -1,4 +1,5 @@
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.Caching.Memory;
 using System.Net;
@@ -899,7 +900,7 @@ public sealed class CommanderSpellbookServiceTests
     private static CommanderSpellbookService BuildRecordingService(
         List<string> bodies,
         string response,
-        DeckFlow.Web.Services.Scryfall.ICanonicalCardNameResolver? canonicalCardNameResolver = null,
+        ICanonicalCardNameResolver? canonicalCardNameResolver = null,
         IMemoryCache? cache = null,
         Microsoft.Extensions.Logging.ILogger<CommanderSpellbookService>? logger = null)
     {

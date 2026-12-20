@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Net;
 using RestSharp;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Integration;
 
 /// <summary>
 /// Per-endpoint Scryfall pacing and Retry-After retry helper.
@@ -11,7 +11,7 @@ namespace DeckFlow.Web.Services;
 /// and recovers from brief 429s. Each <see cref="ScryfallEndpoint"/> gets its own gate so that
 /// different endpoints are not serialized behind one another.
 /// </summary>
-internal static class ScryfallThrottle
+public static class ScryfallThrottle
 {
     // Scryfall publishes a hard 2 requests/second (500ms) limit per endpoint
     // (https://scryfall.com/docs/api/rate-limits). The previous 200ms figure was derived from
@@ -54,7 +54,8 @@ internal static class ScryfallThrottle
     private static readonly ConcurrentDictionary<ScryfallEndpoint, EndpointGate> Gates = new();
 
     /// <summary>
-    /// Test seam exposed via InternalsVisibleTo for DeckFlow.Web.Tests.
+    /// Test seam exposed via InternalsVisibleTo for the DeckFlow.Core friend assemblies
+    /// (DeckFlow.Core.Tests, DeckFlow.Web.Tests, DeckFlow.Web, DeckFlow.Studio, DeckFlow.Studio.Tests).
     /// </summary>
     internal static DateTime GetLastCallUtc(ScryfallEndpoint endpoint) =>
         Gates.TryGetValue(endpoint, out var gate) ? gate.LastCallUtc : DateTime.MinValue;

@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,18 +46,9 @@ public static class HttpClientServiceCollectionExtensions
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         });
 
-        services.AddHttpClient("commander-spellbook", c =>
-        {
-            c.BaseAddress = new Uri("https://backend.commanderspellbook.com/");
-            c.DefaultRequestHeaders.UserAgent.ParseAdd("DeckFlow/1.0");
-        });
+        services.AddHttpClient(CommanderSpellbookTransport.HttpClientName, CommanderSpellbookTransport.ConfigureHttpClient);
 
-        services.AddHttpClient("scryfall-rest", c =>
-        {
-            c.BaseAddress = new Uri("https://api.scryfall.com/");
-            c.DefaultRequestHeaders.UserAgent.ParseAdd("DeckFlow/1.0 (+https://github.com/luntc1972/DeckFlow)");
-            c.DefaultRequestHeaders.Accept.ParseAdd("application/json;q=0.9,*/*;q=0.8");
-        });
+        services.AddHttpClient(ScryfallRestClientFactory.HttpClientName, ScryfallRestClientFactory.ConfigureHttpClient);
 
         // Typed client for Tagger — automatic cookie handling via SocketsHttpHandler CookieContainer
         // per Phase 5 BUG-01 fix. The session cookie set by GET /card/{set}/{num} is replayed

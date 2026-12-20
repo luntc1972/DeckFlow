@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;

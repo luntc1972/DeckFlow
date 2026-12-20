@@ -5,6 +5,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Polly;
 using Polly.Registry;
 using RestSharp;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Http;
 
 namespace DeckFlow.Web.Services;

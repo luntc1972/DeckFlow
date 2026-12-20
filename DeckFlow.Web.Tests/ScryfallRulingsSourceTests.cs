@@ -1,4 +1,5 @@
 using System.Net;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.Caching.Memory;
 using RestSharp;
@@ -67,10 +68,12 @@ public sealed class ScryfallRulingsSourceTests
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallRulingsResponse>>> executeRulingsAsync,
         IMemoryCache? cache = null)
     {
-        var clientFactory = new ScryfallRestClientFactory(new FakeHttpClientFactory(new()
+        var httpClientFactory = new FakeHttpClientFactory(new()
         {
             ["scryfall-rest"] = handler
-        }));
+        });
+        var clientFactory = new ScryfallRestClientFactory(
+            () => httpClientFactory.CreateClient(ScryfallRestClientFactory.HttpClientName));
         return new ScryfallCardLookupService(
             clientFactory,
             new FakeResiliencePipelineProvider(),

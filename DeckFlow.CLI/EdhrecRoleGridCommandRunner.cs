@@ -541,7 +541,12 @@ internal static class EdhrecRoleGridCommandRunner
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowResiliencePipelines();
         services.AddCliFeatureFlags();
-        services.AddSingleton<IScryfallRestClientFactory, ScryfallRestClientFactory>();
+        services.AddSingleton<IScryfallRestClientFactory>(serviceProvider =>
+        {
+            var httpClientFactory = serviceProvider.GetRequiredService<IHttpClientFactory>();
+            return new ScryfallRestClientFactory(
+                () => httpClientFactory.CreateClient(ScryfallRestClientFactory.HttpClientName));
+        });
         services.AddSingleton(serviceProvider => new ScryfallCollectionCardCache(
             serviceProvider.GetService<IFeatureFlagCache>(),
             serviceProvider.GetService<ILogger<ScryfallCollectionCardCache>>()));

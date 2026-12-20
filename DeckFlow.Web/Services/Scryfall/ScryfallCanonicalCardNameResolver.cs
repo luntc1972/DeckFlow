@@ -1,3 +1,5 @@
+using DeckFlow.Core.Integration;
+
 namespace DeckFlow.Web.Services.Scryfall;
 
 /// <summary>Resolves canonical names through the shared Scryfall collection cache and reference resolver.</summary>
