@@ -57,6 +57,24 @@ public sealed class ScryfallCollectionResolverTests
     }
 
     [Fact]
+    public async Task ResolveCardsAsync_UnspacedSlashInNameWithoutPrinting_SendsFullName()
+    {
+        var identifiers = await CaptureIdentifiersAsync(MakeEntry("SP//dr, Piloted by Peni", null, null));
+
+        var identifier = Assert.Single(identifiers.EnumerateArray());
+        Assert.Equal("SP//dr, Piloted by Peni", identifier.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task ResolveCardsAsync_SpacedSingleSlashWithoutPrinting_SendsFrontFaceIdentifier()
+    {
+        var identifiers = await CaptureIdentifiersAsync(MakeEntry("Fire / Ice", null, null));
+
+        var identifier = Assert.Single(identifiers.EnumerateArray());
+        Assert.Equal("Fire", identifier.GetProperty("name").GetString());
+    }
+
+    [Fact]
     public async Task ResolveCardsAsync_CombinedAndFrontFaceNames_SendsOneIdentifier()
     {
         var identifiers = await CaptureIdentifiersAsync(

@@ -1,7 +1,6 @@
 using System.Net;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
-using DeckFlow.Core.Normalization;
 using RestSharp;
 
 namespace DeckFlow.Web.Services.Scryfall;
@@ -29,7 +28,14 @@ internal static class ScryfallCollectionResolver
         foreach (DeckEntry entry in deckCards)
         {
             string? printing = ScryfallCardNameIndex.PrintingKey(entry.SetCode, entry.CollectorNumber);
-            string? name = printing is null ? ScryfallCollectionIdentifier.ToFaceIdentifier(entry.Name) : null;
+            string? name = printing is null ? entry.Name : null;
+            if (name is not null)
+            {
+                // Why: SP//dr, Piloted by Peni has unspaced slashes in its name.
+                string[] faces = name.Split([" // ", " / "], 2, StringSplitOptions.None);
+                name = faces.Length == 2 ? faces[0].Trim() : name;
+            }
+
             string key = printing ?? $"name:{name}";
             if (!seen.Add(key))
             {
