@@ -322,6 +322,12 @@ public sealed partial class AgentRunStore
         DateTimeOffset now, string? rationale = null, IReadOnlyList<string>? evidenceHashes = null, bool reuseStored = false)
     {
         EnsureAnalyzeOperationAvailable(state);
+        // Why: Build must apply through a validated preview.
+        if (state.RunSpec.Mode == AgentMode.Build && !reuseStored)
+        {
+            throw new StoreException(AgentErrorCode.RevisionEvidenceMissing);
+        }
+
         EnsureCurrentRevision(state, expectedBaseRevisionId);
         var alreadyStored = state.RevisionHashes.TryGetValue(newRevision.RevisionId, out var existingHash);
         if (!IsValidRevision(newRevision)
@@ -388,6 +394,14 @@ public sealed partial class AgentRunStore
             if (expectedCurrentId is { } currentId)
             {
                 EnsureCurrentRevision(state, currentId);
+            }
+
+            // Why: Build finalization requires the workflow's final checks on the current revision.
+            if (state.RunSpec.Mode == AgentMode.Build
+                && (selectedRevisionId != state.CurrentRevisionId
+                    || evaluation?.StoppingReason != AgentEvaluationStoppingReason.Satisfied))
+            {
+                throw new StoreException(AgentErrorCode.NoEligibleRevision);
             }
 
             var revision = LoadRevision(runDirectory, state, selectedRevisionId);

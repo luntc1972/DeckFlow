@@ -37,7 +37,8 @@ public sealed partial class AgentRevisionWorkflow
                 });
             }
 
-            var (conformed, progress) = CheckConform(parent, restored);
+            var (conformed, progress) = state.RunSpec.Mode == AgentMode.Build
+                ? (restored, false) : CheckConform(parent, restored);
             return AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, parent, conformed) with
             {
                 ConformProgress = progress,

@@ -1,3 +1,5 @@
+using DeckFlow.Core.Knowledge;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Validates and evaluates typed revision proposals within a sealed run.</summary>
@@ -283,6 +285,11 @@ public sealed partial class AgentRevisionWorkflow(
             return AgentRunStoreResult<AgentRunFinalization>.Success(finalized);
         }
 
+        if (state.RunSpec.Mode == AgentMode.Build)
+        {
+            return FinishBuild(runId, state);
+        }
+
         AgentEvaluationResult? currentEvaluation = null;
         for (Guid? id = state.CurrentRevisionId; id is { } revisionId;)
         {
@@ -338,6 +345,45 @@ public sealed partial class AgentRevisionWorkflow(
             : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, currentEvaluation?.Reason);
     }
 
+    private AgentRunStoreResult<AgentRunFinalization> FinishBuild(string runId, AgentRunState state)
+    {
+        var id = state.CurrentRevisionId;
+        var read = _store.ReadRevision(runId, id);
+        var applied = _store.ReadAppliedPreview(runId, id);
+        if (read.Value is not { } revision || applied.Error is not null)
+        {
+            return Fail<AgentRunFinalization>(read.Error ?? applied.Error ?? AgentErrorCode.StateCorrupt);
+        }
+
+        var evidence = applied.Value is { } preview ? CallerEvidenceFrom(preview.Candidate) : null;
+        var complete = revision.Entries.Sum(entry => (long)entry.Quantity) == DeckLegality.CommanderDeckSize;
+        var assessed = AssessRevision(state, revision, evidence, final: complete);
+        var evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessed, final: complete));
+        // Why: Only the current applied deck can complete a construction run.
+        if (applied.Value is not null && evaluation.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
+        {
+            return _store.FinishRevision(runId, id, id, evaluation with
+            {
+                StoppingReason = AgentEvaluationStoppingReason.Satisfied,
+                Reason = "The applied deck meets the sealed final requirements."
+            });
+        }
+
+        if (_store.GetOutcomeBudgetError(state) is { } exhausted)
+        {
+            return Fail<AgentRunFinalization>(exhausted);
+        }
+
+        var unknownGates = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();
+        var unknowns = unknownGates.Select(gate => gate.Reason)
+            .Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
+                .Select(goal => $"Goal {goal.GoalIndex}: {goal.Reason}")).ToArray();
+        return unknowns.Length > 0
+            ? Fail<AgentRunFinalization>(unknownGates.FirstOrDefault()?.ErrorCode ?? AgentErrorCode.RevisionEvidenceMissing,
+                string.Join(" ", unknowns))
+            : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, evaluation.Reason);
+    }
+
     internal AgentRevisionEligibility AssessEligibility(
         AgentRunState state, AgentDeckRevision revision, AgentRevisionEvidence? evidence)
     {
@@ -379,13 +425,16 @@ public sealed partial class AgentRevisionWorkflow(
         AgentDeckValidationIssue? issue, AgentUntrustedText? rationale)
     {
         var baseline = AssessRevision(state, baseRevision, baselineEvidence);
-        var candidate = AssessRevision(state, candidateRevision, candidateEvidence);
+        var final = state.RunSpec.Mode == AgentMode.Build
+            && candidateRevision.Entries.Sum(entry => (long)entry.Quantity) == DeckLegality.CommanderDeckSize;
+        var candidate = AssessRevision(state, candidateRevision, candidateEvidence, final);
         if (issue is not null)
         {
             candidate = AddFailure(candidate, issue);
         }
 
-        var (conformed, progress) = CheckConform(baseline, candidate);
+        var (conformed, progress) = state.RunSpec.Mode == AgentMode.Build
+            ? (candidate, false) : CheckConform(baseline, candidate);
         return new AgentRevisionPreview
         {
             Id = id,
@@ -393,7 +442,7 @@ public sealed partial class AgentRevisionWorkflow(
             Rationale = rationale,
             Baseline = baseline,
             Candidate = conformed,
-            Evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, baseline, conformed) with
+            Evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, baseline, conformed, final) with
             {
                 ConformProgress = progress
             })

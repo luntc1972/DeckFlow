@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Core.Agent;
 
@@ -54,12 +55,6 @@ public static class AgentRunInitializer
             return Reject(AgentErrorCode.InvalidRunInput);
         }
 
-        // Why: Build is deferred until the pre.build gate is approved.
-        if (request.Mode == AgentMode.Build)
-        {
-            return Reject(AgentErrorCode.UnsupportedMode);
-        }
-
         if (HasInvalidQuantities(request.InitialDeck) || HasInvalidQuantities(request.ApprovedPool)
             || HasInvalidCandidateBoards(request)
             || request.Constraints.LockedCards.Any(entry => entry.Quantity <= 0)
@@ -74,6 +69,16 @@ public static class AgentRunInitializer
             || (request.Mode is AgentMode.Trim or AgentMode.Tune or AgentMode.Analyze
                 && request.Commanders.Any(commander => !request.InitialDeck.Any(entry =>
                     entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone))))
+        {
+            return Reject(AgentErrorCode.InvalidRunInput);
+        }
+
+        // Why: A construction run starts with the sealed command zone and room to add cards.
+        if (request.Mode == AgentMode.Build
+            && (request.InitialDeck.Sum(entry => (long)entry.Quantity) >= DeckLegality.CommanderDeckSize
+                || request.InitialDeck.Count(entry => entry.Zone == AgentZone.CommandZone) != request.Commanders.Count
+                || request.Commanders.Any(commander => !request.InitialDeck.Any(entry =>
+                    entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone && entry.Quantity == 1))))
         {
             return Reject(AgentErrorCode.InvalidRunInput);
         }
@@ -135,9 +140,18 @@ public static class AgentRunInitializer
 
         var poolMode = request.PoolMode ?? AgentPoolMode.OriginalOnly;
         if (!Enum.IsDefined(poolMode) || (request.Mode == AgentMode.Trim && poolMode != AgentPoolMode.OriginalOnly)
+            || (request.Mode == AgentMode.Build && poolMode != AgentPoolMode.ApprovedList)
             || (poolMode == AgentPoolMode.ApprovedList && request.ApprovedPool.Count == 0)
             || (poolMode != AgentPoolMode.ApprovedList && request.ApprovedPool.Count != 0)
             || (poolMode != AgentPoolMode.AllLegal && request.ApproveAllLegal))
+        {
+            return Reject(AgentErrorCode.UnsupportedPool);
+        }
+
+        // Why: Seed cards in a construction draft use the same approved quantities as later additions.
+        if (request.Mode == AgentMode.Build && request.InitialDeck.Any(entry => entry.Zone == AgentZone.MainDeck
+            && !request.ApprovedPool.Any(approved => approved.CardId == entry.CardId
+                && approved.Zone == entry.Zone && approved.Quantity >= entry.Quantity)))
         {
             return Reject(AgentErrorCode.UnsupportedPool);
         }
@@ -150,6 +164,7 @@ public static class AgentRunInitializer
         var limits = request.BatchLimits ?? (request.Mode switch
         {
             AgentMode.Trim => new AgentBatchLimits { Removes = 15 },
+            AgentMode.Build => new AgentBatchLimits { Adds = 25 },
             AgentMode.Tune or AgentMode.Analyze => new AgentBatchLimits { Adds = 5, Removes = 5 },
             _ => throw new ArgumentOutOfRangeException(nameof(request))
         });

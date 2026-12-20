@@ -13,8 +13,13 @@ public static class AgentEvaluationPolicy
     internal static AgentEvaluationResult Evaluate(AgentEvaluationRequest request, AgentEvaluationRevision? gateBaseline)
     {
         var current = request.Candidate ?? request.Baseline;
-        var packageBlockers = AgentEvaluationGates.PackageBlockers(request, current);
-        var goals = request.Spec.Goals.Select((goal, index) => AgentEvaluationGoals.Assess(request, goal, index, packageBlockers))
+        var isBuild = request.Spec.Mode == AgentMode.Build;
+        var buildDraft = isBuild && !request.IsFinal && current.Validation.TotalCardCount < DeckLegality.CommanderDeckSize;
+        // Why: Build drafts have incomparable measurements. Final goals use only the completed deck.
+        var goalRequest = isBuild ? request with { Baseline = current, Candidate = null } : request;
+        IReadOnlyList<string> packageBlockers = buildDraft ? [] : AgentEvaluationGates.PackageBlockers(request, current);
+        AgentGoalEvaluation[] goals = buildDraft ? [] : request.Spec.Goals
+            .Select((goal, index) => AgentEvaluationGoals.Assess(goalRequest, goal, index, packageBlockers))
             .OrderBy(result => result.Goal.Priority).ToArray();
         var gateRequest = gateBaseline is null ? request : request with { Baseline = gateBaseline };
         var gates = AgentEvaluationGates.Check(gateRequest, current, packageBlockers);
@@ -39,7 +44,7 @@ public static class AgentEvaluationPolicy
             && current.Validation.TotalCardCount >= DeckLegality.CommanderDeckSize
             && current.Validation.TotalCardCount < request.Baseline.Validation.TotalCardCount
             && (countGoals.Length == 0 || countGoals.Any(IsBenefit));
-        AgentGoalEvaluation[] tradeOffs = request.Candidate is null ? [] : goals.Where(IsTradeOff).Take(TradeOffLimit).ToArray();
+        AgentGoalEvaluation[] tradeOffs = request.Candidate is null || isBuild ? [] : goals.Where(IsTradeOff).Take(TradeOffLimit).ToArray();
 
         AgentEvaluationResult Result(AgentEvaluationDecision decision, string reason, AgentEvaluationStoppingReason? stop) =>
             new()
@@ -71,10 +76,11 @@ public static class AgentEvaluationPolicy
 
         // Why: Strategic assessments inform trade-offs and reporting without gating measured satisfaction.
         var measuredGoals = goals.Where(goal => goal.Goal.Kind != AgentGoalKind.StrategicAssessment).ToArray();
-        var satisfied = (goals.Length == 0 || measuredGoals.Length > 0)
+        var satisfied = (isBuild || goals.Length == 0 || measuredGoals.Length > 0)
             && current.Validation.TotalCardCount == DeckLegality.CommanderDeckSize
             && gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed)
-            && measuredGoals.All(goal => IsSatisfied(goal, request.Candidate is not null));
+            && measuredGoals.All(goal => IsSatisfied(goal, goalRequest.Candidate is not null))
+            && (!isBuild || goals.All(goal => goal.Status != AgentGoalEvaluationStatus.Unknown));
         var searchStop = request.SearchExhausted ? AgentEvaluationStoppingReason.Exhausted
             : AgentEvaluationStoppingReason.NoImprovementAmongEvaluated;
 
@@ -84,6 +90,34 @@ public static class AgentEvaluationPolicy
                 ? Result(AgentEvaluationDecision.NoEdit, "The baseline already satisfies the sealed goals without an edit.",
                     AgentEvaluationStoppingReason.AlreadySatisfied)
                 : Result(AgentEvaluationDecision.NoEdit, "No edit was proposed and the baseline objective remains unmet or unknown.", searchStop);
+        }
+
+        if (isBuild)
+        {
+            // Why: Restoring a valid ancestor does not have to advance construction.
+            if (buildDraft && request.IsModelRollback)
+            {
+                return Result(AgentEvaluationDecision.ExplorationOnly, "The ancestor is a valid construction draft.", null);
+            }
+
+            if (buildDraft && current.Validation.TotalCardCount > request.Baseline.Validation.TotalCardCount)
+            {
+                return Result(AgentEvaluationDecision.Accepted, "The draft advances toward 100 cards.",
+                    request.SearchExhausted ? AgentEvaluationStoppingReason.Exhausted : null);
+            }
+
+            if (satisfied)
+            {
+                return Result(AgentEvaluationDecision.Accepted, "The completed deck meets the sealed requirements.",
+                    AgentEvaluationStoppingReason.Satisfied);
+            }
+
+            var unknown = goals.FirstOrDefault(goal => goal.Status == AgentGoalEvaluationStatus.Unknown);
+            return unknown is not null
+                ? Result(AgentEvaluationDecision.ExplorationOnly, unknown.Reason, AgentEvaluationStoppingReason.Blocked)
+                : Result(AgentEvaluationDecision.Rejected,
+                    buildDraft ? "The draft must add to the deck count." : "The completed deck does not meet the sealed goals.",
+                    AgentEvaluationStoppingReason.Blocked);
         }
 
         var regression = goals.FirstOrDefault(goal => goal.Status == AgentGoalEvaluationStatus.RegressionBeyondTolerance);

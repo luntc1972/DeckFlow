@@ -79,6 +79,19 @@ public sealed partial class AgentRunStore
             }
         }
 
+        if (state.RunSpec.Mode == AgentMode.Build && state.Finalization is null && assessment == selectedPreview)
+        {
+            // Why: A final candidate can be evaluated and blocked before any apply attempt.
+            var latest = state.RevisionPreviews.Keys.Reverse()
+                .Select(id => LoadRevisionPreview(runDirectory, state, id))
+                .FirstOrDefault(preview => preview.Changes.BaseRevisionId == selectedId);
+            if (latest is not null && latest.Evaluation.Decision != AgentEvaluationDecision.Accepted)
+            {
+                assessment = latest;
+                evaluation = latest.Evaluation;
+            }
+        }
+
         if (evaluation is not null)
         {
             uncertainties.AddRange(evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
@@ -107,8 +120,10 @@ public sealed partial class AgentRunStore
                 .Except(blockers, StringComparer.Ordinal).ToArray(),
             LostRequiredPackageIds = lost,
             UnverifiedRequiredPackageIds = unverified,
-            StoppingReason = state.Finalization is null && IsOutcomeBudgetExhausted(state)
-                ? AgentEvaluationStoppingReason.Exhausted : evaluation?.StoppingReason,
+            StoppingReason = state.Finalization is null && GetOutcomeBudgetError(state) is not null
+                ? AgentEvaluationStoppingReason.Exhausted
+                : evaluation?.StoppingReason ?? (state.RunSpec.Mode == AgentMode.Build
+                    ? AgentEvaluationStoppingReason.Blocked : null),
             Uncertainties = uncertainties.Distinct(StringComparer.Ordinal).ToArray()
         };
     }
@@ -182,11 +197,16 @@ public sealed partial class AgentRunStore
         }
     }
 
-    private bool IsOutcomeBudgetExhausted(AgentRunState state)
+    internal AgentErrorCode? GetOutcomeBudgetError(AgentRunState state)
     {
         var charged = state.GetChargedCost();
         var seal = state.RunSpec.Authorization.Budget;
-        return _timeProvider.GetUtcNow() >= seal.Deadline
-            || charged.Proposals >= seal.Limits.Proposals || charged.AcceptedRevisions >= seal.Limits.AcceptedRevisions;
+        if (_timeProvider.GetUtcNow() >= seal.Deadline)
+        {
+            return AgentErrorCode.DeadlineExpired;
+        }
+
+        return charged.Proposals >= seal.Limits.Proposals || charged.AcceptedRevisions >= seal.Limits.AcceptedRevisions
+            ? AgentErrorCode.BudgetExhausted : null;
     }
 }

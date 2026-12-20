@@ -119,7 +119,9 @@ public sealed partial class AgentDeckValidator
         CheckCommanders(spec, deck, quantities, canonicalNames, failures, unknowns);
         var poolLimits = MainDeckPoolLimits(spec);
         CheckPool(spec, quantities, poolLimits, failures);
-        CheckConstraints(spec, quantities, failures, unknowns);
+        // Why: Construction drafts can add required packages in later batches.
+        var requirePackages = spec.Mode != AgentMode.Build || requireComplete || count >= DeckLegality.CommanderDeckSize;
+        CheckConstraints(spec, quantities, failures, unknowns, requirePackages);
         CheckCardLegality(resolvedEntries, canonicalIdsByName, missingCommanderName, failures, unknowns);
 
         IReadOnlyDictionary<Guid, bool>? classifiedCards = null;
@@ -220,6 +222,7 @@ public sealed partial class AgentDeckValidator
     {
         if (!Enum.IsDefined(spec.Pool.Mode)
             || (spec.Mode == AgentMode.Trim && spec.Pool.Mode != AgentPoolMode.OriginalOnly)
+            || (spec.Mode == AgentMode.Build && spec.Pool.Mode != AgentPoolMode.ApprovedList)
             || (spec.Pool.Mode is AgentPoolMode.AllLegal or AgentPoolMode.ApprovedList && !spec.Pool.ExplicitUserApproval))
         {
             Add(failures, AgentDeckValidationReason.InvalidRunSpec, "Unsupported or unapproved candidate pool.");
@@ -247,7 +250,7 @@ public sealed partial class AgentDeckValidator
 
     private static void CheckConstraints(AgentRunSpec spec,
         IReadOnlyDictionary<(Guid CardId, AgentZone Zone), long> quantities,
-        List<AgentDeckValidationIssue> failures, List<AgentDeckValidationIssue> unknowns)
+        List<AgentDeckValidationIssue> failures, List<AgentDeckValidationIssue> unknowns, bool requirePackages)
     {
         foreach (var locked in spec.Constraints.LockedCards)
         {
@@ -270,6 +273,11 @@ public sealed partial class AgentDeckValidator
                     ViolatingQuantity = quantity
                 });
             }
+        }
+
+        if (!requirePackages)
+        {
+            return;
         }
 
         foreach (var package in spec.Constraints.RequiredPackages)
