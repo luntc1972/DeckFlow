@@ -72,7 +72,7 @@ Each candidate has `cardName`, a one-based `rank` within the source, `inPool`, a
 
 Each source has a `kind`, `rank`, `status`, `note`, and `candidates` list. `Ok` means the source returned eligible cards. `Empty` means it returned none. EDHREC reports the actual `page` used (a bracket slug or `unfiltered`) and sets `fallbackReason` when it successfully falls back after a failed or empty bracket page. It reports `NotAuthorized` without commander-name permission, or `Unavailable` with a note if it cannot supply a page, including for multi-commander runs. Both statuses return an empty EDHREC list and preserve board results. Standard observations allow up to four nested provider requests. For `candidates`, the EDHREC page request, any EDHREC fallback request, and Scryfall name-lookup requests share that cap. A capped or failed Scryfall lookup is reported in the EDHREC source note. The evidence is not marked truncated, and later observations retry the lookup instead of reusing the evidence. Deck-tool observations, including `goldfish`, allow up to eight.
 
-Build does not support `discover`. In Build, `candidates` only surfaces approved cards from sealed candidate boards.
+In Build, `discover` returns only cards in the approved pool. A truncated search can miss approved cards. Cards outside the approved pool can never be added. In Build, `candidates` only surfaces approved cards from sealed candidate boards and EDHREC.
 
 ## Import standard input and authorization
 

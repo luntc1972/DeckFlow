@@ -60,8 +60,9 @@ The [deckbuilding agent guide](docs/agent-deckbuilding.md) documents the
 sealed commander slots and an incomplete draft, using only an approved pool.
 Apply batches that increase the draft count and meet hard constraints. Finish
 requires a legal 100-card deck that meets the sealed packages and goal targets.
-A blocked or exhausted run reports its current draft. Build does not discover
-cards outside the approved pool.
+A blocked or exhausted run reports its current draft. Build discovery returns only cards in
+the approved pool. A truncated search can miss approved cards. Cards outside
+the approved pool can never be added.
 
 On Linux or WSL, see [how to publish the native Linux CLI](docs/agent-deckbuilding.md#publish-the-linux-cli)
 and the [Linux run storage rules](docs/agent-deckbuilding.md#native-linux-run-storage).

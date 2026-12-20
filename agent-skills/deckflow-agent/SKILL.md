@@ -41,7 +41,7 @@ Use the repository root for CLI calls. Read the command reference appended below
 
 ## Build workflow
 
-Use a user-sealed `Build` spec with the commander slots, an initial draft below 100 cards, and a nonempty `ApprovedList` pool. A commander-only draft is valid. Keep the commanders in their sealed slots and use approved card IDs and quantities. Follow the run's sealed batch limit. The default allows 25 additions and zero removals. Use sealed candidate boards for optional candidate evidence. Build does not discover cards outside the approved pool.
+Use a user-sealed `Build` spec with the commander slots, an initial draft below 100 cards, and a nonempty `ApprovedList` pool. A commander-only draft is valid. Keep the commanders in their sealed slots and use approved card IDs and quantities. Follow the run's sealed batch limit. The default allows 25 additions and zero removals. Use sealed candidate boards for optional candidate evidence. In Build, `discover` returns only cards in the approved pool. A truncated search can miss approved cards. Cards outside the approved pool can never be added.
 
 Apply batches that increase the deck count and pass the hard constraints. Judge the 100-card deck against final legality, the sealed constraints and goal targets, and the required packages. Avoid comparing goal measurements from incomplete drafts. Use `finish` on the applied deck. On rejection or exhaustion, report the returned draft and missing slots or unresolved facts without calling it finalized.
 
