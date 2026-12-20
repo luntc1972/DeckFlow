@@ -146,6 +146,35 @@ public sealed class AgentConstructionWorkflowTests
             reason => reason.StartsWith("Goal 0:", StringComparison.Ordinal)));
     }
 
+    /// <summary>Rejects a legal card that was excluded from the Build pool.</summary>
+    [Fact]
+    public void Preview_BuildAddOutsideSealedPool_RejectsWithPoolFailure()
+    {
+        using var run = new AgentWorkflowFixture(BuildRequest());
+
+        var preview = run.Preview([Card(Id(1))], []);
+
+        Assert.Equal(AgentEvaluationDecision.Rejected, preview.Evaluation.Decision);
+        Assert.Contains(preview.Candidate.Validation.Failures, issue => issue.Reason == AgentDeckValidationReason.Pool);
+    }
+
+    /// <summary>Rejects two approved adds when the sealed batch cap is one.</summary>
+    [Fact]
+    public void Preview_BuildAddsExceedSealedBatchCap_RejectsChangeSet()
+    {
+        var approved = Card(Id(1));
+        using var run = new AgentWorkflowFixture(BuildRequest() with
+        {
+            ApprovedPool = [Card(Island, 99), approved],
+            BatchLimits = new AgentBatchLimits { Adds = 1 }
+        });
+
+        var result = run.Propose([Card(Island), approved], []);
+
+        Assert.Equal(AgentErrorCode.InvalidChangeSet, result.Error);
+        Assert.Equal("Change set exceeds the sealed batch bounds.", result.Diagnostic);
+    }
+
     private static AgentRunInitRequest BuildRequest(IReadOnlyList<AgentCardQuantity>? draft = null) =>
         Request(AgentMode.Build, draft ?? [CommanderCard()]) with
         {
