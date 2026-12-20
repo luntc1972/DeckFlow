@@ -85,29 +85,21 @@ test_rejection 'launcher rejects brace glob characters in the private directory'
     '--private-dir contains characters that cannot safely be embedded in permission rules.' "$run_id" --private-dir "$work_dir/private},"
 
 list_global_config() {
-    local config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" path
-    [[ -d $config_dir ]] || return 0
-
-    printf '%s\n' "$config_dir"
-    LC_ALL=C ls -A -- "$config_dir" || return 1
-    for path in "$config_dir/skills" "$config_dir/plugins"; do
-        if [[ -e $path || -L $path ]]; then
-            find -H "$path" -maxdepth 2 -printf '%p\t%y\t%l\n' -type f -exec sha256sum -- {} + |
-                LC_ALL=C sort || return 1
-        fi
-    done
-    for path in "$config_dir"/settings*.json; do
-        if [[ -f $path ]]; then
-            sha256sum -- "$path" || return 1
-        fi
-    done
+    find "$1" -printf '%p\t%y\t%m\t%T@\t%l\n' -type f -exec sha256sum -- {} + |
+        LC_ALL=C sort
 }
 
+snapshot_config_dir="$work_dir/snapshot-config"
+mkdir -p -- "$snapshot_config_dir/skills/example" "$snapshot_config_dir/plugins"
+printf '%s\n' '{}' > "$snapshot_config_dir/settings.json"
+printf '%s\n' '# Fixture skill' > "$snapshot_config_dir/skills/example/SKILL.md"
+printf '%s\n' '{"version":2,"plugins":{}}' > "$snapshot_config_dir/plugins/installed_plugins.json"
+
 snapshot_ok=false
-if list_global_config > "$work_dir/before"; then
+if list_global_config "$snapshot_config_dir" > "$work_dir/before"; then
     snapshot_ok=true
 fi
-if bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run" &&
+if CLAUDE_CONFIG_DIR="$snapshot_config_dir" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run" &&
     python3 - "$work_dir/dry-run" "$private_dir" "$skill_dir/references/commands.md" <<'PY'
 import json
 import shlex
@@ -456,7 +448,7 @@ else
     fail 'launcher passes the effective CLAUDE_CONFIG_DIR, supplied run ID, and supervised flag to Claude'
 fi
 
-if $snapshot_ok && list_global_config > "$work_dir/after" && cmp -s "$work_dir/before" "$work_dir/after"; then
+if $snapshot_ok && list_global_config "$snapshot_config_dir" > "$work_dir/after" && cmp -s "$work_dir/before" "$work_dir/after"; then
     pass 'dry run leaves the effective Claude config listing, skills, plugins, and settings unchanged'
 else
     fail 'dry run leaves the effective Claude config listing, skills, plugins, and settings unchanged'
