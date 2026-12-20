@@ -6,6 +6,7 @@ using System.Text.Json;
 
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;

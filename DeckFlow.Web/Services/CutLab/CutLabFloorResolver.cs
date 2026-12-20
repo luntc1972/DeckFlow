@@ -5,16 +5,6 @@ using DeckFlow.Web.Services.Manabase;
 
 namespace DeckFlow.Web.Services.CutLab;
 
-/// <summary>Resolves the effective Cut Lab role floors for one request.</summary>
-public interface ICutLabFloorResolver
-{
-    /// <summary>Returns one resolved floor row per Cut Lab role.</summary>
-    IReadOnlyList<CutLabResolvedFloor> Resolve(
-        CutLabState state,
-        double commanderManaValue,
-        IReadOnlyList<string> commanderNames);
-}
-
 /// <summary>Shared default floor resolver used by the page and AJAX Cut Lab paths.</summary>
 public sealed class CutLabFloorResolver : ICutLabFloorResolver
 {

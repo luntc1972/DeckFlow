@@ -1,6 +1,6 @@
 using DeckFlow.Core.Manabase;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Cards resolved for a Cut Lab pool and the aliases used to resolve them.</summary>
 /// <param name="Cards">Resolved Scryfall card payloads in pool order.</param>
