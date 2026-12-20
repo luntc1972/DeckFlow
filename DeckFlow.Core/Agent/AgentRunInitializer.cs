@@ -115,6 +115,14 @@ public static class AgentRunInitializer
                 return Reject(AgentErrorCode.UnsupportedGoal);
             }
 
+            // Why: Build evaluates the finished deck on its own, so directional goals need a target bound.
+            if (request.Mode == AgentMode.Build && AgentGoalKinds.IsProducerMeasured(goal.Kind)
+                && goal.Direction is AgentGoalDirection.Increase or AgentGoalDirection.Decrease
+                && goal.Floor is null && goal.Ceiling is null)
+            {
+                return Reject(AgentErrorCode.UnsupportedGoal);
+            }
+
             // Why: Production knowledge has no identifiable snapshot, so RoleCount cannot be measured and would block apply.
             if (goal.Kind == AgentGoalKind.RoleCount && request.KnowledgeSource != AgentProvider.Local)
             {
