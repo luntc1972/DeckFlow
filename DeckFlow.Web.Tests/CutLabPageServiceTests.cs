@@ -68,7 +68,7 @@ public sealed class CutLabPageServiceTests
         var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
         var cards = BuildResolvedCards(entries);
         var page = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
-        var typed = new CutLabAnalysisService(new FakeResolver(cards), new FakeBanListService([]));
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver(cards), new FakeBanListService([]));
 
         var pageResult = await page.ProcessAsync(new CutLabRequest
         {
@@ -94,7 +94,7 @@ public sealed class CutLabPageServiceTests
         var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
         string[] orderBefore = entries.Select(entry => $"{entry.Name}|{entry.Board}|{entry.Quantity}").ToArray();
         // No IDeckEntryLoader exists anywhere in this construction: the typed path cannot load sources.
-        var typed = new CutLabAnalysisService(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
 
         var result = await typed.AnalyzeAsync(entries, new CutLabAnalysisOptions());
 
@@ -161,7 +161,7 @@ public sealed class CutLabPageServiceTests
     [Fact]
     public async Task AnalyzeAsync_NoEntries_ReturnsEmptyAnalyzedBoardError()
     {
-        var typed = new CutLabAnalysisService(new FakeResolver([]), new FakeBanListService([]));
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver([]), new FakeBanListService([]));
 
         var result = await typed.AnalyzeAsync([], new CutLabAnalysisOptions());
 
@@ -173,7 +173,7 @@ public sealed class CutLabPageServiceTests
     public async Task AnalyzeAsync_CancelledToken_ThrowsBeforeAnalysis()
     {
         var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
-        var typed = new CutLabAnalysisService(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
@@ -4243,8 +4243,9 @@ public sealed class CutLabPageServiceTests
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
         var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.True(service.HasStructuralAnalysisDependencies);
-        Assert.True(analyzer.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        Assert.True(Assert.IsType<CutLabFloorResolver>(analyzer.FloorResolver).HasBaselineProviders);
+        Assert.Same(scope.ServiceProvider.GetRequiredService<ICutLabSimulationService>(), analyzer.SimulationService);
         // Scoped lifetime: one analyzer per scope, so request-scoped collaborators are not shared across requests.
         Assert.Same(analyzer, scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
         using IServiceScope otherScope = provider.CreateScope();
@@ -4261,8 +4262,8 @@ public sealed class CutLabPageServiceTests
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
         var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.False(service.HasStructuralAnalysisDependencies);
-        Assert.False(analyzer.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        Assert.False(Assert.IsType<CutLabFloorResolver>(analyzer.FloorResolver).HasBaselineProviders);
     }
 
     [Fact]
@@ -4274,8 +4275,8 @@ public sealed class CutLabPageServiceTests
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
         var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.False(service.HasStructuralAnalysisDependencies);
-        Assert.False(analyzer.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        Assert.False(Assert.IsType<CutLabFloorResolver>(analyzer.FloorResolver).HasBaselineProviders);
     }
 
     [Fact]
@@ -4287,8 +4288,8 @@ public sealed class CutLabPageServiceTests
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
         var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.False(service.HasStructuralAnalysisDependencies);
-        Assert.False(analyzer.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        Assert.Same(CutLabAnalysisComposition.FallbackSimulationService, analyzer.SimulationService);
     }
 
     [Fact]
@@ -4787,12 +4788,8 @@ public sealed class CutLabPageServiceTests
             services.AddScoped<ICutLabSimulationService, CutLabSimulationService>();
         }
 
-        // Optional ctor params default to null when a registration is missing; this guard catches
-        // a Program.cs regression by proving the plain AddScoped shape still resolves the builder,
-        // baselines, and simulation dependencies. The analyzer is registered exactly as
-        // ToolServicesServiceCollectionExtensions does, so the page service receives the DI instance
-        // rather than its own fallback analyzer.
-        services.AddScoped<ICutLabAnalysisService, CutLabAnalysisService>();
+        // Exercise the production composition factory with the scoped builder and each optional provider.
+        services.AddScoped<ICutLabAnalysisService>(CutLabAnalysisComposition.Create);
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         return services.BuildServiceProvider();
     }

@@ -139,13 +139,13 @@ public sealed record CutLabProcessResult
 internal sealed class CutLabPageService : ICutLabPageService
 {
     /// <summary>Commander-aware role-floor defaults flag key; owned by <see cref="CutLabAnalysisService"/>.</summary>
-    public const string CommanderFloorsFlagKey = CutLabAnalysisService.CommanderFloorsFlagKey;
+    public const string CommanderFloorsFlagKey = CutLabAnalysisFeatureFlags.CommanderFloorsFlagKey;
 
     /// <summary>Warning shown for a stored session with no bracket scale marker.</summary>
     public const string LegacyBracketScaleNotice = CutLabAnalysisService.LegacyBracketScaleNotice;
 
     private readonly IDeckEntryLoader _deckEntryLoader;
-    private readonly ICutLabAnalysisService _analysisService;
+    internal ICutLabAnalysisService AnalysisService { get; }
 
     /// <summary>Creates the Cut Lab page service.</summary>
     /// <param name="deckEntryLoader">Deck loader for URL/paste imports.</param>
@@ -188,7 +188,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         _deckEntryLoader = deckEntryLoader;
         // Why: direct construction (tests, tools) keeps working without registering the typed analyzer.
-        _analysisService = analysisService ?? new CutLabAnalysisService(
+        AnalysisService = analysisService ?? CutLabAnalysisComposition.Create(
             cardResolver,
             banListService,
             manabaseBaseline,
@@ -204,13 +204,6 @@ internal sealed class CutLabPageService : ICutLabPageService
             simMode,
             simRolesProvider);
     }
-
-    /// <summary>
-    /// Test-only probe for the DI guard that verifies the optional structural-analysis services are
-    /// actually registered in the production container shape.
-    /// </summary>
-    internal bool HasStructuralAnalysisDependencies =>
-        _analysisService is CutLabAnalysisService { HasStructuralAnalysisDependencies: true };
 
     /// <summary>Builds a validated plan profile from posted slugs; see <see cref="CutLabAnalysisService"/>.</summary>
     internal static CutLabPlanProfile BuildPlanProfile(
@@ -295,7 +288,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             PriorState = CutLabStateSerializer.Deserialize(request.CutLabStateJson, request.Bracket),
         };
 
-        CutLabAnalysisResult analysis = await _analysisService
+        CutLabAnalysisResult analysis = await AnalysisService
             .AnalyzeAsync(load.Entries, options, cancellationToken)
             .ConfigureAwait(false);
 

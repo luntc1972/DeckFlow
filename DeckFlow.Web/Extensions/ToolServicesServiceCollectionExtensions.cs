@@ -58,7 +58,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<ICardDiscoveryService, CardDiscoveryService>();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
         services.AddScoped<IDeckSyncService, DeckSyncService>();
-        services.AddScoped<ICutLabAnalysisService, CutLabAnalysisService>();
+        services.AddScoped<ICutLabAnalysisService>(CutLabAnalysisComposition.Create);
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
         services.AddDeckFlowCutLabServices();

@@ -11,11 +11,7 @@ using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Manabase;
-using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeckFlow.Web.Services.CutLab;
 
@@ -26,13 +22,6 @@ namespace DeckFlow.Web.Services.CutLab;
 /// </summary>
 internal sealed class CutLabAnalysisService : ICutLabAnalysisService
 {
-    /// <summary>
-    /// Commander-aware role-floor defaults flag key: seeded OFF. When enabled, Cut Lab resolves
-    /// the Phase 3 commander baseline layer and shows the Bracket/Commander floor columns; off =
-    /// byte-identical to the pre-Phase-3 bracket-only surface.
-    /// </summary>
-    public const string CommanderFloorsFlagKey = "analysis.cut-lab.commander-floors";
-
     /// <summary>Warning shown for a stored session with no bracket scale marker.</summary>
     public const string LegacyBracketScaleNotice =
         "This Cut Lab session predates the December 2026 bracket scale. Re-check its bracket before saving.";
@@ -42,92 +31,43 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
 
     private static readonly string[] PreferredBoardOrder = ["commander", "mainboard", "sideboard", "maybeboard"];
 
-    private readonly IScryfallCardResolver _cardResolver;
     private readonly ICommanderBanListService _banListService;
-    private readonly IManabaseBaselineProvider? _manabaseBaseline;
-    private readonly ICedhLandBaselineProvider? _cedhBaseline;
-    private readonly IRoleFloorBaselineProvider? _roleFloorBaseline;
     private readonly ICutLabAnalysisContextBuilder _analysisContextBuilder;
-    private readonly ICutLabSimulationService _simulationService;
+    private readonly ICutLabAnalysisFeatures _features;
     private readonly ICutLabSimMode? _simMode;
     private readonly ICutLabSimRolesProvider _simRolesProvider;
-    private readonly ICutLabFloorResolver _floorResolver;
-    private readonly IFeatureFlagCache? _featureFlags;
-    private readonly ILogger<CutLabPageService> _logger;
+    private readonly ILogger _logger;
     private readonly ICutLabPlanAffinityFactory _planAffinityFactory;
     private readonly IEdhrecCommanderThemeService _themeService;
 
-    /// <summary>Creates the Cut Lab analyzer.</summary>
-    /// <param name="cardResolver">Scryfall resolver for type-line lookup.</param>
-    /// <param name="banListService">Commander banlist service.</param>
-    /// <param name="manabaseBaseline">Optional bracket baseline dependency for structural analysis.</param>
-    /// <param name="cedhBaseline">Optional cEDH commander baseline dependency for structural analysis.</param>
-    /// <param name="roleFloorBaseline">Optional commander role-floor baseline dependency for structural analysis.</param>
-    /// <param name="analysisContextBuilder">Optional shared builder for resolved-card, classification, and role-assignment analysis.</param>
-    /// <param name="simulationService">Optional simulation service for baseline, current snapshot, and proposal-delta computation.</param>
-    /// <param name="logger">Optional logger; keeps the page-service category so existing log filters and tests still match.</param>
-    /// <param name="featureFlags">Optional feature-flag cache for dark-launching commander-aware floor defaults.</param>
-    /// <param name="floorResolver">Optional shared floor resolver used to re-derive defaults per request.</param>
-    /// <param name="planAffinityFactory">Optional shared plan-affinity factory used to resolve the checked plan profile against the pool.</param>
-    /// <param name="themeService">Optional EDHREC commander-theme source used to build the plan panel's theme list and resolve checked theme slugs.</param>
-    /// <param name="simMode">Optional request-scoped final-roles flag.</param>
-    /// <param name="simRolesProvider">Optional provider for original-pool simulator roles.</param>
+    /// <summary>Creates the analyzer using the providers resolved by its host.</summary>
     public CutLabAnalysisService(
-        IScryfallCardResolver cardResolver,
         ICommanderBanListService banListService,
-        IManabaseBaselineProvider? manabaseBaseline = null,
-        ICedhLandBaselineProvider? cedhBaseline = null,
-        IRoleFloorBaselineProvider? roleFloorBaseline = null,
-        ICutLabAnalysisContextBuilder? analysisContextBuilder = null,
-        ICutLabSimulationService? simulationService = null,
-        ILogger<CutLabPageService>? logger = null,
-        IFeatureFlagCache? featureFlags = null,
-        ICutLabFloorResolver? floorResolver = null,
-        ICutLabPlanAffinityFactory? planAffinityFactory = null,
-        IEdhrecCommanderThemeService? themeService = null,
-        ICutLabSimMode? simMode = null,
-        ICutLabSimRolesProvider? simRolesProvider = null)
+        ICutLabAnalysisContextBuilder analysisContextBuilder,
+        ICutLabSimulationService simulationService,
+        ICutLabAnalysisFeatures features,
+        ICutLabFloorResolver floorResolver,
+        ICutLabPlanAffinityFactory planAffinityFactory,
+        IEdhrecCommanderThemeService themeService,
+        ICutLabSimRolesProvider simRolesProvider,
+        ILogger logger,
+        ICutLabSimMode? simMode = null)
     {
-        ArgumentNullException.ThrowIfNull(cardResolver);
-        ArgumentNullException.ThrowIfNull(banListService);
-
-        _cardResolver = cardResolver;
-        _banListService = banListService;
-        _manabaseBaseline = manabaseBaseline;
-        _cedhBaseline = cedhBaseline;
-        _roleFloorBaseline = roleFloorBaseline;
-        CutLabResolvedCardCache sharedResolvedCardCache = new();
-        _analysisContextBuilder = analysisContextBuilder
-            // Why: test-only fallback; the DI path always injects the shared ScryfallReferenceResolver,
-            // so this instance gets a private collection cache rather than the shared singleton.
-            ?? new CutLabAnalysisContextBuilder(
-                cardResolver,
-                sharedResolvedCardCache,
-                new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
-                simMode: simMode);
-        _simulationService = simulationService
-            ?? NoOpCutLabSimulationService.Instance;
-        _featureFlags = featureFlags;
-        _logger = logger ?? NullLogger<CutLabPageService>.Instance;
-        _floorResolver = floorResolver
-            ?? new CutLabFloorResolver(_manabaseBaseline, _cedhBaseline, _roleFloorBaseline, _featureFlags);
-        _planAffinityFactory = planAffinityFactory ?? NullCutLabPlanAffinityFactory.Instance;
-        _themeService = themeService ?? NullEdhrecCommanderThemeService.Instance;
+        _banListService = banListService ?? throw new ArgumentNullException(nameof(banListService));
+        _analysisContextBuilder = analysisContextBuilder ?? throw new ArgumentNullException(nameof(analysisContextBuilder));
+        SimulationService = simulationService ?? throw new ArgumentNullException(nameof(simulationService));
+        _features = features ?? throw new ArgumentNullException(nameof(features));
+        FloorResolver = floorResolver ?? throw new ArgumentNullException(nameof(floorResolver));
+        _planAffinityFactory = planAffinityFactory ?? throw new ArgumentNullException(nameof(planAffinityFactory));
+        _themeService = themeService ?? throw new ArgumentNullException(nameof(themeService));
+        _simRolesProvider = simRolesProvider ?? throw new ArgumentNullException(nameof(simRolesProvider));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _simMode = simMode;
-        _simRolesProvider = simRolesProvider ?? new CutLabSimRolesProvider(_analysisContextBuilder);
     }
 
-    /// <summary>
-    /// Test-only probe for the DI guard that verifies the optional structural-analysis services are
-    /// actually registered in the production container shape.
-    /// </summary>
-    internal bool HasStructuralAnalysisDependencies =>
-        _manabaseBaseline is not null
-        && _cedhBaseline is not null
-        // Why: the provider itself is fail-open, but its absence from the container is a wiring defect,
-        // not a degraded-data case, and the guard must keep those distinct.
-        && _roleFloorBaseline is not null
-        && !ReferenceEquals(_simulationService, NoOpCutLabSimulationService.Instance);
+    internal ICutLabFloorResolver FloorResolver { get; }
+
+    internal ICutLabSimulationService SimulationService { get; }
 
     /// <inheritdoc />
     public async Task<CutLabAnalysisResult> AnalyzeAsync(
@@ -267,11 +207,11 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
             warnings.Add(identityWarning);
         }
 
-        bool commanderFloorsEnabled = IsFlagOn(CommanderFloorsFlagKey);
+        bool commanderFloorsEnabled = _features.CommanderFloorsEnabled;
         CutLabState floorResolutionState = CutLabFloorRules.ClampFloors(
             preAnalysisState with { RoleFloors = priorState.RoleFloors },
             preAnalysisState.Intent.Bracket);
-        IReadOnlyList<CutLabResolvedFloor> resolvedFloors = _floorResolver.Resolve(
+        IReadOnlyList<CutLabResolvedFloor> resolvedFloors = FloorResolver.Resolve(
             floorResolutionState,
             analysisContext.CommanderManaValue,
             commanderResolution.CommanderNames);
@@ -365,7 +305,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
                         state = ClearBaseline(state);
                     }
 
-                    CutLabSimulationResult baselineResult = await _simulationService.BuildSnapshotResult(
+                    CutLabSimulationResult baselineResult = await SimulationService.BuildSnapshotResult(
                         state.Pool,
                         options.PlayExperience,
                         trialsOverride: null,
@@ -409,7 +349,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
 
         CutLabPlanAffinityFactoryResult planAffinityResult = await planAffinitiesTask.ConfigureAwait(false);
         IReadOnlyDictionary<string, CutLabPlanAffinity>? planAffinities = planAffinityResult.Affinities;
-        (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags?.Snapshot());
+        (bool twinsEnabled, bool provenEquivalenceEnabled) = _features.ReadFindingFlags();
         (CutLabStructuralFindingsResult findings, CutLabRoundPlan roundPlan) = CutLabCutRoundEngine.BuildFindingsAndRoundPlan(
             derivedWorkingList,
             analysisContext,
@@ -439,7 +379,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         {
             try
             {
-                CutLabSimulationResult currentResult = await _simulationService.BuildSnapshotResult(
+                CutLabSimulationResult currentResult = await SimulationService.BuildSnapshotResult(
                     derivedWorkingList,
                     options.PlayExperience,
                     trialsOverride: ICutLabSimulationService.InLoopTrials,
@@ -468,7 +408,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         {
             try
             {
-                initialProposalDeltas = await _simulationService.ComputeProposalDeltas(
+                initialProposalDeltas = await SimulationService.ComputeProposalDeltas(
                     derivedWorkingList,
                     roundPlan.NextProposal.CardName,
                     options.PlayExperience,
@@ -607,11 +547,6 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
 
         return new AnalysisPass(preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey);
     }
-
-    // True only when the named flag exists in the snapshot AND is enabled. Fail-safe OFF: a missing
-    // key returns false (unlike IFeatureFlagCache.IsEnabled, which defaults missing keys ON).
-    private bool IsFlagOn(string key)
-        => _featureFlags.IsExplicitlyEnabled(key);
 
     private async Task<(List<ResolvedCutLabEntry> Entries, IReadOnlyDictionary<string, string> OracleNamesByRequest)> ResolveEntriesAsync(
         IReadOnlyList<DeckEntry> entries,
@@ -1157,47 +1092,4 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         IReadOnlyList<string> CommanderChoices,
         bool SelectionRequired,
         bool HasEligibleChoices = false);
-
-    /// <summary>Supplies empty simulation results when Cut Lab simulation is not configured.</summary>
-    private sealed class NoOpCutLabSimulationService : ICutLabSimulationService
-    {
-        public static NoOpCutLabSimulationService Instance { get; } = new();
-
-        public Task<CutLabSimulationResult> BuildSnapshotResult(
-            IReadOnlyList<CutLabPoolCard> workingList,
-            string? playExperience,
-            int? trialsOverride = ICutLabSimulationService.InLoopTrials,
-            string? poolKey = null,
-            CutLabGoalSettings? goals = null,
-            IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
-            CutLabSimRoles? simRoles = null,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(new CutLabSimulationResult());
-
-        public Task<CutLabMetricSnapshot> BuildSnapshot(
-            IReadOnlyList<CutLabPoolCard> workingList,
-            string? playExperience,
-            int? trialsOverride = ICutLabSimulationService.InLoopTrials,
-            string? poolKey = null,
-            CutLabGoalSettings? goals = null,
-            IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
-            CutLabSimRoles? simRoles = null,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(new CutLabMetricSnapshot());
-
-        public Task<CutLabProposalDeltas> ComputeProposalDeltas(
-            IReadOnlyList<CutLabPoolCard> currentWorkingList,
-            string candidateCardName,
-            string? playExperience,
-            int? trialsOverride = ICutLabSimulationService.InLoopTrials,
-            string? poolKey = null,
-            CutLabGoalSettings? goals = null,
-            IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
-            CutLabSimRoles? simRoles = null,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(new CutLabProposalDeltas
-            {
-                CardName = candidateCardName,
-            });
-    }
 }

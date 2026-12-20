@@ -26,6 +26,9 @@ public sealed class CutLabFloorResolver : ICutLabFloorResolver
         _featureFlags = featureFlags;
     }
 
+    internal bool HasBaselineProviders =>
+        _manabaseBaseline is not null && _cedhBaseline is not null && _roleFloorBaseline is not null;
+
     /// <inheritdoc />
     public IReadOnlyList<CutLabResolvedFloor> Resolve(
         CutLabState state,
@@ -36,7 +39,7 @@ public sealed class CutLabFloorResolver : ICutLabFloorResolver
         ArgumentNullException.ThrowIfNull(commanderNames);
 
         bool commanderFloorsEnabled = _featureFlags is { } flags
-            && flags.Snapshot().TryGetValue(CutLabPageService.CommanderFloorsFlagKey, out bool enabled)
+            && flags.Snapshot().TryGetValue(CutLabAnalysisFeatureFlags.CommanderFloorsFlagKey, out bool enabled)
             && enabled;
 
         return CutLabFloorDefaults.ResolveDefaults(
