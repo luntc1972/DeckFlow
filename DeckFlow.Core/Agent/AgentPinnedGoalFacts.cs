@@ -4,7 +4,7 @@ using DeckFlow.Core.Manabase;
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Card fact projections pinned for goal measurement in a single agent run.</summary>
-public sealed record AgentPinnedGoalFacts
+public sealed class AgentPinnedGoalFacts
 {
     private readonly Dictionary<Guid, AgentCardFacts> _castability = new();
     private readonly Dictionary<Guid, ScryfallCardData> _roleCount = new();

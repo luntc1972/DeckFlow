@@ -68,6 +68,7 @@ public sealed partial class AgentRunStoreTests
         var updated = await store.WithPinnedGoalFactsAsync(runId, facts =>
             Task.FromResult(facts.TryPinCastability(secondId, new AgentCardFacts { CardId = secondId, Name = "Second" })));
         Assert.True(updated.Result);
+        Assert.Contains(firstId, updated.Facts.Castability.Keys);
         Assert.Contains(secondId, updated.Facts.Castability.Keys);
         Assert.Equal(PrivateFileMode, GetUnixMode(snapshotPath));
         Assert.Empty(Directory.EnumerateFiles(runDirectory, "*.tmp-*", SearchOption.AllDirectories));
