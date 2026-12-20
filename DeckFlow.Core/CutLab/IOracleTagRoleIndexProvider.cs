@@ -1,6 +1,6 @@
 using DeckFlow.Core.OracleTags;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Provides fail-open oracle tag role lookups when the role index is unavailable.</summary>
 public interface IOracleTagRoleIndexProvider

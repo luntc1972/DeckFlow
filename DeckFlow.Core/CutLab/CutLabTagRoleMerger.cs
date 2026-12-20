@@ -1,12 +1,11 @@
 using System.Collections.Frozen;
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Adds eligible oracle tag roles and tracks their provenance through overrides.</summary>
-internal static class CutLabTagRoleMerger
+public static class CutLabTagRoleMerger
 {
+    /// <summary>Feature flag key that enables merging oracle tag roles into Cut Lab analysis.</summary>
     public const string OracleTagRolesFlagKey = "analysis.cut-lab.oracle-tag-roles";
 
     /// <summary>Gets the role keys that oracle tags may add.</summary>

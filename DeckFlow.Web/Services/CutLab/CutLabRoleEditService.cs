@@ -37,7 +37,7 @@ public sealed class CutLabRoleEditService : ICutLabRoleEditService
     /// <inheritdoc />
     public async Task<CutLabRoleEditResult> ApplyAsync(CutLabState state, string cardName, string? role, CutLabRoleOverrideOperation operation, CancellationToken cancellationToken = default)
     {
-        if (!CutLabRoleOverrideRules.TryApplyEdit(state, cardName, role, operation, out CutLabState updated, out string? error))
+        if (!CutLabRoleOverrideEditor.TryApplyEdit(state, cardName, role, operation, out CutLabState updated, out string? error))
         {
             return new() { State = state, Error = error, Changed = false };
         }

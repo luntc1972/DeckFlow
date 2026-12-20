@@ -1,7 +1,4 @@
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
-
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Resolves the effective commander-name list for Cut Lab page and AJAX flows.</summary>
 public static class CutLabCommanderNames

@@ -60,14 +60,14 @@ public sealed class CutLabRoleOverrideRulesTests
     public void RoundTrip_SingleRoleBase_AddThenRemoveOther_MatchesToday(string handRole, string addedRole)
     {
         CutLabState state = new() { Pool = Pool() };
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(
             state, "Card", addedRole, CutLabRoleOverrideOperation.Add, out CutLabState added, out _));
         CutLabRoleOverride addedOverride = Assert.Single(added.RoleOverrides);
         Assert.Equal([addedRole], addedOverride.Added);
         Assert.Equal([handRole], addedOverride.Removed);
         Assert.Equal([addedRole], CutLabRoleOverrideRules.ApplyToRoles([handRole], addedOverride));
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(
             added, "Card", addedRole, CutLabRoleOverrideOperation.Remove, out CutLabState removed, out _));
         CutLabRoleOverride removedOverride = Assert.Single(removed.RoleOverrides);
         Assert.Empty(removedOverride.Added);
@@ -80,12 +80,12 @@ public sealed class CutLabRoleOverrideRulesTests
     {
         IReadOnlyList<string> baseRoles = ["interaction-targeted", "interaction-mass"];
         CutLabState state = new() { Pool = Pool() };
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(
             state, "Card", "interaction-mass", CutLabRoleOverrideOperation.Remove, out CutLabState removed, out _));
         Assert.Equal(["interaction-targeted"], CutLabRoleOverrideRules.ApplyToRoles(
             baseRoles, Assert.Single(removed.RoleOverrides)));
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(
             removed, "Card", "interaction-mass", CutLabRoleOverrideOperation.Add, out CutLabState reAdded, out _));
         CutLabRoleOverride reAddedOverride = Assert.Single(reAdded.RoleOverrides);
         Assert.Equal(["interaction-mass"], reAddedOverride.Added);
@@ -373,7 +373,7 @@ public sealed class CutLabRoleOverrideRulesTests
     [InlineData(CutLabRoleOverrideOperation.Add, "other", CutLabMessages.RoleOverrideRefusedMessage)]
     public void RoleOverrideTryApplyEdit_InvalidOperationOrRole_Refuses(CutLabRoleOverrideOperation operation, string role, string expected)
     {
-        bool changed = CutLabRoleOverrideRules.TryApplyEdit(new CutLabState { Pool = Pool() }, "Card", role, operation, out CutLabState updated, out string? error);
+        bool changed = CutLabRoleOverrideEditor.TryApplyEdit(new CutLabState { Pool = Pool() }, "Card", role, operation, out CutLabState updated, out string? error);
 
         Assert.False(changed);
         Assert.Equal(expected, error);
@@ -403,7 +403,7 @@ public sealed class CutLabRoleOverrideRulesTests
     {
         CutLabState state = new() { Pool = Pool(), RoleOverrides = [new CutLabRoleOverride { Name = "Card", Added = ["interaction-targeted"] }] };
 
-        bool changed = CutLabRoleOverrideRules.TryApplyEdit(state, "Card", "interaction-mass", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _);
+        bool changed = CutLabRoleOverrideEditor.TryApplyEdit(state, "Card", "interaction-mass", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _);
 
         CutLabRoleOverride roleOverride = Assert.Single(updated.RoleOverrides);
         Assert.True(changed);
@@ -416,7 +416,7 @@ public sealed class CutLabRoleOverrideRulesTests
     {
         CutLabState state = new() { Pool = Pool(), RoleOverrides = [new CutLabRoleOverride { Name = "Card", Added = ["draw"] }] };
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "Card", "", CutLabRoleOverrideOperation.Reset, out CutLabState updated, out _));
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(state, "Card", "", CutLabRoleOverrideOperation.Reset, out CutLabState updated, out _));
         Assert.Empty(updated.RoleOverrides);
     }
 
@@ -432,7 +432,7 @@ public sealed class CutLabRoleOverrideRulesTests
             BaselineRoleSource = "old",
         };
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "Card", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _));
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(state, "Card", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _));
         Assert.Null(updated.BaselineSnapshot);
         Assert.Null(updated.BaselineActualLands);
         Assert.Null(updated.BaselineTargetLands);
@@ -444,7 +444,7 @@ public sealed class CutLabRoleOverrideRulesTests
     {
         CutLabState state = new() { Pool = Pool(), RoleOverrides = [new CutLabRoleOverride { Name = "Card", Added = ["draw"] }] };
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "Card", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _));
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(state, "Card", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _));
         Assert.Same(state, updated);
     }
 
@@ -469,11 +469,11 @@ public sealed class CutLabRoleOverrideRulesTests
     {
         CutLabState state = AtCapState();
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "Card 1", "tutor", CutLabRoleOverrideOperation.Add, out CutLabState updated, out string? error));
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(state, "Card 1", "tutor", CutLabRoleOverrideOperation.Add, out CutLabState updated, out string? error));
         Assert.Null(error);
         Assert.Contains("tutor", CutLabRoleOverrideRules.Find(updated.RoleOverrides, "Card 1")!.Added);
         Assert.Equal(200, updated.RoleOverrides.Count);
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(updated, "Card 1", "", CutLabRoleOverrideOperation.Reset, out CutLabState reset, out error));
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(updated, "Card 1", "", CutLabRoleOverrideOperation.Reset, out CutLabState reset, out error));
         Assert.Null(error);
         Assert.Equal(199, reset.RoleOverrides.Count);
         Assert.Null(CutLabRoleOverrideRules.Find(reset.RoleOverrides, "Card 1"));
@@ -491,7 +491,7 @@ public sealed class CutLabRoleOverrideRulesTests
             BaselineTargetLands = 2
         };
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "A", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out string? error));
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(state, "A", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out string? error));
         Assert.Null(error);
         Assert.Same(state, updated);
         Assert.Same(state.BaselineSnapshot, updated.BaselineSnapshot);
@@ -511,7 +511,7 @@ public sealed class CutLabRoleOverrideRulesTests
             BaselineTargetLands = 2
         };
 
-        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "A", "tutor", CutLabRoleOverrideOperation.Remove, out CutLabState updated, out string? error));
+        Assert.True(CutLabRoleOverrideEditor.TryApplyEdit(state, "A", "tutor", CutLabRoleOverrideOperation.Remove, out CutLabState updated, out string? error));
         Assert.Null(error);
         Assert.Same(state, updated);
         Assert.Same(state.BaselineSnapshot, updated.BaselineSnapshot);
@@ -585,7 +585,7 @@ public sealed class CutLabRoleOverrideRulesTests
 
     private static void AssertRefusal(CutLabState state, string cardName, string role, CutLabRoleOverrideOperation operation, string expected)
     {
-        Assert.False(CutLabRoleOverrideRules.TryApplyEdit(state, cardName, role, operation, out CutLabState updated, out string? error));
+        Assert.False(CutLabRoleOverrideEditor.TryApplyEdit(state, cardName, role, operation, out CutLabState updated, out string? error));
         Assert.Same(state, updated);
         Assert.Equal(expected, error);
     }
