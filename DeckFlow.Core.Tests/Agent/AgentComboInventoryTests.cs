@@ -7,6 +7,7 @@ using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Http;

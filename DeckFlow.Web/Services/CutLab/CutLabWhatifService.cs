@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.Api;
 using DeckFlow.Web.Models.CutLab;

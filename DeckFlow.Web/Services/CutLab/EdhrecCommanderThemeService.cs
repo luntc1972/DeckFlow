@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
 using DeckFlow.Web.Models.CutLab;
 using Microsoft.Extensions.Caching.Memory;
@@ -9,36 +10,12 @@ using RestSharp;
 
 namespace DeckFlow.Web.Services.CutLab;
 
-/// <summary>Result of an EDHREC commander-theme lookup.</summary>
-/// <param name="Themes">Themes returned by EDHREC.</param>
-/// <param name="IsUnavailable">Whether the upstream result was unavailable.</param>
-public sealed record EdhrecThemeResult(
-    IReadOnlyList<CutLabCommanderTheme> Themes,
-    bool IsUnavailable);
-
-/// <summary>Result of an EDHREC commander-theme card lookup.</summary>
-/// <param name="Names">Deduplicated card names returned by EDHREC.</param>
-/// <param name="Succeeded">Whether EDHREC supplied a usable theme page.</param>
-public sealed record EdhrecThemeCardNamesResult(
-    IReadOnlyList<string> Names,
-    bool Succeeded);
-
-/// <summary>Loads commander themes and their cards from EDHREC's static JSON pages.</summary>
-public interface IEdhrecCommanderThemeService
-{
-    /// <summary>Gets ordered commander themes, returning unavailable data on upstream failure.</summary>
-    Task<EdhrecThemeResult> GetCommanderThemesAsync(string commanderName, CancellationToken cancellationToken = default);
-    /// <summary>Gets deduplicated card names and fetch availability for one commander theme.</summary>
-    Task<EdhrecThemeCardNamesResult> GetThemeCardNamesAsync(string commanderName, string themeSlug, CancellationToken cancellationToken = default);
-}
-
 /// <summary>Fail-open EDHREC theme source with bounded response parsing and memory caching.</summary>
 public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeService, IDisposable
 {
-    // Why: planning retained these product defaults for unobtrusive initial selection.
-    internal const double PreselectMinimumShare = 0.05;
-    // Why: planning retained these product defaults for unobtrusive initial selection.
-    internal const int PreselectMaximumThemes = 3;
+    // Why: the defaults live in Core beside the selector so every host preselects identically.
+    internal const double PreselectMinimumShare = CutLabPlanThemes.PreselectMinimumShare;
+    internal const int PreselectMaximumThemes = CutLabPlanThemes.PreselectMaximumThemes;
     internal const int MaxResponseBytes = 4 * 1024 * 1024;
     // Why: HttpClient bounds response bytes; this remains a defense against unexpectedly large text.
     internal const int MaxResponseCharacters = 4 * 1024 * 1024;
@@ -313,10 +290,7 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
     }
 
     internal static IReadOnlyList<CutLabCommanderTheme> SelectDefaultThemes(IReadOnlyList<CutLabCommanderTheme> themes)
-    {
-        var total = themes.Sum(x => x.DeckCount);
-        return total <= 0 ? [] : themes.Where(x => (double)x.DeckCount / total >= PreselectMinimumShare).Take(PreselectMaximumThemes).ToList();
-    }
+        => CutLabPlanThemes.SelectDefaultThemes(themes);
 
     private async Task<FetchResult> FetchAsync(string resource, string fileName, CancellationToken cancellationToken)
     {

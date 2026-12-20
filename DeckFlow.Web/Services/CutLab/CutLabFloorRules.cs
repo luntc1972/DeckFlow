@@ -1,4 +1,4 @@
-using DeckFlow.Core.Manabase;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Models.CutLab;
 
 namespace DeckFlow.Web.Services.CutLab;
@@ -11,191 +11,7 @@ namespace DeckFlow.Web.Services.CutLab;
 public static class CutLabFloorRules
 {
     /// <summary>Stable serialized role keys in the fixed Cut Lab display and persistence order.</summary>
-    public static readonly IReadOnlyList<string> RoleKeys =
-    [
-        "lands",
-        "ramp",
-        "draw",
-        "interaction-targeted",
-        "interaction-mass",
-        "protection",
-        "engines",
-        "payoffs",
-        "wincons",
-        "tutor",
-    ];
-
-    /// <summary>Maximum supported role floor after clamping untrusted persisted values.</summary>
-    // Why: Cut Lab accepts up to a 150-card non-commander pool, and the commander is the plus one.
-    public const int MaxFloor = CutLabPoolValidator.MaxPoolCards + 1;
-
-    /// <summary>Clamps, canonicalizes, and de-duplicates untrusted persisted role-floor entries.</summary>
-    /// <param name="state">Current Cut Lab working-session state.</param>
-    /// <param name="bracketOverride">Optional bracket to use when migrating a legacy interaction floor.</param>
-    /// <returns>The original state when already valid; otherwise a copy with corrected role floors.</returns>
-    public static CutLabState ClampFloors(CutLabState state, int? bracketOverride = null)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-
-        IReadOnlyList<CutLabRoleFloor> sourceFloors = MigrateLegacyInteractionFloor(state, bracketOverride);
-        List<CutLabRoleFloor> normalized = [];
-        HashSet<string> seenRoles = new(StringComparer.OrdinalIgnoreCase);
-        bool changed = !ReferenceEquals(sourceFloors, state.RoleFloors);
-
-        foreach (CutLabRoleFloor roleFloor in sourceFloors)
-        {
-            if (!TryGetCanonicalRole(roleFloor.Role, out string canonicalRole))
-            {
-                changed = true;
-                continue;
-            }
-
-            if (!seenRoles.Add(canonicalRole))
-            {
-                changed = true;
-                continue;
-            }
-
-            int clampedFloor = Math.Clamp(roleFloor.Floor, 0, MaxFloor);
-            bool entryChanged = clampedFloor != roleFloor.Floor
-                || !string.Equals(roleFloor.Role, canonicalRole, StringComparison.Ordinal);
-            changed |= entryChanged;
-            normalized.Add(entryChanged ? roleFloor with { Role = canonicalRole, Floor = clampedFloor } : roleFloor);
-        }
-
-        if (!changed)
-        {
-            return state;
-        }
-
-        return state with
-        {
-            RoleFloors = normalized,
-        };
-    }
-
-    internal static IReadOnlyList<CutLabRoleFloor> MigrateLegacyInteractionFloor(CutLabState state, int? bracketOverride = null)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-
-        IReadOnlyList<CutLabRoleFloor> roleFloors = state.RoleFloors;
-
-        CutLabRoleFloor? legacyInteraction = null;
-        bool hasUserSetTargeted = false;
-        bool hasUserSetMass = false;
-        bool hasNonUserSetTargeted = false;
-        bool hasNonUserSetMass = false;
-
-        foreach (CutLabRoleFloor floor in roleFloors)
-        {
-            if (string.Equals(floor.Role, "interaction", StringComparison.OrdinalIgnoreCase))
-            {
-                legacyInteraction ??= floor;
-                continue;
-            }
-
-            if (string.Equals(floor.Role, "interaction-targeted", StringComparison.OrdinalIgnoreCase))
-            {
-                hasUserSetTargeted |= floor.IsUserSet;
-                hasNonUserSetTargeted |= !floor.IsUserSet;
-                continue;
-            }
-
-            if (string.Equals(floor.Role, "interaction-mass", StringComparison.OrdinalIgnoreCase))
-            {
-                hasUserSetMass |= floor.IsUserSet;
-                hasNonUserSetMass |= !floor.IsUserSet;
-            }
-        }
-
-        if (legacyInteraction is null)
-        {
-            return roleFloors;
-        }
-
-        if (!legacyInteraction.IsUserSet)
-        {
-            List<CutLabRoleFloor> dropped = [];
-            bool changed = false;
-            foreach (CutLabRoleFloor floor in roleFloors)
-            {
-                if (string.Equals(floor.Role, "interaction", StringComparison.OrdinalIgnoreCase))
-                {
-                    changed = true;
-                    continue;
-                }
-
-                dropped.Add(floor);
-            }
-
-            return changed ? dropped : roleFloors;
-        }
-
-        if (hasUserSetTargeted || hasUserSetMass)
-        {
-            List<CutLabRoleFloor> explicitWins = [];
-            bool changed = false;
-            foreach (CutLabRoleFloor floor in roleFloors)
-            {
-                if (string.Equals(floor.Role, "interaction", StringComparison.OrdinalIgnoreCase))
-                {
-                    changed = true;
-                    continue;
-                }
-
-                explicitWins.Add(floor);
-            }
-
-            return changed ? explicitWins : roleFloors;
-        }
-
-        int? declaredBracket = bracketOverride ?? state.Intent.Bracket;
-        var (tier, cedhIntent, _) = CutLabFloorDefaults.ResolveBracket(declaredBracket, state.Intent.PlayExperience);
-        var (oldBandRow, _) = ManabaseBaselineRowMapper.Map(tier, cedhIntent, ManabaseBaselineScale.Old);
-        int targetedDefault = CutLabFloorDefaults.GetDefaultInteractionTargetedFloor(oldBandRow);
-        int massDefault = CutLabFloorDefaults.GetDefaultInteractionMassFloor(oldBandRow);
-        int totalDefault = targetedDefault + massDefault;
-        int migratedTargeted = (int)Math.Round((double)legacyInteraction.Floor * targetedDefault / totalDefault, MidpointRounding.AwayFromZero);
-        int migratedMass = legacyInteraction.Floor - migratedTargeted;
-
-        List<CutLabRoleFloor> migrated = [];
-        bool inserted = false;
-
-        foreach (CutLabRoleFloor floor in roleFloors)
-        {
-            if (string.Equals(floor.Role, "interaction", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!inserted)
-                {
-                    migrated.Add(new CutLabRoleFloor
-                    {
-                        Role = "interaction-targeted",
-                        Floor = migratedTargeted,
-                        IsUserSet = true,
-                    });
-                    migrated.Add(new CutLabRoleFloor
-                    {
-                        Role = "interaction-mass",
-                        Floor = migratedMass,
-                        IsUserSet = true,
-                    });
-                    inserted = true;
-                }
-
-                continue;
-            }
-
-            if ((hasNonUserSetTargeted && string.Equals(floor.Role, "interaction-targeted", StringComparison.OrdinalIgnoreCase))
-                || (hasNonUserSetMass && string.Equals(floor.Role, "interaction-mass", StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            migrated.Add(floor);
-        }
-
-        return migrated;
-    }
+    public static readonly IReadOnlyList<string> RoleKeys = CutLabRoleKeys.Floored;
 
     /// <summary>Warning emitted when a proposed cut would drop a role below its floor.</summary>
     public sealed record CutLabFloorWarning
@@ -239,7 +55,7 @@ public static class CutLabFloorRules
 
         foreach (string candidateRole in candidateCutRoles)
         {
-            if (!TryGetCanonicalRole(candidateRole, out string canonicalRole) || !seenRoles.Add(canonicalRole))
+            if (!CutLabFloorPolicy.TryGetCanonicalRole(candidateRole, out string canonicalRole) || !seenRoles.Add(canonicalRole))
             {
                 continue;
             }
@@ -274,27 +90,12 @@ public static class CutLabFloorRules
         Dictionary<string, int> normalized = new(StringComparer.OrdinalIgnoreCase);
         foreach ((string role, int value) in values)
         {
-            if (TryGetCanonicalRole(role, out string canonicalRole))
+            if (CutLabFloorPolicy.TryGetCanonicalRole(role, out string canonicalRole))
             {
                 normalized[canonicalRole] = value;
             }
         }
 
         return normalized;
-    }
-
-    internal static bool TryGetCanonicalRole(string? role, out string canonicalRole)
-    {
-        foreach (string candidate in RoleKeys)
-        {
-            if (string.Equals(candidate, role, StringComparison.OrdinalIgnoreCase))
-            {
-                canonicalRole = candidate;
-                return true;
-            }
-        }
-
-        canonicalRole = string.Empty;
-        return false;
     }
 }

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
 
@@ -110,7 +111,7 @@ public static class CutLabStateSerializer
                 },
             };
 
-            state = CutLabGoalRules.ClampGoals(CutLabFloorRules.ClampFloors(CutLabLockRules.EnforceCommanderLock(state), bracketOverride));
+            state = CutLabGoalRules.ClampGoals(CutLabFloorPolicy.ClampFloors(CutLabLockRules.EnforceCommanderLock(state), bracketOverride));
             return CutLabRoleOverrideRules.Sanitize(state);
         }
         catch (JsonException)

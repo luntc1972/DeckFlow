@@ -1,5 +1,6 @@
 using System.Globalization;
 using DeckFlow.CLI.ScryfallBulk;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.DependencyInjection;

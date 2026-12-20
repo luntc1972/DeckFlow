@@ -1,4 +1,4 @@
-using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 
 using Xunit;

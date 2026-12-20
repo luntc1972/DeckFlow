@@ -1,3 +1,4 @@
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Infrastructure;
@@ -135,7 +136,7 @@ public sealed class CutLabControllerTests
         {
             Result = new CutLabProcessResult
             {
-                State = new DeckFlow.Web.Models.CutLab.CutLabState(),
+                State = new DeckFlow.Core.CutLab.CutLabState(),
                 SerializedStateJson = "{\"pool\":[]}",
                 CardCount = 120,
                 IsLegal = true,

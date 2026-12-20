@@ -9,54 +9,13 @@ using Polly.Registry;
 using RestSharp;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Scryfall;
 
 namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// A single confirmed or almost-confirmed combo from Commander Spellbook.
-/// </summary>
-public sealed record SpellbookCombo(
-    IReadOnlyList<string> CardNames,
-    IReadOnlyList<string> Results,
-    string Instructions,
-    int? Popularity = null,
-    int? ManaValueNeeded = null)
-{
-    /// <summary>Structured inventory facts for agent observations.</summary>
-    [JsonIgnore]
-    public AgentComboPath? InventoryDetails { get; init; }
-
-    internal IReadOnlyList<SpellbookTemplateRequirement> TemplateRequirements { get; init; } = [];
-    /// <summary>Total quantity of unnamed template pieces the combo also needs (Spellbook <c>requires[]</c>).</summary>
-    public int TemplateRequirementCount => TemplateRequirements.Sum(requirement => requirement.Quantity);
-    internal bool HasTemplatePieces => TemplateRequirementCount > 0;
-}
-
-internal sealed record SpellbookTemplateRequirement(string? Name, int Quantity);
-
-/// <summary>
-/// A combo that is one card away from being complete in the submitted deck.
-/// </summary>
-public sealed record SpellbookAlmostCombo(
-    string MissingCard,
-    IReadOnlyList<string> CardsInDeck,
-    IReadOnlyList<string> Results,
-    string Instructions)
-{
-    /// <summary>Missing card color identity when supplied by the combo response.</summary>
-    public IReadOnlyList<string>? MissingCardColorIdentity { get; init; }
-
-    /// <summary>Color identity of the entire variant when supplied by Spellbook.</summary>
-    public IReadOnlyList<string>? VariantColorIdentity { get; init; }
-
-    /// <summary>Structured inventory facts for agent observations.</summary>
-    [JsonIgnore]
-    public AgentComboPath? InventoryDetails { get; init; }
-}
 
 /// <summary>
 /// The combo lookup result for a deck.

@@ -1,5 +1,6 @@
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Research;
 using DeckFlow.Web.Models.Api;

@@ -1,4 +1,5 @@
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -57,6 +58,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<ICardDiscoveryService, CardDiscoveryService>();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
         services.AddScoped<IDeckSyncService, DeckSyncService>();
+        services.AddScoped<ICutLabAnalysisService>(CutLabAnalysisComposition.Create);
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
         services.AddDeckFlowCutLabServices();
