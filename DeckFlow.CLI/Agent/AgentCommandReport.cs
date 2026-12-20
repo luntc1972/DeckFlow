@@ -47,6 +47,25 @@ internal static class AgentCommandReport
         };
     }
 
+    internal static object IncompleteBuild(AgentRunStore store, string runId,
+        AgentRunStoreResult<AgentRunFinalization> finished)
+    {
+        var outcome = AgentCommandException.Require(store.BuildOutcome(runId));
+        if ((finished.Error is AgentErrorCode.GameChangerCapUnknown or AgentErrorCode.RevisionEvidenceMissing)
+            && finished.Diagnostic is { } unknown && !outcome.Uncertainties.Contains(unknown, StringComparer.Ordinal))
+        {
+            outcome = outcome with { Uncertainties = [.. outcome.Uncertainties, unknown] };
+        }
+
+        var totalCardCount = outcome.Decklist.Sum(entry => (long)entry.Quantity);
+        return new
+        {
+            Outcome = outcome,
+            TotalCardCount = totalCardCount,
+            MissingCardCount = 100 - totalCardCount
+        };
+    }
+
     internal static object Finish(AgentRunStore store, AgentRunState state,
         AgentRunFinalization finalization, AgentCommandCardCatalog catalog, DateTimeOffset now)
     {

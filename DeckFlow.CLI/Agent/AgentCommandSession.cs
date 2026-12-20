@@ -402,7 +402,12 @@ internal sealed class AgentCommandSession(
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, request.State!);
         var workflow = CreateWorkflow(services, request, catalog);
-        var finalization = AgentCommandException.Require(workflow.Finish(request.RunId!));
+        var finished = workflow.Finish(request.RunId!);
+        if (request.State!.RunSpec.Mode == AgentMode.Build && finished.Error is not null)
+        {
+            request.FailureData = AgentCommandReport.IncompleteBuild(store, request.RunId!, finished);
+        }
+        var finalization = AgentCommandException.Require(finished);
         request.RevisionId = finalization.SelectedRevisionId;
         request.State = AgentCommandException.Require(store.Open(request.RunId!));
         return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow());

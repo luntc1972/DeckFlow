@@ -26,7 +26,8 @@ public sealed partial class AgentObservationSession
             return Task.FromResult(Failure<ObservedCandidates>(AgentErrorCode.InvalidRunInput));
         }
 
-        var authorized = AllowsEdhrec(spec.Authorization);
+        // Why: Build may only surface candidates from its sealed approved list.
+        var authorized = spec.Mode != AgentMode.Build && AllowsEdhrec(spec.Authorization);
         return ObserveAsync<CandidateObservation, ObservedCandidates>(
             source, Candidates, new { }, [],
             async (services, token) =>
@@ -70,7 +71,7 @@ public sealed partial class AgentObservationSession
         foreach (var board in spec.CandidateBoards ?? [])
         {
             var candidates = new List<ObservedCandidate>();
-            foreach (var id in board.CardIds)
+            foreach (var id in board.CardIds.Where(id => spec.Mode != AgentMode.Build || approvedIds.Contains(id)))
             {
                 var name = names[id];
                 var normalized = CardNormalizer.Normalize(name);

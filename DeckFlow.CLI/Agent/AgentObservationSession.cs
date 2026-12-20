@@ -267,6 +267,11 @@ public sealed partial class AgentObservationSession
             return Failure<T>(opened.Error!.Value);
         }
 
+        if (tool == Discover && state.RunSpec.Mode == AgentMode.Build)
+        {
+            return Failure<T>(AgentErrorCode.UnsupportedPool);
+        }
+
         if (RevisionTargetError(state) is { } targetError)
         {
             return Failure<T>(targetError);
@@ -317,7 +322,7 @@ public sealed partial class AgentObservationSession
 
         var discovers = tool == Discover;
         var candidates = tool == Candidates;
-        var usesEdhrec = candidates && AllowsEdhrec(authorization);
+        var usesEdhrec = candidates && state.RunSpec.Mode != AgentMode.Build && AllowsEdhrec(authorization);
         var usesSpellbook = tool == Spellbook;
         var goldfish = tool == Goldfish;
         var deckTool = goldfish || IsDeckTool(tool);

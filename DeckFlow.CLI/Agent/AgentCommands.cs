@@ -172,6 +172,7 @@ internal sealed class AgentCommands : Command
         }
         catch (AgentCommandException exception)
         {
+            data = request.FailureData;
             error = new { Code = exception.Code?.ToString() ?? "MalformedInput", exception.Message };
             exitCode = exception.Code switch
             {
@@ -247,5 +248,6 @@ internal sealed class AgentCommands : Command
         internal Guid? BaseRevisionId { get; set; }
         internal string? PreviewId { get; set; }
         internal AgentRunState? State { get; set; }
+        internal object? FailureData { get; set; }
     }
 }
