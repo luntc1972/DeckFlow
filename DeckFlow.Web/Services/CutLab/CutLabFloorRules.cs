@@ -12,19 +12,7 @@ namespace DeckFlow.Web.Services.CutLab;
 public static class CutLabFloorRules
 {
     /// <summary>Stable serialized role keys in the fixed Cut Lab display and persistence order.</summary>
-    public static readonly IReadOnlyList<string> RoleKeys =
-    [
-        "lands",
-        "ramp",
-        "draw",
-        "interaction-targeted",
-        "interaction-mass",
-        "protection",
-        "engines",
-        "payoffs",
-        "wincons",
-        "tutor",
-    ];
+    public static readonly IReadOnlyList<string> RoleKeys = CutLabRoleKeys.Floored;
 
     /// <summary>Maximum supported role floor after clamping untrusted persisted values.</summary>
     // Why: Cut Lab accepts up to a 150-card non-commander pool, and the commander is the plus one.

@@ -1,7 +1,4 @@
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
-
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>One fixed deck archetype with its strategy presets and default goals.</summary>
 /// <param name="Slug">Stable JSON-safe identifier for the archetype.</param>

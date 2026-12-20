@@ -1,7 +1,4 @@
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
-
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Pure goal rules for persisted Cut Lab turn targets.</summary>
 public static class CutLabGoalRules

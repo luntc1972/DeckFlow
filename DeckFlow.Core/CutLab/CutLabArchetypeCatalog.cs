@@ -1,8 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Fixed catalog of supported Cut Lab deck archetypes.</summary>
 public static class CutLabArchetypeCatalog

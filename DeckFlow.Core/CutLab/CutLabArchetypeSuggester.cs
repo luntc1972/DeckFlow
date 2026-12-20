@@ -1,8 +1,6 @@
 using DeckFlow.Core.Analysis;
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Suggests a deck archetype from available Cut Lab composition evidence.</summary>
 public static class CutLabArchetypeSuggester

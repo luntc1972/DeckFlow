@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>A composition-based recommendation for a Cut Lab deck archetype.</summary>
 /// <param name="Slug">Suggested archetype catalog slug.</param>

@@ -1,8 +1,6 @@
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Pure immutable lock-state mutation rules for Cut Lab pool cards and packages.</summary>
 public static class CutLabLockRules

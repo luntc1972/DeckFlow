@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Confidence level for a composition-based archetype suggestion.</summary>
 public enum CutLabArchetypeConfidence

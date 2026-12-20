@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Defines display roles independently of the roles that carry floors.</summary>
 public static class CutLabRoleKeys
@@ -46,6 +46,21 @@ public static class CutLabRoleKeys
     /// <summary>Display-only fallback role key.</summary>
     public const string Residual = "other";
 
+    /// <summary>Stable serialized role keys in the fixed Cut Lab display and persistence order.</summary>
+    internal static readonly IReadOnlyList<string> Floored =
+    [
+        "lands",
+        "ramp",
+        "draw",
+        "interaction-targeted",
+        "interaction-mass",
+        "protection",
+        "engines",
+        "payoffs",
+        "wincons",
+        "tutor",
+    ];
+
     /// <summary>
     /// Ordered floor-less roles and their default display labels. Adding a floor-less role requires
     /// one key/label entry here plus its assignment rule.
@@ -62,7 +77,7 @@ public static class CutLabRoleKeys
 
     /// <summary>Floor roles followed by floor-less roles, excluding the display-only fallback.</summary>
     public static readonly IReadOnlyList<string> Scorable = Array.AsReadOnly(
-        CutLabFloorRules.RoleKeys.Concat(Floorless).ToArray());
+        Floored.Concat(Floorless).ToArray());
 
     /// <summary>Floor roles followed by floor-less roles and the display-only fallback.</summary>
     public static readonly IReadOnlyList<string> Display = Array.AsReadOnly(

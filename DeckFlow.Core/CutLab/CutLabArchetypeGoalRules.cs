@@ -1,7 +1,4 @@
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
-
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Applies default Cut Lab goals when the selected archetype changes.</summary>
 public static class CutLabArchetypeGoalRules

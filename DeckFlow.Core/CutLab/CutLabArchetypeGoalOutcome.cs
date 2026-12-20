@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Describes how an archetype change affected Cut Lab goals.</summary>
 public enum CutLabArchetypeGoalOutcome
