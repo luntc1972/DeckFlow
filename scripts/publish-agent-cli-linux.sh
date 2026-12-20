@@ -9,7 +9,8 @@ output=${1-${XDG_DATA_HOME:-$HOME/.local/share}/deckflow/agent-cli/linux-x64}
 # Why: T4 checks the canonical path, including its physical ancestors.
 output=$(realpath -m -- "$output")
 
-cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+# Why: An inherited CDPATH can redirect this cd and print to stdout.
+CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 project="$PWD/DeckFlow.CLI/DeckFlow.CLI.csproj"
 
 # Why: A Windows executable on WSL can also be exposed as dotnet on PATH.
@@ -32,6 +33,16 @@ refuse_symlinks() {
     [[ -z "$link" ]] || fail "Symbolic link in the publish directory: $link"
 }
 
+check_ancestor_modes() {
+    local directory="$output" mode
+    while :; do
+        mode=$(stat -c '%a' -- "$directory")
+        (( (8#$mode & 8#022) == 0 )) || fail "Publish path directory is group- or other-writable: $directory"
+        [[ "$directory" != / ]] || break
+        directory=$(dirname -- "$directory")
+    done
+}
+
 umask 022
 created_dirs=()
 if [[ -d "$output" ]]; then
@@ -50,6 +61,7 @@ else
     done
 fi
 
+check_ancestor_modes
 sdk_output="$output"
 if [[ "$node" == node.exe ]]; then
     project=$(wslpath -w "$project") || fail 'Could not convert the project path for dotnet.exe.'
@@ -73,12 +85,8 @@ fi
 chmod u+x -- "$binary"
 [[ -x "$binary" ]] || fail "Published binary is not executable: $binary"
 
-directory="$output"
-while :; do
-    mode=$(stat -c '%a' -- "$directory")
-    (( (8#$mode & 8#022) == 0 )) || fail "Publish path directory is group- or other-writable: $directory"
-    [[ "$directory" != / ]] || break
-    directory=$(dirname -- "$directory")
-done
+check_ancestor_modes
+writable_entry=$(find "$output" -perm /022 -print -quit)
+[[ -z "$writable_entry" ]] || fail "Publish output is group- or other-writable: $writable_entry"
 
 printf '%s\n' "$binary"
