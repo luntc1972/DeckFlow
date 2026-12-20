@@ -12,9 +12,9 @@ Build mode, which starts a deck from scratch, is deferred and outside MVP A.
 
 ## Set up a run
 
-Set `MTG_DATA_DIR` to an existing private data directory on a local fixed NTFS volume outside any Git worktree. The store keeps runs in its `agent-runs` subdirectory. Use the same data directory when you reopen the run. The `agent` group reads this environment variable. The options documented under [Agent CLI](../README.md#agent-cli) for the separate `tool` group do not configure an agent run.
+Set `MTG_DATA_DIR` to an existing private data directory outside any Git worktree. On Windows, use a local fixed NTFS volume. On Linux, follow the storage rules below. The store keeps runs in its `agent-runs` subdirectory. Use the same data directory when you reopen the run. The `agent` group reads this environment variable. The options documented under [Agent CLI](../README.md#agent-cli) for the separate `tool` group do not configure an agent run.
 
-On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name, and run roots must still be on local fixed NTFS.
+On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name.
 
 - For local knowledge, set the run spec's `knowledgeSource` to `Local` and put `category-knowledge.db` in the data directory.
 - For production knowledge, set `knowledgeSource` to `ProductionCategories` and authorize that provider in the run spec. Put the key in `<private-dir>/agent-api.key` as UTF-8 text, set its permissions to `0600`, and run the launcher. On WSL, keep the private directory on a WSL-native filesystem (e.g. under `$HOME`) or a DrvFs mount with `metadata` enabled. The launcher sets `DECKFLOW_AGENT_API_KEY_FILE` and refuses an exported `DECKFLOW_AGENT_API_KEY`, even if empty. `DECKFLOW_AGENT_API_URL` defaults to `https://www.deckflow.gg` and accepts an absolute HTTP or HTTPS URL whose path is `/`, with no user info, query, or fragment. Keep the key out of command arguments and committed files.
@@ -26,6 +26,76 @@ Use `initialStrategy` to describe how the deck plans to play. For example, a ram
 - `OriginalOnly` is the default pool and the only pool for trim. It uses the initial deck as the pool.
 - `ApprovedList` uses the user-supplied `approvedPool` and requires a nonempty list.
 - `AllLegal` requires explicit user approval through `approveAllLegal`. Legality, constraints, and batch limits still apply.
+
+### Native Linux run storage
+
+The Linux CLI checks the filesystem of the mount that contains `MTG_DATA_DIR`.
+It accepts ext4, xfs, and btrfs. The allow-list limits support to filesystem
+types covered by tests. It rejects network and FUSE filesystems and other
+local types, including overlay, tmpfs, ext2, ext3, f2fs, zfs, ntfs3, vfat, and
+exfat. This rules out the default Docker container layer and WSL Windows-drive
+mounts such as `/mnt/c`. Use a directory on the Linux filesystem under WSL.
+
+The probe reads `/proc/self/mountinfo`. Any mount point strictly below the data
+directory gives an Unknown result, even if another mount hides it. This covers
+nested volumes and bind mounts on individual store files. The store returns
+`RunRootRejected` for Unknown and other unsupported results. The probe assumes
+that mount points in `/proc/self/mountinfo` use the same paths as the process.
+In a chroot or with a foreign `/proc`, those paths can differ.
+
+On Linux the store creates directories with mode `0700` and files with mode
+`0600`, subject to a more restrictive umask. It refuses an existing
+`agent-runs`, run, or `blobs` directory if any group or other permission bit
+is set and leaves the directory mode unchanged. Existing files opened in
+place keep their modes. The store does not check ownership and relies on OS
+access checks.
+Crash durability on ext4 is unverified. macOS is unsupported.
+
+### Publish the Linux CLI
+
+From a Linux or WSL shell, run the script from the repository root. It needs
+a Linux .NET SDK with `node` on PATH, or under WSL a Windows .NET SDK
+(`dotnet.exe`) with `node.exe` on PATH. Both paths require
+`DeckFlow.Web/node_modules` for the TypeScript build.
+
+```bash
+bash scripts/publish-agent-cli-linux.sh
+```
+
+The script publishes a self-contained `linux-x64` build and prints the absolute
+path of the executable. The default output directory is
+`${XDG_DATA_HOME:-$HOME/.local/share}/deckflow/agent-cli/linux-x64/`. Pass an
+output directory as the sole argument to override it. Use a dedicated directory
+under a private Linux path. WSL checkout directories on Windows drives can
+have write bits that the script and launcher refuse.
+
+The script refuses a non-empty output directory. To republish there, stop
+sessions using the old build, verify the exact output directory and its
+contents, then delete the old tree by hand. For example, if you verified
+`/home/alex/.local/share/deckflow/agent-cli/linux-x64` as your old publish
+directory, run the following and review each removal prompt. Use your own
+verified absolute path as a quoted literal.
+
+```bash
+rm -ri -- '/home/alex/.local/share/deckflow/agent-cli/linux-x64'
+```
+
+Rerun the publish command after the directory is gone. For the guide's manual
+command examples, replace `dotnet run --project DeckFlow.CLI --` with the
+absolute path printed by the script.
+
+### Check the Linux boundary
+
+From the repository root, set `AGENT_CLI` to the absolute executable path
+printed by the publish script and run the check.
+
+```bash
+DECKFLOW_AGENT_CLI="$AGENT_CLI" bash agent-skills/deckflow-agent/tests/boundary-check.sh
+```
+
+This check needs a Linux .NET SDK on PATH and the account's real home on
+ext4, xfs, or btrfs. Without passwordless sudo it prints
+`NOT RUN binary wrong-owner cases require passwordless sudo` for those cases.
 
 ### Draft a run spec
 
@@ -165,6 +235,27 @@ After init, launch from the repository root with the same data-directory environ
 bash agent-skills/deckflow-agent/launch.sh "$RUN_ID" --private-dir "$PRIVATE_DIR"
 ```
 
-The launcher sets manual permission mode and loads the skill and run ID for that session. The generated rules allow the documented agent command prefixes only for that run ID. The launcher exports `DECKFLOW_AGENT_RUN_ID`, which the CLI checks before opening a run or charging budget. The generated rules deny init, import, authorization arguments, edits, web search, web fetch, and direct access through the generated private-directory patterns. The launcher grants Write permission in the session input directory shown in the system prompt (`$DECKFLOW_AGENT_INPUT_DIR`). In a supervised session, save preview change JSON there with the Write tool and run `dotnet run --project DeckFlow.CLI -- agent preview <runId> --input <file-name>` using a plain file name. The stdin example above remains available for manual use. Runs without a key file can use private directories under `/mnt/<drive>/`. On `/mnt/<drive>/`, those patterns cover the resolved as-typed spelling, its fully lowercase form, and the on-disk spelling when each directory component can be matched. Other mixed-case spellings can still evade these rules. The launcher also exports `DECKFLOW_AGENT_SUPERVISED=1`. With that flag set, the CLI rejects `--authorization` for rollback with `UserAuthorizationRequired` and for import with `ImportNotAuthorized` before reading authorization files or import input, charging budget, or changing run state. The user holds the private files and reviews commands outside the allowed prefixes. Keep approvals confined to permitted actions for the supplied run ID.
+For a native Linux session, export the same Linux `MTG_DATA_DIR` used for
+init and set `AGENT_CLI` to the absolute executable path printed at publish
+time. Add `--agent-cli` to opt in. Omitting it keeps the default project invocation.
+
+```bash
+bash agent-skills/deckflow-agent/launch.sh "$RUN_ID" --private-dir "$PRIVATE_DIR" --agent-cli "$AGENT_CLI"
+```
+
+Use the canonical absolute path to a regular file executable by the launching
+user. Components may contain only ASCII letters, digits, dots, underscores,
+and hyphens. Empty components, `.`, `..`, and symlink aliases are refused.
+The executable must be outside the private, session input, and effective
+Claude config directories, and outside any `.git` directory.
+
+The executable's parent directory is the publish tree. The launching user
+must own the entire tree, which must contain no symlinks. The launching user
+or root must own each ancestor. No entry in the tree or ancestor directory
+may have group or other write bits. This excludes sticky world-writable
+ancestors such as `/tmp`. See the [session permissions](../agent-skills/deckflow-agent/references/runtime-boundary.md#session-configuration)
+for the allowed command forms.
+
+The launcher sets manual permission mode and loads the skill and run ID for that session. The generated rules allow the documented agent command prefixes only for that run ID. The launcher exports `DECKFLOW_AGENT_RUN_ID`, which the CLI checks before opening a run or charging budget. The generated rules deny init, import, authorization arguments, edits, web search, web fetch, and direct access through the generated private-directory patterns. The launcher grants Write permission in the session input directory shown in the system prompt (`$DECKFLOW_AGENT_INPUT_DIR`). In a supervised session, save preview change JSON there with the Write tool and use the session command prefix with `agent preview <runId> --input <file-name>` using a plain file name. The stdin example above remains available for manual use. Runs without a key file can use private directories under `/mnt/<drive>/`. On `/mnt/<drive>/`, those patterns cover the resolved as-typed spelling, its fully lowercase form, and the on-disk spelling when each directory component can be matched. Other mixed-case spellings can still evade these rules. The launcher also exports `DECKFLOW_AGENT_SUPERVISED=1`. With that flag set, the CLI rejects `--authorization` for rollback with `UserAuthorizationRequired` and for import with `ImportNotAuthorized` before reading authorization files or import input, charging budget, or changing run state. The user holds the private files and reviews commands outside the allowed prefixes. Keep approvals confined to permitted actions for the supplied run ID.
 
 These rules provide supervised permission controls. They do not provide an OS-level sandbox. Operating-system access remains governed by the process permissions. Use `--dry-run` to inspect the generated settings without starting Claude. See the [runtime boundary](../agent-skills/deckflow-agent/references/runtime-boundary.md) for inherited settings, path restrictions, and WSL setup.

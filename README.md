@@ -56,7 +56,9 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 ## Agent CLI
 
 The [deckbuilding agent guide](docs/agent-deckbuilding.md) documents the
-`agent` command group for supervised Commander deck work.
+`agent` command group for supervised Commander deck work. On Linux or WSL,
+see [how to publish the native Linux CLI](docs/agent-deckbuilding.md#publish-the-linux-cli)
+and the [Linux run storage rules](docs/agent-deckbuilding.md#native-linux-run-storage).
 
 Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site
 service and print one JSON envelope. Run one tool command at a time.

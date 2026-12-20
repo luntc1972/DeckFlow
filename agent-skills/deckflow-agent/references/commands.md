@@ -1,8 +1,12 @@
 # DeckFlow agent commands
 
-From the repository root, prefix each command below with `dotnet run --project DeckFlow.CLI --` or `dotnet run --project DeckFlow.CLI --no-build --`. The executable command forms come from `DeckFlow.CLI/Agent/AgentCommands.cs` (`Configure`). `agent <verb> --help` currently returns only the generic verb list, so use this file as the argument reference.
+Use the command prefix supplied in the supervised session. With a published
+Linux build, prefix each command with its executable path. For project
+invocations, run from the repository root and use `dotnet run --project DeckFlow.CLI --` or `dotnet run --project DeckFlow.CLI --no-build --`. The executable command forms come from `DeckFlow.CLI/Agent/AgentCommands.cs` (`Configure`). `agent <verb> --help` currently returns only the generic verb list, so use this file as the argument reference.
 
-On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name, and run roots must still be on local fixed NTFS.
+On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name, and Windows run roots must still be on local fixed NTFS.
+Native Linux sessions require a [supported run-store filesystem](../../../docs/agent-deckbuilding.md#native-linux-run-storage).
+Use a Linux filesystem under WSL. Windows-drive mounts such as `/mnt/c` are rejected.
 
 ```text
 agent init <runSpecPath> <budgetPath>
@@ -88,7 +92,7 @@ A successful import charges one proposal, returns the new version's revision ID,
 
 ## Preview change input
 
-In a supervised session, use the Write tool to save one JSON object in the session input directory (`$DECKFLOW_AGENT_INPUT_DIR`, shown in the system prompt). Run `dotnet run --project DeckFlow.CLI -- agent preview <runId> --input <file-name>` with just the file name, for example `changes.json`. Preview accepts up to 256 KiB. For manual use, omit `--input` and send the same JSON on stdin.
+In a supervised session, use the Write tool to save one JSON object in the session input directory (`$DECKFLOW_AGENT_INPUT_DIR`, shown in the system prompt). Use the session command prefix with `agent preview <runId> --input <file-name>` and supply just the file name, for example `changes.json`. Preview accepts up to 256 KiB. For manual use, omit `--input` and send the same JSON on stdin.
 
 The following shape comes from `ChangeInput`, `ChangeCard`, and `PreviewAsync` in `AgentCommandSession.cs`, the JSON parser in `AgentCommandJson.cs`, and the zones in `DeckFlow.Core/Agent/AgentZone.cs`. Replace the example IDs with the stored base revision and canonical card IDs for the run.
 
