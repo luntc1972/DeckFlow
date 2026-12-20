@@ -85,27 +85,35 @@ public sealed partial class AgentCommandTests
     [Fact]
     public async Task Observe_BuildCandidates_FiltersBoardToApprovedPool()
     {
-        using var run = BuildFixture(board: Board(AgentCandidateBoardKind.Maybeboard, Cut, Land));
+        using var transport = new CandidateTransport(Page());
+        using var run = CandidateRun(transport, pool: AgentPoolMode.ApprovedList, configure: spec => spec with
+        {
+            Mode = AgentMode.Build,
+            ApprovedPool = [Card(Land, 99)],
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)],
+            CandidateBoards = [Board(AgentCandidateBoardKind.Maybeboard, Cut, Land)]
+        });
         await run.InitAsync();
 
         var data = await ObserveCandidatesAsync(run);
 
-        var source = Assert.Single(Sources(data), source => Text(source, "kind") == "Maybeboard");
+        var source = Assert.Single(Sources(data));
+        Assert.Equal("Maybeboard", Text(source, "kind"));
         var candidate = Assert.Single(Candidates(source));
         Assert.Equal(Land, candidate.GetProperty("canonicalCardId").GetGuid());
         Assert.True(candidate.GetProperty("inPool").GetBoolean());
         Assert.All(Sources(data).SelectMany(Candidates),
             card => Assert.Equal(Land, card.GetProperty("canonicalCardId").GetGuid()));
+        Assert.Empty(transport.Requests);
     }
 
-    private static Fixture BuildFixture(int proposals = 10, AgentCandidateBoard? board = null) =>
+    private static Fixture BuildFixture(int proposals = 10) =>
         new(proposals: proposals, configureSpec: spec => spec with
         {
             Mode = AgentMode.Build,
             PoolMode = AgentPoolMode.ApprovedList,
             ApprovedPool = [Card(Land, 99)],
-            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)],
-            CandidateBoards = board is null ? null : [board]
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)]
         });
 
     private static async Task<Guid> ApplyBuildBatchAsync(Fixture run, Guid basis, int quantity)

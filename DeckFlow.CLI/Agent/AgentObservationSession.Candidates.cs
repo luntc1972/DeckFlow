@@ -46,7 +46,8 @@ public sealed partial class AgentObservationSession
             },
             result => (result.Candidates.Sources.All(candidateSource => candidateSource.Candidates.Count == 0), AgentEvidenceCompleteness.Complete),
             // Why: Older cached evidence treated capped or failed name resolution as complete.
-            cancellationToken, project: result => result.Candidates, settingsFingerprint: "canonical-card-ids-v2",
+            cancellationToken, project: result => result.Candidates,
+            settingsFingerprint: spec.Mode == AgentMode.Build ? "build-board-candidates-v1" : "canonical-card-ids-v2",
             // Why: Retry incomplete name resolution without marking the EDHREC and board evidence truncated.
             canCache: result => result.CanCache);
     }
@@ -96,6 +97,15 @@ public sealed partial class AgentObservationSession
                 Note = candidates.Count == 0 ? "No eligible cards remain on this sealed board." : "Sealed candidate board.",
                 Candidates = candidates,
             });
+        }
+
+        if (spec.Mode == AgentMode.Build)
+        {
+            return new(new ObservedCandidates
+            {
+                Sources = sources,
+                Note = "Build candidates are limited to sealed boards and the approved pool.",
+            }, true);
         }
 
         var remoteCandidates = edhrec is { Succeeded: true }
