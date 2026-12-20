@@ -2521,18 +2521,20 @@ namespace DeckFlow.Studio.Tests
                 Assert.Contains("Bob-Video", cut.Markup);
             });
 
-            // Harvest: only Bob's (visible) row can be harvested. v1 was selected but hidden → excluded.
+            // Select Bob as well so the click produces a harvest call while Alice remains hidden.
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Bob-Video']").Change(true));
+
+            // Harvest: only Bob's visible row can be harvested.
             await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Harvest Selected", StringComparison.Ordinal))
                 .Click());
 
             cut.WaitForAssertion(() =>
             {
-                // No harvest call should be made (Bob's row was never selected, Alice's is hidden).
-                // The harvest button requires at least one selected video; Bob is visible but unselected
-                // → selectedCount = 0 → nothing harvested OR only visible-selected rows.
-                var allIds = harv.HarvestCalls.SelectMany(c => c ?? Array.Empty<string>()).ToList();
-                Assert.DoesNotContain("v1", allIds);
+                var harvestedIds = Assert.Single(harv.HarvestCalls);
+                Assert.NotNull(harvestedIds);
+                Assert.Contains("v2", harvestedIds);
+                Assert.DoesNotContain("v1", harvestedIds);
             });
         }
 
