@@ -80,8 +80,8 @@ jobs:
 
       - name: Identify .NET temp filesystem
         run: |
-          printf '.NET temp filesystem: '
-          findmnt -no FSTYPE --target "${TMPDIR:-/tmp}"
+          fs_type=$(findmnt -no FSTYPE --target "${TMPDIR:-/tmp}" 2>/dev/null) || fs_type=unknown
+          printf '.NET temp filesystem: %s\n' "$fs_type"
 
       - name: Run .NET tests (xUnit — Core + Web; PG/integration auto-skip)
         run: dotnet test DeckFlow.sln -c Release --no-build --verbosity normal -nodeReuse:false

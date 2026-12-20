@@ -60,6 +60,23 @@ public sealed class LinuxAgentRunRootMountsTests
         Assert.Equal(expected, LinuxAgentRunRootMounts.Classify(table, path));
     }
 
+    /// <summary>Rejects non-canonical paths before considering either local or network mounts.</summary>
+    [Theory]
+    [InlineData("/data//share/run")]
+    [InlineData("/data/./share/run")]
+    [InlineData("/other/../data/share/run")]
+    [InlineData("/data/share/run//")]
+    [InlineData("//")]
+    public void Classify_NonCanonicalRequestedPath_ReturnsUnknown(string path)
+    {
+        var networkTable = Root + "\n81 80 0:1 / /data/share rw - nfs server:/data rw";
+
+        Assert.Equal(AgentRunRootVolume.LocalLinux, LinuxAgentRunRootMounts.Classify(Root, "/data/share/run/"));
+        Assert.Equal(AgentRunRootVolume.Network, LinuxAgentRunRootMounts.Classify(networkTable, "/data/share/run/"));
+        Assert.Equal(AgentRunRootVolume.Unknown, LinuxAgentRunRootMounts.Classify(Root, path));
+        Assert.Equal(AgentRunRootVolume.Unknown, LinuxAgentRunRootMounts.Classify(networkTable, path));
+    }
+
     /// <summary>Uses the latest of two mounts at the same point, including at the namespace root.</summary>
     [Theory]
     [InlineData("/data")]
@@ -143,6 +160,22 @@ public sealed class LinuxAgentRunRootMountsTests
         Assert.Equal(expected, LinuxAgentRunRootMounts.Classify(table, path));
     }
 
+    /// <summary>Accepts namespace records while classifying local and network run roots.</summary>
+    [Theory]
+    [InlineData("/data/run", AgentRunRootVolume.LocalLinux)]
+    [InlineData("/data/share/run", AgentRunRootVolume.Network)]
+    public void Classify_NamespaceBindMounts_ClassifiesRunRoot(string path, AgentRunRootVolume expected)
+    {
+        var table = Root + "\n"
+            + "36 80 0:5 / /run/docker rw - tmpfs tmpfs rw\n"
+            + "42 36 0:4 net:[4026531840] /run/docker/netns/default rw - nsfs nsfs rw\n"
+            + "256 80 0:6 / /run/snapd rw - tmpfs tmpfs rw\n"
+            + "824 256 0:4 mnt:[4026532233] /run/snapd/ns/docker.mnt rw - nsfs nsfs rw\n"
+            + "81 80 0:1 / /data/share rw - nfs server:/data rw";
+
+        Assert.Equal(expected, LinuxAgentRunRootMounts.Classify(table, path));
+    }
+
     /// <summary>Decodes all four kernel escapes in mount points in a single pass.</summary>
     [Theory]
     [InlineData(@"/data\040set", "/data set")]
@@ -154,6 +187,31 @@ public sealed class LinuxAgentRunRootMountsTests
         var table = Root + "\n" + $"81 80 0:1 / {mountPoint} rw - nfs server:/data rw";
 
         Assert.Equal(AgentRunRootVolume.Network, LinuxAgentRunRootMounts.Classify(table, path));
+    }
+
+    /// <summary>Rejects invalid UTF-8 even in a mount unrelated to the run root.</summary>
+    [Fact]
+    public void Classify_InvalidUtf8Table_ReturnsUnknown()
+    {
+        var table = "80 65 8:48 / / rw - ext4 /dev/sdd rw\n81 80 0:1 / /data/? rw - tmpfs tmpfs rw"u8.ToArray();
+
+        Assert.Equal(AgentRunRootVolume.LocalLinux, LinuxAgentRunRootMounts.Classify(table, "/run"));
+        table[Array.IndexOf(table, (byte)'?')] = 0xFF;
+        Assert.Equal(AgentRunRootVolume.Unknown, LinuxAgentRunRootMounts.Classify(table, "/run"));
+    }
+
+    /// <summary>Rejects a table containing a non-canonical mount point.</summary>
+    [Theory]
+    [InlineData("/data/share/")]
+    [InlineData("/data//share")]
+    [InlineData("//")]
+    [InlineData("/data/./share")]
+    [InlineData("/data/../share")]
+    public void Classify_NonCanonicalMountPoint_ReturnsUnknown(string point)
+    {
+        var table = Root + $"\n81 80 0:1 / {point} rw - nfs server:/data rw";
+
+        Assert.Equal(AgentRunRootVolume.Unknown, LinuxAgentRunRootMounts.Classify(table, "/other"));
     }
 
     /// <summary>Rejects malformed or ambiguous tables even when the relevant entry looks valid.</summary>
@@ -172,7 +230,7 @@ public sealed class LinuxAgentRunRootMountsTests
     [InlineData(Root + "\n81 80 0:1 / relative rw - tmpfs tmpfs rw")]
     [InlineData(Root + "\n81 80 0:1 / /data\\041 rw - tmpfs tmpfs rw")]
     [InlineData(Root + "\n81 80 0:1 / /data\\04 rw - tmpfs tmpfs rw")]
-    [InlineData(Root + "\n81 80 0:1 /bad\\04 /data rw - tmpfs tmpfs rw")]
+    [InlineData(Root + "\n81 80 0:1  /data rw - tmpfs tmpfs rw")]
     [InlineData(Root + "\n\n")]
     public void Classify_AmbiguousTable_ReturnsUnknown(string table)
     {

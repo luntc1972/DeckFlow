@@ -5,17 +5,27 @@ namespace DeckFlow.Core.Agent;
 
 internal static class LinuxAgentRunRootMounts
 {
-    internal static AgentRunRootVolume Classify(string tableText, string fullPath)
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    internal static AgentRunRootVolume Classify(ReadOnlySpan<byte> tableBytes, string fullPath)
     {
-        if (!fullPath.StartsWith('/'))
+        try
+        {
+            // Why: Replacement characters could collapse distinct mount points into one.
+            return Classify(StrictUtf8.GetString(tableBytes), fullPath);
+        }
+        catch (DecoderFallbackException)
         {
             return AgentRunRootVolume.Unknown;
         }
+    }
 
-        var path = fullPath.TrimEnd('/');
-        if (path.Length == 0)
+    internal static AgentRunRootVolume Classify(string tableText, string fullPath)
+    {
+        var path = fullPath.Length > 1 && fullPath.EndsWith('/') && fullPath[^2] != '/' ? fullPath[..^1] : fullPath;
+        if (!IsCanonicalPath(path))
         {
-            path = "/";
+            return AgentRunRootVolume.Unknown;
         }
 
         var mounts = new List<Mount>();
@@ -111,6 +121,9 @@ internal static class LinuxAgentRunRootMounts
         };
     }
 
+    private static bool IsCanonicalPath(string path) =>
+        path == "/" || (path.StartsWith('/') && !path[1..].Split('/').Any(component => component is "" or "." or ".."));
+
     private static bool ContainsPath(string mountPoint, string path) =>
         path.StartsWith(mountPoint, StringComparison.Ordinal)
         && (path.Length == mountPoint.Length || mountPoint == "/" || path[mountPoint.Length] == '/');
@@ -125,12 +138,13 @@ internal static class LinuxAgentRunRootMounts
 
         var fields = line[..separator].Split(' ');
         var fileSystem = line[(separator + 3)..].Split(' ');
+        // Why: The filesystem root can be an nsfs identifier, so only the mount point is a path.
         if (fields.Length < 6 || fileSystem.Length != 3 || Array.Exists(fields, string.IsNullOrEmpty)
             || Array.Exists(fileSystem, string.IsNullOrEmpty)
             || !TryParseNumber(fields[0], out var id) || id == 0
             || !TryParseNumber(fields[1], out var parentId)
-            || !IsDeviceNumber(fields[2]) || DecodeMountPath(fields[3]) is null
-            || DecodeMountPath(fields[4]) is not { } point)
+            || !IsDeviceNumber(fields[2])
+            || DecodeMountPath(fields[4]) is not { } point || !IsCanonicalPath(point))
         {
             return null;
         }

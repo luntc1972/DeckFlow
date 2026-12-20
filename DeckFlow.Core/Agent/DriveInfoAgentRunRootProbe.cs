@@ -10,7 +10,7 @@ public sealed class DriveInfoAgentRunRootProbe : IAgentRunRootProbe
         {
             try
             {
-                return LinuxAgentRunRootMounts.Classify(File.ReadAllText("/proc/self/mountinfo"), fullPath);
+                return LinuxAgentRunRootMounts.Classify(File.ReadAllBytes("/proc/self/mountinfo"), fullPath);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
