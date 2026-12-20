@@ -710,7 +710,7 @@ public sealed partial class AgentRunStore
         }
 
         var root = NormalizeRunRoot(_runRoot);
-        if (root is null || _rootProbe.GetVolume(root) != AgentRunRootVolume.LocalFixedNtfs)
+        if (root is null || _rootProbe.GetVolume(root) is not (AgentRunRootVolume.LocalFixedNtfs or AgentRunRootVolume.LocalLinux))
         {
             return AgentRunStoreResult<T>.Failure(AgentErrorCode.RunRootRejected);
         }

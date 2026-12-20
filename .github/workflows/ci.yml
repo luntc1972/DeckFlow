@@ -78,6 +78,11 @@ jobs:
       - name: Build solution (compiles C# + browser TypeScript)
         run: dotnet build DeckFlow.sln -c Release --no-restore -nodeReuse:false
 
+      - name: Identify .NET temp filesystem
+        run: |
+          printf '.NET temp filesystem: '
+          findmnt -no FSTYPE --target "${TMPDIR:-/tmp}"
+
       - name: Run .NET tests (xUnit — Core + Web; PG/integration auto-skip)
         run: dotnet test DeckFlow.sln -c Release --no-build --verbosity normal -nodeReuse:false
 

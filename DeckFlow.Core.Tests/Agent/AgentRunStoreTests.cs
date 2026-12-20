@@ -61,6 +61,34 @@ public sealed class AgentRunStoreTests : IDisposable
         Assert.False(Directory.Exists(_root));
     }
 
+    /// <summary>Admits an allow-listed Linux run root and proceeds to state lookup.</summary>
+    [Fact]
+    public void Open_LocalLinuxRoot_ProceedsToStateLookup()
+    {
+        var probe = new Probe(AgentRunRootVolume.LocalLinux);
+        var store = CreateStore(probe);
+
+        Assert.Equal(AgentErrorCode.StateMissing, store.Open(Guid.NewGuid().ToString("D")).Error);
+        Assert.Equal(Path.GetFullPath(_root), probe.LastPath);
+    }
+
+    /// <summary>Checks the mount classification before rejecting a symlinked root component.</summary>
+    [LinuxFact]
+    public void Open_SymlinkedRootComponent_PreservesRejectionPrecedence()
+    {
+        var target = Directory.CreateDirectory(Path.Combine(_root, "target"));
+        var link = Path.Combine(_root, "link");
+        Directory.CreateSymbolicLink(link, target.FullName);
+        var runRoot = Path.Combine(link, "data");
+        var runId = Guid.NewGuid().ToString("D");
+        var rejectingStore = new AgentRunStore(runRoot, new Probe(AgentRunRootVolume.Unknown), new FixedClock());
+        var acceptingStore = new AgentRunStore(runRoot, new Probe(AgentRunRootVolume.LocalLinux), new FixedClock());
+
+        Assert.Equal(AgentErrorCode.RunRootRejected, rejectingStore.Open(runId).Error);
+        Assert.Equal(AgentErrorCode.PathTraversal, acceptingStore.Open(runId).Error);
+        Assert.False(Directory.Exists(Path.Combine(target.FullName, "data")));
+    }
+
     /// <summary>Creates the first committed state and persists canonical blob content.</summary>
     [Fact]
     public void Save_FirstWrite_CreatesState()

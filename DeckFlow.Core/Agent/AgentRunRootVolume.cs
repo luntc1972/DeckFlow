@@ -1,6 +1,6 @@
 namespace DeckFlow.Core.Agent;
 
-/// <summary>Volume classifications used to admit or reject a private run root.</summary>
+/// <summary>Only local fixed NTFS on Windows and allow-listed local Linux mounts with no nested mounts are accepted.</summary>
 public enum AgentRunRootVolume
 {
     /// <summary>The volume could not be identified as one of the other classifications.</summary>
@@ -13,5 +13,8 @@ public enum AgentRunRootVolume
     NonNtfs,
 
     /// <summary>The volume is a network drive, including a mapped network drive.</summary>
-    Network
+    Network,
+
+    /// <summary>The visible Linux mount uses ext4, xfs, or btrfs, with no mount below the run root.</summary>
+    LocalLinux
 }

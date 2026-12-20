@@ -1,11 +1,28 @@
 namespace DeckFlow.Core.Agent;
 
-/// <summary>Classifies run-root volumes using the operating system's drive information.</summary>
+/// <summary>Classifies run-root volumes using Windows drive information or the Linux mount table.</summary>
 public sealed class DriveInfoAgentRunRootProbe : IAgentRunRootProbe
 {
     /// <inheritdoc />
     public AgentRunRootVolume GetVolume(string fullPath)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                return LinuxAgentRunRootMounts.Classify(File.ReadAllText("/proc/self/mountinfo"), fullPath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return AgentRunRootVolume.Unknown;
+            }
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return AgentRunRootVolume.Unknown;
+        }
+
         var root = Path.GetPathRoot(fullPath);
         if (string.IsNullOrEmpty(root))
         {
