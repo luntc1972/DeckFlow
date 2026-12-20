@@ -323,10 +323,28 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
             NormalizedDeckSource: BuildCanonicalDeckSourceText(entries),
             IncludeCardVersions: request.IncludeCardVersions,
             IncludeCandidateReferencesInAnalysis: request.IncludeCandidateReferencesInAnalysis,
-            TargetAiPlatformKey: request.TargetAiPlatform,
-            SelectedQuestionIds: (request.SelectedAnalysisQuestions ?? [])
-                .OrderBy(static id => id, StringComparer.Ordinal)
-                .ToArray());
+            TargetAiPlatformKey: request.TargetAiPlatform.Trim(),
+            SelectedQuestionIds: AnalysisQuestionCatalog.NormalizeSelections(request.SelectedAnalysisQuestions),
+            WorkflowStep: request.WorkflowStep,
+            Format: request.Format.Trim(),
+            DeckName: request.DeckName.Trim(),
+            DeckSource: request.DeckSource.Trim(),
+            TargetCommanderBracket: request.TargetCommanderBracket.Trim(),
+            TargetCommanderBracketTier: request.TargetCommanderBracketTier,
+            FreeformQuestion: request.FreeformQuestion.Trim(),
+            CardSpecificQuestionCardNames: request.CardSpecificQuestionCardNames.Select(static value => value.Trim()).ToArray(),
+            BudgetUpgradeAmount: request.BudgetUpgradeAmount.Trim(),
+            StrategyNotes: request.StrategyNotes.Trim(),
+            MetaNotes: request.MetaNotes.Trim(),
+            DecklistExportFormat: request.DecklistExportFormat.Trim(),
+            PreferredCategories: request.PreferredCategories.Trim(),
+            ProtectedCards: request.ProtectedCards.Trim(),
+            CompanionName: request.CompanionName.Trim(),
+            DeckProfileJson: request.DeckProfileJson.Trim(),
+            SelectedSetCodes: request.SelectedSetCodes.Select(static value => value.Trim()).ToArray(),
+            SetPacketText: request.SetPacketText.Trim(),
+            SetUpgradeFocus: request.SetUpgradeFocus.Trim(),
+            SetUpgradeResponseJson: request.SetUpgradeResponseJson.Trim());
     }
 
     /// <summary>

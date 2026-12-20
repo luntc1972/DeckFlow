@@ -230,7 +230,27 @@ internal sealed record DeckAnalysisCacheInputs(
     bool IncludeCardVersions,
     bool IncludeCandidateReferencesInAnalysis,
     string TargetAiPlatformKey,
-    IReadOnlyList<string> SelectedQuestionIds);
+    IReadOnlyList<string> SelectedQuestionIds,
+    int WorkflowStep,
+    string Format,
+    string DeckName,
+    string DeckSource,
+    string TargetCommanderBracket,
+    int? TargetCommanderBracketTier,
+    string FreeformQuestion,
+    IReadOnlyList<string> CardSpecificQuestionCardNames,
+    string BudgetUpgradeAmount,
+    string StrategyNotes,
+    string MetaNotes,
+    string DecklistExportFormat,
+    string PreferredCategories,
+    string ProtectedCards,
+    string CompanionName,
+    string DeckProfileJson,
+    IReadOnlyList<string> SelectedSetCodes,
+    string SetPacketText,
+    string SetUpgradeFocus,
+    string SetUpgradeResponseJson);
 
 /// <summary>Defines both decks, brackets, and target platform for a deck-comparison packet cache key.</summary>
 internal sealed record DeckComparisonCacheInputs(

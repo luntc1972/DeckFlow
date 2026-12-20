@@ -1311,6 +1311,35 @@ Commander
         Assert.False(string.IsNullOrEmpty(keyWhenOff));
     }
 
+    /// <summary>Verifies that different prompt inputs produce different keys for the same deck.</summary>
+    [Theory]
+    [InlineData("High-Power", "How can I improve this deck?")]
+    [InlineData("Clash", "How do I protect my commander?")]
+    public async Task TryComputeCacheKeyAsync_DistinguishesPromptInputs(string bracket, string question)
+    {
+        var service = CreateService(moxfieldDeckImporter: new FakeMoxfieldDeckImporter(
+            entries: CreateCompanionFixtureEntries(includeBackgroundCommander: false)));
+        const string originalQuestion = "How can I improve this deck?";
+
+        Task<string?> ComputeKey(string targetBracket, string freeformQuestion) =>
+            service.TryComputeCacheKeyAsync(new DeckAnalysisRequest
+            {
+                DeckInputSource = DeckInputSource.PublicUrl,
+                DeckSource = "https://www.moxfield.com/decks/test-prompt-cache-inputs",
+                WorkflowStep = 2,
+                TargetCommanderBracket = targetBracket,
+                FreeformQuestion = freeformQuestion
+            }, CancellationToken.None);
+
+        var originalKey = await ComputeKey("Clash", originalQuestion);
+
+        Assert.False(string.IsNullOrEmpty(originalKey));
+        Assert.Equal(originalKey, await ComputeKey("Clash", originalQuestion));
+        var changedKey = await ComputeKey(bracket, question);
+        Assert.False(string.IsNullOrEmpty(changedKey));
+        Assert.NotEqual(originalKey, changedKey);
+    }
+
     /// <summary>
     /// Codex 73 MEDIUM: a lone carriage return (no line feed) must not survive into the rendered
     /// companion line — the shared whitespace collapse only splits on \n, so the companion path
