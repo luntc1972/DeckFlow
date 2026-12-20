@@ -4186,8 +4186,14 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
         Assert.True(service.HasStructuralAnalysisDependencies);
+        Assert.True(analyzer.HasStructuralAnalysisDependencies);
+        // Scoped lifetime: one analyzer per scope, so request-scoped collaborators are not shared across requests.
+        Assert.Same(analyzer, scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
+        using IServiceScope otherScope = provider.CreateScope();
+        Assert.NotSame(analyzer, otherScope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisContextBuilder>());
     }
 
@@ -4198,8 +4204,10 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
         Assert.False(service.HasStructuralAnalysisDependencies);
+        Assert.False(analyzer.HasStructuralAnalysisDependencies);
     }
 
     [Fact]
@@ -4209,8 +4217,10 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
         Assert.False(service.HasStructuralAnalysisDependencies);
+        Assert.False(analyzer.HasStructuralAnalysisDependencies);
     }
 
     [Fact]
@@ -4220,8 +4230,10 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
         Assert.False(service.HasStructuralAnalysisDependencies);
+        Assert.False(analyzer.HasStructuralAnalysisDependencies);
     }
 
     [Fact]
@@ -4722,7 +4734,10 @@ public sealed class CutLabPageServiceTests
 
         // Optional ctor params default to null when a registration is missing; this guard catches
         // a Program.cs regression by proving the plain AddScoped shape still resolves the builder,
-        // baselines, and simulation dependencies.
+        // baselines, and simulation dependencies. The analyzer is registered exactly as
+        // ToolServicesServiceCollectionExtensions does, so the page service receives the DI instance
+        // rather than its own fallback analyzer.
+        services.AddScoped<ICutLabAnalysisService, CutLabAnalysisService>();
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         return services.BuildServiceProvider();
     }

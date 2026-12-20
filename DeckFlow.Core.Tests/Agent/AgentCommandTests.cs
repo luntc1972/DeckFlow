@@ -1454,7 +1454,8 @@ public sealed partial class AgentCommandTests
         var tools = new DeckToolFakes();
         using var run = new Fixture(deckTools: tools, configureSpec: spec => spec with
         {
-            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, mainDeckQuantity)]
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, mainDeckQuantity)],
+            ToolSettings = spec.ToolSettings with { Bracket = 4 },
         }, commanderTypeLine: commanderTypeLine, verifyCommanderIdentity: verifyCommanderIdentity);
         await run.InitAsync();
 
@@ -1468,6 +1469,8 @@ public sealed partial class AgentCommandTests
         Assert.Contains(tools.CutLabEntries, entry => entry.Board == "commander" && entry.Quantity == 1);
         Assert.Contains(tools.CutLabEntries, entry => entry.Board == "mainboard" && entry.Quantity == mainDeckQuantity);
         var options = Assert.IsType<CutLabAnalysisOptions>(tools.CutLabOptions);
+        // The sealed run bracket reaches the analyzer unchanged rather than defaulting to null.
+        Assert.Equal(4, options.Bracket);
         Assert.Null(options.PriorState);
         Assert.False(options.IncludeSideboard);
         Assert.False(options.IncludeMaybeboard);
