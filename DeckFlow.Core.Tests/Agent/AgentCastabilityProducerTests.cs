@@ -1,6 +1,8 @@
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
+using DeckFlow.Web.Services.Bracket;
+using Microsoft.Extensions.DependencyInjection;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
 
 namespace DeckFlow.Core.Tests.Agent;
@@ -321,13 +323,13 @@ public sealed class AgentCastabilityProducerTests
 
     /// <summary>Each producer fits on its own, but their combined requests exceed the shared cap.</summary>
     [Fact]
-    public async Task Composite_SharedBudgetExceeded_BothOmitted()
+    public async Task Composite_SharedBudgetExceeded_BracketStillMeasured()
     {
         const int idRequests = 4;
         const int nameRequests = 5;
         using var castRun = NewRun(withRoleCount: true);
         using var roleRun = NewRun(withRoleCount: true);
-        using var combinedRun = NewRun(withRoleCount: true);
+        using var combinedRun = NewRun(withRoleCount: true, withBracket: true);
         using var castTransport = new AgentRoleCountProducerFixture();
         using var roleTransport = new AgentRoleCountProducerFixture();
         using var combinedTransport = new AgentRoleCountProducerFixture();
@@ -347,15 +349,20 @@ public sealed class AgentCastabilityProducerTests
 
         var producer = new AgentCompositeGoalEvidenceProducer(
             combinedTransport.Create(combinedRun.Store, names), CreateCastability(combinedRun, combinedTransport),
+            new AgentBracketGoalProducer(combinedTransport.DataDir, names, TimeProvider.System,
+                services => services.AddSingleton<IBracketClassificationService>(
+                    new AgentBracketGoalProducerTests.BracketClassifier(combinedRun.Initial.RevisionId, 2, expectedTarget: 3))),
             () => combinedTransport.CreateTransport(names));
         var pair = await producer.MeasureAsync(combinedRun.State, combinedRun.Initial,
-            CandidateWithExtraCards(combinedRun), [0, 1], CancellationToken.None);
+            CandidateWithExtraCards(combinedRun), [0, 1, 2], CancellationToken.None);
 
         Assert.Equal(2, pair.Count);
         Assert.All(pair.Values, goals =>
         {
-            Assert.Equal(2, goals.Count);
-            Assert.All(goals.Values, goal =>
+            Assert.Equal(3, goals.Count);
+            Assert.NotNull(goals[2].Evidence);
+            Assert.Null(goals[2].OmissionReason);
+            Assert.All(new[] { goals[0], goals[1] }, goal =>
             {
                 Assert.Null(goal.Evidence);
                 Assert.Equal("Observation request cap exceeded.", goal.OmissionReason);
@@ -376,7 +383,45 @@ public sealed class AgentCastabilityProducerTests
             };
     }
 
-    private static AgentWorkflowFixture NewRun(bool withRoleCount = false, AgentProvider knowledgeSource = AgentProvider.Local)
+    [Fact]
+    public async Task Composite_BracketBudgetExceeded_RoleCountAndCastabilityStillMeasured()
+    {
+        const string spellbookHost = "backend.commanderspellbook.com";
+        using var run = NewRun(withRoleCount: true, withBracket: true);
+        using var transport = new AgentRoleCountProducerFixture();
+        var names = run.Catalog.Names;
+        var producer = new AgentCompositeGoalEvidenceProducer(
+            transport.Create(run.Store, names), AgentCastabilityProducerFixture.Create(run, transport, names),
+            new AgentBracketGoalProducer(transport.DataDir, names, TimeProvider.System,
+                services => services.AddSingleton<IBracketClassificationService>(provider =>
+                    new AgentBracketGoalProducerTests.BracketClassifier(run.Initial.RevisionId, 2,
+                        comboDataAvailable: false, expectedTarget: 3, request: async token =>
+                        {
+                            using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("commander-spellbook");
+                            for (var attempt = 0; attempt <= AgentCostTable.MaxDeckToolNestedRequests; attempt++)
+                            {
+                                using var response = await client.GetAsync($"https://{spellbookHost}/", token);
+                            }
+                        }))),
+            () => transport.CreateTransport(names));
+
+        var pair = await producer.MeasureAsync(run.State, run.Initial, Candidate(run), [0, 1, 2], CancellationToken.None);
+
+        Assert.Equal(2, pair.Count);
+        Assert.All(pair.Values, goals =>
+        {
+            Assert.Equal(3, goals.Count);
+            Assert.NotNull(goals[0].Evidence);
+            Assert.NotNull(goals[1].Evidence);
+            Assert.Null(goals[2].Evidence);
+            Assert.Equal("Observation request cap exceeded.", goals[2].OmissionReason);
+        });
+        Assert.Equal(AgentCostTable.MaxDeckToolNestedRequests,
+            transport.Requests.Count(uri => uri.Host == spellbookHost));
+    }
+
+    private static AgentWorkflowFixture NewRun(bool withRoleCount = false, AgentProvider knowledgeSource = AgentProvider.Local,
+        bool withBracket = false)
     {
         var request = Request(AgentMode.Tune, Deck(100, Card(Id(1))));
         var castability = new AgentGoal
@@ -386,14 +431,26 @@ public sealed class AgentCastabilityProducerTests
             Direction = AgentGoalDirection.Increase,
             Floor = 70
         };
+        var goals = new List<AgentGoal> { castability };
+        if (withRoleCount)
+        {
+            goals.Add(new AgentGoal { Kind = AgentGoalKind.RoleCount, Unit = AgentGoalUnit.Count, Subject = "draw" });
+        }
+
+        if (withBracket)
+        {
+            goals.Add(new AgentGoal { Kind = AgentGoalKind.Bracket, Unit = AgentGoalUnit.Count, Ceiling = 2 });
+        }
+
         return new AgentWorkflowFixture(request with
         {
-            Goals = withRoleCount ? [castability, new AgentGoal { Kind = AgentGoalKind.RoleCount, Unit = AgentGoalUnit.Count, Subject = "draw" }] : [castability],
+            Goals = goals,
             KnowledgeSource = knowledgeSource,
             Providers =
             [
                 new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardId, AgentProviderData.CardName] },
-                new AgentProviderPermission { Provider = AgentProvider.ProductionCategories, AllowedData = [AgentProviderData.CardName] }
+                new AgentProviderPermission { Provider = AgentProvider.ProductionCategories, AllowedData = [AgentProviderData.CardName] },
+                .. request.Providers.Where(permission => withBracket && permission.Provider == AgentProvider.Spellbook)
             ],
             ToolSettings = request.ToolSettings with { Parameters = new Dictionary<string, string> { ["fixture"] = "sealed" } }
         });
@@ -409,6 +466,7 @@ public sealed class AgentCastabilityProducerTests
     private static AgentCompositeGoalEvidenceProducer Composite(AgentWorkflowFixture run,
         AgentRoleCountProducerFixture transport, IReadOnlyDictionary<Guid, string> names, IAgentCardFacts? fake = null) =>
         new(transport.Create(run.Store, names), AgentCastabilityProducerFixture.Create(run, transport, names, fake),
+            new AgentBracketGoalProducer(transport.DataDir, names, TimeProvider.System),
             () => transport.CreateTransport(names));
 
     private static async Task<AgentRevisionPreview> PreviewAsync(AgentWorkflowFixture run,

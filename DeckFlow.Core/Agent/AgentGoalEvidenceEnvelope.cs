@@ -14,6 +14,7 @@ public static class AgentGoalEvidenceEnvelope
         ArgumentException.ThrowIfNullOrWhiteSpace(producerVersion);
         var tool = kind switch
         {
+            AgentGoalKind.Bracket => "goal-bracket",
             AgentGoalKind.RoleCount => "goal-role-count",
             AgentGoalKind.Castability => "goal-castability",
             AgentGoalKind.StrategicAssessment => "goal-strategic",

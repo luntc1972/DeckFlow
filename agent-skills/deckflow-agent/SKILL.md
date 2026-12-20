@@ -41,7 +41,7 @@ Use the repository root for CLI calls. Read the command reference appended below
 
 ## Goal evidence
 
-Preview and user-authorized import automatically measure sealed RoleCount and Castability goals when the producer and Observation capacity are available. A measurement of the baseline and candidate costs one Observation total. New previews and imports require Proposal capacity. Apply requires AcceptedRevisions capacity.
+Preview and user-authorized import automatically measure sealed RoleCount, Castability, and Bracket goals when the producer and Observation capacity are available. A measurement of the baseline and candidate costs one Observation total. New previews and imports require Proposal capacity. Apply requires AcceptedRevisions capacity. Bracket goals are soft only and use the Count unit. They measure the deck’s Commander bracket floor tier (1–5). A provisional floor, unavailable combo data, or a missing or mismatched sealed Commander ruleset yields Unknown. Bracket measurement requires sealed `CardName` permission for both `Spellbook` and `Scryfall`. If either permission is missing, Bracket goals stay Unknown with an omission reason.
 
 Supply strategic judgments for the baseline and candidate through `strategicAssessments` on preview only for goal indexes whose `kind` in `data.goals` from `status <runId>` is `StrategicAssessment`. If the run has no such goal, omit the field and put strategic judgments in the report instead. Judgments are free and never count as measured success. Use the preview report’s reasons to explain omitted measurements. See [goal evidence in the command reference](references/commands.md#goal-evidence-and-budget) for measurement details.
 

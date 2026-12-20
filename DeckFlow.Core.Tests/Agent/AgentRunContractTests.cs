@@ -81,7 +81,10 @@ public sealed class AgentRunContractTests
     [Fact]
     public void Init_BracketHardConstraint_Rejects()
     {
-        var result = Init(Request() with { Goals = [new AgentGoal { Kind = AgentGoalKind.Bracket, IsHard = true }] });
+        var result = Init(Request() with
+        {
+            Goals = [new AgentGoal { Kind = AgentGoalKind.Bracket, Unit = AgentGoalUnit.Count, Ceiling = 2, IsHard = true }]
+        });
         Assert.Equal(AgentErrorCode.UnsupportedHardCriterion, result.Error);
         Assert.Null(result.Spec);
         Assert.NotNull(Init(Request() with { ToolSettings = new AgentToolSettings { Bracket = 3 } }).Spec);
