@@ -615,13 +615,16 @@ public sealed partial class AgentObservationSession
                 warnings = [.. warnings, $"Static data hosts contacted include {string.Join(", ", auxiliaryHosts)}."];
             }
 
-            evidence = evidence with
+            evidence = evidence with { Warnings = warnings };
+            // Why: EDHREC remains the primary source for candidate evidence.
+            if (deckTool)
             {
-                // Why: EDHREC remains the primary source for candidate evidence.
-                Provider = deckTool ? primary.Key : evidence.Provider,
-                Fingerprint = deckTool ? evidence.Fingerprint with { RemoteEndpoint = primary.Value } : evidence.Fingerprint,
-                Warnings = warnings,
-            };
+                evidence = evidence with
+                {
+                    Provider = primary.Key,
+                    Fingerprint = evidence.Fingerprint with { RemoteEndpoint = primary.Value },
+                };
+            }
         }
 
         var incident = evidence.Status is AgentEvidenceStatus.Unavailable or AgentEvidenceStatus.Partial

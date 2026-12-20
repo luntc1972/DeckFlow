@@ -191,13 +191,17 @@ public sealed partial class AgentObservationSession
                 return (FailureNote(), false);
             }
 
+            var normalizedCards = cards
+                .Where(card => !string.IsNullOrWhiteSpace(card.Name))
+                .Select(card => (card.Id, NameParts: SplitCardName(card.Name!).Select(CardNormalizer.Normalize).ToArray()))
+                .ToArray();
+
             foreach (var (candidate, index) in batch)
             {
                 var requested = SplitCardName(candidate.CardName).Select(CardNormalizer.Normalize).ToArray();
                 // Why: Match a front-face request or the full name, preserving the back face in a full-name request.
-                var match = cards.FirstOrDefault(card => !string.IsNullOrWhiteSpace(card.Name)
-                    && SplitCardName(card.Name).Select(CardNormalizer.Normalize).Take(requested.Length).SequenceEqual(requested));
-                if (Guid.TryParse(match?.Id, out var id) && id != Guid.Empty)
+                var match = normalizedCards.FirstOrDefault(card => card.NameParts.Take(requested.Length).SequenceEqual(requested));
+                if (Guid.TryParse(match.Id, out var id) && id != Guid.Empty)
                 {
                     candidates[index] = candidate with { CanonicalCardId = id };
                 }
