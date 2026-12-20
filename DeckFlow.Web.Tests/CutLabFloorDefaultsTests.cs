@@ -62,8 +62,8 @@ public sealed class CutLabFloorDefaultsTests
     [Fact]
     public void ResolveBracket_DeclaredBracketOneAndDerivedCedh_DistinguishFallback()
     {
-        Assert.Equal((1, false, false), CutLabFloorDefaults.ResolveBracket(1, "Casual"));
-        Assert.Equal((5, true, true), CutLabFloorDefaults.ResolveBracket(null, "cEDH"));
+        Assert.Equal((1, false, false), CutLabFloorPolicy.ResolveBracket(1, "Casual"));
+        Assert.Equal((5, true, true), CutLabFloorPolicy.ResolveBracket(null, "cEDH"));
     }
 
     [Theory]
@@ -72,7 +72,7 @@ public sealed class CutLabFloorDefaultsTests
     [InlineData("Anything else", 2)]
     public void ResolveBracket_MissingBracket_MapsPlayExperienceToExpectedBracket(string playExperience, int expectedBracket)
     {
-        Assert.Equal((expectedBracket, false, true), CutLabFloorDefaults.ResolveBracket(null, playExperience));
+        Assert.Equal((expectedBracket, false, true), CutLabFloorPolicy.ResolveBracket(null, playExperience));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class CutLabFloorDefaultsTests
     [InlineData(5)]
     public void ResolveBracket_DeclaredTierAndCedhExperience_ResolvesTierAndIntentIndependently(int tier)
     {
-        Assert.Equal((tier, true, false), CutLabFloorDefaults.ResolveBracket(tier, "cEDH"));
+        Assert.Equal((tier, true, false), CutLabFloorPolicy.ResolveBracket(tier, "cEDH"));
     }
 
     [Fact]

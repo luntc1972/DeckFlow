@@ -1,9 +1,7 @@
 using DeckFlow.Core.Analysis;
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Services.Manabase;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>
 /// Assigns each pool card to zero or more of Cut Lab's ten structural role keys using only the
@@ -306,8 +304,3 @@ public static class CutLabRoleAssigner
             && clause.Contains("deals ", StringComparison.OrdinalIgnoreCase)
             && clause.Contains(" damage to target ", StringComparison.OrdinalIgnoreCase));
 }
-
-/// <summary>Groups locked cards that exceed a role target for Cut Lab overshoot guidance.</summary>
-internal sealed record CutLabLockedOvershootGroupProjection(
-    string RoleLabel,
-    IReadOnlyList<string> CardNames);

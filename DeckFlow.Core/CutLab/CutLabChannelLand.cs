@@ -1,8 +1,7 @@
 using System.Text.RegularExpressions;
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Extracts Channel abilities from lands for CutLab role assignment and simulation.</summary>
 internal static partial class CutLabChannelLand

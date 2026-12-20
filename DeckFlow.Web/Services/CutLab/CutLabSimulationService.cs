@@ -192,7 +192,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             restrictedLands: true);
 
     private static bool HasCedhIntent(string? playExperience, ManabaseMode mode)
-        => CutLabFloorDefaults.ResolveBracket(null, playExperience ?? string.Empty).CedhIntent || mode == ManabaseMode.Cedh;
+        => CutLabFloorPolicy.ResolveBracket(null, playExperience ?? string.Empty).CedhIntent || mode == ManabaseMode.Cedh;
 
     private static CedhLandContext GetLandContext(bool cedhIntent)
         => cedhIntent ? new CedhLandContext(null, 0, Enabled: true) : CedhLandContext.Disabled;

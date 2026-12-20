@@ -111,7 +111,7 @@ public static class CutLabStateSerializer
                 },
             };
 
-            state = CutLabGoalRules.ClampGoals(CutLabFloorRules.ClampFloors(CutLabLockRules.EnforceCommanderLock(state), bracketOverride));
+            state = CutLabGoalRules.ClampGoals(CutLabFloorPolicy.ClampFloors(CutLabLockRules.EnforceCommanderLock(state), bracketOverride));
             return CutLabRoleOverrideRules.Sanitize(state);
         }
         catch (JsonException)

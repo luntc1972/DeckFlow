@@ -35,24 +35,6 @@ public static class CutLabFloorDefaults
     /// <summary>[ASSUMED] Fallback lands floor when no baseline row is available.</summary>
     public const int FallbackLands = 36;
 
-    /// <summary>Resolves the tier and cEDH intent independently from the declared bracket and play experience.</summary>
-    /// <param name="declaredBracket">The deck's declared tier, if present.</param>
-    /// <param name="playExperience">The selected play experience, which can supply a fallback tier and cEDH intent.</param>
-    /// <returns>The resolved tier, explicit cEDH intent, and whether a fallback label is needed.</returns>
-    public static (int Tier, bool CedhIntent, bool WasFallback) ResolveBracket(int? declaredBracket, string playExperience)
-    {
-        ArgumentNullException.ThrowIfNull(playExperience);
-
-        var mode = CutLabRoleAssigner.ResolveMode(playExperience);
-        bool cedhIntent = mode == ManabaseMode.Cedh;
-        if (declaredBracket is >= 1 and <= CommanderRuleset.CedhTierNumber)
-        {
-            return (declaredBracket.Value, cedhIntent, false);
-        }
-
-        return (ManabaseAnalysisService.GetFallbackTier(mode), cedhIntent, true);
-    }
-
     /// <summary>Resolves all nine Cut Lab role floors in stable role order, merging in any user overrides.</summary>
     /// <param name="declaredBracket">User-declared bracket, when present.</param>
     /// <param name="playExperience">User-declared play-experience string.</param>
@@ -81,7 +63,7 @@ public static class CutLabFloorDefaults
 
         IReadOnlyDictionary<string, int> planDeltas = ResolvePlanDeltas(planProfile);
 
-        var (tier, cedhIntent, bracketWasFallback) = ResolveBracket(declaredBracket, playExperience);
+        var (tier, cedhIntent, bracketWasFallback) = CutLabFloorPolicy.ResolveBracket(declaredBracket, playExperience);
         var (oldBandRow, bandIsApproximate) = ManabaseBaselineRowMapper.Map(tier, cedhIntent, ManabaseBaselineScale.Old);
         var landRow = ManabaseBaselineRowMapper.Map(tier, cedhIntent, baseline?.BracketScale ?? ManabaseBaselineScale.Old);
         var (landsDefault, approximateLandRow) = ResolveLandsDefault(tier, cedhIntent, landRow, commanderNames, baseline, cedhBaseline);
@@ -128,7 +110,7 @@ public static class CutLabFloorDefaults
             // different questions.
             int effectiveDefault = Math.Max(bracketValue, commanderValue ?? 0);
             int planDelta = planDeltas[role];
-            effectiveDefault = Math.Clamp(effectiveDefault + planDelta, 0, CutLabFloorRules.MaxFloor);
+            effectiveDefault = Math.Clamp(effectiveDefault + planDelta, 0, CutLabFloorPolicy.MaxFloor);
 
             bool isUserSet = userOverrides.TryGetValue(role, out CutLabRoleFloor? overrideFloor);
             resolved.Add(new CutLabResolvedFloor
@@ -181,29 +163,6 @@ public static class CutLabFloorDefaults
         return resolved;
     }
 
-    /// <summary>Returns the default targeted-interaction floor for the mapped old-scale row.</summary>
-    internal static int GetDefaultInteractionTargetedFloor(int oldBandRow)
-    {
-        return oldBandRow switch
-        {
-            2 => 4,
-            3 => 5,
-            4 => 7,
-            _ => 9,
-        };
-    }
-
-    internal static int GetDefaultInteractionMassFloor(int oldBandRow)
-    {
-        return oldBandRow switch
-        {
-            2 => 2,
-            3 => 3,
-            4 => 3,
-            _ => 3,
-        };
-    }
-
     /// <summary>[ASSUMED] Unsigned product constants for non-lands, non-ramp, non-draw role floors.</summary>
     /// <remarks>User-adjustable via FLOOR-02; chosen during planning and awaiting product sign-off.</remarks>
     private static int GetBracketBand(string role, int oldBandRow)
@@ -211,9 +170,9 @@ public static class CutLabFloorDefaults
         return role switch
         {
             // Why: the split preserves the shipped interaction budget while biasing higher brackets toward targeted answers.
-            "interaction-targeted" => GetDefaultInteractionTargetedFloor(oldBandRow),
+            "interaction-targeted" => CutLabFloorPolicy.GetDefaultInteractionTargetedFloor(oldBandRow),
             // Why: sweepers matter at every bracket, but the default demand flattens once decks optimize around narrower answers.
-            "interaction-mass" => GetDefaultInteractionMassFloor(oldBandRow),
+            "interaction-mass" => CutLabFloorPolicy.GetDefaultInteractionMassFloor(oldBandRow),
             // Why: tutors are user-configurable but have no default demand.
             "tutor" => 0,
             // Why: protection scales with combo pressure but stays below interaction because it is narrower.

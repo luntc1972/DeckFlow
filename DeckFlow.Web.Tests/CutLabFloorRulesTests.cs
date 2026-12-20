@@ -15,7 +15,7 @@ public sealed class CutLabFloorRulesTests
             new CutLabRoleFloor { Role = "wincons", Floor = -5, IsUserSet = true },
             new CutLabRoleFloor { Role = "ramp", Floor = 1_000_000_000, IsUserSet = true });
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         Assert.Equal(0, result.RoleFloors.Single(floor => floor.Role == "wincons").Floor);
         Assert.Equal(151, result.RoleFloors.Single(floor => floor.Role == "ramp").Floor);
@@ -28,7 +28,7 @@ public sealed class CutLabFloorRulesTests
             new CutLabRoleFloor { Role = "battlecruiser", Floor = 4, IsUserSet = true },
             new CutLabRoleFloor { Role = "draw", Floor = 9, IsUserSet = true });
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         Assert.DoesNotContain(result.RoleFloors, floor => floor.Role == "battlecruiser");
         Assert.Equal("draw", Assert.Single(result.RoleFloors).Role);
@@ -41,7 +41,7 @@ public sealed class CutLabFloorRulesTests
             new CutLabRoleFloor { Role = "Interaction-Targeted", Floor = 7, IsUserSet = true },
             new CutLabRoleFloor { Role = "interaction-targeted", Floor = 12, IsUserSet = false });
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         var floor = Assert.Single(result.RoleFloors);
         Assert.Equal("interaction-targeted", floor.Role);
@@ -56,7 +56,7 @@ public sealed class CutLabFloorRulesTests
             new CutLabRoleFloor { Role = "lands", Floor = 36, IsUserSet = false },
             new CutLabRoleFloor { Role = "interaction-targeted", Floor = 9, IsUserSet = true });
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         Assert.Equal(state, result);
     }
@@ -128,7 +128,7 @@ public sealed class CutLabFloorRulesTests
     {
         var state = CreateState(new CutLabRoleFloor { Role = "interaction", Floor = 14, IsUserSet = true });
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         CutLabRoleFloor targeted = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-targeted");
         CutLabRoleFloor mass = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-mass");
@@ -150,7 +150,7 @@ public sealed class CutLabFloorRulesTests
             },
         };
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         CutLabRoleFloor targeted = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-targeted");
         CutLabRoleFloor mass = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-mass");
@@ -170,7 +170,7 @@ public sealed class CutLabFloorRulesTests
             },
         };
 
-        var result = CutLabFloorRules.ClampFloors(state, bracketOverride: 4);
+        var result = CutLabFloorPolicy.ClampFloors(state, bracketOverride: 4);
 
         CutLabRoleFloor targeted = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-targeted");
         CutLabRoleFloor mass = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-mass");
@@ -183,7 +183,7 @@ public sealed class CutLabFloorRulesTests
     {
         var state = CreateState(new CutLabRoleFloor { Role = "interaction", Floor = 14, IsUserSet = false });
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         Assert.Empty(result.RoleFloors);
     }
@@ -197,7 +197,7 @@ public sealed class CutLabFloorRulesTests
         CutLabRoleFloor targeted = new() { Role = "interaction-targeted", Floor = 8, IsUserSet = true };
         var state = legacyFirst ? CreateState(legacy, targeted) : CreateState(targeted, legacy);
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         var floor = Assert.Single(result.RoleFloors);
         Assert.Equal("interaction-targeted", floor.Role);
@@ -217,7 +217,7 @@ public sealed class CutLabFloorRulesTests
             ? CreateState(legacy, staleTargeted, staleMass)
             : CreateState(staleTargeted, staleMass, legacy);
 
-        var result = CutLabFloorRules.ClampFloors(state);
+        var result = CutLabFloorPolicy.ClampFloors(state);
 
         CutLabRoleFloor targeted = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-targeted");
         CutLabRoleFloor mass = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-mass");
@@ -243,7 +243,7 @@ public sealed class CutLabFloorRulesTests
             },
         };
 
-        var result = CutLabFloorRules.ClampFloors(state, bracketOverride);
+        var result = CutLabFloorPolicy.ClampFloors(state, bracketOverride);
 
         CutLabRoleFloor targeted = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-targeted");
         CutLabRoleFloor mass = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-mass");
@@ -257,8 +257,8 @@ public sealed class CutLabFloorRulesTests
             new CutLabRoleFloor { Role = "interaction-targeted", Floor = 10, IsUserSet = true },
             new CutLabRoleFloor { Role = "interaction-mass", Floor = 4, IsUserSet = true });
 
-        var once = CutLabFloorRules.ClampFloors(state);
-        var twice = CutLabFloorRules.ClampFloors(once);
+        var once = CutLabFloorPolicy.ClampFloors(state);
+        var twice = CutLabFloorPolicy.ClampFloors(once);
 
         Assert.Equal(once, twice);
     }

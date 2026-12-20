@@ -1,13 +1,11 @@
 using System.Text.RegularExpressions;
 
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Services.Manabase;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>
 /// [ASSUMED] Computes Cut Lab's structural findings from the analyzed pool using fixed product
@@ -85,8 +83,8 @@ public static class CutLabStructuralFindings
         WinconsRole,
     ];
 
-    // Why: lands is excluded because thirty-plus lands at mana value 0 with primary type Land would form one enormous group that swamps every other finding, and land redundancy is the manabase tool's concern; other is absent from CutLabFloorRules.RoleKeys by construction and must stay absent because it means unclassified, not functionally equivalent.
-    private static readonly string[] TwinEligibleRoleKeys = CutLabFloorRules.RoleKeys
+    // Why: lands is excluded because thirty-plus lands at mana value 0 with primary type Land would form one enormous group that swamps every other finding, and land redundancy is the manabase tool's concern; other is absent from CutLabRoleKeys.Floored by construction and must stay absent because it means unclassified, not functionally equivalent.
+    private static readonly string[] TwinEligibleRoleKeys = CutLabRoleKeys.Floored
         .Where(roleKey => !string.Equals(roleKey, LandsRole, StringComparison.Ordinal))
         .ToArray();
 

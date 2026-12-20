@@ -650,16 +650,8 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             return (explicitBracket, cedhIntent, options.BracketSource ?? ManabaseBracketSource.Override);
         }
 
-        return (GetFallbackTier(options.Mode), cedhIntent, ManabaseBracketSource.Fallback);
+        return (ManabaseModeTiers.GetFallbackTier(options.Mode), cedhIntent, ManabaseBracketSource.Fallback);
     }
-
-    /// <summary>Gets the Commander tier to use when the player selects a mode without specifying a tier.</summary>
-    internal static int GetFallbackTier(ManabaseMode mode) => mode switch
-    {
-        ManabaseMode.Cedh => CommanderRuleset.CedhTierNumber,
-        ManabaseMode.Focused => 3,
-        _ => 2,
-    };
 
     private ManabaseCommunityBaseline? BuildCommunityBaseline(
         int tier,

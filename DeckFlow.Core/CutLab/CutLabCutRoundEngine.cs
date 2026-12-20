@@ -1,91 +1,6 @@
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
-
-/// <summary>Input card shape for the pure Cut Lab round engine.</summary>
-/// <param name="Name">Display card name.</param>
-/// <param name="Quantity">Quantity in the derived working list.</param>
-/// <param name="TypeLine">Resolved type line for the card.</param>
-/// <param name="IsCommander"><see langword="true"/> when this card is the deck's commander.</param>
-/// <param name="IsLocked"><see langword="true"/> when this card is protected from cuts.</param>
-/// <param name="ManaValue">Mana value used for deterministic fallback ordering.</param>
-/// <param name="IsLand"><see langword="true"/> when the card is a land.</param>
-/// <param name="Roles">Assigned structural role keys for the card.</param>
-/// <param name="Categories">Assigned category tags for the card.</param>
-public sealed record CutLabRoundInputCard(
-    string Name,
-    int Quantity,
-    string TypeLine,
-    bool IsCommander,
-    bool IsLocked,
-    double ManaValue,
-    bool IsLand,
-    IReadOnlyList<string> Roles,
-    IReadOnlyList<string> Categories);
-
-/// <summary>One ordered proposal candidate emitted by the round engine.</summary>
-/// <param name="CardName">Display card name to propose next.</param>
-/// <param name="RoundKey">Stable round key for restore and decision logging.</param>
-/// <param name="RoundLabel">Fixed UI banner copy for the round.</param>
-/// <param name="FindingCount">Number of discriminating findings attached to this card.</param>
-/// <param name="DiscriminatingFindingKinds">Distinct discriminating finding kinds used for evidence chips.</param>
-/// <param name="CheckedCommanderThemesAvailable">Whether checked commander theme data was available for round copy.</param>
-/// <param name="PlanSignalAvailable">Whether plan affinity can distinguish non-infrastructure cards. The default true selects the sentence mentioning off-plan and preserves compilation for callers that omit this argument.</param>
-public sealed record CutLabRoundQueueItem(
-    string CardName,
-    string RoundKey,
-    string RoundLabel,
-    int FindingCount,
-    IReadOnlyList<CutLabFindingKind> DiscriminatingFindingKinds,
-    bool CheckedCommanderThemesAvailable = false,
-    bool PlanSignalAvailable = true)
-{
-    /// <summary>Card-specific reason it was classified in the infrastructure round, if available.</summary>
-    public string? InfrastructureReason { get; init; }
-
-    /// <summary>Server-authored evidence sentence for this proposal.</summary>
-    public string FindingSummary => RoundKey switch
-    {
-        CutLabCutRoundEngine.InfrastructureKey => InfrastructureReason ?? "Consider mana base and staples after other cut candidates.",
-        _ when FindingCount > 0 => $"Flagged by {FindingCount} finding kind(s):",
-        CutLabCutRoundEngine.Round2Key when !CheckedCommanderThemesAvailable && PlanSignalAvailable =>
-            "No structural finding flags this card, but it is off your plan.",
-        _ => "No structural finding flags this card — it's a preference call.",
-    };
-}
-
-/// <summary>Deterministic ordered plan for the current cut rounds.</summary>
-public sealed record CutLabRoundPlan
-{
-    /// <summary>Ordered proposal queue across the active rounds and second-pass loop.</summary>
-    public required IReadOnlyList<CutLabRoundQueueItem> Queue { get; init; }
-
-    /// <summary>The next single proposal to present, or <see langword="null"/> when already at target.</summary>
-    public CutLabRoundQueueItem? NextProposal { get; init; }
-
-    /// <summary>Whether checked commander theme data was available for round copy.</summary>
-    public bool CheckedCommanderThemesAvailable { get; init; }
-
-    /// <summary>Cards still needing to be cut to reach 100, clamped at zero.</summary>
-    public required int CardsRemainingToTarget { get; init; }
-
-    /// <summary>Read-only advisory list for locked-card overshoot states, when applicable.</summary>
-    public CutLabLockedOvershootAdvisory? LockedOvershootAdvisory { get; init; }
-}
-
-/// <summary>One grouped role bucket inside the locked-overshoot advisory.</summary>
-public sealed record CutLabLockedOvershootGroup(
-    string RoleKey,
-    IReadOnlyList<string> CardNames);
-
-/// <summary>Read-only suggestion list for locked-card overshoot states.</summary>
-public sealed record CutLabLockedOvershootAdvisory(
-    int CardsOverTarget,
-    int HiddenCount,
-    IReadOnlyList<CutLabLockedOvershootGroup> Groups);
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Builds Cut Lab's fixed-order cut proposal sequence from the derived working list.</summary>
 public static class CutLabCutRoundEngine
@@ -760,7 +675,7 @@ public static class CutLabCutRoundEngine
         // role with the least slack. Attributing the card to a roomier role would understate the cost of cutting it.
         => roles
             // Why: only floor roles have headroom; floor-less roles cannot change attribution.
-            .Where(role => CutLabFloorRules.TryGetCanonicalRole(role, out _))
+            .Where(role => CutLabFloorPolicy.TryGetCanonicalRole(role, out _))
             .Select(NormalizeRoleKey)
             .OrderBy(roleKey => HeadroomFor(roleKey, floorByRole, roleCounts))
             .ThenBy(RolePriority)
@@ -786,7 +701,7 @@ public static class CutLabCutRoundEngine
     }
 
     private static string NormalizeRoleKey(string? roleKey)
-        => CutLabFloorRules.TryGetCanonicalRole(roleKey, out string canonicalRole)
+        => CutLabFloorPolicy.TryGetCanonicalRole(roleKey, out string canonicalRole)
             ? canonicalRole
             : roleKey?.ToLowerInvariant() ?? CutLabRoleKeys.Residual;
 

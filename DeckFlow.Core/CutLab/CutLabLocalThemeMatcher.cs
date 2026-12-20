@@ -1,8 +1,7 @@
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Analysis;
-using DeckFlow.Core.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Recognizes checked theme membership from local card information.</summary>
 internal static partial class CutLabLocalThemeMatcher

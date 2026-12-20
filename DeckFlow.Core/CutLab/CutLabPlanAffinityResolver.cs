@@ -1,8 +1,6 @@
 using DeckFlow.Core.Analysis;
-using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>
 /// Resolves checked strategy and commander-theme membership for a Cut Lab pool.

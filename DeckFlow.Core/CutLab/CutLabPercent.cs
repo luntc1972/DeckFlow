@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Rounds Cut Lab proportions to whole percentages.</summary>
 internal static class CutLabPercent

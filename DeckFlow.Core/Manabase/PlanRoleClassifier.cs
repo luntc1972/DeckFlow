@@ -1,11 +1,10 @@
 using DeckFlow.Core.Analysis;
-using DeckFlow.Core.Manabase;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>
 /// Classifies a spell into its win-directed <see cref="PlanRole"/>s for the "plan presence" opener
-/// read. Pure: the caller (<see cref="ManabaseAnalysisService"/>) does the I/O — it fetches each
+/// read. Pure: the caller (<c>ManabaseAnalysisService</c>) does the I/O — it fetches each
 /// card's crowd-sourced categories and the Commander Spellbook combo-piece set — and passes them in.
 /// Source precedence is FIRST-HIT-WINS per the locked plan-presence decisions:
 /// <list type="number">

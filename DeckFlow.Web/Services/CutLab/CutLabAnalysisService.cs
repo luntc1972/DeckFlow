@@ -208,7 +208,7 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
         }
 
         bool commanderFloorsEnabled = _features.CommanderFloorsEnabled;
-        CutLabState floorResolutionState = CutLabFloorRules.ClampFloors(
+        CutLabState floorResolutionState = CutLabFloorPolicy.ClampFloors(
             preAnalysisState with { RoleFloors = priorState.RoleFloors },
             preAnalysisState.Intent.Bracket);
         IReadOnlyList<CutLabResolvedFloor> resolvedFloors = FloorResolver.Resolve(
