@@ -24,7 +24,8 @@ internal static class AgentToolCommandLine
         }
 
         var parser = builder.Build();
-        var parsed = parser.Parse(args);
+        // Why: FileInfo and DirectoryInfo options resolve paths during parsing.
+        var parsed = parser.Parse(WslPathNormalizer.NormalizeArguments(args, OperatingSystem.IsWindows()));
         var isTool = false;
         for (var command = parsed.CommandResult; command is not null; command = command.Parent as CommandResult)
         {

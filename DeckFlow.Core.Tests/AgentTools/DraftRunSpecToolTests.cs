@@ -281,6 +281,27 @@ public sealed class DraftRunSpecToolTests
         }, ownerSettings.EnumerateArray().Select(setting => setting.GetString()));
     }
 
+    /// <summary>Verifies that a WSL output path and its drive path both write to the same location.</summary>
+    [Fact]
+    public async Task Draft_WindowsWslOutputPath_WritesToSamePathAsDrivePath()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+        var drivePath = fixture.DraftPath;
+        var mountPath = $"/mnt/{char.ToLowerInvariant(drivePath[0])}/{drivePath[3..].Replace('\\', '/')}";
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield, mountPath));
+        Assert.True(File.Exists(drivePath));
+
+        File.Delete(drivePath);
+        using var driveFixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+        Assert.Equal(0, await driveFixture.InvokeAsync(Moxfield, drivePath));
+        Assert.True(File.Exists(drivePath));
+    }
+
     /// <summary>Checks that invalid output paths are rejected before loading a deck or sending requests.</summary>
     [Theory]
     [InlineData("file", "Output file already exists")]

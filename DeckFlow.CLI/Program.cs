@@ -8,6 +8,10 @@ using DeckFlow.CLI;
 using Serilog;
 using Serilog.Events;
 
+// Why: Normalize paths before command startup reads and validates the environment.
+DeckFlow.CLI.AgentTools.WslPathNormalizer.NormalizeEnvironment(
+    Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable, OperatingSystem.IsWindows());
+
 if (args is not ["agent", ..])
 {
     var logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");

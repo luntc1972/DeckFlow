@@ -55,6 +55,7 @@ public sealed partial class AgentCommandTests
     [InlineData("sub/x.json")]
     [InlineData("sub\\x.json")]
     [InlineData("/x.json")]
+    [InlineData("/mnt/c/x.json")]
     [InlineData("C:x.json")]
     [InlineData(".")]
     [InlineData("..")]

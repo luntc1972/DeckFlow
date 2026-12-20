@@ -18,7 +18,7 @@ The launcher creates an `input` subdirectory with mode 700 and adds the session 
 
 The launcher exports `DECKFLOW_AGENT_RUN_ID`. The CLI rejects a different run ID before opening run state or charging budget. The launcher includes this variable in `WSLENV` for Windows child processes.
 
-Under WSL, forward `MTG_DATA_DIR` to Windows `dotnet.exe` through `WSLENV` (for example, `WSLENV=MTG_DATA_DIR/p` for a WSL path). `boundary-check.sh` sets the forwarding itself and supplies an already converted Windows path.
+Under WSL, use `WSLENV` to forward `MTG_DATA_DIR` to Windows `dotnet.exe`. Add `MTG_DATA_DIR` as a colon-separated entry in `WSLENV` to forward a path such as `/mnt/c/data` directly. The CLI converts it to a Windows drive path before validating the run root. The launcher also uses `WSLENV` to forward the session input directory and key file. Its `/p` entries support WSL-native locations.
 
 ## Production API key file
 

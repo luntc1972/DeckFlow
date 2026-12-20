@@ -62,6 +62,10 @@ Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site
 service and print one JSON envelope. Run one tool command at a time.
 Use `dotnet run --project DeckFlow.CLI -- tool <name> --help` for command help.
 
+The Windows CLI accepts WSL mount paths such as `/mnt/c/decks/spec.json` as
+`C:\decks\spec.json`. See the [path rules](docs/agent-deckbuilding.md#set-up-a-run)
+for supported environment variables and the `agent reject` exception.
+
 Commander tiers under the December 14, 2026 ruleset are 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. Pass a tier number or current name to `tool analysis`, `tool compare`, or `tool primer`. For example, replace the legacy label `Optimized` with `4` or `High-Power`. Manabase takes numeric overrides from 2 to 5. Cut Lab and `tool bracket --target` also take numeric tiers.
 
 Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competitive primer. `tool bracket` runs the same assessment as the web checker, including the optional `--declared-extra-turn-plan`. If unavailable combo lookup could raise the floor, `data.isProvisional` is `true` and the output warns that the floor may be higher. Bracket, Cut Lab, and Manabase output show the ruleset date. Analysis, Comparison, and Primer packets identify the ruleset by ID.
