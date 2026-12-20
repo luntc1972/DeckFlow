@@ -254,7 +254,7 @@ public sealed class DeckPrimerStalenessControllerTests
 
         var result = download ? await controller.DeckPrimerDownload(request) : await controller.DeckPrimer(request);
 
-        Assert.Equal(LiveBracketValidationTests.ValidBracketError, ViewModel(result).ErrorMessage);
+        Assert.Equal($"'Upgraded' is a retired bracket name; use 3 (Clash). {LiveBracketValidationTests.ValidBracketValues}", ViewModel(result).ErrorMessage);
     }
 
     [Theory]

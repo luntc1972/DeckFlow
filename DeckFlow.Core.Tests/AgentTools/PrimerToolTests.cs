@@ -77,9 +77,19 @@ public sealed class PrimerToolTests
         AssertError(fixture, "tool-error", "platform not enabled");
     }
 
+    /// <summary>Verifies that retired bracket names report their current replacements.</summary>
     [Theory]
-    [InlineData("Optimized")]
-    [InlineData("cEDH")]
+    [InlineData("Optimized", "4 (High-Power)")]
+    [InlineData("cEDH", "5 (Unlimited)")]
+    public async Task Primer_RetiredBracket_Exit4IdentifiesReplacement(string bracket, string replacement)
+    {
+        using var fixture = new PrimerFixture();
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket {bracket}"));
+        AssertError(fixture, "input", $"'{bracket}' is a retired bracket name; use {replacement}. Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).");
+        Assert.Null(fixture.Request);
+    }
+
+    [Theory]
     [InlineData("invalid")]
     public async Task Primer_InvalidBracket_Exit4InputListsValidValues(string bracket)
     {

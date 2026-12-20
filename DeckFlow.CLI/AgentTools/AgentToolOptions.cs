@@ -27,9 +27,13 @@ internal static class AgentToolOptions
 
     internal static CommanderBracketOption RequireBracket(string? value)
     {
-        if (TierReferenceParser.TryParse(value, out var tier, out var form)
-            && form != CommanderTierReferenceForm.LegacyName)
+        if (TierReferenceParser.TryParse(value, out var tier, out var form))
         {
+            if (form == CommanderTierReferenceForm.LegacyName)
+            {
+                throw new AgentToolInputException(TierReferenceParser.DescribeRetiredName(value!, tier));
+            }
+
             return CommanderBracketCatalog.FindByNumber(tier.Number)!;
         }
 

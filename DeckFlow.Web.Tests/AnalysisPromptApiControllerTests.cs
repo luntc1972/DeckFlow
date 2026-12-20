@@ -131,7 +131,7 @@ public sealed class AnalysisPromptApiControllerTests
 
         var error = Assert.IsType<BadRequestObjectResult>(result.Result);
         var body = System.Text.Json.JsonSerializer.SerializeToElement(error.Value);
-        Assert.Equal(LiveBracketValidationTests.ValidBracketError, body.GetProperty("Message").GetString());
+        Assert.Equal($"'Optimized' is a retired bracket name; use 4 (High-Power). {LiveBracketValidationTests.ValidBracketValues}", body.GetProperty("Message").GetString());
         Assert.Null(service.LastRequest);
     }
 

@@ -116,7 +116,14 @@ public sealed class CompareToolTests
     {
         using var fixture = new CompareFixture();
         Assert.Equal(4, await fixture.InvokeAsync($"--deck-a - --deck-b https://moxfield.com/decks/123 --bracket-a {bracketA} --bracket-b {bracketB}"));
-        AssertError(fixture, "input", "Unknown bracket. Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).");
+        var rejectedBracket = bracketA == "Unlimited" ? bracketB : bracketA;
+        var message = rejectedBracket switch
+        {
+            "Optimized" => "'Optimized' is a retired bracket name; use 4 (High-Power).",
+            "cEDH" => "'cEDH' is a retired bracket name; use 5 (Unlimited).",
+            _ => "Unknown bracket."
+        };
+        AssertError(fixture, "input", $"{message} Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).");
         Assert.Null(fixture.Request);
     }
 

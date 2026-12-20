@@ -81,11 +81,22 @@ public sealed class AnalysisToolTests
         Assert.Equal(CommanderRuleset.LoadEmbedded().RulesetId, request.CommanderRulesetId);
     }
 
+    /// <summary>Verifies that retired bracket names report their current replacements.</summary>
     [Theory]
-    [InlineData("Core")]
-    [InlineData("Upgraded")]
-    [InlineData("Optimized")]
-    [InlineData("cEDH")]
+    [InlineData("Core", "2 (Battlecruiser)")]
+    [InlineData("Upgraded", "3 (Clash)")]
+    [InlineData("Optimized", "4 (High-Power)")]
+    [InlineData("cEDH", "5 (Unlimited)")]
+    [InlineData("optimized", "4 (High-Power)")]
+    public async Task Analysis_RetiredBracket_Exit4IdentifiesReplacement(string bracket, string replacement)
+    {
+        using var fixture = new AnalysisFixture();
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket {bracket} --question general"));
+        AssertError(fixture, "input", $"'{bracket}' is a retired bracket name; use {replacement}. Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).");
+        Assert.Null(fixture.Request);
+    }
+
+    [Theory]
     [InlineData("invalid")]
     [InlineData("6")]
     public async Task Analysis_InvalidBracket_Exit4InputListsValidValues(string bracket)

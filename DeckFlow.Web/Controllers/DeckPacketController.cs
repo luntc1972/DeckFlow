@@ -445,8 +445,6 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
-            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
-            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
             if (!ModelState.IsValid)
             {
                 return View("DeckComparison", new DeckComparisonViewModel
@@ -456,6 +454,9 @@ public sealed class DeckPacketController : DeckToolControllerBase
                     ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
                 });
             }
+
+            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
 
             var result = await _deckComparisonService.BuildAsync(request, HttpContext.RequestAborted);
             return View("DeckComparison", new DeckComparisonViewModel
@@ -516,8 +517,6 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
-            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
-            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
             if (!ModelState.IsValid)
             {
                 return View("DeckComparison", new DeckComparisonViewModel
@@ -527,6 +526,9 @@ public sealed class DeckPacketController : DeckToolControllerBase
                     ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
                 });
             }
+
+            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
 
             if (string.IsNullOrWhiteSpace(request.DeckASource)
                 && string.IsNullOrWhiteSpace(request.DeckBSource)

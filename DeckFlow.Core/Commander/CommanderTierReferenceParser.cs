@@ -24,6 +24,13 @@ public sealed class CommanderTierReferenceParser
     public bool TryResolveTier(int? number, string? name, [NotNullWhen(true)] out CommanderTier? tier) =>
         TryParse(number?.ToString(CultureInfo.InvariantCulture) ?? name, out tier, out _);
 
+    /// <summary>Describes the current replacement and valid options for a parsed legacy name.</summary>
+    public string DescribeRetiredName(string reference, CommanderTier tier)
+    {
+        var validValues = string.Join(", ", _ruleset.Tiers.Select(option => $"{option.Number} ({option.Name})"));
+        return $"'{reference.Trim()}' is a retired bracket name; use {tier.Number} ({tier.Name}). Valid values: {validValues}.";
+    }
+
     /// <summary>Resolves a trimmed, case-insensitive tier reference, preferring current names over legacy names.</summary>
     /// <param name="reference">The tier number or name.</param>
     /// <param name="tier">The resolved tier, or null when the reference is unknown.</param>
