@@ -1,5 +1,6 @@
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using DeckFlow.Web.Services.CutLab;
 using Xunit;

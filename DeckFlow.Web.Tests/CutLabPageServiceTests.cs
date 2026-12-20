@@ -1,4 +1,7 @@
 using System.Net;
+using DeckFlow.Core.Commander;
+using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
@@ -58,6 +61,130 @@ public sealed class CutLabPageServiceTests
         var model = CutLabViewModel.From(request, await service.ProcessAsync(request));
         Assert.Equal("My Deck", model.DeckName);
     }
+
+    [Fact]
+    public async Task AnalyzeAsync_OversizedPool_MatchesPageAdapterCountCommanderAndRoles()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        var page = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver(cards), new FakeBanListService([]));
+
+        var pageResult = await page.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+        });
+        var typedResult = await typed.AnalyzeAsync(entries, new CutLabAnalysisOptions());
+
+        Assert.True(pageResult.HasResult);
+        Assert.True(typedResult.Facts.HasResult);
+        Assert.Equal(120, typedResult.Facts.CardCount);
+        Assert.Equal(pageResult.CardCount, typedResult.Facts.CardCount);
+        Assert.Equal(pageResult.BoardCounts.MainboardCount, typedResult.Facts.BoardCounts.MainboardCount);
+        Assert.Equal("Atraxa, Praetors' Voice", typedResult.Facts.State!.Commander);
+        Assert.Equal(pageResult.State!.Commander, typedResult.Facts.State.Commander);
+        Assert.Equal(FlattenRoles(pageResult.RoleAssignmentsByCardName), FlattenRoles(typedResult.Facts.RoleAssignmentsByCardName));
+        Assert.Equal(pageResult.Warnings, typedResult.Facts.Warnings);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_TypedEntries_NeedNoLoaderReturnNoPageSessionAndKeepInputOrder()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        string[] orderBefore = entries.Select(entry => $"{entry.Name}|{entry.Board}|{entry.Quantity}").ToArray();
+        // No IDeckEntryLoader exists anywhere in this construction: the typed path cannot load sources.
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await typed.AnalyzeAsync(entries, new CutLabAnalysisOptions());
+
+        Assert.True(result.Facts.HasResult);
+        Assert.Null(typeof(CutLabAnalysisResult).GetProperty(nameof(CutLabProcessResult.SerializedStateJson)));
+        Assert.Null(typeof(CutLabAnalysisResult).GetProperty(nameof(CutLabProcessResult.DeckName)));
+        Assert.Equal(orderBefore, entries.Select(entry => $"{entry.Name}|{entry.Board}|{entry.Quantity}").ToArray());
+        // A null prior state is a fresh December 2026 session, so the legacy-scale notice stays silent.
+        Assert.DoesNotContain(CutLabPageService.LegacyBracketScaleNotice, result.Facts.Warnings);
+    }
+
+    [Fact]
+    public void AnalysisFacts_CarryNoPageViewDictionaries()
+    {
+        // The portable facts must not know about page presentation; the Web adapter alone builds these.
+        foreach (Type type in new[] { typeof(CutLabAnalysisFacts), typeof(CutLabAnalysisResult) })
+        {
+            Assert.Null(type.GetProperty(nameof(CutLabProcessResult.CardTextByCardName)));
+            Assert.Null(type.GetProperty(nameof(CutLabProcessResult.ComboBadgeByCardName)));
+        }
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ComboMembership_ProjectsCompleteAndNeedsPartnerBadges()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        const string completePiece = "Card 001";
+        const string nearPiece = "Card 002";
+        var membership = new Dictionary<string, CutLabCardComboMembership>(CutLabCardNames.Comparer)
+        {
+            [CutLabCardNames.Normalize(completePiece)] = new(
+                [new SpellbookCombo([completePiece, "Card 003"], ["Win the game"], "Complete line.")],
+                []),
+            [CutLabCardNames.Normalize(nearPiece)] = new(
+                [],
+                [new SpellbookAlmostCombo("Missing Piece", [nearPiece], ["Draw cards"], "Near line.")]),
+        };
+        var contextBuilder = new FakeAnalysisContextBuilder((workingList, _, commanders) =>
+        {
+            CutLabAnalysisContext context = BuildAnalysisContext(workingList, commanders, comboDataAvailable: true);
+            return context with { Classification = context.Classification with { CardComboMembership = membership } };
+        });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards),
+            new FakeBanListService([]), analysisContextBuilder: contextBuilder);
+
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+        });
+
+        Assert.True(result.HasResult);
+        Assert.Equal(2, result.ComboBadgeByCardName.Count);
+        var complete = result.ComboBadgeByCardName[CutLabCardNames.Normalize(completePiece)];
+        Assert.Equal(ComboBadgeState.CompletePiece, complete.BadgeState);
+        Assert.Equal("Win the game", complete.Context);
+        var near = result.ComboBadgeByCardName[CutLabCardNames.Normalize(nearPiece)];
+        Assert.Equal(ComboBadgeState.NeedsPartner, near.BadgeState);
+        Assert.Equal("Combo option: add Missing Piece", near.Context);
+        Assert.False(result.ComboBadgeByCardName.ContainsKey(completePiece));
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_NoEntries_ReturnsEmptyAnalyzedBoardError()
+    {
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver([]), new FakeBanListService([]));
+
+        var result = await typed.AnalyzeAsync([], new CutLabAnalysisOptions());
+
+        Assert.False(result.Facts.HasResult);
+        Assert.Equal("No mainboard or commander cards were found in that deck.", result.Facts.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_CancelledToken_ThrowsBeforeAnalysis()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var typed = CutLabAnalysisComposition.Create(new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => typed.AnalyzeAsync(entries, new CutLabAnalysisOptions(), cancelled.Token));
+    }
+
+    private static string[] FlattenRoles(IReadOnlyDictionary<string, IReadOnlyList<string>> roles) =>
+        roles.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(pair => $"{pair.Key}:{string.Join(',', pair.Value.Order(StringComparer.Ordinal))}")
+            .ToArray();
 
     [Theory]
     [InlineData(true)]
@@ -4114,8 +4241,18 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.True(service.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        // Why: production tool composition must resolve the analyzer from Core.
+        Assert.Same(typeof(CutLabAnalysisFacts).Assembly, analyzer.GetType().Assembly);
+        Assert.Same(typeof(CutLabAnalysisFacts).Assembly, typeof(ICutLabAnalysisService).Assembly);
+        Assert.True(Assert.IsType<CutLabFloorResolver>(analyzer.FloorResolver).HasBaselineProviders);
+        Assert.Same(scope.ServiceProvider.GetRequiredService<ICutLabSimulationService>(), analyzer.SimulationService);
+        // Scoped lifetime: one analyzer per scope, so request-scoped collaborators are not shared across requests.
+        Assert.Same(analyzer, scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
+        using IServiceScope otherScope = provider.CreateScope();
+        Assert.NotSame(analyzer, otherScope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisContextBuilder>());
     }
 
@@ -4126,8 +4263,10 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.False(service.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        Assert.False(Assert.IsType<CutLabFloorResolver>(analyzer.FloorResolver).HasBaselineProviders);
     }
 
     [Fact]
@@ -4137,8 +4276,10 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.False(service.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        Assert.False(Assert.IsType<CutLabFloorResolver>(analyzer.FloorResolver).HasBaselineProviders);
     }
 
     [Fact]
@@ -4148,8 +4289,10 @@ public sealed class CutLabPageServiceTests
         using IServiceScope scope = provider.CreateScope();
 
         var service = Assert.IsType<CutLabPageService>(scope.ServiceProvider.GetRequiredService<ICutLabPageService>());
+        var analyzer = Assert.IsType<CutLabAnalysisService>(scope.ServiceProvider.GetRequiredService<ICutLabAnalysisService>());
 
-        Assert.False(service.HasStructuralAnalysisDependencies);
+        Assert.Same(analyzer, service.AnalysisService);
+        Assert.Same(CutLabAnalysisComposition.FallbackSimulationService, analyzer.SimulationService);
     }
 
     [Fact]
@@ -4648,9 +4791,8 @@ public sealed class CutLabPageServiceTests
             services.AddScoped<ICutLabSimulationService, CutLabSimulationService>();
         }
 
-        // Optional ctor params default to null when a registration is missing; this guard catches
-        // a Program.cs regression by proving the plain AddScoped shape still resolves the builder,
-        // baselines, and simulation dependencies.
+        // Exercise the production composition factory with the scoped builder and each optional provider.
+        services.AddScoped<ICutLabAnalysisService>(CutLabAnalysisComposition.Create);
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         return services.BuildServiceProvider();
     }

@@ -1,18 +1,9 @@
+using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 
 namespace DeckFlow.Web.Services.CutLab;
-
-/// <summary>Resolves the effective Cut Lab role floors for one request.</summary>
-public interface ICutLabFloorResolver
-{
-    /// <summary>Returns one resolved floor row per Cut Lab role.</summary>
-    IReadOnlyList<CutLabResolvedFloor> Resolve(
-        CutLabState state,
-        double commanderManaValue,
-        IReadOnlyList<string> commanderNames);
-}
 
 /// <summary>Shared default floor resolver used by the page and AJAX Cut Lab paths.</summary>
 public sealed class CutLabFloorResolver : ICutLabFloorResolver
@@ -35,6 +26,9 @@ public sealed class CutLabFloorResolver : ICutLabFloorResolver
         _featureFlags = featureFlags;
     }
 
+    internal bool HasBaselineProviders =>
+        _manabaseBaseline is not null && _cedhBaseline is not null && _roleFloorBaseline is not null;
+
     /// <inheritdoc />
     public IReadOnlyList<CutLabResolvedFloor> Resolve(
         CutLabState state,
@@ -45,7 +39,7 @@ public sealed class CutLabFloorResolver : ICutLabFloorResolver
         ArgumentNullException.ThrowIfNull(commanderNames);
 
         bool commanderFloorsEnabled = _featureFlags is { } flags
-            && flags.Snapshot().TryGetValue(CutLabPageService.CommanderFloorsFlagKey, out bool enabled)
+            && flags.Snapshot().TryGetValue(CutLabAnalysisFeatureFlags.CommanderFloorsFlagKey, out bool enabled)
             && enabled;
 
         return CutLabFloorDefaults.ResolveDefaults(

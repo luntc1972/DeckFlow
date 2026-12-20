@@ -1,8 +1,8 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 
@@ -21,11 +21,6 @@ namespace DeckFlow.Web.Services;
 /// </summary>
 public sealed class PacketSessionCache
 {
-    private static readonly JsonSerializerOptions DeterministicJsonOptions = new()
-    {
-        WriteIndented = false
-    };
-
     private const int CacheCapacityBytes = 10_000_000; // D-06: dedicated packet cache capped at ~10 MB.
     private const int KeyPrefixLength = 8; // D-13: log only the first 8 chars of the SHA-256 hex key.
     private static readonly TimeSpan EntryTtl = TimeSpan.FromMinutes(5); // D-05: preview/download reuse window.
@@ -53,11 +48,7 @@ public sealed class PacketSessionCache
     /// <returns>A lowercase 64-character SHA-256 hex string.</returns>
     public static string ComputeKey(object fieldBag)
     {
-        ArgumentNullException.ThrowIfNull(fieldBag);
-
-        var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(fieldBag, DeterministicJsonOptions);
-        var hashBytes = SHA256.HashData(jsonBytes);
-        return Convert.ToHexString(hashBytes).ToLowerInvariant();
+        return CanonicalCacheKey.Compute(fieldBag);
     }
 
     /// <summary>Returns the short log-safe prefix for a cache key.</summary>

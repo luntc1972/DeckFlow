@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
+using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Models.CutLab;
 
 namespace DeckFlow.Web.Models.Api;

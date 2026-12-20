@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Configuration;

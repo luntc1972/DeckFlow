@@ -1,4 +1,5 @@
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
@@ -182,10 +183,10 @@ public sealed class CutLabPlanFloorDeltaTests
     [Fact]
     public void ResolveDefaults_DeltaAtCeiling_ClampedToMaxFloor()
     {
-        var rows = Resolve(new CutLabPlanProfile { GenericStrategies = ["combo"] }, roleFloorBaseline: new FakeRoleFloorBaselineProvider(new Dictionary<string, int> { ["wincons"] = CutLabFloorRules.MaxFloor }));
+        var rows = Resolve(new CutLabPlanProfile { GenericStrategies = ["combo"] }, roleFloorBaseline: new FakeRoleFloorBaselineProvider(new Dictionary<string, int> { ["wincons"] = CutLabFloorPolicy.MaxFloor }));
         var floor = rows.Single(row => row.Role == "wincons");
 
-        Assert.Equal(CutLabFloorRules.MaxFloor, floor.DefaultValue);
+        Assert.Equal(CutLabFloorPolicy.MaxFloor, floor.DefaultValue);
     }
 
     [Fact]

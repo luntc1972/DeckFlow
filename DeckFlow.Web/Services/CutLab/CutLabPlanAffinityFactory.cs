@@ -1,32 +1,8 @@
+using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Models.CutLab;
 using Microsoft.Extensions.Logging;
 
 namespace DeckFlow.Web.Services.CutLab;
-
-/// <summary>Builds the plan-affinity map shared by every Cut Lab engine entry point.</summary>
-public interface ICutLabPlanAffinityFactory
-{
-    /// <summary>
-    /// Builds the plan-affinity map for the current pool, fetching bounded validated EDHREC theme
-    /// memberships as needed.
-    /// </summary>
-    /// <param name="planProfile">The user's checked plan profile, or <see langword="null"/>.</param>
-    /// <param name="analyzedCards">The analyzed pool to resolve affinity for.</param>
-    /// <param name="commanderNames">Resolved commander names for the current session.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<CutLabPlanAffinityFactoryResult> BuildAsync(
-        CutLabPlanProfile? planProfile,
-        IReadOnlyList<CutLabAnalyzedCard> analyzedCards,
-        IReadOnlyList<string> commanderNames,
-        CancellationToken cancellationToken = default);
-}
-
-/// <summary>Contains resolved affinities and whether checked commander-theme evidence is complete.</summary>
-/// <param name="Affinities">Resolved affinities, or <see langword="null"/> when no plan profile exists.</param>
-/// <param name="CheckedCommanderThemesAvailable">Whether all validated checked commander-theme fetches succeeded and meet the minimum deck sample.</param>
-public sealed record CutLabPlanAffinityFactoryResult(
-    IReadOnlyDictionary<string, CutLabPlanAffinity>? Affinities,
-    bool CheckedCommanderThemesAvailable);
 
 /// <summary>
 /// Default plan-affinity factory. Fetches the checked and a bounded set of unchecked EDHREC theme
@@ -213,7 +189,7 @@ public sealed class CutLabPlanAffinityFactory : ICutLabPlanAffinityFactory
     }
 
     private Task<EdhrecThemeResult> FetchCommanderThemesAsync(string commanderName, CancellationToken cancellationToken)
-        => CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger!, [commanderName], cancellationToken);
+        => CutLabPlanThemes.FetchPlanThemeResultAsync(_themeService, _logger!, [commanderName], cancellationToken);
 
     private async Task<(IReadOnlyList<string> Names, bool Succeeded)> FetchThemeCardNamesAsync(string commanderName, string themeSlug, CancellationToken cancellationToken)
     {

@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -11,7 +12,6 @@ using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
-using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -87,12 +87,12 @@ public sealed partial class AgentObservationSession
         }
 
         // Why: Cut Lab's 151-card exemption applies only to the commander picker, with no eligible flagged commander.
-        var counts = CutLabPoolValidator.CountPool(
+        var counts = CutLabPoolRules.Count(
             entries.Select(entry => (entry.Name, entry.Board, entry.Quantity)), commanderNames);
-        if (counts.MainboardCount is < CutLabPoolValidator.MinPoolCards or > CutLabPoolValidator.MaxPoolCards)
+        if (!CutLabPoolRules.IsWithinBounds(counts.MainboardCount))
         {
             throw new AgentCommandException(
-                $"Cut Lab requires {CutLabPoolValidator.MinPoolCards} to {CutLabPoolValidator.MaxPoolCards} non-commander cards.",
+                $"Cut Lab requires {CutLabPoolRules.MinPoolCards} to {CutLabPoolRules.MaxPoolCards} non-commander cards.",
                 AgentErrorCode.ObservationUnsupported);
         }
     }
@@ -154,13 +154,11 @@ public sealed partial class AgentObservationSession
 
         return tool switch
         {
-            "cutlab" => await Run<CutLabProcessResult, ObservedCutLab>(
-                (services, token) => services.GetRequiredService<ICutLabPageService>().ProcessAsync(new CutLabRequest
-                {
-                    DeckInputSource = DeckInputSource.PasteText,
-                    DeckText = current,
-                    Bracket = settings.Bracket,
-                }, token),
+            // Why: the typed analyzer takes the stored entries directly, so no pasted text or page session is built.
+            // Why: the agent projects only the portable facts; page card text and combo badge views are never built here.
+            "cutlab" => await Run<CutLabAnalysisFacts, ObservedCutLab>(
+                async (services, token) => (await services.GetRequiredService<ICutLabAnalysisService>().AnalyzeAsync(
+                    entries, new CutLabAnalysisOptions { Bracket = settings.Bracket }, token)).Facts,
                 result => new ObservedCutLab(result.CardCount, result.BoardCounts.MainboardCount, result.IsLegal,
                     CatalogNames(result.BannedCardsPresent), result.CommanderSelectionRequired, CatalogNames(result.CommanderChoices),
                     result.RoleAssignmentsByCardName

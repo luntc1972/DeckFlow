@@ -1,4 +1,5 @@
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -46,6 +47,7 @@ public sealed class ToolServicesRegistrationTests
         (typeof(ICategorySuggestionService), ServiceLifetime.Scoped),
         (typeof(ICommanderCategoryService), ServiceLifetime.Scoped),
         (typeof(IDeckSyncService), ServiceLifetime.Scoped),
+        (typeof(ICutLabAnalysisService), ServiceLifetime.Scoped),
         (typeof(ICutLabPageService), ServiceLifetime.Scoped),
         (typeof(ICutLabFloorResolver), ServiceLifetime.Scoped),
         (typeof(ICutLabPlanAffinityFactory), ServiceLifetime.Scoped),
@@ -142,7 +144,7 @@ public sealed class ToolServicesRegistrationTests
         Type[] toolServices =
         [
             typeof(IDeckPrimerPacketService), typeof(IDeckAnalysisPacketService),
-            typeof(ICutLabPageService), typeof(IManabaseAnalysisService), typeof(IManabaseRunService),
+            typeof(ICutLabAnalysisService), typeof(ICutLabPageService), typeof(IManabaseAnalysisService), typeof(IManabaseRunService),
             typeof(IDeckComparisonService), typeof(IDeckSyncService),
             typeof(ICommanderCategoryService), typeof(ICategorySuggestionService), typeof(ICardDiscoveryService),
             typeof(ICommanderCardSearch), typeof(IDeckCommanderLoader)
