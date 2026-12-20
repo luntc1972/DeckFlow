@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Reflection;
 using System.Threading.Tasks;
 using DeckFlow.Core.Integration;
-using DeckFlow.Web.Services.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
 using Polly.Registry;
@@ -13,7 +12,7 @@ using Polly.Timeout;
 using RestSharp;
 using Xunit;
 
-namespace DeckFlow.Web.Tests;
+namespace DeckFlow.Core.Tests.Integration;
 
 /// <summary>
 /// Startup smoke test for the named Polly v8 resilience pipelines. A misspelled or removed
@@ -272,5 +271,20 @@ public sealed class ResiliencePipelineFactoryTests
 
         Assert.Equal(2, attempts);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public void AddDeckFlowResiliencePipelines_SeparateContainers_ShareProviderAndPipeline()
+    {
+        using var first = new ServiceCollection().AddDeckFlowResiliencePipelines().BuildServiceProvider();
+        using var second = new ServiceCollection().AddDeckFlowResiliencePipelines().BuildServiceProvider();
+
+        var firstProvider = first.GetRequiredService<ResiliencePipelineProvider<string>>();
+        var secondProvider = second.GetRequiredService<ResiliencePipelineProvider<string>>();
+
+        Assert.Same(firstProvider, secondProvider);
+        Assert.Same(
+            firstProvider.GetPipeline<RestResponse>("scryfall"),
+            secondProvider.GetPipeline<RestResponse>("scryfall"));
     }
 }

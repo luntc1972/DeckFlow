@@ -6,7 +6,7 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Http;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;

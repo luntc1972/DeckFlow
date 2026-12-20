@@ -10,7 +10,6 @@ using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Caching.Memory;

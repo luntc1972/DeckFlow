@@ -11,7 +11,6 @@ using DeckFlow.Web.Extensions;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
-using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Web.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;

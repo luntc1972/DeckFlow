@@ -16,7 +16,6 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
-using DeckFlow.Web.Services.Http;
 using Polly.Registry;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;

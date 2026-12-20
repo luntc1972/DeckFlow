@@ -14,7 +14,6 @@ using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Polly.Registry;
 
@@ -102,12 +101,5 @@ public static class ToolServicesServiceCollectionExtensions
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
                 sp.GetService<ILoggerFactory>()?.CreateLogger(BracketClassificationComposition.LoggerCategory)));
         return services;
-    }
-
-    /// <summary>Registers the scoped deck loader shared by manabase and bracket classification.</summary>
-    internal static void AddMemoizingDeckEntryLoader(this IServiceCollection services)
-    {
-        services.TryAddScoped<MemoizingDeckEntryLoader>(sp =>
-            new MemoizingDeckEntryLoader(sp.GetRequiredService<IDeckEntryLoader>()));
     }
 }

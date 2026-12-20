@@ -1,7 +1,7 @@
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
-using DeckFlow.Web.Services.Http;
+using DeckFlow.Core.Integration;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

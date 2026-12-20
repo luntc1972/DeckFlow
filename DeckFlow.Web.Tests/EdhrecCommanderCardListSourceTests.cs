@@ -3,7 +3,7 @@ using System.Text.Json;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Edhrec;
-using DeckFlow.Web.Services.Http;
+using DeckFlow.Core.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

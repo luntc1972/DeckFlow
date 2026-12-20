@@ -4,7 +4,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Http;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

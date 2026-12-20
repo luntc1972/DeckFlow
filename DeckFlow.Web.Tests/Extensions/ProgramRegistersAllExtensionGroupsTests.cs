@@ -24,7 +24,16 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
         var webProject = Path.Combine(repoRoot, "DeckFlow.Web");
         var programPath = Path.Combine(webProject, "Program.cs");
 
+        // Why: the importer and resilience registration groups now live in Core; list exactly these two
+        // files so the Web scan stays whole-project and no other Core group joins the guard.
+        var movedCoreSources = new[]
+        {
+            Path.Combine(repoRoot, "DeckFlow.Core", "Loading", "DeckImporterServiceCollectionExtensions.cs"),
+            Path.Combine(repoRoot, "DeckFlow.Core", "Integration", "ResiliencePipelineFactory.cs"),
+        };
+
         var groups = EnumerateProjectSources(webProject)
+            .Concat(movedCoreSources)
             .Where(path => !string.Equals(path, programPath, StringComparison.OrdinalIgnoreCase))
             .SelectMany(path =>
             {
@@ -120,9 +129,7 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
                 .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     }
 
-    // Why: the scan covers the whole DeckFlow.Web project, not just Extensions/, because
-    // AddDeckFlowResiliencePipelines is declared in Services/Http/ResiliencePipelineFactory.cs.
-    // Narrowing this back to Extensions/ would silently drop that group from the guard.
+    // Include registration groups declared anywhere in the Web project.
     private static IEnumerable<string> EnumerateProjectSources(string projectDirectory)
         => Directory
             .EnumerateFiles(projectDirectory, "*.cs", SearchOption.AllDirectories)

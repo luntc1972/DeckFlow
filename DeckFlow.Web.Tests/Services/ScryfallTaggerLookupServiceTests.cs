@@ -1,5 +1,5 @@
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Http;
+using DeckFlow.Core.Integration;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;

@@ -7,7 +7,6 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Tests.Commander;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Core.Tests.AgentTools;

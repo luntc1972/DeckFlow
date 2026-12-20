@@ -11,7 +11,7 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Http;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using RestSharp;

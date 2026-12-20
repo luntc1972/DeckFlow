@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using DeckFlow.Core.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
 using Polly.Retry;
@@ -34,10 +35,10 @@ public static class CategoryKnowledgeApiPipeline
     /// <param name="services">CLI service collection.</param>
     public static IServiceCollection AddCategoryKnowledgeApiPipeline(this IServiceCollection services)
     {
-        // Why: the shared Web registry, not a second provider, so this coexists with AddDeckFlowResiliencePipelines
+        // Why: the shared registry, not a second provider, so this coexists with AddDeckFlowResiliencePipelines
         // in one container.
-        services.AddResiliencePipeline<string, RestResponse>(Name, static builder => Build(builder));
-        services.AddResiliencePipeline<string, RestResponse>(PreflightName, static builder => BuildPreflight(builder));
+        services.AddDeckFlowNamedPipeline<RestResponse>(Name, static builder => Build(builder));
+        services.AddDeckFlowNamedPipeline<RestResponse>(PreflightName, static builder => BuildPreflight(builder));
         return services;
     }
 
