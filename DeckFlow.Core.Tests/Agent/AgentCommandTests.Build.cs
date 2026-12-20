@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
+using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Web.Services.Discovery;
 
 namespace DeckFlow.Core.Tests.Agent;
 
@@ -72,16 +74,133 @@ public sealed partial class AgentCommandTests
         Assert.Equal(100, outcome.GetProperty("decklist").EnumerateArray().Sum(card => card.GetProperty("quantity").GetInt32()));
     }
 
-    [Fact]
-    public async Task Discover_BuildRun_RejectsWithUnsupportedPool()
+    [Theory]
+    [InlineData(true, false, AgentEvidenceStatus.Available, AgentEvidenceCompleteness.Complete)]
+    [InlineData(true, true, AgentEvidenceStatus.Partial, AgentEvidenceCompleteness.Partial)]
+    [InlineData(false, false, AgentEvidenceStatus.NoData, AgentEvidenceCompleteness.Complete)]
+    [InlineData(false, true, AgentEvidenceStatus.Partial, AgentEvidenceCompleteness.Partial)]
+    public async Task Discover_BuildRun_FiltersBeforeClassifyingEvidence(bool hasApprovedHit, bool truncated,
+        AgentEvidenceStatus status, AgentEvidenceCompleteness completeness)
     {
-        using var run = BuildFixture();
+        using var transport = DiscoverTransport(truncated);
+        using var run = DiscoverRun(transport, AgentMode.Build, hasApprovedHit);
         await run.InitAsync();
 
-        var result = await run.InvokeAsync("", "discover", run.RunId, run.InitialId.ToString("D"), "--role", "ramp");
+        var command = await run.InvokeAsync("", DiscoverArgs(run, useObserve: true, "draw"));
+        var evidence = AssertOk(command, "observe").GetProperty("data");
+        var result = evidence.GetProperty("result");
 
-        AssertError(result, "discover", "UnsupportedPool", AgentCommandExitCodes.Rejected);
+        Assert.Equal(status.ToString(), Text(evidence, "status"));
+        Assert.Equal(completeness.ToString(), Text(evidence, "completeness"));
+        Assert.Equal(truncated, result.GetProperty("searchTruncated").GetBoolean());
+        Assert.Equal(truncated, evidence.GetProperty("truncated").GetBoolean());
+        Assert.Equal(hasApprovedHit ? new[] { "FIXTURE MAYBE" } : Array.Empty<string>(),
+            result.GetProperty("candidates").EnumerateArray().Select(card => Text(card, "name")));
+        Assert.Equal(hasApprovedHit ? 1 : 2, result.GetProperty("excludedCounts").GetProperty("outside-approved-pool").GetInt32());
+        Assert.Equal(2, result.GetProperty("scannedCount").GetInt32());
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        Assert.Equal(2, transport.Requests.Count);
     }
+
+    [Theory]
+    [InlineData(false, "draw", AgentErrorCode.UnsupportedProvider)]
+    [InlineData(true, "unknown-role", AgentErrorCode.InvalidRunInput)]
+    public async Task Discover_BuildRun_RequiresAuthorizedProviderAndValidRole(bool authorized, string role, AgentErrorCode error)
+    {
+        using var transport = DiscoverTransport();
+        using var run = DiscoverRun(transport, AgentMode.Build, authorized: authorized);
+        await run.InitAsync();
+
+        AssertError(await run.InvokeAsync("", DiscoverArgs(run, useObserve: true, role)), "observe",
+            error.ToString(), AgentCommandExitCodes.Rejected);
+        Assert.Empty(transport.Requests);
+        Assert.Empty(run.State.Reservations);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Discover_BuildAndTune_KeepSeparateEvidenceForTheSameRequest(bool buildFirst)
+    {
+        using var buildTransport = DiscoverTransport();
+        using var tuneTransport = DiscoverTransport();
+        using var build = DiscoverRun(buildTransport, AgentMode.Build);
+        using var tune = DiscoverRun(tuneTransport, AgentMode.Tune);
+        await build.InitAsync();
+        await tune.InitAsync();
+        var request = new CardDiscoveryRequest { CommanderNames = ["Fixture Commander"], RoleKey = "draw" };
+        async Task<AgentEvidence<ObservedDiscovery>> ObserveAsync(Fixture run) =>
+            Require(await run.Observe(run.Store, run.RunId, run.Root).ObserveDiscoverAsync(AgentKnowledgeSource.Local, request));
+
+        var first = await ObserveAsync(buildFirst ? build : tune);
+        var second = await ObserveAsync(buildFirst ? tune : build);
+        var buildEvidence = buildFirst ? first : second;
+        var tuneEvidence = buildFirst ? second : first;
+
+        Assert.Null(first.ReusedEvidenceId);
+        Assert.Null(second.ReusedEvidenceId);
+        Assert.Equal(tuneEvidence.ParameterHash, buildEvidence.ParameterHash);
+        Assert.Equal("build-approved-pool-discover-v1", buildEvidence.Fingerprint.LocalVersion);
+        Assert.Null(tuneEvidence.Fingerprint.LocalVersion);
+        Assert.Equal("FIXTURE MAYBE", Assert.Single(buildEvidence.Result!.Candidates).Name);
+        Assert.Equal(new[] { "FIXTURE MAYBE", "Fixture Outside" },
+            tuneEvidence.Result!.Candidates.Select(card => card.Name).Order(StringComparer.Ordinal));
+        Assert.False(tuneEvidence.Result.ExcludedCounts.ContainsKey("outside-approved-pool"));
+
+        Assert.Equal(buildEvidence.EvidenceId, (await ObserveAsync(build)).ReusedEvidenceId);
+        Assert.Equal(tuneEvidence.EvidenceId, (await ObserveAsync(tune)).ReusedEvidenceId);
+        Assert.Equal(2, buildTransport.Requests.Count);
+        Assert.Equal(2, tuneTransport.Requests.Count);
+        Assert.Equal(2, build.State.GetChargedCost().Observations);
+        Assert.Equal(2, tune.State.GetChargedCost().Observations);
+    }
+
+    private static Fixture DiscoverRun(CandidateTransport transport, AgentMode mode, bool hasApprovedHit = true,
+        bool authorized = true) =>
+        CandidateRun(transport, authorized: false,
+            pool: mode == AgentMode.Build ? AgentPoolMode.ApprovedList : AgentPoolMode.AllLegal,
+            scryfallData: authorized ? [AgentProviderData.CommanderName] : null,
+            configure: spec => mode == AgentMode.Build
+                ? spec with
+                {
+                    Mode = AgentMode.Build,
+                    ApprovedPool = hasApprovedHit ? [Card(Land, 99), Card(BoardCard)] : [Card(Land, 99)],
+                    InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)],
+                    CandidateBoards = []
+                }
+                : spec);
+
+    private static CandidateTransport DiscoverTransport(bool truncated = false) =>
+        new((uri, _) =>
+        {
+            Assert.Equal("api.scryfall.com", uri.Host);
+            Assert.Equal("/cards/search", uri.AbsolutePath);
+            if (uri.Query.Contains("order=name", StringComparison.Ordinal))
+            {
+                return Response(JsonSerializer.Serialize(new
+                {
+                    data = new[] { new { name = "Fixture Commander", color_identity = new[] { "U" } } }
+                }));
+            }
+
+            Assert.Contains("order=edhrec", uri.Query);
+            Assert.DoesNotContain("page=2", uri.Query);
+            return Response(JsonSerializer.Serialize(new
+            {
+                data = new[] { "FIXTURE MAYBE", "Fixture Outside" }.Select(name => new
+                {
+                    name,
+                    type_line = "Instant",
+                    oracle_text = "Draw two cards.",
+                    mana_cost = "{1}{U}",
+                    cmc = 2,
+                    color_identity = new[] { "U" },
+                    legalities = new { commander = "legal" }
+                }),
+                has_more = truncated,
+                next_page = truncated ? "https://api.scryfall.com/cards/search?order=edhrec&page=2" : null
+            }));
+        });
 
     [Fact]
     public async Task Observe_BuildCandidates_FiltersBoardToApprovedPool()
