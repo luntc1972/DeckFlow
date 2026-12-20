@@ -155,17 +155,9 @@ public partial class Program
         catch (Exception exception)
         {
             Log.Fatal(exception, "DeckFlow Studio host terminated during startup or run.");
-            // Why: the most common packaged-exe startup crash is a Kestrel bind failure (the pinned
-            // http://localhost:5271 already in use). Surface a plain-language remedy in the log file
-            // so the operator does not have to decode the Kestrel stack trace.
-            var message = exception.Message ?? string.Empty;
-            if (exception.GetType().Name.Contains("AddressInUse", StringComparison.Ordinal)
-                || message.Contains("bind", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("address already in use", StringComparison.OrdinalIgnoreCase))
+            if (StudioBindFailureDiagnostics.IsBindFailure(exception))
             {
-                Log.Fatal("Startup bind failure — the configured port (default http://localhost:5271) is likely "
-                    + "already in use. Close the other instance, or set ASPNETCORE_URLS=http://localhost:NNNN to a "
-                    + "free port, then relaunch. Full log: {LogDir}", logDirectory);
+                Log.Fatal(StudioBindFailureDiagnostics.RemedyMessageTemplate, logDirectory);
             }
             throw;
         }

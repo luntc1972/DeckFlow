@@ -90,18 +90,19 @@ internal static class LoopbackBindGuard
         => urls.Where(u => !IsLoopbackBindUrl(u)).ToList();
 
     /// <summary>
-    /// Gathers the effective set of Kestrel bind URLs from <paramref name="configuration"/> in
-    /// priority order: ASPNETCORE_URLS / --urls first, then Kestrel:Endpoints:*:Url, then the
-    /// Studio default http://localhost:5271. Returns distinct, trimmed entries.
+    /// Gathers bind URLs from every configured source in <paramref name="configuration"/>,
+    /// falling back to http://localhost:5271 when no bind addresses are collected. When Kestrel:Endpoints
+    /// is configured, Kestrel binds those endpoints and ignores urls. The guard checks all sources,
+    /// so collection order does not affect safety.
     /// </summary>
     /// <param name="configuration">Application configuration with environment variables and
     /// command-line args already merged in.</param>
-    /// <returns>Distinct, non-empty bind URLs in effective priority order.</returns>
+    /// <returns>Distinct, trimmed, non-empty bind URLs.</returns>
     internal static IReadOnlyList<string> GatherConfiguredBindUrls(IConfiguration configuration)
     {
         var collected = new List<string>();
 
-        // 1. ASPNETCORE_URLS / --urls (semicolon-separated, highest priority).
+        // 1. ASPNETCORE_URLS / --urls (semicolon-separated).
         var urlsValue = configuration["urls"];
         var hasExplicitUrls = !string.IsNullOrWhiteSpace(urlsValue);
         if (hasExplicitUrls)
