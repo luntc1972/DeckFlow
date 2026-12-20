@@ -4,7 +4,7 @@ From the repository root, prefix each command below with `dotnet run --project D
 
 On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name, and Windows run roots must still be on local fixed NTFS.
 
-The published Linux binary requires a supported run-store filesystem. See “Native Linux run storage” in the Deckbuilding agent guide (`docs/agent-deckbuilding.md`). When running the published binary under WSL, use a Linux filesystem for the data directory. The binary rejects Windows-drive mounts such as `/mnt/c`.
+All Linux invocations that open or create an agent run store require its data directory to be on a supported filesystem, including invocations through `dotnet run` and the published binary. Under WSL, use a supported Linux filesystem because Windows-drive mounts such as `/mnt/c` are rejected. See “Native Linux run storage” in the Deckbuilding agent guide (`docs/agent-deckbuilding.md`).
 
 ```text
 agent init <runSpecPath> <budgetPath>
@@ -27,7 +27,7 @@ agent finish <runId>
 
 `agent status <runId>` reports the run mode in `data.mode` as `Tune`, `Trim`, or `Analyze`. It lists every sealed goal in order in `data.goals`, with its zero-based `goalIndex` and `kind`, regardless of evaluation state.
 
-`agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in tune, trim, and analyze modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone, name, and card ID. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
+`agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in tune, trim, and analyze modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone (MainDeck before CommandZone), then by ordinal name (null first), then by ascending card ID. In an analyze run, the status decklist stays at the initial revision because no revision is applied. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
 
 `data.goldfish` reports sealed goldfish settings validity in the status response. `isValid` is `true` with `rejection: null` when the settings are valid. When `isValid` is `false`, `rejection` contains the rejected `parameterName` and the validator's `reason` as an enum name. Status reports settings validity only. The goldfish observation checks version eligibility when it runs.
 
@@ -150,7 +150,8 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `ObservationUnsupported` for an out-of-range `cutlab` pool | Cut Lab requires an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. A pre-call refusal for a known pool size does not charge the Observation budget. For role evidence on a 100-card deck, use `discover --role`. |
 | `MalformedInput`, other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
-| `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. Try a shallower stored version if time and Proposals remain. |
+| `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. While time and Proposals remain, retry against a shallower stored base whose depth plus one fits the limit. The initial revision is a stored base at depth zero. Each retry against another base costs one Proposal. |
+| `UnsupportedMode` | The CLI rejects initialization in Build mode (exit code 4). Choose a supported mode. |
 | `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |
 | `UnresolvedImportName`, `ImportCommanderMismatch` | Verify canonical names and the sealed commander set before asking the user to authorize revised input. |
 | `BudgetExhausted` | Check the operation’s counter in `status`. Use commands with remaining capacity. |
