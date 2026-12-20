@@ -61,7 +61,7 @@ From the repository root, set `AGENT_CLI` to the absolute executable path printe
 DECKFLOW_AGENT_CLI="$AGENT_CLI" bash agent-skills/deckflow-agent/tests/boundary-check.sh
 ```
 
-This check needs a Linux .NET SDK on PATH and an existing solution build. The account's real home must be on ext4, xfs, or btrfs. The real home and each ancestor must be owned by the launching user or root, have no group or other write bits, and contain no `.git` entry. Without passwordless sudo it prints `NOT RUN binary wrong-owner cases require passwordless sudo` for those cases.
+This check needs a Linux .NET SDK on PATH with `node` and `python3` on PATH, `DeckFlow.Web/node_modules`, and restored projects (`dotnet restore DeckFlow.sln`). The account's real home must be on ext4, xfs, or btrfs. The real home and each ancestor must be owned by the launching user or root, have no group or other write bits, and contain no `.git` entry. Without passwordless sudo it prints `NOT RUN binary wrong-owner cases require passwordless sudo` for those cases.
 
 ### Draft a run spec
 
