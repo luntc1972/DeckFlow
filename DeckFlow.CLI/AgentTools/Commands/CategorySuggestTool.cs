@@ -66,7 +66,7 @@ internal static class CategorySuggestTool
         var presentation = CategorySuggestionPresentation.Build(result);
         return new AgentToolOutcome(new CategorySuggestData(
             result.CardName, result.ExactCategories.ToArray(), result.InferredCategories.ToArray(),
-            result.EdhrecCategories.ToArray(), result.TaggerCategories.ToArray(), result.CategoryDeckCounts,
+            result.TaggerCategories.ToArray(), result.CategoryDeckCounts,
             CardDeckTotalsData.From(result.CardDeckTotals), result.UsedSources.ToArray(), result.NothingFound,
             presentation.RankedRows.Select(row => new CategoryWeightRowData(
                 row.Category, row.DeckCount, row.Percent, row.SourceCount, row.SourceTotal)).ToArray(),

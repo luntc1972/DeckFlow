@@ -14,7 +14,7 @@ public sealed class CategorySuggestToolTests
     [Fact]
     public void Map_CategorySuggestionResult_UsesSharedPresentation()
     {
-        var result = new CategorySuggestionResult("Card", ["Draw"], ["Ramp"], ["Ramp"], ["Removal"],
+        var result = new CategorySuggestionResult("Card", ["Draw"], ["Ramp"], ["Removal"],
             new Dictionary<string, int> { ["Draw"] = 6, ["Ramp"] = 4 },
             new CardDeckTotals(10, new Dictionary<string, int> { ["main"] = 8 }), ["cached", "tagger"], false);
         var expected = CategorySuggestionPresentation.Build(result);
@@ -23,7 +23,6 @@ public sealed class CategorySuggestToolTests
         Assert.Equal(result.CardName, data.CardName);
         Assert.Equal(result.ExactCategories, data.ExactCategories);
         Assert.Equal(result.InferredCategories, data.InferredCategories);
-        Assert.Equal(result.EdhrecCategories, data.EdhrecCategories);
         Assert.Equal(result.TaggerCategories, data.TaggerCategories);
         Assert.Equal(result.CategoryDeckCounts, data.CategoryDeckCounts);
         Assert.Equal(result.UsedSources, data.UsedSources);

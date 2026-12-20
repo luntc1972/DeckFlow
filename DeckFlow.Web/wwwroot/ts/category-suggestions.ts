@@ -28,11 +28,8 @@
     exactSuggestionContextText: string;
     inferredCategoriesText: string;
     inferredSuggestionContextText: string;
-    edhrecCategoriesText: string;
-    edhrecSuggestionContextText: string;
     hasExactCategories: boolean;
     hasInferredCategories: boolean;
-    hasEdhrecCategories: boolean;
     taggerCategoriesText: string;
     taggerSuggestionContextText: string;
     hasTaggerCategories: boolean;
@@ -157,7 +154,6 @@
     toggleSuggestionPanel('weighted', false);
     toggleSuggestionPanel('exact', false);
     toggleSuggestionPanel('inferred', false);
-    toggleSuggestionPanel('edhrec', false);
     toggleSuggestionPanel('tagger', false);
     toggleSuggestionPanel('no-suggestions', false);
     toggleSuggestionPanel('lookup-hint', false);

@@ -77,9 +77,9 @@ The Commander Deck Tag Suggestions (Category Suggestions) page supports multiple
 Current behavior:
 
 - `ReferenceDeck` reads exact categories from a supplied Archidekt deck URL or pasted Archidekt text.
-- `CachedData` reads category hits from the existing local Archidekt-backed store. If the store returns no categories, this mode falls back to EDHREC.
+- `CachedData` reads category hits from the existing local Archidekt-backed store.
 - `ScryfallTagger` returns oracle-tag style suggestions from Scryfall Tagger.
-- `All` combines the cached-store path and tagger path, with EDHREC as a fallback when no other source returns anything.
+- `All` combines the cached-store path and tagger path.
 
 ---
 

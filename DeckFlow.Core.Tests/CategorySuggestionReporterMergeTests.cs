@@ -10,7 +10,6 @@ public sealed class CategorySuggestionReporterMergeTests
         var merged = CategorySuggestionReporter.MergeWeighted(
             ["Card Draw"],
             ["Draw", "Ramp"],
-            Array.Empty<string>(),
             ["Draw"]);
 
         Assert.Collection(
@@ -35,7 +34,6 @@ public sealed class CategorySuggestionReporterMergeTests
         var merged = CategorySuggestionReporter.MergeWeighted(
             ["Ramp"],
             ["3"],
-            Array.Empty<string>(),
             ["Ramp", "Protection"]);
 
         Assert.Collection(
@@ -60,7 +58,6 @@ public sealed class CategorySuggestionReporterMergeTests
         var merged = CategorySuggestionReporter.MergeWeighted(
             ["Card Draw"],
             ["Draw"],
-            Array.Empty<string>(),
             Array.Empty<string>())
             .Select(weight => weight.Category);
 
@@ -72,7 +69,6 @@ public sealed class CategorySuggestionReporterMergeTests
     {
         var merged = CategorySuggestionReporter.MergeWeighted(
             ["Ramp", "Protection"],
-            ["Ramp"],
             ["Ramp"],
             Array.Empty<string>())
             .Select(weight => weight.Category);
@@ -86,7 +82,6 @@ public sealed class CategorySuggestionReporterMergeTests
         var merged = CategorySuggestionReporter.MergeWeighted(
             ["Card Draw"],
             Array.Empty<string>(),
-            Array.Empty<string>(),
             ["Draw"])
             .Select(weight => weight.Category);
 
@@ -99,7 +94,6 @@ public sealed class CategorySuggestionReporterMergeTests
         var merged = CategorySuggestionReporter.MergeWeighted(
             ["WTF?", "Ramp"],
             ["3"],
-            ["PUMP✊"],
             Array.Empty<string>())
             .Select(weight => weight.Category);
 
@@ -110,7 +104,6 @@ public sealed class CategorySuggestionReporterMergeTests
     public void Merge_SourceAuthorityBreaksSingleSourceTie()
     {
         var merged = CategorySuggestionReporter.MergeWeighted(
-            Array.Empty<string>(),
             Array.Empty<string>(),
             ["Aardvark", "Beaver"],
             ["Zebra"])
@@ -125,7 +118,6 @@ public sealed class CategorySuggestionReporterMergeTests
         var merged = CategorySuggestionReporter.MergeWeighted(
             ["Card Draw", "Ramp"],
             ["Draw", "Ramp"],
-            Array.Empty<string>(),
             ["Draw"])
             .Select(weight => weight.Category);
 

@@ -6,7 +6,6 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Discovery;
-using DeckFlow.Web.Services.Edhrec;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Scryfall;
@@ -49,8 +48,6 @@ public static class ToolServicesServiceCollectionExtensions
     {
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowPacketServices();
-        services.AddSingleton<EdhrecCardLookup>();
-        services.AddSingleton<IEdhrecCardLookup>(sp => new CachingEdhrecCardLookup(sp.GetRequiredService<EdhrecCardLookup>()));
         services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
         services.AddSingleton<ICommanderCardSearch, CommanderCardSearchAdapter>();
         services.AddScoped<IDeckCommanderLoader, DeckCommanderLoaderAdapter>();

@@ -44,8 +44,8 @@ describe('DeckFlowCategorySuggestions', () => {
     const payload = {
       cardName: 'Guardian Project',
       exactCategoriesText: '', exactSuggestionContextText: '', inferredCategoriesText: '', inferredSuggestionContextText: '',
-      edhrecCategoriesText: '', edhrecSuggestionContextText: '', hasExactCategories: false, hasInferredCategories: false,
-      hasEdhrecCategories: false, taggerCategoriesText: '', taggerSuggestionContextText: '', hasTaggerCategories: false,
+      hasExactCategories: false, hasInferredCategories: false,
+      taggerCategoriesText: '', taggerSuggestionContextText: '', hasTaggerCategories: false,
       noSuggestionsFound: false, cardDeckTotals: { totalDeckCount: 0 }
     };
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });

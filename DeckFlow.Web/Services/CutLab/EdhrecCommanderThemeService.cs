@@ -91,7 +91,7 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
     public async Task<EdhrecThemeResult> GetCommanderThemesAsync(string commanderName, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        string slug = EdhrecCardLookup.Slugify(commanderName);
+        string slug = EdhrecSlug.Slugify(commanderName);
         string cacheKey = "cutlab:edhrec:themes:" + slug;
 
         if (!IsValidSlug(slug))
@@ -159,7 +159,7 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
     /// <inheritdoc />
     public async Task<EdhrecThemeCardNamesResult> GetThemeCardNamesAsync(string commanderName, string themeSlug, CancellationToken cancellationToken = default)
     {
-        string key = $"{EdhrecCardLookup.Slugify(commanderName)}:{themeSlug}";
+        string key = $"{EdhrecSlug.Slugify(commanderName)}:{themeSlug}";
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _themeFlightCapacity.WaitAsync(cancellationToken).ConfigureAwait(false);
         Task<EdhrecThemeCardNamesResult> flight;
@@ -242,7 +242,7 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
     private async Task<EdhrecThemeCardNamesResult> LoadThemeCardNamesAsync(string commanderName, string themeSlug, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        string commanderSlug = EdhrecCardLookup.Slugify(commanderName);
+        string commanderSlug = EdhrecSlug.Slugify(commanderName);
 
         if (!IsValidSlug(commanderSlug) || !IsValidSlug(themeSlug))
         {

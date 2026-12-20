@@ -42,7 +42,7 @@ public sealed class SuggestionsApiController : ControllerBase
     }
 
     /// <summary>
-    /// Suggests Archidekt-style categories for a single card using the local cache, optional reference deck data, and EDHREC fallback data.
+    /// Suggests Archidekt-style categories for a single card using the local cache, optional reference deck data, and Scryfall Tagger.
     /// </summary>
     /// <param name="request">Card suggestion lookup request.</param>
     /// <param name="cancellationToken">Cancellation token for the lookup.</param>
@@ -90,11 +90,8 @@ public sealed class SuggestionsApiController : ControllerBase
                 ExactSuggestionContextText = "These are exact card-name matches found in the Archidekt reference deck you provided.",
                 InferredCategoriesText = CategorySuggestionReporter.ToText(result.InferredCategories, result.CardName),
                 InferredSuggestionContextText = "These come from the local cached store built from recent Archidekt decks.",
-                EdhrecCategoriesText = CategorySuggestionReporter.ToText(result.EdhrecCategories, result.CardName),
-                EdhrecSuggestionContextText = "These themes/tags are inferred from EDHREC’s deck data that include the card.",
                 HasExactCategories = result.ExactCategories.Count > 0,
                 HasInferredCategories = result.InferredCategories.Count > 0,
-                HasEdhrecCategories = result.EdhrecCategories.Count > 0,
                 TaggerCategoriesText = CategorySuggestionReporter.ToText(result.TaggerCategories, result.CardName),
                 TaggerSuggestionContextText = "These are community-curated functional tags from Scryfall Tagger.",
                 HasTaggerCategories = result.TaggerCategories.Count > 0,
