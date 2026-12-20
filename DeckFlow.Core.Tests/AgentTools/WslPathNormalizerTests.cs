@@ -2,7 +2,7 @@ using DeckFlow.CLI.AgentTools;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 
-    /// <summary>Verifies Windows drive and separator translation.</summary>
+/// <summary>Verifies Windows drive and separator translation.</summary>
 public sealed class WslPathNormalizerTests
 {
     [Theory]
