@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using Xunit;
@@ -117,20 +119,96 @@ public sealed class AgentConstructionWorkflowTests
         Assert.Equal(26, run.Outcome().Decklist.Sum(card => card.Quantity));
     }
 
-    /// <summary>Uses the newest preview on the draft even when it has the lower hash.</summary>
+    /// <summary>Uses preview save order even when proposals were reserved in the opposite order.</summary>
     [Fact]
-    public void BuildOutcome_PreviewsStoredInDescendingHashOrder_UsesNewestAfterReload()
+    public void BuildOutcome_PreviewsSavedInReverseReservationOrder_UsesLastSavedAfterReload()
     {
         using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with { Goals = [RoleGoal()] });
-        var blocked = new AgentRevisionChangeSet
+        var blockedChanges = new AgentRevisionChangeSet
         {
             BaseRevisionId = run.Initial.RevisionId,
             Adds = [Card(Island, 24)],
             Removes = []
         };
-        var accepted = blocked with { Adds = [Card(Island, 23)] };
-        var blockedIsOlder = StringComparer.Ordinal.Compare(
-            AgentRunStore.RevisionContentHash(blocked), AgentRunStore.RevisionContentHash(accepted)) > 0;
+        var acceptedChanges = blockedChanges with { Adds = [Card(Island, 23)] };
+        Assert.Null(run.Store.ReserveRevisionProposal(run.RunId, run.Initial.RevisionId,
+            AgentRunStore.RevisionContentHash(blockedChanges)).Error);
+        Assert.Null(run.Store.ReserveRevisionProposal(run.RunId, run.Initial.RevisionId,
+            AgentRunStore.RevisionContentHash(acceptedChanges)).Error);
+
+        var accepted = run.Preview(acceptedChanges.Adds, []);
+        var blocked = run.Preview(blockedChanges.Adds, []);
+        Assert.Equal(AgentEvaluationDecision.Accepted, accepted.Evaluation.Decision);
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, blocked.Evaluation.StoppingReason);
+
+        run.Reopen();
+        Assert.Equal(new[] { blocked.Id, accepted.Id }, run.State.Reservations
+            .Where(reservation => reservation.Status == AgentReservationStatus.Succeeded)
+            .Select(reservation => reservation.PreviewKey));
+        Assert.Contains(run.Outcome().Uncertainties,
+            reason => reason.StartsWith("Goal 0:", StringComparison.Ordinal));
+    }
+
+    /// <summary>Reads the reserved preview from a run saved before preview order was recorded.</summary>
+    [Fact]
+    public void BuildOutcome_LegacyStateWithoutPreviewOrder_UsesSucceededReservationPreview()
+    {
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with { Goals = [RoleGoal()] });
+        var preview = run.Preview([Card(Island, 24)], []);
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, preview.Evaluation.StoppingReason);
+
+        var envelope = JsonNode.Parse(File.ReadAllBytes(run.StatePath))!.AsObject();
+        var payload = envelope["payload"]!.AsObject();
+        Assert.True(payload.Remove("buildPreviewOrder"));
+        envelope["sha256"] = AgentHash.Sha256(JsonSerializer.SerializeToUtf8Bytes(payload));
+        File.WriteAllText(run.StatePath, envelope.ToJsonString());
+
+        run.Reopen();
+        var state = run.State;
+        Assert.Null(state.BuildPreviewOrder);
+        var reservation = Assert.Single(state.Reservations);
+        Assert.Equal(AgentReservationStatus.Succeeded, reservation.Status);
+        Assert.Equal(preview.Id, reservation.PreviewKey);
+        Assert.Contains(run.Outcome().Uncertainties,
+            reason => reason.StartsWith("Goal 0:", StringComparison.Ordinal));
+    }
+
+    /// <summary>Omits Build preview order when a different mode saves a reserved preview.</summary>
+    [Theory]
+    [InlineData(AgentMode.Tune)]
+    [InlineData(AgentMode.Trim)]
+    [InlineData(AgentMode.Analyze)]
+    public void Preview_NonBuildReservation_OmitsBuildPreviewOrder(AgentMode mode)
+    {
+        using var run = new AgentWorkflowFixture(Request(mode, Deck(100)));
+        var preview = run.Preview([], [Card(Island)]);
+
+        using var document = JsonDocument.Parse(File.ReadAllBytes(run.StatePath));
+        Assert.False(document.RootElement.GetProperty("payload").TryGetProperty("buildPreviewOrder", out _));
+
+        run.Reopen();
+        var state = run.State;
+        var reservation = Assert.Single(state.Reservations);
+        Assert.Equal(AgentReservationStatus.Succeeded, reservation.Status);
+        Assert.Equal(preview.Id, reservation.PreviewKey);
+        Assert.Null(state.BuildPreviewOrder);
+    }
+
+    /// <summary>Uses the newest preview even when it has the lower hash, in either evaluation order.</summary>
+    [Theory]
+    [InlineData(76, false)]
+    [InlineData(77, true)]
+    public void BuildOutcome_PreviewsStoredInDescendingHashOrder_UsesNewestAfterReload(int draftSize, bool blockedIsOlder)
+    {
+        // Why: These draft sizes give opposite hash orderings for the 99- and 100-card previews.
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(draftSize)) with { Goals = [RoleGoal()] });
+        var blocked = new AgentRevisionChangeSet
+        {
+            BaseRevisionId = run.Initial.RevisionId,
+            Adds = [Card(Island, 100 - draftSize)],
+            Removes = []
+        };
+        var accepted = blocked with { Adds = [Card(Island, 99 - draftSize)] };
         var older = blockedIsOlder ? blocked : accepted;
         var newer = blockedIsOlder ? accepted : blocked;
 
