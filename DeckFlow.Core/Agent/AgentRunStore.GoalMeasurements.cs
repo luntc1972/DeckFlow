@@ -78,7 +78,7 @@ public sealed partial class AgentRunStore
                 {
                     // Why: Reuse depends on the hash verified when available evidence first enters the store.
                     if (goalIndex < 0 || goalIndex >= state.RunSpec.Goals.Count
-                        || state.RunSpec.Goals[goalIndex].Kind is not (AgentGoalKind.RoleCount or AgentGoalKind.Castability)
+                        || state.RunSpec.Goals[goalIndex].Kind is not (AgentGoalKind.RoleCount or AgentGoalKind.Castability or AgentGoalKind.Bracket)
                         || measurement is null || measurement.Reused
                         || (measurement.Evidence is { } evidence
                             ? measurement.OmissionReason is not null || evidence.DeckRevisionId != revisionId

@@ -60,7 +60,7 @@ public sealed partial class AgentRevisionWorkflow
         IAgentGoalEvidenceProducer producer, AgentRevisionPreview? preview, bool retry, CancellationToken cancellationToken)
     {
         var indexes = Enumerable.Range(0, state.RunSpec.Goals.Count)
-            .Where(index => state.RunSpec.Goals[index].Kind is AgentGoalKind.RoleCount or AgentGoalKind.Castability
+            .Where(index => state.RunSpec.Goals[index].Kind is AgentGoalKind.RoleCount or AgentGoalKind.Castability or AgentGoalKind.Bracket
                 && producer.GoalKinds.Contains(state.RunSpec.Goals[index].Kind))
             .ToArray();
         if (indexes.Length == 0

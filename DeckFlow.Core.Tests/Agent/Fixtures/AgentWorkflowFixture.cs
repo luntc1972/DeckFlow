@@ -18,9 +18,14 @@ internal sealed class AgentWorkflowFixture : IDisposable
     private readonly FixedClock _clock = new();
     private readonly Probe _probe = new();
 
-    internal AgentWorkflowFixture(AgentRunInitRequest request, int proposals = 12)
+    internal AgentWorkflowFixture(AgentRunInitRequest request, int proposals = 12, string? sealedRulesetId = null)
     {
         Spec = Assert.IsType<AgentRunSpec>(Initialize(request, proposals).Spec);
+        if (sealedRulesetId is not null)
+        {
+            Spec = Spec with { ToolSettings = Spec.ToolSettings with { CommanderRulesetId = sealedRulesetId } };
+        }
+
         RunId = Spec.RunId.ToString("D");
         Initial = new AgentDeckRevision
         {

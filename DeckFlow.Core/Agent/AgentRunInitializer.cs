@@ -266,6 +266,8 @@ public static class AgentRunInitializer
 
         return goal.Kind switch
         {
+            AgentGoalKind.Bracket => goal.Unit == AgentGoalUnit.Count && goal.Subject is null
+                && IsBracketTier(goal.Floor) && IsBracketTier(goal.Ceiling),
             AgentGoalKind.Castability => goal.Unit == AgentGoalUnit.PercentagePoints,
             AgentGoalKind.RoleCount or AgentGoalKind.DeckCount => goal.Unit == AgentGoalUnit.Count,
             AgentGoalKind.RequiredPackage or AgentGoalKind.StrategicAssessment => goal.Unit == AgentGoalUnit.None
@@ -273,6 +275,9 @@ public static class AgentRunInitializer
             _ => false
         };
     }
+
+    private static bool IsBracketTier(decimal? value) =>
+        value is null || (value is >= 1 and <= 5 && value == decimal.Truncate(value.Value));
 
     private static bool HasInvalidCandidateBoards(AgentRunInitRequest request)
     {

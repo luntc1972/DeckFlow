@@ -130,7 +130,7 @@ The run seals the limits and deadline. `status` reports usage, remaining capacit
 
 | Counter | How it is used |
 | --- | --- |
-| `Observations` | An observation costs one. Automatic goal measurement spends one total for the baseline and candidate when capacity and a producer are available. When measurement cannot run, affected goals can remain Unknown. |
+| `Observations` | An observation costs one. Automatic goal measurement spends one total for the baseline and candidate when capacity and a producer are available. Bracket measurement has its own nested-request allowance, separate from the allowance shared by RoleCount and Castability. When measurement cannot run, affected goals can remain Unknown. |
 | `Proposals` | Each new preview or authorized import costs one. An identical stored preview can be replayed without another proposal. |
 | `AcceptedRevisions` | Apply needs capacity on this counter. Rollback does not refund it. |
 | `Duration` | Elapsed run time against the limit set by `durationMinutes`. |
@@ -143,7 +143,7 @@ After deadline expiry, use only `status`, `compare` in analyze mode, and `finish
 
 ## Evidence and comparison
 
-Preview and user-authorized import attempt to measure sealed goals. DeckCount and RequiredPackage use built-in evaluation. RoleCount uses local category knowledge and Cut Lab's scorable roles, with the bundled Oracle-tag role index when the sealed flag enables it. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`. Castability uses card facts and `CastabilitySimulator` to estimate mean on-curve cast percentage for scorable spells. Deck validation uses card facts to check Commander legality, including the Commander ban ruleset.
+Preview and user-authorized import attempt to measure sealed goals. DeckCount and RequiredPackage use built-in evaluation. RoleCount uses local category knowledge and Cut Lab's scorable roles, with the bundled Oracle-tag role index when the sealed flag enables it. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`. Castability uses card facts and `CastabilitySimulator` to estimate mean on-curve cast percentage for scorable spells. Deck validation uses card facts to check Commander legality, including the Commander ban ruleset. Bracket goals are soft only and use the Count unit. They measure the deck’s Commander bracket floor tier (1–5). A provisional floor, unavailable combo data, or a missing or mismatched sealed Commander ruleset yields Unknown. Bracket measurement requires sealed `CardName` permission for both `Spellbook` and `Scryfall`. If either permission is missing, Bracket goals stay Unknown with an omission reason.
 
 - A production knowledge 404 means the API or key is unavailable for that request. Leave affected evidence Unknown.
 - A complete empty HTTP 200 response is known empty. For a truncated response, the visible results are partial and required-goal evidence stays Unknown.

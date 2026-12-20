@@ -101,7 +101,7 @@ public sealed partial class AgentRevisionWorkflow
             .Select(pair => AgentEvaluationGoals.Assess(request, pair.goal, pair.index, [], reportAllEvidenceProblems: true))
             // Why: Built-in goals can block ordering when unknown; their known values remain eligibility evidence.
             .Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown
-                || goal.Goal.Kind is AgentGoalKind.StrategicAssessment or AgentGoalKind.Castability or AgentGoalKind.RoleCount)
+                || goal.Goal.Kind is AgentGoalKind.StrategicAssessment or AgentGoalKind.Castability or AgentGoalKind.RoleCount or AgentGoalKind.Bracket)
             .OrderBy(goal => goal.Goal.Priority).ToArray();
     }
 

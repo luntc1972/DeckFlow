@@ -646,7 +646,8 @@ internal sealed class AgentCommandSession(
             goalEvidenceProducerFactory is null
                 ? new AgentCompositeGoalEvidenceProducer(
                     new AgentRoleCountGoalProducer(store, PrivateDataDir()!, catalog.Names, clock),
-                    new AgentCastabilityGoalProducer(store, catalog.Names, clock, BuildCardResolutionServices))
+                    new AgentCastabilityGoalProducer(store, catalog.Names, clock, BuildCardResolutionServices),
+                    new AgentBracketGoalProducer(PrivateDataDir()!, catalog.Names, clock))
                 : goalEvidenceProducerFactory());
     }
 
