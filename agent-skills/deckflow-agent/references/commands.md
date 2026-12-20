@@ -50,6 +50,8 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 | `category-suggest` | None |
 | `goldfish` | None |
 
+`cutlab` needs an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. An out-of-range deck returns `ObservationUnsupported` without charging the Observation budget. For role evidence on a 100-card deck, use `discover --role`.
+
 `spellbook` returns a sourced `data.comboInventory` with included and almost-included packages. Truncated Spellbook evidence cannot establish a complete inventory.
 
 `goldfish` reuses stored card facts. If facts are missing, it needs sealed Scryfall `CardId` authorization to fetch them. Without that authorization, missing facts make the evidence unavailable.
@@ -140,7 +142,8 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | Error codes | Model action |
 | --- | --- |
 | `InvalidRunInput` with a Commander ruleset diagnostic | This is a ruleset error, not a syntax problem. Do not retry. Stop bracket-dependent observations and tell the owner the run must be re-initialised. |
-| `MalformedInput`, other `InvalidRunInput`, `InvalidChangeSet`, `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
+| `ObservationUnsupported` for an out-of-range `cutlab` pool | Cut Lab requires an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. The refusal does not charge the Observation budget. For role evidence on a 100-card deck, use `discover --role`. |
+| `MalformedInput`, other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. Try a shallower stored version if time and Proposals remain. |
 | `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |

@@ -66,6 +66,17 @@ public sealed partial class AgentObservationSession
         AgentDeckRevision revision, AgentDeckRevision? comparison, AgentCommandCardCatalog catalog, string? commander,
         CancellationToken cancellationToken)
     {
+        if (tool == "cutlab")
+        {
+            var poolSize = revision.Entries.Where(card => card.Zone == AgentZone.MainDeck).Sum(card => (long)card.Quantity);
+            if (poolSize is < CutLabPoolValidator.MinPoolCards or > CutLabPoolValidator.MaxPoolCards)
+            {
+                throw new AgentCommandException(
+                    $"Cut Lab requires {CutLabPoolValidator.MinPoolCards} to {CutLabPoolValidator.MaxPoolCards} non-commander cards.",
+                    AgentErrorCode.ObservationUnsupported);
+            }
+        }
+
         var current = revision.RevisionId.ToString("D");
         var against = comparison?.RevisionId.ToString("D");
         var decks = new Dictionary<string, DeckEntry[]>

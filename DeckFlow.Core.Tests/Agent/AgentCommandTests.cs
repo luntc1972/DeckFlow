@@ -1415,6 +1415,50 @@ public sealed partial class AgentCommandTests
     }
 
     [Fact]
+    public async Task Observe_CutLabOn100CardDeck_ReturnsObservationUnsupported()
+    {
+        using var run = new Fixture(complete: true, deckTools: new DeckToolFakes());
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+
+        AssertError(response, "observe", nameof(AgentErrorCode.ObservationUnsupported), AgentCommandExitCodes.Rejected);
+    }
+
+    [Fact]
+    public async Task Observe_CutLabOn100CardDeck_SkipsChargeEvidenceAndService()
+    {
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(complete: true, deckTools: tools);
+        await run.InitAsync();
+        var before = run.State;
+
+        await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+
+        var after = run.State;
+        Assert.Equal(before.GetChargedCost().Observations, after.GetChargedCost().Observations);
+        Assert.Empty(after.Reservations);
+        Assert.Equal(before.BlobHashes.ToArray(), after.BlobHashes.ToArray());
+        Assert.Equal(0, run.ProviderCalls);
+        Assert.Equal(0, tools.CutLabCalls);
+    }
+
+    [Fact]
+    public async Task Observe_CutLabAboveMaximumPool_ReturnsObservationUnsupported()
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes(), configureSpec: spec => spec with
+        {
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, 150), Card(Cut)]
+        });
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+
+        AssertError(response, "observe", nameof(AgentErrorCode.ObservationUnsupported), AgentCommandExitCodes.Rejected);
+        Assert.Equal(0, run.State.GetChargedCost().Observations);
+    }
+
+    [Fact]
     public async Task Observe_CutLabSpellbookServerError_RecordsPartialHealthWithoutCaching()
     {
         var requests = new ConcurrentQueue<Uri>();
@@ -1653,7 +1697,9 @@ public sealed partial class AgentCommandTests
     [InlineData("category-suggest", typeof(ObservedCategorySuggest))]
     public async Task Command_ObserveRemainingTools_TypedStructuredDataOnly(string tool, Type projection)
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes());
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(deckTools: tools,
+            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null);
         await run.InitAsync();
         var args = await DeckToolArgsAsync(run, tool);
         var evidence = await run.ObserveDeckToolAsync(tool);
@@ -1663,6 +1709,7 @@ public sealed partial class AgentCommandTests
         Assert.Equal(projection, evidenceType.GetProperty("Result")!.GetValue(evidence)!.GetType());
         Assert.Equal(1, run.State.GetChargedCost().Observations);
         Assert.Equal(1, run.ProviderCalls);
+        Assert.Equal(tool == "cutlab" ? 1 : 0, tools.CutLabCalls);
 
         var output = AssertOk(await run.InvokeAsync("", args), "observe").GetProperty("data");
         var result = output.GetProperty("result");
@@ -1682,7 +1729,8 @@ public sealed partial class AgentCommandTests
     [InlineData("category-suggest")]
     public async Task Command_ObserveRemainingTools_NoPromptPackets(string tool)
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes());
+        using var run = new Fixture(deckTools: new DeckToolFakes(),
+            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null);
         await run.InitAsync();
         var args = await DeckToolArgsAsync(run, tool);
         var output = AssertOk(await run.InvokeAsync("", args), "observe");
@@ -1716,7 +1764,8 @@ public sealed partial class AgentCommandTests
     [InlineData("manabase", "previous-ruleset")]
     public async Task Observe_DeckToolWithMissingOrMismatchedRuleset_Rejects(string tool, string? sealedId)
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes());
+        using var run = new Fixture(deckTools: new DeckToolFakes(),
+            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null);
         await run.InitAsync();
         var args = await DeckToolArgsAsync(run, tool);
         RewriteRulesetSeal(run.Root, run.RunId, sealedId);
@@ -2457,6 +2506,7 @@ public sealed partial class AgentCommandTests
     {
         internal const string Sentinel = "forbidden-provider-text-93043";
 
+        internal int CutLabCalls { get; private set; }
         internal DeckAnalysisRequest? AnalysisRequest { get; private set; }
         internal DeckComparisonRequest? ComparisonRequest { get; private set; }
 
@@ -2519,6 +2569,7 @@ public sealed partial class AgentCommandTests
 
         public Task<CutLabProcessResult> ProcessAsync(CutLabRequest request, CancellationToken cancellationToken = default)
         {
+            CutLabCalls++;
             Assert.True(Guid.TryParse(request.DeckText, out _));
             return Task.FromResult(new CutLabProcessResult
             {
