@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>
 /// Records the currently executing mana-base analysis stage and elapsed times for completed stages.

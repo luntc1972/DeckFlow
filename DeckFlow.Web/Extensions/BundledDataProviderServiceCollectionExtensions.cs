@@ -1,4 +1,5 @@
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.Caching.Memory;

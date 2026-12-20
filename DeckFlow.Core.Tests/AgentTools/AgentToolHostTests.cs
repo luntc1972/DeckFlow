@@ -4,6 +4,7 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Tests.CategoryKnowledgeApi;
 using DeckFlow.Web.Services;

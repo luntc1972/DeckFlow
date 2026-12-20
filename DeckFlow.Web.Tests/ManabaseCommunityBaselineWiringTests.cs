@@ -20,6 +20,23 @@ namespace DeckFlow.Web.Tests;
 public sealed class ManabaseCommunityBaselineWiringTests
 {
     [Fact]
+    public void PortableContracts_LiveInCoreAssembly_ImplementationsStayInWeb()
+    {
+        var core = typeof(ManabaseReport).Assembly;
+        Type[] portable =
+        [
+            typeof(IManabaseAnalysisService), typeof(ManabaseAnalysisOptions), typeof(ManabaseAnalysisResult),
+            typeof(ManabaseLoadResult), typeof(ManabaseRunResult), typeof(ManabaseStageTracker),
+            typeof(IManabaseBaselineProvider), typeof(ICedhLandBaselineProvider),
+        ];
+
+        Assert.All(portable, type => Assert.Same(core, type.Assembly));
+        Assert.NotSame(core, typeof(ManabaseAnalysisService).Assembly);
+        Assert.NotSame(core, typeof(ManabaseBaselineProvider).Assembly);
+        Assert.NotSame(core, typeof(CedhLandBaselineProvider).Assembly);
+    }
+
+    [Fact]
     public async Task AnalyzeAsync_BaselineFlagOff_LeavesCommunityBaselineNull()
     {
         var (entries, cards) = Fixture();

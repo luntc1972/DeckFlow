@@ -16,204 +16,6 @@ using CoreScryfallCollectionIdentifier = DeckFlow.Core.Normalization.ScryfallCol
 
 namespace DeckFlow.Web.Services.Manabase;
 
-/// <summary>
-/// Loads a deck, resolves its cards through Scryfall, and runs the Core mana-base analyzer,
-/// returning a <see cref="ManabaseAnalysisResult"/>. All HTTP stays here (via
-/// <see cref="IScryfallCardResolver"/>); the Core pipeline stays pure.
-/// </summary>
-public interface IManabaseAnalysisService
-{
-    /// <summary>Analyze the mana base of the deck identified by <paramref name="deckSource"/>.</summary>
-    /// <param name="deckSource">A public deck URL or pasted decklist text.</param>
-    /// <param name="deckName">Optional display name for the deck (used in the ChatGPT prompt).</param>
-    /// <param name="options">Mode + commander-importance knobs; defaults to Casual / Standard.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<ManabaseAnalysisResult> AnalyzeAsync(
-        string deckSource,
-        string? deckName,
-        ManabaseAnalysisOptions? options = null,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>Analyze with request-scoped stage timing diagnostics.</summary>
-    Task<ManabaseAnalysisResult> AnalyzeAsync(
-        string deckSource,
-        string? deckName,
-        ManabaseAnalysisOptions? options,
-        ManabaseStageTracker stageTracker,
-        CancellationToken cancellationToken = default)
-        => AnalyzeAsync(deckSource, deckName, options, cancellationToken);
-
-    /// <summary>
-    /// Analyzes an already loaded deck through the same pipeline as the source-based overloads,
-    /// without re-reading or re-parsing a deck source.
-    /// </summary>
-    /// <param name="loadedDeck">The loaded deck. It keeps its parsed entries and import metadata.</param>
-    /// <param name="deckName">Optional display name for the deck (used in the ChatGPT prompt).</param>
-    /// <param name="options">Mode + commander-importance knobs; defaults to Casual / Standard.</param>
-    /// <param name="stageTracker">Optional stage timing tracker. A new tracker is created when null.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The analysis result, identical in shape to the source-based overloads.</returns>
-    Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(
-        DeckSourceLoadResult loadedDeck,
-        string? deckName,
-        ManabaseAnalysisOptions? options = null,
-        ManabaseStageTracker? stageTracker = null,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Resolve the deck and detect its reduced/alternative-cost suggestions WITHOUT running the
-    /// (expensive) castability simulation. Backs the "Load deck" step so the user can review and
-    /// edit the detected overrides before analysis.
-    /// </summary>
-    /// <param name="deckSource">A public deck URL or pasted decklist text.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<ManabaseLoadResult> LoadAsync(
-        string deckSource,
-        CancellationToken cancellationToken = default);
-}
-
-/// <summary>
-/// The user-selected analysis knobs threaded from the form into the Core analyzer. Bundled into
-/// one object so the parameter list does not telescope as more modes are added. Defaults keep the
-/// historic Casual / Standard behavior for any caller that omits them.
-/// </summary>
-public sealed record ManabaseAnalysisOptions
-{
-    /// <summary>The analysis profile (Casual default, cEDH lowers the land target).</summary>
-    public ManabaseMode Mode { get; init; } = ManabaseMode.Casual;
-
-    /// <summary>Explicit cEDH intent. The cEDH analysis profile also supplies this intent.</summary>
-    public bool CedhIntent { get; init; }
-
-    /// <summary>How heavily to weight the commander's colors (Standard default).</summary>
-    public CommanderImportance CommanderImportance { get; init; } = CommanderImportance.Standard;
-
-    /// <summary>
-    /// Optional per-card effective-cost overrides (card name → canonical braced cost). Replaces the
-    /// printed cost in the castability math for alt/reduced-cost cards. Empty/null = no overrides.
-    /// </summary>
-    public IReadOnlyDictionary<string, string>? CostOverrides { get; init; }
-
-    /// <summary>Optional user-supplied companion designator; blank/null means "no manual override".</summary>
-    public string? CompanionDesignator { get; init; }
-
-    /// <summary>
-    /// Optional explicit commander choice from the UI. When supplied it overrides inferred/imported
-    /// commander flags, but the selected card must still pass commander eligibility validation.
-    /// </summary>
-    public string? SelectedCommander { get; init; }
-
-    /// <summary>
-    /// Optional explicit bracket (2-5) for the community baseline. Null in Increment 1a (the mode
-    /// picks the bracket); the controller sets it from deck classification / the selector in 1b.
-    /// </summary>
-    public int? Bracket { get; init; }
-
-    /// <summary>
-    /// How <see cref="Bracket"/> was chosen (Auto = deck-classified, Override = user selector).
-    /// Null lets the service label it (Override for an explicit bracket, Fallback for the mode default).
-    /// </summary>
-    public ManabaseBracketSource? BracketSource { get; init; }
-
-    /// <summary>
-    /// Whether to classify spells into plan roles. This costs crowd-category and Commander Spellbook
-    /// lookups, so it defaults to <see langword="false"/> to keep mana-base page behavior
-    /// byte-identical for existing callers.
-    /// </summary>
-    public bool ClassifyPlanRoles { get; init; }
-}
-
-/// <summary>The outcome of a mana-base analysis: the report plus presentation context.</summary>
-/// <param name="Report">
-/// The computed Karsten §6 report, or <see langword="null"/> when commander selection is required
-/// before analysis can continue.
-/// </param>
-/// <param name="InputSummary">Short human summary of what was analyzed.</param>
-/// <param name="Unresolved">Card names Scryfall could not resolve (excluded from the math).</param>
-/// <param name="ImportWarning">Optional notice from the deck importer (e.g. a fallback path).</param>
-/// <param name="PromptSwapPrompt">Paste-ready prompt asking an LLM for specific land swaps.</param>
-/// <param name="Suggestions">Auto-detected alt/reduced-cost suggestions to pre-populate the override box.</param>
-/// <param name="Verdict">Optional synthesized plain-language verdict (Casual only when the flag is on).</param>
-/// <param name="Budget">Optional ramp/draw slot-budget advisory (Casual only when the flag is on).</param>
-/// <param name="ShowPlainLanguage">Whether the UI should surface the plain-language glosses/verdict gate.</param>
-public sealed record ManabaseAnalysisResult(
-    ManabaseReport? Report,
-    string InputSummary,
-    IReadOnlyList<string> Unresolved,
-    string? ImportWarning,
-    string PromptSwapPrompt,
-    IReadOnlyList<CostSuggestion> Suggestions,
-    ManabaseVerdict? Verdict,
-    ManabaseRampDrawBudget? Budget,
-    bool ShowPlainLanguage)
-{
-    /// <summary>Whether the UI should surface the Focused deck-type pill.</summary>
-    public bool ShowFocusedTier { get; init; }
-
-    /// <summary>
-    /// Whether the deck resolved but no valid commander remained after eligibility validation, so a
-    /// user selection is required before a report can be produced.
-    /// </summary>
-    public bool CommanderSelectionRequired { get; init; }
-
-    /// <summary>
-    /// Commander-eligible resolved card names surfaced to the caller when manual commander selection
-    /// is required.
-    /// </summary>
-    public IReadOnlyList<string> CommanderChoices { get; init; } = Array.Empty<string>();
-
-    /// <summary>Whether the command-zone castability affordances were enabled for this result.</summary>
-    public bool CommanderCastabilityEnabled { get; init; }
-
-    /// <summary>Whether the tap-analyzer card and paste-artifact section were enabled for this result.</summary>
-    public bool ShowTapAnalyzer { get; init; }
-
-    /// <summary>Whether the opening-hand / mulligan-evaluator block was enabled for this result.</summary>
-    public bool ShowMulliganEval { get; init; }
-
-    /// <summary>Whether the plan-presence opener stat was enabled (flag on) for this result.</summary>
-    public bool ShowPlanPresence { get; init; }
-
-    /// <summary>Whether the cEDH keep-shapes / casual curve-coverage read was enabled for this result.</summary>
-    public bool ShowKeepShapes { get; init; }
-
-    /// <summary>Whether the display-only mana-source disclosure sections were enabled for this result.</summary>
-    public bool ShowSourceList { get; init; }
-
-    /// <summary>Whether the cEDH-only early-interaction lens was enabled for this result.</summary>
-    public bool ShowCedhInteractionLens { get; init; }
-
-    /// <summary>Optional companion castability row modeled outside the analyzed 99.</summary>
-    public CardCastability? CompanionRow { get; init; }
-
-    /// <summary>Optional empirical per-bracket community land baseline (present only when the flag is on).</summary>
-    public ManabaseCommunityBaseline? CommunityBaseline { get; init; }
-
-    /// <summary>
-    /// Override card names that matched no card in the analyzed deck (typo or not-in-deck), so their
-    /// line was silently dropped. Surfaced to the user as "not applied" feedback. Empty when every
-    /// override bound to a spell.
-    /// </summary>
-    public IReadOnlyList<string> UnmatchedOverrideNames { get; init; } = Array.Empty<string>();
-
-    /// <summary>Spells resolved for this completed analysis, including their optional plan roles.</summary>
-    public IReadOnlyList<SpellRequirement> AnalyzedSpells { get; init; } = Array.Empty<SpellRequirement>();
-}
-
-/// <summary>
-/// The outcome of the cheap "Load deck" step: the deck resolved and classified, with its detected
-/// cost suggestions, but no simulation/report. Feeds the review-and-edit-then-analyze flow.
-/// </summary>
-/// <param name="InputSummary">Short human summary (card/land counts) of what was loaded.</param>
-/// <param name="Unresolved">Card names Scryfall could not resolve (excluded from the math).</param>
-/// <param name="ImportWarning">Optional notice from the deck importer (e.g. a fallback path).</param>
-/// <param name="Suggestions">Auto-detected alt/reduced-cost suggestions to pre-populate the override box.</param>
-public sealed record ManabaseLoadResult(
-    string InputSummary,
-    IReadOnlyList<string> Unresolved,
-    string? ImportWarning,
-    IReadOnlyList<CostSuggestion> Suggestions);
-
 /// <inheritdoc />
 public sealed class ManabaseAnalysisService : IManabaseAnalysisService
 {
@@ -570,7 +372,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         // floor to the curve target) — so Enabled stays true even when the lookup misses. Core's
         // N>=10 guard decides whether the mean is actually applied. Flag off / non-cEDH = Disabled.
         CedhLandContext cedhContext = CedhLandContext.Disabled;
-        var (tier, cedhIntent, bracketSource) = ResolveBaseline(options);
+        var (tier, cedhIntent, bracketSource) = ManabaseBaselineResolver.ResolveBaseline(options);
         if (cedhLandTarget && cedhIntent)
         {
             double? baselineMean = null;
@@ -659,7 +461,9 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             CommunityBaseline = TrackStage(
                 stageTracker,
                 "community baseline lookup",
-                () => BuildCommunityBaseline(tier, cedhIntent, bracketSource, resolved.CommanderNames, report)),
+                () => ManabaseBaselineResolver.BuildCommunityBaseline(
+                    IsFlagOn(BaselineFlagKey) ? _manabaseBaseline : null,
+                    tier, cedhIntent, bracketSource, resolved.CommanderNames, report)),
             ShowFocusedTier = showFocusedTier,
             ShowTapAnalyzer = showTapAnalyzer,
             ShowMulliganEval = showMulliganEval,
@@ -707,79 +511,6 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         // No simulation here — Load just surfaces the detected cost suggestions for review/edit.
         return new ManabaseLoadResult(
             resolved.InputSummary, resolved.Unresolved, resolved.FallbackNotice, resolved.Deck.CostSuggestions);
-    }
-
-    // Decide the baseline bracket AND how it was chosen in one place, so the value and its
-    // provenance label can never disagree. Casual defaults to tier 2, Focused to tier 3, and Cedh to tier 5
-    // when no explicit bracket is given (Fallback); an explicit options.Bracket is an Override
-    // (the controller sets it from classification / the selector in Increment 1b).
-    private static (int Tier, bool CedhIntent, ManabaseBracketSource Source) ResolveBaseline(ManabaseAnalysisOptions options)
-    {
-        bool cedhIntent = options.CedhIntent || options.Mode == ManabaseMode.Cedh;
-        if (options.Bracket is int explicitBracket)
-        {
-            return (explicitBracket, cedhIntent, options.BracketSource ?? ManabaseBracketSource.Override);
-        }
-
-        return (ManabaseModeTiers.GetFallbackTier(options.Mode), cedhIntent, ManabaseBracketSource.Fallback);
-    }
-
-    private ManabaseCommunityBaseline? BuildCommunityBaseline(
-        int tier,
-        bool cedhIntent,
-        ManabaseBracketSource bracketSource,
-        IReadOnlyList<string> commanderNames,
-        ManabaseReport report)
-    {
-        if (!IsFlagOn(BaselineFlagKey) || _manabaseBaseline is null)
-        {
-            return null;
-        }
-
-        var (rowNumber, isApproximate) = ManabaseBaselineRowMapper.Map(tier, cedhIntent, _manabaseBaseline.BracketScale);
-        ManabaseBracketBaseline? row = _manabaseBaseline.TryGetBracketBaseline(rowNumber);
-        if (row is null)
-        {
-            return null;
-        }
-
-        // The commander-keyed cEDH meta range (CedhLandBaselineProvider) supersedes the community
-        // line — never show two differently-sourced community baselines at once. This predicate must
-        // mirror the view's meta-range render condition MEMBER-FOR-MEMBER.
-        // Suppression = the range renders.
-        if (report.HasCedhMetaRange)
-        {
-            return null;
-        }
-
-        // Commander cell participates only at brackets 2-3: dump means are bracket-agnostic and the
-        // EDHREC population is casual-dominated, so a popular commander's mean would drown the
-        // optimized/cEDH bracket signal.
-        ManabaseCommanderBaseline? commanderRow = tier is 2 or 3 && commanderNames.Count is 1 or 2
-            ? _manabaseBaseline.TryGetCommanderBaseline(commanderNames)
-            : null;
-
-        ManabaseBaselineResult weighted = ManabaseBaselineWeighting.Compute(
-            commanderRow?.AvgLands, null, null, commanderRow?.DeckCount ?? 0,
-            row.AvgLands, null, null);
-
-        bool commanderContributed = weighted.Lands.Source
-            is ManabaseBaselineSource.Commander or ManabaseBaselineSource.Blended;
-
-        return new ManabaseCommunityBaseline
-        {
-            Bracket = tier,
-            CedhIntent = cedhIntent,
-            ApproximateOldRow = isApproximate && weighted.Lands.Source != ManabaseBaselineSource.Commander ? rowNumber : null,
-            AvgLands = weighted.Lands.Value ?? row.AvgLands,
-            DeckCount = commanderContributed ? commanderRow!.DeckCount : row.DeckCount,
-            Source = commanderContributed ? ManabaseBaselineSnapshot.EdhrecAveragesSource : row.Source,
-            BracketSource = bracketSource,
-            ValueSource = weighted.Lands.Source,
-            CommanderDisplayName = commanderContributed
-                ? commanderRow!.PartnerName is null ? commanderRow.Name : $"{commanderRow.Name} + {commanderRow.PartnerName}"
-                : null,
-        };
     }
 
     // True only when the named flag exists in the snapshot AND is enabled. Fail-safe OFF: a missing
