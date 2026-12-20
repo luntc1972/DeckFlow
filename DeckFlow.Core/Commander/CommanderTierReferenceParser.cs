@@ -27,7 +27,7 @@ public sealed class CommanderTierReferenceParser
     /// <summary>Describes the current replacement and valid options for a parsed legacy name.</summary>
     public string DescribeRetiredName(string reference, CommanderTier tier)
     {
-        var validValues = string.Join(", ", _ruleset.Tiers.Select(option => $"{option.Number} ({option.Name})"));
+        var validValues = CommanderRuleset.DescribeTiers(_ruleset.Tiers);
         return $"'{reference.Trim()}' is a retired bracket name; use {tier.Number} ({tier.Name}). Valid values: {validValues}.";
     }
 
