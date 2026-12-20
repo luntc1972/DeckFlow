@@ -71,7 +71,7 @@ public sealed class ContentVideoStorePostgresTests
 
     private static Task<long> InsertSourceAsync(RelationalDatabaseConnection database)
         => new ContentSourceStore(database).InsertSourceAsync(
-            ContentSourceType.Youtube, "channel", "Test channel", "https://example.test/channel");
+            "test-channel", "Test channel", ContentSourceType.Youtube, "https://example.test/channel");
 
     private static Task<long> InsertVideoAsync(ContentVideoStore store, long sourceId, string key)
         => store.InsertVideoAsync(
