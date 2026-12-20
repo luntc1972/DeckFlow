@@ -21,6 +21,13 @@ Optional environment variables (set before `dotnet run`, or in a personal untrac
 - `DECKFLOW_DISABLE_AUTO_BROWSER=true` — no auto browser pop
 - `DECKFLOW_LLM_CLI_COMMAND=[...]` — routes the claude CLI through WSL
 
+### Headless test launch
+
+From the repository root, run `bash scripts/run-studio.sh` for UI testing.
+It serves Studio at http://localhost:5281 and never opens a browser.
+Set `STUDIO_PORT` to change the port. The launcher refuses to start if the port is in use.
+Test data defaults to `artifacts/studio-test-data`. Set `STUDIO_DATA_DIR` to use another directory.
+
 ## Where Studio keeps its local data
 
 `Program.cs` → `ResolveStudioDataDirectory()`:
