@@ -117,6 +117,35 @@ public sealed class AgentConstructionWorkflowTests
         Assert.Equal(26, run.Outcome().Decklist.Sum(card => card.Quantity));
     }
 
+    /// <summary>Uses the newest preview on the draft even when it has the lower hash.</summary>
+    [Fact]
+    public void BuildOutcome_PreviewsStoredInDescendingHashOrder_UsesNewestAfterReload()
+    {
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with { Goals = [RoleGoal()] });
+        var blocked = new AgentRevisionChangeSet
+        {
+            BaseRevisionId = run.Initial.RevisionId,
+            Adds = [Card(Island, 24)],
+            Removes = []
+        };
+        var accepted = blocked with { Adds = [Card(Island, 23)] };
+        var blockedIsOlder = StringComparer.Ordinal.Compare(
+            AgentRunStore.RevisionContentHash(blocked), AgentRunStore.RevisionContentHash(accepted)) > 0;
+        var older = blockedIsOlder ? blocked : accepted;
+        var newer = blockedIsOlder ? accepted : blocked;
+
+        var first = run.Preview(older.Adds, []);
+        var last = run.Preview(newer.Adds, []);
+        Assert.True(StringComparer.Ordinal.Compare(first.Id, last.Id) > 0);
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, (blockedIsOlder ? first : last).Evaluation.StoppingReason);
+        Assert.Equal(AgentEvaluationDecision.Accepted, (blockedIsOlder ? last : first).Evaluation.Decision);
+
+        run.Reopen();
+        var outcome = run.Outcome();
+        Assert.Equal(!blockedIsOlder, outcome.Uncertainties.Any(
+            reason => reason.StartsWith("Goal 0:", StringComparison.Ordinal)));
+    }
+
     private static AgentRunInitRequest BuildRequest(IReadOnlyList<AgentCardQuantity>? draft = null) =>
         Request(AgentMode.Build, draft ?? [CommanderCard()]) with
         {
