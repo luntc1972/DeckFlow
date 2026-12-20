@@ -6,6 +6,7 @@ using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Discovery;
 using Polly.Timeout;
 
@@ -147,7 +148,25 @@ public sealed partial class AgentObservationSession
             (services, token) => DiscoverTool.RunAsync(services, normalized, token, sessionSearch: true),
             (DiscoverData data) => (data.Candidates.Count == 0,
                 data.SearchTruncated ? AgentEvidenceCompleteness.Partial : AgentEvidenceCompleteness.Complete),
-            cancellationToken);
+            cancellationToken, filterBuildDiscovery: FilterBuildDiscovery);
+    }
+
+    private DiscoverData FilterBuildDiscovery(DiscoverData data, AgentRunState state)
+    {
+        var names = AgentCommandSession.ReadCatalog(_store, state).Names;
+        var approvedNames = state.RunSpec.Pool.Entries.Select(entry => entry.CardId).Where(names.ContainsKey)
+            .Select(id => CardNormalizer.Normalize(names[id])).ToHashSet(StringComparer.Ordinal);
+        var candidates = data.Candidates.Where(candidate => approvedNames.Contains(CardNormalizer.Normalize(candidate.Name))).ToArray();
+        if (candidates.Length == data.Candidates.Count)
+        {
+            return data;
+        }
+
+        var excludedCounts = new Dictionary<string, int>(data.ExcludedCounts, StringComparer.Ordinal)
+        {
+            ["outside-approved-pool"] = data.Candidates.Count - candidates.Length,
+        };
+        return data with { Candidates = candidates, ExcludedCounts = excludedCounts };
     }
 
     /// <summary>Checks original import names against existing resolution results without contacting a provider.</summary>
@@ -253,7 +272,8 @@ public sealed partial class AgentObservationSession
         Func<string?>? suppressedInput = null,
         Func<TRaw, string?>? partialReason = null,
         bool requiresRuleset = false,
-        Func<TRaw, bool>? canCache = null)
+        Func<TRaw, bool>? canCache = null,
+        Func<TRaw, AgentRunState, TRaw>? filterBuildDiscovery = null)
         where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Candidates or Spellbook or Goldfish) && !IsDeckTool(tool))
@@ -265,11 +285,6 @@ public sealed partial class AgentObservationSession
         if (opened.Value is not { } state)
         {
             return Failure<T>(opened.Error!.Value);
-        }
-
-        if (tool == Discover && state.RunSpec.Mode == AgentMode.Build)
-        {
-            return Failure<T>(AgentErrorCode.UnsupportedPool);
         }
 
         if (RevisionTargetError(state) is { } targetError)
@@ -321,6 +336,7 @@ public sealed partial class AgentObservationSession
         }
 
         var discovers = tool == Discover;
+        var buildDiscovery = discovers && state.RunSpec.Mode == AgentMode.Build;
         var candidates = tool == Candidates;
         var usesEdhrec = candidates && AllowsEdhrec(authorization);
         var usesSpellbook = tool == Spellbook;
@@ -390,7 +406,8 @@ public sealed partial class AgentObservationSession
                     Candidates => usesEdhrec ? "edhrec" : "local",
                     _ => source == AgentKnowledgeSource.Prod ? "prod" : "local",
                 },
-                LocalVersion = settingsFingerprint,
+                // Why: Keep Build's pool-filtered evidence separate from unfiltered discovery.
+                LocalVersion = buildDiscovery ? "build-approved-pool-discover-v1" : settingsFingerprint,
                 RemoteEndpoint = tool switch
                 {
                     Discover => "https://api.scryfall.com/",
@@ -503,6 +520,12 @@ public sealed partial class AgentObservationSession
                 }
                 else
                 {
+                    // Why: Empty Build evidence describes the approved pool, while truncation describes the search.
+                    if (buildDiscovery && filterBuildDiscovery is not null)
+                    {
+                        payload = filterBuildDiscovery(payload, state);
+                    }
+
                     var (empty, completeness) = classify(payload);
                     var warnings = deckTool ? Array.Empty<string>() : result.Warnings.Select(CleanWarning).Take(8).ToArray();
                     var commanderRowsTruncated = result.Warnings.Any(
