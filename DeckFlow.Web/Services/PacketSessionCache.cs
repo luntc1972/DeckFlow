@@ -252,13 +252,18 @@ internal sealed record DeckAnalysisCacheInputs(
     string SetUpgradeFocus,
     string SetUpgradeResponseJson);
 
-/// <summary>Defines both decks, brackets, and target platform for a deck-comparison packet cache key.</summary>
+/// <summary>Defines the canonical deck lists and request inputs for a deck-comparison packet cache key.</summary>
 internal sealed record DeckComparisonCacheInputs(
     string NormalizedDeckASource,
     string NormalizedDeckBSource,
     string DeckABracket,
     string DeckBBracket,
-    string TargetAiPlatformKey);
+    string TargetAiPlatformKey,
+    int? DeckABracketTier,
+    int? DeckBBracketTier,
+    string DeckAName,
+    string DeckBName,
+    int WorkflowStep);
 
 /// <summary>Defines deck and tournament filters for a cEDH meta-gap packet cache key.</summary>
 internal sealed record MetaGapCacheInputs(

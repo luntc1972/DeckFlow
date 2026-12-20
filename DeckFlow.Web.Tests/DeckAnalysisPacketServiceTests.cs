@@ -1340,6 +1340,27 @@ Commander
         Assert.NotEqual(originalKey, changedKey);
     }
 
+    [Fact]
+    public async Task TryComputeCacheKeyAsync_IgnoresNullAndBlankSelectedSetCodes()
+    {
+        var service = CreateService(moxfieldDeckImporter: new FakeMoxfieldDeckImporter(
+            entries: CreateCompanionFixtureEntries(includeBackgroundCommander: false)));
+        var request = new DeckAnalysisRequest
+        {
+            DeckInputSource = DeckInputSource.PublicUrl,
+            DeckSource = "https://www.moxfield.com/decks/test-prompt-cache-inputs",
+            WorkflowStep = 2,
+            SelectedSetCodes = ["neo"]
+        };
+        var originalKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+
+        request.SelectedSetCodes = [null!, " neo ", " "];
+        var candidateKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+
+        Assert.False(string.IsNullOrEmpty(originalKey));
+        Assert.Equal(originalKey, candidateKey);
+    }
+
     /// <summary>
     /// Codex 73 MEDIUM: a lone carriage return (no line feed) must not survive into the rendered
     /// companion line — the shared whitespace collapse only splits on \n, so the companion path

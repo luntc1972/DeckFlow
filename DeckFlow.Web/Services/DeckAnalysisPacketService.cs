@@ -341,7 +341,10 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
             ProtectedCards: request.ProtectedCards.Trim(),
             CompanionName: request.CompanionName.Trim(),
             DeckProfileJson: request.DeckProfileJson.Trim(),
-            SelectedSetCodes: request.SelectedSetCodes.Select(static value => value.Trim()).ToArray(),
+            SelectedSetCodes: request.SelectedSetCodes
+                .Where(static value => !string.IsNullOrWhiteSpace(value))
+                .Select(static value => value.Trim())
+                .ToArray(),
             SetPacketText: request.SetPacketText.Trim(),
             SetUpgradeFocus: request.SetUpgradeFocus.Trim(),
             SetUpgradeResponseJson: request.SetUpgradeResponseJson.Trim());
