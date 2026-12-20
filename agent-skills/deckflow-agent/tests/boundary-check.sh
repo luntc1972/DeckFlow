@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run from the repo root with restored projects and the Windows .NET SDK.
+# Run from the repo root with restored projects. Set DECKFLOW_AGENT_CLI to
+# the published binary to use the native Linux SDK branch.
 # Use --no-restore and --no-build so these checks do not fetch dependencies.
 skill_dir=agent-skills/deckflow-agent
 if [[ ! -f $skill_dir/SKILL.md || ! -d DeckFlow.CLI ]]; then
@@ -35,6 +36,20 @@ test_rejection() {
         fail "$description (expected exit 2 and: $expected_message; got exit $status)"
     fi
 }
+
+native=false
+if [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
+    native=true
+    if [[ $(uname -s) != Linux ]] || ! sdk=$(type -P dotnet) ||
+        [[ $(od -An -tx1 -N4 -- "$sdk") != ' 7f 45 4c 46' ]]; then
+        fail 'Native boundary checks require a Linux dotnet SDK.'
+        exit 1
+    fi
+    if [[ $DECKFLOW_AGENT_CLI != /* || ! -f $DECKFLOW_AGENT_CLI || ! -x $DECKFLOW_AGENT_CLI ]]; then
+        fail 'Native boundary checks require an absolute path to an executable published binary.'
+        exit 1
+    fi
+fi
 
 private_dir=$work_dir/'private files'
 mkdir -p -- "$private_dir/session" "$work_dir/session"
@@ -260,7 +275,7 @@ PYTHON
     else
         fail 'dry run denies the mixed-case on-disk private path when typed lowercase'
     fi
-else
+elif ! $native; then
     printf 'SKIP on-disk private path test requires a Windows-mounted checkout\n'
 fi
 
@@ -454,9 +469,31 @@ else
     pass 'skill mentions privileged actions only in explicit prohibitions'
 fi
 
-# AgentRunStore requires local fixed NTFS and rejects data directories in a git
-# checkout. Create a sibling of the checkout and translate the path for .NET.
-if command -v wslpath > /dev/null && command -v dotnet.exe > /dev/null; then
+# Why: Native AgentRunStore rejects unsupported filesystems and Git ancestors.
+if $native; then
+    real_home=$(python3 -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)')
+    real_home=$(realpath -e -- "$real_home")
+    ancestor=$real_home
+    while :; do
+        read -r owner mode <<< "$(stat -c '%u %a' -- "$ancestor")"
+        if [[ ( $owner != 0 && $owner != "$EUID" ) || -e $ancestor/.git || -L $ancestor/.git ]] ||
+            (( (8#$mode & 022) != 0 )); then
+            fail "Native fixture home has an untrusted or Git ancestor: $ancestor"
+            exit 1
+        fi
+        [[ $ancestor != / ]] || break
+        ancestor=${ancestor%/*}
+        ancestor=${ancestor:-/}
+    done
+    state_dir=$(mktemp -d "$real_home/deckflow-boundary.XXXXXXXX")
+    fs_type=$(findmnt -no FSTYPE -T "$state_dir") || fs_type=unknown
+    case "$fs_type" in
+        ext4|xfs|btrfs) ;;
+        *) fail "Native boundary state requires ext4, xfs or btrfs: $state_dir is $fs_type"; exit 1 ;;
+    esac
+    export TMPDIR=$state_dir
+    windows_path() { printf '%s\n' "$1"; }
+elif command -v wslpath > /dev/null && command -v dotnet.exe > /dev/null; then
     sdk=dotnet.exe
     windows_path() { wslpath -w "$1"; }
     export WSLENV="${WSLENV:+$WSLENV:}MTG_DATA_DIR:DOTNET_CLI_TELEMETRY_OPTOUT:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"
@@ -468,8 +505,11 @@ else
     exit 1
 fi
 
-repo_root=$(pwd -P)
-state_dir=$(mktemp -d "$(dirname -- "$repo_root")/deckflow-boundary.XXXXXXXX")
+# Why: The Windows store requires local fixed NTFS outside the checkout.
+if ! $native; then
+    repo_root=$(pwd -P)
+    state_dir=$(mktemp -d "$(dirname -- "$repo_root")/deckflow-boundary.XXXXXXXX")
+fi
 export MTG_DATA_DIR
 MTG_DATA_DIR=$(windows_path "$state_dir")
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true
@@ -547,5 +587,137 @@ check_cli_error StateMissing 4 status "$run_id"
 check_cli_error StateMissing 4 observe "$run_id" "$revision_id" not-a-tool
 check_cli_error StateMissing 4 preview "$run_id" <<< '{'
 check_cli_error StateMissing 4 rollback "$run_id" "$revision_id" "$target_id"
+
+if $native; then
+    agent=("$DECKFLOW_AGENT_CLI" agent)
+    check_cli_error StateMissing 4 status "$run_id"
+
+    # Why: A new fake home on trusted ancestry exercises D4 regardless of XDG_DATA_HOME.
+    native_home=$(mktemp -d "$state_dir/home.XXXXXXXX")
+    publish_dir=$native_home/.local/share/deckflow/agent-cli/linux-x64
+    binary=$publish_dir/DeckFlow.CLI
+    # Why: The wrong-owner fixture must remain traversable after chown.
+    owner_fixture=$native_home/.local
+    install -d -m 755 -- "$owner_fixture"
+    (
+        umask 077
+        mkdir -p -- "$publish_dir" "$native_home/.claude" "$native_home/private" "$native_home/temp"
+        touch -- "$publish_dir/runtime.dll"
+    )
+    install -m 755 -- "$DECKFLOW_AGENT_CLI" "$binary"
+    native_launch=("$run_id" --private-dir "$native_home/private" --agent-cli)
+    native_rejection() {
+        HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" TMPDIR="$native_home/temp" \
+            test_rejection "$1" "$2" "${native_launch[@]}" "${3:-$binary}"
+    }
+    if ! HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" TMPDIR="$native_home/temp" \
+        bash "$skill_dir/launch.sh" "${native_launch[@]}" "$DECKFLOW_AGENT_CLI" --dry-run > "$work_dir/published-dry-run"; then
+        fail 'launcher accepts the published binary tree'
+        exit 1
+    fi
+    pass 'launcher accepts the published binary tree'
+    if HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" XDG_DATA_HOME= TMPDIR="$native_home/temp" \
+        bash "$skill_dir/launch.sh" "${native_launch[@]}" "$binary" --dry-run > "$work_dir/binary-dry-run" &&
+        python3 - "$work_dir/binary-dry-run" "$binary" "$run_id" <<'PYTHON'
+import json
+import shlex
+import sys
+from pathlib import Path
+
+capture, binary, run_id = sys.argv[1:]
+output, settings = Path(capture).read_text(encoding="utf-8").split("\nSettings path: ", 1)
+argv = shlex.split(output.splitlines()[0].removeprefix("Claude argv: "))
+prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
+prompt = prompt_path.read_text(encoding="utf-8")
+assert f"`{binary} agent status {run_id}`" in prompt
+assert "dotnet run" not in prompt
+_, printed_json = settings.split("\n", 1)
+permissions = json.loads(printed_json)["permissions"]
+verbs = "status compare observe discover preview apply reject rollback finish".split()
+assert permissions["allow"] == [f"Bash({binary} agent {verb} {run_id}:*)" for verb in verbs] + [
+    f"Edit(/{argv[argv.index('--add-dir') + 1]}/**)"
+]
+assert not any("dotnet run" in rule for rule in permissions["allow"])
+for verb in ("init", "import"):
+    for prefix in (binary, "dotnet run --project DeckFlow.CLI --", "dotnet run --project DeckFlow.CLI --no-build --"):
+        assert f"Bash({prefix} agent {verb}:*)" in permissions["deny"]
+PYTHON
+    then
+        pass 'D4 binary path, exact allow and deny rules, and binary-only prompt'
+    else
+        fail 'D4 binary path, exact allow and deny rules, and binary-only prompt'
+        exit 1
+    fi
+
+    native_rejection 'binary path rejects a bad character' \
+        '--agent-cli path must contain only literal ASCII components without empty, . or .. components.' "$binary*"
+    for invalid in "$publish_dir//DeckFlow.CLI" "$publish_dir/./DeckFlow.CLI" "$publish_dir/../linux-x64/DeckFlow.CLI"; do
+        native_rejection 'binary path rejects an empty or dot component' \
+            '--agent-cli path must contain only literal ASCII components without empty, . or .. components.' "$invalid"
+    done
+    native_rejection 'binary path rejects a relative path' '--agent-cli path must be absolute.' "${binary#/}"
+    native_rejection 'binary path rejects a directory' '--agent-cli path must name a regular file.' "$publish_dir"
+    mv -- "$publish_dir" "$publish_dir.real"
+    ln -s -- "$publish_dir.real" "$publish_dir"
+    native_rejection 'binary path rejects a symlinked ancestor' '--agent-cli path must be canonical.'
+    rm -- "$publish_dir"
+    mv -- "$publish_dir.real" "$publish_dir"
+    chmod a-x -- "$binary"
+    native_rejection 'binary path rejects a nonexecutable file' '--agent-cli file must be executable by the launching user.'
+    chmod 755 -- "$binary"
+
+    for forbidden in "$native_home/private" "$native_home/.claude" "$native_home/.git"; do
+        mkdir -p -- "$forbidden"
+        mv -- "$publish_dir" "$forbidden/linux-x64"
+        expected="--agent-cli path must be outside the private, session input and Claude config directories: $forbidden"
+        if [[ $forbidden == */.git ]]; then
+            expected='--agent-cli path must be outside any .git directory.'
+        fi
+        native_rejection "binary path rejects ${forbidden##*/}" "$expected" "$forbidden/linux-x64/DeckFlow.CLI"
+        mv -- "$forbidden/linux-x64" "$publish_dir"
+    done
+
+    # Why: Seed the newly allocated input directory before the launcher checks containment.
+    input_fixture=$native_home/temp/input-fixture
+    cat > "$work_dir/input-fixture-env" <<'BASH'
+mktemp() { command mkdir -- "$input_fixture" && printf '%s\n' "$input_fixture"; }
+mkdir() { command mkdir "$@" && mv -- "$publish_dir" "$input_fixture/input/linux-x64"; }
+BASH
+    BASH_ENV="$work_dir/input-fixture-env" input_fixture="$input_fixture" publish_dir="$publish_dir" \
+        native_rejection 'binary path rejects the session input directory' \
+        "--agent-cli path must be outside the private, session input and Claude config directories: $input_fixture/input" \
+        "$input_fixture/input/linux-x64/DeckFlow.CLI"
+    mv -- "$input_fixture/input/linux-x64" "$publish_dir"
+
+    ln -s -- "$binary" "$publish_dir/runtime-link"
+    native_rejection 'binary path rejects a symlink beside the executable' '--agent-cli publish tree must contain no symbolic links:'
+    rm -- "$publish_dir/runtime-link"
+    if command -v sudo > /dev/null && sudo -n true 2>/dev/null; then
+        sudo -n chown 65534 -- "$binary"
+        native_rejection 'binary path rejects a wrong-owner executable' '--agent-cli file must be owned by the launching user:'
+        sudo -n chown "$EUID" -- "$binary"
+        sudo -n chown 65534 -- "$publish_dir/runtime.dll"
+        native_rejection 'binary path rejects a wrong-owner runtime file' '--agent-cli publish tree must be owned by the launching user:'
+        sudo -n chown "$EUID" -- "$publish_dir/runtime.dll"
+        sudo -n chown 65534 -- "$owner_fixture"
+        native_rejection 'binary path rejects a wrong-owner ancestor' '--agent-cli ancestor must be owned by the launching user or root:'
+        sudo -n chown "$EUID" -- "$owner_fixture"
+    else
+        printf '%s\n' 'NOT RUN binary wrong-owner cases require passwordless sudo'
+    fi
+    chmod g+w -- "$binary"
+    native_rejection 'binary path rejects a writable executable' '--agent-cli file must have no group or other write bits:'
+    chmod g-w -- "$binary"
+    chmod g+w -- "$publish_dir/runtime.dll"
+    native_rejection 'binary path rejects a writable runtime file' '--agent-cli publish tree must have no group or other write bits:'
+    chmod g-w -- "$publish_dir/runtime.dll"
+    chmod g+w -- "${publish_dir%/*}"
+    native_rejection 'binary path rejects a writable ancestor' '--agent-cli ancestor must have no group or other write bits:'
+    chmod g-w -- "${publish_dir%/*}"
+
+    printf '{"permissions":{"allow":["Bash(%s agent status:*)"]}}\n' "$binary" > "$native_home/.claude/settings.json"
+    native_rejection 'binary settings reject an inherited overlapping Bash rule' \
+        "Cannot deny inherited Bash rule 'Bash($binary agent status:*)' from $native_home/.claude/settings.json"
+fi
 
 (( failures == 0 ))

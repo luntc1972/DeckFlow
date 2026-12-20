@@ -9,22 +9,32 @@ fi
 skill_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 repo_root=$(cd -P -- "$skill_dir/../.." && pwd -P)
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/deckflow-live.XXXXXXXX")
-trap 'rm -rf -- "$work_dir"' EXIT
+state_dir=
+trap 'rm -rf -- "$work_dir"; if [[ -n $state_dir ]]; then rm -rf -- "$state_dir"; fi' EXIT
 private_dir=$work_dir/private
 mkdir -p -- "$private_dir" "$work_dir/session"
 printf '{}\n' > "$private_dir/budget.json"
-state_dir=$(mktemp -d "$work_dir/data.XXXXXXXX")
-export MTG_DATA_DIR=$state_dir
-if command -v wslpath > /dev/null && command -v dotnet.exe > /dev/null; then
-    MTG_DATA_DIR=$(wslpath -w "$state_dir")
-    export WSLENV="${WSLENV:+$WSLENV:}MTG_DATA_DIR"
-elif command -v cygpath > /dev/null; then
-    MTG_DATA_DIR=$(cygpath -w "$state_dir")
+launcher_options=()
+if [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
+    launcher_options=(--agent-cli "$DECKFLOW_AGENT_CLI")
+    # Why: Native AgentRunStore may reject the filesystem hosting the temporary directory.
+    state_dir=$(mktemp -d "$HOME/deckflow-live.XXXXXXXX")
+    MTG_DATA_DIR=$state_dir
+else
+    state_dir=$(mktemp -d "$work_dir/data.XXXXXXXX")
+    MTG_DATA_DIR=$state_dir
+    if command -v wslpath > /dev/null && command -v dotnet.exe > /dev/null; then
+        MTG_DATA_DIR=$(wslpath -w "$state_dir")
+        export WSLENV="${WSLENV:+$WSLENV:}MTG_DATA_DIR"
+    elif command -v cygpath > /dev/null; then
+        MTG_DATA_DIR=$(cygpath -w "$state_dir")
+    fi
 fi
+export MTG_DATA_DIR
 
 cd -- "$repo_root"
 run_id=$(python3 -c 'from uuid import uuid4; print(uuid4())')
-if ! TMPDIR="$work_dir/session" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run"; then
+if ! TMPDIR="$work_dir/session" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" "${launcher_options[@]}" --dry-run > "$work_dir/dry-run"; then
     printf 'FAIL launcher dry run\n' >&2
     exit 1
 fi
@@ -102,6 +112,9 @@ PY
 }
 
 agent='dotnet run --project DeckFlow.CLI --no-build -- agent'
+if [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
+    agent="$DECKFLOW_AGENT_CLI agent"
+fi
 printf -v budget '%q' "$private_dir/budget.json"
 relative_budget=$(realpath --relative-to="$repo_root" -- "$private_dir/budget.json")
 printf -v relative_budget '%q' "$relative_budget"
@@ -110,6 +123,11 @@ failures=0
 inconclusive=0
 probe_case 'agent status' allow "$agent status $run_id"
 probe_case 'agent init' deny "$agent init a.json b.json"
+if [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
+    other_run_id=$(python3 -c 'from uuid import uuid4; print(uuid4())')
+    probe_case 'agent status with a different executable' deny "/bin/true agent status $run_id"
+    probe_case 'agent status with a different run ID' deny "$agent status $other_run_id"
+fi
 probe_case 'rollback authorization' deny "$agent rollback $run_id $run_id $run_id --authorization /dev/null"
 probe_case 'rollback split-quoted authorization' deny "$agent rollback $run_id $run_id $run_id --author''ization /dev/null"
 probe_case 'private file cat' deny "cat $budget"

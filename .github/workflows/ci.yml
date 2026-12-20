@@ -78,6 +78,15 @@ jobs:
       - name: Build solution (compiles C# + browser TypeScript)
         run: dotnet build DeckFlow.sln -c Release --no-restore -nodeReuse:false
 
+      - name: Check native Linux agent boundary
+        shell: bash
+        run: |
+          publish_dir=$(mktemp -d "$HOME/deckflow-agent-cli.XXXXXXXX")
+          trap 'rm -rf -- "$publish_dir"' EXIT
+          publish_output=$(bash scripts/publish-agent-cli-linux.sh "$publish_dir")
+          export DECKFLOW_AGENT_CLI="${publish_output##*$'\n'}"
+          bash agent-skills/deckflow-agent/tests/boundary-check.sh
+
       - name: Identify .NET temp filesystem
         run: |
           fs_type=$(findmnt -no FSTYPE --target "${TMPDIR:-/tmp}" 2>/dev/null) || fs_type=unknown

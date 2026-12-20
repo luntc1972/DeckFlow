@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 usage() {
-    printf 'Usage: %s <runId> --private-dir <dir> [--dry-run]\n' "${0##*/}" >&2
+    printf 'Usage: %s <runId> --private-dir <dir> [--agent-cli <path>] [--dry-run]\n' "${0##*/}" >&2
     exit 2
 }
 
@@ -30,12 +30,18 @@ contains_dir() {
 
 run_id=
 private_dir=
+unset agent_cli
 dry_run=false
 while (( $# )); do
     case "$1" in
         --private-dir)
             [[ $# -ge 2 && -z $private_dir && -n $2 && $2 != --* ]] || usage
             private_dir=$2
+            shift
+            ;;
+        --agent-cli)
+            [[ $# -ge 2 && ! ${agent_cli+x} ]] || usage
+            agent_cli=$2
             shift
             ;;
         --dry-run)
@@ -55,6 +61,20 @@ done
 guid_pattern='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
 [[ $run_id =~ $guid_pattern && $run_id != 00000000-0000-0000-0000-000000000000 ]] ||
     fail 'runId must be a nonempty GUID in D format.'
+
+check_cli_literal() {
+    local LC_ALL=C
+    local literal='^/?[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'
+    # Why: The matcher treats some punctuation as syntax even inside a path.
+    if [[ ! $agent_cli =~ $literal || /${agent_cli#/}/ == */./* || /${agent_cli#/}/ == */../* ]]; then
+        fail '--agent-cli path must contain only literal ASCII components without empty, . or .. components.'
+    fi
+    [[ $agent_cli == /* ]] || fail '--agent-cli path must be absolute.'
+}
+if [[ ${agent_cli+x} ]]; then
+    check_cli_literal
+fi
+agent_cli=${agent_cli-}
 
 skill_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 repo_root=$(cd -P -- "$skill_dir/../.." && pwd -P)
@@ -125,6 +145,45 @@ esac
 session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
 input_dir=$session_dir/input
 mkdir -m 700 -- "$input_dir"
+if [[ -n $agent_cli ]]; then
+    canonical_cli=$(realpath -- "$agent_cli" 2>/dev/null) &&
+        [[ $canonical_cli == "$agent_cli" ]] || fail '--agent-cli path must be canonical.'
+    [[ -f $agent_cli ]] || fail '--agent-cli path must name a regular file.'
+    [[ -x $agent_cli ]] || fail '--agent-cli file must be executable by the launching user.'
+    publish_dir=${agent_cli%/*}
+    publish_dir=${publish_dir:-/}
+    for forbidden_dir in "$private_dir" "$input_dir" "$claude_config_dir"; do
+        if contains_dir "$forbidden_dir" "$agent_cli"; then
+            fail "--agent-cli path must be outside the private, session input and Claude config directories: $forbidden_dir"
+        fi
+    done
+    [[ $publish_dir/ != */.git/* ]] || fail '--agent-cli path must be outside any .git directory.'
+
+    # Why: The native apphost loads files from the publish tree.
+    symlink=$(find -P "$publish_dir" -type l -print -quit) || fail '--agent-cli could not inspect the publish tree for symbolic links.'
+    [[ -z $symlink ]] || fail "--agent-cli publish tree must contain no symbolic links: $symlink"
+    cli_stat=$(stat -c '%u %a' -- "$agent_cli") || fail '--agent-cli could not inspect the file ownership and mode.'
+    read -r owner cli_mode <<< "$cli_stat"
+    [[ $owner == "$EUID" ]] || fail "--agent-cli file must be owned by the launching user: $agent_cli"
+    foreign=$(find -P "$publish_dir" ! -uid "$EUID" -print -quit) || fail '--agent-cli could not inspect publish tree ownership.'
+    [[ -z $foreign ]] || fail "--agent-cli publish tree must be owned by the launching user: $foreign"
+    ancestors=()
+    ancestor=$publish_dir
+    while [[ $ancestor != / ]]; do
+        ancestor=${ancestor%/*}
+        ancestor=${ancestor:-/}
+        ancestors+=("$ancestor")
+        owner=$(stat -c %u -- "$ancestor") || fail "--agent-cli could not inspect ancestor ownership: $ancestor"
+        [[ $owner == "$EUID" || $owner == 0 ]] || fail "--agent-cli ancestor must be owned by the launching user or root: $ancestor"
+    done
+    (( (8#$cli_mode & 022) == 0 )) || fail "--agent-cli file must have no group or other write bits: $agent_cli"
+    writable=$(find -P "$publish_dir" -perm /022 -print -quit) || fail '--agent-cli could not inspect publish tree write bits.'
+    [[ -z $writable ]] || fail "--agent-cli publish tree must have no group or other write bits: $writable"
+    for ancestor in "${ancestors[@]}"; do
+        mode=$(stat -c %a -- "$ancestor") || fail "--agent-cli could not inspect ancestor write bits: $ancestor"
+        (( (8#$mode & 022) == 0 )) || fail "--agent-cli ancestor must have no group or other write bits: $ancestor"
+    done
+fi
 export DECKFLOW_AGENT_INPUT_DIR=$input_dir
 wsl_entries+=(DECKFLOW_AGENT_INPUT_DIR/p)
 for entry in "${wsl_entries[@]}"; do
@@ -134,7 +193,7 @@ done
 settings_path=$session_dir/settings.json
 prompt_path=$session_dir/system-prompt.md
 
-python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_root" "$run_id" "$input_dir" <<'PY'
+python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_root" "$run_id" "$input_dir" "$agent_cli" <<'PY'
 import json
 import re
 import sys
@@ -243,7 +302,7 @@ def on_disk_spelling(path):
     return str(resolved)
 
 
-template, output, private_dir, user_config, repo_root, managed_root, run_id, input_dir = sys.argv[1:]
+template, output, private_dir, user_config, repo_root, managed_root, run_id, input_dir, agent_cli = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
 permissions["deny"].extend(["Bash(*DECKFLOW_AGENT_API_KEY*)", "Bash(*agent-api.key*)"])
@@ -253,7 +312,15 @@ if re.match(r"^/mnt/[A-Za-z](?:/|$)", private_dir):
 for path in dict.fromkeys(private_paths):
     permissions["deny"].extend([f"Read(/{path}/**)", f"Bash(*{path}*)"])
 
-permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]
+if agent_cli:
+    verbs = ("status", "compare", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
+    permissions["allow"] = [f"Bash({agent_cli} agent {verb} {run_id}:*)" for verb in verbs]
+    if (sum(rule.startswith("Bash(") for rule in permissions["allow"]) != 9
+            or any("dotnet run" in rule for rule in permissions["allow"])):
+        sys.exit("Invalid binary-mode allow list: expected nine Bash rules and no dotnet run rule.")
+    permissions["deny"].extend(f"Bash({agent_cli} agent {verb}:*)" for verb in ("init", "import"))
+else:
+    permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]
 approved = set(permissions["allow"])
 approved_commands = [rule[5:-3] for rule in approved]
 # Why: Claude Code matches Write tool calls against Edit rules and ignores path-scoped Write rules.
@@ -319,13 +386,27 @@ for path in inherited_files:
 Path(output).write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 PY
 
-{
+write_prompt() {
     printf 'Use the following local skill for this supervised DeckFlow session. The user supplied run ID %s.\n\n' "$run_id"
     printf 'The session preview input directory (DECKFLOW_AGENT_INPUT_DIR) is %s.\n\n' "$input_dir"
+    if [[ -n $agent_cli ]]; then
+        printf 'For this run, start with `%s agent status %s`.\n\n' "$agent_cli" "$run_id"
+    fi
     sed '1,/^---$/d' "$skill_dir/SKILL.md"
     printf '\n## Appended command reference\n\n'
     cat -- "$skill_dir/references/commands.md"
-} > "$prompt_path"
+}
+if [[ -n $agent_cli ]]; then
+    # Why: Render both sources together and fail closed if either adds an unhandled command form.
+    write_prompt | sed -E \
+        -e 's/`dotnet run --project DeckFlow\.CLI --` or `dotnet run --project DeckFlow\.CLI --no-build --`/`dotnet run --project DeckFlow.CLI --`/g' \
+        -e "s|dotnet run --project DeckFlow\\.CLI( --no-build)? --|$agent_cli|g" > "$prompt_path"
+    if grep -Fq 'dotnet run' "$prompt_path"; then
+        fail 'Binary-mode prompt contains an unhandled dotnet run command.'
+    fi
+else
+    write_prompt > "$prompt_path"
+fi
 
 claude_args=(
     --settings "$settings_path"
