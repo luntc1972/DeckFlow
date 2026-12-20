@@ -213,12 +213,18 @@ def reject_non_json_constant(value):
 
 
 def matches_path(pattern, parts):
-    if not pattern:
-        return not parts
-    head, *tail = pattern
-    if head == "**":
-        return any(matches_path(tail, parts[index:]) for index in range(len(parts) + 1))
-    return bool(parts) and fnmatchcase(parts[0], head) and matches_path(tail, parts[1:])
+    # Each entry tracks whether the pattern so far matches that path prefix.
+    matches = [True] + [False] * len(parts)
+    for segment in pattern:
+        if segment == "**":
+            for index in range(1, len(matches)):
+                matches[index] = matches[index] or matches[index - 1]
+        else:
+            matches = [False] + [
+                matched and fnmatchcase(part, segment)
+                for matched, part in zip(matches, parts)
+            ]
+    return matches[-1]
 
 
 def overlaps_input_write(rule, input_dir, repo_root, settings_path):

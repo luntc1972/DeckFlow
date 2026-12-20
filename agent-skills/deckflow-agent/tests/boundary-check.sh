@@ -343,6 +343,28 @@ for rule in 'Write' 'Write(//tmp/**)' 'Edit(//tmp/**)' 'Edit(*)' \
         "$run_id" --private-dir "$private_dir"
 done
 
+globstars=$(printf '**/%.0s' {1..40})
+rule="Edit(${globstars}deckflow-nonoverlapping/**)"
+printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
+if HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" \
+    timeout 5s bash "$skill_dir/launch.sh" --dry-run "$run_id" --private-dir "$private_dir" > "$work_dir/launch.log" 2>&1; then
+    pass 'launcher accepts an inherited non-overlapping Edit rule with 40 globstars within the timeout'
+else
+    fail 'launcher accepts an inherited non-overlapping Edit rule with 40 globstars within the timeout'
+fi
+
+rule="Edit(${globstars}input/**)"
+printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
+status=0
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" \
+    timeout 5s bash "$skill_dir/launch.sh" --dry-run "$run_id" --private-dir "$private_dir" > "$work_dir/launch.log" 2>&1 || status=$?
+if [[ $status == 2 ]] &&
+    grep -Fq -- "Cannot deny inherited write rule '$rule' from $fake_home/.claude/settings.local.json: it overlaps the DeckFlow agent session input directory." "$work_dir/launch.log"; then
+    pass 'launcher rejects an inherited overlapping Edit rule with 40 globstars within the timeout'
+else
+    fail 'launcher rejects an inherited overlapping Edit rule with 40 globstars within the timeout'
+fi
+
 rule='Edit(//tmp/{a,{b,c}}/**)'
 printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
 HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection 'launcher rejects an unsupported inherited write pattern' \
