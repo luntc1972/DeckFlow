@@ -16,6 +16,11 @@ public sealed partial class AgentRunStore
 {
     private const string StateFileName = "state.json";
     private const string TempSuffix = ".tmp-";
+    private const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private const UnixFileMode PrivateDirectoryMode = PrivateFileMode | UnixFileMode.UserExecute;
+    private const UnixFileMode GroupOrOtherMode =
+        UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+        | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -724,8 +729,14 @@ public sealed partial class AgentRunStore
                 checkedRoot = ChildPath(checkedRoot, component);
             }
 
-            var runsDirectory = ChildPath(checkedRoot, "agent-runs");
-            return action(ChildPath(runsDirectory, id.ToString("D")), id);
+            var runsDirectory = ChildPath(checkedRoot, "agent-runs", storeDirectory: true);
+            var runDirectory = ChildPath(runsDirectory, id.ToString("D"), storeDirectory: true);
+            if (!OperatingSystem.IsWindows())
+            {
+                ChildPath(runDirectory, "blobs", storeDirectory: true);
+            }
+
+            return action(runDirectory, id);
         }
         catch (StoreException exception)
         {
@@ -763,7 +774,7 @@ public sealed partial class AgentRunStore
 
     private static bool IsSeparator(char character) => character is '/' or '\\';
 
-    private static string ChildPath(string parent, string name)
+    private static string ChildPath(string parent, string name, bool storeDirectory = false)
     {
         if (name.Length == 0 || name is "." or ".." || name.Any(IsSeparator) || Path.IsPathRooted(name))
         {
@@ -776,9 +787,18 @@ public sealed partial class AgentRunStore
             throw new StoreException(AgentErrorCode.PathTraversal);
         }
 
-        if (GetAttributes(path) is { } attributes && (attributes & FileAttributes.ReparsePoint) != 0)
+        if (GetAttributes(path) is { } attributes)
         {
-            throw new StoreException(AgentErrorCode.PathTraversal);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new StoreException(AgentErrorCode.PathTraversal);
+            }
+
+            if (storeDirectory && !OperatingSystem.IsWindows() && (attributes & FileAttributes.Directory) != 0
+                && (File.GetUnixFileMode(path) & GroupOrOtherMode) != 0)
+            {
+                throw new StoreException(AgentErrorCode.RunRootRejected);
+            }
         }
 
         return path;
@@ -800,7 +820,8 @@ public sealed partial class AgentRunStore
     {
         if (!OperatingSystem.IsWindows())
         {
-            Directory.CreateDirectory(runDirectory);
+            CreateStoreDirectory(Path.GetDirectoryName(runDirectory)!);
+            CreateStoreDirectory(runDirectory);
             return;
         }
 
@@ -831,10 +852,40 @@ public sealed partial class AgentRunStore
         }
     }
 
+    private static void CreateStoreDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+            return;
+        }
+
+        Directory.CreateDirectory(path, PrivateDirectoryMode);
+
+        // Why: A directory created concurrently keeps its original permissions.
+        ChildPath(Path.GetDirectoryName(path)!, Path.GetFileName(path), storeDirectory: true);
+    }
+
+    private static FileStream OpenStoreFile(string path, FileMode mode, FileAccess access)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return new FileStream(path, mode, access, FileShare.None);
+        }
+
+        return new FileStream(path, new FileStreamOptions
+        {
+            Mode = mode,
+            Access = access,
+            Share = FileShare.None,
+            UnixCreateMode = PrivateFileMode,
+        });
+    }
+
     private FileStream AcquireLock(string runDirectory)
     {
         var path = ChildPath(runDirectory, "run.lock");
-        return RetryIo(() => new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None), sharingOnly: false);
+        return RetryIo(() => OpenStoreFile(path, FileMode.OpenOrCreate, FileAccess.ReadWrite), sharingOnly: false);
     }
 
     private static AgentRunState? RecoverAndReadState(string runDirectory, Guid runId)
@@ -963,7 +1014,7 @@ public sealed partial class AgentRunStore
         var path = BlobPath(runDirectory, hash);
         if (ReadVerifiedBlob(path, hash) is null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            CreateStoreDirectory(Path.GetDirectoryName(path)!);
             WriteAtomically(path, bytes, replace: false);
         }
 
@@ -1006,7 +1057,7 @@ public sealed partial class AgentRunStore
         var created = false;
         try
         {
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var stream = OpenStoreFile(temp, FileMode.CreateNew, FileAccess.Write))
             {
                 created = true;
                 stream.Write(bytes);

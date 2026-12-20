@@ -73,7 +73,7 @@ public sealed partial class AgentRunStore
             FileStream snapshotLock;
             try
             {
-                snapshotLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                snapshotLock = OpenStoreFile(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite);
             }
             catch (IOException exception) when (IsSharingViolation(exception) || !OperatingSystem.IsWindows())
             {

@@ -496,8 +496,16 @@ public sealed partial class AgentCommandTests
         const string catalog = """{"cards":{"00000000-0000-0000-0000-000000000001":{"commanderFacts":{"faceTexts":[],"keywords":[],"oracleText":"","typeLine":"Legendary Creature \u2014 Human"},"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":false,"maxCopies":null},"name":"Fixture Commander"},"00000000-0000-0000-0000-000000000002":{"commanderFacts":null,"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":true,"maxCopies":null},"name":"Island"},"00000000-0000-0000-0000-000000000003":{"commanderFacts":null,"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":false,"maxCopies":null},"name":"Fixture Cut"}},"kind":"deckflow.agent.card-catalog.v2"}""";
         const string revision = """{"baseRevisionId":null,"createdAt":"2026-12-13T12:00:00\u002B00:00","deckHash":"591ac61c0437ed6f0c3f65b8e35784925be80ea59628230f688b9b6a77f4adcf","entries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"intentRevisionId":"00000000-0000-0000-0000-000000000000","revisionId":"d38d6174-62ac-4e50-ba22-d4e9720f88c5"}""";
 
-        var directory = Directory.CreateDirectory(Path.Combine(run.Root, "agent-runs", runId));
-        var blobs = directory.CreateSubdirectory("blobs");
+        var runsDirectory = Path.Combine(run.Root, "agent-runs");
+        if (!OperatingSystem.IsWindows())
+        {
+            AgentStoreTestDirectories.Create(runsDirectory);
+        }
+
+        var directory = AgentStoreTestDirectories.Create(Path.Combine(runsDirectory, runId));
+        var blobs = OperatingSystem.IsWindows()
+            ? directory.CreateSubdirectory("blobs")
+            : AgentStoreTestDirectories.Create(Path.Combine(directory.FullName, "blobs"));
         File.WriteAllText(Path.Combine(directory.FullName, "state.json"), state);
         File.WriteAllText(Path.Combine(blobs.FullName, "a590bd0ba25926dc9a3366a74d084e92e90571f3f30817a78b2dbcb913cb2f37.json"), catalog);
         File.WriteAllText(Path.Combine(blobs.FullName, "76198b6fa3080d2b651498fba7b16ad94fc1495340cac5313b4b9bda3ef50ef4.json"), revision);

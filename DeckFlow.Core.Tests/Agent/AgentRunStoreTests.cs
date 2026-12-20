@@ -7,7 +7,7 @@ using Xunit;
 namespace DeckFlow.Core.Tests.Agent;
 
 /// <summary>Exercises run-root rejection, first commit, and interrupted-write recovery.</summary>
-public sealed class AgentRunStoreTests : IDisposable
+public sealed partial class AgentRunStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 11, 16, 0, 0, TimeSpan.Zero);
     private readonly string _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("D"));
@@ -101,7 +101,12 @@ public sealed class AgentRunStoreTests : IDisposable
         using var blob = JsonDocument.Parse("""{"z":1,"a":2}""");
 
         Assert.Equal(AgentErrorCode.StateMissing, store.Open(runId).Error);
-        Directory.CreateDirectory(runDirectory);
+        if (!OperatingSystem.IsWindows())
+        {
+            AgentStoreTestDirectories.Create(Path.GetDirectoryName(runDirectory)!);
+        }
+
+        AgentStoreTestDirectories.Create(runDirectory);
         var abandonedFirstWrite = Path.Combine(runDirectory, "state.json.tmp-" + Guid.NewGuid().ToString("D"));
         File.WriteAllText(abandonedFirstWrite, "{");
         Assert.Equal(AgentErrorCode.StateMissing, store.Open(runId).Error);

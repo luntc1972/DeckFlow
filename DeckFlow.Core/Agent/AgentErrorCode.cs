@@ -38,7 +38,7 @@ public enum AgentErrorCode
     /// <summary>The run input is missing or structurally invalid.</summary>
     InvalidRunInput = 10,
 
-    /// <summary>The run root must be fully qualified and on local fixed NTFS on Windows or on ext4, xfs, or btrfs on Linux with no mount below it.</summary>
+    /// <summary>The run root must be fully qualified and on local fixed NTFS on Windows or on ext4, xfs, or btrfs on Linux with no mount below it. On Unix, store directories must have no group or other permission bits.</summary>
     RunRootRejected = 11,
 
     /// <summary>A run ID or storage path escapes the permitted path rules.</summary>
