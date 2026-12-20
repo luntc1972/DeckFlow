@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using DeckFlow.CLI.ScryfallBulk;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Services.CutLab;

@@ -1,5 +1,6 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Research;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
