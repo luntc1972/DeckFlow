@@ -66,7 +66,7 @@ _edhrec-brackets/
 
 The fetcher is resumable by design:
 
-- The script reuses valid JSON cell files with the requested scale. An absent scale marker
+- The script reuses valid JSON cell files with a non-empty deck list and the requested scale. An absent scale marker
   counts as `old`. Cells for shared slugs such as `exhibition` also require
   `scale_confirmed_by_unique_slug: true` for reuse.
 - The script re-fetches truncated, corrupt, and other-scale cells. On a live run, it renames an
@@ -75,6 +75,8 @@ The fetcher is resumable by design:
   successfully fetched cell for that unique slug confirms the scale. Separate output directories
   preserve both versions of a shared slug.
 - Re-running after a full successful fetch should make zero network requests.
+
+Run the offline regression tests from the repo root with `python3 -m unittest discover -s scripts/edhrec-brackets -p 'test_*.py'`.
 
 ## Coverage And Failure Rules
 
