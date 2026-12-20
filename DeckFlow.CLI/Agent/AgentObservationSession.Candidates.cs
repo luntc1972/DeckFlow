@@ -26,8 +26,7 @@ public sealed partial class AgentObservationSession
             return Task.FromResult(Failure<ObservedCandidates>(AgentErrorCode.InvalidRunInput));
         }
 
-        // Why: Build may only surface candidates from its sealed approved list.
-        var authorized = spec.Mode != AgentMode.Build && AllowsEdhrec(spec.Authorization);
+        var authorized = AllowsEdhrec(spec.Authorization);
         return ObserveAsync<CandidateObservation, ObservedCandidates>(
             source, Candidates, new { }, [],
             async (services, token) =>
@@ -47,7 +46,7 @@ public sealed partial class AgentObservationSession
             result => (result.Candidates.Sources.All(candidateSource => candidateSource.Candidates.Count == 0), AgentEvidenceCompleteness.Complete),
             // Why: Older cached evidence treated capped or failed name resolution as complete.
             cancellationToken, project: result => result.Candidates,
-            settingsFingerprint: spec.Mode == AgentMode.Build ? "build-board-candidates-v1" : "canonical-card-ids-v2",
+            settingsFingerprint: spec.Mode == AgentMode.Build ? "build-pool-candidates-v2" : "canonical-card-ids-v2",
             // Why: Retry incomplete name resolution without marking the EDHREC and board evidence truncated.
             canCache: result => result.CanCache);
     }
@@ -99,17 +98,9 @@ public sealed partial class AgentObservationSession
             });
         }
 
-        if (spec.Mode == AgentMode.Build)
-        {
-            return new(new ObservedCandidates
-            {
-                Sources = sources,
-                Note = "Build candidates are limited to sealed boards and the approved pool.",
-            }, true);
-        }
-
         var remoteCandidates = edhrec is { Succeeded: true }
-            ? RankEdhrecCandidates(edhrec.Entries, newEntries, newNames, seen, names, approvedIds, allLegal)
+            ? RankEdhrecCandidates(edhrec.Entries, newEntries, newNames, seen, names, approvedIds, allLegal,
+                approvedOnly: spec.Mode == AgentMode.Build)
             : [];
         var (status, note) = edhrec switch
         {
@@ -256,22 +247,30 @@ public sealed partial class AgentObservationSession
     private static ObservedCandidate[] RankEdhrecCandidates(
         IReadOnlyList<EdhrecCommanderCardListEntry> entries, IReadOnlyList<EdhrecCommanderCardListEntry> newEntries,
         HashSet<string> newNames, HashSet<string> seen, IReadOnlyDictionary<Guid, string> names, HashSet<Guid> approvedIds,
-        bool allLegal)
+        bool allLegal, bool approvedOnly)
     {
         var approvedNames = approvedIds.Where(names.ContainsKey).Select(id => CardNormalizer.Normalize(names[id]))
             .ToHashSet(StringComparer.Ordinal);
-        var catalogIds = names.GroupBy(pair => CardNormalizer.Normalize(pair.Value), StringComparer.Ordinal)
+        var catalogIds = names.Where(pair => !approvedOnly || approvedIds.Contains(pair.Key))
+            .GroupBy(pair => CardNormalizer.Normalize(pair.Value), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Min(pair => pair.Key), StringComparer.Ordinal);
+        // Why: Unapproved Build entries must not consume rank slots or reach name resolution.
+        bool AddIfEligible(EdhrecCommanderCardListEntry entry)
+        {
+            var normalized = CardNormalizer.Normalize(entry.CardName);
+            return (!approvedOnly || approvedNames.Contains(normalized)) && seen.Add(normalized);
+        }
+
         var main = entries.Where(entry => !IsNewList(entry.ListHeader))
             .OrderByDescending(entry => entry.PotentialDecks is > 0
                 ? (decimal?)(entry.Decks ?? 0) / entry.PotentialDecks.Value : null)
             .ThenByDescending(entry => entry.Decks)
             .ThenBy(entry => entry.CardName, StringComparer.OrdinalIgnoreCase)
-            .Where(entry => seen.Add(CardNormalizer.Normalize(entry.CardName)))
+            .Where(AddIfEligible)
             .Take(MaxEdhrecMainCandidates);
 
         // Enumerate the capped main list first so only the entries it returns suppress New Cards entries.
-        return main.Concat(newEntries.Where(entry => seen.Add(CardNormalizer.Normalize(entry.CardName))))
+        return main.Concat(newEntries.Where(AddIfEligible))
             .Select((entry, index) =>
             {
                 var normalized = CardNormalizer.Normalize(entry.CardName);
