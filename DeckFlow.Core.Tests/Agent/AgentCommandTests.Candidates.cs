@@ -295,7 +295,9 @@ public sealed partial class AgentCommandTests
         });
         await run.InitAsync();
 
-        var sources = Sources(await ObserveCandidatesAsync(run));
+        var evidence = await ObserveCandidatesAsync(run);
+        Assert.Equal("canonical-card-ids-v2", Text(evidence.GetProperty("fingerprint"), "localVersion"));
+        var sources = Sources(evidence);
         Assert.Equal(new[] { true, false }, Candidates(sources[0]).Select(card => card.GetProperty("inPool").GetBoolean()));
         Assert.Equal(new[] { "FIXTURE CONSIDER", "Sol Ring" }, Names(sources[1]));
         Assert.Equal(new[] { true, false }, Candidates(sources[1]).Select(card => card.GetProperty("inPool").GetBoolean()));
