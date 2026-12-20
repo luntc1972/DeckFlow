@@ -47,6 +47,10 @@ public sealed record AgentRunState
     /// <summary>Gets the current immutable preview blob for each normalized change-set hash.</summary>
     public IReadOnlyDictionary<string, string> RevisionPreviews { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>Gets Build preview IDs in the order their previews were first stored.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? BuildPreviewOrder { get; init; }
+
     /// <summary>The schema version of the persisted state.</summary>
     [JsonRequired]
     public int SchemaVersion { get; init; } = 1;
@@ -101,6 +105,7 @@ public sealed record AgentRunState
         Finalization == other.Finalization &&
         RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)
             .SequenceEqual(other.RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)) &&
+        (BuildPreviewOrder ?? []).SequenceEqual(other.BuildPreviewOrder ?? [], StringComparer.Ordinal) &&
         AnalyzeVersions.OrderBy(version => version.Key)
             .SequenceEqual(other.AnalyzeVersions.OrderBy(version => version.Key)) &&
         SchemaVersion == other.SchemaVersion &&
@@ -130,6 +135,11 @@ public sealed record AgentRunState
         foreach (var preview in RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal))
         {
             hash.Add(preview);
+        }
+
+        foreach (var previewId in BuildPreviewOrder ?? [])
+        {
+            hash.Add(previewId, StringComparer.Ordinal);
         }
 
         foreach (var version in AnalyzeVersions.OrderBy(version => version.Key))

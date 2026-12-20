@@ -105,7 +105,10 @@ public sealed partial class AgentRunStore
             var stored = StoreRevisionArtifact(runDirectory, state, saved, out var hash);
             return stored with
             {
-                RevisionPreviews = new Dictionary<string, string>(state.RevisionPreviews) { [preview.Id] = hash }
+                RevisionPreviews = new Dictionary<string, string>(state.RevisionPreviews) { [preview.Id] = hash },
+                BuildPreviewOrder = reservationId.HasValue && state.RunSpec.Mode == AgentMode.Build
+                    ? [.. state.BuildPreviewOrder ?? [], preview.Id]
+                    : state.BuildPreviewOrder
             };
         });
         return result.Error is { } error

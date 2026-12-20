@@ -82,7 +82,13 @@ public sealed partial class AgentRunStore
         if (state.RunSpec.Mode == AgentMode.Build && state.Finalization is null && assessment == selectedPreview)
         {
             // Why: A final candidate can be evaluated and blocked before any apply attempt.
-            var latest = state.RevisionPreviews.Keys.Reverse()
+            // Older runs have reservation order as a fallback for previews without a recorded save order.
+            var latest = (state.BuildPreviewOrder ?? []).Reverse()
+                .Concat(state.Reservations.Reverse()
+                    .Where(reservation => reservation.Status == AgentReservationStatus.Succeeded)
+                    .Select(reservation => reservation.PreviewKey)
+                    .OfType<string>())
+                .Where(state.RevisionPreviews.ContainsKey)
                 .Select(id => LoadRevisionPreview(runDirectory, state, id))
                 .FirstOrDefault(preview => preview.Changes.BaseRevisionId == selectedId);
             if (latest is not null && latest.Evaluation.Decision != AgentEvaluationDecision.Accepted)
