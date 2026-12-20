@@ -11,14 +11,20 @@ namespace DeckFlow.Core.Tests.Agent;
 public sealed partial class AgentCommandTests
 {
     [Theory]
-    [InlineData(AgentGoalDirection.Increase)]
-    [InlineData(AgentGoalDirection.Decrease)]
-    public async Task Init_BuildWithUnboundedDirectionalGoal_RejectsWithoutStoringRun(AgentGoalDirection direction)
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Increase, null)]
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Decrease, null)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalUnit.Count, AgentGoalDirection.Increase, "draw")]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalUnit.Count, AgentGoalDirection.Decrease, "draw")]
+    [InlineData(AgentGoalKind.Bracket, AgentGoalUnit.Count, AgentGoalDirection.Increase, null)]
+    [InlineData(AgentGoalKind.Bracket, AgentGoalUnit.Count, AgentGoalDirection.Decrease, null)]
+    public async Task Init_BuildWithUnboundedDirectionalGoal_RejectsWithoutStoringRun(
+        AgentGoalKind kind, AgentGoalUnit unit, AgentGoalDirection direction, string? subject)
     {
         using var run = BuildFixture(goals: [new AgentGoal
         {
-            Kind = AgentGoalKind.Castability,
-            Unit = AgentGoalUnit.PercentagePoints,
+            Kind = kind,
+            Unit = unit,
+            Subject = subject,
             Direction = direction
         }]);
 
@@ -28,16 +34,26 @@ public sealed partial class AgentCommandTests
     }
 
     [Theory]
-    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Increase, 40, null)]
-    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Decrease, null, 40)]
-    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Maintain, null, null)]
-    [InlineData(AgentGoalKind.DeckCount, AgentGoalUnit.Count, AgentGoalDirection.Increase, null, null)]
-    [InlineData(AgentGoalKind.RequiredPackage, AgentGoalUnit.None, AgentGoalDirection.Increase, null, null)]
-    [InlineData(AgentGoalKind.StrategicAssessment, AgentGoalUnit.None, AgentGoalDirection.Increase, null, null)]
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Increase, 40, null, null)]
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Decrease, null, 40, null)]
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Maintain, null, null, null)]
+    [InlineData(AgentGoalKind.RoleCount, AgentGoalUnit.Count, AgentGoalDirection.Increase, 1, null, "draw")]
+    [InlineData(AgentGoalKind.Bracket, AgentGoalUnit.Count, AgentGoalDirection.Increase, 2, null, null)]
+    [InlineData(AgentGoalKind.DeckCount, AgentGoalUnit.Count, AgentGoalDirection.Increase, null, null, null)]
+    [InlineData(AgentGoalKind.RequiredPackage, AgentGoalUnit.None, AgentGoalDirection.Increase, null, null, null)]
+    [InlineData(AgentGoalKind.StrategicAssessment, AgentGoalUnit.None, AgentGoalDirection.Increase, null, null, null)]
     public async Task Init_BuildWithSupportedGoal_StoresRun(
-        AgentGoalKind kind, AgentGoalUnit unit, AgentGoalDirection direction, int? floor, int? ceiling)
+        AgentGoalKind kind, AgentGoalUnit unit, AgentGoalDirection direction, int? floor, int? ceiling, string? subject)
     {
-        var goal = new AgentGoal { Kind = kind, Unit = unit, Direction = direction, Floor = floor, Ceiling = ceiling };
+        var goal = new AgentGoal
+        {
+            Kind = kind,
+            Unit = unit,
+            Subject = subject,
+            Direction = direction,
+            Floor = floor,
+            Ceiling = ceiling
+        };
         using var run = BuildFixture(goals: [goal]);
 
         await run.InitAsync();
