@@ -49,7 +49,7 @@ public static class CutLabFloorDefaults
             return (declaredBracket.Value, cedhIntent, false);
         }
 
-        return (ManabaseAnalysisService.GetFallbackTier(mode), cedhIntent, true);
+        return (ManabaseModeDefaults.GetFallbackTier(mode), cedhIntent, true);
     }
 
     /// <summary>Resolves all nine Cut Lab role floors in stable role order, merging in any user overrides.</summary>
