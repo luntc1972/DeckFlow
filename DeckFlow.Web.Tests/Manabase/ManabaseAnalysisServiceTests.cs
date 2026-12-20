@@ -2249,10 +2249,7 @@ public sealed class ManabaseAnalysisServiceTests
         var service = new ManabaseAnalysisService(
             new NoSourceLoader(),
             resolver,
-            new FakeFeatureFlagCache(new Dictionary<string, bool>
-            {
-                [ManabaseAnalysisService.CommanderCastabilityFlagKey] = true,
-            }));
+            new FakeAnalysisFeatures(ManabaseAnalysisFeature.CommanderCastability));
 
         ManabaseAnalysisResult result = await service.AnalyzeLoadedDeckAsync(
             new DeckSourceLoadResult(entries, null, "Jegantha, the Wellspring"), "Typed Deck");
@@ -2264,6 +2261,59 @@ public sealed class ManabaseAnalysisServiceTests
         Assert.Equal(1, resolver.BatchCalls);
         Assert.Equal(new[] { "Jegantha, the Wellspring" }, resolver.SingleLookups);
         Assert.Empty(resolver.FallbackLookups);
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_TypedFeaturesAndRoleEvidence_ReachAnalyzedSpellsAndGateProviderCalls()
+    {
+        var entries = new List<DeckEntry>
+        {
+            Entry("Wilson, Refined Grizzly", 1, "commander"),
+            Land("Forest", 20),
+            Land("Mountain", 14),
+            Entry("Cultivate", 1, "mainboard"),
+            Entry("Arcane Signet", 1, "mainboard"),
+        };
+        var resolver = new FakeTypedCardResolver(
+            indexed: new[]
+            {
+                TypedBasicLand("Forest", "G"),
+                TypedBasicLand("Mountain", "R"),
+                TypedSpell("Wilson, Refined Grizzly", "{1}{G}", 2, "Legendary Creature — Bear Warrior"),
+                TypedSpell("Cultivate", "{2}{G}", 3, "Sorcery"),
+                TypedSpell("Arcane Signet", "{2}", 2, "Artifact"),
+            },
+            singles: Array.Empty<ScryfallCardData>());
+        var evidence = new FakeRoleEvidenceProvider(hasComboProvider: true)
+        {
+            // Casing differs from the deck entry on purpose: combo matching stays case-insensitive.
+            IncludedCombos = new IReadOnlyList<string>[] { new[] { "CULTIVATE", "Some Absent Card" } },
+        };
+
+        // Plan-presence needs the opening-hand block, so both typed features gate the role tagging.
+        var service = new ManabaseAnalysisService(
+            new NoSourceLoader(),
+            resolver,
+            new FakeAnalysisFeatures(ManabaseAnalysisFeature.MulliganEval, ManabaseAnalysisFeature.PlanPresence),
+            evidence);
+
+        ManabaseAnalysisResult result = await service.AnalyzeLoadedDeckAsync(
+            new DeckSourceLoadResult(entries, null), "Typed Evidence Deck");
+
+        SpellRequirement cultivate = Assert.Single(result.AnalyzedSpells, spell => spell.Name == "Cultivate");
+        Assert.True(cultivate.PlanRoles.HasFlag(PlanRole.TutorCombo));
+        Assert.Equal(1, evidence.ComboCalls);
+        Assert.Equal(1, evidence.CategoryCalls);
+        Assert.Contains("Cultivate", evidence.RequestedCategoryNames);
+
+        // Without the typed features no role evidence is requested at all.
+        var gatedEvidence = new FakeRoleEvidenceProvider(hasComboProvider: true);
+        var gatedService = new ManabaseAnalysisService(new NoSourceLoader(), resolver, new FakeAnalysisFeatures(), gatedEvidence);
+
+        await gatedService.AnalyzeLoadedDeckAsync(new DeckSourceLoadResult(entries, null), "Typed Gated Deck");
+
+        Assert.Equal(0, gatedEvidence.ComboCalls);
+        Assert.Equal(0, gatedEvidence.CategoryCalls);
     }
 
     [Fact]
@@ -2886,6 +2936,56 @@ public sealed class ManabaseAnalysisServiceTests
         Cmc = cmc,
         Rarity = "rare",
     };
+
+    // Typed feature double: exactly the listed features read as on.
+    private sealed class FakeAnalysisFeatures : IManabaseAnalysisFeatures
+    {
+        private readonly HashSet<ManabaseAnalysisFeature> _enabled;
+
+        public FakeAnalysisFeatures(params ManabaseAnalysisFeature[] enabled)
+        {
+            _enabled = new HashSet<ManabaseAnalysisFeature>(enabled);
+        }
+
+        public bool IsEnabled(ManabaseAnalysisFeature feature) => _enabled.Contains(feature);
+    }
+
+    // Typed role-evidence double: serves canned combos and no categories, counting each provider call.
+    private sealed class FakeRoleEvidenceProvider : IManabaseRoleEvidenceProvider
+    {
+        public FakeRoleEvidenceProvider(bool hasComboProvider)
+        {
+            HasComboProvider = hasComboProvider;
+        }
+
+        public bool HasComboProvider { get; }
+
+        public IReadOnlyList<IReadOnlyList<string>> IncludedCombos { get; init; } = Array.Empty<IReadOnlyList<string>>();
+
+        public int ComboCalls { get; private set; }
+
+        public int CategoryCalls { get; private set; }
+
+        public IReadOnlyCollection<string> RequestedCategoryNames { get; private set; } = Array.Empty<string>();
+
+        public Task<IReadOnlyList<IReadOnlyList<string>>> GetIncludedComboCardNamesAsync(
+            IReadOnlyList<DeckEntry> deckCards,
+            CancellationToken cancellationToken = default)
+        {
+            ComboCalls++;
+            return Task.FromResult(IncludedCombos);
+        }
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(
+            IReadOnlyCollection<string> cardNames,
+            CancellationToken cancellationToken = default)
+        {
+            CategoryCalls++;
+            RequestedCategoryNames = cardNames.ToList();
+            return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(
+                new Dictionary<string, IReadOnlyList<string>>());
+        }
+    }
 
     // Typed port double: serves a prebuilt index and single-name hits, with no Scryfall transport.
     private sealed class FakeTypedCardResolver : IManabaseCardResolver

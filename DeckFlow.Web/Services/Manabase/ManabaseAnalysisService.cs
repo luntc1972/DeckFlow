@@ -153,15 +153,17 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
 
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IManabaseCardResolver _cardResolver;
-    private readonly IFeatureFlagCache? _featureFlags;
-    private readonly ICategoryKnowledgeReader? _categoryKnowledge;
-    private readonly ICommanderSpellbookService? _spellbook;
+    private readonly IManabaseAnalysisFeatures? _features;
+    private readonly IManabaseRoleEvidenceProvider? _roleEvidence;
     private readonly ILogger<ManabaseAnalysisService> _logger;
     private readonly ICedhLandBaselineProvider? _cedhLandBaseline;
     private readonly IManabaseBaselineProvider? _manabaseBaseline;
 
     /// <summary>Creates the analysis service over the Scryfall transport providers.</summary>
-    /// <remarks>Compatibility overload: wraps the providers in a <c>ManabaseScryfallCardResolver</c>.</remarks>
+    /// <remarks>
+    /// Compatibility overload: wraps the providers in a <c>ManabaseScryfallCardResolver</c> and the flag
+    /// cache, category reader and Spellbook service in their typed Web adapters.
+    /// </remarks>
     public ManabaseAnalysisService(
         IDeckEntryLoader deckEntryLoader,
         IScryfallCardResolver scryfallCardResolver,
@@ -176,22 +178,21 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         : this(
             deckEntryLoader,
             new ManabaseScryfallCardResolver(scryfallCardResolver, collectionProtocol, collectionCardCache),
-            featureFlags,
-            categoryKnowledge,
-            spellbook,
+            new ManabaseAnalysisFeatureFlags(featureFlags),
+            new ManabaseRoleEvidenceProvider(categoryKnowledge, spellbook),
             logger,
             cedhLandBaseline,
             manabaseBaseline)
     {
     }
 
-    /// <summary>Creates the analysis service over a typed card resolver.</summary>
+    /// <summary>Creates the analysis service over typed card, feature and role-evidence ports.</summary>
+    /// <remarks>Absent features read as off; absent role evidence behaves as no combo and no category source.</remarks>
     internal ManabaseAnalysisService(
         IDeckEntryLoader deckEntryLoader,
         IManabaseCardResolver cardResolver,
-        IFeatureFlagCache? featureFlags = null,
-        ICategoryKnowledgeReader? categoryKnowledge = null,
-        ICommanderSpellbookService? spellbook = null,
+        IManabaseAnalysisFeatures? features = null,
+        IManabaseRoleEvidenceProvider? roleEvidence = null,
         ILogger<ManabaseAnalysisService>? logger = null,
         ICedhLandBaselineProvider? cedhLandBaseline = null,
         IManabaseBaselineProvider? manabaseBaseline = null)
@@ -201,9 +202,8 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
 
         _deckEntryLoader = deckEntryLoader;
         _cardResolver = cardResolver;
-        _featureFlags = featureFlags;
-        _categoryKnowledge = categoryKnowledge;
-        _spellbook = spellbook;
+        _features = features;
+        _roleEvidence = roleEvidence;
         _logger = logger ?? NullLogger<ManabaseAnalysisService>.Instance;
         _cedhLandBaseline = cedhLandBaseline;
         _manabaseBaseline = manabaseBaseline;
@@ -284,32 +284,32 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         // Read the bundled manabase accuracy flag BEFORE classification — the ramp/draw land-target
         // credit, land-ramp sim source, and pay-life untapped land handling are all built before the
         // analyzer path runs, so reading this after Resolve would be too late.
-        bool accuracy = IsFlagOn(AccuracyFlagKey);
+        bool accuracy = IsFeatureOn(ManabaseAnalysisFeature.Accuracy);
         bool rampCreditV2 = accuracy;
         bool landRampSim = accuracy;
         bool payLifeUntapped = accuracy;
         bool checkLandUntapped = accuracy;
-        bool commanderCastability = IsFlagOn(CommanderCastabilityFlagKey);
-        bool showTapAnalyzer = IsFlagOn(TapAnalyzerFlagKey);
-        bool showMulliganEval = IsFlagOn(MulliganEvalFlagKey);
-        bool keepShapesFlag = IsFlagOn(KeepShapesFlagKey);
-        bool showFocusedTier = IsFlagOn(FocusedTierFlagKey);
-        bool showSourceList = IsFlagOn(SourceListFlagKey);
+        bool commanderCastability = IsFeatureOn(ManabaseAnalysisFeature.CommanderCastability);
+        bool showTapAnalyzer = IsFeatureOn(ManabaseAnalysisFeature.TapAnalyzer);
+        bool showMulliganEval = IsFeatureOn(ManabaseAnalysisFeature.MulliganEval);
+        bool keepShapesFlag = IsFeatureOn(ManabaseAnalysisFeature.KeepShapes);
+        bool showFocusedTier = IsFeatureOn(ManabaseAnalysisFeature.FocusedTier);
+        bool showSourceList = IsFeatureOn(ManabaseAnalysisFeature.SourceList);
         // Read BEFORE resolve: the flag gates the plan-role tagging (and its category + Spellbook I/O)
         // done during classification. Off = no extra I/O and PlanRoles stay None (byte-identical path).
         // ALSO require the opening-hand block (mulligan-eval): the "With a plan" line renders only inside
         // that block, so enabling plan-presence alone must not do the extra I/O + sim for a line that can
         // never show (Codex MED). Both flags on = the stat runs and surfaces.
-        bool showPlanPresence = IsFlagOn(PlanPresenceFlagKey) && showMulliganEval;
+        bool showPlanPresence = IsFeatureOn(ManabaseAnalysisFeature.PlanPresence) && showMulliganEval;
         bool keepShapes = keepShapesFlag && showMulliganEval;
-        bool interactionLens = IsFlagOn(CedhInteractionLensFlagKey);
+        bool interactionLens = IsFeatureOn(ManabaseAnalysisFeature.CedhInteractionLens);
         bool showCedhInteractionLens = interactionLens && options.Mode == ManabaseMode.Cedh;
-        bool ritualBurst = IsFlagOn(RitualBurstFlagKey);
-        bool ritualLandCredit = IsFlagOn(RitualLandCreditFlagKey);
-        bool scryCredit = IsFlagOn(ScryCreditFlagKey);
-        bool colorlessSnow = IsFlagOn(ColorlessSnowFlagKey);
-        bool restrictedLands = IsFlagOn(RestrictedLandsFlagKey);
-        bool cedhLandTarget = IsFlagOn(CedhLandTargetFlagKey);
+        bool ritualBurst = IsFeatureOn(ManabaseAnalysisFeature.RitualBurst);
+        bool ritualLandCredit = IsFeatureOn(ManabaseAnalysisFeature.RitualLandCredit);
+        bool scryCredit = IsFeatureOn(ManabaseAnalysisFeature.ScryCredit);
+        bool colorlessSnow = IsFeatureOn(ManabaseAnalysisFeature.ColorlessSnow);
+        bool restrictedLands = IsFeatureOn(ManabaseAnalysisFeature.RestrictedLands);
+        bool cedhLandTarget = IsFeatureOn(ManabaseAnalysisFeature.CedhLandTarget);
 
         ResolvedManabaseDeck resolved = await ResolveAndClassifyAsync(
                 loadDeckAsync,
@@ -357,7 +357,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         }
 
         // Fan the bundled accuracy flag out to the existing Core bools so the internal analyzer/classifier
-        // plumbing stays stable. Fail-safe OFF still comes from IsFlagOn above.
+        // plumbing stays stable. Fail-safe OFF still comes from IsFeatureOn above.
         bool useManaQuantity = accuracy;
         bool colorAwareMulligan = accuracy;
 
@@ -372,7 +372,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         // MQ-health-band: couple the verdict tier to the sim's composite-worst-color cast %. Fail-safe
         // OFF — seeded OFF; promoted to ON once the 9-deck calibration regression guard confirms no
         // Solid/Excellent deck regresses.
-        bool useHealthBandCastability = IsFlagOn(HealthBandCastabilityFlagKey);
+        bool useHealthBandCastability = IsFeatureOn(ManabaseAnalysisFeature.HealthBandCastability);
         bool useHealthBandHeadlineFloor = accuracy;
         // cEDH-only. Enabled with a resolved commander baseline (N>=10) nudges the target toward the
         // meta mean; enabled WITHOUT a baseline is the intended recalibrated path (drop the flat-28
@@ -420,7 +420,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
                 timing.Name,
                 timing.ElapsedMilliseconds)));
 
-        bool plainLanguage = IsFlagOn(PlainLanguageVerdictFlagKey);
+        bool plainLanguage = IsFeatureOn(ManabaseAnalysisFeature.PlainLanguageVerdict);
         ManabaseRampDrawBudget? budget = null;
         ManabaseVerdict? verdict = null;
         CardCastability? companionRow = null;
@@ -469,7 +469,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
                 stageTracker,
                 "community baseline lookup",
                 () => ManabaseBaselineResolver.BuildCommunityBaseline(
-                    IsFlagOn(BaselineFlagKey) ? _manabaseBaseline : null,
+                    IsFeatureOn(ManabaseAnalysisFeature.Baseline) ? _manabaseBaseline : null,
                     tier, cedhIntent, bracketSource, resolved.CommanderNames, report)),
             ShowFocusedTier = showFocusedTier,
             ShowTapAnalyzer = showTapAnalyzer,
@@ -520,12 +520,10 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             resolved.InputSummary, resolved.Unresolved, resolved.FallbackNotice, resolved.Deck.CostSuggestions);
     }
 
-    // True only when the named flag exists in the snapshot AND is enabled. Fail-safe OFF: a missing
-    // key returns false (unlike IFeatureFlagCache.IsEnabled, which defaults missing keys ON).
-    private bool IsFlagOn(string key)
-        => _featureFlags is { } flags
-            && flags.Snapshot().TryGetValue(key, out bool enabled)
-            && enabled;
+    // One independent read per call, never prefetched or memoized. Fail-safe OFF: absent features read
+    // false, and the Web adapter reads a missing flag key as false.
+    private bool IsFeatureOn(ManabaseAnalysisFeature feature)
+        => _features is { } features && features.IsEnabled(feature);
 
     // Validates the raw source text and loads it through the shared loader. Source-only concerns live
     // here so the typed entry point, which already holds parsed entries, never touches them.
@@ -735,22 +733,19 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
     {
         // Source 2 (combo pieces), fetched once. Fail-open: a Spellbook outage leaves the set empty.
         var comboNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (_spellbook is not null)
+        if (_roleEvidence is { HasComboProvider: true } roleEvidence)
         {
             try
             {
-                CommanderSpellbookResult? combos = await TrackStageAsync(
+                IReadOnlyList<IReadOnlyList<string>> combos = await TrackStageAsync(
                     stageTracker,
                     "Commander Spellbook combos",
-                    () => _spellbook.FindCombosAsync(deckCards, cancellationToken)).ConfigureAwait(false);
-                if (combos is not null)
+                    () => roleEvidence.GetIncludedComboCardNamesAsync(deckCards, cancellationToken)).ConfigureAwait(false);
+                foreach (IReadOnlyList<string> comboCardNames in combos)
                 {
-                    foreach (SpellbookCombo combo in combos.IncludedCombos)
+                    foreach (string cardName in comboCardNames)
                     {
-                        foreach (string cardName in combo.CardNames)
-                        {
-                            comboNames.Add(cardName);
-                        }
+                        comboNames.Add(cardName);
                     }
                 }
             }
@@ -808,14 +803,14 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
     private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesFailOpenAsync(
         IReadOnlyCollection<string> cardNames, CancellationToken cancellationToken)
     {
-        if (_categoryKnowledge is null || cardNames.Count == 0)
+        if (_roleEvidence is null || cardNames.Count == 0)
         {
             return EmptyCategories;
         }
 
         try
         {
-            return await _categoryKnowledge.GetCategoriesForNamesAsync(cardNames, cancellationToken).ConfigureAwait(false);
+            return await _roleEvidence.GetCategoriesForNamesAsync(cardNames, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

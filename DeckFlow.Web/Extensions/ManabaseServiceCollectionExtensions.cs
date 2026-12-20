@@ -33,9 +33,10 @@ public static class ManabaseServiceCollectionExtensions
                     sp.GetRequiredService<IScryfallCollectionProtocol>(),
                     // Why: require the singleton so a dropped registration fails loudly instead of disabling the cache.
                     sp.GetRequiredService<ScryfallCollectionCardCache>()),
-                sp.GetService<IFeatureFlagCache>(),
-                sp.GetService<ICategoryKnowledgeReader>(),
-                sp.GetService<ICommanderSpellbookService>(),
+                new ManabaseAnalysisFeatureFlags(sp.GetService<IFeatureFlagCache>()),
+                new ManabaseRoleEvidenceProvider(
+                    sp.GetService<ICategoryKnowledgeReader>(),
+                    sp.GetService<ICommanderSpellbookService>()),
                 sp.GetService<ILogger<ManabaseAnalysisService>>(),
                 sp.GetService<ICedhLandBaselineProvider>(),
                 sp.GetService<IManabaseBaselineProvider>()));
