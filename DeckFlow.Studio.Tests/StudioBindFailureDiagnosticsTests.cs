@@ -31,7 +31,7 @@ public sealed class StudioBindFailureDiagnosticsTests
     [Fact]
     public void IsBindFailure_AddressAlreadyInUse_ReturnsTrue()
     {
-        var exception = new IOException("Failed to bind to address http://localhost:5271: address already in use.");
+        var exception = new IOException("Address already in use");
 
         Assert.True(StudioBindFailureDiagnostics.IsBindFailure(exception));
     }
