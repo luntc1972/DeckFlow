@@ -1,3 +1,4 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
@@ -94,12 +95,12 @@ public static class ToolServicesServiceCollectionExtensions
     {
         services.AddMemoizingDeckEntryLoader();
         services.AddScoped<IBracketClassificationService>(sp =>
-            new BracketClassificationService(
+            BracketClassificationComposition.Create(
                 sp.GetRequiredService<MemoizingDeckEntryLoader>(),
                 sp.GetRequiredService<ICommanderSpellbookService>(),
                 sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
-                sp.GetService<ILogger<BracketClassificationService>>()));
+                sp.GetService<ILoggerFactory>()?.CreateLogger(BracketClassificationComposition.LoggerCategory)));
         return services;
     }
 

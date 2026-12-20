@@ -1,19 +1,16 @@
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
-using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace DeckFlow.Web.Services.Bracket;
+namespace DeckFlow.Core.Bracket;
 
 /// <summary>
 /// Orchestrates the bracket classification pipeline: load a deck from a URL or pasted
-/// text, detect two-card combos via Commander Spellbook (null result = unavailable, not
-/// zero combos — BRACKET-03), evaluate the deck with the Core <see cref="DeckFlow.Core.Commander.CommanderEvaluator"/>, and build
-/// the paste artifact via <see cref="BracketPromptVariantRegistry"/>.
+/// text, detect two-card combos through <see cref="IBracketComboEvidenceProvider"/> (unavailable evidence is not
+/// zero combos — BRACKET-03), evaluate the deck with the Core <see cref="CommanderEvaluator"/>, and build
+/// the paste artifact via <see cref="IBracketArtifactBuilder"/>.
 /// </summary>
 public sealed class BracketClassificationService : IBracketClassificationService
 {
@@ -21,29 +18,34 @@ public sealed class BracketClassificationService : IBracketClassificationService
     private const int MaxDeckSourceChars = 100_000;
 
     private readonly IDeckEntryLoader _deckEntryLoader;
-    private readonly ICommanderSpellbookService _spellbookService;
+    private readonly IBracketComboEvidenceProvider _comboEvidenceProvider;
     private readonly ICommanderRulesetProvider _rulesetProvider;
-    private readonly BracketPromptVariantRegistry _registry;
-    private readonly ILogger<BracketClassificationService> _logger;
+    private readonly IBracketArtifactBuilder _artifactBuilder;
+    private readonly ILogger _logger;
 
     /// <summary>Creates the classification service.</summary>
-    internal BracketClassificationService(
+    /// <param name="deckEntryLoader">Loads a deck from a URL or pasted text.</param>
+    /// <param name="comboEvidenceProvider">Supplies two-card combo evidence for the loaded entries.</param>
+    /// <param name="rulesetProvider">Supplies the active Commander ruleset.</param>
+    /// <param name="artifactBuilder">Renders the paste-ready artifact for the requested platform.</param>
+    /// <param name="logger">Receives classification diagnostics; defaults to <see cref="NullLogger.Instance"/>.</param>
+    public BracketClassificationService(
         IDeckEntryLoader deckEntryLoader,
-        ICommanderSpellbookService spellbookService,
+        IBracketComboEvidenceProvider comboEvidenceProvider,
         ICommanderRulesetProvider rulesetProvider,
-        BracketPromptVariantRegistry registry,
-        ILogger<BracketClassificationService>? logger = null)
+        IBracketArtifactBuilder artifactBuilder,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(deckEntryLoader);
-        ArgumentNullException.ThrowIfNull(spellbookService);
+        ArgumentNullException.ThrowIfNull(comboEvidenceProvider);
         ArgumentNullException.ThrowIfNull(rulesetProvider);
-        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(artifactBuilder);
 
         _deckEntryLoader = deckEntryLoader;
-        _spellbookService = spellbookService;
+        _comboEvidenceProvider = comboEvidenceProvider;
         _rulesetProvider = rulesetProvider;
-        _registry = registry;
-        _logger = logger ?? NullLogger<BracketClassificationService>.Instance;
+        _artifactBuilder = artifactBuilder;
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <inheritdoc />
@@ -129,12 +131,11 @@ public sealed class BracketClassificationService : IBracketClassificationService
         bool declaredExtraTurnPlan,
         CancellationToken cancellationToken)
     {
-        // Null means unavailable. Select uses the full set of complete Spellbook pairs.
-        CommanderSpellbookResult? comboResult = await _spellbookService
-            .FindCombosAsync(load.Entries, cancellationToken)
+        // Unavailable evidence is distinct from none found; the provider decides which one applies.
+        CommanderComboEvidence comboEvidence = await _comboEvidenceProvider
+            .GetEvidenceAsync(load.Entries, cancellationToken)
             .ConfigureAwait(false);
 
-        var comboEvidence = CommanderComboEvidence.FromCombos(SpellbookTwoCardCombos.Select(comboResult));
         var ruleset = _rulesetProvider.Ruleset;
         var assessment = new CommanderEvaluator(ruleset).Evaluate(
             load.Entries.Where(entry => entry.Board is "mainboard" or "commander").Select(entry => entry.Name).ToArray(),
@@ -150,8 +151,8 @@ public sealed class BracketClassificationService : IBracketClassificationService
             comboEvidence.Status,
             comboEvidence.Pairs.Count);
 
-        string artifact = _registry.Build(
-            AiPlatform.Normalize(platform),
+        string artifact = _artifactBuilder.Build(
+            platform,
             assessment,
             deckName,
             ruleset,

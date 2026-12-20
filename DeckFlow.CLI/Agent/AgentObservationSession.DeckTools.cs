@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Collections.Concurrent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
@@ -12,7 +13,6 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
@@ -39,12 +40,12 @@ public sealed class BracketClassificationServiceTests
             new GeminiBracketPromptVariant(),
         });
 
-        return new BracketClassificationService(
+        return BracketClassificationComposition.Create(
             loader,
             spellbook,
             new EmbeddedCommanderRulesetProvider(),
             registry,
-            NullLogger<BracketClassificationService>.Instance);
+            NullLogger.Instance);
     }
 
     /// <summary>

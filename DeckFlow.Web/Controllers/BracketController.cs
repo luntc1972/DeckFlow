@@ -1,8 +1,8 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DeckFlow.Web.Controllers;

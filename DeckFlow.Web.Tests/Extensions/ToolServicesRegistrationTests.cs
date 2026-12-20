@@ -1,3 +1,4 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
@@ -6,7 +7,6 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Extensions;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Discovery;
@@ -176,6 +176,8 @@ public sealed class ToolServicesRegistrationTests
         static MemoizingDeckEntryLoader Loader(object service) => Assert.IsType<MemoizingDeckEntryLoader>(
             service.GetType().GetField("_deckEntryLoader", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(service));
 
+        // Why: the registered classifier must be the Core implementation, composed through the Web adapters.
+        Assert.IsType<BracketClassificationService>(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
         var first = Loader(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
         Assert.Same(first, Loader(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>()));
         var second = Loader(otherScope.ServiceProvider.GetRequiredService<IBracketClassificationService>());

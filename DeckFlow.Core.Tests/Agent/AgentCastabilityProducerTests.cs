@@ -1,7 +1,7 @@
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Tests.Agent.Fixtures;
-using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.DependencyInjection;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
 

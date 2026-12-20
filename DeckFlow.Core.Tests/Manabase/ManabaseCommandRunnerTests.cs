@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
@@ -9,7 +10,6 @@ using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using DeckFlow.CLI;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.Logging.Abstractions;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.FeatureFlags;

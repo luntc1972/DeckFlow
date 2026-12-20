@@ -2,10 +2,10 @@ using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Services.Bracket;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.Agent;

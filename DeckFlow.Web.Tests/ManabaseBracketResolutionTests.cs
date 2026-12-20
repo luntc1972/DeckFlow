@@ -4,6 +4,7 @@ using System.Net;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
@@ -499,9 +500,9 @@ public sealed class ManabaseBracketResolutionTests
             [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var spellbook = new EmptySpellbook();
-        var classifier = new BracketClassificationService(memo, spellbook, new EmbeddedCommanderRulesetProvider(),
+        var classifier = BracketClassificationComposition.Create(memo, spellbook, new EmbeddedCommanderRulesetProvider(),
             new BracketPromptVariantRegistry([new ChatGptBracketPromptVariant(), new ClaudeBracketPromptVariant(), new GeminiBracketPromptVariant()]),
-            NullLogger<BracketClassificationService>.Instance);
+            NullLogger.Instance);
         var analyzer = ManabaseAnalysisComposition.Create(memo, new FakeResolver(cards), flags,
             spellbook: spellbook,
             manabaseBaseline: new FakeManabaseBaselineProvider(new Dictionary<int, ManabaseBracketBaseline>
