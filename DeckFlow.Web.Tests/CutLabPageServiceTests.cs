@@ -76,14 +76,14 @@ public sealed class CutLabPageServiceTests
         var typedResult = await typed.AnalyzeAsync(entries, new CutLabAnalysisOptions());
 
         Assert.True(pageResult.HasResult);
-        Assert.True(typedResult.HasResult);
-        Assert.Equal(120, typedResult.CardCount);
-        Assert.Equal(pageResult.CardCount, typedResult.CardCount);
-        Assert.Equal(pageResult.BoardCounts.MainboardCount, typedResult.BoardCounts.MainboardCount);
-        Assert.Equal("Atraxa, Praetors' Voice", typedResult.State!.Commander);
-        Assert.Equal(pageResult.State!.Commander, typedResult.State.Commander);
-        Assert.Equal(FlattenRoles(pageResult.RoleAssignmentsByCardName), FlattenRoles(typedResult.RoleAssignmentsByCardName));
-        Assert.Equal(pageResult.Warnings, typedResult.Warnings);
+        Assert.True(typedResult.Facts.HasResult);
+        Assert.Equal(120, typedResult.Facts.CardCount);
+        Assert.Equal(pageResult.CardCount, typedResult.Facts.CardCount);
+        Assert.Equal(pageResult.BoardCounts.MainboardCount, typedResult.Facts.BoardCounts.MainboardCount);
+        Assert.Equal("Atraxa, Praetors' Voice", typedResult.Facts.State!.Commander);
+        Assert.Equal(pageResult.State!.Commander, typedResult.Facts.State.Commander);
+        Assert.Equal(FlattenRoles(pageResult.RoleAssignmentsByCardName), FlattenRoles(typedResult.Facts.RoleAssignmentsByCardName));
+        Assert.Equal(pageResult.Warnings, typedResult.Facts.Warnings);
     }
 
     [Fact]
@@ -96,12 +96,64 @@ public sealed class CutLabPageServiceTests
 
         var result = await typed.AnalyzeAsync(entries, new CutLabAnalysisOptions());
 
-        Assert.True(result.HasResult);
+        Assert.True(result.Facts.HasResult);
         Assert.Null(typeof(CutLabAnalysisResult).GetProperty(nameof(CutLabProcessResult.SerializedStateJson)));
         Assert.Null(typeof(CutLabAnalysisResult).GetProperty(nameof(CutLabProcessResult.DeckName)));
         Assert.Equal(orderBefore, entries.Select(entry => $"{entry.Name}|{entry.Board}|{entry.Quantity}").ToArray());
         // A null prior state is a fresh December 2026 session, so the legacy-scale notice stays silent.
-        Assert.DoesNotContain(CutLabPageService.LegacyBracketScaleNotice, result.Warnings);
+        Assert.DoesNotContain(CutLabPageService.LegacyBracketScaleNotice, result.Facts.Warnings);
+    }
+
+    [Fact]
+    public void AnalysisFacts_CarryNoPageViewDictionaries()
+    {
+        // The portable facts must not know about page presentation; the Web adapter alone builds these.
+        foreach (Type type in new[] { typeof(CutLabAnalysisFacts), typeof(CutLabAnalysisResult) })
+        {
+            Assert.Null(type.GetProperty(nameof(CutLabProcessResult.CardTextByCardName)));
+            Assert.Null(type.GetProperty(nameof(CutLabProcessResult.ComboBadgeByCardName)));
+        }
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ComboMembership_ProjectsCompleteAndNeedsPartnerBadges()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        const string completePiece = "Card 001";
+        const string nearPiece = "Card 002";
+        var membership = new Dictionary<string, CutLabCardComboMembership>(CutLabCardNames.Comparer)
+        {
+            [CutLabCardNames.Normalize(completePiece)] = new(
+                [new SpellbookCombo([completePiece, "Card 003"], ["Win the game"], "Complete line.")],
+                []),
+            [CutLabCardNames.Normalize(nearPiece)] = new(
+                [],
+                [new SpellbookAlmostCombo("Missing Piece", [nearPiece], ["Draw cards"], "Near line.")]),
+        };
+        var contextBuilder = new FakeAnalysisContextBuilder((workingList, _, commanders) =>
+        {
+            CutLabAnalysisContext context = BuildAnalysisContext(workingList, commanders, comboDataAvailable: true);
+            return context with { Classification = context.Classification with { CardComboMembership = membership } };
+        });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards),
+            new FakeBanListService([]), analysisContextBuilder: contextBuilder);
+
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+        });
+
+        Assert.True(result.HasResult);
+        Assert.Equal(2, result.ComboBadgeByCardName.Count);
+        var complete = result.ComboBadgeByCardName[CutLabCardNames.Normalize(completePiece)];
+        Assert.Equal(ComboBadgeState.CompletePiece, complete.BadgeState);
+        Assert.Equal("Win the game", complete.Context);
+        var near = result.ComboBadgeByCardName[CutLabCardNames.Normalize(nearPiece)];
+        Assert.Equal(ComboBadgeState.NeedsPartner, near.BadgeState);
+        Assert.Equal("Combo option: add Missing Piece", near.Context);
+        Assert.False(result.ComboBadgeByCardName.ContainsKey(completePiece));
     }
 
     [Fact]
@@ -111,8 +163,8 @@ public sealed class CutLabPageServiceTests
 
         var result = await typed.AnalyzeAsync([], new CutLabAnalysisOptions());
 
-        Assert.False(result.HasResult);
-        Assert.Equal("No mainboard or commander cards were found in that deck.", result.ErrorMessage);
+        Assert.False(result.Facts.HasResult);
+        Assert.Equal("No mainboard or commander cards were found in that deck.", result.Facts.ErrorMessage);
     }
 
     [Fact]

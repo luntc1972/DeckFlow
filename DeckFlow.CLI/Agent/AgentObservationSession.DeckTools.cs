@@ -156,9 +156,10 @@ public sealed partial class AgentObservationSession
         return tool switch
         {
             // Why: the typed analyzer takes the stored entries directly, so no pasted text or page session is built.
-            "cutlab" => await Run<CutLabAnalysisResult, ObservedCutLab>(
-                (services, token) => services.GetRequiredService<ICutLabAnalysisService>().AnalyzeAsync(
-                    entries, new CutLabAnalysisOptions { Bracket = settings.Bracket }, token),
+            // Why: the agent projects only the portable facts; page card text and combo badge views are never built here.
+            "cutlab" => await Run<CutLabAnalysisFacts, ObservedCutLab>(
+                async (services, token) => (await services.GetRequiredService<ICutLabAnalysisService>().AnalyzeAsync(
+                    entries, new CutLabAnalysisOptions { Bracket = settings.Bracket }, token)).Facts,
                 result => new ObservedCutLab(result.CardCount, result.BoardCounts.MainboardCount, result.IsLegal,
                     CatalogNames(result.BannedCardsPresent), result.CommanderSelectionRequired, CatalogNames(result.CommanderChoices),
                     result.RoleAssignmentsByCardName

@@ -2632,10 +2632,13 @@ public sealed partial class AgentCommandTests
             CutLabOptions = options;
             return Task.FromResult(new CutLabAnalysisResult
             {
-                HasResult = true,
-                ComboDataAvailable = true,
-                CardCount = 101,
-                Warnings = [Sentinel]
+                Facts = new CutLabAnalysisFacts
+                {
+                    HasResult = true,
+                    ComboDataAvailable = true,
+                    CardCount = 101,
+                    Warnings = [Sentinel]
+                }
             });
         }
 

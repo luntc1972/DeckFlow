@@ -485,10 +485,6 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
             }
         }
 
-        IReadOnlyDictionary<string, CutLabCardTextView> cardTextByCardName = BuildCardTextByCardName(state.Pool, finalResolvedCards);
-        IReadOnlyDictionary<string, CutLabComboBadgeView> comboBadgeByCardName = BuildComboBadgeByCardName(
-            analysisContext.Classification.CardComboMembership);
-
         CutLabArchetypeSuggestion? archetypeSuggestion = null;
         try
         {
@@ -501,33 +497,36 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
 
         return new CutLabAnalysisResult
         {
-            State = state,
-            CardCount = nonCommanderCardCount,
-            BoardCounts = CountBoards(excludedEntries.Concat(resolvedEntries.Select(entry => entry.Source))),
-            BannedCardsPresent = bannedCardsPresent,
-            IsLegal = bannedCardsPresent.Count == 0,
-            CommanderSelectionRequired = commanderResolution.SelectionRequired,
-            CommanderChoices = commanderResolution.CommanderChoices,
-            Warnings = warnings,
-            ComboDataAvailable = analysisContext.Classification.ComboDataAvailable,
-            CategoryDataAvailable = analysisContext.Classification.CategoryDataAvailable,
-            RoleAssignmentsByCardName = analysisContext.RolesByCardName,
-            TagSourcedRolesByCardName = analysisContext.TagSourcedRolesByCardName,
-            ActiveTriggerFamilies = analysisContext.ActiveTriggerFamilies,
-            CardTextByCardName = cardTextByCardName,
-            ComboBadgeByCardName = comboBadgeByCardName,
-            ResolvedFloors = resolvedFloors,
-            Findings = findings,
+            Facts = new CutLabAnalysisFacts
+            {
+                State = state,
+                CardCount = nonCommanderCardCount,
+                BoardCounts = CountBoards(excludedEntries.Concat(resolvedEntries.Select(entry => entry.Source))),
+                BannedCardsPresent = bannedCardsPresent,
+                IsLegal = bannedCardsPresent.Count == 0,
+                CommanderSelectionRequired = commanderResolution.SelectionRequired,
+                CommanderChoices = commanderResolution.CommanderChoices,
+                Warnings = warnings,
+                ComboDataAvailable = analysisContext.Classification.ComboDataAvailable,
+                CategoryDataAvailable = analysisContext.Classification.CategoryDataAvailable,
+                RoleAssignmentsByCardName = analysisContext.RolesByCardName,
+                TagSourcedRolesByCardName = analysisContext.TagSourcedRolesByCardName,
+                ActiveTriggerFamilies = analysisContext.ActiveTriggerFamilies,
+                ResolvedFloors = resolvedFloors,
+                Findings = findings,
+                InitialProposalDeltas = initialProposalDeltas,
+                CurrentSnapshot = currentSnapshot,
+                CurrentActualLands = currentActualLands,
+                CurrentTargetLands = currentTargetLands,
+                CommanderFloorsEnabled = commanderFloorsEnabled,
+                HasResult = true,
+                AvailableCommanderThemes = planThemeResult.Themes,
+                CommanderThemesUnavailable = planThemeResult.IsUnavailable,
+            },
             RoundPlan = roundPlan,
-            InitialProposalDeltas = initialProposalDeltas,
-            CurrentSnapshot = currentSnapshot,
             TransientBaseline = transientBaseline,
-            CurrentActualLands = currentActualLands,
-            CurrentTargetLands = currentTargetLands,
-            CommanderFloorsEnabled = commanderFloorsEnabled,
-            HasResult = true,
-            AvailableCommanderThemes = planThemeResult.Themes,
-            CommanderThemesUnavailable = planThemeResult.IsUnavailable,
+            ResolvedCards = finalResolvedCards,
+            CardComboMembership = analysisContext.Classification.CardComboMembership,
             ArchetypeSuggestion = archetypeSuggestion,
         };
     }
@@ -1078,98 +1077,6 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    private static IReadOnlyDictionary<string, CutLabCardTextView> BuildCardTextByCardName(
-        IReadOnlyList<CutLabPoolCard> pool,
-        IReadOnlyList<ScryfallCardData> preResolvedCards)
-    {
-        IReadOnlyDictionary<string, ScryfallCardData> resolvedByName = CutLabCardNames.ToLastWinsDictionary(
-            preResolvedCards,
-            card => card.Name);
-        Dictionary<string, CutLabCardTextView> cardTextByCardName = new(StringComparer.OrdinalIgnoreCase);
-
-        foreach (CutLabPoolCard card in pool)
-        {
-            if (resolvedByName.TryGetValue(CutLabCardNames.Normalize(card.Name), out ScryfallCardData? resolvedCard))
-            {
-                (string? power, string? toughness) = ResolvePowerAndToughness(resolvedCard);
-                cardTextByCardName[card.Name] = new CutLabCardTextView
-                {
-                    TypeLine = resolvedCard.TypeLine,
-                    ManaCost = resolvedCard.ManaCost,
-                    SetCode = resolvedCard.Set,
-                    CollectorNumber = resolvedCard.CollectorNumber,
-                    OracleText = ResolveOracleText(resolvedCard),
-                    Power = power,
-                    Toughness = toughness,
-                    Cmc = card.LastKnownCmc,
-                    CastPercent = card.LastKnownCastPercent,
-                };
-            }
-        }
-
-        return cardTextByCardName;
-    }
-
-    private static string? ResolveOracleText(ScryfallCardData card)
-    {
-        if (!string.IsNullOrWhiteSpace(card.OracleText))
-        {
-            return card.OracleText;
-        }
-
-        if (card.CardFaces is not { Count: > 0 } faces)
-        {
-            return card.OracleText;
-        }
-
-        string joined = string.Join(
-            "\n\n//\n\n",
-            faces
-                .Where(face => !string.IsNullOrWhiteSpace(face.OracleText))
-                .Select(face => string.IsNullOrWhiteSpace(face.Name)
-                    ? face.OracleText!.Trim()
-                    : $"{face.Name}\n{face.OracleText!.Trim()}"));
-
-        return joined.Length > 0 ? joined : card.OracleText;
-    }
-
-    private static (string? Power, string? Toughness) ResolvePowerAndToughness(ScryfallCardData card)
-    {
-        var power = card.Power;
-        var toughness = card.Toughness;
-        if (string.IsNullOrWhiteSpace(card.OracleText)
-            && (string.IsNullOrWhiteSpace(power) || string.IsNullOrWhiteSpace(toughness))
-            && card.CardFaces is { Count: > 0 })
-        {
-            power = card.CardFaces[0].Power;
-            toughness = card.CardFaces[0].Toughness;
-        }
-
-        return !string.IsNullOrWhiteSpace(power) && !string.IsNullOrWhiteSpace(toughness)
-            ? (power, toughness)
-            : (null, null);
-    }
-
-    private static IReadOnlyDictionary<string, CutLabComboBadgeView> BuildComboBadgeByCardName(
-        IReadOnlyDictionary<string, CutLabCardComboMembership> cardComboMembership)
-    {
-        Dictionary<string, CutLabComboBadgeView> comboBadgeByCardName = new(CutLabCardNames.Comparer);
-
-        foreach ((string normalizedCardName, CutLabCardComboMembership membership) in cardComboMembership)
-        {
-            if (CutLabSharedHelpers.DescribeComboBadge(membership) is { } badge)
-            {
-                comboBadgeByCardName[normalizedCardName] = new CutLabComboBadgeView
-                {
-                    BadgeState = badge.State,
-                    Context = badge.Context,
-                };
-            }
-        }
-
-        return comboBadgeByCardName;
-    }
-
     private async Task<(IReadOnlyList<string> Cards, Exception? Error)> LoadBanListAsync(CancellationToken cancellationToken)
     {
         // Capture failures so an early resolution return cannot leave a faulted task unobserved.
@@ -1210,8 +1117,11 @@ internal sealed class CutLabAnalysisService : ICutLabAnalysisService
     private static CutLabAnalysisResult Error(string message, IReadOnlyList<string>? warnings = null) =>
         new()
         {
-            ErrorMessage = message,
-            Warnings = warnings ?? [],
+            Facts = new CutLabAnalysisFacts
+            {
+                ErrorMessage = message,
+                Warnings = warnings ?? [],
+            },
         };
 
     /// <summary>Carries a deck entry's quantity, board role, and resolved Scryfall card through Cut Lab intake.</summary>

@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Board-by-board card counts used for Cut Lab intake validation and display.</summary>
 public sealed record BoardCounts

@@ -299,16 +299,16 @@ internal sealed class CutLabPageService : ICutLabPageService
             .ConfigureAwait(false);
 
         // Why: loader warnings precede analysis warnings, matching the order of the pre-seam page flow.
-        string[] allWarnings = [.. warnings, .. analysis.Warnings];
-        if (!analysis.HasResult)
+        string[] allWarnings = [.. warnings, .. analysis.Facts.Warnings];
+        if (!analysis.Facts.HasResult)
         {
-            return Error(analysis.ErrorMessage ?? string.Empty, allWarnings);
+            return Error(analysis.Facts.ErrorMessage ?? string.Empty, allWarnings);
         }
 
         string serializedStateJson;
         try
         {
-            serializedStateJson = CutLabStateSerializer.Serialize(analysis.State!);
+            serializedStateJson = CutLabStateSerializer.Serialize(analysis.Facts.State!);
         }
         catch (InvalidOperationException exception)
         {
@@ -322,40 +322,45 @@ internal sealed class CutLabPageService : ICutLabPageService
         CutLabAnalysisResult analysis,
         IReadOnlyList<string> warnings,
         string serializedStateJson,
-        string? deckName) =>
-        new()
+        string? deckName)
+    {
+        CutLabAnalysisFacts facts = analysis.Facts;
+
+        // Why: card text reads the final pool after simulation stamped card values, and the badge view reads the same resolved snapshot.
+        return new()
         {
-            State = analysis.State,
+            State = facts.State,
             SerializedStateJson = serializedStateJson,
-            CardCount = analysis.CardCount,
-            BoardCounts = analysis.BoardCounts,
-            BannedCardsPresent = analysis.BannedCardsPresent,
-            IsLegal = analysis.IsLegal,
-            CommanderSelectionRequired = analysis.CommanderSelectionRequired,
-            CommanderChoices = analysis.CommanderChoices,
+            CardCount = facts.CardCount,
+            BoardCounts = facts.BoardCounts,
+            BannedCardsPresent = facts.BannedCardsPresent,
+            IsLegal = facts.IsLegal,
+            CommanderSelectionRequired = facts.CommanderSelectionRequired,
+            CommanderChoices = facts.CommanderChoices,
             Warnings = warnings,
-            ComboDataAvailable = analysis.ComboDataAvailable,
-            CategoryDataAvailable = analysis.CategoryDataAvailable,
-            RoleAssignmentsByCardName = analysis.RoleAssignmentsByCardName,
-            TagSourcedRolesByCardName = analysis.TagSourcedRolesByCardName,
-            ActiveTriggerFamilies = analysis.ActiveTriggerFamilies,
-            CardTextByCardName = analysis.CardTextByCardName,
-            ComboBadgeByCardName = analysis.ComboBadgeByCardName,
-            ResolvedFloors = analysis.ResolvedFloors,
-            Findings = analysis.Findings,
+            ComboDataAvailable = facts.ComboDataAvailable,
+            CategoryDataAvailable = facts.CategoryDataAvailable,
+            RoleAssignmentsByCardName = facts.RoleAssignmentsByCardName,
+            TagSourcedRolesByCardName = facts.TagSourcedRolesByCardName,
+            ActiveTriggerFamilies = facts.ActiveTriggerFamilies,
+            CardTextByCardName = CutLabPagePresentation.BuildCardTextByCardName(facts.State!.Pool, analysis.ResolvedCards),
+            ComboBadgeByCardName = CutLabPagePresentation.BuildComboBadgeByCardName(analysis.CardComboMembership),
+            ResolvedFloors = facts.ResolvedFloors,
+            Findings = facts.Findings,
             RoundPlan = analysis.RoundPlan,
-            InitialProposalDeltas = analysis.InitialProposalDeltas,
-            CurrentSnapshot = analysis.CurrentSnapshot,
+            InitialProposalDeltas = facts.InitialProposalDeltas,
+            CurrentSnapshot = facts.CurrentSnapshot,
             TransientBaseline = analysis.TransientBaseline,
-            CurrentActualLands = analysis.CurrentActualLands,
-            CurrentTargetLands = analysis.CurrentTargetLands,
-            CommanderFloorsEnabled = analysis.CommanderFloorsEnabled,
+            CurrentActualLands = facts.CurrentActualLands,
+            CurrentTargetLands = facts.CurrentTargetLands,
+            CommanderFloorsEnabled = facts.CommanderFloorsEnabled,
             HasResult = true,
             DeckName = deckName,
-            AvailableCommanderThemes = analysis.AvailableCommanderThemes,
-            CommanderThemesUnavailable = analysis.CommanderThemesUnavailable,
+            AvailableCommanderThemes = facts.AvailableCommanderThemes,
+            CommanderThemesUnavailable = facts.CommanderThemesUnavailable,
             ArchetypeSuggestion = analysis.ArchetypeSuggestion,
         };
+    }
 
     private static CutLabProcessResult Error(string message, IReadOnlyList<string>? warnings = null) =>
         new()
