@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -87,12 +88,12 @@ public sealed partial class AgentObservationSession
         }
 
         // Why: Cut Lab's 151-card exemption applies only to the commander picker, with no eligible flagged commander.
-        var counts = CutLabPoolValidator.CountPool(
+        var counts = CutLabPoolRules.Count(
             entries.Select(entry => (entry.Name, entry.Board, entry.Quantity)), commanderNames);
-        if (counts.MainboardCount is < CutLabPoolValidator.MinPoolCards or > CutLabPoolValidator.MaxPoolCards)
+        if (!CutLabPoolRules.IsWithinBounds(counts.MainboardCount))
         {
             throw new AgentCommandException(
-                $"Cut Lab requires {CutLabPoolValidator.MinPoolCards} to {CutLabPoolValidator.MaxPoolCards} non-commander cards.",
+                $"Cut Lab requires {CutLabPoolRules.MinPoolCards} to {CutLabPoolRules.MaxPoolCards} non-commander cards.",
                 AgentErrorCode.ObservationUnsupported);
         }
     }

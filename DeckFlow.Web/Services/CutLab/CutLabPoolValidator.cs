@@ -1,3 +1,4 @@
+using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Models.CutLab;
 
 namespace DeckFlow.Web.Services.CutLab;
@@ -9,36 +10,12 @@ public static class CutLabPoolValidator
         IEnumerable<(string Name, string Board, int Quantity)> entries,
         IEnumerable<string> commanderNames)
     {
-        var excludedNames = commanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        int mainboardCount = 0;
-        int sideboardCount = 0;
-        int maybeboardCount = 0;
-        foreach (var entry in entries)
-        {
-            if (excludedNames.Contains(entry.Name))
-            {
-                continue;
-            }
-
-            if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
-            {
-                sideboardCount += entry.Quantity;
-            }
-            else if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
-            {
-                maybeboardCount += entry.Quantity;
-            }
-            else
-            {
-                mainboardCount += entry.Quantity;
-            }
-        }
-
+        var counts = CutLabPoolRules.Count(entries, commanderNames);
         return new BoardCounts
         {
-            MainboardCount = mainboardCount,
-            SideboardCount = sideboardCount,
-            MaybeboardCount = maybeboardCount,
+            MainboardCount = counts.MainboardCount,
+            SideboardCount = counts.SideboardCount,
+            MaybeboardCount = counts.MaybeboardCount,
         };
     }
 
@@ -46,10 +23,10 @@ public static class CutLabPoolValidator
     public const int MaxDeckSourceChars = 100_000;
 
     /// <summary>Minimum valid non-commander pool size accepted by Cut Lab.</summary>
-    public const int MinPoolCards = 101;
+    public const int MinPoolCards = CutLabPoolRules.MinPoolCards;
 
     /// <summary>Maximum valid non-commander pool size accepted by Cut Lab.</summary>
-    public const int MaxPoolCards = 150;
+    public const int MaxPoolCards = CutLabPoolRules.MaxPoolCards;
 
     /// <summary>Rejects oversized raw deck input before any deck loading or resolution work begins.</summary>
     /// <param name="deckSourceLength">Character count of the raw deck input.</param>
