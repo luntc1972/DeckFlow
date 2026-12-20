@@ -11,6 +11,57 @@ namespace DeckFlow.Core.Tests.Agent;
 public sealed partial class AgentCommandTests
 {
     [Theory]
+    [InlineData(AgentGoalDirection.Increase)]
+    [InlineData(AgentGoalDirection.Decrease)]
+    public async Task Init_BuildWithUnboundedDirectionalGoal_RejectsWithoutStoringRun(AgentGoalDirection direction)
+    {
+        using var run = BuildFixture(goals: [new AgentGoal
+        {
+            Kind = AgentGoalKind.Castability,
+            Unit = AgentGoalUnit.PercentagePoints,
+            Direction = direction
+        }]);
+
+        AssertError(await run.InvokeAsync("", "init", run.SpecPath, run.BudgetPath),
+            "init", "UnsupportedGoal", AgentCommandExitCodes.Rejected);
+        Assert.False(Directory.Exists(Path.Combine(run.Root, "agent-runs")));
+    }
+
+    [Theory]
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Increase, 40, null)]
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Decrease, null, 40)]
+    [InlineData(AgentGoalKind.Castability, AgentGoalUnit.PercentagePoints, AgentGoalDirection.Maintain, null, null)]
+    [InlineData(AgentGoalKind.DeckCount, AgentGoalUnit.Count, AgentGoalDirection.Increase, null, null)]
+    [InlineData(AgentGoalKind.RequiredPackage, AgentGoalUnit.None, AgentGoalDirection.Increase, null, null)]
+    [InlineData(AgentGoalKind.StrategicAssessment, AgentGoalUnit.None, AgentGoalDirection.Increase, null, null)]
+    public async Task Init_BuildWithSupportedGoal_StoresRun(
+        AgentGoalKind kind, AgentGoalUnit unit, AgentGoalDirection direction, int? floor, int? ceiling)
+    {
+        var goal = new AgentGoal { Kind = kind, Unit = unit, Direction = direction, Floor = floor, Ceiling = ceiling };
+        using var run = BuildFixture(goals: [goal]);
+
+        await run.InitAsync();
+
+        Assert.Equal(goal, Assert.Single(run.State.RunSpec.Goals));
+    }
+
+    [Fact]
+    public async Task Init_TuneWithUnboundedIncreaseGoal_StoresRun()
+    {
+        var goal = new AgentGoal
+        {
+            Kind = AgentGoalKind.Castability,
+            Unit = AgentGoalUnit.PercentagePoints,
+            Direction = AgentGoalDirection.Increase
+        };
+        using var run = new Fixture(complete: true, goals: [goal]);
+
+        await run.InitAsync();
+
+        Assert.Equal(goal, Assert.Single(run.State.RunSpec.Goals));
+    }
+
+    [Theory]
     [InlineData(2, "NoEligibleRevision", AgentCommandExitCodes.Rejected)]
     [InlineData(1, "BudgetExhausted", AgentCommandExitCodes.Exhausted)]
     public async Task Finish_IncompleteBuild_ReturnsSavedDraftAndCounts(int proposals, string error, int exitCode)
@@ -351,8 +402,8 @@ public sealed partial class AgentCommandTests
         Assert.Equal(new[] { "Fixture Consider" }, Names(sources[1]));
     }
 
-    private static Fixture BuildFixture(int proposals = 10) =>
-        new(proposals: proposals, configureSpec: spec => spec with
+    private static Fixture BuildFixture(int proposals = 10, IReadOnlyList<AgentGoal>? goals = null) =>
+        new(proposals: proposals, goals: goals, configureSpec: spec => spec with
         {
             Mode = AgentMode.Build,
             PoolMode = AgentPoolMode.ApprovedList,
