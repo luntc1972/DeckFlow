@@ -1,3 +1,28 @@
+/* Serve the Studio fonts with the application. */
+@font-face {
+    font-family: "Source Sans 3";
+    src: url("../fonts/SourceSans3VF-Upright.ttf.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 200 900;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Source Sans 3";
+    src: url("../fonts/SourceSans3VF-Italic.ttf.woff2") format("woff2");
+    font-style: italic;
+    font-weight: 200 900;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Source Code Pro";
+    src: url("../fonts/SourceCodeVF-Upright.ttf.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 200 900;
+    font-display: swap;
+}
+
 :root {
     --sp-1: 4px;
     --sp-2: 8px;
@@ -6,7 +31,8 @@
     --sp-5: 32px;
     --sp-6: 48px;
     --sp-7: 64px;
-    --studio-font: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    --studio-font: "Source Sans 3", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    --studio-font-mono: "Source Code Pro", Consolas, monospace;
     --fs-meta: 0.875rem;
     --fs-body: 1rem;
     --fs-title: 1.25rem;
@@ -14,20 +40,178 @@
     --fw-regular: 400;
     --fw-semibold: 600;
     --fw-brand: 700;
-    --studio-bg: #e9edf3;
-    --studio-surface: #fafafa;
-    --studio-input: #ffffff;
-    --studio-accent: #2b6cb0;
-    --studio-accent-strong: #1e4f82;
-    --studio-danger: #c53030;
-    --studio-text: #1a202c;
-    --studio-muted: #5a6573;
-    --studio-border: #d6dae2;
-    --studio-link: var(--studio-accent);
+    --studio-bg: light-dark(#e2e5ed, #0f172a);
+    --studio-surface: light-dark(#fafafa, #1e293b);
+    --studio-input: light-dark(var(--studio-on-accent), var(--studio-surface));
+    --studio-accent: light-dark(#2b6cb0, #90c4fc);
+    --studio-accent-strong: light-dark(#1e4f82, #2563eb);
+    --studio-danger: light-dark(#b82b2b, #fca5a5);
+    --studio-text: light-dark(#1a1f2e, #e2e8f0);
+    --studio-muted: light-dark(#4a5568, #94a3b8);
+    --studio-border: light-dark(#b0b8c8, #334155);
+    --studio-secondary: light-dark(#b83a2e, #ffaba0);
+    --studio-secondary-bg: light-dark(#fdf0ee, #3d2429);
+    --studio-soft: light-dark(#edf3fa, #243852);
+    --studio-surface-warm: light-dark(#f5f3ee, #282c35);
+    --studio-success: light-dark(#2b714d, #86dba9);
+    --studio-success-bg: light-dark(#edf5f0, #1d352e);
+    --studio-warning-bg: light-dark(#fef3d0, #3a3020);
+    --studio-warning: light-dark(#795900, #e8bd65);
+    --studio-info-bg: light-dark(#e4eef8, #23354d);
+    --studio-on-accent: light-dark(#ffffff, #f8fafc);
+    --studio-link: light-dark(var(--studio-accent-strong), var(--studio-accent));
+    --studio-control-border: color-mix(in srgb, var(--studio-muted) 85%, var(--studio-border));
+    --studio-success-text: color-mix(in srgb, var(--studio-success) 80%, var(--studio-text));
+    --studio-warning-border: color-mix(in srgb, var(--studio-warning) 60%, var(--studio-text));
     --studio-focus: var(--studio-accent);
     --touch-floor: 44px;
     --studio-content-max: 1200px;
-    color-scheme: light dark;
+    --studio-palette: light;
+    color-scheme: var(--studio-palette);
+}
+
+:root[data-theme="dark"] {
+    --studio-palette: dark;
+}
+
+body {
+    --bs-body-bg: var(--studio-bg);
+    --bs-body-color: var(--studio-text);
+}
+
+/* Why: Bootstrap 5.1 sets .text-muted's fixed gray with !important. */
+.text-muted {
+    color: var(--studio-muted) !important;
+}
+
+/* Why: Bootstrap sets contextual text, text-dark, and bg utilities with !important. */
+.text-success {
+    color: var(--studio-success) !important;
+}
+
+.text-danger {
+    color: var(--studio-danger) !important;
+}
+
+.text-warning {
+    color: var(--studio-warning) !important;
+}
+
+.text-info,
+.text-primary {
+    color: var(--studio-link) !important;
+}
+
+.text-secondary {
+    color: var(--studio-muted) !important;
+}
+
+.bg-light {
+    background-color: var(--studio-surface) !important;
+}
+
+.bg-white {
+    background-color: var(--studio-input) !important;
+}
+
+.badge.bg-warning {
+    background-color: var(--studio-warning-bg) !important;
+}
+
+.badge.bg-info {
+    background-color: var(--studio-info-bg) !important;
+}
+
+.badge:is(.bg-warning, .bg-info, .bg-light),
+.text-dark:is(.bg-light, .bg-white) {
+    color: var(--studio-text) !important;
+}
+
+.alert-danger {
+    --studio-alert-color: var(--studio-danger);
+    background-color: var(--studio-secondary-bg);
+}
+
+.alert-warning {
+    --studio-alert-color: var(--studio-warning);
+    background-color: var(--studio-warning-bg);
+}
+
+.alert-info {
+    --studio-alert-color: var(--studio-link);
+    background-color: var(--studio-info-bg);
+}
+
+.alert-success {
+    --studio-alert-color: var(--studio-success);
+    background-color: var(--studio-success-bg);
+}
+
+:is(.alert-danger, .alert-warning, .alert-info, .alert-success) {
+    color: var(--studio-alert-color);
+    border-color: var(--studio-alert-color);
+}
+
+:is(.alert-danger, .alert-warning, .alert-info, .alert-success) :is(a, .alert-link) {
+    color: var(--studio-alert-color);
+}
+
+.form-text {
+    color: var(--studio-muted);
+}
+
+.btn-outline-secondary {
+    --studio-outline-color: var(--studio-muted);
+}
+
+.btn-outline-primary {
+    --studio-outline-color: var(--studio-link);
+}
+
+:is(.btn-outline-primary, .btn-outline-secondary) {
+    color: var(--studio-outline-color);
+    border-color: var(--studio-outline-color);
+}
+
+.btn-check:is(:active, :checked) + :is(.btn-outline-primary, .btn-outline-secondary),
+:is(.btn-outline-primary, .btn-outline-secondary):is(:hover, :focus, :active, .active, .dropdown-toggle.show) {
+    color: var(--studio-outline-color);
+    background-color: var(--studio-soft);
+    border-color: var(--studio-outline-color);
+}
+
+:is(.btn-outline-primary, .btn-outline-secondary):is(:disabled, .disabled, fieldset:disabled .btn) {
+    color: var(--studio-outline-color);
+    background-color: transparent;
+    border-color: var(--studio-control-border);
+    opacity: 1;
+}
+
+:is(.nav-tabs, .nav-pills) .nav-link,
+code,
+a > code {
+    color: var(--studio-link);
+}
+
+:is(.nav-tabs, .nav-pills) .nav-link.disabled {
+    color: var(--studio-muted);
+}
+
+.nav-tabs :is(.nav-link.active, .nav-item.show .nav-link) {
+    background-color: var(--studio-surface);
+    color: var(--studio-text);
+    border-color: var(--studio-border) var(--studio-border) var(--studio-surface);
+}
+
+.nav-pills :is(.nav-link.active, .show > .nav-link) {
+    color: var(--studio-surface);
+    background-color: var(--studio-link);
+}
+
+.btn-primary {
+    background-color: var(--studio-accent-strong);
+    border-color: var(--studio-accent);
+    color: var(--studio-on-accent);
 }
 
 .studio-page-title {
@@ -64,17 +248,9 @@ button,
     }
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --studio-bg: #0f172a;
-        --studio-surface: #1e293b;
-        --studio-input: #1e293b;
-        --studio-accent: #3b82f6;
-        --studio-accent-strong: #2563eb;
-        --studio-danger: #dc2626;
-        --studio-text: #e2e8f0;
-        --studio-muted: #94a3b8;
-        --studio-border: #334155;
+/* Query the resolved palette to apply these overrides only when Dark is active. */
+@container style(--studio-palette: dark) {
+    body {
         --bs-body-bg: var(--studio-bg);
         --bs-body-color: var(--studio-text);
         --bs-table-bg: var(--studio-surface);
@@ -131,18 +307,8 @@ button,
     }
 
     .form-check-input:checked {
-        background-color: var(--studio-accent);
+        background-color: var(--studio-accent-strong);
         border-color: var(--studio-accent);
-    }
-
-    .bg-light,
-    .bg-white {
-        background-color: var(--studio-surface) !important;
-    }
-
-    .bg-light.text-dark,
-    .bg-white.text-dark {
-        color: var(--studio-text) !important;
     }
 
     .bg-light.border,
@@ -155,58 +321,8 @@ button,
         color: var(--studio-text);
     }
 
-    .alert-danger {
-        background-color: rgba(220, 38, 38, 0.15);
-        border-color: var(--studio-danger);
-        color: #fca5a5;
-    }
-
-    .alert-danger strong,
-    .alert-danger .alert-heading {
-        color: #fca5a5;
-    }
-
-    .alert-warning {
-        background-color: rgba(234, 179, 8, 0.15);
-        border-color: #a16207;
-        color: #fde68a;
-    }
-
-    .alert-warning strong,
-    .alert-warning .alert-heading {
-        color: #fde68a;
-    }
-
-    .alert-info {
-        background-color: rgba(59, 130, 246, 0.15);
-        border-color: var(--studio-accent);
-        color: #93c5fd;
-    }
-
-    .alert-info strong,
-    .alert-info .alert-heading {
-        color: #93c5fd;
-    }
-
-    .alert-success {
-        background-color: rgba(34, 197, 94, 0.15);
-        border-color: #15803d;
-        color: #86efac;
-    }
-
-    .alert-success strong,
-    .alert-success .alert-heading {
-        color: #86efac;
-    }
-
     .nav-tabs .nav-link:focus,
     .nav-tabs .nav-link:hover {
         border-color: var(--studio-border) var(--studio-border) var(--studio-border);
-    }
-
-    .nav-tabs .nav-link.active {
-        background-color: var(--studio-surface);
-        color: var(--studio-text);
-        border-color: var(--studio-border) var(--studio-border) var(--studio-surface);
     }
 }

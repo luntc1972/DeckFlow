@@ -1,5 +1,6 @@
 .navbar-toggler {
     background-color: color-mix(in srgb, var(--studio-accent) 16%, transparent);
+    border-color: var(--studio-control-border);
 }
 
 .top-row {
@@ -24,6 +25,10 @@
 .studio-wordmark {
     color: var(--studio-text);
     font-weight: var(--fw-brand);
+}
+
+.studio-wordmark:is(:hover, :focus) {
+    color: var(--studio-text);
 }
 
 .oi {
@@ -57,18 +62,25 @@
     }
 
 .nav-item ::deep a.active {
-    background-color: color-mix(in srgb, var(--studio-accent) 14%, transparent);
+    background-color: var(--studio-soft);
     border-left: 4px solid var(--studio-accent);
     color: var(--studio-text);
 }
 
-.nav-item ::deep a:hover {
+.nav-item ::deep a:hover:not(.active) {
     background-color: color-mix(in srgb, var(--studio-accent) 8%, transparent);
     color: var(--studio-text);
 }
 
 .nav-section-header {
-    color: var(--studio-muted) !important;
+    /* The Bootstrap text-muted utility sets color with !important. */
+    -webkit-text-fill-color: var(--studio-muted);
+}
+
+@media (forced-colors: active) {
+    .nav-section-header {
+        -webkit-text-fill-color: currentColor;
+    }
 }
 
 .nav-footer-link {
@@ -81,11 +93,149 @@
 }
 
 .nav-footer-link:hover, .nav-footer-link:focus {
-    color: var(--studio-accent);
+    color: var(--studio-link);
     text-decoration: underline;
 }
 
+.nav-rail-toggle,
+.nav-footer-icon {
+    display: none;
+}
+
 @media (min-width: 641px) {
+    .nav-rail {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
+
+    /* Keep the footer in view with 32px navigation rows on desktop. */
+    .nav-rail .nav-item {
+        padding-block: 0;
+    }
+
+    .nav-item ::deep a {
+        min-height: var(--sp-5);
+        padding-block: var(--sp-1);
+    }
+
+    .nav-section-header {
+        padding-block: 0 !important;
+    }
+
+    #studio-nav-menu {
+        position: relative;
+        overflow-y: auto;
+    }
+
+    .top-row,
+    .nav-rail-toggle {
+        flex: none;
+    }
+
+    .top-row .container-fluid {
+        flex-wrap: nowrap;
+        padding-right: .5rem;
+    }
+
+    .navbar-brand {
+        margin-right: 0;
+    }
+
+    .nav-rail-toggle {
+        display: inline-grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+        color: var(--studio-text);
+        background: var(--studio-surface);
+        border: 1px solid var(--studio-control-border);
+        border-radius: .25rem;
+    }
+
+    .nav-rail-toggle:focus-visible {
+        outline: 2px solid var(--studio-focus);
+    }
+
+    .nav-rail-toggle .oi,
+    .nav-footer-icon {
+        width: auto;
+        top: 0;
+    }
+
+    .nav-section-divider {
+        position: relative;
+    }
+
+    .nav-section-divider::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        border-top: 1px solid var(--studio-border);
+    }
+
+    .nav-rail:not(.nav-rail-collapsed) .top-row {
+        padding-block: 0;
+    }
+
+    .nav-rail-collapsed .top-row {
+        height: auto;
+        padding-inline: 0 !important;
+    }
+
+    .nav-rail-collapsed .top-row .container-fluid {
+        flex-direction: column;
+        gap: var(--sp-1);
+        padding-inline: 0;
+    }
+
+    .nav-rail-collapsed .studio-brand-logo {
+        margin-right: 0;
+    }
+
+    .nav-rail-collapsed .nav-link-label,
+    .nav-rail-collapsed .nav-section-header {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+
+    .nav-rail-collapsed .nav-item,
+    .nav-rail-collapsed .nav-footer {
+        padding-inline: 0 !important;
+    }
+
+    .nav-rail-collapsed .nav-item ::deep a {
+        justify-content: center;
+        padding-inline: 0;
+        border-right: 4px solid transparent;
+    }
+
+    .nav-rail-collapsed .nav-item .oi {
+        width: auto;
+        top: 0;
+    }
+
+    .nav-rail-collapsed .nav-footer-link {
+        display: flex;
+        justify-content: center;
+    }
+
+    .nav-item ::deep a:focus-visible,
+    .nav-footer-link:focus-visible,
+    .nav-rail-collapsed .nav-rail-toggle:focus-visible {
+        outline: 2px solid var(--studio-focus);
+        outline-offset: -2px;
+    }
+
+    .nav-rail-collapsed .nav-footer-icon {
+        display: inline-block;
+    }
+
     .navbar-toggler {
         display: none;
     }

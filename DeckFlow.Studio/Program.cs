@@ -287,6 +287,7 @@ public partial class Program
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestQueueCoordinator>();
         // Why: one state per circuit preserves in-app navigation state and isolates browser tabs and users.
         // A full reload creates a new circuit with fresh state.
+        builder.Services.AddScoped<DeckFlow.Studio.Services.NavRailState>();
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.HarvestSessionState>();
         // Why: exclusion changes use the scoped HarvestSessionState and IContentMaintenanceOrchestrator.
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.VideoExclusionCoordinator>();

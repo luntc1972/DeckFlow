@@ -1,0 +1,38 @@
+.theme-switch {
+    color: var(--studio-muted);
+    font-size: var(--fs-meta);
+}
+
+.theme-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+}
+
+.theme-switch button,
+.theme-switch-rail button {
+    padding-inline: var(--sp-2);
+    background: transparent;
+    border: 1px solid var(--studio-control-border);
+    color: var(--studio-text);
+    cursor: pointer;
+}
+
+.theme-switch button[aria-pressed="true"] {
+    border-color: var(--studio-accent);
+    font-weight: var(--fw-semibold);
+}
+
+.theme-switch-rail {
+    display: flex;
+    justify-content: center;
+}
+
+.theme-switch-rail button {
+    width: var(--touch-floor);
+}
+
+button:focus-visible {
+    outline: 2px solid var(--studio-focus);
+    outline-offset: 2px;
+}
