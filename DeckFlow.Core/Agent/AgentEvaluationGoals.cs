@@ -66,7 +66,7 @@ internal static class AgentEvaluationGoals
             };
         }
 
-        if (goal.Kind is not (AgentGoalKind.StrategicAssessment or AgentGoalKind.Castability or AgentGoalKind.RoleCount or AgentGoalKind.Bracket))
+        if (!AgentGoalKinds.IsBuiltInAssessed(goal.Kind))
         {
             return result;
         }
