@@ -6,7 +6,7 @@ public sealed record ObservedCandidate
     /// <summary>The display name from the source.</summary>
     public required string CardName { get; init; }
 
-    /// <summary>The canonical ID sealed for a board card, or null for EDHREC.</summary>
+    /// <summary>The canonical ID for a board card or resolved EDHREC card, or null when unresolved.</summary>
     public Guid? CanonicalCardId { get; init; }
 
     /// <summary>The one-based position in the source.</summary>

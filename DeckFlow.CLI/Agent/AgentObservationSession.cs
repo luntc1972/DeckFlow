@@ -252,7 +252,8 @@ public sealed partial class AgentObservationSession
         string? settingsFingerprint = null,
         Func<string?>? suppressedInput = null,
         Func<TRaw, string?>? partialReason = null,
-        bool requiresRuleset = false)
+        bool requiresRuleset = false,
+        Func<TRaw, bool>? canCache = null)
         where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Candidates or Spellbook or Goldfish) && !IsDeckTool(tool))
@@ -569,7 +570,7 @@ public sealed partial class AgentObservationSession
                         };
                     }
                     // Goldfish resolves current card facts on every call, reusing only the card-facts cache.
-                    else if (!goldfish && flagsHash == finalFlagsHash
+                    else if (!goldfish && flagsHash == finalFlagsHash && (canCache?.Invoke(payload) ?? true)
                         && (evidence.CanAssessRequiredGoal() || (usesSpellbook && !commanderRowsTruncated)))
                     {
                         // Why: A capped Spellbook result still records the combos the provider returned.
@@ -598,7 +599,7 @@ public sealed partial class AgentObservationSession
             }
         }
 
-        if (deckTool && evidence.ReusedEvidenceId is null)
+        if ((deckTool || candidates) && evidence.ReusedEvidenceId is null)
         {
             var contacts = requestBudget.ProviderEndpoints.OrderBy(contact => contact.Key).ToArray();
             var primary = contacts.FirstOrDefault();
@@ -609,15 +610,16 @@ public sealed partial class AgentObservationSession
             }
 
             var auxiliaryHosts = requestBudget.AuxiliaryHosts.Order(StringComparer.Ordinal).ToArray();
-            if (auxiliaryHosts.Length > 0)
+            if (deckTool && auxiliaryHosts.Length > 0)
             {
                 warnings = [.. warnings, $"Static data hosts contacted include {string.Join(", ", auxiliaryHosts)}."];
             }
 
             evidence = evidence with
             {
-                Provider = primary.Key,
-                Fingerprint = evidence.Fingerprint with { RemoteEndpoint = primary.Value },
+                // Why: EDHREC remains the primary source for candidate evidence.
+                Provider = deckTool ? primary.Key : evidence.Provider,
+                Fingerprint = deckTool ? evidence.Fingerprint with { RemoteEndpoint = primary.Value } : evidence.Fingerprint,
                 Warnings = warnings,
             };
         }

@@ -494,18 +494,235 @@ public sealed partial class AgentCommandTests
             Names(Sources(await ObserveCandidatesAsync(run))[^1]));
     }
 
+    [Fact]
+    public async Task Observe_EdhrecNameInCatalog_UsesCatalogIdWithoutScryfall()
+    {
+        var transport = new CandidateTransport(Page(List("Top Cards", Row("fixture CONSIDER", 8, 10))));
+        using var run = CandidateRun(transport, scryfallData: [AgentProviderData.CardId, AgentProviderData.CardName]);
+        await run.InitAsync();
+
+        var source = Sources(await ObserveCandidatesAsync(run))[^1];
+        Assert.Equal(OtherBoardCard, CandidateId(Assert.Single(Candidates(source))));
+        Assert.Equal("json.edhrec.com", Assert.Single(transport.Requests).Host);
+    }
+
+    [Fact]
+    public async Task Observe_AuthorizedScryfallNameLookup_ResolvesFullAndFrontFaceNames()
+    {
+        var ids = new[] { BoardCard, OtherBoardCard, UnapprovedBoardCard };
+        var transport = new CandidateTransport((uri, _) => uri.Host == "api.scryfall.com"
+            ? Response(Collection([("Front // Back", ids[0]), ("One // Two", ids[1]), ("SP//dr, Piloted by Peni", ids[2])]))
+            : Response(Page(List("Top Cards", Row("front / Back"), Row("One"), Row("SP//dr, Piloted by Peni")))));
+        using var run = CandidateRun(transport, scryfallData: [AgentProviderData.CardId, AgentProviderData.CardName]);
+        await run.InitAsync();
+
+        var evidence = await ObserveCandidatesAsync(run);
+        var cards = Candidates(Sources(evidence)[^1]);
+        Assert.Equal(nameof(AgentEvidenceCompleteness.Complete), Text(evidence, "completeness"));
+        Assert.Equal(nameof(AgentProvider.Edhrec), Text(evidence, "provider"));
+        Assert.Contains(evidence.GetProperty("warnings").EnumerateArray(),
+            warning => warning.GetString() == "Contacted providers include Scryfall, Edhrec.");
+        Assert.Equal(ids.Select(id => (Guid?)id), cards.Select(CandidateId));
+        Assert.Equal("/cards/collection", Assert.Single(transport.Requests, uri => uri.Host == "api.scryfall.com").AbsolutePath);
+        Assert.Equal(new[] { "front", "One", "SP//dr, Piloted by Peni" }, CollectionNames(transport));
+    }
+
+    [Fact]
+    public async Task Observe_ScryfallNameNotFound_LeavesOnlyMissingIdNull()
+    {
+        var transport = new CandidateTransport((uri, _) => uri.Host == "api.scryfall.com"
+            ? Response(Collection([("Found", OtherBoardCard)], "Missing"))
+            : Response(Page(List("Top Cards", Row("Found"), Row("Missing")))));
+        using var run = CandidateRun(transport, scryfallData: [AgentProviderData.CardId, AgentProviderData.CardName]);
+        await run.InitAsync();
+
+        var source = Sources(await ObserveCandidatesAsync(run))[^1];
+        Assert.Equal("Ok", Text(source, "status"));
+        Assert.Equal(new Guid?[] { OtherBoardCard, null }, Candidates(source).Select(CandidateId));
+    }
+
+    [Theory]
+    [InlineData(AgentProviderData.CardId)]
+    [InlineData(AgentProviderData.CardName)]
+    public async Task Observe_ScryfallPermissionMissing_LeavesIdsNullWithoutScryfallRequests(AgentProviderData allowed)
+    {
+        var transport = new CandidateTransport(Page(List("Top Cards", Row("Unresolved"))));
+        using var run = CandidateRun(transport, scryfallData: [allowed]);
+        await run.InitAsync();
+
+        var evidence = await ObserveCandidatesAsync(run);
+        var source = Sources(evidence)[^1];
+        Assert.Equal(nameof(AgentEvidenceCompleteness.Complete), Text(evidence, "completeness"));
+        Assert.DoesNotContain(evidence.GetProperty("warnings").EnumerateArray(),
+            warning => warning.GetString()?.Contains(nameof(AgentProvider.Scryfall), StringComparison.Ordinal) == true);
+        Assert.Null(CandidateId(Assert.Single(Candidates(source))));
+        Assert.Contains("Scryfall name resolution is not authorized.", Text(source, "note"));
+        Assert.Equal("json.edhrec.com", Assert.Single(transport.Requests).Host);
+    }
+
+    [Fact]
+    public async Task Observe_BracketFallbackAndScryfallBatchesAtCap_ReportsUnresolvedNames()
+    {
+        var batchSize = AgentCostTable.MaxScryfallCollectionIds;
+        var names = Enumerable.Range(1, 2 * batchSize + 1).Select(number => $"Suggestion {number:D3}").ToArray();
+        var batches = 0;
+        var page = Page(List("Top Cards", names.Take(batchSize).Select(name => Row(name)).ToArray()),
+            List("New Cards", names.Skip(batchSize).Select(name => Row(name)).ToArray()));
+        var transport = new CandidateTransport((uri, _) => uri.Host == "api.scryfall.com"
+            ? Response(Collection(names.Skip(batches++ * batchSize).Take(batchSize)
+                .Where(name => name != names[0]).Select(name => (name, OtherBoardCard)).ToArray()))
+            : Response(uri.AbsolutePath.EndsWith("/fixture-commander.json", StringComparison.Ordinal) ? page : Page()));
+        using var run = CandidateRun(transport, bracket: 4,
+            scryfallData: [AgentProviderData.CardId, AgentProviderData.CardName]);
+        await run.InitAsync();
+
+        var evidence = await ObserveCandidatesAsync(run);
+        var source = Sources(evidence)[^1];
+        var cards = Candidates(source);
+        AssertCompleteUnreusedCandidateEvidence(evidence);
+        Assert.Equal("Ok", Text(source, "status"));
+        Assert.Equal(names, Names(source));
+        Assert.Equal(AgentCostTable.MaxNestedRequests, transport.Requests.Count);
+        Assert.Equal(2, batches);
+        Assert.Equal(names[..^1], transport.CollectionRequests.SelectMany(CollectionNames).ToArray());
+        Assert.Null(CandidateId(cards[0]));
+        Assert.All(cards[1..^1], card => Assert.Equal(OtherBoardCard, CandidateId(card)));
+        Assert.Null(CandidateId(cards[^1]));
+        Assert.Contains("Unresolved name count is 2.", Text(source, "note"));
+        Assert.Contains("Names stopped by cap: 1. Names left unresolved by earlier batches: 1.", Text(source, "note"));
+
+        batches = 0;
+        AssertCompleteUnreusedCandidateEvidence(await ObserveCandidatesAsync(run));
+        Assert.Equal(2, batches);
+        Assert.Equal(names[..^1], transport.CollectionRequests.Skip(2).SelectMany(CollectionNames).ToArray());
+        Assert.Empty(run.State.ObservationHealth);
+    }
+
+    [Fact]
+    public async Task Observe_ScryfallRetryExhaustsCap_LaterBatchIsNotSent()
+    {
+        var batchSize = AgentCostTable.MaxScryfallCollectionIds;
+        var names = Enumerable.Range(1, batchSize + 1).Select(number => $"Suggestion {number:D3}").ToArray();
+        var page = Page(List("Top Cards", names[..^1].Select(name => Row(name)).ToArray()),
+            List("New Cards", Row(names[^1])));
+        var attempts = 0;
+        // Why: The first batch succeeds on retry, using the last request before the second batch.
+        var transport = new CandidateTransport((uri, _) => uri.Host != "api.scryfall.com"
+            ? Response(page)
+            : ++attempts == 1 ? Response("", HttpStatusCode.InternalServerError)
+            : Response(Collection(names[..^1].Select(name => (name, OtherBoardCard)).ToArray())));
+        using var run = CandidateRun(transport, requestCap: 3,
+            scryfallData: [AgentProviderData.CardId, AgentProviderData.CardName]);
+        await run.InitAsync();
+
+        var evidence = await ObserveCandidatesAsync(run);
+        var source = Sources(evidence)[^1];
+        Assert.Equal("Ok", Text(source, "status"));
+        AssertCompleteUnreusedCandidateEvidence(evidence);
+        Assert.Equal(3, transport.Requests.Count);
+        Assert.Equal(2, transport.CollectionRequests.Count);
+        Assert.All(transport.CollectionRequests, request => Assert.Equal(names[..^1], CollectionNames(request)));
+        Assert.Equal(Enumerable.Repeat<Guid?>(OtherBoardCard, batchSize).Append(null), Candidates(source).Select(CandidateId));
+        Assert.Contains("Unresolved name count is 1.", Text(source, "note"));
+
+        attempts = 0;
+        AssertCompleteUnreusedCandidateEvidence(await ObserveCandidatesAsync(run));
+        Assert.Equal(4, transport.CollectionRequests.Count);
+        Assert.All(transport.CollectionRequests.Skip(2), request => Assert.Equal(names[..^1], CollectionNames(request)));
+        Assert.Empty(run.State.ObservationHealth);
+    }
+
+    [Fact]
+    public async Task Observe_ScryfallReturnsMismatchedNames_LeavesIdsNull()
+    {
+        var transport = new CandidateTransport((uri, _) => uri.Host == "api.scryfall.com"
+            ? Response(Collection([("Different", OtherBoardCard), ("Front // Wrong Back", BoardCard)]))
+            : Response(Page(List("Top Cards", Row("Expected"), Row("Front // Back")))));
+        using var run = CandidateRun(transport, scryfallData: [AgentProviderData.CardId, AgentProviderData.CardName]);
+        await run.InitAsync();
+
+        var source = Sources(await ObserveCandidatesAsync(run))[^1];
+        Assert.Equal("Ok", Text(source, "status"));
+        Assert.All(Candidates(source), card => Assert.Null(CandidateId(card)));
+        Assert.Equal(new[] { "Expected", "Front" }, CollectionNames(transport));
+    }
+
+    [Fact]
+    public async Task Observe_ScryfallCollectionFails_ReturnsEdhrecCandidatesWithNote()
+    {
+        var transport = new CandidateTransport((uri, _) => uri.Host == "api.scryfall.com"
+            ? Response("", HttpStatusCode.BadRequest)
+            : Response(Page(List("Top Cards", Row("Unresolved")))));
+        using var run = CandidateRun(transport, scryfallData: [AgentProviderData.CardId, AgentProviderData.CardName]);
+        await run.InitAsync();
+
+        var first = await ObserveCandidatesAsync(run);
+        var second = await ObserveCandidatesAsync(run);
+        foreach (var evidence in new[] { first, second })
+        {
+            var source = Sources(evidence)[^1];
+            AssertCompleteUnreusedCandidateEvidence(evidence);
+            Assert.Equal("Ok", Text(source, "status"));
+            Assert.Null(CandidateId(Assert.Single(Candidates(source))));
+            Assert.Contains("Scryfall name resolution failed. Unresolved name count is 1.", Text(source, "note"));
+        }
+
+        Assert.Equal(2, transport.CollectionRequests.Count);
+        Assert.Empty(run.State.ObservationHealth);
+    }
+
+    private static void AssertCompleteUnreusedCandidateEvidence(JsonElement evidence)
+    {
+        Assert.Equal(nameof(AgentEvidenceCompleteness.Complete), Text(evidence, "completeness"));
+        Assert.False(evidence.GetProperty("truncated").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, evidence.GetProperty("diagnostic").ValueKind);
+        Assert.Equal(JsonValueKind.Null, evidence.GetProperty("reusedEvidenceId").ValueKind);
+        Assert.DoesNotContain(evidence.GetProperty("warnings").EnumerateArray(),
+            warning => warning.GetString()!.Contains("truncated", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static Guid? CandidateId(JsonElement card) =>
+        card.TryGetProperty("canonicalCardId", out var id) && id.ValueKind != JsonValueKind.Null ? id.GetGuid() : null;
+
+    private static string Collection((string Name, Guid Id)[] cards, params string[] missing) =>
+        JsonSerializer.Serialize(new
+        {
+            @object = "list",
+            data = cards.Select(card => new { name = card.Name, id = card.Id }),
+            not_found = missing.Select(name => new { name }),
+        });
+
+    private static string[] CollectionNames(CandidateTransport transport) =>
+        CollectionNames(Assert.Single(transport.CollectionRequests));
+
+    private static string[] CollectionNames((HttpMethod Method, string Body) request)
+    {
+        var (method, body) = request;
+        Assert.Equal(HttpMethod.Post, method);
+        using var json = JsonDocument.Parse(body);
+        return json.RootElement.GetProperty("identifiers").EnumerateArray().Select(item => Text(item, "name")).ToArray();
+    }
+
     private static readonly Guid UnapprovedBoardCard = new("6c4925ae-7076-4a3b-af8e-a9f470b3c19b");
 
     private static Fixture CandidateRun(CandidateTransport transport, bool authorized = true, int? bracket = null,
         AgentProvider knowledgeSource = AgentProvider.Local, AgentPoolMode pool = AgentPoolMode.AllLegal,
         Func<AgentCommandRunSpec, AgentCommandRunSpec>? configure = null, int requestCap = AgentCostTable.MaxNestedRequests,
-        AgentGoalEvidenceProducerFixture? goalEvidenceProducer = null) =>
+        AgentGoalEvidenceProducerFixture? goalEvidenceProducer = null, AgentProviderData[]? scryfallData = null) =>
         new(complete: pool != AgentPoolMode.OriginalOnly, knowledgeSource: knowledgeSource,
-            providers: authorized ? [new AgentProviderPermission
-            {
-                Provider = AgentProvider.Edhrec,
-                AllowedData = [AgentProviderData.CommanderName]
-            }] : [],
+            providers:
+            [
+                .. authorized ? new[] { new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Edhrec,
+                    AllowedData = [AgentProviderData.CommanderName]
+                } } : [],
+                .. scryfallData is null ? [] : new[] { new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Scryfall,
+                    AllowedData = scryfallData
+                } },
+            ],
             candidateTransport: () => transport, candidateRequestCap: requestCap,
             goalEvidenceProducer: goalEvidenceProducer,
             configureSpec: spec =>
@@ -577,11 +794,18 @@ public sealed partial class AgentCommandTests
 
         internal ConcurrentQueue<Uri> Requests { get; } = new();
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        internal ConcurrentQueue<(HttpMethod Method, string Body)> CollectionRequests { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!;
             Requests.Enqueue(uri);
-            return Task.FromResult(respond(uri, cancellationToken));
+            if (uri.Host == "api.scryfall.com" && request.Content is { } content)
+            {
+                CollectionRequests.Enqueue((request.Method, await content.ReadAsStringAsync(cancellationToken)));
+            }
+
+            return respond(uri, cancellationToken);
         }
     }
 }

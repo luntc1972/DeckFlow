@@ -1,8 +1,12 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Edhrec;
+using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using Polly.Timeout;
+using RestSharp;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -23,7 +27,7 @@ public sealed partial class AgentObservationSession
         }
 
         var authorized = AllowsEdhrec(spec.Authorization);
-        return ObserveAsync<ObservedCandidates, ObservedCandidates>(
+        return ObserveAsync<CandidateObservation, ObservedCandidates>(
             source, Candidates, new { }, [],
             async (services, token) =>
             {
@@ -36,18 +40,23 @@ public sealed partial class AgentObservationSession
                         .GetCardListsAsync(commanders, EdhrecCommanderCardListSource.GetBracketSlug(spec.ToolSettings.Bracket), token);
                 }
 
-                return new AgentToolOutcome(ProjectCandidates(spec, revision, names, edhrec), null, [], null);
+                var candidates = await ProjectCandidatesAsync(spec, revision, names, edhrec, services, token);
+                return new AgentToolOutcome(candidates, null, [], null);
             },
-            result => (result.Sources.All(candidateSource => candidateSource.Candidates.Count == 0), AgentEvidenceCompleteness.Complete),
-            cancellationToken, project: result => result);
+            result => (result.Candidates.Sources.All(candidateSource => candidateSource.Candidates.Count == 0), AgentEvidenceCompleteness.Complete),
+            // Why: Older cached evidence treated capped or failed name resolution as complete.
+            cancellationToken, project: result => result.Candidates, settingsFingerprint: "canonical-card-ids-v2",
+            // Why: Retry incomplete name resolution without marking the EDHREC and board evidence truncated.
+            canCache: result => result.CanCache);
     }
 
     private static bool AllowsEdhrec(AgentRunAuthorization authorization) =>
         authorization.Providers.Any(permission => permission.Provider == AgentProvider.Edhrec
             && permission.AllowedData.Contains(AgentProviderData.CommanderName));
 
-    private static ObservedCandidates ProjectCandidates(AgentRunSpec spec, AgentDeckRevision revision,
-        IReadOnlyDictionary<Guid, string> names, EdhrecCommanderCardListResult? edhrec)
+    private async Task<CandidateObservation> ProjectCandidatesAsync(AgentRunSpec spec, AgentDeckRevision revision,
+        IReadOnlyDictionary<Guid, string> names, EdhrecCommanderCardListResult? edhrec, IServiceProvider services,
+        CancellationToken cancellationToken)
     {
         var seen = revision.Entries.Select(entry => names[entry.CardId])
             .Concat(spec.Commanders.Select(commander => names[commander.CardId]))
@@ -96,9 +105,23 @@ public sealed partial class AgentObservationSession
             null when sources.Count == 0 => ("NotAuthorized", "EDHREC commander-name access is not authorized and no boards are sealed."),
             null => ("NotAuthorized", "EDHREC commander-name access is not authorized."),
             { Succeeded: false } => ("Unavailable", edhrec.UnavailableReason ?? "EDHREC is unavailable."),
-            _ when remoteCandidates.Count == 0 => ("Empty", "No eligible cards remain on the EDHREC page."),
+            _ when remoteCandidates.Length == 0 => ("Empty", "No eligible cards remain on the EDHREC page."),
             _ => ("Ok", "EDHREC commander card lists."),
         };
+        var canCache = true;
+        if (edhrec is { Succeeded: true } && remoteCandidates.Any(candidate => candidate.CanonicalCardId is null))
+        {
+            // Why: A fallback consumes both the bracket attempt and the unfiltered page.
+            var pageRequests = edhrec.FallbackReason is null ? 1 : 2;
+            var (resolutionNote, resolutionCanCache) = await ResolveCandidateIdsAsync(remoteCandidates, spec.Authorization, services,
+                pageRequests, cancellationToken);
+            canCache = resolutionCanCache;
+            if (resolutionNote is not null)
+            {
+                note += " " + resolutionNote;
+            }
+        }
+
         sources.Add(new()
         {
             Kind = nameof(AgentProvider.Edhrec),
@@ -110,20 +133,120 @@ public sealed partial class AgentObservationSession
             Candidates = remoteCandidates,
         });
 
-        return new()
+        return new(new ObservedCandidates
         {
             Sources = sources,
             Note = "EDHREC candidates are not checked for legality or color identity. Preview validates proposed adds.",
-        };
+        }, canCache);
     }
 
-    private static IReadOnlyList<ObservedCandidate> RankEdhrecCandidates(
+    private sealed record CandidateObservation(ObservedCandidates Candidates, bool CanCache);
+
+    private async Task<(string? Note, bool CanCache)> ResolveCandidateIdsAsync(ObservedCandidate[] candidates, AgentRunAuthorization authorization,
+        IServiceProvider services, int requestCount, CancellationToken cancellationToken)
+    {
+        if (!AgentRunAuthorization.AllowsProviderData(authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardId)
+            || !AgentRunAuthorization.AllowsProviderData(authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardName))
+        {
+            // Why: An unauthorized lookup is outside the sealed scope of the evidence.
+            return ("Scryfall name resolution is not authorized.", true);
+        }
+
+        var resolver = services.GetRequiredService<IScryfallCardResolver>();
+        var unresolved = candidates.Select((candidate, index) => (candidate, index))
+            .Where(item => item.candidate.CanonicalCardId is null).ToArray();
+        var unprocessed = unresolved.Length;
+        foreach (var batch in unresolved.Chunk(AgentCostTable.MaxScryfallCollectionIds))
+        {
+            if (requestCount >= _maxNestedRequests)
+            {
+                return (CapNote(), false);
+            }
+
+            var request = new RestRequest("cards/collection", Method.Post);
+            request.AddJsonBody(new
+            {
+                identifiers = batch.Select(item => new { name = SplitCardName(item.candidate.CardName)[0].Trim() }).ToArray(),
+            });
+
+            RestResponse<ScryfallCollectionResponse> response;
+            try
+            {
+                // Why: Admission runs for each Polly attempt before the transport can exceed the observation cap.
+                response = await resolver.ExecuteCollectionAsync(request, cancellationToken, CountRequest);
+            }
+            catch (CandidateNameRequestCapException)
+            {
+                return (CapNote(), false);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or IOException or TimeoutRejectedException
+                || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return (FailureNote(), false);
+            }
+
+            if (!response.IsSuccessful || response.Data?.Data is not { } cards)
+            {
+                return (FailureNote(), false);
+            }
+
+            foreach (var (candidate, index) in batch)
+            {
+                var requested = SplitCardName(candidate.CardName).Select(CardNormalizer.Normalize).ToArray();
+                // Why: Match a front-face request or the full name, preserving the back face in a full-name request.
+                var match = cards.FirstOrDefault(card => !string.IsNullOrWhiteSpace(card.Name)
+                    && SplitCardName(card.Name).Select(CardNormalizer.Normalize).Take(requested.Length).SequenceEqual(requested));
+                if (Guid.TryParse(match?.Id, out var id) && id != Guid.Empty)
+                {
+                    candidates[index] = candidate with { CanonicalCardId = id };
+                }
+            }
+
+            unprocessed -= batch.Length;
+        }
+
+        return (null, true);
+
+        // Why: A completed collection batch can still leave candidates without IDs.
+        int UnresolvedCount() => candidates.Count(candidate => candidate.CanonicalCardId is null);
+
+        string CapNote()
+        {
+            var total = UnresolvedCount();
+            return $"Scryfall name resolution stopped at the provider request cap. Unresolved name count is {total}. "
+                + $"Names stopped by cap: {unprocessed}. Names left unresolved by earlier batches: {total - unprocessed}.";
+        }
+
+        string FailureNote() => $"Scryfall name resolution failed. Unresolved name count is {UnresolvedCount()}.";
+
+        void CountRequest()
+        {
+            if (requestCount >= _maxNestedRequests)
+            {
+                throw new CandidateNameRequestCapException();
+            }
+
+            requestCount++;
+        }
+    }
+
+    private sealed class CandidateNameRequestCapException : Exception
+    {
+    }
+
+    // Why: Unspaced slashes are part of names such as SP//dr, Piloted by Peni.
+    private static string[] SplitCardName(string name) => name.Split([" // ", " / "], 2, StringSplitOptions.None);
+
+    private static ObservedCandidate[] RankEdhrecCandidates(
         IReadOnlyList<EdhrecCommanderCardListEntry> entries, IReadOnlyList<EdhrecCommanderCardListEntry> newEntries,
         HashSet<string> newNames, HashSet<string> seen, IReadOnlyDictionary<Guid, string> names, HashSet<Guid> approvedIds,
         bool allLegal)
     {
         var approvedNames = approvedIds.Where(names.ContainsKey).Select(id => CardNormalizer.Normalize(names[id]))
             .ToHashSet(StringComparer.Ordinal);
+        var catalogIds = names.GroupBy(pair => CardNormalizer.Normalize(pair.Value), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Min(pair => pair.Key), StringComparer.Ordinal);
         var main = entries.Where(entry => !IsNewList(entry.ListHeader))
             .OrderByDescending(entry => entry.PotentialDecks is > 0
                 ? (decimal?)(entry.Decks ?? 0) / entry.PotentialDecks.Value : null)
@@ -140,6 +263,7 @@ public sealed partial class AgentObservationSession
                 return new ObservedCandidate
                 {
                     CardName = entry.CardName,
+                    CanonicalCardId = catalogIds.TryGetValue(normalized, out var id) ? id : null,
                     Rank = index + 1,
                     InPool = allLegal || approvedNames.Contains(normalized),
                     IsNew = newNames.Contains(normalized),
