@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Reporting;

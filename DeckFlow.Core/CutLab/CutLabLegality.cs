@@ -1,6 +1,6 @@
 using DeckFlow.Core.Normalization;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Cut Lab legality helpers for cards that can appear in multiple copies.</summary>
 public static class CutLabLegality

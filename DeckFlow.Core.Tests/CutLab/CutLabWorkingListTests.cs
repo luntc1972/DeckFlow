@@ -1,8 +1,7 @@
-using DeckFlow.Web.Models.CutLab;
-using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Core.CutLab;
 using Xunit;
 
-namespace DeckFlow.Web.Tests;
+namespace DeckFlow.Core.Tests.CutLab;
 
 /// <summary>Tests for <see cref="CutLabWorkingList"/> covering immutable working-list derivation.</summary>
 public sealed class CutLabWorkingListTests
@@ -181,7 +180,7 @@ public sealed class CutLabWorkingListTests
             {
                 CardName = "Cut Card",
                 Kind = CutLabDecisionKind.Accepted,
-                Round = CutLabCutRoundEngine.Round1Key,
+                Round = "round-1",
                 Ordinal = 1,
             },
         ];
@@ -279,7 +278,6 @@ public sealed class CutLabWorkingListTests
         Assert.False(island.IsCommander);
         Assert.False(island.IsLocked);
         Assert.Equal("Island", workingList[^1].Name);
-        Assert.True(CutLabLockRules.IsLand(island.TypeLine));
     }
 
     [Theory]

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 
 namespace DeckFlow.Web.Models.CutLab;
@@ -82,51 +83,6 @@ public sealed record CutLabState
     public CutLabIntent Intent { get; init; } = new();
 }
 
-/// <summary>Persisted decision kind for one recorded cut-round outcome.</summary>
-public enum CutLabDecisionKind
-{
-    /// <summary>The proposed cut was accepted.</summary>
-    Accepted,
-
-    /// <summary>The proposed cut was rejected.</summary>
-    Rejected,
-
-    /// <summary>The proposed cut was deferred for a later loop-around pass.</summary>
-    Deferred,
-}
-
-/// <summary>Compact persisted decision log entry for one card outcome in one round.</summary>
-public sealed record CutLabDecision
-{
-    /// <summary>Display card name this decision applies to.</summary>
-    public string CardName { get; init; } = string.Empty;
-
-    /// <summary>The recorded decision outcome.</summary>
-    public CutLabDecisionKind Kind { get; init; }
-
-    /// <summary>Stable round key or display name where the decision was recorded.</summary>
-    public string Round { get; init; } = string.Empty;
-
-    /// <summary>Whether checked commander themes were available when this decision was recorded; null for legacy state.</summary>
-    public bool? CheckedCommanderThemesAvailable { get; init; }
-
-    /// <summary>Monotonic decision order used for restore-any and most-recent evaluation.</summary>
-    public int Ordinal { get; init; }
-}
-
-/// <summary>Compact persisted copy-delta adjustment for one card name in the working list.</summary>
-public sealed record CutLabQuantityAdjustment
-{
-    /// <summary>Display card name this adjustment applies to.</summary>
-    public string Name { get; init; } = string.Empty;
-
-    /// <summary>Signed net copy delta applied on top of the decision-derived quantity.</summary>
-    public int Delta { get; init; }
-
-    /// <summary>True when this adjustment can materialize a basic land not present in the imported pool.</summary>
-    public bool IsAddedBasic { get; init; }
-}
-
 /// <summary>Persisted added and removed role keys for one pool card.</summary>
 public sealed record CutLabRoleOverride
 {
@@ -160,34 +116,6 @@ public sealed record CutLabOriginalEntry
 
     /// <summary>Optional original builder category tag or label.</summary>
     public string? Category { get; init; }
-}
-
-/// <summary>Serializable pool card entry tracked in the Cut Lab working session.</summary>
-public sealed record CutLabPoolCard
-{
-    /// <summary>Display card name.</summary>
-    public string Name { get; init; } = string.Empty;
-
-    /// <summary>Quantity of this card in the imported pool.</summary>
-    public int Quantity { get; init; }
-
-    /// <summary>Resolved type line used for bulk role-group lock rules.</summary>
-    public string TypeLine { get; init; } = string.Empty;
-
-    /// <summary>True when this card is the resolved commander for the imported pool.</summary>
-    public bool IsCommander { get; init; }
-
-    /// <summary>True when this card is protected from future cuts.</summary>
-    public bool IsLocked { get; init; }
-
-    /// <summary>Optional package identifier grouping this card with other protected cards.</summary>
-    public string? PackageId { get; init; }
-
-    /// <summary>Last known popup CMC captured from the current working-pool simulation, when available.</summary>
-    public int? LastKnownCmc { get; init; }
-
-    /// <summary>Last known popup castability percentage captured from the current working-pool simulation, when available.</summary>
-    public double? LastKnownCastPercent { get; init; }
 }
 
 /// <summary>Serializable named package that can lock or unlock its assigned member cards together.</summary>

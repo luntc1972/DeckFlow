@@ -1,19 +1,23 @@
 using DeckFlow.Core.Normalization;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Centralizes normalized card identity and last-wins lookups across Cut Lab calculations.</summary>
-internal static class CutLabCardNames
+public static class CutLabCardNames
 {
+    /// <summary>Gets the comparer used for normalized card-name keys.</summary>
     public static StringComparer Comparer { get; } = StringComparer.Ordinal;
 
     /// <summary>Formats canonical MDFC separators for display in card names and sentences.</summary>
-    public static string ToDisplayName(string? text)
+    internal static string ToDisplayName(string? text)
     {
         // Why: Display-only formatting keeps canonical card identity unchanged.
         return text?.Replace(" // ", " / ", StringComparison.Ordinal) ?? string.Empty;
     }
 
+    /// <summary>Returns the canonical normalized identity key for a card name.</summary>
+    /// <param name="cardName">The card name to normalize.</param>
+    /// <returns>The normalized card-name key.</returns>
     public static string Normalize(string cardName)
     {
         ArgumentNullException.ThrowIfNull(cardName);
@@ -57,12 +61,12 @@ internal static class CutLabCardNames
     /// <param name="source">The items to index in enumeration order.</param>
     /// <param name="keySelector">Selects the card name to normalize for each item.</param>
     /// <returns>A dictionary of source items using the shared card-name comparer.</returns>
-    public static Dictionary<string, TSource> ToLastWinsDictionary<TSource>(
+    internal static Dictionary<string, TSource> ToLastWinsDictionary<TSource>(
         IEnumerable<TSource> source,
         Func<TSource, string> keySelector)
         => ToLastWinsDictionary(source, keySelector, item => item);
 
-    public static Dictionary<string, TValue> ToLastWinsDictionary<TSource, TValue>(
+    internal static Dictionary<string, TValue> ToLastWinsDictionary<TSource, TValue>(
         IEnumerable<TSource> source,
         Func<TSource, string> keySelector,
         Func<TSource, TValue> valueSelector)

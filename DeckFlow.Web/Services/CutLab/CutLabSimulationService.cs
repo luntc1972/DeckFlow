@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;

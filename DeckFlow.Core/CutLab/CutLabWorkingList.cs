@@ -1,6 +1,4 @@
-using DeckFlow.Web.Models.CutLab;
-
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Pure immutable working-list derivation rules for the Cut Lab session pool.</summary>
 public static class CutLabWorkingList

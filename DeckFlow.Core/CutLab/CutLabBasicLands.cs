@@ -1,7 +1,7 @@
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Known basic-land constants used to materialize added basics without a Scryfall lookup.</summary>
 public static class CutLabBasicLands

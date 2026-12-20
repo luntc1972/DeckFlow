@@ -1,7 +1,7 @@
-using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Core.CutLab;
 using Xunit;
 
-namespace DeckFlow.Web.Tests;
+namespace DeckFlow.Core.Tests.CutLab;
 
 /// <summary>Tests for <see cref="CutLabLegality"/> covering legal-multiple recognition and caps.</summary>
 public sealed class CutLabLegalityTests
