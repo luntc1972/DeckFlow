@@ -43,7 +43,7 @@ Use the repository root for CLI calls. Read the command reference appended below
 
 Use a user-sealed `Build` spec with the commander slots, an initial draft below 100 cards, and a nonempty `ApprovedList` pool. A commander-only draft is valid. Keep the commanders in their sealed slots and use approved card IDs and quantities. Follow the run's sealed batch limit. The default allows 25 additions and zero removals. Use sealed candidate boards for optional candidate evidence. In Build, `discover` returns only cards in the approved pool. A truncated search can miss approved cards. Cards outside the approved pool can never be added.
 
-Apply batches that increase the deck count and pass the hard constraints. Judge the 100-card deck against final legality, the sealed constraints and goal targets, and the required packages. Avoid comparing goal measurements from incomplete drafts. Use `finish` on the applied deck. On rejection or exhaustion, report the returned draft and missing slots or unresolved facts without calling it finalized.
+Apply batches that increase the deck count and pass the hard constraints. Judge the 100-card deck against final legality, the sealed constraints and goal targets, and the required packages. `agent init` returns `UnsupportedGoal` for Build RoleCount, Castability, or Bracket goals with an `Increase` or `Decrease` direction and neither a floor nor a ceiling. Use `finish` on the applied deck. On rejection or exhaustion, report the returned draft and missing slots or unresolved facts without calling it finalized.
 
 ## Goal evidence
 

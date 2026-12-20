@@ -60,6 +60,9 @@ The [deckbuilding agent guide](docs/agent-deckbuilding.md) documents the
 sealed commander slots and an incomplete draft, using only an approved pool.
 Apply batches that increase the draft count and meet hard constraints. Finish
 requires a legal 100-card deck that meets the sealed packages and goal targets.
+`agent init` returns `UnsupportedGoal` for Build RoleCount, Castability, or
+Bracket goals with an `Increase` or `Decrease` direction and neither a floor
+nor a ceiling.
 A blocked or exhausted run reports its current draft. Build discovery returns only cards in
 the approved pool. A truncated search can miss approved cards. Cards outside
 the approved pool can never be added.

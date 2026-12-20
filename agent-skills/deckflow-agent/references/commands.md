@@ -33,7 +33,7 @@ agent finish <runId>
 
 Use `data.decklistRevisionId` as the base revision for a tune, trim, or build preview and take the `cardId` and `zone` for preview `removes` from the matching entries in `data.decklist`. Refresh status after a revision change before preparing another preview. Status is free. It uses stored data without charging budget, calling providers, or recording evidence.
 
-Build uses a nonempty `ApprovedList` pool and an initial commander deck below 100 cards. The sealed commander slots stay in the command zone. Draft batches must increase the count within the sealed limits. The default permits up to 25 additions and zero removals. For the batch that reaches 100 cards, evaluate final legality, constraints, packages, and goals against the sealed targets. Build does not use goal comparisons between drafts.
+Build uses a nonempty `ApprovedList` pool and an initial commander deck below 100 cards. The sealed commander slots stay in the command zone. Draft batches must increase the count within the sealed limits. The default permits up to 25 additions and zero removals. For the batch that reaches 100 cards, evaluate final legality, constraints, packages, and goals against the sealed targets. Build evaluates the completed deck on its own. `agent init` returns `UnsupportedGoal` for Build RoleCount, Castability, or Bracket goals with an `Increase` or `Decrease` direction and neither a floor nor a ceiling.
 
 ## Observation tools
 
