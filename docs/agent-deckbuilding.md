@@ -94,7 +94,7 @@ Initialization seals the current `toolSettings.commanderRulesetId` even when the
 
 ### Seal candidate boards
 
-Set `candidateBoards` to an ordered list of objects with `kind` and `cardIds`. The supported kinds are `Maybeboard`, `Sideboard`, and `Considering`. Use canonical IDs from `canonicalCards`. Archidekt drafts use Maybeboard. Moxfield drafts use Sideboard, then Considering. File and standard-input drafts use Sideboard, then Maybeboard. EDHREC follows all sealed boards in observation results.
+Set `candidateBoards` to an ordered list of objects with `kind` and `cardIds`. The supported kinds are `Maybeboard`, `Sideboard`, and `Considering`. Use canonical IDs from `canonicalCards`. Archidekt drafts use Maybeboard. Moxfield drafts use Sideboard, then Considering. File and standard-input drafts use Sideboard, then Maybeboard. In Build mode, observed candidates come only from sealed boards in sealed order, filtered to the approved pool, and no EDHREC source is returned. In other modes, EDHREC follows all sealed boards in observation results.
 
 Init returns `MalformedInput` (exit status 2) for an unknown or numeric board kind or a null `cardIds` list. Init returns `InvalidRunInput` for null board entries, repeated kinds, duplicate IDs within a board, IDs missing from the canonical catalog, commander IDs, and more than 250 card IDs across all boards. Init seals the supplied boards and their order. Board entries provide suggestions and do not change the candidate pool. Agent runs make no deck-site requests.
 
