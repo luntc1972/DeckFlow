@@ -90,6 +90,12 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 ? request.DeckBName.Trim()
                 : fallbackCommanderName;
 
+    private void NormalizeComparisonBrackets(DeckComparisonRequest request)
+    {
+        request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+        request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+    }
+
     /// <summary>
     /// Renders the staged deck-analysis packet workflow. Set options load asynchronously on the client.
     /// </summary>
@@ -455,8 +461,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 });
             }
 
-            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
-            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+            NormalizeComparisonBrackets(request);
 
             var result = await _deckComparisonService.BuildAsync(request, HttpContext.RequestAborted);
             return View("DeckComparison", new DeckComparisonViewModel
@@ -527,8 +532,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 });
             }
 
-            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
-            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+            NormalizeComparisonBrackets(request);
 
             if (string.IsNullOrWhiteSpace(request.DeckASource)
                 && string.IsNullOrWhiteSpace(request.DeckBSource)
