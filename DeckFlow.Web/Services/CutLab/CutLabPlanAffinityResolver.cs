@@ -5,24 +5,6 @@ using DeckFlow.Web.Models.CutLab;
 namespace DeckFlow.Web.Services.CutLab;
 
 /// <summary>
-/// Describes how strongly a pool card supports the checked plan profile.
-/// </summary>
-public sealed record CutLabPlanAffinity(
-    IReadOnlyList<CutLabPlanAffinityTheme> OffPlanThemes,
-    int Score,
-    bool IsInCheckedCommanderTheme = false)
-{
-    /// <summary>Gets whether this card matches at least one checked plan signal.</summary>
-    public bool IsOnPlan => Score > 0;
-
-    /// <summary>Gets the affinity used when no plan evidence applies.</summary>
-    public static CutLabPlanAffinity Neutral { get; } = new([], 0);
-}
-
-/// <summary>Identifies an unchecked commander theme supporting a pool card.</summary>
-public sealed record CutLabPlanAffinityTheme(string Slug, string DisplayName);
-
-/// <summary>
 /// Resolves checked strategy and commander-theme membership for a Cut Lab pool.
 /// </summary>
 public static class CutLabPlanAffinityResolver

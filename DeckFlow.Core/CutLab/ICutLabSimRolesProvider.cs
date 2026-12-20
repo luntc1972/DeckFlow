@@ -1,8 +1,6 @@
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Builds final simulator roles for a specified Cut Lab card list.</summary>
 public interface ICutLabSimRolesProvider

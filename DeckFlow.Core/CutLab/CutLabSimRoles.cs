@@ -2,11 +2,9 @@ using System.Collections.Frozen;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Final Cut Lab roles and their cache identity for a simulator run.</summary>
 /// <param name="RolesByNormalizedName">Final role keys indexed by normalized card name.</param>
