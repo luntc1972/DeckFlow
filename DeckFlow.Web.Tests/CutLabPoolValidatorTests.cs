@@ -7,6 +7,30 @@ namespace DeckFlow.Web.Tests;
 /// <summary>Coverage for the Cut Lab pool-length and non-commander card-count validation guards.</summary>
 public sealed class CutLabPoolValidatorTests
 {
+    [Theory]
+    [InlineData(100)]
+    [InlineData(101)]
+    [InlineData(150)]
+    [InlineData(151)]
+    public void CountPool_CommanderAppearsOnMultipleBoards_ExcludesEveryCopy(int poolSize)
+    {
+        var counts = CutLabPoolValidator.CountPool(
+            [
+                ("Commander", "commander", 1),
+                ("COMMANDER", "mainboard", 1),
+                ("commander", "sideboard", 1),
+                ("Other flagged card", "commander", 1),
+                ("Main card", "mainboard", poolSize - 3),
+                ("Side card", "sideboard", 1),
+                ("Considering card", "maybeboard", 1)
+            ],
+            ["Commander"]);
+
+        Assert.Equal(poolSize - 2, counts.MainboardCount);
+        Assert.Equal(1, counts.SideboardCount);
+        Assert.Equal(1, counts.MaybeboardCount);
+    }
+
     [Fact]
     public void ValidateCardCount_UnderMinimumWithExcludedSideboard_AppendsSideboardHint()
     {

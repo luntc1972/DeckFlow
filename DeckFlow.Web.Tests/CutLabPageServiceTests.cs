@@ -1883,8 +1883,10 @@ public sealed class CutLabPageServiceTests
         Assert.Equal("spellslinger-storm", result.ArchetypeSuggestion?.Slug);
     }
 
-    [Fact]
-    public async Task ProcessAsync_AmbiguousCommanderInference_ReturnsSelectionRequired()
+    [Theory]
+    [InlineData(101)]
+    [InlineData(147)] // Four other entries bring the pool to MaxPoolCards + 1.
+    public async Task ProcessAsync_AmbiguousCommanderInference_ReturnsSelectionRequired(int basicCount)
     {
         var entries = new List<DeckEntry>
         {
@@ -1893,7 +1895,7 @@ public sealed class CutLabPageServiceTests
             Entry("Ancient Tomb", "mainboard"),
             Entry("Winota, Joiner of Forces", "mainboard"),
         };
-        entries.AddRange(BuildBasicMainboard(start: 1, count: 101));
+        entries.AddRange(BuildBasicMainboard(start: 1, count: basicCount));
         var cards = new List<ScryfallCard>
         {
             Spell("Academy Rector", "Creature — Human Cleric"),
@@ -1901,7 +1903,7 @@ public sealed class CutLabPageServiceTests
             Spell("Ancient Tomb", "Land"),
             Spell("Winota, Joiner of Forces", "Legendary Creature — Human Warrior"),
         };
-        cards.AddRange(BuildBasicResolvedCards(start: 1, count: 101));
+        cards.AddRange(BuildBasicResolvedCards(start: 1, count: basicCount));
         var service = new CutLabPageService(
             new FakeLoader(entries),
             new FakeResolver(cards),

@@ -1443,10 +1443,49 @@ public sealed partial class AgentCommandTests
         Assert.Equal(0, tools.CutLabCalls);
     }
 
+    [Theory]
+    [InlineData("Legendary Planeswalker — Human", true, 100)]
+    [InlineData("Legendary Creature — Human", false, 99)]
+    [InlineData("Legendary Creature — Human // Land", true, 99)]
+    public async Task Observe_CutLabCommanderCannotBeConfirmed_InvokesServiceAndChargesObservation(
+        string commanderTypeLine, bool verifyCommanderIdentity, int mainDeckQuantity)
+    {
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(deckTools: tools, configureSpec: spec => spec with
+        {
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, mainDeckQuantity)]
+        }, commanderTypeLine: commanderTypeLine, verifyCommanderIdentity: verifyCommanderIdentity);
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+
+        AssertOk(response, "observe");
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        Assert.Equal(1, tools.CutLabCalls);
+    }
+
+    [Fact]
+    public async Task Observe_CutLabCommanderAlsoInMainDeck_RefusesWithoutCharging()
+    {
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(deckTools: tools, configureSpec: spec => spec with
+        {
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Commander), Card(Land, 100)]
+        });
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+
+        AssertError(response, "observe", nameof(AgentErrorCode.ObservationUnsupported), AgentCommandExitCodes.Rejected);
+        Assert.Equal(0, run.State.GetChargedCost().Observations);
+        Assert.Equal(0, tools.CutLabCalls);
+    }
+
     [Fact]
     public async Task Observe_CutLabAboveMaximumPool_ReturnsObservationUnsupported()
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes(), configureSpec: spec => spec with
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(deckTools: tools, configureSpec: spec => spec with
         {
             InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, 150), Card(Cut)]
         });
@@ -1456,6 +1495,7 @@ public sealed partial class AgentCommandTests
 
         AssertError(response, "observe", nameof(AgentErrorCode.ObservationUnsupported), AgentCommandExitCodes.Rejected);
         Assert.Equal(0, run.State.GetChargedCost().Observations);
+        Assert.Equal(0, tools.CutLabCalls);
     }
 
     [Fact]
@@ -2103,10 +2143,11 @@ public sealed partial class AgentCommandTests
             AgentGoalEvidenceProducerFixture? goalEvidenceProducer = null, bool resolveReplacement = false,
             int observations = 10, int acceptedRevisions = 6, HttpStatusCode spellbookStatusCode = HttpStatusCode.OK,
             Func<AgentCommandRunSpec, AgentCommandRunSpec>? configureSpec = null,
-            Func<HttpMessageHandler>? candidateTransport = null, int candidateRequestCap = AgentCostTable.MaxNestedRequests)
+            Func<HttpMessageHandler>? candidateTransport = null, int candidateRequestCap = AgentCostTable.MaxNestedRequests,
+            string commanderTypeLine = "Legendary Creature — Human", bool verifyCommanderIdentity = true)
         {
             _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name),
-                resolveReplacement);
+                resolveReplacement, commanderTypeLine, verifyCommanderIdentity);
             _deckTools = deckTools;
             _spellbookStatusCode = spellbookStatusCode;
             _requests = requests;
@@ -2651,8 +2692,8 @@ public sealed partial class AgentCommandTests
         }
     }
 
-    private sealed class FixtureFacts(bool hasCommanderFacts, IReadOnlyDictionary<Guid, string>? names = null,
-        bool resolveReplacement = false)
+    private sealed class FixtureFacts(bool hasCommanderFacts, IReadOnlyDictionary<Guid, string>? names,
+        bool resolveReplacement, string commanderTypeLine, bool verifyCommanderIdentity)
         : IAgentCommanderFacts, IAgentCardFacts
     {
         private readonly IReadOnlyDictionary<Guid, string> _names = names ?? DefaultNames(resolveReplacement);
@@ -2677,8 +2718,8 @@ public sealed partial class AgentCommandTests
         public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == AgentCommandTests.Commander && hasCommanderFacts
             ? new AgentCommanderFacts
             {
-                TypeLine = "Legendary Creature — Human",
-                OracleText = "",
+                TypeLine = commanderTypeLine,
+                OracleText = commanderTypeLine == "Legendary Planeswalker — Human" ? "This card can be your commander." : "",
                 Keywords = [],
                 FaceTexts = []
             }
@@ -2686,14 +2727,16 @@ public sealed partial class AgentCommandTests
 
         /// <inheritdoc />
         public Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AgentCardFacts>?>(ids.Where(_names.ContainsKey).Select(id => new AgentCardFacts
-            {
-                CardId = id,
-                Name = _names[id],
-                TypeLine = id == Land ? "Basic Land — Island" : null,
-                ColorIdentity = ["U"],
-                Legalities = new Dictionary<string, string> { ["commander"] = "legal" }
-            }).ToArray());
+            Task.FromResult<IReadOnlyList<AgentCardFacts>?>(ids
+                .Where(id => _names.ContainsKey(id) && (verifyCommanderIdentity || id != AgentCommandTests.Commander))
+                .Select(id => new AgentCardFacts
+                {
+                    CardId = id,
+                    Name = _names[id],
+                    TypeLine = id == Land ? "Basic Land — Island" : null,
+                    ColorIdentity = ["U"],
+                    Legalities = new Dictionary<string, string> { ["commander"] = "legal" }
+                }).ToArray());
 
         /// <inheritdoc />
         public Task<AgentCardRulings?> GetRulingsAsync(Guid canonicalId, CancellationToken cancellationToken) =>

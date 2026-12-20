@@ -982,45 +982,17 @@ internal sealed class CutLabPageService : ICutLabPageService
         CutLabBoardSelection boardSelection,
         bool validateMaximum = true)
     {
-        var commanderNames = commanderResolution.CommanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        int mainboardCount = 0;
-        int sideboardCount = 0;
-        int maybeboardCount = 0;
-        foreach (ResolvedCutLabEntry entry in entries)
-        {
-            if (commanderNames.Contains(entry.Name))
-            {
-                continue;
-            }
-
-            if (string.Equals(entry.Source.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
-            {
-                sideboardCount += entry.Quantity;
-            }
-            else if (string.Equals(entry.Source.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
-            {
-                maybeboardCount += entry.Quantity;
-            }
-            else
-            {
-                mainboardCount += entry.Quantity;
-            }
-        }
-
-        var counts = new BoardCounts
-        {
-            MainboardCount = mainboardCount,
-            SideboardCount = sideboardCount,
-            MaybeboardCount = maybeboardCount,
-        };
-        int total = mainboardCount + sideboardCount + maybeboardCount;
+        var counts = CutLabPoolValidator.CountPool(
+            entries.Select(entry => (entry.Name, entry.Source.Board, entry.Quantity)),
+            commanderResolution.CommanderNames);
+        int total = counts.MainboardCount + counts.SideboardCount + counts.MaybeboardCount;
         // Why: the picker accepts one commander. A pair must be marked in the Commander section.
         bool fitsAfterSelection = commanderResolution.HasEligibleChoices && total == CutLabPoolValidator.MaxPoolCards + 1;
         CutLabPoolValidator.ValidateCardCount(
             total,
             counts,
             validateMaximum: validateMaximum && !fitsAfterSelection,
-            commanderResolved: commanderNames.Count > 0,
+            commanderResolved: commanderResolution.CommanderNames.Count > 0,
             boardSelection: boardSelection);
         return total;
     }

@@ -62,26 +62,56 @@ public sealed partial class AgentObservationSession
     private static bool AllowsCardNames(AgentRunAuthorization authorization, AgentProvider provider) =>
         AgentRunAuthorization.AllowsProviderData(authorization.Providers, provider, AgentProviderData.CardName);
 
+    private static void ValidateKnownCutLabPool(
+        AgentDeckRevision revision, AgentCommandCardCatalog catalog, IReadOnlyList<DeckEntry> entries)
+    {
+        var commanderNames = new List<string>();
+        foreach (var card in revision.Entries.Where(card => card.Zone == AgentZone.CommandZone))
+        {
+            var typeLine = catalog.GetFacts(card.CardId)?.TypeLine;
+            // Why: stored facts join face types, while Cut Lab reads the card-level type line.
+            if (string.IsNullOrWhiteSpace(typeLine) || typeLine.Contains(" // ", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (CommanderEligibility.IsEligible(typeLine, oracleText: null))
+            {
+                commanderNames.Add(catalog.Names[card.CardId]);
+            }
+        }
+
+        if (commanderNames.Count == 0)
+        {
+            return;
+        }
+
+        // Why: Cut Lab's 151-card exemption applies only to the commander picker, with no eligible flagged commander.
+        var counts = CutLabPoolValidator.CountPool(
+            entries.Select(entry => (entry.Name, entry.Board, entry.Quantity)), commanderNames);
+        if (counts.MainboardCount is < CutLabPoolValidator.MinPoolCards or > CutLabPoolValidator.MaxPoolCards)
+        {
+            throw new AgentCommandException(
+                $"Cut Lab requires {CutLabPoolValidator.MinPoolCards} to {CutLabPoolValidator.MaxPoolCards} non-commander cards.",
+                AgentErrorCode.ObservationUnsupported);
+        }
+    }
+
     internal async Task<object> ObserveDeckToolAsync(AgentKnowledgeSource source, string tool, AgentToolSettings settings,
         AgentDeckRevision revision, AgentDeckRevision? comparison, AgentCommandCardCatalog catalog, string? commander,
         CancellationToken cancellationToken)
     {
+        var entries = ToEntries(revision);
         if (tool == "cutlab")
         {
-            var poolSize = revision.Entries.Where(card => card.Zone == AgentZone.MainDeck).Sum(card => (long)card.Quantity);
-            if (poolSize is < CutLabPoolValidator.MinPoolCards or > CutLabPoolValidator.MaxPoolCards)
-            {
-                throw new AgentCommandException(
-                    $"Cut Lab requires {CutLabPoolValidator.MinPoolCards} to {CutLabPoolValidator.MaxPoolCards} non-commander cards.",
-                    AgentErrorCode.ObservationUnsupported);
-            }
+            ValidateKnownCutLabPool(revision, catalog, entries);
         }
 
         var current = revision.RevisionId.ToString("D");
         var against = comparison?.RevisionId.ToString("D");
         var decks = new Dictionary<string, DeckEntry[]>
         {
-            [current] = ToEntries(revision),
+            [current] = entries,
         };
         if (comparison is not null)
         {

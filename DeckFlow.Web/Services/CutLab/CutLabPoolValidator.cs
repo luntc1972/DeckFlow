@@ -5,6 +5,43 @@ namespace DeckFlow.Web.Services.CutLab;
 /// <summary>Validation guards for Cut Lab deck-source length and oversized-pool card-count intake rules.</summary>
 public static class CutLabPoolValidator
 {
+    internal static BoardCounts CountPool(
+        IEnumerable<(string Name, string Board, int Quantity)> entries,
+        IEnumerable<string> commanderNames)
+    {
+        var excludedNames = commanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int mainboardCount = 0;
+        int sideboardCount = 0;
+        int maybeboardCount = 0;
+        foreach (var entry in entries)
+        {
+            if (excludedNames.Contains(entry.Name))
+            {
+                continue;
+            }
+
+            if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
+            {
+                sideboardCount += entry.Quantity;
+            }
+            else if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
+            {
+                maybeboardCount += entry.Quantity;
+            }
+            else
+            {
+                mainboardCount += entry.Quantity;
+            }
+        }
+
+        return new BoardCounts
+        {
+            MainboardCount = mainboardCount,
+            SideboardCount = sideboardCount,
+            MaybeboardCount = maybeboardCount,
+        };
+    }
+
     /// <summary>Maximum allowed deck-input length before import is rejected.</summary>
     public const int MaxDeckSourceChars = 100_000;
 
