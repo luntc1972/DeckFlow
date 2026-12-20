@@ -142,9 +142,6 @@ case "$temp_parent" in
         ;;
 esac
 
-session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
-input_dir=$session_dir/input
-mkdir -m 700 -- "$input_dir"
 if [[ -n $agent_cli ]]; then
     canonical_cli=$(realpath -- "$agent_cli" 2>/dev/null) &&
         [[ $canonical_cli == "$agent_cli" ]] || fail '--agent-cli path must be canonical.'
@@ -152,7 +149,7 @@ if [[ -n $agent_cli ]]; then
     [[ -x $agent_cli ]] || fail '--agent-cli file must be executable by the launching user.'
     publish_dir=${agent_cli%/*}
     publish_dir=${publish_dir:-/}
-    for forbidden_dir in "$private_dir" "$input_dir" "$claude_config_dir"; do
+    for forbidden_dir in "$private_dir" "$claude_config_dir"; do
         if contains_dir "$forbidden_dir" "$agent_cli"; then
             fail "--agent-cli path must be outside the private, session input and Claude config directories: $forbidden_dir"
         fi
@@ -183,6 +180,15 @@ if [[ -n $agent_cli ]]; then
         mode=$(stat -c %a -- "$ancestor") || fail "--agent-cli could not inspect ancestor write bits: $ancestor"
         (( (8#$mode & 022) == 0 )) || fail "--agent-cli ancestor must have no group or other write bits: $ancestor"
     done
+fi
+session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
+if [[ -n $agent_cli ]]; then
+    trap 'if (( $? != 0 )); then rm -rf -- "$session_dir"; fi' EXIT
+fi
+input_dir=$session_dir/input
+mkdir -m 700 -- "$input_dir"
+if [[ -n $agent_cli ]] && contains_dir "$input_dir" "$agent_cli"; then
+    fail "--agent-cli path must be outside the private, session input and Claude config directories: $input_dir"
 fi
 export DECKFLOW_AGENT_INPUT_DIR=$input_dir
 wsl_entries+=(DECKFLOW_AGENT_INPUT_DIR/p)
@@ -400,9 +406,14 @@ if [[ -n $agent_cli ]]; then
     # Why: Render both sources together and fail closed if either adds an unhandled command form.
     write_prompt | sed -E \
         -e 's/`dotnet run --project DeckFlow\.CLI --` or `dotnet run --project DeckFlow\.CLI --no-build --`/`dotnet run --project DeckFlow.CLI --`/g' \
-        -e "s|dotnet run --project DeckFlow\\.CLI( --no-build)? --|$agent_cli|g" > "$prompt_path"
-    if grep -Fq 'dotnet run' "$prompt_path"; then
+        -e "s|dotnet run --project DeckFlow\\.CLI( --no-build)? --|$agent_cli|g" \
+        -e 's|The launcher auto-allows the documented prefixes for status, compare, observe, discover, preview, apply, reject, rollback, and finish, with and without `--no-build`\.|'"The launcher auto-allows only \`$agent_cli agent <verb> $run_id\` for status, compare, observe, discover, preview, apply, reject, rollback, and finish.|" > "$prompt_path"
+    rendered_prompt=$(<"$prompt_path")
+    if [[ ${rendered_prompt,,} =~ dotnet(\.exe)?[[:space:]]+run ]]; then
         fail 'Binary-mode prompt contains an unhandled dotnet run command.'
+    fi
+    if [[ $rendered_prompt == *--no-build* ]]; then
+        fail 'Binary-mode prompt contains an unhandled --no-build option.'
     fi
 else
     write_prompt > "$prompt_path"

@@ -26,9 +26,15 @@ fail() {
 }
 
 test_rejection() {
-    local description=$1 expected_message=$2 status=0
+    local description=$1 expected_message=$2 status=0 artifact
     shift 2
-    bash "$skill_dir/launch.sh" "$@" --dry-run >"$work_dir/launch.log" 2>&1 || status=$?
+    bash "$skill_dir/launch.sh" --dry-run "$@" >"$work_dir/launch.log" 2>&1 || status=$?
+    if [[ ${check_empty_tmpdir:-false} == true ]]; then
+        if ! artifact=$(find "$TMPDIR" -mindepth 1 -print -quit) || [[ -n $artifact ]]; then
+            fail "$description (expected no settings or session directory under $TMPDIR)"
+            return
+        fi
+    fi
     if [[ $status == 2 ]] && grep -Fq -- "$expected_message" "$work_dir/launch.log" &&
         ! grep -Fq -- "Traceback (most recent call last):" "$work_dir/launch.log"; then
         pass "$description"
@@ -230,7 +236,9 @@ mount_parent=$(cd -P -- .. && pwd -P)
 while [[ $mount_parent =~ ^/mnt/[A-Za-z]/ && ! $mount_parent -ef ${mount_parent,,} ]]; do
     mount_parent=${mount_parent%/*}
 done
-if [[ $mount_parent =~ ^/mnt/[A-Za-z](/|$) ]]; then
+if $native; then
+    printf 'SKIP on-disk private path test is not applicable to native Linux: it requires a Windows-mounted checkout\n'
+elif [[ $mount_parent =~ ^/mnt/[A-Za-z](/|$) ]]; then
     case_dir=$(mktemp -d "$mount_parent/DeckFlow-Boundary.XXXXXXXX")
     mkdir -- "$case_dir/MixedCase"
     if (
@@ -275,7 +283,7 @@ PYTHON
     else
         fail 'dry run denies the mixed-case on-disk private path when typed lowercase'
     fi
-elif ! $native; then
+else
     printf 'SKIP on-disk private path test requires a Windows-mounted checkout\n'
 fi
 
@@ -485,12 +493,12 @@ if $native; then
         ancestor=${ancestor%/*}
         ancestor=${ancestor:-/}
     done
-    state_dir=$(mktemp -d "$real_home/deckflow-boundary.XXXXXXXX")
-    fs_type=$(findmnt -no FSTYPE -T "$state_dir") || fs_type=unknown
+    fs_type=$(findmnt -no FSTYPE -T "$real_home") || fs_type=unknown
     case "$fs_type" in
         ext4|xfs|btrfs) ;;
-        *) fail "Native boundary state requires ext4, xfs or btrfs: $state_dir is $fs_type"; exit 1 ;;
+        *) fail "Native boundary state requires ext4, xfs or btrfs: $real_home is $fs_type"; exit 1 ;;
     esac
+    state_dir=$(mktemp -d "$real_home/deckflow-boundary.XXXXXXXX")
     export TMPDIR=$state_dir
     windows_path() { printf '%s\n' "$1"; }
 elif command -v wslpath > /dev/null && command -v dotnet.exe > /dev/null; then
@@ -601,14 +609,26 @@ if $native; then
     install -d -m 755 -- "$owner_fixture"
     (
         umask 077
-        mkdir -p -- "$publish_dir" "$native_home/.claude" "$native_home/private" "$native_home/temp"
+        mkdir -p -- "$publish_dir/subdirectory" "$native_home/.claude" "$native_home/private" "$native_home/temp"
         touch -- "$publish_dir/runtime.dll"
     )
     install -m 755 -- "$DECKFLOW_AGENT_CLI" "$binary"
     native_launch=("$run_id" --private-dir "$native_home/private" --agent-cli)
+    native_launch_rejection() {
+        local refusal_temp=${native_refusal_temp:-}
+        if [[ -z $refusal_temp ]]; then
+            refusal_temp=$(mktemp -d "$native_home/temp/refusal.XXXXXXXX")
+        fi
+        HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" TMPDIR="$refusal_temp" \
+            check_empty_tmpdir=true test_rejection "$@"
+    }
     native_rejection() {
-        HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" TMPDIR="$native_home/temp" \
-            test_rejection "$1" "$2" "${native_launch[@]}" "${3:-$binary}"
+        local description=$1 expected_message=$2
+        shift 2
+        if (( $# == 0 )); then
+            set -- "$binary"
+        fi
+        native_launch_rejection "$description" "$expected_message" "${native_launch[@]}" "$@"
     }
     if ! HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" TMPDIR="$native_home/temp" \
         bash "$skill_dir/launch.sh" "${native_launch[@]}" "$DECKFLOW_AGENT_CLI" --dry-run > "$work_dir/published-dry-run"; then
@@ -620,6 +640,7 @@ if $native; then
         bash "$skill_dir/launch.sh" "${native_launch[@]}" "$binary" --dry-run > "$work_dir/binary-dry-run" &&
         python3 - "$work_dir/binary-dry-run" "$binary" "$run_id" <<'PYTHON'
 import json
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -631,9 +652,13 @@ prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
 prompt = prompt_path.read_text(encoding="utf-8")
 assert f"`{binary} agent status {run_id}`" in prompt
 assert "dotnet run" not in prompt
+assert not re.search(r"dotnet(?:\.exe)?\s+run", prompt, re.IGNORECASE)
+assert "--no-build" not in prompt
 _, printed_json = settings.split("\n", 1)
 permissions = json.loads(printed_json)["permissions"]
 verbs = "status compare observe discover preview apply reject rollback finish".split()
+assert (f"The launcher auto-allows only `{binary} agent <verb> {run_id}` for "
+        f"{', '.join(verbs[:-1])}, and {verbs[-1]}.") in prompt
 assert permissions["allow"] == [f"Bash({binary} agent {verb} {run_id}:*)" for verb in verbs] + [
     f"Edit(/{argv[argv.index('--add-dir') + 1]}/**)"
 ]
@@ -649,14 +674,25 @@ PYTHON
         exit 1
     fi
 
-    native_rejection 'binary path rejects a bad character' \
-        '--agent-cli path must contain only literal ASCII components without empty, . or .. components.' "$binary*"
-    for invalid in "$publish_dir//DeckFlow.CLI" "$publish_dir/./DeckFlow.CLI" "$publish_dir/../linux-x64/DeckFlow.CLI"; do
-        native_rejection 'binary path rejects an empty or dot component' \
-            '--agent-cli path must contain only literal ASCII components without empty, . or .. components.' "$invalid"
+    literal_path_error='--agent-cli path must contain only literal ASCII components without empty, . or .. components.'
+    for suffix in '*' ' space' '(' 'é'; do
+        invalid=$binary$suffix
+        mv -- "$binary" "$invalid"
+        native_rejection "binary path rejects a bad character ($suffix)" "$literal_path_error" "$invalid"
+        mv -- "$invalid" "$binary"
     done
+    for invalid in "$publish_dir//DeckFlow.CLI" "$publish_dir/./DeckFlow.CLI" "$publish_dir/../linux-x64/DeckFlow.CLI"; do
+        native_rejection 'binary path rejects an empty or dot component' "$literal_path_error" "$invalid"
+    done
+    native_rejection 'binary path rejects a trailing slash' "$literal_path_error" "$binary/"
+    native_rejection 'launcher rejects duplicate --agent-cli' 'Usage: launch.sh' "$binary" --agent-cli "$binary"
+    native_rejection 'launcher rejects an empty --agent-cli value' "$literal_path_error" ''
+    native_launch_rejection 'launcher rejects --agent-cli without a value' 'Usage: launch.sh' "${native_launch[@]}"
     native_rejection 'binary path rejects a relative path' '--agent-cli path must be absolute.' "${binary#/}"
     native_rejection 'binary path rejects a directory' '--agent-cli path must name a regular file.' "$publish_dir"
+    ln -s -- "$binary" "$native_home/binary-link"
+    native_rejection 'binary path rejects a symlink to the executable' '--agent-cli path must be canonical.' "$native_home/binary-link"
+    rm -- "$native_home/binary-link"
     mv -- "$publish_dir" "$publish_dir.real"
     ln -s -- "$publish_dir.real" "$publish_dir"
     native_rejection 'binary path rejects a symlinked ancestor' '--agent-cli path must be canonical.'
@@ -677,21 +713,26 @@ PYTHON
         mv -- "$forbidden/linux-x64" "$publish_dir"
     done
 
-    # Why: Seed the newly allocated input directory before the launcher checks containment.
-    input_fixture=$native_home/temp/input-fixture
+    # Why: Seed the session before path validation, then have mktemp return it at allocation.
+    input_temp=$(mktemp -d "$native_home/temp/refusal.XXXXXXXX")
+    input_fixture=$input_temp/deckflow-agent.fixture
+    mkdir -p -- "$input_fixture/input"
+    cp -a -- "$publish_dir" "$input_fixture/input/linux-x64"
     cat > "$work_dir/input-fixture-env" <<'BASH'
-mktemp() { command mkdir -- "$input_fixture" && printf '%s\n' "$input_fixture"; }
-mkdir() { command mkdir "$@" && mv -- "$publish_dir" "$input_fixture/input/linux-x64"; }
+mktemp() { printf '%s\n' "$TMPDIR/deckflow-agent.fixture"; }
+mkdir() { command mkdir -p "$@"; }
 BASH
-    BASH_ENV="$work_dir/input-fixture-env" input_fixture="$input_fixture" publish_dir="$publish_dir" \
+    BASH_ENV="$work_dir/input-fixture-env" native_refusal_temp="$input_temp" \
         native_rejection 'binary path rejects the session input directory' \
         "--agent-cli path must be outside the private, session input and Claude config directories: $input_fixture/input" \
         "$input_fixture/input/linux-x64/DeckFlow.CLI"
-    mv -- "$input_fixture/input/linux-x64" "$publish_dir"
 
     ln -s -- "$binary" "$publish_dir/runtime-link"
     native_rejection 'binary path rejects a symlink beside the executable' '--agent-cli publish tree must contain no symbolic links:'
     rm -- "$publish_dir/runtime-link"
+    ln -s -- "$binary" "$publish_dir/subdirectory/runtime-link"
+    native_rejection 'binary path rejects a symlink in a publish subdirectory' '--agent-cli publish tree must contain no symbolic links:'
+    rm -- "$publish_dir/subdirectory/runtime-link"
     if command -v sudo > /dev/null && sudo -n true 2>/dev/null; then
         sudo -n chown 65534 -- "$binary"
         native_rejection 'binary path rejects a wrong-owner executable' '--agent-cli file must be owned by the launching user:'
@@ -711,9 +752,18 @@ BASH
     chmod g+w -- "$publish_dir/runtime.dll"
     native_rejection 'binary path rejects a writable runtime file' '--agent-cli publish tree must have no group or other write bits:'
     chmod g-w -- "$publish_dir/runtime.dll"
+    chmod o+w -- "$publish_dir/subdirectory"
+    native_rejection 'binary path rejects an other-writable publish subdirectory' '--agent-cli publish tree must have no group or other write bits:'
+    chmod o-w -- "$publish_dir/subdirectory"
+    chmod g+w -- "$publish_dir"
+    native_rejection 'binary path rejects a group-writable publish directory' '--agent-cli publish tree must have no group or other write bits:'
+    chmod g-w -- "$publish_dir"
     chmod g+w -- "${publish_dir%/*}"
     native_rejection 'binary path rejects a writable ancestor' '--agent-cli ancestor must have no group or other write bits:'
     chmod g-w -- "${publish_dir%/*}"
+    chmod 1777 -- "${publish_dir%/*}"
+    native_rejection 'binary path rejects a sticky world-writable ancestor' '--agent-cli ancestor must have no group or other write bits:'
+    chmod 700 -- "${publish_dir%/*}"
 
     printf '{"permissions":{"allow":["Bash(%s agent status:*)"]}}\n' "$binary" > "$native_home/.claude/settings.json"
     native_rejection 'binary settings reject an inherited overlapping Bash rule' \
