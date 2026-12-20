@@ -38,6 +38,9 @@ internal sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
 
     public int AdmittedRequests { get; private set; }
 
+    /// <summary>Optional test hook raised at the same point the request is admitted upstream.</summary>
+    public Action? OnRequestAdmitted { get; init; }
+
     public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
     {
         Assert.Equal(Method.Post, request.Method);
@@ -56,6 +59,7 @@ internal sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
         {
             AdmittedRequests++;
             onRequestAdmitted?.Invoke();
+            OnRequestAdmitted?.Invoke();
         }
 
         if (WaitForCancellation || WaitForCancellationOnCall == call)

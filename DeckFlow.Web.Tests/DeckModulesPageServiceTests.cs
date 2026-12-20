@@ -922,15 +922,19 @@ public sealed class DeckModulesPageServiceTests
     public async Task CompileAsync_BudgetExceeded_ReturnsWithinBudgetAndNamesUnresolved()
     {
         using var caller = new CancellationTokenSource();
-        var upstream = new FakeScryfallLegalityResolver { WaitForCancellation = true };
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch, useManualTimers: true);
+        var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellation = true, OnRequestAdmitted = () => admitted.TrySetResult() };
         var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance,
-            timeProvider: TimeProvider.System, lookupBudget: TimeSpan.FromMilliseconds(100));
+            timeProvider: clock, lookupBudget: TimeSpan.FromMilliseconds(100));
         var service = CreateService(CreateLoader(), legalityResolver: resolver);
         var compile = service.CompileAsync(BuildMinimalTwoAlternativeRequest(), caller.Token);
         try
         {
-            Assert.Same(compile, await Task.WhenAny(compile, Task.Delay(TimeSpan.FromSeconds(2))));
-            var result = await compile;
+            // Why: advance the manual clock only once the lookup is admitted, so the budget timer is already armed.
+            await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            clock.Advance(TimeSpan.FromMilliseconds(100));
+            var result = await compile.WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.True(result.Succeeded);
             AssertUnverifiableNames(result.Value!, result.Value!.Entries.Select(entry => entry.Name));
