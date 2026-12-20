@@ -2996,6 +2996,14 @@ public sealed class ManabaseControllerCompanionTests
 
         public ManabaseAnalysisOptions? LastOptions { get; private set; }
 
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(
+            DeckSourceLoadResult loadedDeck,
+            string? deckName,
+            ManabaseAnalysisOptions? options = null,
+            ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(
             string deckSource,
             string? deckName,

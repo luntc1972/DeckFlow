@@ -43,6 +43,23 @@ public interface IManabaseAnalysisService
         => AnalyzeAsync(deckSource, deckName, options, cancellationToken);
 
     /// <summary>
+    /// Analyzes an already loaded deck through the same pipeline as the source-based overloads,
+    /// without re-reading or re-parsing a deck source.
+    /// </summary>
+    /// <param name="loadedDeck">The loaded deck. It keeps its parsed entries and import metadata.</param>
+    /// <param name="deckName">Optional display name for the deck (used in the ChatGPT prompt).</param>
+    /// <param name="options">Mode + commander-importance knobs; defaults to Casual / Standard.</param>
+    /// <param name="stageTracker">Optional stage timing tracker. A new tracker is created when null.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The analysis result, identical in shape to the source-based overloads.</returns>
+    Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(
+        DeckSourceLoadResult loadedDeck,
+        string? deckName,
+        ManabaseAnalysisOptions? options = null,
+        ManabaseStageTracker? stageTracker = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Resolve the deck and detect its reduced/alternative-cost suggestions WITHOUT running the
     /// (expensive) castability simulation. Backs the "Load deck" step so the user can review and
     /// edit the detected overrides before analysis.

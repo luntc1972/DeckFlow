@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.Manabase;
@@ -192,6 +193,11 @@ public sealed class ManabaseToolTests
         public bool IsBaselineFlagEnabled() => true;
         public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
         public void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled)
+            => throw new NotSupportedException();
+
+        // Why: the CLI source tool never has a loaded deck; only the source run is exercised here.
+        public Task<ManabaseRunResult> RunLoadedDeckAsync(ManabaseRequest request, DeckSourceLoadResult loadedDeck,
+            ManabaseStageTracker? stageTracker, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,

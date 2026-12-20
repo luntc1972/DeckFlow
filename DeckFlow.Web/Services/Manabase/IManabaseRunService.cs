@@ -1,3 +1,4 @@
+using DeckFlow.Core.Loading;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services.Manabase;
@@ -20,6 +21,20 @@ public interface IManabaseRunService
     /// <summary>Normalizes the request and analyzes it with optional stage timing diagnostics.</summary>
     Task<ManabaseRunResult> RunAsync(
         ManabaseRequest request,
+        ManabaseStageTracker? stageTracker,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Normalizes the request and analyzes an already loaded deck with the same feature flags,
+    /// knob normalization and bracket policy as <see cref="RunAsync"/>.
+    /// </summary>
+    /// <param name="request">The request. Its deck source still feeds automatic bracket classification.</param>
+    /// <param name="loadedDeck">The loaded deck that analysis consumes in place of the request's deck source.</param>
+    /// <param name="stageTracker">Optional stage timing tracker.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task<ManabaseRunResult> RunLoadedDeckAsync(
+        ManabaseRequest request,
+        DeckSourceLoadResult loadedDeck,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken = default);
 }

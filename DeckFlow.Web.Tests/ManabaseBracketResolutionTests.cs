@@ -784,6 +784,11 @@ public sealed class ManabaseBracketResolutionTests
 
     private sealed class CapturingAnalysisService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         private readonly ManabaseReport _report;
 
         public CapturingAnalysisService(ManabaseReport report)

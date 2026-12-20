@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
@@ -360,6 +361,11 @@ public sealed class ManabaseFocusedTierTests
 
     private sealed class EchoService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(
             string deckSource,
             string? deckName,
@@ -391,6 +397,11 @@ public sealed class ManabaseFocusedTierTests
 
     private sealed class SelectionRequiredService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(
             string deckSource,
             string? deckName,
@@ -423,6 +434,11 @@ public sealed class ManabaseFocusedTierTests
 
     private sealed class ThrowingService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         private readonly Exception _exception;
 
         public ThrowingService(Exception exception) => _exception = exception;

@@ -1,3 +1,4 @@
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
@@ -79,6 +80,96 @@ public sealed class ManabaseRunServiceTests
         Assert.Equal("{U}", analysis.Options.CostOverrides!["Counterspell"]);
         Assert.Equal(new[] { "broken", "Unknown spell" }, notApplied);
         Assert.Equal(bracket is null or 1 && baseline ? 1 : 0, classifier.CallCount);
+    }
+
+    [Theory]
+    [InlineData(4, false, false, 4, ManabaseBracketSource.Override)]
+    [InlineData(null, true, false, 2, ManabaseBracketSource.Auto)]
+    [InlineData(null, true, true, null, null)]
+    [InlineData(null, false, false, null, null)]
+    public async Task RunLoadedDeckAsync_BracketResolution_ReachesTypedAnalysis(
+        int? bracket, bool baseline, bool throws, int? expected, ManabaseBracketSource? source)
+    {
+        var analysis = new CapturingAnalysis();
+        var classifier = new FakeBracketClassificationService
+        {
+            Result = FakeBracketClassificationService.CreateResult(1),
+            Exception = throws ? new InvalidOperationException("classification failed") : null,
+        };
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [ManabaseAnalysisService.BaselineFlagKey] = baseline,
+        });
+        var service = new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
+        var request = new ManabaseRequest
+        {
+            DeckUrl = "1 Island",
+            DeckName = "Example",
+            Bracket = bracket,
+            Mode = ManabaseMode.Focused,
+            CommanderImportance = (CommanderImportance)999,
+            CompanionName = "Companion",
+            SelectedCommander = "Commander",
+            CostOverridesText = "Counterspell: U\nbroken",
+        };
+        var loaded = new DeckSourceLoadResult([], FallbackNotice: null);
+        using var cts = new CancellationTokenSource();
+
+        var run = await service.RunLoadedDeckAsync(request, loaded, new ManabaseStageTracker(), cts.Token);
+
+        Assert.Equal(1, analysis.LoadedCalls);
+        Assert.Equal(0, analysis.SourceCalls);
+        Assert.Same(loaded, analysis.LoadedDeck);
+        Assert.True(analysis.LoadedUsedTracker);
+        Assert.Equal(cts.Token, analysis.LoadedToken);
+        Assert.Equal(expected, analysis.Options!.Bracket);
+        Assert.Equal(source, analysis.Options.BracketSource);
+        Assert.Equal(expected, run.RequestedBracket);
+        Assert.Equal(source, run.RequestedBracketSource);
+        Assert.Equal(ManabaseMode.Casual, analysis.Options.Mode);
+        Assert.Equal(CommanderImportance.Standard, analysis.Options.CommanderImportance);
+        Assert.Equal("Example", analysis.DeckName);
+        Assert.Equal("Companion", analysis.Options.CompanionDesignator);
+        Assert.Equal("Commander", analysis.Options.SelectedCommander);
+        Assert.Equal("{U}", analysis.Options.CostOverrides!["Counterspell"]);
+        Assert.Equal(new[] { "broken", "Unknown spell" }, run.NotAppliedOverrides);
+        Assert.Equal(bracket is null && baseline ? 1 : 0, classifier.CallCount);
+        if (classifier.CallCount == 1)
+        {
+            // Why: the classifier still reads the original deck source, not an adapted typed payload.
+            Assert.Equal("1 Island", classifier.LastDeckSource);
+            Assert.Equal("Example", classifier.LastDeckName);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_SourceDeck_DoesNotUseLoadedDeckRoute()
+    {
+        var analysis = new CapturingAnalysis();
+        var service = new ManabaseRunService(analysis, new FakeFeatureFlagCache(),
+            new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance);
+
+        await service.RunAsync(new ManabaseRequest { DeckUrl = "1 Island", Bracket = 4 }, null);
+
+        Assert.Equal(1, analysis.SourceCalls);
+        Assert.Equal(0, analysis.LoadedCalls);
+        Assert.Equal("1 Island", analysis.DeckSource);
+    }
+
+    [Fact]
+    public async Task RunLoadedDeckAsync_ClassificationCanceled_PropagatesCancellation()
+    {
+        var classifier = new FakeBracketClassificationService { Exception = new OperationCanceledException() };
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [ManabaseAnalysisService.BaselineFlagKey] = true,
+        });
+        var analysis = new CapturingAnalysis();
+        var service = new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            service.RunLoadedDeckAsync(new ManabaseRequest(), new DeckSourceLoadResult([], FallbackNotice: null), null));
+        Assert.Equal(0, analysis.LoadedCalls);
     }
 
     [Theory]
@@ -301,26 +392,47 @@ public sealed class ManabaseRunServiceTests
         public string? DeckSource { get; private set; }
         public string? DeckName { get; private set; }
         public bool UsedTracker { get; private set; }
+        public int SourceCalls { get; private set; }
+        public int LoadedCalls { get; private set; }
+        public DeckSourceLoadResult? LoadedDeck { get; private set; }
+        public bool LoadedUsedTracker { get; private set; }
+        public CancellationToken LoadedToken { get; private set; }
 
         public Task<ManabaseAnalysisResult> AnalyzeAsync(string deckSource, string? deckName,
             ManabaseAnalysisOptions? options = null, CancellationToken cancellationToken = default)
         {
+            SourceCalls++;
             DeckSource = deckSource;
             DeckName = deckName;
             Options = options;
-            return Task.FromResult(new ManabaseAnalysisResult(
-                new ManabaseReport
-                {
-                    ActualLands = 1,
-                    TargetLands = 37,
-                    ColorFindings = [],
-                    Castability = [],
-                    Summary = "ok",
-                }, "summary", [], null, "prompt", [], null, null, false)
-            {
-                UnmatchedOverrideNames = ["Unknown spell"],
-            });
+            return Task.FromResult(CreateResult());
         }
+
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+        {
+            LoadedCalls++;
+            LoadedDeck = loadedDeck;
+            DeckName = deckName;
+            Options = options;
+            LoadedUsedTracker = stageTracker is not null;
+            LoadedToken = cancellationToken;
+            return Task.FromResult(CreateResult());
+        }
+
+        private static ManabaseAnalysisResult CreateResult() => new(
+            new ManabaseReport
+            {
+                ActualLands = 1,
+                TargetLands = 37,
+                ColorFindings = [],
+                Castability = [],
+                Summary = "ok",
+            }, "summary", [], null, "prompt", [], null, null, false)
+        {
+            UnmatchedOverrideNames = ["Unknown spell"],
+        };
 
         public Task<ManabaseAnalysisResult> AnalyzeAsync(string deckSource, string? deckName,
             ManabaseAnalysisOptions? options, ManabaseStageTracker stageTracker,

@@ -1,3 +1,4 @@
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.Bracket;
@@ -31,10 +32,37 @@ public sealed class ManabaseRunService : IManabaseRunService
     }
 
     /// <inheritdoc />
-    public async Task<ManabaseRunResult> RunAsync(
+    public Task<ManabaseRunResult> RunAsync(
         ManabaseRequest request,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken = default)
+        => RunCoreAsync(
+            request,
+            (options, tracker, token) => _manabaseAnalysisService.AnalyzeAsync(
+                request.DeckSource, request.DeckName, options, tracker, token),
+            stageTracker,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ManabaseRunResult> RunLoadedDeckAsync(
+        ManabaseRequest request,
+        DeckSourceLoadResult loadedDeck,
+        ManabaseStageTracker? stageTracker,
+        CancellationToken cancellationToken = default)
+        => RunCoreAsync(
+            request,
+            (options, tracker, token) => _manabaseAnalysisService.AnalyzeLoadedDeckAsync(
+                loadedDeck, request.DeckName, options, tracker, token),
+            stageTracker,
+            cancellationToken);
+
+    // Why: both entry points share flags, knob normalization, bracket choice and result wrapping;
+    // only the analysis call differs. The request's DeckSource still feeds the bracket classifier.
+    private async Task<ManabaseRunResult> RunCoreAsync(
+        ManabaseRequest request,
+        Func<ManabaseAnalysisOptions, ManabaseStageTracker, CancellationToken, Task<ManabaseAnalysisResult>> analyzeAsync,
+        ManabaseStageTracker? stageTracker,
+        CancellationToken cancellationToken)
     {
         bool focusedTierEnabled = IsFocusedTierEnabled();
         bool baselineEnabled = IsBaselineFlagEnabled();
@@ -52,8 +80,7 @@ public sealed class ManabaseRunService : IManabaseRunService
             Bracket = bracket,
             BracketSource = bracketSource,
         };
-        var analysis = await _manabaseAnalysisService.AnalyzeAsync(
-            request.DeckSource, request.DeckName, options, stageTracker ?? new(), cancellationToken);
+        var analysis = await analyzeAsync(options, stageTracker ?? new(), cancellationToken);
         return new ManabaseRunResult(analysis,
             parsed.MalformedLines.Concat(analysis.UnmatchedOverrideNames).ToList(),
             bracket, bracketSource, focusedTierEnabled, baselineEnabled, request.Mode);

@@ -182,12 +182,14 @@ public sealed partial class AgentObservationSession
                     ? "Commander Spellbook combo data was unavailable."
                     : null),
             "manabase" => await Run<ManabaseRunResult, ObservedManabase>(
-                (services, token) => services.GetRequiredService<IManabaseRunService>().RunAsync(new ManabaseRequest
+                // Why: the stored entries go straight to analysis; DeckText stays the revision id so
+                // automatic bracket classification still loads through the scoped observation loader.
+                (services, token) => services.GetRequiredService<IManabaseRunService>().RunLoadedDeckAsync(new ManabaseRequest
                 {
                     DeckInputSource = DeckInputSource.PasteText,
                     DeckText = current,
                     Bracket = settings.Bracket,
-                }, null, token),
+                }, new DeckSourceLoadResult(entries.ToList(), FallbackNotice: null), null, token),
                 result => new ObservedManabase(result.Analysis.Report?.ActualLands, result.Analysis.Report?.TargetLands,
                     result.Analysis.Verdict?.HasIssues, CatalogNames(result.Analysis.Unresolved),
                     result.Analysis.CommanderSelectionRequired, CatalogNames(result.Analysis.CommanderChoices),

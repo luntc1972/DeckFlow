@@ -11,6 +11,7 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
@@ -1955,6 +1956,36 @@ public sealed partial class AgentCommandTests
         Assert.Equal(AgentToolOptions.Ruleset.RulesetId, request.CommanderRulesetId);
     }
 
+    /// <summary>Manabase observation hands the stored entries to the typed run and keeps the revision ID for bracket loading.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(null)]
+    public async Task Observe_Manabase_SendsStoredEntriesThroughLoadedDeckRoute(int? bracket)
+    {
+        var tools = new DeckToolFakes();
+        using var run = new Fixture(deckTools: tools, configureSpec: spec =>
+            spec with { ToolSettings = spec.ToolSettings with { Bracket = bracket } });
+        await run.InitAsync();
+
+        var output = AssertOk(await run.InvokeAsync("", await DeckToolArgsAsync(run, "manabase")), "observe")
+            .GetProperty("data").GetProperty("result");
+
+        Assert.Equal(1, tools.LoadedDeckCalls);
+        var request = Assert.IsType<ManabaseRequest>(tools.LoadedDeckRequest);
+        Assert.Equal(run.InitialId.ToString("D"), request.DeckText);
+        Assert.Equal(DeckInputSource.PasteText, request.DeckInputSource);
+        Assert.Equal(bracket, request.Bracket);
+        var loaded = Assert.IsType<DeckSourceLoadResult>(tools.LoadedDeck);
+        Assert.Null(loaded.FallbackNotice);
+        Assert.Equal(
+            [("Fixture Commander", 1, "commander"), ("Fixture Cut", 1, "mainboard"), ("Island", 99, "mainboard")],
+            loaded.Entries.Select(entry => (entry.Name, entry.Quantity, entry.Board)).Order().ToArray());
+        Assert.Equal(
+            ["actualLands", "commanderChoices", "commanderSelectionRequired", "effectiveMode", "hasIssues",
+                "requestedBracket", "requestedBracketSource", "targetLands", "unresolved"],
+            output.EnumerateObject().Select(property => property.Name).Order().ToArray());
+    }
+
     /// <summary>Compare sends both Commander tier fields and names with the current ruleset ID.</summary>
     [Fact]
     public async Task Observe_CompareWithSealedTier_SendsBothTiersAndRuleset()
@@ -2557,6 +2588,9 @@ public sealed partial class AgentCommandTests
         internal const string Sentinel = "forbidden-provider-text-93043";
 
         internal int CutLabCalls { get; private set; }
+        internal int LoadedDeckCalls { get; private set; }
+        internal ManabaseRequest? LoadedDeckRequest { get; private set; }
+        internal DeckSourceLoadResult? LoadedDeck { get; private set; }
         internal DeckAnalysisRequest? AnalysisRequest { get; private set; }
         internal DeckComparisonRequest? ComparisonRequest { get; private set; }
 
@@ -2641,10 +2675,18 @@ public sealed partial class AgentCommandTests
 
         public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
 
+        // Why: agent Manabase observations carry stored entries, so the source path must never run.
         public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Manabase observation must use RunLoadedDeckAsync.");
+
+        public Task<ManabaseRunResult> RunLoadedDeckAsync(ManabaseRequest request, DeckSourceLoadResult loadedDeck,
+            ManabaseStageTracker? stageTracker, CancellationToken cancellationToken = default)
         {
             Assert.True(Guid.TryParse(request.DeckText, out _));
+            LoadedDeckCalls++;
+            LoadedDeckRequest = request;
+            LoadedDeck = loadedDeck;
             var analysis = new ManabaseAnalysisResult(null, Sentinel, [], Sentinel, Sentinel, [], null, null, false);
             return Task.FromResult(new ManabaseRunResult(analysis, [Sentinel], null, null, false, false, ManabaseMode.Casual));
         }

@@ -611,6 +611,11 @@ public sealed class ManabaseCommandRunnerTests
 
     private sealed class FakeService(ManabaseAnalysisResult result) : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public string? Source { get; private set; }
         public string? Name { get; private set; }
         public ManabaseAnalysisOptions? Options { get; private set; }
