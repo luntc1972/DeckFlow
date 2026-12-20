@@ -1,25 +1,22 @@
 using DeckFlow.Core.Loading;
-using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.Bracket;
-using DeckFlow.Web.Services.FeatureFlags;
+using Microsoft.Extensions.Logging;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>Shares mana-base request policy between Web and tool callers.</summary>
 public sealed class ManabaseRunService : IManabaseRunService
 {
     private readonly IManabaseAnalysisService _manabaseAnalysisService;
-    private readonly IFeatureFlagCache _featureFlags;
-    private readonly IBracketClassificationService _bracketClassification;
-    private readonly ILogger<ManabaseRunService> _logger;
+    private readonly IManabaseAnalysisFeatures _featureFlags;
+    private readonly IManabaseBracketClassifier _bracketClassification;
+    private readonly ILogger _logger;
 
-    /// <summary>Creates the request runner with analysis, feature flags, and bracket classification.</summary>
+    /// <summary>Creates the request runner with analysis, feature decisions, and bracket classification.</summary>
     public ManabaseRunService(
         IManabaseAnalysisService manabaseAnalysisService,
-        IFeatureFlagCache featureFlags,
-        IBracketClassificationService bracketClassification,
-        ILogger<ManabaseRunService> logger)
+        IManabaseAnalysisFeatures featureFlags,
+        IManabaseBracketClassifier bracketClassification,
+        ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(manabaseAnalysisService);
         ArgumentNullException.ThrowIfNull(featureFlags);
@@ -33,7 +30,7 @@ public sealed class ManabaseRunService : IManabaseRunService
 
     /// <inheritdoc />
     public Task<ManabaseRunResult> RunAsync(
-        ManabaseRequest request,
+        IManabaseRunRequest request,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken = default)
         => RunCoreAsync(
@@ -45,7 +42,7 @@ public sealed class ManabaseRunService : IManabaseRunService
 
     /// <inheritdoc />
     public Task<ManabaseRunResult> RunLoadedDeckAsync(
-        ManabaseRequest request,
+        IManabaseRunRequest request,
         DeckSourceLoadResult loadedDeck,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken = default)
@@ -59,7 +56,7 @@ public sealed class ManabaseRunService : IManabaseRunService
     // Why: both entry points share flags, knob normalization, bracket choice and result wrapping;
     // only the analysis call differs. The request's DeckSource still feeds the bracket classifier.
     private async Task<ManabaseRunResult> RunCoreAsync(
-        ManabaseRequest request,
+        IManabaseRunRequest request,
         Func<ManabaseAnalysisOptions, ManabaseStageTracker, CancellationToken, Task<ManabaseAnalysisResult>> analyzeAsync,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken)
@@ -91,7 +88,7 @@ public sealed class ManabaseRunService : IManabaseRunService
     // onto the request so every action runs a valid mode AND the view re-renders the correct radios
     // (an invalid Mode would otherwise drop the castability table and un-check both radios).
     /// <inheritdoc />
-    public void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled)
+    public void NormalizeKnobs(IManabaseRunRequest request, bool focusedTierEnabled)
     {
         request.Mode = Enum.IsDefined(typeof(ManabaseMode), request.Mode) ? request.Mode : ManabaseMode.Casual;
         if (request.Mode == ManabaseMode.Focused && !focusedTierEnabled)
@@ -109,7 +106,7 @@ public sealed class ManabaseRunService : IManabaseRunService
     public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
 
     private async Task<(int? Bracket, ManabaseBracketSource? Source)> ResolveEffectiveBracketAsync(
-        ManabaseRequest request,
+        IManabaseRunRequest request,
         bool baselineEnabled,
         CancellationToken cancellationToken)
     {
@@ -126,8 +123,18 @@ public sealed class ManabaseRunService : IManabaseRunService
         return await AutoClassifyBracketAsync(_bracketClassification, request.DeckSource, request.DeckName, _logger, cancellationToken);
     }
 
-    internal static async Task<(int? Bracket, ManabaseBracketSource? Source)> AutoClassifyBracketAsync(
-        IBracketClassificationService classifier,
+    /// <summary>
+    /// Classifies the deck's bracket for automatic selection. Shared with <c>ManabaseCommandRunner</c> so the
+    /// CLI applies the same floor clamp and fail-open policy as the runner.
+    /// </summary>
+    /// <param name="classifier">Returns the classified bracket floor.</param>
+    /// <param name="deckSource">The exact deck source to classify.</param>
+    /// <param name="deckName">Optional deck name.</param>
+    /// <param name="logger">Receives the fail-open warning.</param>
+    /// <param name="cancellationToken">Cancellation token; cancellation propagates rather than failing open.</param>
+    /// <returns>The clamped bracket (at least 2) tagged as automatic, or <c>(null, null)</c> when classification fails.</returns>
+    public static async Task<(int? Bracket, ManabaseBracketSource? Source)> AutoClassifyBracketAsync(
+        IManabaseBracketClassifier classifier,
         string deckSource,
         string? deckName,
         ILogger logger,
@@ -135,14 +142,8 @@ public sealed class ManabaseRunService : IManabaseRunService
     {
         try
         {
-            BracketClassificationResult classification = await classifier.ClassifyAsync(
-                deckSource,
-                targetBracketNumber: null,
-                platform: "manabase",
-                deckName: deckName,
-                declaredExtraTurnPlan: false,
-                cancellationToken);
-            int bracket = Math.Max(2, classification.Assessment.Floor);
+            int floor = await classifier.ClassifyFloorAsync(deckSource, deckName, cancellationToken);
+            int bracket = Math.Max(2, floor);
             return (bracket, ManabaseBracketSource.Auto);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -154,11 +155,9 @@ public sealed class ManabaseRunService : IManabaseRunService
 
     /// <inheritdoc />
     public bool IsBaselineFlagEnabled()
-        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisFlagKeys.BaselineFlagKey, out bool enabled)
-            && enabled;
+        => _featureFlags.IsEnabled(ManabaseAnalysisFeature.Baseline);
 
     /// <inheritdoc />
     public bool IsFocusedTierEnabled()
-        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisFlagKeys.FocusedTierFlagKey, out bool enabled)
-            && enabled;
+        => _featureFlags.IsEnabled(ManabaseAnalysisFeature.FocusedTier);
 }

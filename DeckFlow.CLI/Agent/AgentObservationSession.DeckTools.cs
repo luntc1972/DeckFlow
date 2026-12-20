@@ -13,7 +13,6 @@ using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
-using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -181,12 +180,11 @@ public sealed partial class AgentObservationSession
                     ? "Commander Spellbook combo data was unavailable."
                     : null),
             "manabase" => await Run<ManabaseRunResult, ObservedManabase>(
-                // Why: the stored entries go straight to analysis; DeckText stays the revision id so
+                // Why: the stored entries go straight to analysis; DeckSource stays the revision id so
                 // automatic bracket classification still loads through the scoped observation loader.
-                (services, token) => services.GetRequiredService<IManabaseRunService>().RunLoadedDeckAsync(new ManabaseRequest
+                (services, token) => services.GetRequiredService<IManabaseRunService>().RunLoadedDeckAsync(new ManabaseRunRequest
                 {
-                    DeckInputSource = DeckInputSource.PasteText,
-                    DeckText = current,
+                    DeckSource = current,
                     Bracket = settings.Bracket,
                 }, new DeckSourceLoadResult(entries.ToList(), FallbackNotice: null), null, token),
                 result => new ObservedManabase(result.Analysis.Report?.ActualLands, result.Analysis.Report?.TargetLands,

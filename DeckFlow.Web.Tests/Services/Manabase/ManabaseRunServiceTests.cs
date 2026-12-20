@@ -38,7 +38,7 @@ public sealed class ManabaseRunServiceTests
             [ManabaseAnalysisFlagKeys.BaselineFlagKey] = baseline,
         });
         var controller = new ManabaseController(analysis, new StubCardSearchService(),
-            new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance, new PacketSessionCache())
+            ManabaseRunComposition.Create(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance, new PacketSessionCache())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -57,7 +57,7 @@ public sealed class ManabaseRunServiceTests
         IReadOnlyList<string> notApplied;
         if (direct)
         {
-            var service = new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
+            var service = ManabaseRunComposition.Create(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
             var run = await service.RunAsync(request, null);
             notApplied = run.NotAppliedOverrides;
             Assert.Equal(expected, run.RequestedBracket);
@@ -100,7 +100,7 @@ public sealed class ManabaseRunServiceTests
         {
             [ManabaseAnalysisFlagKeys.BaselineFlagKey] = baseline,
         });
-        var service = new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
+        var service = ManabaseRunComposition.Create(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
         var request = new ManabaseRequest
         {
             DeckUrl = "1 Island",
@@ -146,7 +146,7 @@ public sealed class ManabaseRunServiceTests
     public async Task RunAsync_SourceDeck_DoesNotUseLoadedDeckRoute()
     {
         var analysis = new CapturingAnalysis();
-        var service = new ManabaseRunService(analysis, new FakeFeatureFlagCache(),
+        var service = ManabaseRunComposition.Create(analysis, new FakeFeatureFlagCache(),
             new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance);
 
         await service.RunAsync(new ManabaseRequest { DeckUrl = "1 Island", Bracket = 4 }, null);
@@ -165,7 +165,7 @@ public sealed class ManabaseRunServiceTests
             [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var analysis = new CapturingAnalysis();
-        var service = new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
+        var service = ManabaseRunComposition.Create(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance);
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             service.RunLoadedDeckAsync(new ManabaseRequest(), new DeckSourceLoadResult([], FallbackNotice: null), null));
@@ -178,7 +178,7 @@ public sealed class ManabaseRunServiceTests
     public async Task Manabase_InvalidOrDisabledMode_NormalizesRequest(int mode)
     {
         var analysis = new CapturingAnalysis();
-        var controller = new ManabaseController(analysis, new StubCardSearchService(), new ManabaseRunService(analysis, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+        var controller = new ManabaseController(analysis, new StubCardSearchService(), ManabaseRunComposition.Create(analysis, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance, new PacketSessionCache())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -195,7 +195,7 @@ public sealed class ManabaseRunServiceTests
     public async Task RunAsync_WithOrWithoutStageTracker_UsesTrackedOverload(bool tracked)
     {
         var analysis = new CapturingAnalysis();
-        var service = new ManabaseRunService(analysis, new FakeFeatureFlagCache(),
+        var service = ManabaseRunComposition.Create(analysis, new FakeFeatureFlagCache(),
             new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance);
         var result = await service.RunAsync(new ManabaseRequest
         {
@@ -215,7 +215,7 @@ public sealed class ManabaseRunServiceTests
     [Fact]
     public async Task RunAsync_ExplicitBracketBaselineOff_ReportsOverride()
     {
-        var service = new ManabaseRunService(new CapturingAnalysis(), new FakeFeatureFlagCache(),
+        var service = ManabaseRunComposition.Create(new CapturingAnalysis(), new FakeFeatureFlagCache(),
             new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance);
         var result = await service.RunAsync(new ManabaseRequest { Bracket = 4 }, null);
         Assert.Equal(4, result.RequestedBracket);
@@ -230,7 +230,7 @@ public sealed class ManabaseRunServiceTests
         {
             [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
-        var service = new ManabaseRunService(new CapturingAnalysis(), flags, classifier,
+        var service = ManabaseRunComposition.Create(new CapturingAnalysis(), flags, classifier,
             NullLogger<ManabaseRunService>.Instance);
         await Assert.ThrowsAsync<OperationCanceledException>(() => service.RunAsync(new ManabaseRequest(), null));
     }
@@ -244,7 +244,7 @@ public sealed class ManabaseRunServiceTests
             [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
         var request = new ManabaseRequest { Mode = ManabaseMode.Focused, Bracket = 5 };
-        var service = new ManabaseRunService(new CapturingAnalysis(), flags,
+        var service = ManabaseRunComposition.Create(new CapturingAnalysis(), flags,
             new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance);
         var result = await service.RunAsync(request, null);
         Assert.Equal(ManabaseMode.Focused, request.Mode);
@@ -262,7 +262,7 @@ public sealed class ManabaseRunServiceTests
             [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = true,
             [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         });
-        var controller = new ManabaseController(analysis, new StubCardSearchService(), new ManabaseRunService(analysis, runFlags,
+        var controller = new ManabaseController(analysis, new StubCardSearchService(), ManabaseRunComposition.Create(analysis, runFlags,
                 new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance, new PacketSessionCache())
         {
@@ -283,7 +283,7 @@ public sealed class ManabaseRunServiceTests
     [InlineData(true)]
     public void Manabase_PolicyMembers_ApplyAvailabilityAndNormalizeKnobs(bool enabled)
     {
-        IManabaseRunService service = new ManabaseRunService(new CapturingAnalysis(),
+        IManabaseRunService service = ManabaseRunComposition.Create(new CapturingAnalysis(),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
                 [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = enabled,
@@ -328,7 +328,7 @@ public sealed class ManabaseRunServiceTests
                 new Microsoft.AspNetCore.Http.Features.HttpResponseFeature { Headers = null! });
         }
 
-        var controller = new ManabaseController(analysis, new StubCardSearchService(), new ManabaseRunService(analysis, flags, new FakeBracketClassificationService(),
+        var controller = new ManabaseController(analysis, new StubCardSearchService(), ManabaseRunComposition.Create(analysis, flags, new FakeBracketClassificationService(),
                 NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {
@@ -353,7 +353,7 @@ public sealed class ManabaseRunServiceTests
         var flags = new ChangingFlags();
         var analysis = new CapturingAnalysis();
         var controller = new ManabaseController(analysis, new StubCardSearchService(),
-            new ManabaseRunService(analysis, flags, new FakeBracketClassificationService(),
+            ManabaseRunComposition.Create(analysis, flags, new FakeBracketClassificationService(),
                 NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {

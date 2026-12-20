@@ -6,7 +6,7 @@ namespace DeckFlow.Web.Models;
 /// Form-bound request for the mana-base page: the user's deck input (public URL or pasted
 /// text) plus an optional deck name used in the generated ChatGPT swap prompt.
 /// </summary>
-public sealed class ManabaseRequest
+public sealed class ManabaseRequest : IManabaseRunRequest
 {
     private string _deckUrl = string.Empty;
     private string _deckText = string.Empty;

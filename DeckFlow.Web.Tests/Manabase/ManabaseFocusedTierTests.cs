@@ -200,7 +200,7 @@ public sealed class ManabaseFocusedTierTests
         var controller = new ManabaseController(
             service,
             new StubCardSearchService(),
-            new ManabaseRunService(service, new FakeFeatureFlagCache(new Dictionary<string, bool>
+            ManabaseRunComposition.Create(service, new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
                 [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = focusedTierEnabled,
             }), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),

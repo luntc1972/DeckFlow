@@ -510,7 +510,7 @@ public sealed class ManabaseBracketResolutionTests
                 [4] = new() { Bracket = 4, AvgLands = 34, DeckCount = 100 },
                 [5] = new() { Bracket = 5, AvgLands = 30, DeckCount = 100 },
             }, null));
-        var runner = new ManabaseRunService(analyzer, flags, classifier, NullLogger<ManabaseRunService>.Instance);
+        var runner = ManabaseRunComposition.Create(analyzer, flags, classifier, NullLogger<ManabaseRunService>.Instance);
         var result = await runner.RunAsync(new ManabaseRequest
         {
             DeckInputSource = DeckInputSource.PasteText,
@@ -541,7 +541,7 @@ public sealed class ManabaseBracketResolutionTests
         var controller = new ManabaseController(
             service,
             new StubCardSearchService(),
-            new ManabaseRunService(service, featureFlags ?? new FakeFeatureFlagCache(), bracketClassificationService ?? new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+            ManabaseRunComposition.Create(service, featureFlags ?? new FakeFeatureFlagCache(), bracketClassificationService ?? new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {

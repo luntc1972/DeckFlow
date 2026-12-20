@@ -1,8 +1,6 @@
 using DeckFlow.Core.Loading;
-using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>Runs mana-base analysis with the shared request normalization and bracket policy.</summary>
 public interface IManabaseRunService
@@ -14,14 +12,14 @@ public interface IManabaseRunService
     bool IsBaselineFlagEnabled();
 
     /// <summary>Normalizes request knobs for the supplied focused-tier availability.</summary>
-    void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled);
+    void NormalizeKnobs(IManabaseRunRequest request, bool focusedTierEnabled);
 
     /// <summary>Checks whether a bracket is supported.</summary>
     bool IsValidBracket(int bracket);
 
     /// <summary>Normalizes the request and analyzes it with optional stage timing diagnostics.</summary>
     Task<ManabaseRunResult> RunAsync(
-        ManabaseRequest request,
+        IManabaseRunRequest request,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken = default);
 
@@ -34,7 +32,7 @@ public interface IManabaseRunService
     /// <param name="stageTracker">Optional stage timing tracker.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task<ManabaseRunResult> RunLoadedDeckAsync(
-        ManabaseRequest request,
+        IManabaseRunRequest request,
         DeckSourceLoadResult loadedDeck,
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken = default);

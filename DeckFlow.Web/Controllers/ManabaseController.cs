@@ -6,7 +6,6 @@ using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Manabase;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DeckFlow.Web.Controllers;

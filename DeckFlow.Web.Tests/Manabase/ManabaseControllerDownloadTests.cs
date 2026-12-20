@@ -289,7 +289,7 @@ public sealed class ManabaseControllerDownloadTests
         var controller = new ManabaseController(
             service,
             new StubCardSearchService(),
-            new ManabaseRunService(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+            ManabaseRunComposition.Create(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {

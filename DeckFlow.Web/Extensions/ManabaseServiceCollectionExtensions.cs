@@ -1,6 +1,7 @@
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
@@ -40,6 +41,29 @@ public static class ManabaseServiceCollectionExtensions
                 logger: sp.GetService<ILoggerFactory>()?.CreateLogger(ManabaseAnalysisComposition.LoggerCategory),
                 cedhLandBaseline: sp.GetService<ICedhLandBaselineProvider>(),
                 manabaseBaseline: sp.GetService<IManabaseBaselineProvider>()));
+
+        return services;
+    }
+
+    /// <summary>Registers the scoped Core mana-base run service over the existing Web providers.</summary>
+    /// <remarks>
+    /// Requires the manabase analysis service, feature-flag cache, bracket classification and logging to be
+    /// registered. Each is resolved when the scope first asks for the runner, so a later replacement of the
+    /// feature-flag cache (the CLI overlay) still applies.
+    /// </remarks>
+    /// <param name="services">DI service collection.</param>
+    /// <returns>The same service collection, for chaining.</returns>
+    public static IServiceCollection AddDeckFlowManabaseRunService(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<IManabaseRunService>(sp =>
+            ManabaseRunComposition.Create(
+                sp.GetRequiredService<IManabaseAnalysisService>(),
+                sp.GetRequiredService<IFeatureFlagCache>(),
+                sp.GetRequiredService<IBracketClassificationService>(),
+                // Why: the factory's category string keeps the logger category the Web-hosted runner used.
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger(ManabaseRunComposition.LoggerCategory)));
 
         return services;
     }

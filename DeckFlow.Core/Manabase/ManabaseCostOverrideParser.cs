@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
-using DeckFlow.Core.Manabase;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>
 /// Parses the mana-base "reduced / alternative costs" text box into a name → effective-cost map.

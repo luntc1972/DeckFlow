@@ -3,7 +3,6 @@ using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.Manabase;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -17,18 +16,15 @@ public sealed class ManabaseToolTests
     {
         using var fixture = new ManabaseFixture();
         Assert.Equal(0, await fixture.InvokeAsync($"--deck {deck} --mode {mode} --commander Atraxa --deck-name Example"));
-        var request = Assert.IsType<ManabaseRequest>(fixture.Request);
-        Assert.Equal(source, request.DeckInputSource);
+        var request = Assert.IsType<ManabaseRunRequest>(fixture.Request);
         Assert.Equal(source == DeckInputSource.PublicUrl ? deck : "1 Sol Ring", request.DeckSource);
-        Assert.Equal(source == DeckInputSource.PublicUrl ? deck : string.Empty, request.DeckUrl);
-        Assert.Equal(source == DeckInputSource.PasteText ? "1 Sol Ring" : string.Empty, request.DeckText);
         Assert.Equal(expectedMode, request.Mode);
         Assert.Null(request.Bracket);
         Assert.Equal("Atraxa", request.SelectedCommander);
         Assert.Equal("Example", request.DeckName);
         Assert.Equal(CommanderImportance.Standard, request.CommanderImportance);
         Assert.Equal(string.Empty, request.CostOverridesText);
-        Assert.False(request.OverridesTouched);
+        Assert.Equal(string.Empty, request.CompanionName);
         Assert.Equal(1, fixture.Calls);
         Assert.Null(fixture.Tracker);
         using var json = fixture.Json();
@@ -173,7 +169,7 @@ public sealed class ManabaseToolTests
     {
         private readonly AgentToolTestHost _host = new();
         public StringWriter Stdout { get; } = new();
-        public ManabaseRequest? Request { get; private set; }
+        public IManabaseRunRequest? Request { get; private set; }
         public ManabaseStageTracker? Tracker { get; private set; }
         public CancellationToken CancellationToken { get; private set; }
         public int Calls { get; private set; }
@@ -192,15 +188,15 @@ public sealed class ManabaseToolTests
         public bool IsFocusedTierEnabled() => FocusedTierEnabled;
         public bool IsBaselineFlagEnabled() => true;
         public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
-        public void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled)
+        public void NormalizeKnobs(IManabaseRunRequest request, bool focusedTierEnabled)
             => throw new NotSupportedException();
 
         // Why: the CLI source tool never has a loaded deck; only the source run is exercised here.
-        public Task<ManabaseRunResult> RunLoadedDeckAsync(ManabaseRequest request, DeckSourceLoadResult loadedDeck,
+        public Task<ManabaseRunResult> RunLoadedDeckAsync(IManabaseRunRequest request, DeckSourceLoadResult loadedDeck,
             ManabaseStageTracker? stageTracker, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,
+        public Task<ManabaseRunResult> RunAsync(IManabaseRunRequest request, ManabaseStageTracker? stageTracker,
             CancellationToken cancellationToken = default)
         {
             Calls++;

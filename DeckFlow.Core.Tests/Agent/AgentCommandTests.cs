@@ -20,7 +20,6 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -1984,9 +1983,8 @@ public sealed partial class AgentCommandTests
             .GetProperty("data").GetProperty("result");
 
         Assert.Equal(1, tools.LoadedDeckCalls);
-        var request = Assert.IsType<ManabaseRequest>(tools.LoadedDeckRequest);
-        Assert.Equal(run.InitialId.ToString("D"), request.DeckText);
-        Assert.Equal(DeckInputSource.PasteText, request.DeckInputSource);
+        var request = Assert.IsType<ManabaseRunRequest>(tools.LoadedDeckRequest);
+        Assert.Equal(run.InitialId.ToString("D"), request.DeckSource);
         Assert.Equal(bracket, request.Bracket);
         var loaded = Assert.IsType<DeckSourceLoadResult>(tools.LoadedDeck);
         Assert.Null(loaded.FallbackNotice);
@@ -2602,7 +2600,7 @@ public sealed partial class AgentCommandTests
 
         internal int CutLabCalls { get; private set; }
         internal int LoadedDeckCalls { get; private set; }
-        internal ManabaseRequest? LoadedDeckRequest { get; private set; }
+        internal IManabaseRunRequest? LoadedDeckRequest { get; private set; }
         internal DeckSourceLoadResult? LoadedDeck { get; private set; }
         internal IReadOnlyList<DeckEntry> CutLabEntries { get; private set; } = [];
         internal CutLabAnalysisOptions? CutLabOptions { get; private set; }
@@ -2688,20 +2686,20 @@ public sealed partial class AgentCommandTests
 
         public bool IsBaselineFlagEnabled() => false;
 
-        public void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled) =>
+        public void NormalizeKnobs(IManabaseRunRequest request, bool focusedTierEnabled) =>
             throw new NotSupportedException();
 
         public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
 
         // Why: agent Manabase observations carry stored entries, so the source path must never run.
-        public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,
+        public Task<ManabaseRunResult> RunAsync(IManabaseRunRequest request, ManabaseStageTracker? stageTracker,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Manabase observation must use RunLoadedDeckAsync.");
 
-        public Task<ManabaseRunResult> RunLoadedDeckAsync(ManabaseRequest request, DeckSourceLoadResult loadedDeck,
+        public Task<ManabaseRunResult> RunLoadedDeckAsync(IManabaseRunRequest request, DeckSourceLoadResult loadedDeck,
             ManabaseStageTracker? stageTracker, CancellationToken cancellationToken = default)
         {
-            Assert.True(Guid.TryParse(request.DeckText, out _));
+            Assert.True(Guid.TryParse(request.DeckSource, out _));
             LoadedDeckCalls++;
             LoadedDeckRequest = request;
             LoadedDeck = loadedDeck;

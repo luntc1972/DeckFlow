@@ -80,7 +80,7 @@ public static class ToolServicesServiceCollectionExtensions
                 sp.GetRequiredService<IDeckEntryLoader>()));
         services.AddDeckFlowDeckImporters();
         services.AddDeckFlowManabaseServices();
-        services.AddScoped<IManabaseRunService, ManabaseRunService>();
+        services.AddDeckFlowManabaseRunService();
         services.AddDeckFlowBracketClassification();
 
         return services;

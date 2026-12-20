@@ -39,7 +39,8 @@ internal static class ManabaseCommandRunner
             }
             await using var scope = provider.CreateAsyncScope();
             options = await ResolveBracketAsync(options, scope.ServiceProvider.GetRequiredService<IBracketClassificationService>(), source,
-                scope.ServiceProvider.GetRequiredService<ILogger<ManabaseRunService>>());
+                // Why: the category string keeps the logger category the runner logged under before it moved to Core.
+                scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(ManabaseRunComposition.LoggerCategory));
             string? focusedTierNote = FocusedTierNote(options.Mode, scope.ServiceProvider.GetRequiredService<IManabaseRunService>().IsFocusedTierEnabled());
             if (focusedTierNote is not null)
             {
@@ -113,7 +114,7 @@ internal static class ManabaseCommandRunner
         services.AddDeckFlowBracketClassification();
         services.AddDeckFlowManabaseServices();
         // Why: share the website's focused-tier flag decision without changing CLI analysis mode.
-        services.AddScoped<IManabaseRunService, ManabaseRunService>();
+        services.AddDeckFlowManabaseRunService();
         services.RemoveAll<IFeatureFlagCache>();
         services.AddSingleton<IFeatureFlagCache>(sp => new CliBaselineFlagOverlay(sp.GetRequiredService<FeatureFlagCache>()));
         return services;
@@ -126,7 +127,8 @@ internal static class ManabaseCommandRunner
             return options;
         }
 
-        var (bracket, source) = await ManabaseRunService.AutoClassifyBracketAsync(classifier, deckSource, null, logger, cancellationToken);
+        var (bracket, source) = await ManabaseRunService.AutoClassifyBracketAsync(
+            new ManabaseBracketClassifier(classifier), deckSource, null, logger, cancellationToken);
         if (!bracket.HasValue)
         {
             return options;
