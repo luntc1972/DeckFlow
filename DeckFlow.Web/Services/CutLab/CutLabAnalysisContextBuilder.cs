@@ -12,7 +12,6 @@ using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

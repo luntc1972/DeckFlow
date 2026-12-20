@@ -1,27 +1,28 @@
 using DeckFlow.Core.Integration;
-using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>
-/// Web adapter for <see cref="IManabaseRoleEvidenceProvider"/>: wraps the optional Commander Spellbook
-/// service and category knowledge reader and projects only what plan-role tagging needs.
+/// Core implementation of <see cref="IManabaseRoleEvidenceProvider"/>: wraps the optional Commander Spellbook
+/// service and a host-supplied category lookup and projects only what plan-role tagging needs.
 /// </summary>
-internal sealed class ManabaseRoleEvidenceProvider : IManabaseRoleEvidenceProvider
+public sealed class ManabaseRoleEvidenceProvider : IManabaseRoleEvidenceProvider
 {
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> EmptyCategories =
         new Dictionary<string, IReadOnlyList<string>>();
 
-    private readonly ICategoryKnowledgeReader? _categoryKnowledge;
+    private readonly Func<IReadOnlyCollection<string>, CancellationToken, Task<IReadOnlyDictionary<string, IReadOnlyList<string>>>>? _getCategoriesForNamesAsync;
     private readonly ICommanderSpellbookService? _spellbook;
 
-    /// <summary>Creates the adapter. A null provider behaves as that source being absent.</summary>
+    /// <summary>Creates the provider. A null source behaves as that source being absent.</summary>
+    /// <param name="getCategoriesForNamesAsync">Host category lookup; <see langword="null"/> yields no categories.</param>
+    /// <param name="spellbook">Commander Spellbook service; <see langword="null"/> yields no combos.</param>
     public ManabaseRoleEvidenceProvider(
-        ICategoryKnowledgeReader? categoryKnowledge,
+        Func<IReadOnlyCollection<string>, CancellationToken, Task<IReadOnlyDictionary<string, IReadOnlyList<string>>>>? getCategoriesForNamesAsync,
         ICommanderSpellbookService? spellbook)
     {
-        _categoryKnowledge = categoryKnowledge;
+        _getCategoriesForNamesAsync = getCategoriesForNamesAsync;
         _spellbook = spellbook;
     }
 
@@ -51,7 +52,7 @@ internal sealed class ManabaseRoleEvidenceProvider : IManabaseRoleEvidenceProvid
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(
         IReadOnlyCollection<string> cardNames,
         CancellationToken cancellationToken = default)
-        => _categoryKnowledge is null
+        => _getCategoriesForNamesAsync is null
             ? EmptyCategories
-            : await _categoryKnowledge.GetCategoriesForNamesAsync(cardNames, cancellationToken).ConfigureAwait(false);
+            : await _getCategoriesForNamesAsync(cardNames, cancellationToken).ConfigureAwait(false);
 }

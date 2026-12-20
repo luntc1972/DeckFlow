@@ -48,7 +48,9 @@ internal static class ManabaseAnalysisComposition
             deckEntryLoader,
             new ManabaseScryfallCardResolver(scryfallCardResolver, collectionProtocol, collectionCardCache),
             new ManabaseAnalysisFeatureFlags(featureFlags),
-            new ManabaseRoleEvidenceProvider(categoryKnowledge, spellbook),
+            new ManabaseRoleEvidenceProvider(
+                categoryKnowledge is null ? null : categoryKnowledge.GetCategoriesForNamesAsync,
+                spellbook),
             logger,
             cedhLandBaseline,
             manabaseBaseline);

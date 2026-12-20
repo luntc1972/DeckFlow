@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace DeckFlow.Web.Services.Scryfall;
@@ -7,8 +8,8 @@ namespace DeckFlow.Web.Services.Scryfall;
 /// </summary>
 internal static class CachedNameResolution
 {
-    internal static readonly TimeSpan PositiveCacheTtl = TimeSpan.FromHours(24);
-    internal static readonly TimeSpan NegativeCacheTtl = TimeSpan.FromHours(1);
+    internal static readonly TimeSpan PositiveCacheTtl = ScryfallCollectionCache.PositiveTtl;
+    internal static readonly TimeSpan NegativeCacheTtl = ScryfallCollectionCache.CollectionMissTtl;
 
     internal static string BuildCacheKey(string prefix, string candidateName)
         => prefix + candidateName.Trim().ToLowerInvariant();

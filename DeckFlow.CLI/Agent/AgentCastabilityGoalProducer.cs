@@ -3,7 +3,6 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 using RestSharp;

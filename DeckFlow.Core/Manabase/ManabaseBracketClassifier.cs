@@ -1,18 +1,17 @@
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Loading;
-using DeckFlow.Core.Manabase;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>
-/// Web adapter for <see cref="IManabaseBracketClassifier"/>: runs the bracket classification pipeline once
+/// Core adapter for <see cref="IManabaseBracketClassifier"/>: runs the bracket classification pipeline once
 /// for the "manabase" platform and returns only the classified floor.
 /// </summary>
-internal sealed class ManabaseBracketClassifier : IManabaseBracketClassifier
+public sealed class ManabaseBracketClassifier : IManabaseBracketClassifier
 {
     private readonly IBracketClassificationService _bracketClassification;
 
-    /// <summary>Creates the adapter over the Web bracket classification service.</summary>
+    /// <summary>Creates the adapter over the bracket classification service.</summary>
     public ManabaseBracketClassifier(IBracketClassificationService bracketClassification)
     {
         ArgumentNullException.ThrowIfNull(bracketClassification);

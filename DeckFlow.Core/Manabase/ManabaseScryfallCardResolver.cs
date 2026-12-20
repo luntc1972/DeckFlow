@@ -1,18 +1,16 @@
 using System.Net;
 using DeckFlow.Core.Integration.Scryfall;
-using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Services.Scryfall;
 using CoreScryfallCollectionIdentifier = DeckFlow.Core.Normalization.ScryfallCollectionIdentifier;
 
-namespace DeckFlow.Web.Services.Manabase;
+namespace DeckFlow.Core.Manabase;
 
 /// <summary>
-/// Web adapter for <see cref="IManabaseCardResolver"/>: batches deck entries through the Scryfall
+/// Core adapter for <see cref="IManabaseCardResolver"/>: batches deck entries through the Scryfall
 /// collection protocol, applies the shared printing/name cache, and maps raw Scryfall cards to the
-/// Core <see cref="ScryfallCardData"/> shape. HTTP, retries and caching stay in Web.
+/// Core <see cref="ScryfallCardData"/> shape. HTTP, retries and caching stay in the injected providers.
 /// </summary>
-internal sealed class ManabaseScryfallCardResolver : IManabaseCardResolver
+public sealed class ManabaseScryfallCardResolver : IManabaseCardResolver
 {
     // Why: ScryfallCardNameIndex precedence bands, declared together so the whole ladder is
     // readable in one place. Only this class knows how much to trust each card. The bands sit ABOVE
@@ -30,7 +28,7 @@ internal sealed class ManabaseScryfallCardResolver : IManabaseCardResolver
 
     private readonly IScryfallCardResolver _scryfallCardResolver;
     private readonly IScryfallCollectionProtocol _collectionProtocol;
-    private readonly ScryfallCollectionCardCache? _collectionCardCache;
+    private readonly IScryfallCollectionCardCache? _collectionCardCache;
 
     /// <summary>Creates the adapter over the existing Scryfall resolver, protocol and cache.</summary>
     /// <param name="scryfallCardResolver">Single-name and search-fallback resolver.</param>
@@ -39,7 +37,7 @@ internal sealed class ManabaseScryfallCardResolver : IManabaseCardResolver
     public ManabaseScryfallCardResolver(
         IScryfallCardResolver scryfallCardResolver,
         IScryfallCollectionProtocol? collectionProtocol = null,
-        ScryfallCollectionCardCache? collectionCardCache = null)
+        IScryfallCollectionCardCache? collectionCardCache = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
 
