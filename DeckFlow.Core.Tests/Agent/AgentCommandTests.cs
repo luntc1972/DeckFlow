@@ -2474,8 +2474,12 @@ public sealed partial class AgentCommandTests
             if (_candidateTransport is not null)
             {
                 return new AgentObservationSession(store, runId, root, root, Clock,
-                    name => name == CategoryKnowledgeApiClientOptions.UrlEnvVar ? "https://fixture-categories.example/" : null,
-                    transportHandlerFactory: _candidateTransport, sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags,
+                    name => name switch
+                    {
+                        CategoryKnowledgeApiClientOptions.UrlEnvVar => $"https://{CandidateCategoryHost}/",
+                        CategoryKnowledgeApiClientOptions.KeyEnvVar when Spec.KnowledgeSource == AgentProvider.ProductionCategories => "fixture-key",
+                        _ => null,
+                    }, transportHandlerFactory: _candidateTransport, sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags,
                     maxNestedRequests: _candidateRequestCap);
             }
 

@@ -3,6 +3,7 @@ using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.Discovery;
 
 namespace DeckFlow.Core.Tests.Agent;
@@ -99,7 +100,7 @@ public sealed partial class AgentCommandTests
         Assert.Equal(hasApprovedHit ? 1 : 2, result.GetProperty("excludedCounts").GetProperty("outside-approved-pool").GetInt32());
         Assert.Equal(2, result.GetProperty("scannedCount").GetInt32());
         Assert.Equal(1, run.State.GetChargedCost().Observations);
-        Assert.Equal(2, transport.Requests.Count);
+        AssertDiscoverRequests(transport);
     }
 
     [Theory]
@@ -130,7 +131,7 @@ public sealed partial class AgentCommandTests
         await tune.InitAsync();
         var request = new CardDiscoveryRequest { CommanderNames = ["Fixture Commander"], RoleKey = "draw" };
         async Task<AgentEvidence<ObservedDiscovery>> ObserveAsync(Fixture run) =>
-            Require(await run.Observe(run.Store, run.RunId, run.Root).ObserveDiscoverAsync(AgentKnowledgeSource.Local, request));
+            Require(await run.Observe(run.Store, run.RunId, run.Root).ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request));
 
         var first = await ObserveAsync(buildFirst ? build : tune);
         var second = await ObserveAsync(buildFirst ? tune : build);
@@ -149,8 +150,8 @@ public sealed partial class AgentCommandTests
 
         Assert.Equal(buildEvidence.EvidenceId, (await ObserveAsync(build)).ReusedEvidenceId);
         Assert.Equal(tuneEvidence.EvidenceId, (await ObserveAsync(tune)).ReusedEvidenceId);
-        Assert.Equal(2, buildTransport.Requests.Count);
-        Assert.Equal(2, tuneTransport.Requests.Count);
+        AssertDiscoverRequests(buildTransport);
+        AssertDiscoverRequests(tuneTransport);
         Assert.Equal(2, build.State.GetChargedCost().Observations);
         Assert.Equal(2, tune.State.GetChargedCost().Observations);
     }
@@ -158,21 +159,45 @@ public sealed partial class AgentCommandTests
     private static Fixture DiscoverRun(CandidateTransport transport, AgentMode mode, bool hasApprovedHit = true,
         bool authorized = true) =>
         CandidateRun(transport, authorized: false,
+            knowledgeSource: AgentProvider.ProductionCategories,
             pool: mode == AgentMode.Build ? AgentPoolMode.ApprovedList : AgentPoolMode.AllLegal,
             scryfallData: authorized ? [AgentProviderData.CommanderName] : null,
-            configure: spec => mode == AgentMode.Build
-                ? spec with
+            configure: spec =>
+            {
+                spec = spec with
                 {
-                    Mode = AgentMode.Build,
-                    ApprovedPool = hasApprovedHit ? [Card(Land, 99), Card(BoardCard)] : [Card(Land, 99)],
-                    InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)],
-                    CandidateBoards = []
-                }
-                : spec);
+                    Providers = [.. spec.Providers, new AgentProviderPermission
+                    {
+                        Provider = AgentProvider.ProductionCategories,
+                        AllowedData = [AgentProviderData.CommanderName]
+                    }]
+                };
+                return mode == AgentMode.Build
+                    ? spec with
+                    {
+                        Mode = AgentMode.Build,
+                        ApprovedPool = hasApprovedHit ? [Card(Land, 99), Card(BoardCard)] : [Card(Land, 99)],
+                        InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)],
+                        CandidateBoards = []
+                    }
+                    : spec;
+            });
+
+    private const string CandidateCategoryHost = "fixture-categories.example";
+
+    private static void AssertDiscoverRequests(CandidateTransport transport) =>
+        Assert.Equal(new[] { "api.scryfall.com", "api.scryfall.com", CandidateCategoryHost },
+            transport.Requests.Select(uri => uri.Host));
 
     private static CandidateTransport DiscoverTransport(bool truncated = false) =>
         new((uri, _) =>
         {
+            if (uri.Host == CandidateCategoryHost)
+            {
+                Assert.Equal($"/{CategoryKnowledgeApiRoutes.Prefix}/{CategoryKnowledgeApiRoutes.CommanderRows}", uri.AbsolutePath);
+                return Response(JsonSerializer.Serialize(new { rows = Array.Empty<object>(), truncated = false }));
+            }
+
             Assert.Equal("api.scryfall.com", uri.Host);
             Assert.Equal("/cards/search", uri.AbsolutePath);
             if (uri.Query.Contains("order=name", StringComparison.Ordinal))
