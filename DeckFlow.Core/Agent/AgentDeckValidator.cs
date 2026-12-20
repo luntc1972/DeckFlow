@@ -222,7 +222,6 @@ public sealed partial class AgentDeckValidator
     {
         if (!Enum.IsDefined(spec.Pool.Mode)
             || (spec.Mode == AgentMode.Trim && spec.Pool.Mode != AgentPoolMode.OriginalOnly)
-            || (spec.Mode == AgentMode.Build && spec.Pool.Mode != AgentPoolMode.ApprovedList)
             || (spec.Pool.Mode is AgentPoolMode.AllLegal or AgentPoolMode.ApprovedList && !spec.Pool.ExplicitUserApproval))
         {
             Add(failures, AgentDeckValidationReason.InvalidRunSpec, "Unsupported or unapproved candidate pool.");
