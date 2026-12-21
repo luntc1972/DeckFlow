@@ -7,13 +7,13 @@ namespace DeckFlow.Web.Tests.Extensions;
 /// Source-reading tripwire for the composition root. An <c>AddDeckFlow*</c> extension group can be
 /// written, reviewed and merged without ever being called from <c>Program.cs</c>, and nothing fails:
 /// the services it would have registered are simply absent until something resolves one. This guard
-/// closes the Wave 4b M2 gap for every group at once.
+/// requires reachability for groups declared in Web and in the two explicitly listed Core files.
 /// </summary>
 /// <remarks>
 /// Reads source text rather than booting the app, matching the <c>CarveOutGuardTests</c> house style.
 /// A <c>WebApplicationFactory</c> approach would need <c>Microsoft.AspNetCore.Mvc.Testing</c>, a new
 /// dependency this guard does not justify. Follows calls inside reachable registration groups
-/// transitively, so groups may compose other groups without requiring duplicate root calls.
+/// transitively, including groups and helpers in Hosting. Hosting sources are used only for traversal.
 /// </remarks>
 public sealed class ProgramRegistersAllExtensionGroupsTests
 {
@@ -32,12 +32,16 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
             Path.Combine(repoRoot, "DeckFlow.Core", "Integration", "ResiliencePipelineFactory.cs"),
         };
 
+        // Why: Web can reach required registrations through Hosting, which also contains CLI-only groups.
+        var hostingProject = Path.Combine(repoRoot, "DeckFlow.Hosting");
         var groups = EnumerateProjectSources(webProject)
             .Concat(movedCoreSources)
             .Where(path => !string.Equals(path, programPath, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(path =>
+            .Select(path => (Path: path, RequiresReachability: true))
+            .Concat(EnumerateProjectSources(hostingProject).Select(path => (Path: path, RequiresReachability: false)))
+            .SelectMany(projectSource =>
             {
-                var source = StripComments(File.ReadAllText(path));
+                var source = StripComments(File.ReadAllText(projectSource.Path));
                 var publicGroups = Regex.Matches(source, @"public static IServiceCollection\s+(AddDeckFlow\w+)\s*\([^)]*\)");
                 // Why: private composition helpers can reach public groups but are not themselves required groups.
                 var helpers = Regex.Matches(source, @"private static IServiceCollection\s+(\w+)\s*\([^)]*\)");
@@ -46,11 +50,11 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
                     {
                         Name = match.Groups[1].Value,
                         Body = ReadBody(source, match.Index + match.Length),
-                        IsGroup = match.Value.StartsWith("public ", StringComparison.Ordinal)
+                        IsRequiredGroup = projectSource.RequiresReachability && match.Value.StartsWith("public ", StringComparison.Ordinal)
                     });
             })
             .ToLookup(group => group.Name, StringComparer.Ordinal);
-        var declared = groups.Where(group => group.Any(method => method.IsGroup))
+        var declared = groups.Where(group => group.Any(method => method.IsRequiredGroup))
             .Select(group => group.Key).OrderBy(name => name, StringComparer.Ordinal).ToArray();
         var methodNames = groups.Select(group => group.Key).ToArray();
         var reachable = new HashSet<string>(StringComparer.Ordinal);
@@ -129,7 +133,6 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
                 .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     }
 
-    // Include registration groups declared anywhere in the Web project.
     private static IEnumerable<string> EnumerateProjectSources(string projectDirectory)
         => Directory
             .EnumerateFiles(projectDirectory, "*.cs", SearchOption.AllDirectories)

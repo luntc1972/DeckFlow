@@ -66,7 +66,9 @@ public sealed class DiCompositionExtensionsTests
 
         // Framework prerequisites
         var contentRoot = Path.Combine(Path.GetTempPath(), $"deckflow-di-{Guid.NewGuid():N}");
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(contentRoot));
+        var environment = new StubWebHostEnvironment(contentRoot);
+        services.AddSingleton<IWebHostEnvironment>(environment);
+        services.AddSingleton<IHostEnvironment>(environment);
         services.AddLogging();
         services.AddMemoryCache();
         services.AddHttpClient();
@@ -168,7 +170,9 @@ public sealed class DiCompositionExtensionsTests
     {
         var services = new ServiceCollection();
         var contentRoot = Path.Combine(Path.GetTempPath(), $"deckflow-di-{Guid.NewGuid():N}");
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(contentRoot));
+        var environment = new StubWebHostEnvironment(contentRoot);
+        services.AddSingleton<IWebHostEnvironment>(environment);
+        services.AddSingleton<IHostEnvironment>(environment);
         services.AddLogging();
         services.AddMemoryCache();
         services.AddHttpClient();
