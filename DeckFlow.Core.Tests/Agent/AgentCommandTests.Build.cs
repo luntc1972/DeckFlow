@@ -168,6 +168,9 @@ public sealed partial class AgentCommandTests
         var result = await run.InvokeAsync("", "finish", run.RunId);
 
         AssertError(result, "finish", "BudgetExhausted", AgentCommandExitCodes.Exhausted);
+        var message = Text(result.Json.GetProperty("error"), "message");
+        Assert.StartsWith("BudgetExhausted", message);
+        Assert.Contains("Strategic goal 0 requires a Favorable assessment.", message);
         var outcome = result.Json.GetProperty("data").GetProperty("outcome");
         Assert.Equal(applied, outcome.GetProperty("selectedRevisionId").GetGuid());
         Assert.False(outcome.GetProperty("isFinalized").GetBoolean());

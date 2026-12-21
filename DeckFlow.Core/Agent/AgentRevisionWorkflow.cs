@@ -381,19 +381,22 @@ public sealed partial class AgentRevisionWorkflow(
             });
         }
 
-        if (_store.GetOutcomeBudgetError(state) is { } exhausted)
-        {
-            return Fail<AgentRunFinalization>(exhausted);
-        }
-
         var unknownGates = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();
         var unknowns = unknownGates.Select(gate => gate.Reason)
             .Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
                 .Select(goal => $"Goal {goal.GoalIndex}: {goal.Reason}")).ToArray();
+        var diagnostic = unknowns.Length > 0 ? string.Join(" ", unknowns) : evaluation.Reason;
+
+        // Why: A complete deck's failure message must preserve exhaustion and explain its ineligibility.
+        if (_store.GetOutcomeBudgetError(state) is { } exhausted)
+        {
+            return Fail<AgentRunFinalization>(exhausted, complete ? $"{exhausted}. {diagnostic}" : null);
+        }
+
         return unknowns.Length > 0
             ? Fail<AgentRunFinalization>(unknownGates.FirstOrDefault()?.ErrorCode ?? AgentErrorCode.RevisionEvidenceMissing,
-                string.Join(" ", unknowns))
-            : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, evaluation.Reason);
+                diagnostic)
+            : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, diagnostic);
     }
 
     private AgentEvaluationResult EvaluateBuildDeck(
