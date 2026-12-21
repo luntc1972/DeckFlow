@@ -78,7 +78,7 @@ public sealed partial class AgentCommandTests
     }
 
     [Theory]
-    [InlineData(2, "NoEligibleRevision", AgentCommandExitCodes.Rejected, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    [InlineData(2, "NoEligibleRevision", AgentCommandExitCodes.Rejected, AgentEvaluationStoppingReason.Blocked)]
     [InlineData(1, "BudgetExhausted", AgentCommandExitCodes.Exhausted, AgentEvaluationStoppingReason.Exhausted)]
     public async Task Finish_IncompleteBuild_ReturnsSavedDraftAndCounts(
         int proposals, string error, int exitCode, AgentEvaluationStoppingReason stoppingReason)
