@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Net.Http.Headers;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.Caching.Memory;
@@ -102,7 +103,7 @@ public sealed class EdhrecCommanderThemeServiceTests : IDisposable
     public void EdhrecRegistration_PrimaryHandler_RotatesConnectionsAfterFiveMinutes()
     {
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        DeckFlow.Web.Extensions.HttpClientServiceCollectionExtensions.AddDeckFlowHttpClients(services);
+        DeckFlow.Hosting.Http.HttpClientServiceCollectionExtensions.AddDeckFlowHttpClients(services);
         using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
         var options = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.Extensions.Http.HttpClientFactoryOptions>>(provider).Get("edhrec");
         var builder = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Http.HttpMessageHandlerBuilder>(provider);

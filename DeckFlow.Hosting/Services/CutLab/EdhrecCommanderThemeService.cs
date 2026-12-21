@@ -16,7 +16,6 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
     // Why: the defaults live in Core beside the selector so every host preselects identically.
     internal const double PreselectMinimumShare = CutLabPlanThemes.PreselectMinimumShare;
     internal const int PreselectMaximumThemes = CutLabPlanThemes.PreselectMaximumThemes;
-    internal const int MaxResponseBytes = 4 * 1024 * 1024;
     // Why: HttpClient bounds response bytes; this remains a defense against unexpectedly large text.
     internal const int MaxResponseCharacters = 4 * 1024 * 1024;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);

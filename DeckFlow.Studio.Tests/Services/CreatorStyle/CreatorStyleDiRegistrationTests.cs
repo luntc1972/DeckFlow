@@ -7,6 +7,7 @@ using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Storage;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Web.Services;

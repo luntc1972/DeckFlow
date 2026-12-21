@@ -1,4 +1,4 @@
-using DeckFlow.Web.Infrastructure;
+using DeckFlow.Web.Services.CategoryKnowledgeApi;
 
 namespace DeckFlow.Core.Tests.CategoryKnowledgeApi;
 
@@ -30,7 +30,7 @@ internal sealed class StubHandler : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var key = request.Headers.TryGetValues(AgentApiKeyGateAttribute.HeaderName, out var values) ? string.Join(",", values) : null;
+        var key = request.Headers.TryGetValues(CategoryKnowledgeApiProtocol.AgentKeyHeaderName, out var values) ? string.Join(",", values) : null;
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         lock (_requests)
         {

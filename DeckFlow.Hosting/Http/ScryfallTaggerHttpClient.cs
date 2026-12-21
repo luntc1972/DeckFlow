@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Hosting.Http;
 
 /// <summary>
 /// Typed HttpClient wrapper for tagger.scryfall.com. Phase 5 BUG-01 adds an optional

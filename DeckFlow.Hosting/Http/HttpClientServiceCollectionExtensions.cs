@@ -1,9 +1,7 @@
 using DeckFlow.Core.Integration;
-using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace DeckFlow.Web.Extensions;
+namespace DeckFlow.Hosting.Http;
 
 /// <summary>
 /// DI registration extension for the DeckFlow HTTP-client infrastructure.
@@ -12,6 +10,11 @@ namespace DeckFlow.Web.Extensions;
 /// </summary>
 public static class HttpClientServiceCollectionExtensions
 {
+    // Why: single source of truth for the EDHREC response-size cap; the registration and the
+    // card-list source both read it so the buffer limit and the oversize check cannot drift.
+    /// <summary>Maximum EDHREC response size, in bytes, buffered by the <c>edhrec</c> client.</summary>
+    public const int EdhrecMaxResponseBytes = 4 * 1024 * 1024;
+
     /// <summary>
     /// Registers all named HttpClients (commander-spellbook, scryfall-rest,
     /// scryfall-tagger, render-api), the <see cref="System.Net.CookieContainer"/> singleton,
@@ -38,7 +41,7 @@ public static class HttpClientServiceCollectionExtensions
         {
             c.BaseAddress = new Uri("https://json.edhrec.com/pages/");
             c.DefaultRequestHeaders.UserAgent.ParseAdd("DeckFlow/1.0");
-            c.MaxResponseContentBufferSize = EdhrecCommanderThemeService.MaxResponseBytes;
+            c.MaxResponseContentBufferSize = EdhrecMaxResponseBytes;
             c.Timeout = TimeSpan.FromSeconds(15);
         }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
         {

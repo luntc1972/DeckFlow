@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Edhrec;
@@ -379,7 +380,7 @@ public sealed class EdhrecCommanderCardListSourceTests
 
     private static string CardPage(string name) => Page(List("Top Cards", new { name }));
 
-    private static string OversizedPage() => CardPage(new string('x', EdhrecCommanderThemeService.MaxResponseBytes));
+    private static string OversizedPage() => CardPage(new string('x', HttpClientServiceCollectionExtensions.EdhrecMaxResponseBytes));
 
     private static object List(string header, params object[] cardviews) => new { header, cardviews };
 

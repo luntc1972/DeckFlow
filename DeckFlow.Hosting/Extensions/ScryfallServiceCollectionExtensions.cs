@@ -3,6 +3,7 @@ using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge.Discovery;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Modular;

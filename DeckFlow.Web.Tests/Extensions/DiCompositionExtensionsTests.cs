@@ -5,6 +5,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;

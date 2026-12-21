@@ -14,8 +14,8 @@ namespace DeckFlow.Web.Models.DeckModules;
 /// Per D-22, this record declares no property named <c>IsValid</c>, <c>IsLegal</c>,
 /// <c>IsVerifiedLegal</c> or <c>IsStructurallyValid</c>: the analysis path is advisory by
 /// construction and must never carry a legality/validity verdict. Only the Phase 1 compiler
-/// diagnostics (<see cref="DeckModulesCompilationViewModel"/>) may say whether a build is legal.
-/// This record also carries no <c>AnalysisKey</c> member — <see cref="DeckFlow.Web.Controllers.DeckModulesController.Analyze"/>
+/// diagnostics (<c>DeckModulesCompilationViewModel</c>) may say whether a build is legal.
+/// This record also carries no <c>AnalysisKey</c> member — <c>DeckModulesController.Analyze</c>
 /// is the sole producer of the cache key, which travels only as the sibling <c>analysisKey</c>
 /// field of the response envelope.
 /// </remarks>

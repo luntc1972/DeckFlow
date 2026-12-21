@@ -24,7 +24,7 @@ public enum HarvestRunKind
 /// <c>Stopping</c>. Terminal: <c>Succeeded</c>, <c>Interrupted</c>, <c>Failed</c>,
 /// <c>Cancelled</c>. The startup reaper (D-02) flips every non-terminal row to
 /// <c>Failed</c> with error_message <c>"interrupted by redeploy"</c> on first call
-/// to <see cref="IHarvestRunStore.EnsureSchemaAsync"/>.
+/// to <c>IHarvestRunStore.EnsureSchemaAsync</c>.
 /// </summary>
 public enum HarvestRunState
 {
@@ -52,7 +52,7 @@ public enum HarvestRunState
 
 /// <summary>
 /// Wire format for a single harvest_runs row. Returned by
-/// <see cref="IHarvestRunStore.GetActiveAsync"/> and <see cref="IHarvestRunStore.GetRecentAsync"/>.
+/// <c>IHarvestRunStore.GetActiveAsync</c> and <c>IHarvestRunStore.GetRecentAsync</c>.
 /// All timestamps are UTC (<see cref="DateTimeOffset"/> with zero offset). Nullable
 /// fields reflect the schema: <see cref="StartedUtc"/> is null until the row transitions
 /// to <see cref="HarvestRunState.Running"/>; <see cref="CompletedUtc"/> is null until
@@ -68,7 +68,7 @@ public enum HarvestRunState
 /// <param name="CompletedUtc">Wall-clock time the row reached a terminal state.</param>
 /// <param name="DurationSeconds">Operator-selected duration cap (bulk) or 0 (URL).</param>
 /// <param name="DecksProcessed">Decks fully imported during the run.</param>
-/// <param name="AdditionalDecksFound">Processed-row delta, not a count of newly queued IDs; see <see cref="IHarvestRunStore.SetSweepCountsAsync"/> for discoveries.</param>
+/// <param name="AdditionalDecksFound">Processed-row delta, not a count of newly queued IDs; see <c>IHarvestRunStore.SetSweepCountsAsync</c> for discoveries.</param>
 /// <param name="DecksEnqueued">Novel IDs enqueued by a successful bulk sweep; null means unknown, never zero.</param>
 /// <param name="DecksDrained">IDs removed from the unprocessed pool; null means unknown, never zero.</param>
 /// <param name="ErrorMessage">Failure / cancel / reaper reason; null on success.</param>
@@ -100,7 +100,7 @@ public sealed record HarvestRunRow(
 
 /// <summary>
 /// Snapshot of the single-row <c>harvest_schedule</c> table (D-06). The seed row
-/// (id=1) is created on first call to <see cref="IHarvestScheduleStore.EnsureSchemaAsync"/>
+/// (id=1) is created on first call to <c>IHarvestScheduleStore.EnsureSchemaAsync</c>
 /// with <see cref="IntervalHours"/>=null (Off), <see cref="Paused"/>=false. Allowed
 /// non-null interval values: 2, 4, 8, 24 (enforced by SQL CHECK constraint).
 /// </summary>

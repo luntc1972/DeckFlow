@@ -3,7 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Hosting.Http;
 
 /// <summary>
 /// CSRF token captured from a Scryfall Tagger HTML page response. The matching session

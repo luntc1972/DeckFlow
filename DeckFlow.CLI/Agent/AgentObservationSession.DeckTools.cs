@@ -13,6 +13,7 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;

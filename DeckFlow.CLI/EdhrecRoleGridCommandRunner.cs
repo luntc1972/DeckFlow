@@ -10,6 +10,7 @@ using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Research;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;

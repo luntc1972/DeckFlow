@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Integration;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;

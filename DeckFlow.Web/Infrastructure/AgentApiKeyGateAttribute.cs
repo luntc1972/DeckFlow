@@ -1,3 +1,4 @@
+using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Configuration;
@@ -16,12 +17,12 @@ public sealed class AgentApiKeyGateAttribute : Attribute, IAsyncAuthorizationFil
     /// <summary>
     /// Request header that carries the agent key.
     /// </summary>
-    public const string HeaderName = "X-DeckFlow-Agent-Key";
+    public const string HeaderName = CategoryKnowledgeApiProtocol.AgentKeyHeaderName;
 
     /// <summary>
     /// Configuration key (environment variable) holding the expected agent key.
     /// </summary>
-    public const string EnvVarName = "DECKFLOW_AGENT_API_KEY";
+    public const string EnvVarName = CategoryKnowledgeApiProtocol.AgentKeyEnvVarName;
 
     private enum RejectReason
     {

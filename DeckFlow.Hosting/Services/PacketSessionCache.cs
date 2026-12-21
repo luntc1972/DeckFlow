@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Core.Analysis.Comparison;

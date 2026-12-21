@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using DeckFlow.Core.Integration;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.Logging;
 using Polly;
@@ -112,7 +113,7 @@ public sealed class EdhrecCommanderCardListSource : IEdhrecCommanderCardListSour
             }
 
             if (response.Content.Length > EdhrecCommanderThemeService.MaxResponseCharacters ||
-                response.RawBytes?.Length > EdhrecCommanderThemeService.MaxResponseBytes)
+                response.RawBytes?.Length > HttpClientServiceCollectionExtensions.EdhrecMaxResponseBytes)
             {
                 LogFailure(resource, "oversized response");
                 return null;

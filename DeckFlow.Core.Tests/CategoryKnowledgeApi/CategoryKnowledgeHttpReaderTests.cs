@@ -5,7 +5,6 @@ using System.Web;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.Extensions.Logging;

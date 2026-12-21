@@ -11,7 +11,6 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.Discovery;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.FeatureFlags;
@@ -668,7 +667,7 @@ public sealed class AgentObservationTests : IDisposable
 
         Assert.Equal("api.scryfall.com", uri.Host);
         Assert.Equal("/cards/search", uri.AbsolutePath);
-        Assert.False(message.Headers.Contains(AgentApiKeyGateAttribute.HeaderName));
+        Assert.False(message.Headers.Contains(CategoryKnowledgeApiProtocol.AgentKeyHeaderName));
         if (uri.Query.Contains("order=name", StringComparison.Ordinal))
         {
             return JsonResponse(new { data = commanders.Select(name => new { name, color_identity = new[] { "U" } }) });
@@ -688,7 +687,7 @@ public sealed class AgentObservationTests : IDisposable
     {
         Assert.Equal(CategoryHost, message.RequestUri!.Host);
         Assert.Equal(CommanderRowsPath, message.RequestUri.AbsolutePath);
-        Assert.Equal(FakeApiKey, Assert.Single(message.Headers.GetValues(AgentApiKeyGateAttribute.HeaderName)));
+        Assert.Equal(FakeApiKey, Assert.Single(message.Headers.GetValues(CategoryKnowledgeApiProtocol.AgentKeyHeaderName)));
     }
 
     private static HttpResponseMessage JsonResponse(object body, HttpStatusCode status = HttpStatusCode.OK) =>

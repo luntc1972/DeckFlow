@@ -22,6 +22,7 @@ COPY DeckFlow.sln ./
 COPY Directory.Build.props ./
 
 COPY DeckFlow.Core/DeckFlow.Core.csproj DeckFlow.Core/
+COPY DeckFlow.Hosting/DeckFlow.Hosting.csproj DeckFlow.Hosting/
 COPY DeckFlow.Web/DeckFlow.Web.csproj DeckFlow.Web/
 COPY DeckFlow.CLI/DeckFlow.CLI.csproj DeckFlow.CLI/
 
