@@ -1,10 +1,8 @@
 using System.Text;
 using System.Text.Json;
-using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
-using DeckFlow.Web.Models.CutLab;
 
-namespace DeckFlow.Web.Services.CutLab;
+namespace DeckFlow.Core.CutLab;
 
 /// <summary>Serializes and deserializes the Cut Lab working-session state envelope.</summary>
 public static class CutLabStateSerializer

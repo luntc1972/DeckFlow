@@ -8,7 +8,6 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
@@ -144,7 +143,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     /// <summary>Warning shown for a stored session with no bracket scale marker.</summary>
     public const string LegacyBracketScaleNotice = CutLabAnalysisService.LegacyBracketScaleNotice;
 
-    private readonly IDeckEntryLoader _deckEntryLoader;
+    private readonly ICutLabRunService _runService;
     internal ICutLabAnalysisService AnalysisService { get; }
 
     /// <summary>Creates the Cut Lab page service.</summary>
@@ -164,6 +163,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     /// <param name="simMode">Optional request-scoped final-roles flag for the fallback analyzer.</param>
     /// <param name="simRolesProvider">Optional original-pool simulator roles provider for the fallback analyzer.</param>
     /// <param name="analysisService">Typed analyzer; when omitted one is built from the dependencies above.</param>
+    /// <param name="runService">Shared Core run workflow; when omitted one is built over the loader and analyzer.</param>
     public CutLabPageService(
         IDeckEntryLoader deckEntryLoader,
         IScryfallCardResolver cardResolver,
@@ -180,13 +180,13 @@ internal sealed class CutLabPageService : ICutLabPageService
         IEdhrecCommanderThemeService? themeService = null,
         ICutLabSimMode? simMode = null,
         ICutLabSimRolesProvider? simRolesProvider = null,
-        ICutLabAnalysisService? analysisService = null)
+        ICutLabAnalysisService? analysisService = null,
+        ICutLabRunService? runService = null)
     {
         ArgumentNullException.ThrowIfNull(deckEntryLoader);
         ArgumentNullException.ThrowIfNull(cardResolver);
         ArgumentNullException.ThrowIfNull(banListService);
 
-        _deckEntryLoader = deckEntryLoader;
         // Why: direct construction (tests, tools) keeps working without registering the typed analyzer.
         AnalysisService = analysisService ?? CutLabAnalysisComposition.Create(
             cardResolver,
@@ -203,6 +203,11 @@ internal sealed class CutLabPageService : ICutLabPageService
             themeService,
             simMode,
             simRolesProvider);
+        // Why: direct construction keeps working without registering the shared runner.
+        _runService = runService ?? new CutLabRunService(
+            deckEntryLoader,
+            AnalysisService,
+            UpstreamErrorMessageBuilder.BuildScryfallMessage);
     }
 
     /// <summary>Builds a validated plan profile from posted slugs; see <see cref="CutLabAnalysisService"/>.</summary>
@@ -224,53 +229,11 @@ internal sealed class CutLabPageService : ICutLabPageService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var warnings = new List<string>();
         var (_, _, _, deckSource) = DeckInputReconciler.Reconcile(
             request.DeckInputSource,
             request.DeckUrl,
             request.DeckText,
             request.DeckSource);
-
-        if (string.IsNullOrWhiteSpace(deckSource))
-        {
-            return new CutLabProcessResult();
-        }
-
-        try
-        {
-            CutLabPoolValidator.ValidateSourceLength(deckSource.Length);
-        }
-        catch (InvalidOperationException exception)
-        {
-            return Error(exception.Message, warnings);
-        }
-
-        DeckSourceLoadResult load;
-        try
-        {
-            load = await _deckEntryLoader.LoadFromSourceAsync(deckSource, cancellationToken: cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is DeckParseException or InvalidOperationException)
-        {
-            return Error(exception.Message, warnings);
-        }
-        catch (HttpRequestException exception)
-        {
-            return Error(UpstreamErrorMessageBuilder.BuildScryfallMessage(exception), warnings);
-        }
-
-        if (!string.IsNullOrWhiteSpace(load.FallbackNotice))
-        {
-            warnings.Add(load.FallbackNotice);
-        }
-
-        if (load.IncludedBoardsUnavailable)
-        {
-            string boards = request.IncludeSideboard == request.IncludeMaybeboard
-                ? "sideboard and considering"
-                : request.IncludeSideboard ? "sideboard" : "considering";
-            warnings.Add($"Moxfield blocked this request, so {boards} cards were not loaded. Paste the Moxfield export text or use the DeckFlow Bridge extension to include them.");
-        }
 
         var options = new CutLabAnalysisOptions
         {
@@ -283,33 +246,25 @@ internal sealed class CutLabPageService : ICutLabPageService
             PlayExperience = request.PlayExperience,
             IncludeSideboard = request.IncludeSideboard,
             IncludeMaybeboard = request.IncludeMaybeboard,
-            IncludedBoardsUnavailable = load.IncludedBoardsUnavailable,
             SelectedCommander = request.SelectedCommander,
-            PriorState = CutLabStateSerializer.Deserialize(request.CutLabStateJson, request.Bracket),
         };
 
-        CutLabAnalysisResult analysis = await AnalysisService
-            .AnalyzeAsync(load.Entries, options, cancellationToken)
+        // Why: the Core runner owns source intake, analysis, and state serialization; the page only maps presentation.
+        CutLabRunResult run = await _runService
+            .RunAsync(deckSource, options, request.CutLabStateJson, cancellationToken)
             .ConfigureAwait(false);
 
-        // Why: loader warnings precede analysis warnings, matching the order of the pre-seam page flow.
-        string[] allWarnings = [.. warnings, .. analysis.Facts.Warnings];
-        if (!analysis.Facts.HasResult)
+        if (run.ErrorMessage is not null)
         {
-            return Error(analysis.Facts.ErrorMessage ?? string.Empty, allWarnings);
+            return Error(run.ErrorMessage, run.Warnings);
         }
 
-        string serializedStateJson;
-        try
+        if (run.Analysis is null)
         {
-            serializedStateJson = CutLabStateSerializer.Serialize(analysis.Facts.State!);
-        }
-        catch (InvalidOperationException exception)
-        {
-            return Error(exception.Message, allWarnings);
+            return new CutLabProcessResult();
         }
 
-        return ToProcessResult(analysis, allWarnings, serializedStateJson, load.DeckName);
+        return ToProcessResult(run.Analysis, run.Warnings, run.SerializedStateJson!, run.DeckName);
     }
 
     private static CutLabProcessResult ToProcessResult(

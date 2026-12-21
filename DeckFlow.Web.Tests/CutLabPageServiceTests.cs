@@ -4765,7 +4765,9 @@ public sealed class CutLabPageServiceTests
         services.AddSingleton<IDeckEntryLoader>(new FakeLoader([]));
         services.AddSingleton<IScryfallCardResolver>(new FakeResolver([]));
         services.AddSingleton<ScryfallCollectionCardCache>();
-        services.AddSingleton<ScryfallReferenceResolver>();
+        services.AddSingleton(provider => new ScryfallReferenceResolver(
+            provider.GetRequiredService<IScryfallCardResolver>(),
+            provider.GetRequiredService<ScryfallCollectionCardCache>()));
         services.AddSingleton<ICommanderBanListService>(new FakeBanListService([]));
         if (!omitManabaseBaseline)
         {

@@ -58,6 +58,10 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
         services.AddScoped<IDeckSyncService, DeckSyncService>();
         services.AddScoped<ICutLabAnalysisService>(CutLabAnalysisComposition.Create);
+        services.AddScoped<ICutLabRunService>(sp => new CutLabRunService(
+            sp.GetRequiredService<IDeckEntryLoader>(),
+            sp.GetRequiredService<ICutLabAnalysisService>(),
+            UpstreamErrorMessageBuilder.BuildScryfallMessage));
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
         services.AddDeckFlowCutLabServices();

@@ -2,8 +2,6 @@ using System.Text.Json;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Models.CutLab;
-using DeckFlow.Web.Services.CutLab;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -17,20 +15,20 @@ public sealed class CutLabToolTests
     {
         using var fixture = new CutLabFixture();
         Assert.Equal(0, await fixture.InvokeAsync($"--deck {deck} --primary-plan combo --secondary-plan control --bracket 3 --play-experience interactive --commander Atraxa --include-sideboard --include-maybeboard"));
-        var request = Assert.IsType<CutLabRequest>(fixture.Request);
-        Assert.Equal(source, request.DeckInputSource);
-        Assert.Equal(source == DeckInputSource.PublicUrl ? deck : string.Empty, request.DeckUrl);
-        Assert.Equal(source == DeckInputSource.PasteText ? "1 Sol Ring" : string.Empty, request.DeckText);
-        Assert.Equal("combo", request.PrimaryPlan);
-        Assert.Equal("control", request.SecondaryPlan);
-        Assert.Equal(3, request.Bracket);
-        Assert.Equal("interactive", request.PlayExperience);
-        Assert.Equal("Atraxa", request.SelectedCommander);
-        Assert.True(request.IncludeSideboard);
-        Assert.True(request.IncludeMaybeboard);
-        Assert.Empty(request.CutLabStateJson);
-        Assert.Empty(request.CardName);
-        Assert.Equal(0, request.Delta);
+        var options = Assert.IsType<CutLabAnalysisOptions>(fixture.Options);
+        Assert.Equal(source == DeckInputSource.PublicUrl ? deck : "1 Sol Ring", fixture.DeckSource);
+        Assert.Equal("combo", options.PrimaryPlan);
+        Assert.Equal("control", options.SecondaryPlan);
+        Assert.Equal(3, options.Bracket);
+        Assert.Equal("interactive", options.PlayExperience);
+        Assert.Equal("Atraxa", options.SelectedCommander);
+        Assert.True(options.IncludeSideboard);
+        Assert.True(options.IncludeMaybeboard);
+        Assert.Empty(options.PlanStrategies);
+        Assert.Empty(options.PlanThemes);
+        Assert.Null(options.PlanArchetype);
+        Assert.Null(options.PriorState);
+        Assert.Null(fixture.PriorStateJson);
     }
 
     [Fact]
@@ -38,22 +36,28 @@ public sealed class CutLabToolTests
     {
         using var fixture = new CutLabFixture
         {
-            Result = new CutLabProcessResult
+            Result = new CutLabRunResult
             {
-                HasResult = true,
                 DeckName = "Example",
-                CardCount = 104,
-                IsLegal = false,
-                BoardCounts = new BoardCounts { MainboardCount = 100, SideboardCount = 3, MaybeboardCount = 1 },
-                BannedCardsPresent = ["Black Lotus"],
                 Warnings = ["import warning"],
-                RoleAssignmentsByCardName = new Dictionary<string, IReadOnlyList<string>> { ["Sol Ring"] = ["ramp"] },
-                ResolvedFloors = [new CutLabResolvedFloor { Role = "ramp", Floor = 10 }],
-                Findings = new CutLabStructuralFindingsResult(
-                    [new CutLabFinding(CutLabFindingKind.CurveCongestion, "Crowded curve", "Trim expensive cards",
-                        [new CutLabFindingEvidence("Sol Ring", 1)])], true, true),
-                RoundPlan = new CutLabRoundPlan { Queue = [], CardsRemainingToTarget = 4 },
-                InitialProposalDeltas = new CutLabProposalDeltas { CardName = "Sol Ring", ChangedFamilyCount = 2 },
+                Analysis = new CutLabAnalysisResult
+                {
+                    Facts = new CutLabAnalysisFacts
+                    {
+                        HasResult = true,
+                        CardCount = 104,
+                        IsLegal = false,
+                        BoardCounts = new BoardCounts { MainboardCount = 100, SideboardCount = 3, MaybeboardCount = 1 },
+                        BannedCardsPresent = ["Black Lotus"],
+                        RoleAssignmentsByCardName = new Dictionary<string, IReadOnlyList<string>> { ["Sol Ring"] = ["ramp"] },
+                        ResolvedFloors = [new CutLabResolvedFloor { Role = "ramp", Floor = 10 }],
+                        Findings = new CutLabStructuralFindingsResult(
+                            [new CutLabFinding(CutLabFindingKind.CurveCongestion, "Crowded curve", "Trim expensive cards",
+                                [new CutLabFindingEvidence("Sol Ring", 1)])], true, true),
+                        InitialProposalDeltas = new CutLabProposalDeltas { CardName = "Sol Ring", ChangedFamilyCount = 2 },
+                    },
+                    RoundPlan = new CutLabRoundPlan { Queue = [], CardsRemainingToTarget = 4 },
+                },
             },
         };
         Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
@@ -80,7 +84,7 @@ public sealed class CutLabToolTests
     [Fact]
     public async Task CutLab_ExcludedMembersAbsentFromJson()
     {
-        using var fixture = new CutLabFixture { Result = new CutLabProcessResult { HasResult = true, SerializedStateJson = "private state" } };
+        using var fixture = new CutLabFixture { Result = new CutLabRunResult { Analysis = new CutLabAnalysisResult(), SerializedStateJson = "private state" } };
         Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
         using var json = fixture.Json();
         AssertExcluded(json.RootElement);
@@ -110,7 +114,7 @@ public sealed class CutLabToolTests
     [InlineData("service error")]
     public async Task CutLab_ErrorMessage_Exit4(string message)
     {
-        using var fixture = new CutLabFixture { Result = new CutLabProcessResult { HasResult = true, ErrorMessage = message } };
+        using var fixture = new CutLabFixture { Result = new CutLabRunResult { ErrorMessage = message } };
         Assert.Equal(4, await fixture.InvokeAsync("--deck -"));
         using var json = fixture.Json();
         Assert.Equal("tool-error", json.RootElement.GetProperty("error").GetProperty("code").GetString());
@@ -120,7 +124,7 @@ public sealed class CutLabToolTests
     [Fact]
     public async Task CutLab_NoResult_Exit4()
     {
-        using var fixture = new CutLabFixture { Result = new CutLabProcessResult() };
+        using var fixture = new CutLabFixture { Result = new CutLabRunResult() };
         Assert.Equal(4, await fixture.InvokeAsync("--deck -"));
         using var json = fixture.Json();
         Assert.Equal("tool-error", json.RootElement.GetProperty("error").GetProperty("code").GetString());
@@ -130,7 +134,16 @@ public sealed class CutLabToolTests
     [Fact]
     public async Task CutLab_CommanderSelectionRequired_Exit0WithChoices()
     {
-        using var fixture = new CutLabFixture { Result = new CutLabProcessResult { CommanderSelectionRequired = true, CommanderChoices = ["Atraxa", "Tymna"] } };
+        using var fixture = new CutLabFixture
+        {
+            Result = new CutLabRunResult
+            {
+                Analysis = new CutLabAnalysisResult
+                {
+                    Facts = new CutLabAnalysisFacts { CommanderSelectionRequired = true, CommanderChoices = ["Atraxa", "Tymna"] },
+                },
+            },
+        };
         Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
         using var json = fixture.Json();
         var data = json.RootElement.GetProperty("data");
@@ -146,7 +159,7 @@ public sealed class CutLabToolTests
     {
         using var fixture = new CutLabFixture();
         Assert.Equal(4, await fixture.InvokeAsync($"--deck - --bracket {bracket}"));
-        Assert.Null(fixture.Request);
+        Assert.Null(fixture.Options);
     }
 
     [Theory]
@@ -156,24 +169,32 @@ public sealed class CutLabToolTests
     {
         using var fixture = new CutLabFixture();
         Assert.Equal(0, await fixture.InvokeAsync($"--deck - --bracket {bracket}"));
-        Assert.Equal(bracket, fixture.Request!.Bracket);
+        Assert.Equal(bracket, fixture.Options!.Bracket);
     }
 
-    private sealed class CutLabFixture : IDisposable, ICutLabPageService
+    private sealed class CutLabFixture : IDisposable, ICutLabRunService
     {
         private readonly AgentToolTestHost _host = new();
         private readonly StringWriter _stdout = new();
-        public CutLabRequest? Request { get; private set; }
-        public CutLabProcessResult Result { get; init; } = new() { HasResult = true };
+        public string? DeckSource { get; private set; }
+        public CutLabAnalysisOptions? Options { get; private set; }
+        public string? PriorStateJson { get; private set; }
+        public CutLabRunResult Result { get; init; } = new() { Analysis = new CutLabAnalysisResult() };
 
         public Task<int> InvokeAsync(string options) =>
-            _host.InvokeAsync<ICutLabPageService>($"tool cutlab --knowledge-source local {options}", this, _stdout);
+            _host.InvokeAsync<ICutLabRunService>($"tool cutlab --knowledge-source local {options}", this, _stdout);
 
         public JsonDocument Json() => JsonDocument.Parse(_stdout.ToString());
 
-        public Task<CutLabProcessResult> ProcessAsync(CutLabRequest request, CancellationToken cancellationToken = default)
+        public Task<CutLabRunResult> RunAsync(
+            string? deckSource,
+            CutLabAnalysisOptions options,
+            string? priorStateJson = null,
+            CancellationToken cancellationToken = default)
         {
-            Request = request;
+            DeckSource = deckSource;
+            Options = options;
+            PriorStateJson = priorStateJson;
             return Task.FromResult(Result);
         }
 
