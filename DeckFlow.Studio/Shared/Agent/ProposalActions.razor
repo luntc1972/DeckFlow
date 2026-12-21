@@ -22,18 +22,18 @@
                     <input class="form-control" id="@_rejectReasonId" required maxlength="2048" @ref="_reasonInput"
                            @bind="_reason" @bind:event="oninput" disabled="@(!Reject.Enabled)" />
                 </label>
-                <button type="button" class="btn btn-outline-secondary" disabled="@(!Reject.Enabled || string.IsNullOrWhiteSpace(_reason))"
-                        aria-describedby="@(Reject.Enabled && string.IsNullOrWhiteSpace(_reason) ? _rejectHintId : Description(Reject, hintId: DecisionTargetReason is null ? null : _decisionHintId))" @onclick="RejectAsync">Reject</button>
+                <button type="button" class="btn btn-outline-secondary decision-reject" disabled="@(!Reject.Enabled || string.IsNullOrWhiteSpace(_reason))"
+                        aria-describedby="@(Reject.Enabled && string.IsNullOrWhiteSpace(_reason) ? _rejectHintId : RejectDescription)" @onclick="RejectAsync">Reject</button>
             }
             else
             {
-                <button type="button" class="btn btn-outline-secondary" disabled="@(!Reject.Enabled)"
-                        aria-describedby="@Description(Reject, hintId: DecisionTargetReason is null ? null : _decisionHintId)" @onclick="RevealReject">Reject…</button>
+                <button type="button" class="btn btn-outline-secondary decision-reject" disabled="@(!Reject.Enabled)"
+                        aria-describedby="@RejectDescription" @onclick="RevealReject">Reject…</button>
             }
         }
         @if (!Analyze && Accept.Visible)
         {
-            <button type="button" class="btn btn-primary" disabled="@(!Accept.Enabled)" aria-describedby="@Description(Accept, primary: true)" @onclick="OnAccept">Accept</button>
+            <button type="button" class="btn btn-primary decision-accept" disabled="@(!Accept.Enabled)" aria-describedby="@Description(Accept, primary: true)" @onclick="OnAccept">Accept</button>
         }
     </div>
 </div>
@@ -102,6 +102,8 @@
     private string _explanationHintId => $"{_hintId}-explanation";
     private string _decisionHintId => $"{_hintId}-decision";
     private string _rejectHintId => $"{_hintId}-reject";
+
+    private string? RejectDescription => Description(Reject, hintId: DecisionTargetReason is null ? null : _decisionHintId);
 
     private string? Description((bool Visible, bool Enabled) action, bool primary = false, string? hintId = null) =>
         action.Enabled ? null : hintId ?? (primary ? _acceptHintId : _hintId);

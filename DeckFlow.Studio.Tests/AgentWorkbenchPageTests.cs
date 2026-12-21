@@ -522,7 +522,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         Assert.Equal("Finished", page.Find("[aria-live='polite']").TextContent);
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         FindButton(page, "Export").Click();
         Assert.Contains("Selected final revision Older differs from current revision Current",
             page.Find("#workbench-stage").TextContent);
@@ -849,7 +849,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [Fact]
     public void ExportShowsRevisionLabelAndClosesOnEscape()
     {
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         var agent = Connect(AgentMode.Analyze);
         var page = OpenRun(agent.RunId.ToString());
         FindButton(page, "Export").Click();
@@ -908,9 +908,14 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains("not available for this comparison", comparison.TextContent);
         Assert.DoesNotContain(comparison.QuerySelectorAll("p"), paragraph => paragraph.TextContent.Trim() == "Unavailable.");
         Assert.Equal("Back to chat", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         FindButton(page, "Back to chat").Click();
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
+    }
+
+    private void StubFocusInterop()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
     }
 
     private static void AssertHint(IRenderedComponent<AgentWorkbench> page, string label)
@@ -928,7 +933,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [Fact]
     public void ExportDeckDoesNotReadOrChangeRun()
     {
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         var agent = Connect(AgentMode.Analyze);
         var page = OpenRun(agent.RunId.ToString());
         var requests = agent.ReadRequests;
@@ -949,7 +954,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [Fact]
     public void ExportUsesSelectedSampleRevision()
     {
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         var page = OpenRun("sample-tune");
         FindButton(page, "History").Click();
         FindButton(page, "Revision 01").Click();
@@ -966,7 +971,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [Fact]
     public void ExportShowsSelectedRevisionDeckWithoutProposalMarkers()
     {
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         var page = OpenRun("sample-tune");
         FindButton(page, "History").Click();
         FindButton(page, "Revision 01").Click();
@@ -986,7 +991,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [Fact]
     public void ExportShowsCurrentDeckWhenNoEarlierRevisionIsSelected()
     {
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         var page = OpenRun("sample-tune");
         FindButton(page, "Export").Click();
 
@@ -1233,7 +1238,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [Fact]
     public void FinishedRunDefaultsToExport()
     {
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         var agent = Connect(AgentMode.Tune);
         agent.HasFinalRevision = true;
         var page = OpenRun(agent.RunId.ToString());
@@ -1284,7 +1289,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         FindButton(page, "Compare").Click();
         Assert.Equal("Comparison", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("Back to proposal", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         FindButton(page, "Back to proposal").Click();
         Assert.Equal("Proposal review", page.Find("#workbench-stage h2").TextContent);
 
@@ -1295,7 +1300,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [Fact]
     public void DockReplacesLegacyRegionsAndRunNameIsTheOnlyHeadingOne()
     {
-        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        StubFocusInterop();
         var page = Render<AgentWorkbench>();
         Assert.Equal("Agent Workbench", Assert.Single(page.FindAll("h1")).TextContent);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");

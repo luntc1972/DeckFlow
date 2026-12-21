@@ -22,7 +22,7 @@
             <span class="budget-values">@Snapshot.DurationUsed / @Snapshot.DurationLimit used · @Snapshot.DurationRemaining remaining @(Snapshot.DurationRemaining <= TimeSpan.Zero ? "· Exhausted" : "")</span>
         </li>
     }
-    @if (Snapshot.DurationLimit <= TimeSpan.Zero)
+    else
     {
         <li>Duration not available.</li>
     }

@@ -7,9 +7,9 @@ internal sealed class NotConnectedAgentObservationService : IAgentObservationSer
 {
     public Task<AgentWorkbenchResult<AgentObservationResult>> ObserveAsync(AgentObserveRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentObservationResult>.NotConnected(context.OperationId, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<AgentObservationResult>.NotConnected(context.OperationId, AgentWorkbenchMessages.NotConnected));
 
     public Task<AgentWorkbenchResult<AgentObservationResult>> DiscoverAsync(AgentDiscoverRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentObservationResult>.NotConnected(context.OperationId, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<AgentObservationResult>.NotConnected(context.OperationId, AgentWorkbenchMessages.NotConnected));
 }

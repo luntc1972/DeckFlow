@@ -7,24 +7,24 @@ internal sealed class NotConnectedAgentRunService : IAgentRunService
 {
     public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentRunSpecDraft>.NotConnected(Guid.Empty, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<AgentRunSpecDraft>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
 
     public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentRunStatus>.NotConnected(context.OperationId, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<AgentRunStatus>.NotConnected(context.OperationId, AgentWorkbenchMessages.NotConnected));
 
     public Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentRunStatus>.NotConnected(Guid.Empty, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<AgentRunStatus>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
 
     public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>> ListRunsAsync(AgentRunListFilter filter,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>.NotConnected(Guid.Empty, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
 
     public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(Guid runId,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>.NotConnected(Guid.Empty, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
 
     public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentRunRevisionDetail>.NotConnected(Guid.Empty, "This action is not connected to the agent."));
+        Task.FromResult(AgentWorkbenchResult<AgentRunRevisionDetail>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
 }

@@ -80,15 +80,14 @@
     border-color: var(--studio-button-border);
 }
 
-/* ProposalActions puts the decision buttons in its second group. */
-.stage-actions ::deep .justify-content-between > .align-items-end > .btn-primary {
+.stage-actions ::deep .btn-primary.decision-accept {
     --studio-button-text: var(--studio-on-accent);
     --studio-button-bg: var(--studio-accent-strong);
     --studio-button-border: var(--studio-accent);
     --studio-button-hover-bg: color-mix(in srgb, var(--studio-accent-strong) 90%, var(--studio-bg));
 }
 
-.stage-actions ::deep .justify-content-between > .align-items-end > .btn-outline-secondary {
+.stage-actions ::deep .btn-outline-secondary.decision-reject {
     --studio-button-text: color-mix(in srgb, var(--studio-danger) 90%, var(--studio-text));
     --studio-button-border: var(--studio-danger);
 }

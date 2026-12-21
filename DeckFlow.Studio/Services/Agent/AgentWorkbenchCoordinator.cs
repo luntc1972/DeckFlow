@@ -791,7 +791,7 @@ public sealed class AgentWorkbenchCoordinator(
 
         if (!CanDispatch(snapshot, operation, historicalRevision))
         {
-            return Task.FromResult(snapshot.IsPreview ? "This action is not connected to the agent." : "This action is unavailable.");
+            return Task.FromResult(snapshot.IsPreview ? AgentWorkbenchMessages.NotConnected : "This action is unavailable.");
         }
 
         return _pending.GetOrAdd(key, _ => new Lazy<Task<string>>(ExecuteAsync)).Value;
