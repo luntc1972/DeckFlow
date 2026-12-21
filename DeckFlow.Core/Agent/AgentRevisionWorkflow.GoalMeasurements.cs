@@ -198,6 +198,21 @@ public sealed partial class AgentRevisionWorkflow
         };
     }
 
+    private static AgentRevisionEvidence WithoutCallerGoalsWithStoredJudgments(
+        AgentRunState state, Guid revisionId, AgentRevisionEvidence evidence)
+    {
+        if (!state.GoalJudgments.TryGetValue(revisionId, out var judgments))
+        {
+            return evidence;
+        }
+
+        return evidence with
+        {
+            Goals = evidence.Goals.Where(goal => !judgments.ContainsKey(goal.Key))
+                .ToDictionary(goal => goal.Key, goal => goal.Value)
+        };
+    }
+
     private static AgentRevisionEvidence CallerEvidenceFrom(AgentEvaluationRevision revision) =>
         new() { Goals = revision.CallerGoalEvidence ?? revision.GoalEvidence, Packages = revision.PackageEvidence };
 }

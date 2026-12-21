@@ -180,11 +180,21 @@ public sealed partial class AgentRevisionWorkflow(
         }
     }
 
-    private AgentRevisionPreview RefreshPreview(AgentRunState state, AgentRevisionPreview preview)
+    private AgentRevisionPreview RefreshPreview(
+        AgentRunState state, AgentRevisionPreview preview, bool preferStoredJudgments = false)
     {
         var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
+        var baselineEvidence = CallerEvidenceFrom(preview.Baseline);
+        var candidateEvidence = CallerEvidenceFrom(preview.Candidate);
+        // Why: Build Apply must use recorded judgments for both revisions when available.
+        if (preferStoredJudgments)
+        {
+            baselineEvidence = WithoutCallerGoalsWithStoredJudgments(state, preview.Baseline.Revision.RevisionId, baselineEvidence);
+            candidateEvidence = WithoutCallerGoalsWithStoredJudgments(state, preview.Candidate.Revision.RevisionId, candidateEvidence);
+        }
+
         return AssessPreview(state, preview.Id, preview.Changes, preview.Baseline.Revision, preview.Candidate.Revision,
-            CallerEvidenceFrom(preview.Baseline), CallerEvidenceFrom(preview.Candidate), issue, preview.Rationale);
+            baselineEvidence, candidateEvidence, issue, preview.Rationale);
     }
 
     /// <summary>Re-evaluates an existing preview using observations for the exact baseline and candidate.</summary>
@@ -262,7 +272,8 @@ public sealed partial class AgentRevisionWorkflow(
 
     /// <summary>Applies the current stored evaluation of a preview using its exact base.</summary>
     public AgentRunStoreResult<AgentRunState> Apply(string runId, string previewId) =>
-        _store.DecideRevisionPreview(runId, previewId, RefreshPreview);
+        _store.DecideRevisionPreview(runId, previewId,
+            (state, preview) => RefreshPreview(state, preview, preferStoredJudgments: state.RunSpec.Mode == AgentMode.Build));
 
     /// <summary>Records a preview rejection and its supporting evidence without advancing the deck.</summary>
     public AgentRunStoreResult<AgentRunState> Reject(string runId, string previewId, string rationale) =>
@@ -361,16 +372,10 @@ public sealed partial class AgentRevisionWorkflow(
             return Fail<AgentRunFinalization>(read.Error ?? applied.Error ?? AgentErrorCode.StateCorrupt);
         }
 
-        var evidence = applied.Value is { } preview ? CallerEvidenceFrom(preview.Candidate) : null;
-        // Why: A recorded strategic judgment supersedes caller evidence at Build finish.
-        if (evidence is not null && state.GoalJudgments.TryGetValue(id, out var judgments))
-        {
-            evidence = evidence with
-            {
-                Goals = evidence.Goals.Where(goal => !judgments.ContainsKey(goal.Key))
-                    .ToDictionary(goal => goal.Key, goal => goal.Value)
-            };
-        }
+        // Why: Build finish uses the latest recorded judgments for the applied deck.
+        var evidence = applied.Value is { } preview
+            ? WithoutCallerGoalsWithStoredJudgments(state, id, CallerEvidenceFrom(preview.Candidate))
+            : null;
 
         var complete = IsDeckComplete(revision.Entries);
         var assessed = AssessRevision(state, revision, evidence, final: complete);

@@ -132,6 +132,65 @@ public sealed class AgentConstructionWorkflowTests
 
     /// <summary>Defers final packages and absolute goal targets until the deck is complete.</summary>
     [Fact]
+    public async Task Apply_BuildCallerFavorableOverUnfavorableJudgment_Rejected()
+    {
+        var replacement = Card(Id(1));
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
+        {
+            ApprovedPool = [Card(Island, 99), replacement],
+            BatchLimits = new AgentBatchLimits { Adds = 25, Removes = 1 },
+            Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
+        });
+        var startingRevisionId = run.State.CurrentRevisionId;
+        var preview = await PreviewWithStrategy(run, [Card(Island, 24)], [],
+            AgentQualitativeAssessment.Neutral, AgentQualitativeAssessment.Unfavorable);
+        Assert.Equal(AgentQualitativeAssessment.Unfavorable,
+            run.State.GoalJudgments[preview.Candidate.Revision.RevisionId][0].Judgment.Assessment);
+        var baselineEvidence = CallerEvidence(AgentGoalEvidenceEnvelope.Create(run.Spec, preview.Baseline.Revision,
+            AgentGoalKind.StrategicAssessment,
+            new AgentGoalObservation { Assessment = AgentQualitativeAssessment.Neutral, Reason = "r" }, "1", Now));
+        var candidateEvidence = CallerEvidence(AgentGoalEvidenceEnvelope.Create(run.Spec, preview.Candidate.Revision,
+            AgentGoalKind.StrategicAssessment,
+            new AgentGoalObservation { Assessment = AgentQualitativeAssessment.Favorable, Reason = "r" }, "1", Now));
+
+        preview = run.Evaluate(preview, baselineEvidence, candidateEvidence);
+        Assert.Equal(AgentEvaluationDecision.Accepted, preview.Evaluation.Decision);
+
+        var applied = run.Workflow.Apply(run.RunId, preview.Id);
+
+        Assert.Equal(AgentErrorCode.RevisionRejected, applied.Error);
+        Assert.Null(applied.Value);
+        Assert.Equal(startingRevisionId, run.State.CurrentRevisionId);
+    }
+
+    [Fact]
+    public void Apply_BuildCallerEvidenceWithoutStoredJudgment_StillApplies()
+    {
+        var replacement = Card(Id(1));
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
+        {
+            ApprovedPool = [Card(Island, 99), replacement],
+            BatchLimits = new AgentBatchLimits { Adds = 25, Removes = 1 },
+            Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
+        });
+        var preview = run.Preview([Card(Island, 24)], []);
+        var baselineEvidence = CallerEvidence(AgentGoalEvidenceEnvelope.Create(run.Spec, preview.Baseline.Revision,
+            AgentGoalKind.StrategicAssessment,
+            new AgentGoalObservation { Assessment = AgentQualitativeAssessment.Neutral, Reason = "r" }, "1", Now));
+        var candidateEvidence = CallerEvidence(AgentGoalEvidenceEnvelope.Create(run.Spec, preview.Candidate.Revision,
+            AgentGoalKind.StrategicAssessment,
+            new AgentGoalObservation { Assessment = AgentQualitativeAssessment.Favorable, Reason = "r" }, "1", Now));
+
+        preview = run.Evaluate(preview, baselineEvidence, candidateEvidence);
+        var candidateId = preview.Candidate.Revision.RevisionId;
+        Assert.False(run.State.GoalJudgments.ContainsKey(candidateId));
+
+        var applied = run.Apply(preview);
+
+        Assert.Equal(candidateId, applied.CurrentRevisionId);
+    }
+
+    [Fact]
     public void Build_FinalBatch_ValidatesFinalRequirements()
     {
         var packageCard = Card(Id(1));
