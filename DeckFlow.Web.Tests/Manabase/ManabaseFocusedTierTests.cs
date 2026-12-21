@@ -31,6 +31,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.ObjectPool;
 using Xunit;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 

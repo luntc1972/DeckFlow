@@ -1,12 +1,13 @@
 using System.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Services;
 
 /// <summary>
 /// Parses the YAML-like <c>01-request-context.txt</c> payload emitted by
-/// <see cref="DeckAnalysisPacketService.BuildRequestContextText(DeckFlow.Web.Models.DeckAnalysisRequest, string?)" />.
+/// <see cref="DeckAnalysisPacketService.BuildRequestContextText(DeckFlow.Core.Analysis.Packets.DeckAnalysisRequest, string?)" />.
 /// </summary>
 /// <remarks>
 /// The writer is not general YAML. It emits unindented <c>key: value</c> scalars, unindented

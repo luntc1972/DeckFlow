@@ -4,6 +4,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.FeatureFlags;
 using Markdig;
 using Microsoft.AspNetCore.Hosting;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Services;
 

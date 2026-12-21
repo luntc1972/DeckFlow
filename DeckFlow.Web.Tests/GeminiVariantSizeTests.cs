@@ -6,12 +6,13 @@ using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
 using Xunit;
 using Xunit.Abstractions;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
+using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Web.Tests;
 

@@ -5,6 +5,7 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 

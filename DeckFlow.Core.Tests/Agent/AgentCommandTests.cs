@@ -27,6 +27,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Core.Tests.Agent;
 

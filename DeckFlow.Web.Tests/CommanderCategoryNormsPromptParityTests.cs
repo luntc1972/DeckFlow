@@ -4,8 +4,9 @@ using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
+using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Web.Tests;
 

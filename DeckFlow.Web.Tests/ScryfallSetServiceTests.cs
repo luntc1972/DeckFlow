@@ -4,6 +4,7 @@ using Microsoft.Extensions.Caching.Memory;
 using RestSharp;
 using Xunit;
 using System.Net;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 

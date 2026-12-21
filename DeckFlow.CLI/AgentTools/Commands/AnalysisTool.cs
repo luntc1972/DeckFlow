@@ -3,6 +3,7 @@ using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 

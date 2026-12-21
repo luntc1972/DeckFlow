@@ -2,6 +2,8 @@ using DeckFlow.CLI;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using Xunit;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Manabase;
 
 namespace DeckFlow.Core.Tests.Manabase;
 

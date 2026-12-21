@@ -61,7 +61,7 @@ public sealed class MechanicLookupViewRenderTests
         services.AddLogging();
         services.AddDataProtection();
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
-        services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());
+        services.AddSingleton<DeckFlow.Core.Integration.IFeatureFlagCache>(new FakeFeatureFlagCache());
         services.AddControllersWithViews().AddApplicationPart(typeof(DeckLookupController).Assembly);
 
         using var serviceProvider = services.BuildServiceProvider();

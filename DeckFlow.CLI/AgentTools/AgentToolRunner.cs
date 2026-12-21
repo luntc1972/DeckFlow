@@ -4,6 +4,7 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Timeout;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.CLI.AgentTools;
 

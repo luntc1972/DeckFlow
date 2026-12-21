@@ -2,6 +2,7 @@ using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Infrastructure;
 

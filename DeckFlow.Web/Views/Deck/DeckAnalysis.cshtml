@@ -5,7 +5,7 @@
 @using Microsoft.Extensions.Options
 @using DeckFlow.Core.Models
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
-@inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
+@inject DeckFlow.Core.Integration.IFeatureFlagCache FlagCache
 @{
     ViewData["Title"] = "MTG Commander Deck Analysis for ChatGPT";
     ViewData["Description"] = "Get a structured review of your Commander deck — strengths, weaknesses, and upgrade paths. One-paste prompt workflow for ChatGPT or Claude.";
@@ -13,7 +13,7 @@
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
     var currentStep = Math.Clamp(Model.Request.WorkflowStep, 1, 5);
     var commanderBrackets = DeckFlow.Core.Commander.CommanderBracketCatalog.Options;
-    var questionBuckets = DeckFlow.Web.Models.AnalysisQuestionCatalog.Buckets;
+    var questionBuckets = DeckFlow.Core.Analysis.Packets.AnalysisQuestionCatalog.Buckets;
     var analysisFollowUpPrompt = """
 Answer my follow-up questions first.
 
@@ -40,13 +40,13 @@ Do not omit any fields from the schema.
 """;
     var selectedQuestionSet = new HashSet<string>(Model.Request.SelectedAnalysisQuestions, StringComparer.OrdinalIgnoreCase);
     var openBuckets = new HashSet<string>(
-        DeckFlow.Web.Models.AnalysisQuestionCatalog.Buckets
+        DeckFlow.Core.Analysis.Packets.AnalysisQuestionCatalog.Buckets
             .Where(b => b.Questions.Any(q => selectedQuestionSet.Contains(q.Id)))
             .Select(b => b.Id),
         StringComparer.OrdinalIgnoreCase);
     // Prefer the exact Scryfall rules text from the generated set packet; fall back to the
     // AI-echoed card_text when the packet was unavailable for this session.
-    Func<DeckFlow.Web.Models.SetUpgradeTopAdd, string> resolveCardText = add =>
+    Func<DeckFlow.Core.Analysis.Packets.SetUpgradeTopAdd, string> resolveCardText = add =>
         Model.SetUpgradeCardText.TryGetValue(add.Card, out var packetText) && !string.IsNullOrWhiteSpace(packetText)
             ? packetText
             : add.CardText;

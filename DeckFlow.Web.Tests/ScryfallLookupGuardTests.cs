@@ -4,10 +4,9 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

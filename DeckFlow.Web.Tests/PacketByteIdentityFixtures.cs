@@ -12,12 +12,11 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging.Abstractions;
 using RestSharp;
 using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 
@@ -317,7 +316,7 @@ internal static class PacketByteIdentityFixtures
             executeCollectionAsyncOverride: (request, _) => Task.FromResult(CreateCollectionResponse(request)),
             executeSearchAsyncOverride: (request, _) => Task.FromResult(CreateSearchResponse(request)),
             executeNamedAsyncOverride: (request, _) => Task.FromResult(CreateNamedResponse(request)));
-        return new DeckAnalysisPacketService(
+        return DeckAnalysisPacketComposition.Create(
             cardResolver,
             new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
             new DeckEntryLoader(

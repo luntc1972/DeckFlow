@@ -12,6 +12,7 @@ using DeckFlow.Web.Security;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Categories;
 using Microsoft.AspNetCore.Mvc;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Controllers.Api;
 

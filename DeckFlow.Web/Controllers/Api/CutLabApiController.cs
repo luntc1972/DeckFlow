@@ -9,6 +9,7 @@ using DeckFlow.Web.Security;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.AspNetCore.Mvc;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Controllers.Api;
 

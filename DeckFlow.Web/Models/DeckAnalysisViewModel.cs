@@ -1,4 +1,5 @@
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Models;
 

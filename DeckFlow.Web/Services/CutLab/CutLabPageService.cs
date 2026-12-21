@@ -15,6 +15,7 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Services.CutLab;
 

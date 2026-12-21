@@ -1,5 +1,6 @@
 using DeckFlow.Web.Models;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

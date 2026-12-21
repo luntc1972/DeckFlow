@@ -1,3 +1,5 @@
+using DeckFlow.Core.Integration;
+
 namespace DeckFlow.Web.Services.FeatureFlags;
 
 /// <summary>Provides fail-safe feature flag checks.</summary>

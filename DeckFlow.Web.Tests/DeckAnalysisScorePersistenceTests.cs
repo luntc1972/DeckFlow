@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using DeckFlow.Core.Analysis;
 using DeckFlow.Web.Models;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

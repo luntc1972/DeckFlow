@@ -18,6 +18,7 @@ using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.CLI.Agent;
 

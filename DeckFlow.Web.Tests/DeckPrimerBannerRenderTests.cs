@@ -312,7 +312,7 @@ public sealed class DeckPrimerBannerRenderTests
         services.AddLogging();
         services.AddDataProtection();
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
-        services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());
+        services.AddSingleton<DeckFlow.Core.Integration.IFeatureFlagCache>(new FakeFeatureFlagCache());
         services.AddSingleton<IOptions<AiPlatformOptions>>(Options.Create(new AiPlatformOptions()));
         services.AddControllersWithViews().AddApplicationPart(typeof(DeckPrimerController).Assembly);
 

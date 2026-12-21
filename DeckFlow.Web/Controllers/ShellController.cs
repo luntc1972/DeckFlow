@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
+using DeckFlow.Core.Integration.Scryfall;
 
 namespace DeckFlow.Web.Controllers;
 

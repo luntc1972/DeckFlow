@@ -1,6 +1,7 @@
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

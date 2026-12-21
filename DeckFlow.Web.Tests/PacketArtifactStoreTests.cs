@@ -2,6 +2,7 @@ using System.IO.Compression;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

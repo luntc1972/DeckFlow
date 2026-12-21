@@ -1,4 +1,5 @@
 using DeckFlow.Web.Services.CommanderCategoryNorms;
+using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Web.Tests;
 

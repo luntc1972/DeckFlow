@@ -3,6 +3,7 @@ using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Services.CutLab;
 

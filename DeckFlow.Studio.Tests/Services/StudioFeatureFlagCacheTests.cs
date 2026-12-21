@@ -3,6 +3,7 @@ using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Xunit;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Studio.Tests.Services;
 

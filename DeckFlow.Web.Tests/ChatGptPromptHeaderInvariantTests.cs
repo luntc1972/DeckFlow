@@ -5,12 +5,11 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

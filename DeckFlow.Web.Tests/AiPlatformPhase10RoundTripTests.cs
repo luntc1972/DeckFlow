@@ -6,6 +6,7 @@ using DeckFlow.Web.Services;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

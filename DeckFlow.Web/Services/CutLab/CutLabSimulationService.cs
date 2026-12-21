@@ -8,6 +8,7 @@ using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Services.CutLab;
 

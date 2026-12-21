@@ -12,6 +12,8 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
+using DeckFlow.Core.Integration.Scryfall;
 
 namespace DeckFlow.Web.Tests;
 

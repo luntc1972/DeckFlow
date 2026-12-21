@@ -9,6 +9,7 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Data.Sqlite;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Core.Tests;
 

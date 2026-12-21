@@ -8,6 +8,7 @@ using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Services.CutLab;
 

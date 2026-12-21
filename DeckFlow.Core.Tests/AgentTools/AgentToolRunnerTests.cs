@@ -6,6 +6,7 @@ using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;
 using Xunit;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 

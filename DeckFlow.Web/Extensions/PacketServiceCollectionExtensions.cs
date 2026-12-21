@@ -8,9 +8,7 @@ using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -18,6 +16,7 @@ using Microsoft.Extensions.Options;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Analysis.Primer;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Extensions;
 
@@ -56,7 +55,7 @@ public static class PacketServiceCollectionExtensions
         services.AddScoped<ICommanderCategoryNormsProvider, CommanderCategoryNormsProvider>();
 
         services.AddScoped<IDeckAnalysisPacketService>(sp =>
-            new DeckAnalysisPacketService(
+            DeckAnalysisPacketComposition.Create(
                 sp.GetRequiredService<IScryfallCardResolver>(),
                 sp.GetRequiredService<ScryfallReferenceResolver>(),
                 sp.GetRequiredService<IDeckEntryLoader>(),
@@ -69,7 +68,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<PacketSessionCache>(),
                 sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetService<IFeatureFlagCache>(),
-                sp.GetService<ILogger<DeckAnalysisPacketService>>(),
+                sp.GetService<ILoggerFactory>()?.CreateLogger(DeckAnalysisPacketComposition.LoggerCategory),
                 sp.GetRequiredService<IScryfallCollectionProtocol>(),
                 normsProvider: sp.GetRequiredService<ICommanderCategoryNormsProvider>()));
         services.AddScoped<IDeckComparisonService>(sp =>

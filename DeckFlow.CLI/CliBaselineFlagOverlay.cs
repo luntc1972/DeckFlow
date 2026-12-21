@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Manabase;
 
 namespace DeckFlow.CLI;
 

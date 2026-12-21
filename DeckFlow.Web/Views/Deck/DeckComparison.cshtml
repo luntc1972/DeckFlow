@@ -4,7 +4,7 @@
 @using Microsoft.Extensions.Options
 @using DeckFlow.Core.Models
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
-@inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
+@inject DeckFlow.Core.Integration.IFeatureFlagCache FlagCache
 @{
     ViewData["Title"] = "Compare Two MTG Commander Decks with AI";
     ViewData["Description"] = "Compare two Commander decks side by side — exact card diffs plus a one-paste analysis prompt to decide which build is stronger. Built for cEDH deck-builders.";

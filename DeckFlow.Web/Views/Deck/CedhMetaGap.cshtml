@@ -4,7 +4,7 @@
 @using Microsoft.Extensions.Options
 @using DeckFlow.Core.Models
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
-@inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
+@inject DeckFlow.Core.Integration.IFeatureFlagCache FlagCache
 @{
     ViewData["Title"] = "cEDH Meta Gap Analysis for Your Deck";
     ViewData["Description"] = "Find what your cEDH deck is missing versus the competitive Commander metagame. Includes a one-paste gap-analysis prompt from your decklist.";

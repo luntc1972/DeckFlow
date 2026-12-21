@@ -5,7 +5,7 @@ namespace DeckFlow.Web.Services.Harvest;
 
 /// <summary>
 /// In-memory cache of the <c>harvest_schedule</c> single-row state (Phase 7, D-06 / D-07).
-/// Mirrors <see cref="DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache"/>: lock-free
+/// Mirrors <see cref="DeckFlow.Core.Integration.IFeatureFlagCache"/>: lock-free
 /// reads, hot-reloaded on admin write (Plan 04 calls <see cref="ReloadAsync"/> after a
 /// schedule UPSERT), and refreshed by a 30-second BackgroundService poller as a backstop.
 /// Snapshot is always non-null; the default before first reload is Off / unpaused.

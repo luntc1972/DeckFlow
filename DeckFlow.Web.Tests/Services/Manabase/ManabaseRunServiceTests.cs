@@ -392,7 +392,7 @@ public sealed class ManabaseRunServiceTests
         Assert.Equal(2, flags.SnapshotCalls);
     }
 
-    private sealed class ChangingFlags : DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache
+    private sealed class ChangingFlags : DeckFlow.Core.Integration.IFeatureFlagCache
     {
         public int SnapshotCalls { get; private set; }
         public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

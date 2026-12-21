@@ -23,6 +23,7 @@ using System.Net;
 using System.Text;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 

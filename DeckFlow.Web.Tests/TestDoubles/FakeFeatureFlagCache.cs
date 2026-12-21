@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 

@@ -6,6 +6,8 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
+using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Web.Tests;
 

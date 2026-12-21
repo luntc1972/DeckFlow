@@ -1,7 +1,7 @@
 using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

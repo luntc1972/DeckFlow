@@ -2,6 +2,7 @@ using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.Logging;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Services.Manabase;
 

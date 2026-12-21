@@ -3,8 +3,8 @@
 // SCORE-04: the four-axis score block must appear in all three paste artifacts, the same band
 // figures must be present in each, and the flag-OFF (null scoreBlockText) path must stay byte-identical.
 using System.Text.RegularExpressions;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

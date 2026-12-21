@@ -26,6 +26,7 @@ using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Knowledge.Discovery;
 using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests.Extensions;
 

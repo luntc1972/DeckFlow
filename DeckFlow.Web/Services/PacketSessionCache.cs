@@ -9,6 +9,7 @@ using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Reporting;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Services;
 
@@ -217,15 +218,6 @@ internal static class PacketSizeEstimator
         return JsonSerializer.SerializeToUtf8Bytes(result, SizeEstimationJsonOptions).Length;
     }
 }
-
-/// <summary>Defines deck, option, platform, and question inputs for a deck-analysis packet cache key.</summary>
-internal sealed record DeckAnalysisCacheInputs(
-    string Commander,
-    string NormalizedDeckSource,
-    bool IncludeCardVersions,
-    bool IncludeCandidateReferencesInAnalysis,
-    string TargetAiPlatformKey,
-    IReadOnlyList<string> SelectedQuestionIds);
 
 /// <summary>Defines deck and tournament filters for a cEDH meta-gap packet cache key.</summary>
 internal sealed record MetaGapCacheInputs(
