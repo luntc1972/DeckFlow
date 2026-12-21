@@ -85,7 +85,7 @@ public sealed class TagRoleMapTests
     [Fact]
     public void TagRoleMap_ShippedIndexMapVersion_MatchesShippedMap()
     {
-        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json");
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Hosting", "Data", "oracle-tag-role-index", "latest.json");
         using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
 
         Assert.Equal(LoadShippedMap().Version, index.RootElement.GetProperty("mapVersion").GetInt32());
@@ -108,7 +108,7 @@ public sealed class TagRoleMapTests
     [InlineData("c749f23c-40c0-4159-b84c-a70cbb062c14")] // Grand Abolisher
     public void TagRoleMap_ShippedIndex_GrantsProtectionToSilenceCards(string oracleId)
     {
-        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json");
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Hosting", "Data", "oracle-tag-role-index", "latest.json");
         using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
         var roles = index.RootElement.GetProperty("roles").GetProperty(oracleId);
 
@@ -119,7 +119,7 @@ public sealed class TagRoleMapTests
     public void TagRoleMap_ShippedIndex_ReflectsShippedRoleOverrides()
     {
         var map = LoadShippedMap();
-        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json");
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Hosting", "Data", "oracle-tag-role-index", "latest.json");
         using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
         var rolesByOracleId = index.RootElement.GetProperty("roles");
 
@@ -176,7 +176,7 @@ public sealed class TagRoleMapTests
 
     private static OracleTagRoleMap LoadShippedMap()
     {
-        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "tag-role-map.json");
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Hosting", "Data", "oracle-tag-role-index", "tag-role-map.json");
         return OracleTagRoleMap.Parse(File.ReadAllText(path));
     }
 }

@@ -34,17 +34,6 @@
   <ItemGroup>
     <None Include="..\DeckFlow.Core.Tests\Fixtures\OracleTags\oracle-cards-sample.jsonl" Link="Fixtures\OracleTags\oracle-cards-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\DeckFlow.Core.Tests\Fixtures\OracleTags\oracle-tags-sample.jsonl" Link="Fixtures\OracleTags\oracle-tags-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-07.json" Link="Data\cedh-land-baseline\2026-07.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-07.md" Link="Data\cedh-land-baseline\2026-07.md" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-12.json" Link="Data\cedh-land-baseline\2026-12.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-12.md" Link="Data\cedh-land-baseline\2026-12.md" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\latest.json" Link="Data\cedh-land-baseline\latest.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\commander-staples\LICENSE-EDHREC.txt" Link="Data\commander-staples\LICENSE-EDHREC.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\commander-staples\latest.json" Link="Data\commander-staples\latest.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\manabase-baseline\latest.json" Link="Data\manabase-baseline\latest.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\oracle-tag-role-index\latest.json" Link="Data\oracle-tag-role-index\latest.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\oracle-tag-role-index\tag-role-map.json" Link="Data\oracle-tag-role-index\tag-role-map.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Web\Data\role-floor-baseline\latest.json" Link="Data\role-floor-baseline\latest.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

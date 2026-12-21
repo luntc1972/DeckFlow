@@ -162,7 +162,7 @@ Independent corroboration reached the same conclusion elsewhere in the product:
 
 - `DeckFlow.Web/Services/Manabase/ManabaseAnalysisService.cs:603-605` already restricts EDHREC-derived
   land use to brackets 2-3 because the optimized/cEDH signal would be drowned by casual-dominated means.
-- `DeckFlow.Web/Data/manabase-baseline/latest.json` carries bracket rows for 2, 3, 4, and 5 only. There
+- `DeckFlow.Hosting/Data/manabase-baseline/latest.json` carries bracket rows for 2, 3, 4, and 5 only. There
   is no B1 row.
 
 ## On-disk contract — plan 02-06 reads this

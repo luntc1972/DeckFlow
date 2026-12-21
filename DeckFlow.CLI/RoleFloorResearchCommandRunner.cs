@@ -69,7 +69,7 @@ internal static class RoleFloorResearchCommandRunner
     private const string PriorLandStudyDate = "2026-07-16";
     private const string PriorLandStudyPath = ".planning/archive/2026-cycles/research/2026-07-16-edhrec-bracket-land-data.md";
     private const int LandsCalibrationMinCommanders = 3;
-    // Source: DeckFlow.Web/Data/manabase-baseline/latest.json, $.brackets[*].avgLands. This is the
+    // Source: DeckFlow.Hosting/Data/manabase-baseline/latest.json, $.brackets[*].avgLands. This is the
     // live shipped snapshot that resolves Cut Lab's lands floor default today via
     // EdhrecAveragesConverter -> IManabaseBaselineProvider -> CutLabFloorDefaults.ResolveLandsDefault.
     private static readonly IReadOnlyDictionary<int, double> LiveBaselineLandBracketMeans = new Dictionary<int, double>
@@ -79,7 +79,7 @@ internal static class RoleFloorResearchCommandRunner
         [4] = 34.5,
         [5] = 30.5,
     };
-    private const string LiveBaselineSnapshotPath = "DeckFlow.Web/Data/manabase-baseline/latest.json";
+    private const string LiveBaselineSnapshotPath = "DeckFlow.Hosting/Data/manabase-baseline/latest.json";
     private const string LiveBaselineGeneratedUtc = "2026-07-17T21:38:00Z";
     // Why: the 2026-07-16 prior set the per-cell EDHREC floor at 400 decks backing the cell, and
     // the manifest's min_decks: 8000 is the commander-selection floor for which commanders were
@@ -1119,7 +1119,7 @@ internal static class RoleFloorResearchCommandRunner
         // and B5 THIN (40), so a one-cell bracket figure is treated as a single deck's number
         // wearing the costume of an average rather than presented as supported. That matches the
         // independent B1 omission already present in ManabaseAnalysisService.cs:603-605 and the
-        // committed DeckFlow.Web/Data/manabase-baseline/latest.json snapshot.
+        // committed DeckFlow.Hosting/Data/manabase-baseline/latest.json snapshot.
         return "reported";
     }
 

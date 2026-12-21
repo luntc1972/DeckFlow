@@ -301,7 +301,8 @@ public partial class Program
                 options.IncludeXmlComments(xmlPath);
             }
         });
-        builder.Services.AddDeckFlowToolServices();
+        // Why: Web's own Data/ no longer ships the shared baselines; Hosting's packaged copies are the fallback.
+        builder.Services.AddDeckFlowToolServices(usePackagedBaseDirectoryFallback: true);
         builder.Services.AddCategoryKnowledgeStore();
         builder.Services.AddCategoryKnowledgeRoleForwarding();
         builder.Services.AddSingleton<ArchidektCacheJobService>();

@@ -16,35 +16,63 @@ public static class BundledDataProviderServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
-        return AddBundledDataProviders(services, _ => contentRootPath);
+        return AddBundledDataProviders(services, _ => contentRootPath, null);
     }
 
     /// <summary>Registers bundled-data providers using the web host's content root.</summary>
-    public static IServiceCollection AddDeckFlowBundledDataProviders(this IServiceCollection services)
+    public static IServiceCollection AddDeckFlowBundledDataProviders(this IServiceCollection services) =>
+        services.AddDeckFlowBundledDataProviders(usePackagedBaseDirectoryFallback: false);
+
+    /// <summary>
+    /// Registers bundled-data providers using the web host's content root, falling back per asset to the
+    /// packaged application base directory when the file is absent from the host content root.
+    /// </summary>
+    /// <param name="services">The service collection to configure.</param>
+    /// <param name="usePackagedBaseDirectoryFallback">Enables the per-asset packaged fallback.</param>
+    public static IServiceCollection AddDeckFlowBundledDataProviders(this IServiceCollection services, bool usePackagedBaseDirectoryFallback)
     {
         ArgumentNullException.ThrowIfNull(services);
-        return AddBundledDataProviders(services, sp => sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath);
+        return AddBundledDataProviders(
+            services,
+            sp => sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath,
+            usePackagedBaseDirectoryFallback ? AppContext.BaseDirectory : null);
     }
 
-    private static IServiceCollection AddBundledDataProviders(IServiceCollection services, Func<IServiceProvider, string> getContentRootPath)
+    // Why: an existing content-root file always wins; the packaged copy is consulted only when it is absent.
+    private static string ResolveDataFile(string contentRootPath, string? packagedBaseDirectory, Func<string, string> dataFilePathFor)
+    {
+        var rootPath = dataFilePathFor(contentRootPath);
+        if (packagedBaseDirectory is null || File.Exists(rootPath))
+        {
+            return rootPath;
+        }
+
+        var packagedPath = dataFilePathFor(packagedBaseDirectory);
+        return File.Exists(packagedPath) ? packagedPath : rootPath;
+    }
+
+    private static IServiceCollection AddBundledDataProviders(
+        IServiceCollection services,
+        Func<IServiceProvider, string> getContentRootPath,
+        string? packagedBaseDirectory)
     {
         services.AddSingleton<ICedhLandBaselineProvider>(sp => new CedhLandBaselineProvider(
-            CedhLandBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
+            ResolveDataFile(getContentRootPath(sp), packagedBaseDirectory, CedhLandBaselineProvider.DataFilePathFor),
             sp.GetRequiredService<IMemoryCache>(),
             sp.GetService<ILogger<CedhLandBaselineProvider>>()));
         services.AddSingleton<IManabaseBaselineProvider>(sp => new ManabaseBaselineProvider(
-            ManabaseBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
+            ResolveDataFile(getContentRootPath(sp), packagedBaseDirectory, ManabaseBaselineProvider.DataFilePathFor),
             sp.GetRequiredService<IMemoryCache>(),
             sp.GetService<ILogger<ManabaseBaselineProvider>>()));
         services.AddSingleton<IRoleFloorBaselineProvider>(sp => new RoleFloorBaselineProvider(
-            RoleFloorBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
+            ResolveDataFile(getContentRootPath(sp), packagedBaseDirectory, RoleFloorBaselineProvider.DataFilePathFor),
             sp.GetRequiredService<IMemoryCache>(),
             sp.GetService<ILogger<RoleFloorBaselineProvider>>()));
         services.AddSingleton<ICommanderStapleProvider>(sp => new CommanderStapleProvider(
-            CommanderStapleProvider.DataFilePathFor(getContentRootPath(sp)),
+            ResolveDataFile(getContentRootPath(sp), packagedBaseDirectory, CommanderStapleProvider.DataFilePathFor),
             sp.GetService<ILogger<CommanderStapleProvider>>()));
         services.AddSingleton<IOracleTagRoleIndexProvider>(sp => new OracleTagRoleIndexProvider(
-            OracleTagRoleIndexProvider.DataFilePathFor(getContentRootPath(sp)),
+            ResolveDataFile(getContentRootPath(sp), packagedBaseDirectory, OracleTagRoleIndexProvider.DataFilePathFor),
             sp.GetService<ILogger<OracleTagRoleIndexProvider>>()));
         return services;
     }

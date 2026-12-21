@@ -14,7 +14,7 @@ Monthly pipeline:
    dotnet run --project DeckFlow.CLI -- cedh-land-baseline --data _calib --month YYYY-MM
    ```
 
-3. Commit the new dated artifacts under `DeckFlow.Web/Data/cedh-land-baseline/`:
+3. Commit the new dated artifacts under `DeckFlow.Hosting/Data/cedh-land-baseline/`:
 
    - `YYYY-MM.md`
    - `YYYY-MM.json`

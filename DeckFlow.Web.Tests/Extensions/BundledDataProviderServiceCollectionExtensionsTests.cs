@@ -59,6 +59,56 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void Register_WithPackagedFallback_UsesPackagedFileWhenContentRootLacksIt()
+    {
+        var emptyRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var services = new ServiceCollection();
+        services.AddMemoryCache();
+        services.AddDeckFlowBundledDataProviders(usePackagedBaseDirectoryFallback: true);
+        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(emptyRoot));
+
+        using var provider = services.BuildServiceProvider();
+        Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
+        Assert.True(provider.GetRequiredService<ICedhLandBaselineProvider>().TryGetBaseline(["Kinnan, Bonder Prodigy"], out _, out _, out _, out _));
+    }
+
+    [Fact]
+    public void Register_WithPackagedFallback_PrefersExistingContentRootFile()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var rootFile = ManabaseBaselineProvider.DataFilePathFor(root);
+        Directory.CreateDirectory(Path.GetDirectoryName(rootFile)!);
+        File.WriteAllText(rootFile, "{}");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMemoryCache();
+            services.AddDeckFlowBundledDataProviders(usePackagedBaseDirectoryFallback: true);
+            services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(root));
+
+            using var provider = services.BuildServiceProvider();
+            // Why: the packaged copy would return a baseline, so null proves the root file won.
+            Assert.Null(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Register_ExplicitContentRoot_DoesNotFallBackToPackagedFiles()
+    {
+        var emptyRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var services = new ServiceCollection();
+        services.AddMemoryCache();
+        services.AddDeckFlowBundledDataProviders(emptyRoot);
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Null(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
+    }
+
+    [Fact]
     public void DataFilePaths_MatchBundledPaths()
     {
         var root = AppContext.BaseDirectory;

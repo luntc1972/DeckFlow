@@ -11,7 +11,7 @@ public sealed class CedhLandBaselineProviderTests
             Path.Combine(
                 AppContext.BaseDirectory,
                 "..", "..", "..", "..",
-                "DeckFlow.Web", "Data", "cedh-land-baseline", "latest.json"));
+                "DeckFlow.Hosting", "Data", "cedh-land-baseline", "latest.json"));
 
     private static IMemoryCache NewCache() =>
         new MemoryCache(new MemoryCacheOptions());

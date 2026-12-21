@@ -270,7 +270,7 @@ public sealed class AgentToolHostTests : IDisposable
     }
 
     [Fact]
-    public void ContentRoot_ContainsWebBaselineData()
+    public void ContentRoot_ContainsBundledBaselineData()
     {
         Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Data", "manabase-baseline", "latest.json")));
     }

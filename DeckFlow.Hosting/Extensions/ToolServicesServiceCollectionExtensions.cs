@@ -31,11 +31,17 @@ public static class ToolServicesServiceCollectionExtensions
     /// Callers supply HTTP clients, resilience pipelines, Scryfall services, a Web host
     /// environment, feature flags, and category knowledge reader and observation writer.
     /// </remarks>
-    public static IServiceCollection AddDeckFlowToolServices(this IServiceCollection services)
+    public static IServiceCollection AddDeckFlowToolServices(this IServiceCollection services) =>
+        services.AddDeckFlowToolServices(usePackagedBaseDirectoryFallback: false);
+
+    /// <summary>Registers tool services as the parameterless overload does, optionally falling back per bundled-data asset to the packaged application base directory.</summary>
+    /// <param name="services">The service collection to configure.</param>
+    /// <param name="usePackagedBaseDirectoryFallback">Enables the fallback for bundled-data providers only; other tool paths keep the host content root.</param>
+    public static IServiceCollection AddDeckFlowToolServices(this IServiceCollection services, bool usePackagedBaseDirectoryFallback)
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddDeckFlowBundledDataProviders();
+        services.AddDeckFlowBundledDataProviders(usePackagedBaseDirectoryFallback);
         return AddToolServices(services, sp => sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath);
     }
 

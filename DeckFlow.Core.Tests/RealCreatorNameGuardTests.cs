@@ -155,7 +155,7 @@ public sealed class RealCreatorNameGuardTests
             if (path == "docs/release-notes.md"
                 || path.StartsWith("docs/research/", StringComparison.Ordinal)
                 || path.StartsWith("docs/decisions/", StringComparison.Ordinal)
-                || path.StartsWith("DeckFlow.Web/Data/", StringComparison.Ordinal))
+                || path.StartsWith("DeckFlow.Hosting/Data/", StringComparison.Ordinal))
             {
                 continue;
             }
