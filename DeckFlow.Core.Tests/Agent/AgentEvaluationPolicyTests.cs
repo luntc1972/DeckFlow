@@ -201,7 +201,7 @@ public sealed class AgentEvaluationPolicyTests
     [InlineData(AgentQualitativeAssessment.Unfavorable, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
     [InlineData(AgentQualitativeAssessment.Neutral, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
     [InlineData(AgentQualitativeAssessment.Favorable, AgentEvaluationStoppingReason.AlreadySatisfied)]
-    [InlineData(null, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    [InlineData(null, AgentEvaluationStoppingReason.Blocked)]
     public void Evaluate_BuildFinalDeck_RequiresEveryStrategicGoalFavorable(
         AgentQualitativeAssessment? assessment, AgentEvaluationStoppingReason expectedStoppingReason)
     {
@@ -219,7 +219,13 @@ public sealed class AgentEvaluationPolicyTests
         var result = AgentEvaluationPolicy.Evaluate(request with { Candidate = null });
 
         Assert.Equal(expectedStoppingReason, result.StoppingReason);
-        Assert.Equal(assessment, result.Goals.Single(goal => goal.GoalIndex == 2).BaselineAssessment);
+        var goal = result.Goals.Single(goal => goal.GoalIndex == 2);
+        Assert.Equal(assessment, goal.BaselineAssessment);
+        if (assessment is null)
+        {
+            Assert.Equal(AgentGoalEvaluationStatus.Unknown, goal.Status);
+            Assert.Equal(goal.Reason, result.Reason);
+        }
     }
 
     [Theory]

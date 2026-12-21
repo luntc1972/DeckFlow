@@ -94,6 +94,12 @@ public static class AgentEvaluationPolicy
 
         if (request.Candidate is null)
         {
+            // Why: A completed Build deck cannot finish while a goal has unknown evidence.
+            if (isBuild && !buildDraft && goals.FirstOrDefault(goal => goal.Status == AgentGoalEvaluationStatus.Unknown) is { } unknown)
+            {
+                return Result(AgentEvaluationDecision.NoEdit, unknown.Reason, AgentEvaluationStoppingReason.Blocked);
+            }
+
             return satisfied
                 ? Result(AgentEvaluationDecision.NoEdit, "The baseline already satisfies the sealed goals without an edit.",
                     AgentEvaluationStoppingReason.AlreadySatisfied)
