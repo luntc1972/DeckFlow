@@ -38,8 +38,6 @@ namespace DeckFlow.Web.Services.Http
         {
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "edhrec", builder => BuildEdhrec(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "spellbook", builder => BuildSpellbook(builder));
-            DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "tagger", builder => BuildTagger(builder));
-            DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "tagger-post", builder => BuildTaggerPost(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "scryfall", builder => BuildScryfall(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "archidekt", builder => BuildArchidekt(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "moxfield", builder => BuildMoxfield(builder));
@@ -183,51 +181,6 @@ namespace DeckFlow.Web.Services.Http
                     .Handle<Exception>(static ex => IsTransientException(ex)),
             })
             .AddTimeout(TimeSpan.FromSeconds(10));
-
-        /// <summary>
-        /// Tagger GET path: Retry(3, exponential+jitter); AttemptTimeout(8s); CB(50% / 30s).
-        /// POST is on a SEPARATE pipeline ("tagger-post") with retry=0 (W6 - avoids the
-        /// POST-predicate hole that would read args.Outcome.Result.Request?.Method).
-        /// </summary>
-        private static void BuildTagger(ResiliencePipelineBuilder<RestResponse> builder) => builder
-            .AddRetry(new RetryStrategyOptions<RestResponse>
-            {
-                MaxRetryAttempts = 3,
-                BackoffType = DelayBackoffType.Exponential,
-                UseJitter = true,
-                ShouldHandle = new PredicateBuilder<RestResponse>()
-                    .HandleResult(static r => IsTransientFailure(r))
-                    .Handle<Exception>(static ex => IsTransientException(ex)),
-            })
-            .AddCircuitBreaker(new CircuitBreakerStrategyOptions<RestResponse>
-            {
-                FailureRatio = 0.5,
-                MinimumThroughput = 10,
-                SamplingDuration = TimeSpan.FromSeconds(30),
-                BreakDuration = TimeSpan.FromSeconds(30),
-                ShouldHandle = new PredicateBuilder<RestResponse>()
-                    .HandleResult(static r => IsTransientFailure(r))
-                    .Handle<Exception>(static ex => IsTransientException(ex)),
-            })
-            .AddTimeout(TimeSpan.FromSeconds(8));
-
-        /// <summary>
-        /// Tagger POST path: NO retry (GraphQL POST is not idempotent - duplicate-write hazard,
-        /// PITFALLS Pitfall 2). AttemptTimeout(8s); CB(50% / 30s) - separate CB state from the
-        /// GET pipeline.
-        /// </summary>
-        private static void BuildTaggerPost(ResiliencePipelineBuilder<RestResponse> builder) => builder
-            .AddCircuitBreaker(new CircuitBreakerStrategyOptions<RestResponse>
-            {
-                FailureRatio = 0.5,
-                MinimumThroughput = 10,
-                SamplingDuration = TimeSpan.FromSeconds(30),
-                BreakDuration = TimeSpan.FromSeconds(30),
-                ShouldHandle = new PredicateBuilder<RestResponse>()
-                    .HandleResult(static r => IsTransientFailure(r))
-                    .Handle<Exception>(static ex => IsTransientException(ex)),
-            })
-            .AddTimeout(TimeSpan.FromSeconds(8));
 
         /// <summary>
         /// Scryfall: TotalTimeout(30s) as OUTERMOST strategy - wraps retries so the entire

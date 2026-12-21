@@ -18,8 +18,8 @@ Current behavior:
 
 - `ReferenceDeck` reads categories from a supplied Archidekt deck URL or pasted Archidekt text. It treats commas as separators, even inside an individual label.
 - `CachedData` checks the local category store.
-- `ScryfallTagger` returns oracle-tag style suggestions from Scryfall Tagger.
-- `All` combines the cached-store path and tagger path.
+- `ScryfallTagger` returns community-curated tags from the bundled Scryfall `oracle_tags` index.
+- `All` combines cached categories and oracle tags.
 
 Above the copy box, the suggested categories are shown in a weighted table:
 

@@ -78,8 +78,10 @@ Current behavior:
 
 - `ReferenceDeck` reads exact categories from a supplied Archidekt deck URL or pasted Archidekt text.
 - `CachedData` reads category hits from the existing local Archidekt-backed store.
-- `ScryfallTagger` returns oracle-tag style suggestions from Scryfall Tagger.
-- `All` combines the cached-store path and tagger path.
+- `ScryfallTagger` returns community-curated tags from the bundled Scryfall `oracle_tags` index.
+- `All` combines cached categories and oracle tags.
+
+Run `dotnet run --project DeckFlow.CLI -- scryfall-oracle-tags` from the repository root to rebuild `DeckFlow.Web/Data/oracle-tags/latest.json` from Scryfall bulk data. Category lookups read the bundled index locally.
 
 ---
 

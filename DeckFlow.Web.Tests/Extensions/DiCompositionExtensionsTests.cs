@@ -63,6 +63,7 @@ public sealed class DiCompositionExtensionsTests
         // Http clients + Scryfall services (the two Task-1 extensions)
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
 
         // Prompt variants (the Task-2 extension)
         services.AddDeckFlowPromptVariants();

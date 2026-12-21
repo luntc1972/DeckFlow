@@ -13,8 +13,8 @@ namespace DeckFlow.Web.Services;
 /// <see cref="DeckComparisonService.BuildAsync(DeckComparisonRequest, CancellationToken)"/>, and
 /// <see cref="MetaGapService.BuildAsync(MetaGapRequest, CancellationToken)"/>. Owns a private <see cref="MemoryCache"/>
 /// with <c>SizeLimit=10_000_000</c> (~10 MB) so packet results never share LRU pressure with the shared
-/// <c>IMemoryCache</c> singleton. Five-minute absolute TTL aligns with the ScryfallTaggerHttpClient.SetHandlerLifetime
-/// invariant. Entries are wrapped in a <c>CachedEntry&lt;TResult&gt;(Result, SizeBytes)</c> envelope so the stored size
+/// <c>IMemoryCache</c> singleton.
+/// Entries are wrapped in a <c>CachedEntry&lt;TResult&gt;(Result, SizeBytes)</c> envelope so the stored size
 /// is recoverable on hit/eviction for accurate D-13 logging. The cache exposes <see cref="ComputeKey(object)"/> as
 /// the low-level SHA-256 hashing primitive; per-service field-bag composition lives in each service's
 /// <c>TryComputeCacheKeyAsync</c> helper, not here.

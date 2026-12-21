@@ -9,7 +9,7 @@ namespace DeckFlow.Core.Content;
 /// <summary>
 /// Default implementation of <see cref="ICreatorDeckCacheStore"/> for creator-scoped Archidekt deck caches.
 /// </summary>
-public sealed partial class CreatorDeckCacheStore : ICreatorDeckCacheStore, ICreatorDeckCurationStore, ICreatorCardTagCache
+public sealed partial class CreatorDeckCacheStore : ICreatorDeckCacheStore, ICreatorDeckCurationStore
 {
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ICreatorSuppressionStore? _suppressionStore;
@@ -85,9 +85,6 @@ public sealed partial class CreatorDeckCacheStore : ICreatorDeckCacheStore, ICre
 
             await connection.ExecuteAsync(new CommandDefinition(
                 SqliteCreateCurationTablesSql,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-            await connection.ExecuteAsync(new CommandDefinition(
-                SqliteCreateCardTagTableSql,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
             _schemaReady = true;
         }

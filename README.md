@@ -78,7 +78,8 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | Command | Required options | Optional options |
 | --- | --- | --- |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
-| `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. |
+| `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. The `tagger` mode reads the bundled oracle-tag index. |
+| `scryfall-oracle-tags` | None | `--output <directory>`, `--cache-dir <directory>`, `--refresh`, `--offline`. Builds the oracle-tag index from Scryfall bulk data. |
 | `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`, `--cedh-intent` (tier 5 only). Builds a primer prompt packet. |
 | `analysis` | `--deck <input>`, `--bracket <bracket>`, `--question <identifier>` | `--card <name>`, `--budget <amount>`, `--export-format <format>`, `--strategy-notes <text>`, `--meta-notes <text>`, `--ai-platform chatgpt\|claude` (default `claude`). `--question` and `--card` accept multiple values via repeated options. Builds an analysis prompt packet. |
 | `compare` | `--deck-a <input>`, `--deck-b <input>`, `--bracket-a <bracket>`, `--bracket-b <bracket>` | `--deck-a-name <name>`, `--deck-b-name <name>`, `--ai-platform chatgpt\|claude` (default `claude`). Builds a deck-comparison prompt packet. |

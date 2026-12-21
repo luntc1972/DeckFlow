@@ -188,6 +188,8 @@ public partial class Program
         builder.Services.AddDeckFlowHttpClients();
         builder.Services.AddDeckFlowResiliencePipelines();
         builder.Services.AddDeckFlowScryfallServices();
+        // Why: Data/ is reserved for the guard against Web content leaking into Studio output.
+        builder.Services.AddDeckFlowOracleTagCardIndex(Path.Combine(AppContext.BaseDirectory, "oracle-tags", "latest.json"));
         builder.Services.AddStudioFeatureFlags();
         builder.Services.AddDeckFlowDeckImporters();
         builder.Services.AddOptions<CreatorStyleOptions>().BindConfiguration("CreatorStyle");

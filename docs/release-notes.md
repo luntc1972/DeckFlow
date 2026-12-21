@@ -8,6 +8,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Category suggestions:** Scryfall Tagger mode now looks up community tags in a bundled index built from Scryfall bulk data.
+
 - **Category Suggestions:** Removed the EDHREC card-category fallback because EDHREC no longer supplies card category tags.
 - **Scryfall:** A 429 response without a usable `Retry-After` header now fails immediately. Scryfall blocks the client for 30 seconds after a 429, so the old 2-second retry could not succeed. A 429 with a `Retry-After` of 30 seconds or less still triggers up to two retries.
 - **EDHREC bracket script:** The bracket script (`scripts/edhrec-brackets/fetch.py`) reads EDHREC's new grouped average-deck JSON, where cards are grouped by type and the commander is listed separately. Cached cells with an empty deck from the old format are refetched.

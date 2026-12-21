@@ -20,4 +20,4 @@ If Deck Primer or Deck Comparison flags a restored prompt as using an outdated o
 
 ## Category knowledge
 
-Category Suggestions can use a reference deck, Scryfall Tagger, or cached category data. It classifies cards without an AI model.
+Category Suggestions can use a reference deck, the bundled Scryfall oracle-tag index, or cached category data. It classifies cards without an AI model.
