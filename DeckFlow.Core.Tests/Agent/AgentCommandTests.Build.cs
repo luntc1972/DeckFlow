@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
+using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
@@ -239,6 +240,39 @@ public sealed partial class AgentCommandTests
         Assert.Equal(2, result.GetProperty("scannedCount").GetInt32());
         Assert.Equal(1, run.State.GetChargedCost().Observations);
         AssertDiscoverRequests(transport);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Discover_BuildRunWithLocalSource_ReturnsOnlyApprovedCandidates(bool useObserve)
+    {
+        var approved = new DiscoveryCandidateData("Fixture Cut", null, null, 2, "Instant", null, ["U"],
+            "legal", ["draw"], ["classifier:draw"], 0, 0, []);
+        var outside = approved with { Name = "Fixture Outside" };
+        var discovery = new DiscoverData(["Fixture Commander"], ["U"], "draw", "fixture-query",
+            [approved, outside], 2, new Dictionary<string, int>(), false);
+        using var run = new Fixture(deckTools: new DeckToolFakes(discovery: discovery),
+            providers: [new AgentProviderPermission
+            {
+                Provider = AgentProvider.Scryfall,
+                AllowedData = [AgentProviderData.CommanderName]
+            }],
+            configureSpec: spec => spec with
+            {
+                Mode = AgentMode.Build,
+                PoolMode = AgentPoolMode.ApprovedList,
+                ApprovedPool = [Card(Land, 99), Card(Cut)],
+                InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)]
+            });
+        await run.InitAsync();
+
+        var command = await run.InvokeAsync("", DiscoverArgs(run, useObserve, "draw"));
+        var result = AssertOk(command, useObserve ? "observe" : "discover").GetProperty("data").GetProperty("result");
+        var candidates = result.GetProperty("candidates").EnumerateArray().Select(card => Text(card, "name")).ToArray();
+
+        Assert.Equal(new[] { approved.Name }, candidates);
+        Assert.DoesNotContain(outside.Name, candidates);
     }
 
     [Theory]

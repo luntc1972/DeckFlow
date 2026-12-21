@@ -2652,7 +2652,7 @@ public sealed partial class AgentCommandTests
             throw new InvalidOperationException("Sealed host wiring must resolve without HTTP requests.");
     }
 
-    private sealed class DeckToolFakes(BracketToolFake? bracket = null) : ICutLabAnalysisService, IManabaseRunService, IDeckAnalysisPacketService,
+    private sealed class DeckToolFakes(BracketToolFake? bracket = null, DiscoverData? discovery = null) : ICutLabAnalysisService, IManabaseRunService, IDeckAnalysisPacketService,
         IDeckComparisonService, IDeckSyncService, ICategorySuggestionService
     {
         internal const string Sentinel = "forbidden-provider-text-93043";
@@ -2690,6 +2690,18 @@ public sealed partial class AgentCommandTests
         internal async Task<AgentToolEnvelope> ExecuteAsync(AgentToolInvocation invocation,
             Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke, CancellationToken cancellationToken)
         {
+            if (invocation.Tool == "discover" && discovery is not null)
+            {
+                Assert.Equal(AgentKnowledgeSource.Local, invocation.KnowledgeSource);
+                return new AgentToolEnvelope
+                {
+                    Ok = true,
+                    Tool = invocation.Tool,
+                    KnowledgeSource = "local",
+                    Data = discovery
+                };
+            }
+
             var services = new ServiceCollection();
             invocation.ConfigureServices?.Invoke(services);
             services.AddSingleton<ICutLabAnalysisService>(this);
