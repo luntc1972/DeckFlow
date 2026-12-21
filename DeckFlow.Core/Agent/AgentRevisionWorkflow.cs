@@ -271,7 +271,7 @@ public sealed partial class AgentRevisionWorkflow(
     /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
     public AgentRunStoreResult<AgentRunFinalization> Finish(string runId) => Finish(runId, out _);
 
-    /// <summary>Finalizes an eligible revision and exposes the evaluation for a Build eligibility failure.</summary>
+    /// <summary>Finalizes an eligible revision and exposes the evaluation if a complete Build deck fails eligibility.</summary>
     public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, out AgentEvaluationResult? failedBuildEvaluation)
     {
         failedBuildEvaluation = null;
@@ -380,7 +380,8 @@ public sealed partial class AgentRevisionWorkflow(
             return Fail<AgentRunFinalization>(exhausted);
         }
 
-        failedEvaluation = evaluation;
+        // Why: An incomplete draft keeps its construction stopping reason.
+        failedEvaluation = complete ? evaluation : null;
         var unknownGates = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();
         var unknowns = unknownGates.Select(gate => gate.Reason)
             .Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
