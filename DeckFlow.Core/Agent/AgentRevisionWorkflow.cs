@@ -362,6 +362,16 @@ public sealed partial class AgentRevisionWorkflow(
         }
 
         var evidence = applied.Value is { } preview ? CallerEvidenceFrom(preview.Candidate) : null;
+        // Why: A recorded strategic judgment supersedes caller evidence at Build finish.
+        if (evidence is not null && state.GoalJudgments.TryGetValue(id, out var judgments))
+        {
+            evidence = evidence with
+            {
+                Goals = evidence.Goals.Where(goal => !judgments.ContainsKey(goal.Key))
+                    .ToDictionary(goal => goal.Key, goal => goal.Value)
+            };
+        }
+
         var complete = IsDeckComplete(revision.Entries);
         var assessed = AssessRevision(state, revision, evidence, final: complete);
         var evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessed, final: complete));

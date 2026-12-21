@@ -95,6 +95,41 @@ public sealed class AgentConstructionWorkflowTests
         }
     }
 
+    [Fact]
+    public async Task Finish_BuildCallerFavorableThenJudgmentDowngraded_NoEligibleRevision()
+    {
+        var replacement = Card(Id(1));
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
+        {
+            ApprovedPool = [Card(Island, 99), replacement],
+            BatchLimits = new AgentBatchLimits { Adds = 25, Removes = 1 },
+            Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
+        });
+        var preview = run.Preview([Card(Island, 24)], []);
+        var baselineEvidence = CallerEvidence(AgentGoalEvidenceEnvelope.Create(run.Spec, preview.Baseline.Revision,
+            AgentGoalKind.StrategicAssessment,
+            new AgentGoalObservation { Assessment = AgentQualitativeAssessment.Neutral, Reason = "r" }, "1", Now));
+        var candidateEvidence = CallerEvidence(AgentGoalEvidenceEnvelope.Create(run.Spec, preview.Candidate.Revision,
+            AgentGoalKind.StrategicAssessment,
+            new AgentGoalObservation { Assessment = AgentQualitativeAssessment.Favorable, Reason = "r" }, "1", Now));
+
+        preview = run.Evaluate(preview, baselineEvidence, candidateEvidence);
+        Assert.Equal(AgentEvaluationDecision.Accepted, preview.Evaluation.Decision);
+        run.Apply(preview);
+        var appliedId = preview.Candidate.Revision.RevisionId;
+
+        await PreviewWithStrategy(run, [replacement], [Card(Island)],
+            AgentQualitativeAssessment.Unfavorable, AgentQualitativeAssessment.Favorable);
+        Assert.Equal(AgentQualitativeAssessment.Unfavorable, run.State.GoalJudgments[appliedId][0].Judgment.Assessment);
+
+        var finish = run.Workflow.Finish(run.RunId);
+
+        Assert.Equal(AgentErrorCode.NoEligibleRevision, finish.Error);
+        Assert.Null(finish.Value);
+        Assert.Contains("Strategic goal 0 requires a Favorable assessment.", finish.Diagnostic);
+        Assert.Null(run.State.Finalization);
+    }
+
     /// <summary>Defers final packages and absolute goal targets until the deck is complete.</summary>
     [Fact]
     public void Build_FinalBatch_ValidatesFinalRequirements()
@@ -318,6 +353,9 @@ public sealed class AgentConstructionWorkflowTests
         Assert.Equal(AgentErrorCode.InvalidChangeSet, result.Error);
         Assert.Equal("Change set exceeds the sealed batch bounds.", result.Diagnostic);
     }
+
+    private static AgentRevisionEvidence CallerEvidence(AgentEvidence<AgentGoalObservation> evidence) =>
+        new() { Goals = new Dictionary<int, AgentEvidence<AgentGoalObservation>> { [0] = evidence } };
 
     private static async Task<AgentRevisionPreview> PreviewWithStrategy(
         AgentWorkflowFixture run, AgentCardQuantity[] adds, AgentCardQuantity[] removes,
