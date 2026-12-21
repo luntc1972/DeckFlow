@@ -223,6 +223,55 @@ public sealed class AgentEvaluationPolicyTests
     }
 
     [Theory]
+    [InlineData(AgentQualitativeAssessment.Unfavorable, AgentEvaluationDecision.Rejected, AgentEvaluationStoppingReason.Blocked)]
+    [InlineData(AgentQualitativeAssessment.Neutral, AgentEvaluationDecision.Rejected, AgentEvaluationStoppingReason.Blocked)]
+    [InlineData(AgentQualitativeAssessment.Favorable, AgentEvaluationDecision.Accepted, AgentEvaluationStoppingReason.Satisfied)]
+    public void Evaluate_BuildFinalCandidate_RequiresFavorableStrategy(
+        AgentQualitativeAssessment assessment, AgentEvaluationDecision expectedDecision,
+        AgentEvaluationStoppingReason expectedStoppingReason)
+    {
+        var before = Deck(97, IntentCard);
+        var after = Deck(98, IntentCard);
+        var floor = Castability() with { Direction = AgentGoalDirection.Increase, Floor = 30 };
+        var request = CompareDecks(Spec(AgentMode.Build, before, floor, Strategy()), before, after);
+        var strategy = new AgentGoalObservation { Assessment = assessment, Reason = "The completed deck was reviewed." };
+        var baseline = strategy with { Assessment = AgentQualitativeAssessment.Neutral };
+        request = Observe(Observe(request, 0, Measured(20), Measured(40)), 1, baseline, strategy);
+
+        var result = AgentEvaluationPolicy.Evaluate(request);
+
+        Assert.Equal(expectedDecision, result.Decision);
+        Assert.Equal(expectedStoppingReason, result.StoppingReason);
+        var goal = Assert.Single(result.Goals, goal => goal.GoalIndex == 1);
+        Assert.Equal(assessment, goal.BaselineAssessment);
+        Assert.Equal(assessment, goal.CandidateAssessment);
+        if (expectedDecision == AgentEvaluationDecision.Rejected)
+        {
+            Assert.Contains("Strategic goal 1 requires a Favorable assessment.", result.Reason);
+        }
+    }
+
+    [Fact]
+    public void Evaluate_BuildDraftCandidate_AdvancesWithUnfavorableStrategy()
+    {
+        var before = Deck(96, IntentCard);
+        var after = Deck(97, IntentCard);
+        var request = CompareDecks(Spec(AgentMode.Build, before, Strategy()), before, after);
+        var strategy = new AgentGoalObservation
+        {
+            Assessment = AgentQualitativeAssessment.Unfavorable,
+            Reason = "The draft still needs support for its commander."
+        };
+        request = Observe(request, 0, strategy, strategy);
+
+        var result = AgentEvaluationPolicy.Evaluate(request);
+
+        Assert.Equal(AgentEvaluationDecision.Accepted, result.Decision);
+        Assert.Null(result.StoppingReason);
+        Assert.Equal("The draft advances toward 100 cards.", result.Reason);
+    }
+
+    [Theory]
     [InlineData(AgentQualitativeAssessment.Unfavorable)]
     [InlineData(AgentQualitativeAssessment.Neutral)]
     [InlineData(AgentQualitativeAssessment.Favorable)]

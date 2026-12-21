@@ -29,55 +29,68 @@ public sealed class AgentConstructionWorkflowTests
         Assert.Equal(new[] { CommanderCard(), Card(Island, 99) }.OrderBy(card => card.Zone), outcome.Decklist);
     }
 
-    [Theory]
-    [InlineData(AgentQualitativeAssessment.Unfavorable, AgentErrorCode.NoEligibleRevision)]
-    [InlineData(AgentQualitativeAssessment.Favorable, null)]
-    public async Task Finish_BuildWithAppliedStrategicJudgment_RequiresFavorable(
-        AgentQualitativeAssessment assessment, AgentErrorCode? expectedError)
+    [Fact]
+    public async Task Preview_BuildFinalCandidateWithUnfavorableStrategy_CannotApply()
     {
         using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
         {
             Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
         });
-        var preview = Value(await run.Workflow.PreviewAsync(run.RunId, new AgentRevisionChangeSet
+        var original = run.State.CurrentRevisionId;
+        var preview = await PreviewWithStrategy(run, [Card(Island, 24)], [],
+            AgentQualitativeAssessment.Neutral, AgentQualitativeAssessment.Unfavorable);
+
+        Assert.Equal(AgentEvaluationDecision.Rejected, preview.Evaluation.Decision);
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, preview.Evaluation.StoppingReason);
+        Assert.Contains("Strategic goal 0 requires a Favorable assessment.", preview.Evaluation.Reason);
+        Assert.Equal(AgentErrorCode.RevisionRejected, run.Workflow.Apply(run.RunId, preview.Id).Error);
+        Assert.Equal(original, run.State.CurrentRevisionId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(AgentQualitativeAssessment.Unfavorable)]
+    public async Task Finish_BuildWithAppliedStrategicJudgment_RequiresFavorable(
+        AgentQualitativeAssessment? revisedAssessment)
+    {
+        var replacement = Card(Id(1));
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
         {
-            BaseRevisionId = run.State.CurrentRevisionId,
-            Adds = [Card(Island, 24)],
-            Removes = []
-        }, baselineEvidence: null, rationale: null, resolveCards: null, strategicAssessments:
-        [
-            new AgentPreviewStrategicAssessment
-            {
-                GoalIndex = 0,
-                Baseline = new AgentStrategicJudgment
-                {
-                    Assessment = AgentQualitativeAssessment.Neutral,
-                    Reason = "The draft is incomplete."
-                },
-                Candidate = new AgentStrategicJudgment
-                {
-                    Assessment = assessment,
-                    Reason = "Reviewed the strategy of the completed deck."
-                }
-            }
-        ]));
+            ApprovedPool = [Card(Island, 99), replacement],
+            BatchLimits = new AgentBatchLimits { Adds = 25, Removes = 1 },
+            Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
+        });
+        var preview = await PreviewWithStrategy(run, [Card(Island, 24)], [],
+            AgentQualitativeAssessment.Neutral, AgentQualitativeAssessment.Favorable);
         Assert.Equal(AgentEvaluationDecision.Accepted, preview.Evaluation.Decision);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, preview.Evaluation.StoppingReason);
         run.Apply(preview);
+
+        var appliedId = preview.Candidate.Revision.RevisionId;
+        if (revisedAssessment is { } assessment)
+        {
+            var later = await PreviewWithStrategy(run, [replacement], [Card(Island)],
+                assessment, AgentQualitativeAssessment.Favorable);
+            Assert.Equal(appliedId, later.Baseline.Revision.RevisionId);
+            Assert.Equal(AgentEvaluationDecision.Accepted, later.Evaluation.Decision);
+            Assert.Equal(assessment, run.State.GoalJudgments[appliedId][0].Judgment.Assessment);
+        }
 
         var finish = run.Workflow.Finish(run.RunId);
 
-        Assert.Equal(expectedError, finish.Error);
-        if (expectedError.HasValue)
+        if (revisedAssessment.HasValue)
         {
+            Assert.Equal(AgentErrorCode.NoEligibleRevision, finish.Error);
             Assert.Null(finish.Value);
             Assert.Contains("Strategic goal 0 requires a Favorable assessment.", finish.Diagnostic);
             Assert.Contains("Unfavorable", finish.Diagnostic);
             Assert.Null(run.State.Finalization);
+            Assert.Equal(appliedId, run.State.CurrentRevisionId);
         }
         else
         {
             var finalized = Value(finish);
-            Assert.Equal(preview.Candidate.Revision.RevisionId, finalized.SelectedRevisionId);
+            Assert.Equal(appliedId, finalized.SelectedRevisionId);
             Assert.Equal(AgentEvaluationStoppingReason.Satisfied, run.Outcome().StoppingReason);
         }
     }
@@ -305,6 +318,32 @@ public sealed class AgentConstructionWorkflowTests
         Assert.Equal(AgentErrorCode.InvalidChangeSet, result.Error);
         Assert.Equal("Change set exceeds the sealed batch bounds.", result.Diagnostic);
     }
+
+    private static async Task<AgentRevisionPreview> PreviewWithStrategy(
+        AgentWorkflowFixture run, AgentCardQuantity[] adds, AgentCardQuantity[] removes,
+        AgentQualitativeAssessment baseline, AgentQualitativeAssessment candidate) =>
+        Value(await run.Workflow.PreviewAsync(run.RunId, new AgentRevisionChangeSet
+        {
+            BaseRevisionId = run.State.CurrentRevisionId,
+            Adds = adds,
+            Removes = removes
+        }, baselineEvidence: null, rationale: null, resolveCards: null, strategicAssessments:
+        [
+            new AgentPreviewStrategicAssessment
+            {
+                GoalIndex = 0,
+                Baseline = new AgentStrategicJudgment
+                {
+                    Assessment = baseline,
+                    Reason = "Reviewed the strategy of the baseline deck."
+                },
+                Candidate = new AgentStrategicJudgment
+                {
+                    Assessment = candidate,
+                    Reason = "Reviewed the strategy of the candidate deck."
+                }
+            }
+        ]));
 
     private static AgentRunInitRequest BuildRequest(IReadOnlyList<AgentCardQuantity>? draft = null) =>
         Request(AgentMode.Build, draft ?? [CommanderCard()]) with
