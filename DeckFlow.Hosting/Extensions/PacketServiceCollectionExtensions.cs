@@ -100,7 +100,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<PrimerPromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
                 sp.GetRequiredService<ICommanderRulesetProvider>(),
-                sp.GetRequiredService<IOptions<AiPlatformOptions>>(),
+                sp.GetRequiredService<IOptions<AiPlatformOptions>>().Value,
                 sp.GetRequiredService<MoxfieldParser>(),
                 sp.GetRequiredService<ArchidektParser>(),
                 sp.GetService<ILoggerFactory>()?.CreateLogger(DeckPrimerLoggerCategory)));

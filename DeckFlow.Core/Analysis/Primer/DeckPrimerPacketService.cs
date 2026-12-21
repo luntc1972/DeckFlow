@@ -12,7 +12,6 @@ using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace DeckFlow.Core.Analysis.Primer;
 
@@ -63,7 +62,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     /// <param name="primerPromptRegistry">Primer prompt variant registry.</param>
     /// <param name="packetCache">Dedicated packet cache.</param>
     /// <param name="rulesetProvider">Current Commander ruleset provider.</param>
-    /// <param name="aiPlatformOptions">AI-platform options controlling Gemini enablement.</param>
+    /// <param name="aiPlatformOptions">AI-platform options controlling Gemini enablement; the already-resolved value, not an options accessor.</param>
     /// <param name="moxfieldParser">Local Moxfield text parser.</param>
     /// <param name="archidektParser">Local Archidekt text parser.</param>
     /// <param name="logger">Optional logger.</param>
@@ -75,7 +74,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         PrimerPromptVariantRegistry primerPromptRegistry,
         IPacketSessionCache packetCache,
         ICommanderRulesetProvider rulesetProvider,
-        IOptions<AiPlatformOptions> aiPlatformOptions,
+        AiPlatformOptions aiPlatformOptions,
         MoxfieldParser moxfieldParser,
         ArchidektParser archidektParser,
         ILogger? logger = null)
@@ -98,7 +97,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         _primerPromptRegistry = primerPromptRegistry;
         _packetCache = packetCache;
         _rulesetProvider = rulesetProvider;
-        _aiPlatformOptions = aiPlatformOptions.Value;
+        _aiPlatformOptions = aiPlatformOptions;
         _moxfieldParser = moxfieldParser;
         _archidektParser = archidektParser;
         _logger = logger ?? NullLogger.Instance;
