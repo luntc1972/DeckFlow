@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.Web.Tests;
 

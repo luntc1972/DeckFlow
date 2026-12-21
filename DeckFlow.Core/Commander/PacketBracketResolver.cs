@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DeckFlow.Core.Commander;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Commander;
 
 /// <summary>Resolves Commander bracket references from saved packets.</summary>
 internal static class PacketBracketResolver

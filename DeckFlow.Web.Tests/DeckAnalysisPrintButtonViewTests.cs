@@ -21,6 +21,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.ObjectPool;
 using Microsoft.Extensions.Options;
 using Xunit;
+using DeckFlow.Core.Models;
 
 namespace DeckFlow.Web.Tests;
 

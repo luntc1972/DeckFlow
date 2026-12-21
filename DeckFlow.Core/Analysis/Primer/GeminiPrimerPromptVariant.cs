@@ -2,10 +2,8 @@ using System.Text;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Primer;
+namespace DeckFlow.Core.Analysis.Primer;
 
 /// <summary>
 /// Builds a deck-primer prompt body formatted for Gemini.

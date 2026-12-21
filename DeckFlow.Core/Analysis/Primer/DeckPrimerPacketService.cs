@@ -7,104 +7,14 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Configuration;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.PromptBuilders.Primer;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// Builds deck-primer prompt packets for all enabled AI platforms.
-/// </summary>
-public interface IDeckPrimerPacketService
-{
-    /// <summary>
-    /// Builds the primer packet outputs for the supplied request.
-    /// </summary>
-    /// <param name="request">Current deck-primer request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<DeckPrimerPacketResult> BuildAsync(DeckPrimerRequest request, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Attempts to compute the packet-session cache key for the supplied request.
-    /// </summary>
-    /// <param name="request">Current deck-primer request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<string?> TryComputeCacheKeyAsync(DeckPrimerRequest request, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Evaluates whether the current deck has drifted from the deck a primer was generated against.
-    /// PURE and synchronous: performs no I/O and never fetches or rebuilds. The deck-only multiset hash
-    /// is computed identically to the primer cache key's deck component so fresh/stale never disagrees
-    /// with cache behavior (PRIMER-02). When the deck differs, the changed-card count is computed from
-    /// the in-hand saved/current decks via a loose diff, excluding printing-only differences (PRIMER-04).
-    /// </summary>
-    /// <param name="generatedPrimerHash">Deck-only multiset hash captured when the primer was generated
-    /// (browser hidden field or uploaded zip); null/empty resolves to fresh.</param>
-    /// <param name="currentDeckEntries">The in-hand current deck entries; null/empty means no comparison is possible.</param>
-    /// <param name="savedGenerationDeckEntries">The deck entries the primer was generated from, when
-    /// available; null/empty suppresses the changed-card count.</param>
-    /// <returns>Stale flag, optional changed-card count, and the current deck's multiset hash.</returns>
-    PrimerStaleness EvaluateStaleness(
-        string? generatedPrimerHash,
-        IReadOnlyList<DeckEntry>? currentDeckEntries,
-        IReadOnlyList<DeckEntry>? savedGenerationDeckEntries)
-        => new(IsStale: false, ChangedCardCount: null, CurrentDeckHash: null);
-
-    /// <summary>
-    /// Parses pasted deck export text into entries using ONLY the local Moxfield/Archidekt text parsers.
-    /// Network-free: an absolute Moxfield/Archidekt URL is rejected (returns null) rather than imported,
-    /// so this primitive can never trigger an upstream call (PRIMER-03). Blank or unrecognized input
-    /// returns null.
-    /// </summary>
-    /// <param name="deckExportText">Untrusted user paste text.</param>
-    /// <returns>Parsed entries, or null when blank, a deck URL, or unrecognized.</returns>
-    /// <exception cref="InvalidOperationException">A pasted quantity is out of range. The exception includes the user-facing range message.</exception>
-    IReadOnlyList<DeckEntry>? TryParseDeckTextLocal(string? deckExportText) => null;
-}
-
-/// <summary>
-/// Returns the results of a deck-primer packet build.
-/// </summary>
-/// <param name="InputSummary">Short summary of the loaded deck and selected primer target.</param>
-/// <param name="SuggestedChatTitle">Suggested conversation title for the downstream AI chat.</param>
-/// <param name="RequestContextText">Round-trip request context persisted into primer zip artifacts.</param>
-/// <param name="PromptTextsByPlatform">Enabled-platform prompt texts keyed by <see cref="AiPlatform.Key"/>.</param>
-/// <param name="TimingSummary">Human-readable timing summary for upstream work.</param>
-/// <param name="ImportWarning">Optional warning surfaced when deck import succeeds with caveats.</param>
-/// <param name="ResolvedCommanderName">Resolved commander name when known.</param>
-/// <param name="DecklistText">Normalized decklist text block.</param>
-/// <param name="DeckMultisetHash">Deck-only multiset hash of the generation deck, used by the controller
-/// to re-arm the staleness hidden field and persist the hash into the download zip.</param>
-// Why: this positional record must stay JSON-round-trippable; do not convert properties to get-only
-// accessors because System.Text.Json drops get-only positional members in modern runtimes.
-// PromptTextsByPlatform intentionally contains only the currently enabled AI platforms.
-public sealed record DeckPrimerPacketResult(
-    string InputSummary,
-    string SuggestedChatTitle,
-    string RequestContextText,
-    IReadOnlyDictionary<string, string> PromptTextsByPlatform,
-    string? TimingSummary,
-    string? ImportWarning = null,
-    string? ResolvedCommanderName = null,
-    string? DecklistText = null,
-    string? DeckMultisetHash = null);
-
-/// <summary>
-/// Result of a pure deck-staleness evaluation: whether the current deck drifted from the deck a
-/// primer was generated against, the optional changed-card count (null when suppressed), and the
-/// current deck's multiset hash (null when no current deck was available).
-/// </summary>
-/// <param name="IsStale">True when the current deck differs from the generated primer's deck.</param>
-/// <param name="ChangedCardCount">Add + remove + quantity-change count (printing swaps excluded), or
-/// null when there is no saved generation snapshot to diff against.</param>
-/// <param name="CurrentDeckHash">Deck-only multiset hash of the current deck, or null when absent.</param>
-public sealed record PrimerStaleness(bool IsStale, int? ChangedCardCount, string? CurrentDeckHash);
+namespace DeckFlow.Core.Analysis.Primer;
 
 /// <summary>
 /// Builds deck-primer packets by loading a deck, grounding combo/category/matchup context once,
@@ -131,9 +41,9 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     private readonly IEdhTop16Client? _edhTop16Client;
     private readonly ICategoryKnowledgeReader? _knowledgeStore;
     private readonly PrimerPromptVariantRegistry _primerPromptRegistry;
-    private readonly PacketSessionCache _packetCache;
+    private readonly IPacketSessionCache _packetCache;
     private readonly ICommanderRulesetProvider _rulesetProvider;
-    private readonly ILogger<DeckPrimerPacketService> _logger;
+    private readonly ILogger _logger;
     private readonly AiPlatformOptions _aiPlatformOptions;
     private readonly MoxfieldParser _moxfieldParser;
     private readonly ArchidektParser _archidektParser;
@@ -163,12 +73,12 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         IEdhTop16Client edhTop16Client,
         ICategoryKnowledgeReader knowledgeStore,
         PrimerPromptVariantRegistry primerPromptRegistry,
-        PacketSessionCache packetCache,
+        IPacketSessionCache packetCache,
         ICommanderRulesetProvider rulesetProvider,
         IOptions<AiPlatformOptions> aiPlatformOptions,
         MoxfieldParser moxfieldParser,
         ArchidektParser archidektParser,
-        ILogger<DeckPrimerPacketService>? logger = null)
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(deckEntryLoader);
         ArgumentNullException.ThrowIfNull(commanderSpellbookService);
@@ -191,12 +101,12 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         _aiPlatformOptions = aiPlatformOptions.Value;
         _moxfieldParser = moxfieldParser;
         _archidektParser = archidektParser;
-        _logger = logger ?? NullLogger<DeckPrimerPacketService>.Instance;
+        _logger = logger ?? NullLogger.Instance;
     }
 
     internal DeckPrimerPacketService(
         PrimerPromptVariantRegistry primerPromptRegistry,
-        PacketSessionCache packetCache,
+        IPacketSessionCache packetCache,
         ICommanderRulesetProvider rulesetProvider,
         Func<string, CancellationToken, Task<List<DeckEntry>>>? loadDeckEntriesAsyncOverride = null,
         Func<IReadOnlyList<DeckEntry>, CancellationToken, Task<CommanderSpellbookResult?>>? findCombosAsyncOverride = null,
@@ -204,7 +114,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         Func<string, CancellationToken, Task<IReadOnlyList<CategoryKnowledgeRow>>>? getCategoryRowsForCommanderAsyncOverride = null,
         Func<string, IReadOnlyList<DeckEntry>?>? parseDeckTextLocalOverride = null,
         bool geminiEnabled = false,
-        ILogger<DeckPrimerPacketService>? logger = null)
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(primerPromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
@@ -214,7 +124,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         _packetCache = packetCache;
         _rulesetProvider = rulesetProvider;
         _aiPlatformOptions = new AiPlatformOptions { GeminiEnabled = geminiEnabled };
-        _logger = logger ?? NullLogger<DeckPrimerPacketService>.Instance;
+        _logger = logger ?? NullLogger.Instance;
         _loadDeckEntriesAsyncOverride = loadDeckEntriesAsyncOverride;
         _findCombosAsyncOverride = findCombosAsyncOverride;
         _getTopArchetypesAsyncOverride = getTopArchetypesAsyncOverride;
@@ -304,7 +214,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             SelectedSectionIds: selectedSectionIds,
             GeminiEnabled: _aiPlatformOptions.GeminiEnabled);
 
-        return PacketSessionCache.ComputeKey(inputs);
+        return CanonicalCacheKey.Compute(inputs);
     }
 
     /// <inheritdoc/>
@@ -354,7 +264,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
 
         // Deck-only multiset hash over ALL loaded entries (matching the cache key's deck component) so
         // the controller can re-arm the staleness hidden field and persist it into the download zip.
-        var deckMultisetHash = PacketSessionCache.ComputeKey(BuildCanonicalDeckSourceText(entries));
+        var deckMultisetHash = CanonicalCacheKey.Compute(BuildCanonicalDeckSourceText(entries));
 
         var playableEntries = entries
             .Where(entry =>
@@ -838,7 +748,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     {
         var currentDeckHash = currentDeckEntries is null || currentDeckEntries.Count == 0
             ? null
-            : PacketSessionCache.ComputeKey(BuildCanonicalDeckSourceText(currentDeckEntries));
+            : CanonicalCacheKey.Compute(BuildCanonicalDeckSourceText(currentDeckEntries));
 
         // No generation/current hash to compare, or same multiset (incl. reorder / printing-only swap) → fresh.
         if (string.IsNullOrEmpty(generatedPrimerHash)
@@ -907,18 +817,3 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         }
     }
 }
-
-/// <summary>Defines commander, deck, bracket, style, sections, and platform state for a primer packet cache key.</summary>
-internal sealed record PrimerCacheInputs(
-    string Commander,
-    string NormalizedDeckSource,
-    string TargetBracket,
-    bool CedhIntent,
-    PrimerOutputStyle PrimerStyle,
-    IReadOnlyList<string> SelectedSectionIds,
-    bool GeminiEnabled);
-
-/// <summary>Passes the effective primer style and selected sections into prompt generation.</summary>
-internal sealed record PrimerPromptOptions(
-    PrimerOutputStyle EffectiveStyle,
-    IReadOnlyList<string> SelectedSectionIds);

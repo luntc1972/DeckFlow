@@ -27,6 +27,7 @@ using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.Options;
+using DeckFlow.Core.Models;
 
 namespace DeckFlow.Web;
 

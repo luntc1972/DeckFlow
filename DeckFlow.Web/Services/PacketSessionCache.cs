@@ -7,6 +7,8 @@ using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Web.Services;
 
@@ -21,7 +23,7 @@ namespace DeckFlow.Web.Services;
 /// the low-level SHA-256 hashing primitive; per-service field-bag composition lives in each service's
 /// <c>TryComputeCacheKeyAsync</c> helper, not here.
 /// </summary>
-public sealed class PacketSessionCache
+public sealed class PacketSessionCache : IPacketSessionCache
 {
     private const int CacheCapacityBytes = 10_000_000; // D-06: dedicated packet cache capped at ~10 MB.
     private const int KeyPrefixLength = 8; // D-13: log only the first 8 chars of the SHA-256 hex key.

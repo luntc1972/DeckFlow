@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Configuration;
+namespace DeckFlow.Core.Models;
 
 /// <summary>
 /// Toggles for AI-platform target options surfaced in the ChatGPT/Claude/Gemini selector.

@@ -25,6 +25,7 @@ using RestSharp;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Knowledge.Discovery;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.Web.Tests.Extensions;
 

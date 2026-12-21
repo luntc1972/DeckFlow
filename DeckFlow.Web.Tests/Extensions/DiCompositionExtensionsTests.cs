@@ -13,7 +13,6 @@ using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using DeckFlow.Web.Services.PromptBuilders.Evolution;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
-using DeckFlow.Web.Services.PromptBuilders.Primer;
 using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Core.Integration;
@@ -27,6 +26,7 @@ using System.Reflection;
 using System.Text;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.Web.Tests.Extensions;
 

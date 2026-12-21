@@ -1,6 +1,6 @@
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Analysis.Primer;
 
 /// <summary>
 /// Form-bound request DTO for the deck-primer page.

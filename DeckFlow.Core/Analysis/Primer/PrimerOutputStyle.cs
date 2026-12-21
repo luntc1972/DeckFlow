@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Analysis.Primer;
 
 /// <summary>
 /// Controls the formatting style requested for generated deck primers.

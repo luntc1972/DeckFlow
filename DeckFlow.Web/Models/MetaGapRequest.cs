@@ -1,5 +1,6 @@
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Models;
 

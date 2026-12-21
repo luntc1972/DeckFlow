@@ -1,3 +1,5 @@
+using DeckFlow.Core.Integration;
+
 namespace DeckFlow.Web.Models;
 
 /// <summary>

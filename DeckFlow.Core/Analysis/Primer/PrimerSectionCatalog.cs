@@ -1,34 +1,6 @@
 using DeckFlow.Core.Commander;
 
-namespace DeckFlow.Web.Models;
-
-/// <summary>
-/// Represents a single selectable primer section.
-/// </summary>
-/// <param name="Id">Stable section identifier posted by the workflow form.</param>
-/// <param name="Number">Section number shown in the UI.</param>
-/// <param name="Title">Display title shown to the user.</param>
-/// <param name="HelpText">Explains what good AI output for this section looks like.</param>
-/// <param name="Group">Group this section belongs to.</param>
-/// <param name="BracketGate">Null = available in all brackets; "cedh-only" = bracket 5 only; "casual-only" = brackets 1-4 only.</param>
-public sealed record PrimerSectionEntry(
-    string Id,
-    int Number,
-    string Title,
-    string HelpText,
-    string Group,
-    string? BracketGate = null);
-
-/// <summary>
-/// Groups related primer sections under a shared collapsible heading.
-/// </summary>
-/// <param name="Id">Stable group identifier.</param>
-/// <param name="Label">Display label for the group.</param>
-/// <param name="Sections">Sections included in the group.</param>
-public sealed record PrimerSectionGroup(
-    string Id,
-    string Label,
-    IReadOnlyList<PrimerSectionEntry> Sections);
+namespace DeckFlow.Core.Analysis.Primer;
 
 /// <summary>
 /// Provides the 31 primer sections, 5 collapsible groups, and bracket-preset helpers.

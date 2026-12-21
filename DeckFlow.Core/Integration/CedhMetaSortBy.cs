@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Integration;
 
 /// <summary>Sort order applied to cEDH metagame commander results.</summary>
 public enum CedhMetaSortBy

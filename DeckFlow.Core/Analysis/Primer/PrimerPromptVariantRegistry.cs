@@ -1,9 +1,7 @@
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Primer;
+namespace DeckFlow.Core.Analysis.Primer;
 
 /// <summary>
 /// Dispatches primer prompt construction to the registered <see cref="IPrimerPromptVariant"/>

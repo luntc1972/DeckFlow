@@ -3,6 +3,7 @@
 @using DeckFlow.Web.Configuration
 @using DeckFlow.Web.Services.Tools
 @using Microsoft.Extensions.Options
+@using DeckFlow.Core.Models
 @model DeckFlow.Web.Models.DeckPrimerViewModel
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
 @{
@@ -19,15 +20,15 @@
         ?? DeckFlow.Core.Commander.CommanderBracketCatalog.FindByNumber(4)
         ?? commanderBrackets.First();
     var selectedSectionIds = Model.Request.SelectedSectionIds.Count > 0
-        ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value, Model.Request.CedhIntent)
-        : DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value, Model.Request.CedhIntent);
+        ? DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value, Model.Request.CedhIntent)
+        : DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value, Model.Request.CedhIntent);
     var selectedSectionSet = new HashSet<string>(selectedSectionIds, StringComparer.OrdinalIgnoreCase);
     var isCedhBracket = selectedBracket.Number == 5 && Model.Request.CedhIntent;
-    var selectedPrimerStyle = Model.Request.PrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh && !isCedhBracket
-        ? DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich
+    var selectedPrimerStyle = Model.Request.PrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.FullCedh && !isCedhBracket
+        ? DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.MoxfieldRich
         : Model.Request.PrimerStyle;
-    var cedhOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.CedhOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
-    var casualOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.CasualOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+    var cedhOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.CedhOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+    var casualOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.CasualOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
     var promptBytes = string.IsNullOrWhiteSpace(Model.PrimerPromptText) ? 0 : Encoding.UTF8.GetByteCount(Model.PrimerPromptText);
     var promptKb = promptBytes / 1024d;
     var pasteWarn = !string.IsNullOrWhiteSpace(Model.PrimerPromptText)
@@ -193,8 +194,8 @@
                     {
                         <option value="@bracket.Value" data-tier-number="@bracket.Number"
                                 selected="@(string.Equals(selectedBracket.Value, bracket.Value, StringComparison.OrdinalIgnoreCase))"
-                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))"
-                                data-cedh-preset-ids="@(bracket.Number == 5 ? JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: true)) : null)">@bracket.Label</option>
+                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))"
+                                data-cedh-preset-ids="@(bracket.Number == 5 ? JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: true)) : null)">@bracket.Label</option>
                     }
                 </select>
                 <small class="sync-column__hint">The bracket preset controls the default primer emphasis and gates cEDH-only versus casual-only sections.</small>
@@ -216,15 +217,15 @@
                 <label class="manabase-pill">
                     <input type="radio"
                            name="PrimerStyle"
-                           value="@DeckFlow.Web.Models.PrimerOutputStyle.Standard"
-                           checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.Standard ? "checked" : null)" />
+                           value="@DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.Standard"
+                           checked="@(selectedPrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.Standard ? "checked" : null)" />
                     <span>Standard</span>
                 </label>
                 <label class="manabase-pill">
                     <input type="radio"
                            name="PrimerStyle"
-                           value="@DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich"
-                           checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich ? "checked" : null)" />
+                           value="@DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.MoxfieldRich"
+                           checked="@(selectedPrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.MoxfieldRich ? "checked" : null)" />
                     <span>Moxfield-style rich</span>
                 </label>
                 <label class="manabase-pill"
@@ -232,9 +233,9 @@
                        @(isCedhBracket ? null : "hidden")>
                     <input type="radio"
                            name="PrimerStyle"
-                           value="@DeckFlow.Web.Models.PrimerOutputStyle.FullCedh"
+                           value="@DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.FullCedh"
                            disabled="@(!isCedhBracket)"
-                           checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh ? "checked" : null)" />
+                           checked="@(selectedPrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.FullCedh ? "checked" : null)" />
                     <span>Full cEDH primer</span>
                 </label>
             </div>
@@ -244,7 +245,7 @@
             <p class="manabase-help" data-primer-cedh-style @(isCedhBracket ? null : "hidden")>Full cEDH primer builds the most complete cEDH primer: all cEDH sections plus fast-mana, stax, free-interaction, and meta-matchup depth.</p>
         </fieldset>
 
-        @foreach (var group in DeckFlow.Web.Models.PrimerSectionCatalog.Groups)
+        @foreach (var group in DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.Groups)
         {
             var visibleSections = group.Sections
                 .Where(entry =>

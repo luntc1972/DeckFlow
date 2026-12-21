@@ -4,6 +4,7 @@ using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 

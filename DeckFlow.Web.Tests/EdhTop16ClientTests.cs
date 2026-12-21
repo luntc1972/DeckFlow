@@ -9,6 +9,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using RestSharp;
 using Xunit;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 

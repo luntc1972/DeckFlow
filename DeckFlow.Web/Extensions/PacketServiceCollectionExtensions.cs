@@ -10,13 +10,14 @@ using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
-using DeckFlow.Web.Services.PromptBuilders.Primer;
 using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Models;
 
 namespace DeckFlow.Web.Extensions;
 
@@ -27,6 +28,9 @@ namespace DeckFlow.Web.Extensions;
 /// </summary>
 public static class PacketServiceCollectionExtensions
 {
+    /// <summary>Logger category the primer service used while it lived in this assembly.</summary>
+    private const string DeckPrimerLoggerCategory = "DeckFlow.Web.Services.DeckPrimerPacketService";
+
     /// <summary>
     /// Registers <see cref="PacketSessionCache"/> (singleton) and the four scoped
     /// packet-service factories:
@@ -100,7 +104,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<IOptions<AiPlatformOptions>>(),
                 sp.GetRequiredService<MoxfieldParser>(),
                 sp.GetRequiredService<ArchidektParser>(),
-                sp.GetService<ILogger<DeckPrimerPacketService>>()));
+                sp.GetService<ILoggerFactory>()?.CreateLogger(DeckPrimerLoggerCategory)));
 
         return services;
     }

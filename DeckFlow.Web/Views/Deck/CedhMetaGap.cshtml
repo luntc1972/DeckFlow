@@ -2,6 +2,7 @@
 @using DeckFlow.Web.Configuration
 @using DeckFlow.Web.Services.Tools
 @using Microsoft.Extensions.Options
+@using DeckFlow.Core.Models
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
 @inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
 @{
@@ -13,14 +14,14 @@
     var selectedReferenceIndexes = Model.Request.SelectedReferenceIndexes ?? new List<int>();
     const int pageSize = 10;
 
-    static string FormatTimePeriodLabel(DeckFlow.Web.Models.CedhMetaTimePeriod value) => value switch
+    static string FormatTimePeriodLabel(DeckFlow.Core.Integration.CedhMetaTimePeriod value) => value switch
     {
-        DeckFlow.Web.Models.CedhMetaTimePeriod.ONE_MONTH => "One Month",
-        DeckFlow.Web.Models.CedhMetaTimePeriod.THREE_MONTHS => "Three Months",
-        DeckFlow.Web.Models.CedhMetaTimePeriod.SIX_MONTHS => "Six Months",
-        DeckFlow.Web.Models.CedhMetaTimePeriod.ONE_YEAR => "One Year",
-        DeckFlow.Web.Models.CedhMetaTimePeriod.ALL_TIME => "All Time",
-        DeckFlow.Web.Models.CedhMetaTimePeriod.POST_BAN => "Post-Ban",
+        DeckFlow.Core.Integration.CedhMetaTimePeriod.ONE_MONTH => "One Month",
+        DeckFlow.Core.Integration.CedhMetaTimePeriod.THREE_MONTHS => "Three Months",
+        DeckFlow.Core.Integration.CedhMetaTimePeriod.SIX_MONTHS => "Six Months",
+        DeckFlow.Core.Integration.CedhMetaTimePeriod.ONE_YEAR => "One Year",
+        DeckFlow.Core.Integration.CedhMetaTimePeriod.ALL_TIME => "All Time",
+        DeckFlow.Core.Integration.CedhMetaTimePeriod.POST_BAN => "Post-Ban",
         _ => value.ToString().Replace('_', ' ')
     };
 }
@@ -163,7 +164,7 @@
                 <label class="field">
                     <span>Time period</span>
                     <select name="TimePeriod" data-df-select>
-                        @foreach (var option in Enum.GetValues<DeckFlow.Web.Models.CedhMetaTimePeriod>())
+                        @foreach (var option in Enum.GetValues<DeckFlow.Core.Integration.CedhMetaTimePeriod>())
                         {
                             <option value="@option" selected="@(Model.Request.TimePeriod == option)">@FormatTimePeriodLabel(option)</option>
                         }
@@ -173,8 +174,8 @@
                 <label class="field">
                     <span>Sort by</span>
                     <select name="SortBy" data-df-select>
-                        <option value="TOP" selected="@(Model.Request.SortBy == DeckFlow.Web.Models.CedhMetaSortBy.TOP)">Top Performing</option>
-                        <option value="NEW" selected="@(Model.Request.SortBy == DeckFlow.Web.Models.CedhMetaSortBy.NEW)">Recent</option>
+                        <option value="TOP" selected="@(Model.Request.SortBy == DeckFlow.Core.Integration.CedhMetaSortBy.TOP)">Top Performing</option>
+                        <option value="NEW" selected="@(Model.Request.SortBy == DeckFlow.Core.Integration.CedhMetaSortBy.NEW)">Recent</option>
                     </select>
                 </label>
 
@@ -229,7 +230,7 @@
                 <div class="panel-heading">
                     <div>
                         <h3>EDH Top 16 References</h3>
-                        <p>@(Model.Request.SortBy == DeckFlow.Web.Models.CedhMetaSortBy.TOP ? "Sorted by top performance first." : "Sorted by newest tournament first.") Select 1 to 3 decks; click a column heading to re-sort. The client enforces the limit before submit.</p>
+                        <p>@(Model.Request.SortBy == DeckFlow.Core.Integration.CedhMetaSortBy.TOP ? "Sorted by top performance first." : "Sorted by newest tournament first.") Select 1 to 3 decks; click a column heading to re-sort. The client enforces the limit before submit.</p>
                     </div>
                 </div>
 

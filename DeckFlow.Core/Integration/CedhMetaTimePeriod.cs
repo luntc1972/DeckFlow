@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Integration;
 
 /// <summary>Time window filter used for cEDH metagame statistics.</summary>
 public enum CedhMetaTimePeriod
