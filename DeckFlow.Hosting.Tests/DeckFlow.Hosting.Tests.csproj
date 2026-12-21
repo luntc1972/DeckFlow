@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.0.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
+    <PackageReference Include="RichardSzalay.MockHttp" Version="7.1.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.14.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\DeckFlow.Core.Tests\ArchidektThrottleCollection.cs" Link="Shared\Core\ArchidektThrottleCollection.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\CreatorStyleProfileTestData.cs" Link="Shared\Core\CreatorStyleProfileTestData.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\CreatorSuppressionPostgresFactAttribute.cs" Link="Shared\Core\CreatorSuppressionPostgresFactAttribute.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\LegalCommanderDeck.cs" Link="Shared\Core\LegalCommanderDeck.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Orchestration\FakeOrchestratorStores.cs" Link="Shared\Core\Orchestration\FakeOrchestratorStores.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Orchestration\RecordingOrchestratorDoubles.cs" Link="Shared\Core\Orchestration\RecordingOrchestratorDoubles.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Orchestration\ThrowingOrchestratorDependencies.cs" Link="Shared\Core\Orchestration\ThrowingOrchestratorDependencies.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\AnalysisGoldens.cs" Link="Shared\Web\AnalysisGoldens.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\FakeTimeProvider.cs" Link="Shared\Web\FakeTimeProvider.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\Integration\PostgresContainerFixture.cs" Link="Shared\Web\Integration\PostgresContainerFixture.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\Integration\PostgresFactAttribute.cs" Link="Shared\Web\Integration\PostgresFactAttribute.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\Integration\PostgresTheoryAttribute.cs" Link="Shared\Web\Integration\PostgresTheoryAttribute.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\PacketByteIdentityFixtures.cs" Link="Shared\Web\PacketByteIdentityFixtures.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeCanonicalCardNameResolver.cs" Link="Shared\Web\TestDoubles\FakeCanonicalCardNameResolver.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeCategoryKnowledgeStore.cs" Link="Shared\Web\TestDoubles\FakeCategoryKnowledgeStore.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeCommanderCategoryNormsProvider.cs" Link="Shared\Web\TestDoubles\FakeCommanderCategoryNormsProvider.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeFeatureFlagCache.cs" Link="Shared\Web\TestDoubles\FakeFeatureFlagCache.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeHttpClientFactory.cs" Link="Shared\Web\TestDoubles\FakeHttpClientFactory.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeLogger.cs" Link="Shared\Web\TestDoubles\FakeLogger.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeResiliencePipelineProvider.cs" Link="Shared\Web\TestDoubles\FakeResiliencePipelineProvider.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeScryfallRestClientFactory.cs" Link="Shared\Web\TestDoubles\FakeScryfallRestClientFactory.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\ManualFlightTimeProvider.cs" Link="Shared\Web\TestDoubles\ManualFlightTimeProvider.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\StubHttpMessageHandler.cs" Link="Shared\Web\TestDoubles\StubHttpMessageHandler.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\TestServiceFactory.cs" Link="Shared\Web\TestDoubles\TestServiceFactory.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeckFlow.Hosting\DeckFlow.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
+</Project>

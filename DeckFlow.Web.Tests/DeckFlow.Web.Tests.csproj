@@ -44,4 +44,8 @@
     </Content>
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
 </Project>

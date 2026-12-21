@@ -630,7 +630,7 @@ public sealed class ArchidektApiDeckImporterTests : IDisposable
             .Replace("\"updatedAt\":\"2026-02-07T15:08:08.436920Z\",", string.Empty, StringComparison.Ordinal);
 
     private static string ReadFixture(string fileName)
-        => File.ReadAllText(Path.Combine(RepositoryRoot(), "DeckFlow.Core.Tests", "Fixtures", fileName));
+        => File.ReadAllText(Path.Combine(RepositoryRoot(), "DeckFlow.Hosting.Tests", "Fixtures", fileName));
 
     private static string RepositoryRoot()
     {

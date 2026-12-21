@@ -3,7 +3,7 @@ using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 
-/// <summary>Golden constants for <see cref="DeckAnalysisByteIdentityTests"/>, captured from a real
+/// <summary>Golden constants for <c>DeckAnalysisByteIdentityTests</c>, captured from a real
 /// DeckAnalysisPacketService.BuildAsync run against the unrefactored service. Every value below was
 /// captured verbatim from a real test run (see 83-01-PLAN.md's golden-capture-integrity instruction) —
 /// none of this text was hand-typed or approximated. The live `generated_at_utc: ...Z` timestamp

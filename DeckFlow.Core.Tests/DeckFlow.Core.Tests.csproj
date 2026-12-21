@@ -38,4 +38,8 @@
     <ProjectReference Include="..\DeckFlow.Web\DeckFlow.Web.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
 </Project>
