@@ -5,7 +5,7 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using Xunit;
 
-namespace DeckFlow.Core.Tests;
+namespace DeckFlow.ContentIngestion.Tests;
 
 public sealed class CliLlmDistillationServiceTests
 {

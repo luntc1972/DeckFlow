@@ -2,7 +2,7 @@ using DeckFlow.ContentIngestion;
 using DeckFlow.Core.Integration;
 using Xunit;
 
-namespace DeckFlow.Core.Tests;
+namespace DeckFlow.ContentIngestion.Tests;
 
 public sealed class LlmDistillationProviderFactoryTests
 {

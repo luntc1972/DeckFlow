@@ -8,7 +8,7 @@ using YoutubeExplode.Common;
 using YoutubeExplode.Playlists;
 using YoutubeExplode.Videos;
 
-namespace DeckFlow.Core.Tests;
+namespace DeckFlow.ContentIngestion.Tests;
 
 /// <summary>
 /// Tests for the YouTube channel video lister seam.

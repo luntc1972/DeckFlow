@@ -19,9 +19,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Why: Core.Tests exercises the providers' internal test seams (executeAsync constructors,
-         BuildStartInfo, FormatTimestampedCaption and similar). -->
-    <InternalsVisibleTo Include="DeckFlow.Core.Tests" />
+    <!-- Why: ContentIngestion.Tests exercises the providers' internal test seams (executeAsync
+         constructors, BuildStartInfo, FormatTimestampedCaption and similar). -->
+    <InternalsVisibleTo Include="DeckFlow.ContentIngestion.Tests" />
   </ItemGroup>
 
 </Project>

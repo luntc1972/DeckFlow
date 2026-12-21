@@ -2,7 +2,7 @@ using DeckFlow.ContentIngestion;
 using DeckFlow.Core.Integration;
 using Xunit;
 
-namespace DeckFlow.Core.Tests;
+namespace DeckFlow.ContentIngestion.Tests;
 
 /// <summary>
 /// Tests for the ffmpeg shell-out chunker.

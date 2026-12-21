@@ -5,7 +5,7 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 
-namespace DeckFlow.Core.Tests.StatedRulesExtraction;
+namespace DeckFlow.ContentIngestion.Tests.StatedRulesExtraction;
 
 public sealed class CliLlmDistillationStatedRulesGoldenTests
 {

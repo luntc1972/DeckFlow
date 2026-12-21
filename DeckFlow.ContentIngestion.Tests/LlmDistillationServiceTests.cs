@@ -6,7 +6,7 @@ using DeckFlow.Core.Knowledge;
 using OpenAI.Chat;
 using Xunit;
 
-namespace DeckFlow.Core.Tests;
+namespace DeckFlow.ContentIngestion.Tests;
 
 /// <summary>
 /// Tests for the pure LLM distillation service.

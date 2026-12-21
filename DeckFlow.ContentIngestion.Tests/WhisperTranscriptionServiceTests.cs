@@ -5,7 +5,7 @@ using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using Xunit;
 
-namespace DeckFlow.Core.Tests;
+namespace DeckFlow.ContentIngestion.Tests;
 
 /// <summary>
 /// Tests for the pure Whisper transcription service.
