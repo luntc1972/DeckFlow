@@ -362,7 +362,7 @@ public sealed partial class AgentRevisionWorkflow(
         }
 
         var evidence = applied.Value is { } preview ? CallerEvidenceFrom(preview.Candidate) : null;
-        var complete = revision.Entries.Sum(entry => (long)entry.Quantity) == DeckLegality.CommanderDeckSize;
+        var complete = IsDeckComplete(revision.Entries);
         var assessed = AssessRevision(state, revision, evidence, final: complete);
         var evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessed, final: complete));
         // Why: Only the current applied deck can complete a construction run.
@@ -434,7 +434,7 @@ public sealed partial class AgentRevisionWorkflow(
     {
         var baseline = AssessRevision(state, baseRevision, baselineEvidence);
         var final = state.RunSpec.Mode == AgentMode.Build
-            && candidateRevision.Entries.Sum(entry => (long)entry.Quantity) == DeckLegality.CommanderDeckSize;
+            && IsDeckComplete(candidateRevision.Entries);
         var candidate = AssessRevision(state, candidateRevision, candidateEvidence, final);
         if (issue is not null)
         {
@@ -483,6 +483,9 @@ public sealed partial class AgentRevisionWorkflow(
             ChargedCost = state.GetChargedCost()
         };
     }
+
+    private static bool IsDeckComplete(IReadOnlyList<AgentCardQuantity> entries) =>
+        entries.Sum(entry => (long)entry.Quantity) == DeckLegality.CommanderDeckSize;
 
     private static AgentEvaluationRevision AddFailure(AgentEvaluationRevision revision, AgentDeckValidationIssue issue) =>
         revision with

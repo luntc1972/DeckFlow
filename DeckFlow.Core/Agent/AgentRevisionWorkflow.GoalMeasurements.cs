@@ -1,5 +1,3 @@
-using DeckFlow.Core.Knowledge;
-
 namespace DeckFlow.Core.Agent;
 
 public sealed partial class AgentRevisionWorkflow
@@ -67,7 +65,7 @@ public sealed partial class AgentRevisionWorkflow
             .ToArray();
         if (indexes.Length == 0
             || (state.RunSpec.Mode == AgentMode.Build
-                && candidate.Entries.Sum(entry => (long)entry.Quantity) != DeckLegality.CommanderDeckSize)
+                && !IsDeckComplete(candidate.Entries))
             || (retry && !preview!.Evaluation.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown
                 && indexes.Contains(goal.GoalIndex)))
             || !AgentDeckValidator.IsWithinSealedPool(state.RunSpec, candidate.Entries)
