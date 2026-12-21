@@ -1,6 +1,6 @@
 using DeckFlow.Web.Extensions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Extensions;
@@ -34,6 +34,6 @@ public class CategoryKnowledgeServiceCollectionExtensionsGuardTests
     {
         var services = new ServiceCollection();
 
-        Assert.Throws<ArgumentNullException>("environment", () => services.AddDeckFlowCategoryKnowledge((IWebHostEnvironment)null!));
+        Assert.Throws<ArgumentNullException>("environment", () => services.AddDeckFlowCategoryKnowledge((IHostEnvironment)null!));
     }
 }

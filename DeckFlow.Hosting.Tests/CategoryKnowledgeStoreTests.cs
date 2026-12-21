@@ -9,11 +9,11 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Extensions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Polly.Registry;
 using Xunit;
@@ -1063,12 +1063,12 @@ public sealed class CategoryKnowledgeStoreTests
 
     private static CategoryKnowledgeStore CreateStore(string? contentRootPath = null)
         => new(
-            new FakeWebHostEnvironment(contentRootPath ?? Path.Combine(Path.GetTempPath(), "deckflow-content-root")),
+            new FakeHostEnvironment(contentRootPath ?? Path.Combine(Path.GetTempPath(), "deckflow-content-root")),
             new MemoryCache(new MemoryCacheOptions()));
 
     private static CategoryKnowledgeStore CreateStore(string? contentRootPath, HarvestRetentionOptions retentionOptions)
         => new(
-            new FakeWebHostEnvironment(contentRootPath ?? Path.Combine(Path.GetTempPath(), "deckflow-content-root")),
+            new FakeHostEnvironment(contentRootPath ?? Path.Combine(Path.GetTempPath(), "deckflow-content-root")),
             new MemoryCache(new MemoryCacheOptions()),
             retentionOptions: Options.Create(retentionOptions));
 
@@ -1122,11 +1122,9 @@ public sealed class CategoryKnowledgeStoreTests
         }
     }
 
-    private sealed class FakeWebHostEnvironment(string contentRootPath) : IWebHostEnvironment
+    private sealed class FakeHostEnvironment(string contentRootPath) : IHostEnvironment
     {
         public string ApplicationName { get; set; } = "DeckFlow.Tests";
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-        public string WebRootPath { get; set; } = contentRootPath;
         public string EnvironmentName { get; set; } = "Development";
         public string ContentRootPath { get; set; } = contentRootPath;
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();

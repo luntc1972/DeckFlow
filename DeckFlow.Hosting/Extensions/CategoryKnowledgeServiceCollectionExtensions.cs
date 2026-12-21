@@ -3,7 +3,6 @@ using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Services.Http;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,7 +18,7 @@ public static class CategoryKnowledgeServiceCollectionExtensions
     /// <summary>
     /// Registers the category knowledge repository.
     /// </summary>
-    public static IServiceCollection AddDeckFlowCategoryKnowledge(this IServiceCollection services, IWebHostEnvironment environment)
+    public static IServiceCollection AddDeckFlowCategoryKnowledge(this IServiceCollection services, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(environment);
         return services.AddDeckFlowCategoryKnowledge(environment.ContentRootPath);

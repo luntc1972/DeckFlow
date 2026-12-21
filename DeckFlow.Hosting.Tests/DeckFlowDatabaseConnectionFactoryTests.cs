@@ -1,7 +1,7 @@
 using DeckFlow.Core.Storage;
 using DeckFlow.Web.Services;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Xunit;
 
@@ -37,7 +37,7 @@ public sealed class DeckFlowDatabaseConnectionFactoryTests
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", null);
             Environment.SetEnvironmentVariable("MTG_DATA_DIR", null);
 
-            var environment = new FakeWebHostEnvironment(Path.Combine(Path.GetTempPath(), "deckflow-content-" + Guid.NewGuid().ToString("N")));
+            var environment = new FakeHostEnvironment(Path.Combine(Path.GetTempPath(), "deckflow-content-" + Guid.NewGuid().ToString("N")));
             var connection = DeckFlowDatabaseConnectionFactory.CreateFeedbackConnection(environment);
 
             Assert.Equal(RelationalDatabaseProvider.Sqlite, connection.Provider);
@@ -62,7 +62,7 @@ public sealed class DeckFlowDatabaseConnectionFactoryTests
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", "Postgres");
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", "Host=localhost;Database=deckflow;Username=postgres;Password=postgres");
 
-            var environment = new FakeWebHostEnvironment(Path.Combine(Path.GetTempPath(), "deckflow-content-" + Guid.NewGuid().ToString("N")));
+            var environment = new FakeHostEnvironment(Path.Combine(Path.GetTempPath(), "deckflow-content-" + Guid.NewGuid().ToString("N")));
             var feedbackConnection = DeckFlowDatabaseConnectionFactory.CreateFeedbackConnection(environment);
             var categoryConnection = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(environment);
 
@@ -88,7 +88,7 @@ public sealed class DeckFlowDatabaseConnectionFactoryTests
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", "Postgres");
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", "postgresql://u:p%40w0rd%21@host:5433/db?sslmode=require&application_name=foo");
 
-            var environment = new FakeWebHostEnvironment(Path.Combine(Path.GetTempPath(), "deckflow-content-" + Guid.NewGuid().ToString("N")));
+            var environment = new FakeHostEnvironment(Path.Combine(Path.GetTempPath(), "deckflow-content-" + Guid.NewGuid().ToString("N")));
             var connection = DeckFlowDatabaseConnectionFactory.CreateFeedbackConnection(environment);
             var builder = new NpgsqlConnectionStringBuilder(connection.ConnectionString);
 
@@ -107,11 +107,9 @@ public sealed class DeckFlowDatabaseConnectionFactoryTests
         }
     }
 
-    private sealed class FakeWebHostEnvironment(string contentRootPath) : IWebHostEnvironment
+    private sealed class FakeHostEnvironment(string contentRootPath) : IHostEnvironment
     {
         public string ApplicationName { get; set; } = "DeckFlow.Tests";
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-        public string WebRootPath { get; set; } = contentRootPath;
         public string EnvironmentName { get; set; } = "Development";
         public string ContentRootPath { get; set; } = contentRootPath;
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();

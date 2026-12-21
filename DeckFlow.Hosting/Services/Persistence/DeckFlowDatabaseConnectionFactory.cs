@@ -15,7 +15,7 @@ public static class DeckFlowDatabaseConnectionFactory
     /// Returns the relational connection used by feedback persistence.
     /// </summary>
     /// <param name="environment">Web host environment used to resolve local artifact paths.</param>
-    public static RelationalDatabaseConnection CreateFeedbackConnection(IWebHostEnvironment environment)
+    public static RelationalDatabaseConnection CreateFeedbackConnection(IHostEnvironment environment)
         => CreateConnection(environment, "feedback.db");
 
     /// <summary>
@@ -24,7 +24,7 @@ public static class DeckFlowDatabaseConnectionFactory
     /// admin_brute_force_buckets table sits alongside feedback). In local-dev SQLite, also
     /// shares the feedback.db file so we don't multiply SQLite files for tiny tables.
     /// </summary>
-    public static RelationalDatabaseConnection CreateAdminThrottleConnection(IWebHostEnvironment environment)
+    public static RelationalDatabaseConnection CreateAdminThrottleConnection(IHostEnvironment environment)
         => CreateFeedbackConnection(environment);
 
     /// <summary>
@@ -33,7 +33,7 @@ public static class DeckFlowDatabaseConnectionFactory
     /// feature_flags table sits alongside feedback and admin_brute_force_buckets, per D-07).
     /// In local-dev SQLite, also shares the feedback.db file.
     /// </summary>
-    public static RelationalDatabaseConnection CreateFeatureFlagConnection(IWebHostEnvironment environment)
+    public static RelationalDatabaseConnection CreateFeatureFlagConnection(IHostEnvironment environment)
         => CreateFeatureFlagConnection(ResolveArtifactsPath(environment.ContentRootPath));
 
     /// <summary>
@@ -49,14 +49,14 @@ public static class DeckFlowDatabaseConnectionFactory
     /// feedback.db SQLite file in local-dev because the harvest tables are tiny-row
     /// operational metadata (D-07 / RESEARCH Q1 RESOLVED).
     /// </summary>
-    public static RelationalDatabaseConnection CreateHarvestStateConnection(IWebHostEnvironment environment)
+    public static RelationalDatabaseConnection CreateHarvestStateConnection(IHostEnvironment environment)
         => CreateFeedbackConnection(environment);
 
     /// <summary>
     /// Returns the relational connection used by the category knowledge cache.
     /// </summary>
     /// <param name="environment">Web host environment used to resolve local artifact paths.</param>
-    public static RelationalDatabaseConnection CreateCategoryKnowledgeConnection(IWebHostEnvironment environment)
+    public static RelationalDatabaseConnection CreateCategoryKnowledgeConnection(IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(environment);
         return CreateCategoryKnowledgeConnection(environment.ContentRootPath);
@@ -75,10 +75,10 @@ public static class DeckFlowDatabaseConnectionFactory
     /// Phase 3 aggregation job reads the corpus and writes the baseline together.
     /// </summary>
     /// <param name="environment">Web host environment used to resolve local artifact paths.</param>
-    public static RelationalDatabaseConnection CreateManabaseBaselineConnection(IWebHostEnvironment environment)
+    public static RelationalDatabaseConnection CreateManabaseBaselineConnection(IHostEnvironment environment)
         => CreateCategoryKnowledgeConnection(environment);
 
-    private static RelationalDatabaseConnection CreateConnection(IWebHostEnvironment environment, string sqliteFileName)
+    private static RelationalDatabaseConnection CreateConnection(IHostEnvironment environment, string sqliteFileName)
         => CreateConnection(ResolveArtifactsPath(environment.ContentRootPath), sqliteFileName);
 
     private static RelationalDatabaseConnection CreateConnection(string artifactsPath, string sqliteFileName)

@@ -34,7 +34,6 @@
 
   <ItemGroup>
     <!-- Why: files moved from the Web SDK project relied on its implicit usings. -->
-    <Using Include="Microsoft.AspNetCore.Hosting" />
     <Using Include="Microsoft.Extensions.DependencyInjection" />
     <Using Include="Microsoft.Extensions.Hosting" />
     <Using Include="Microsoft.Extensions.Logging" />

@@ -1,8 +1,8 @@
 using Dapper;
 using DeckFlow.Web.Services;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Xunit;
 
@@ -29,7 +29,7 @@ public sealed class HarvestStatsPostgresTests : IClassFixture<PostgresContainerF
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", "Postgres");
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", connectionString);
             using var cache = new MemoryCache(new MemoryCacheOptions());
-            var store = new CategoryKnowledgeStore(new TestWebHostEnvironment(), cache);
+            var store = new CategoryKnowledgeStore(new TestHostEnvironment(), cache);
             await store.GetTotalProcessedDeckCountAsync();
             var prefix = $"pg-harvest-stats-{Guid.NewGuid():N}";
             await using var connection = new NpgsqlConnection(connectionString);
@@ -191,7 +191,7 @@ public sealed class HarvestStatsPostgresTests : IClassFixture<PostgresContainerF
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", "Postgres");
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", connectionString);
             using var cache = new MemoryCache(new MemoryCacheOptions());
-            var store = new CategoryKnowledgeStore(new TestWebHostEnvironment(), cache);
+            var store = new CategoryKnowledgeStore(new TestHostEnvironment(), cache);
             await store.GetTotalProcessedDeckCountAsync();
 
             await using var connection = new NpgsqlConnection(connectionString);
@@ -206,11 +206,9 @@ public sealed class HarvestStatsPostgresTests : IClassFixture<PostgresContainerF
         }
     }
 
-    private sealed class TestWebHostEnvironment : IWebHostEnvironment
+    private sealed class TestHostEnvironment : IHostEnvironment
     {
         public string ApplicationName { get; set; } = "DeckFlow.Tests";
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-        public string WebRootPath { get; set; } = string.Empty;
         public string EnvironmentName { get; set; } = "Test";
         public string ContentRootPath { get; set; } = Path.GetTempPath();
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();

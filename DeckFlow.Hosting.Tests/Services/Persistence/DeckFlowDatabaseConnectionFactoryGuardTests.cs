@@ -1,5 +1,5 @@
 using DeckFlow.Web.Services;
-using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Services.Persistence;
@@ -18,6 +18,6 @@ public class DeckFlowDatabaseConnectionFactoryGuardTests
     [Fact]
     public void CreateCategoryKnowledgeConnection_RejectsNullEnvironment()
     {
-        Assert.Throws<ArgumentNullException>("environment", () => DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection((IWebHostEnvironment)null!));
+        Assert.Throws<ArgumentNullException>("environment", () => DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection((IHostEnvironment)null!));
     }
 }

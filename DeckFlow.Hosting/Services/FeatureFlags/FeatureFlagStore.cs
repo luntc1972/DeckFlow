@@ -80,11 +80,11 @@ public sealed class FeatureFlagStore : IFeatureFlagStore
 
     /// <summary>
     /// DI ctor — resolves the connection via
-    /// <see cref="DeckFlowDatabaseConnectionFactory.CreateFeatureFlagConnection(IWebHostEnvironment)"/>,
+    /// <see cref="DeckFlowDatabaseConnectionFactory.CreateFeatureFlagConnection(IHostEnvironment)"/>,
     /// which shares the feedback DB (D-07).
     /// </summary>
     /// <param name="environment">Web host environment used by the connection factory.</param>
-    public FeatureFlagStore(IWebHostEnvironment environment)
+    public FeatureFlagStore(IHostEnvironment environment)
         : this(DeckFlowDatabaseConnectionFactory.CreateFeatureFlagConnection(environment)) { }
 
     /// <inheritdoc />
