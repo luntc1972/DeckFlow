@@ -197,6 +197,48 @@ public sealed class AgentEvaluationPolicyTests
         Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, baseline.StoppingReason);
     }
 
+    [Theory]
+    [InlineData(AgentQualitativeAssessment.Unfavorable, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    [InlineData(AgentQualitativeAssessment.Neutral, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    [InlineData(AgentQualitativeAssessment.Favorable, AgentEvaluationStoppingReason.AlreadySatisfied)]
+    [InlineData(null, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    public void Evaluate_BuildFinalDeck_RequiresEveryStrategicGoalFavorable(
+        AgentQualitativeAssessment? assessment, AgentEvaluationStoppingReason expectedStoppingReason)
+    {
+        var deck = Deck(98, IntentCard);
+        var floor = Castability() with { Direction = AgentGoalDirection.Increase, Floor = 30 };
+        var request = CompareDecks(Spec(AgentMode.Build, deck, floor, Strategy(), Strategy()), deck, deck);
+        var favorable = new AgentGoalObservation
+        {
+            Assessment = AgentQualitativeAssessment.Favorable,
+            Reason = "The first strategic goal is supported."
+        };
+        var other = new AgentGoalObservation { Assessment = assessment, Reason = "The second strategic goal was reviewed." };
+        request = Observe(Observe(Observe(request, 0, Measured(40), Measured(40)), 1, favorable, favorable), 2, other, other);
+
+        var result = AgentEvaluationPolicy.Evaluate(request with { Candidate = null });
+
+        Assert.Equal(expectedStoppingReason, result.StoppingReason);
+        Assert.Equal(assessment, result.Goals.Single(goal => goal.GoalIndex == 2).BaselineAssessment);
+    }
+
+    [Theory]
+    [InlineData(AgentQualitativeAssessment.Unfavorable)]
+    [InlineData(AgentQualitativeAssessment.Neutral)]
+    [InlineData(AgentQualitativeAssessment.Favorable)]
+    public void Evaluate_TrimFinalDeck_UsesMeasuredSatisfaction(AgentQualitativeAssessment assessment)
+    {
+        var deck = Deck(98, IntentCard);
+        var floor = Castability() with { Direction = AgentGoalDirection.Increase, Floor = 30 };
+        var request = CompareDecks(Spec(AgentMode.Trim, deck, floor, Strategy()), deck, deck);
+        var strategy = new AgentGoalObservation { Assessment = assessment, Reason = "Test judgment for the deck." };
+        request = Observe(Observe(request, 0, Measured(40), Measured(40)), 1, strategy, strategy);
+
+        var result = AgentEvaluationPolicy.Evaluate(request with { Candidate = null });
+
+        Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, result.StoppingReason);
+    }
+
     /// <summary>Permits zero edits when the baseline already meets an absolute goal.</summary>
     [Fact]
     public void Evaluate_AlreadySatisfied_NoEdit()

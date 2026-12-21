@@ -29,6 +29,59 @@ public sealed class AgentConstructionWorkflowTests
         Assert.Equal(new[] { CommanderCard(), Card(Island, 99) }.OrderBy(card => card.Zone), outcome.Decklist);
     }
 
+    [Theory]
+    [InlineData(AgentQualitativeAssessment.Unfavorable, AgentErrorCode.NoEligibleRevision)]
+    [InlineData(AgentQualitativeAssessment.Favorable, null)]
+    public async Task Finish_BuildWithAppliedStrategicJudgment_RequiresFavorable(
+        AgentQualitativeAssessment assessment, AgentErrorCode? expectedError)
+    {
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
+        {
+            Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
+        });
+        var preview = Value(await run.Workflow.PreviewAsync(run.RunId, new AgentRevisionChangeSet
+        {
+            BaseRevisionId = run.State.CurrentRevisionId,
+            Adds = [Card(Island, 24)],
+            Removes = []
+        }, baselineEvidence: null, rationale: null, resolveCards: null, strategicAssessments:
+        [
+            new AgentPreviewStrategicAssessment
+            {
+                GoalIndex = 0,
+                Baseline = new AgentStrategicJudgment
+                {
+                    Assessment = AgentQualitativeAssessment.Neutral,
+                    Reason = "The draft is incomplete."
+                },
+                Candidate = new AgentStrategicJudgment
+                {
+                    Assessment = assessment,
+                    Reason = "Reviewed the strategy of the completed deck."
+                }
+            }
+        ]));
+        Assert.Equal(AgentEvaluationDecision.Accepted, preview.Evaluation.Decision);
+        run.Apply(preview);
+
+        var finish = run.Workflow.Finish(run.RunId);
+
+        Assert.Equal(expectedError, finish.Error);
+        if (expectedError.HasValue)
+        {
+            Assert.Null(finish.Value);
+            Assert.Contains("Strategic goal 0 requires a Favorable assessment.", finish.Diagnostic);
+            Assert.Contains("Unfavorable", finish.Diagnostic);
+            Assert.Null(run.State.Finalization);
+        }
+        else
+        {
+            var finalized = Value(finish);
+            Assert.Equal(preview.Candidate.Revision.RevisionId, finalized.SelectedRevisionId);
+            Assert.Equal(AgentEvaluationStoppingReason.Satisfied, run.Outcome().StoppingReason);
+        }
+    }
+
     /// <summary>Defers final packages and absolute goal targets until the deck is complete.</summary>
     [Fact]
     public void Build_FinalBatch_ValidatesFinalRequirements()
