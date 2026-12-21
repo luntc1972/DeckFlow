@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DeckFlow.Core.Agent;
 
 namespace DeckFlow.Core.Integration;
 
@@ -20,5 +19,5 @@ public sealed record SpellbookAlmostCombo(
 
     /// <summary>Structured inventory facts for agent observations.</summary>
     [JsonIgnore]
-    public AgentComboPath? InventoryDetails { get; init; }
+    public SpellbookComboInventory? InventoryDetails { get; init; }
 }

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using DeckFlow.Core.Agent;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
@@ -455,7 +454,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return (true, null);
         }
 
-        AgentComboPath? inventoryDetails = null;
+        SpellbookComboInventory? inventoryDetails = null;
         if (includeAgentDetail)
         {
             var (_, inventoryNames, hasDependencies) = ExtractTemplateRequirements(variant, includeInventoryDetails: true);
@@ -514,7 +513,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             .ToList();
     }
 
-    private static AgentComboPath ExtractInventoryDetails(
+    private static SpellbookComboInventory ExtractInventoryDetails(
         JsonElement variant, IReadOnlyList<string> requiredTemplates, bool hasTemplateDependencies) =>
         new()
         {
@@ -525,19 +524,19 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                     use.ValueKind == JsonValueKind.Object && use.TryGetProperty("card", out var card)
                     && ReadText(card, "name") is not null)
                 .Select(ReadInventoryPiece).ToArray(),
-            UntrustedPrerequisites = new[]
+            Prerequisites = new[]
                 {
                     ReadText(variant, "easyPrerequisites"),
                     ReadText(variant, "notablePrerequisites"),
                 }
-                .OfType<string>().Select(AgentUntrustedText.FromProvider).ToArray(),
+                .OfType<string>().Select(ProviderTextExcerpt.From).ToArray(),
             ManaNeeded = ReadText(variant, "manaNeeded"),
             ManaValueNeeded = ReadCount(variant, "manaValueNeeded"),
             RequiredTemplates = requiredTemplates,
             HasTemplateDependencies = hasTemplateDependencies,
         };
 
-    private static AgentComboPiece ReadInventoryPiece(JsonElement use)
+    private static SpellbookComboPiece ReadInventoryPiece(JsonElement use)
     {
         var card = use.GetProperty("card");
         var quantity = ReadCount(use, "quantity");
@@ -550,7 +549,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             }
         }
 
-        return new AgentComboPiece
+        return new SpellbookComboPiece
         {
             Name = card.GetProperty("name").GetString(),
             SourceCardId = ReadId(card, "id"),

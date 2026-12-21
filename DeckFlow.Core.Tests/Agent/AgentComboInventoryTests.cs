@@ -497,7 +497,11 @@ public sealed class AgentComboInventoryTests : IDisposable
         var combos = new CommanderSpellbookResult([], [new SpellbookAlmostCombo(
             "Voltaic Key", ["Sol Ring"], ["Infinite mana"], "")
         {
-            InventoryDetails = PathWith("almost", [first, missing], ["Infinite mana"]),
+            InventoryDetails = new SpellbookComboInventory
+            {
+                Id = "almost",
+                Pieces = [ProviderPiece(first), ProviderPiece(missing)],
+            },
         }])
         {
             Truncation = new SpellbookResultTruncation { IncludedTotal = 1, AlmostTotal = 1, AlmostReturned = 1 },
@@ -560,7 +564,7 @@ public sealed class AgentComboInventoryTests : IDisposable
             }
             """;
         var combos = await ParseSpellbookResponseAsync(response);
-        var parsed = Assert.IsType<AgentComboPath>(Assert.Single(combos.IncludedCombos).InventoryDetails);
+        var parsed = Assert.IsType<SpellbookComboInventory>(Assert.Single(combos.IncludedCombos).InventoryDetails);
         string[] expectedTemplates = requiresTemplates ? ["Additional artifact", "Creature outlet"] : [];
         Assert.Equal(expectedTemplates, parsed.RequiredTemplates);
         Assert.Equal(requiresTemplates, parsed.HasTemplateDependencies);
@@ -607,6 +611,9 @@ public sealed class AgentComboInventoryTests : IDisposable
         string id,
         IReadOnlyList<AgentComboPiece> pieces,
         IReadOnlyList<string> results) => new() { Id = id, Pieces = pieces, Results = results };
+
+    private static SpellbookComboPiece ProviderPiece(AgentComboPiece piece) =>
+        new() { Name = piece.Name, Quantity = piece.Quantity };
 
     private static AgentComboPiece Piece(string name, bool missing = false) =>
         new() { Name = name, CardId = Guid.NewGuid(), Quantity = 1, DeckZone = AgentZone.MainDeck, IsMissing = missing };
@@ -803,6 +810,44 @@ public sealed class AgentComboInventoryTests : IDisposable
             easyPrerequisites = easyPrerequisite,
             notablePrerequisites = notablePrerequisite,
         };
+    }
+
+    /// <summary>A long provider prerequisite is bounded at parse time and stays labeled untrusted in the observation.</summary>
+    [Fact]
+    public async Task Inventory_LongProviderPrerequisite_StaysBoundedAndLabeled()
+    {
+        // Why: the high surrogate sits at index 255, so the bound must back off to 255 units.
+        var longText = new string('a', AgentUntrustedText.MaxLength - 1) + "\U0001F600" + new string('b', 40);
+        var response = JsonSerializer.Serialize(new
+        {
+            results = new
+            {
+                included = new[]
+                {
+                    new
+                    {
+                        uses = new[] { new { card = new { name = "Sol Ring" } } },
+                        produces = new[] { new { feature = new { name = "Infinite mana" } } },
+                        easyPrerequisites = longText,
+                    },
+                },
+            },
+        });
+        var combos = await ParseSpellbookResponseAsync(response);
+        var excerpt = Assert.Single(Assert.Single(combos.IncludedCombos).InventoryDetails!.Prerequisites);
+        Assert.Equal(AgentUntrustedText.MaxLength - 1, excerpt.Text.Length);
+        Assert.True(excerpt.Truncated);
+        Assert.Equal(longText.Length, excerpt.OriginalLength);
+
+        var (evidence, _, _, _) = await ObserveInventoryAsync(new AgentRunSpec(), [Piece("Sol Ring")], combos);
+
+        var observed = Assert.IsType<ObservedSpellbook>(evidence.Result);
+        var prerequisite = Assert.Single(
+            Assert.Single(observed.IncludedCombos).InventoryDetails!.UntrustedPrerequisites);
+        Assert.Equal("untrusted", prerequisite.Label);
+        Assert.Equal(excerpt.Text, prerequisite.Text);
+        Assert.True(prerequisite.Truncated);
+        Assert.Equal(longText.Length, prerequisite.OriginalLength);
     }
 
     [Fact]

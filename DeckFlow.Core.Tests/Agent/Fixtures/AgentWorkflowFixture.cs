@@ -2,6 +2,7 @@ using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Modular;
 using Xunit;
 

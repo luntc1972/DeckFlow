@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DeckFlow.Core.Agent;
 
 namespace DeckFlow.Core.Integration;
 
@@ -15,7 +14,7 @@ public sealed record SpellbookCombo(
 {
     /// <summary>Structured inventory facts for agent observations.</summary>
     [JsonIgnore]
-    public AgentComboPath? InventoryDetails { get; init; }
+    public SpellbookComboInventory? InventoryDetails { get; init; }
 
     internal IReadOnlyList<SpellbookTemplateRequirement> TemplateRequirements { get; init; } = [];
     /// <summary>Total quantity of unnamed template pieces the combo also needs (Spellbook <c>requires[]</c>).</summary>

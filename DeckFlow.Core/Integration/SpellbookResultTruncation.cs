@@ -1,4 +1,4 @@
-namespace DeckFlow.Core.Agent;
+namespace DeckFlow.Core.Integration;
 
 /// <summary>
 /// Counts of eligible Spellbook variants and returned results for each list.

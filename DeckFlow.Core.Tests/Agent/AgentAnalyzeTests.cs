@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using Xunit;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
