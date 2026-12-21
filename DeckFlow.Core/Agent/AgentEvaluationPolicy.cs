@@ -74,12 +74,14 @@ public static class AgentEvaluationPolicy
             return Result(AgentEvaluationDecision.ExplorationOnly, unknownGate.Reason, AgentEvaluationStoppingReason.Blocked);
         }
 
-        // Why: Build finish judges only the final deck, so every strategic goal requires a Favorable assessment.
-        var unmetBuildStrategy = isBuild && request.Candidate is null
+        // Why: Build previews and finish judge the completed deck against the same strategic requirements.
+        var unmetBuildStrategy = isBuild && !buildDraft
             ? goals.FirstOrDefault(goal => goal.Goal.Kind == AgentGoalKind.StrategicAssessment
                 && goal.Status == AgentGoalEvaluationStatus.Assessed
                 && goal.BaselineAssessment != AgentQualitativeAssessment.Favorable)
             : null;
+        var unmetBuildStrategyReason = unmetBuildStrategy is null ? null
+            : $"Strategic goal {unmetBuildStrategy.GoalIndex} requires a Favorable assessment. {unmetBuildStrategy.Reason}";
         var measuredGoals = goals.Where(goal => goal.Goal.Kind != AgentGoalKind.StrategicAssessment).ToArray();
         var satisfied = (isBuild || goals.Length == 0 || measuredGoals.Length > 0)
             && current.Validation.TotalCardCount == DeckLegality.CommanderDeckSize
@@ -95,9 +97,8 @@ public static class AgentEvaluationPolicy
             return satisfied
                 ? Result(AgentEvaluationDecision.NoEdit, "The baseline already satisfies the sealed goals without an edit.",
                     AgentEvaluationStoppingReason.AlreadySatisfied)
-                : Result(AgentEvaluationDecision.NoEdit, unmetBuildStrategy is null
-                    ? "No edit was proposed and the baseline objective remains unmet or unknown."
-                    : $"Strategic goal {unmetBuildStrategy.GoalIndex} requires a Favorable assessment. {unmetBuildStrategy.Reason}",
+                : Result(AgentEvaluationDecision.NoEdit,
+                    unmetBuildStrategyReason ?? "No edit was proposed and the baseline objective remains unmet or unknown.",
                     searchStop);
         }
 
@@ -125,7 +126,8 @@ public static class AgentEvaluationPolicy
             return unknown is not null
                 ? Result(AgentEvaluationDecision.ExplorationOnly, unknown.Reason, AgentEvaluationStoppingReason.Blocked)
                 : Result(AgentEvaluationDecision.Rejected,
-                    buildDraft ? "The draft must add to the deck count." : "The completed deck does not meet the sealed goals.",
+                    buildDraft ? "The draft must add to the deck count."
+                        : unmetBuildStrategyReason ?? "The completed deck does not meet the sealed goals.",
                     AgentEvaluationStoppingReason.Blocked);
         }
 
@@ -191,7 +193,8 @@ public static class AgentEvaluationPolicy
     /// <summary>
     /// Reports whether a goal is met. Non-strategic goals use the run satisfaction rule.
     /// Strategic goals must pass the same status and bounds checks and have a favorable candidate assessment.
-    /// Build finish separately requires a Favorable assessment for every strategic goal.
+    /// Outside Build, strategic assessments inform trade-offs and reporting without gating satisfaction.
+    /// Build requires a Favorable assessment for every strategic goal on a complete deck.
     /// </summary>
     public static bool IsReportedMet(AgentGoalEvaluation goal) =>
         // Why: Baseline-only evaluations compare the baseline to itself and cannot be Improved.
