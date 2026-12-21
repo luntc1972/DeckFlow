@@ -69,11 +69,11 @@ var manabaseBracketOption = ManabaseCommandRunner.CreateBracketOption();
 var manabaseSwapPromptOption = new Option<bool>("--swap-prompt") { Description = "Also print a paste-ready LLM prompt asking for specific land swaps." };
 var edhrecAveragesCommand = new Command("edhrec-averages", "Convert an EDHREC averages.csv dump into the bundled manabase-baseline data file.");
 var edhrecAveragesCsvOption = new Option<string>("--csv") { Description = "Path to the extracted averages.csv dump.", IsRequired = true };
-var edhrecAveragesDataFileOption = new Option<string>("--data-file", () => Path.Combine("DeckFlow.Web", "Data", "manabase-baseline", "latest.json")) { Description = "Path to the bundled manabase-baseline snapshot JSON." };
+var edhrecAveragesDataFileOption = new Option<string>("--data-file", () => Path.Combine("DeckFlow.Hosting", "Data", "manabase-baseline", "latest.json")) { Description = "Path to the bundled manabase-baseline snapshot JSON." };
 var edhrecStaplesCommand = new Command("edhrec-staples", "Convert EDHREC data.csv and averages.csv dumps into the bundled commander staples data file.");
 var edhrecStaplesDataCsvOption = new Option<string>("--data-csv") { Description = "Path to the extracted EDHREC data.csv dump.", IsRequired = true };
 var edhrecStaplesAveragesCsvOption = new Option<string>("--averages-csv") { Description = "Path to the extracted EDHREC averages.csv dump.", IsRequired = true };
-var edhrecStaplesDataFileOption = new Option<string>("--data-file", () => Path.Combine("DeckFlow.Web", "Data", "commander-staples", "latest.json")) { Description = "Path to the bundled commander staples snapshot JSON." };
+var edhrecStaplesDataFileOption = new Option<string>("--data-file", () => Path.Combine("DeckFlow.Hosting", "Data", "commander-staples", "latest.json")) { Description = "Path to the bundled commander staples snapshot JSON." };
 var edhrecStaplesMinDecksOption = new Option<int>("--min-decks", () => 100) { Description = "Minimum commander deck count." };
 var edhrecStaplesMinInclusionOption = new Option<double>("--min-inclusion", () => 0.5) { Description = "Minimum card inclusion ratio." };
 var edhrecDownloadCommand = new Command("edhrec-download", "Download EDHREC's published averages.tgz and/or data.tgz dumps.");
@@ -83,22 +83,22 @@ var edhrecDownloadExtractOption = new Option<bool>("--extract", () => true) { De
 var edhrecDownloadOverwriteOption = new Option<bool>("--overwrite") { Description = "Overwrite existing archives and extracted files." };
 var cedhLandCalibrateCommand = new Command("cedh-land-calibrate", "Replay cached cEDH decks against the old and new land targets.");
 var cedhLandCalibrateDataOption = new Option<string>("--data", () => "_calib") { Description = "Directory containing decks_all.json and cards_full.json." };
-var cedhLandCalibrateBaselineOption = new Option<string>("--baseline", () => Path.Combine("DeckFlow.Web", "Data", "cedh-land-baseline", "latest.json")) { Description = "Path to the committed cEDH baseline snapshot JSON." };
+var cedhLandCalibrateBaselineOption = new Option<string>("--baseline", () => Path.Combine("DeckFlow.Hosting", "Data", "cedh-land-baseline", "latest.json")) { Description = "Path to the committed cEDH baseline snapshot JSON." };
 var cedhLandCalibrateOutOption = new Option<string?>("--out") { Description = "Markdown report path. Defaults to <data>/cedh-calibration.md." };
 var cedhLandBaselineCommand = new Command("cedh-land-baseline", "Build the monthly cEDH land baseline from cached calibration data.");
 var cedhLandBaselineDataOption = new Option<string>("--data") { Description = "Directory containing decks_all.json and cards_full.json.", IsRequired = true };
-var cedhLandBaselineOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Web", "Data", "cedh-land-baseline")) { Description = "Output directory for the monthly markdown/JSON artifacts." };
+var cedhLandBaselineOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Hosting", "Data", "cedh-land-baseline")) { Description = "Output directory for the monthly markdown/JSON artifacts." };
 var cedhLandBaselineMonthOption = new Option<string>("--month") { Description = "Month label in YYYY-MM format.", IsRequired = true };
 var cedhLandBaselineThresholdsOption = new Option<string>("--thresholds", () => Path.Combine("scripts", "cedh-baseline", "drift-thresholds.json")) { Description = "Path to the committed drift-threshold configuration." };
 var roleFloorBaselineCommand = new Command("role-floor-baseline", "Build the Cut Lab commander role-floor baseline from the committed Phase 2 research findings.");
 var roleFloorBaselineFindingsOption = new Option<string>("--findings", () => Path.Combine(".planning", "workstreams", "cycle21-cut-lab", "phases", "02-role-floor-divergence-research", "RESEARCH-FINDINGS.json")) { Description = "Path to the committed Phase 2 research findings JSON." };
-var roleFloorBaselineOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Web", "Data", "role-floor-baseline")) { Description = "Output directory for the shipped role-floor snapshot." };
+var roleFloorBaselineOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Hosting", "Data", "role-floor-baseline")) { Description = "Output directory for the shipped role-floor snapshot." };
 var roleFloorBaselineGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
 var roleFloorBaselineThresholdsOption = new Option<string>("--thresholds", () => Path.Combine("scripts", "role-floor-baseline", "drift-thresholds.json")) { Description = "Path to the committed drift-threshold configuration." };
 var oracleTagShadowCommand = new Command("oracle-tag-shadow-report", "Compare single-card Cut Lab roles with oracle tags. Exit codes: 0 = written; 1 = bad arguments; 2 = unavailable or incompatible inputs.");
-var oracleTagShadowIndexOption = new Option<string>("--index", () => Path.Combine("DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json"));
+var oracleTagShadowIndexOption = new Option<string>("--index", () => Path.Combine("DeckFlow.Hosting", "Data", "oracle-tag-role-index", "latest.json"));
 var oracleTagShadowMapOption = new Option<string?>("--map") { Description = "Role map path; defaults to tag-role-map.json beside the index." };
-var oracleTagShadowStaplesOption = new Option<string>("--staples", () => Path.Combine("DeckFlow.Web", "Data", "commander-staples", "latest.json"));
+var oracleTagShadowStaplesOption = new Option<string>("--staples", () => Path.Combine("DeckFlow.Hosting", "Data", "commander-staples", "latest.json"));
 var oracleTagShadowOutOption = new Option<string>("--out", () => Path.Combine("artifacts", "oracle-tag-shadow", DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
 var oracleTagShadowCacheOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk"));
 var oracleTagShadowRefreshOption = new Option<bool>("--refresh");
@@ -112,10 +112,15 @@ oracleTagShadowCommand.AddOption(oracleTagShadowCacheOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowRefreshOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowOfflineOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowExamplesOption);
+var scryfallOracleTagsCommand = new Command("scryfall-oracle-tags", "Build the Scryfall oracle tag card index. Exit codes: 0 = written; 1 = bad arguments; 2 = bulk data or output failure.");
+var scryfallOracleTagsOutputOption = new Option<string>(new[] { "--output", "--out" }, () => Path.Combine("DeckFlow.Web", "Data", "oracle-tags")) { Description = "Output directory for the generated index." };
+var scryfallOracleTagsCacheOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk")) { Description = "Directory for cached Scryfall bulk downloads." };
+var scryfallOracleTagsRefreshOption = new Option<bool>("--refresh") { Description = "Force fresh bulk downloads." };
+var scryfallOracleTagsOfflineOption = new Option<bool>("--offline") { Description = "Use cached bulk data without contacting Scryfall." };
 var oracleTagIndexCommand = new Command("oracle-tag-index", "Build the Cut Lab oracle tag role index. Exit codes: 0 = written; 1 = bad arguments; 2 = missing or unresolved role map, or invalid role key.");
 var oracleTagGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
-var oracleTagMapOption = new Option<string>("--map", () => Path.Combine("DeckFlow.Web", "Data", "oracle-tag-role-index", "tag-role-map.json")) { Description = "Path to the curated role map." };
-var oracleTagOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Web", "Data", "oracle-tag-role-index")) { Description = "Output directory for the generated index." };
+var oracleTagMapOption = new Option<string>("--map", () => Path.Combine("DeckFlow.Hosting", "Data", "oracle-tag-role-index", "tag-role-map.json")) { Description = "Path to the curated role map." };
+var oracleTagOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Hosting", "Data", "oracle-tag-role-index")) { Description = "Output directory for the generated index." };
 var oracleTagCacheDirOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk")) { Description = "Directory for cached Scryfall bulk downloads." };
 var oracleTagRefreshOption = new Option<bool>("--refresh") { Description = "Force a fresh bulk download." };
 var roleFloorResearchCommand = new Command("role-floor-research", "Reconstruct commander corpora, classify roles oracle-only, and measure role-floor divergence. The connection string may be supplied by --connection-string or by the DECKFLOW_ROLE_FLOOR_CONNECTION_STRING environment variable. Exit codes: 0 = success with at least one qualifying commander and artifacts written; 1 = bad arguments, taxonomy drift, or unhandled exception; 2 = ran successfully but zero commanders cleared the minimum deck count, so no artifact was written.");
@@ -243,6 +248,10 @@ cedhLandBaselineCommand.AddOption(cedhLandBaselineDataOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineOutOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineMonthOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineThresholdsOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsOutputOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsCacheOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsRefreshOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsOfflineOption);
 oracleTagIndexCommand.AddOption(oracleTagGeneratedOption);
 oracleTagIndexCommand.AddOption(oracleTagMapOption);
 oracleTagIndexCommand.AddOption(oracleTagOutOption);
@@ -364,6 +373,7 @@ foreach (var command in new Command[]
     cedhLandCalibrateCommand,
     cedhLandBaselineCommand,
     oracleTagShadowCommand,
+    scryfallOracleTagsCommand,
     oracleTagIndexCommand,
     roleFloorBaselineCommand,
     roleFloorResearchCommand,
@@ -464,6 +474,11 @@ oracleTagShadowCommand.SetHandler((string indexPath, string? mapPath, string sta
 {
     Environment.ExitCode = OracleTagShadowReportCommandRunner.RunAsync(indexPath, mapPath, staplesPath, outputDirectory, cacheDirectory, refresh, examples, offline).GetAwaiter().GetResult();
 }, oracleTagShadowIndexOption, oracleTagShadowMapOption, oracleTagShadowStaplesOption, oracleTagShadowOutOption, oracleTagShadowCacheOption, oracleTagShadowRefreshOption, oracleTagShadowExamplesOption, oracleTagShadowOfflineOption);
+
+scryfallOracleTagsCommand.SetHandler((string outputDirectory, string cacheDirectory, bool refresh, bool offline) =>
+{
+    Environment.ExitCode = ScryfallOracleTagsCommandRunner.RunAsync(outputDirectory, cacheDirectory, refresh, offline).GetAwaiter().GetResult();
+}, scryfallOracleTagsOutputOption, scryfallOracleTagsCacheOption, scryfallOracleTagsRefreshOption, scryfallOracleTagsOfflineOption);
 
 oracleTagIndexCommand.SetHandler((string generated, string mapPath, string outputDirectory, string cacheDirectory, bool refresh, bool offline) =>
 {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using DeckFlow.Hosting.Analytics;
 
 namespace DeckFlow.Web.Models.Admin;
 
@@ -20,20 +21,7 @@ public sealed class AdminAnalyticsViewModel
     public required string Range { get; init; }
 
     /// <summary>Top routes sorted by hit_count DESC, capped at 50 per D-17.</summary>
-    public required IReadOnlyList<RouteRow> Routes { get; init; }
-
-    /// <summary>One aggregated row per route_key for the selected time window.</summary>
-    /// <param name="RouteKey">The normalized route identifier recorded by the middleware.</param>
-    /// <param name="Hits">Total hit count across all status classes in the window.</param>
-    /// <param name="UniqueIps">Distinct IP hashes seen for this route in the window.</param>
-    /// <param name="ErrorRate">Fraction 0–1 of requests that were errors (4xx excl. 404 + 5xx).</param>
-    /// <param name="HitsByDay">14-element array: index 0 = 13 days ago, index 13 = today UTC (D-18).</param>
-    public sealed record RouteRow(
-        string RouteKey,
-        long Hits,
-        long UniqueIps,
-        double ErrorRate,
-        int[] HitsByDay);
+    public required IReadOnlyList<RequestMetricsRouteRow> Routes { get; init; }
 
     /// <summary>
     /// Renders a 14-day bar-chart sparkline as inline SVG per D-18.
@@ -42,9 +30,9 @@ public sealed class AdminAnalyticsViewModel
     /// (<c>.admin-sparkline { color: var(--muted); }</c>).
     /// No JS library, no external dependency.
     /// </summary>
-    /// <param name="hitsByDay">14-element array oldest-first. Null or wrong length renders empty SVG.</param>
+    /// <param name="hitsByDay">14-element list oldest-first. Null or wrong length renders empty SVG.</param>
     /// <returns>Inline SVG string safe to emit via <c>Html.Raw</c>.</returns>
-    public static string RenderSparkline(int[] hitsByDay)
+    public static string RenderSparkline(IReadOnlyList<int> hitsByDay)
     {
         const int width = 120;
         const int height = 24;
@@ -52,13 +40,13 @@ public sealed class AdminAnalyticsViewModel
         const int gap = 1;
         var barWidth = (width - (barCount - 1) * gap) / (double)barCount;
 
-        if (hitsByDay is null || hitsByDay.Length != barCount)
+        if (hitsByDay is null || hitsByDay.Count != barCount)
         {
             return $"<svg width=\"{width}\" height=\"{height}\" aria-hidden=\"true\"></svg>";
         }
 
         var max = 0;
-        for (var i = 0; i < hitsByDay.Length; i++)
+        for (var i = 0; i < hitsByDay.Count; i++)
         {
             if (hitsByDay[i] > max) max = hitsByDay[i];
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using Microsoft.AspNetCore.Hosting;

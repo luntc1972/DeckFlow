@@ -1,0 +1,298 @@
+using DeckFlow.CLI.Agent;
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
+using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Diffing;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
+using DeckFlow.Core.Tests.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net;
+using System.Text;
+using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Packets;
+
+namespace DeckFlow.Core.Tests.AgentTools;
+
+public sealed class AgentToolHostTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+    private readonly Dictionary<string, string?> _environment = new[]
+    {
+        "MTG_DATA_DIR", "DECKFLOW_DATABASE_PROVIDER", "DECKFLOW_DATABASE_CONNECTION_STRING",
+        "DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP"
+    }.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+
+    public AgentToolHostTests() => Directory.CreateDirectory(_directory);
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_ResolvesAllEightToolServicesAndManabaseRun(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        using var scope = provider.CreateScope();
+        var services = scope.ServiceProvider;
+        Assert.NotNull(services.GetRequiredService<ICategorySuggestionService>());
+        Assert.NotNull(services.GetRequiredService<ICommanderCategoryService>());
+        Assert.NotNull(services.GetRequiredService<IDeckSyncService>());
+        Assert.NotNull(services.GetRequiredService<IDeckComparisonService>());
+        Assert.NotNull(services.GetRequiredService<IDeckAnalysisPacketService>());
+        Assert.NotNull(services.GetRequiredService<ICutLabPageService>());
+        Assert.IsType<CutLabRunService>(services.GetRequiredService<ICutLabRunService>());
+        Assert.NotNull(services.GetRequiredService<ICutLabWhatifService>());
+        Assert.NotNull(services.GetRequiredService<ICutLabExportService>());
+        Assert.NotNull(services.GetRequiredService<IDeckConvertService>());
+        Assert.NotNull(services.GetRequiredService<IBracketClassificationService>());
+        Assert.NotNull(services.GetRequiredService<IManabaseRunService>());
+    }
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_ResolvesCutLabAnalysisContextBuilderAndOracleTagRoleIndexProvider(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        using var scope = provider.CreateScope();
+        var services = scope.ServiceProvider;
+
+        Assert.NotNull(services.GetRequiredService<ICutLabAnalysisContextBuilder>());
+        var oracleTagRoleIndex = services.GetRequiredService<IOracleTagRoleIndexProvider>();
+        Assert.Same(oracleTagRoleIndex, provider.GetRequiredService<IOracleTagRoleIndexProvider>());
+    }
+
+    [Fact]
+    public void Build_Prod_RegistersNoCategoryKnowledgeRepository()
+    {
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Null(provider.GetService<CategoryKnowledgeRepository>());
+        Assert.Null(provider.GetService<ICategoryKnowledgeStore>());
+    }
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_BothModes_ObservationWriterIsNoOp(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        Assert.IsType<NoOpCategoryObservationWriter>(provider.GetRequiredService<ICategoryObservationWriter>());
+    }
+
+    [Fact]
+    public void Build_Local_MissingKnowledgeDb_ThrowsUnavailableWithPath()
+    {
+        var exception = Assert.Throws<CategoryKnowledgeUnavailableException>(() => AgentToolHost.Build(Options(AgentKnowledgeSource.Local)));
+        Assert.Equal(CategoryKnowledgeUnavailableReason.Unreachable, exception.Reason);
+        Assert.Contains(Path.Combine(_directory, "category-knowledge.db"), exception.Message);
+    }
+
+    [Fact]
+    public void Build_SetsMtgDataDirToResolvedValue()
+    {
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Equal(_directory, Environment.GetEnvironmentVariable("MTG_DATA_DIR"));
+    }
+
+    [Fact]
+    public async Task Build_SpellbookService_IncludesAgentDetail()
+    {
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod), requestBudget: null,
+            configureServices: services =>
+            {
+                services.AddSingleton<ICanonicalCardNameResolver>(new FixtureCanonicalNames());
+                services.AddHttpClient("commander-spellbook")
+                    .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"results":{"included":[]}}""", Encoding.UTF8, "application/json"),
+                    }));
+            });
+
+        var spellbook = provider.GetRequiredService<ICommanderSpellbookService>();
+        var result = await spellbook.FindCombosAsync(
+            [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }]);
+
+        Assert.Equal(0, result?.Truncation?.IncludedTotal);
+    }
+
+    private sealed class FixtureCanonicalNames : ICanonicalCardNameResolver
+    {
+        public Task<IReadOnlyDictionary<string, string>> ResolveCanonicalNamesAsync(
+            IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(cardNames.ToDictionary(name => name, StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Build_ClearsDatabaseProviderOverrides()
+    {
+        Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", "Postgres");
+        Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", "invalid-test-connection");
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Null(Environment.GetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER"));
+        Assert.Null(Environment.GetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING"));
+        await provider.GetRequiredService<IFeatureFlagStore>().GetAllAsync();
+        Assert.True(File.Exists(Path.Combine(_directory, "feedback.db")));
+    }
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_RegistersNoWebHostEnvironment(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        Assert.Null(provider.GetService<IWebHostEnvironment>());
+    }
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_ResolvesBundledDataProvidersFromContentRoot(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        Assert.NotNull(provider.GetRequiredService<IRoleFloorBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<ICommanderStapleProvider>());
+        Assert.NotNull(provider.GetRequiredService<ICedhLandBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<IEdhrecCommanderThemeService>());
+    }
+
+    [Fact]
+    public async Task Build_Local_ResolvesCategoryKnowledgeStoreAndRepository()
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Local));
+        Assert.NotNull(provider.GetRequiredService<ICategoryKnowledgeStore>());
+        Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
+    }
+
+    [Fact]
+    public async Task Host_ComposesLegalityServices_SameSwitchAsWeb()
+    {
+        Environment.SetEnvironmentVariable("DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP", "on");
+        using (var enabled = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod)))
+        {
+            Assert.NotNull(enabled.GetRequiredService<IModularCardLegalityResolver>());
+        }
+
+        Environment.SetEnvironmentVariable("DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP", "unexpected-test-value");
+        using (var unrecognized = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod)))
+        {
+            Assert.NotNull(unrecognized.GetRequiredService<IModularCardLegalityResolver>());
+        }
+
+        var logs = string.Join("\n", Directory.EnumerateFiles(Path.Combine(_directory, "logs"), "agent-tools-*.log")
+            .Select(File.ReadAllText));
+        Assert.Contains("has unrecognized value", logs);
+        Assert.Contains("unexpected-test-value", logs);
+        Assert.Contains("lookup remains enabled", logs);
+
+        Environment.SetEnvironmentVariable("DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP", "off");
+        using var disabled = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Null(disabled.GetService<IModularCardLegalityResolver>());
+        var commanderId = new Guid("00000000-0000-0000-0000-000000000001");
+        var landId = new Guid("00000000-0000-0000-0000-000000000002");
+        var deck = new AgentCardQuantity[]
+        {
+            new()
+            {
+                CardId = commanderId,
+                Quantity = 1,
+                Zone = AgentZone.CommandZone
+            },
+            new()
+            {
+                CardId = landId,
+                Quantity = 99,
+                Zone = AgentZone.MainDeck
+            }
+        };
+        var spec = new AgentRunSpec
+        {
+            Mode = AgentMode.Trim,
+            Commanders =
+            [
+                new AgentCommanderSlot
+                {
+                    CardId = commanderId,
+                    Slot = 1
+                }
+            ],
+            Pool = new AgentPoolSeal
+            {
+                Mode = AgentPoolMode.OriginalOnly,
+                OriginalEntries = deck,
+                Entries = deck,
+                RemovalsOnly = true
+            }
+        };
+        var names = new Dictionary<Guid, string>
+        {
+            [commanderId] = "Commander",
+            [landId] = "Island"
+        };
+        var validator = await AgentValidationComposition.CreateValidatorAsync(
+            disabled, new KnownCommanderFacts(commanderId), names.Values.ToArray());
+        var result = validator.Validate(spec, deck, names);
+
+        Assert.Equal(AgentDeckValidationStatus.BlockedUnknown, result.Status);
+        Assert.Contains(result.Unknowns, issue => issue.Reason == AgentDeckValidationReason.LegalityUnknown);
+        Assert.DoesNotContain(result.Unknowns, issue => issue.Reason == AgentDeckValidationReason.CommanderEligibilityUnknown);
+    }
+
+    private sealed class KnownCommanderFacts(Guid commanderId) : IAgentCommanderFacts
+    {
+        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == commanderId
+            ? new AgentCommanderFacts
+            {
+                TypeLine = "Legendary Creature — Human",
+                OracleText = "",
+                Keywords = [],
+                FaceTexts = []
+            }
+            : null;
+    }
+
+    [Fact]
+    public void ContentRoot_ContainsBundledBaselineData()
+    {
+        Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Data", "manabase-baseline", "latest.json")));
+    }
+
+    private AgentToolHostOptions Options(AgentKnowledgeSource source) => new(
+        source, _directory, AppContext.BaseDirectory,
+        source == AgentKnowledgeSource.Prod
+            ? new CategoryKnowledgeApiClientOptions { BaseUrl = new Uri("https://example.invalid"), ApiKey = "unit-test-only" }
+            : null);
+
+    private Task CreateKnowledgeAsync() =>
+        new CategoryKnowledgeRepository(Path.Combine(_directory, "category-knowledge.db")).EnsureSchemaAsync();
+
+    public void Dispose()
+    {
+        foreach (var variable in _environment)
+        {
+            Environment.SetEnvironmentVariable(variable.Key, variable.Value);
+        }
+
+        // SQLite retains pooled connections after disposal, locking temp databases on Windows.
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_directory, true);
+    }
+}

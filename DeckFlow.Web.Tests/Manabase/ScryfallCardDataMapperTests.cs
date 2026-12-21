@@ -1,6 +1,7 @@
 using System.Linq;
+using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Manabase;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;

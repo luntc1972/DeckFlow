@@ -1,6 +1,7 @@
 using System.Reflection;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Web.Controllers.Api;
 using DeckFlow.Web.Extensions;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 

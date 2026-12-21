@@ -7,11 +7,11 @@ using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Storage;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
-using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Web.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -45,7 +45,6 @@ public sealed class CreatorStyleDiRegistrationTests
         typeof(ICardNameGrounder),
         typeof(ICardGroundingGuard),
         typeof(ICreatorDeckCacheStore),
-        typeof(ICreatorCardTagCache),
         typeof(ICreatorProfileSourceStore),
         typeof(ICreatorStyleProfileStore),
         typeof(CreatorWhitelistPoolBuilder),
@@ -166,9 +165,6 @@ public sealed class CreatorStyleDiRegistrationTests
         });
         using IServiceScope scope = provider.CreateScope();
         Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
-        Assert.Same(
-            provider.GetRequiredService<ICreatorDeckCacheStore>(),
-            scope.ServiceProvider.GetRequiredService<ICreatorCardTagCache>());
 
         Assert.Equal(ServiceLifetime.Scoped, Assert.Single(addedDescriptors,
             descriptor => descriptor.ServiceType == typeof(DeckFlow.Studio.Services.CreatorProfileLinkService)).Lifetime);
@@ -259,6 +255,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowOracleTagCardIndex(Path.Combine(AppContext.BaseDirectory, "oracle-tags", "latest.json"));
         services.AddStudioFeatureFlags();
 
 

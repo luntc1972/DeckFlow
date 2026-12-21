@@ -1,10 +1,12 @@
 using System.Net;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.Api;
 using DeckFlow.Web.Security;
 using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.Mvc;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Controllers.Api;
 

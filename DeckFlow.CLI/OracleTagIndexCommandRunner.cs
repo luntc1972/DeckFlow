@@ -52,7 +52,10 @@ internal static class OracleTagIndexCommandRunner
                 cardFacts = [];
                 await foreach (var card in OracleCardBulkReader.ReadAsync(cardsPath, cancellationToken))
                 {
-                    cardFacts[card.OracleId] = card.ToFacts();
+                    foreach (var facts in card.AllFacts())
+                    {
+                        cardFacts[facts.OracleId] = facts;
+                    }
                 }
             }
 

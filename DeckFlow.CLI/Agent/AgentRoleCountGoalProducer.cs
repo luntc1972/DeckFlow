@@ -1,16 +1,17 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
-using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.CLI.Agent;
 

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
@@ -13,6 +14,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using RestSharp;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

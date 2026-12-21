@@ -1,0 +1,72 @@
+using DeckFlow.Core.Models;
+using DeckFlow.Core.Reporting;
+
+namespace DeckFlow.Core.Knowledge;
+
+/// <summary>
+/// Default implementation of the commander category service.
+/// </summary>
+public sealed class CommanderCategoryService : ICommanderCategoryService
+{
+    private readonly ICategoryKnowledgeReader _knowledgeStore;
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="CommanderCategoryService"/>.
+    /// </summary>
+    public CommanderCategoryService(ICategoryKnowledgeReader knowledgeStore)
+    {
+        _knowledgeStore = knowledgeStore;
+    }
+
+    /// <inheritdoc />
+    public async Task<CommanderCategoryResult> LookupAsync(string commanderName, CancellationToken cancellationToken = default, bool includeProcessedDeckCount = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(commanderName);
+
+        var trimmed = commanderName.Trim();
+        var (rows, deckCountByCanonicalKey) = await _knowledgeStore.GetCommanderCategoryKnowledgeAsync(trimmed, cancellationToken);
+
+        var deckCount = includeProcessedDeckCount
+            ? await _knowledgeStore.GetProcessedDeckCountAsync(cancellationToken)
+            : 0;
+        var commanderDeckCount = await _knowledgeStore.GetCommanderDeckCountAsync(trimmed, cancellationToken);
+        var cardTotals = new CardDeckTotals(commanderDeckCount, new Dictionary<string, int>());
+        var summaries = rows
+            .Where(row => !string.IsNullOrWhiteSpace(row.Category))
+            .GroupBy(row => CategoryCanonicalizer.CanonicalKey(row.Category), StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var category = group
+                    .GroupBy(row => row.Category, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(labelGroup => labelGroup.Count())
+                    .ThenByDescending(labelGroup => labelGroup.Sum(row => row.DeckCount))
+                    .ThenByDescending(labelGroup => labelGroup.Sum(row => row.Count))
+                    .ThenBy(labelGroup => labelGroup.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(labelGroup => CategoryCanonicalizer.Canonicalize(labelGroup.Key))
+                    .First();
+                var summaryDeckCount = deckCountByCanonicalKey.TryGetValue(group.Key, out var distinctDecks) ? distinctDecks : 0;
+                var deckShare = commanderDeckCount > 0
+                    ? (double)summaryDeckCount / commanderDeckCount
+                    : 0d;
+
+                return new CommanderCategorySummary(
+                    category,
+                    group.Sum(row => row.Count),
+                    summaryDeckCount,
+                    deckShare);
+            })
+            .Where(summary => summary.DeckCount >= 3 || summary.DeckShare >= 0.05d)
+            .Where(summary => !CategoryFilter.IsJunk(summary.Category))
+            .ToList();
+        var includedCategories = CategoryFilter.IncludedOrFallback(summaries.Select(summary => summary.Category));
+        var includedCategorySet = includedCategories.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        summaries = summaries
+            .Where(summary => includedCategorySet.Contains(summary.Category))
+            .OrderByDescending(summary => summary.DeckShare)
+            .ThenByDescending(summary => summary.DeckCount)
+            .ThenBy(summary => summary.Category, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new CommanderCategoryResult(trimmed, rows, summaries, deckCount, cardTotals);
+    }
+}

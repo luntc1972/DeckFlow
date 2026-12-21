@@ -1,4 +1,7 @@
+using DeckFlow.Hosting.Analytics;
+using DeckFlow.Web.Controllers.Admin;
 using DeckFlow.Web.Infrastructure;
+using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Analytics;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,8 +43,14 @@ public static class AnalyticsServiceCollectionExtensions
         // Store: singleton with lazy IServiceProvider per D-14 (Phase 7.1 errata pattern).
         // Do NOT inject IRequestMetricsStore anywhere via constructor — use CreateScope().
         services.AddSingleton<IRequestMetricsStore>(sp => new RequestMetricsStore(
-            sp.GetRequiredService<IWebHostEnvironment>(),
+            sp.GetRequiredService<IHostEnvironment>(),
             sp));
+
+        // Reader: resolves the same shared harvest-state connection per operation, deferred so
+        // the provider/connection string is read at call time exactly as the controller did.
+        services.AddSingleton(sp => new RequestMetricsReader(
+            () => DeckFlowDatabaseConnectionFactory.CreateHarvestStateConnection(sp.GetRequiredService<IHostEnvironment>()),
+            sp.GetRequiredService<ILogger<AdminAnalyticsController>>()));
 
         // Flusher: singleton + hosted service (mirrors HarvestScheduleCache pattern).
         // Takes IServiceProvider, not IRequestMetricsStore directly, so the DI graph has no cycle.

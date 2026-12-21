@@ -1,4 +1,5 @@
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.Caching.Memory;
 using System.Net;
@@ -263,8 +264,8 @@ public sealed class CommanderSpellbookServiceTests
             return Task.FromResult<string?>(json);
         }
 
-        var defaultService = new CommanderSpellbookService(factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync);
-        var agentService = new CommanderSpellbookService(
+        var defaultService = CommanderSpellbookComposition.Create(factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync);
+        var agentService = CommanderSpellbookComposition.Create(
             factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync, includeAgentDetail: true);
         DeckEntry[] entries = [MainboardEntry("Sol Ring"), MainboardEntry("Island")];
 
@@ -899,7 +900,7 @@ public sealed class CommanderSpellbookServiceTests
     private static CommanderSpellbookService BuildRecordingService(
         List<string> bodies,
         string response,
-        DeckFlow.Web.Services.Scryfall.ICanonicalCardNameResolver? canonicalCardNameResolver = null,
+        ICanonicalCardNameResolver? canonicalCardNameResolver = null,
         IMemoryCache? cache = null,
         Microsoft.Extensions.Logging.ILogger<CommanderSpellbookService>? logger = null)
     {

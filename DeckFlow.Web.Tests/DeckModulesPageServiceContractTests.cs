@@ -1,4 +1,5 @@
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
@@ -108,6 +109,11 @@ public sealed class DeckModulesPageServiceContractTests
 
     private sealed class StubManabaseAnalysisService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(string deckSource, string? deckName, ManabaseAnalysisOptions? options = null, CancellationToken cancellationToken = default)
         {
             var report = new ManabaseReport { ActualLands = 36, TargetLands = 36, ColorFindings = [], Summary = "" };

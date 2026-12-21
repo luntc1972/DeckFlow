@@ -1,6 +1,5 @@
 using System.Net;
 using DeckFlow.Core.Integration;
-using DeckFlow.Web.Services.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;
 using RestSharp;

@@ -299,6 +299,7 @@ public sealed class MultiAxisScorerTests
             [
                 "01122222222222", // gameChangerCount = 0
                 "22223333333333", // gameChangerCount = 1
+                "22223333333333", // gameChangerCount = 2
                 "22223333333333", // gameChangerCount = 3
                 "33333344444444", // gameChangerCount = 4
                 "33333344444444", // gameChangerCount = 9
@@ -313,7 +314,7 @@ public sealed class MultiAxisScorerTests
                 "4+ Game Changers and (1+ two-card combos or 6+ DeckFlow fast-mana sources)",
                 "10+ Game Changers",
             ];
-            int[] powerOuterValues = [0, 1, 3, 4, 9, 10];
+            int[] powerOuterValues = [0, 1, 2, 3, 4, 9, 10];
             int[] powerMiddleValues = [0, 1];
             int[] powerInnerValues = [0, 1, 2, 3, 4, 5, 6];
             for (var row = 0; row < powerOuterValues.Length; row++)
@@ -488,7 +489,7 @@ public sealed class MultiAxisScorerTests
                 }
             }
 
-            Assert.Equal(1116, cases);
+            Assert.Equal(1130, cases);
         }
         finally
         {

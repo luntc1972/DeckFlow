@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.CLI.AgentTools;
@@ -22,14 +23,17 @@ internal static class AgentToolOptions
         value == "chatgpt" ? AiPlatform.ChatGpt.Key : AiPlatform.Claude.Key;
 
     internal static string DescribeBracketRange(int firstTier, int lastTier) =>
-        string.Join(", ", Ruleset.Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= lastTier)
-            .Select(tier => $"{tier.Number} ({tier.Name})"));
+        CommanderRuleset.DescribeTiers(Ruleset.Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= lastTier));
 
     internal static CommanderBracketOption RequireBracket(string? value)
     {
-        if (TierReferenceParser.TryParse(value, out var tier, out var form)
-            && form != CommanderTierReferenceForm.LegacyName)
+        if (TierReferenceParser.TryParse(value, out var tier, out var form))
         {
+            if (form == CommanderTierReferenceForm.LegacyName)
+            {
+                throw new AgentToolInputException(TierReferenceParser.DescribeRetiredName(value!, tier));
+            }
+
             return CommanderBracketCatalog.FindByNumber(tier.Number)!;
         }
 

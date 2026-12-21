@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Web.Models;

@@ -1,9 +1,9 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Edhrec;
-using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Timeout;
 using RestSharp;

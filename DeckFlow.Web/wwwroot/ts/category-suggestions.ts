@@ -28,11 +28,8 @@
     exactSuggestionContextText: string;
     inferredCategoriesText: string;
     inferredSuggestionContextText: string;
-    edhrecCategoriesText: string;
-    edhrecSuggestionContextText: string;
     hasExactCategories: boolean;
     hasInferredCategories: boolean;
-    hasEdhrecCategories: boolean;
     taggerCategoriesText: string;
     taggerSuggestionContextText: string;
     hasTaggerCategories: boolean;
@@ -157,7 +154,6 @@
     toggleSuggestionPanel('weighted', false);
     toggleSuggestionPanel('exact', false);
     toggleSuggestionPanel('inferred', false);
-    toggleSuggestionPanel('edhrec', false);
     toggleSuggestionPanel('tagger', false);
     toggleSuggestionPanel('no-suggestions', false);
     toggleSuggestionPanel('lookup-hint', false);
@@ -224,13 +220,13 @@
     },
     ScryfallTagger: {
       title: 'Looking Up Tags',
-      message: 'Fetching functional tags from Scryfall Tagger.',
-      progress: 'Resolving card|Querying Scryfall Tagger|Finalizing tags',
+      message: 'Looking up functional tags in the Scryfall oracle-tag index.',
+      progress: 'Resolving card|Looking up oracle tags in the local index|Finalizing tags',
     },
     All: {
       title: 'Finding Categories',
-      message: 'Checking all sources: cached store and Scryfall Tagger.',
-      progress: 'Checking cached store|Querying Scryfall Tagger|Finalizing results',
+      message: 'Checking the cached store and the Scryfall oracle-tag index.',
+      progress: 'Checking cached store|Looking up oracle tags in the local index|Finalizing results',
     },
   };
 

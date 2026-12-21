@@ -5,7 +5,6 @@ internal sealed record CategorySuggestData(
     string CardName,
     IReadOnlyList<string> ExactCategories,
     IReadOnlyList<string> InferredCategories,
-    IReadOnlyList<string> EdhrecCategories,
     IReadOnlyList<string> TaggerCategories,
     IReadOnlyDictionary<string, int> CategoryDeckCounts,
     CardDeckTotalsData CardDeckTotals,

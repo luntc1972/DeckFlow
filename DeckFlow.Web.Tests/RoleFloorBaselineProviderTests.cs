@@ -317,7 +317,7 @@ public sealed class RoleFloorBaselineProviderTests : IDisposable
         string probe = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(probe))
         {
-            string candidate = Path.Combine(probe, "DeckFlow.Web", "Data", "role-floor-baseline", "latest.json");
+            string candidate = Path.Combine(probe, "DeckFlow.Hosting", "Data", "role-floor-baseline", "latest.json");
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -332,6 +332,6 @@ public sealed class RoleFloorBaselineProviderTests : IDisposable
             probe = parent ?? string.Empty;
         }
 
-        throw new FileNotFoundException("Could not locate DeckFlow.Web/Data/role-floor-baseline/latest.json.");
+        throw new FileNotFoundException("Could not locate DeckFlow.Hosting/Data/role-floor-baseline/latest.json.");
     }
 }

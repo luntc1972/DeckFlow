@@ -1,16 +1,17 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.PromptBuilders.Primer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.Web.Tests;
 
@@ -254,7 +255,7 @@ public sealed class DeckPrimerStalenessControllerTests
 
         var result = download ? await controller.DeckPrimerDownload(request) : await controller.DeckPrimer(request);
 
-        Assert.Equal(LiveBracketValidationTests.ValidBracketError, ViewModel(result).ErrorMessage);
+        Assert.Equal($"'Upgraded' is a retired bracket name; use 3 (Clash). {LiveBracketValidationTests.ValidBracketValues}", ViewModel(result).ErrorMessage);
     }
 
     [Theory]

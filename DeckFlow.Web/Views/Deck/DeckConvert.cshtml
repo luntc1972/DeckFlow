@@ -46,14 +46,14 @@
             <label class="mode-picker">
                 <span>Input method</span>
                 <select name="InputSource" data-df-select>
-                    <option value="PasteText" selected="@(inputSource == DeckFlow.Web.Models.DeckInputSource.PasteText ? "selected" : null)">Paste text</option>
-                    <option value="PublicUrl" selected="@(inputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl ? "selected" : null)">Public deck URL</option>
+                    <option value="PasteText" selected="@(inputSource == DeckFlow.Core.Models.DeckInputSource.PasteText ? "selected" : null)">Paste text</option>
+                    <option value="PublicUrl" selected="@(inputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl ? "selected" : null)">Public deck URL</option>
                 </select>
             </label>
             <button type="button" class="clear-cache-button" data-clear-cache data-clear-href="@Url.Content("~/convert")">Clear</button>
         </div>
 
-        <label class="field @(inputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-convert-panel="url">
+        <label class="field @(inputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-convert-panel="url">
         <span>Public deck URL</span>
         <input type="url" name="DeckUrl" value="@Model.Request.DeckUrl" autocomplete="url" inputmode="url" placeholder="https://moxfield.com/decks/… or https://archidekt.com/decks/…" />
         @if (isMoxfieldSource)
@@ -61,7 +61,7 @@
             @await Html.PartialAsync("_DeckFlowBridgeHint")
         }
         </label>
-        <label class="field @(inputSource == DeckFlow.Web.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-convert-panel="text">
+        <label class="field @(inputSource == DeckFlow.Core.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-convert-panel="text">
         <span>Deck export text (Moxfield, Archidekt, or MTG Arena)</span>
         <textarea autocomplete="off" name="DeckText" spellcheck="false">@Model.Request.DeckText</textarea>
         @if (isMoxfieldSource)

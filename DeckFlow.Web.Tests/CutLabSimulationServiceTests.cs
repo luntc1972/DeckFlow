@@ -5,12 +5,12 @@ using System.Linq;
 using System.Reflection;
 
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

@@ -64,7 +64,7 @@ public static class DeckModulesDecklistSerializer
     }
 
     /// <summary>
-    /// Builds the decklist text handed to <see cref="DeckFlow.Web.Services.Manabase.IManabaseAnalysisService"/>:
+    /// Builds the decklist text handed to <see cref="DeckFlow.Core.Manabase.IManabaseAnalysisService"/>:
     /// the Command Zone and Mainboard sections only. Swap lines (IN/OUT/RESET) describe baseline-relative
     /// deltas, not decklist contents, and must never be fed to the analyzer as deck input.
     /// </summary>

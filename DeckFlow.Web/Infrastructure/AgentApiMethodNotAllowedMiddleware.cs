@@ -1,4 +1,4 @@
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Http;
 
 namespace DeckFlow.Web.Infrastructure;

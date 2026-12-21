@@ -8,7 +8,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -29,6 +31,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.ObjectPool;
 using Xunit;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 
@@ -199,9 +202,9 @@ public sealed class ManabaseFocusedTierTests
         var controller = new ManabaseController(
             service,
             new StubCardSearchService(),
-            new ManabaseRunService(service, new FakeFeatureFlagCache(new Dictionary<string, bool>
+            ManabaseRunComposition.Create(service, new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.FocusedTierFlagKey] = focusedTierEnabled,
+                [ManabaseAnalysisFlagKeys.FocusedTierFlagKey] = focusedTierEnabled,
             }), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
@@ -360,6 +363,11 @@ public sealed class ManabaseFocusedTierTests
 
     private sealed class EchoService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(
             string deckSource,
             string? deckName,
@@ -391,6 +399,11 @@ public sealed class ManabaseFocusedTierTests
 
     private sealed class SelectionRequiredService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(
             string deckSource,
             string? deckName,
@@ -423,6 +436,11 @@ public sealed class ManabaseFocusedTierTests
 
     private sealed class ThrowingService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         private readonly Exception _exception;
 
         public ThrowingService(Exception exception) => _exception = exception;

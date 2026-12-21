@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Mvc;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Categories;
 
 namespace DeckFlow.Web.Controllers;
 
@@ -120,8 +120,6 @@ public sealed class DeckCategoriesController : DeckToolControllerBase
                 ExactSuggestionContextText = "These are exact card-name matches found in the Archidekt reference deck you provided.",
                 InferredCategoriesText = CategorySuggestionReporter.ToText(result.InferredCategories, result.CardName),
                 InferredSuggestionContextText = "These come from the local cached store built from recent Archidekt decks.",
-                EdhrecCategoriesText = CategorySuggestionReporter.ToText(result.EdhrecCategories, result.CardName),
-                EdhrecSuggestionContextText = "These themes/tags are inferred from EDHREC’s deck data that include the card.",
                 TaggerCategoriesText = CategorySuggestionReporter.ToText(result.TaggerCategories, result.CardName),
                 TaggerSuggestionContextText = "These are community-curated functional tags from Scryfall Tagger.",
                 NoSuggestionsFound = result.NothingFound,

@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AngleSharp" Version="1.7.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
     <PackageReference Include="RichardSzalay.MockHttp" Version="7.1.0" />
     <PackageReference Include="RestSharp" Version="114.0.0" />
@@ -24,8 +25,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\DeckFlow.Core.Tests\Commander\SharedBracketFixture.cs" Link="Bracket\SharedBracketFixture.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\Commander\FakeSpellbookService.cs" Link="Bracket\FakeSpellbookService.cs" />
+    <Compile Include="..\TestSupport\Commander\SharedBracketFixture.cs" Link="Bracket\SharedBracketFixture.cs" />
+    <Compile Include="..\TestSupport\Commander\FakeSpellbookService.cs" Link="Bracket\FakeSpellbookService.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -41,6 +42,29 @@
     <Content Include="Fixtures\CutLab\proven-equivalence-cases.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+    <Compile Include="..\TestSupport\AnalysisGoldens.cs" Link="AnalysisGoldens.cs" />
+    <Compile Include="..\TestSupport\FakeTimeProvider.cs" Link="FakeTimeProvider.cs" />
+    <Compile Include="..\TestSupport\Infrastructure\EnvScope.cs" Link="Infrastructure\EnvScope.cs" />
+    <Compile Include="..\TestSupport\Integration\PostgresContainerFixture.cs" Link="Integration\PostgresContainerFixture.cs" />
+    <Compile Include="..\TestSupport\Integration\PostgresFactAttribute.cs" Link="Integration\PostgresFactAttribute.cs" />
+    <Compile Include="..\TestSupport\Integration\PostgresTheoryAttribute.cs" Link="Integration\PostgresTheoryAttribute.cs" />
+    <Compile Include="..\TestSupport\PacketByteIdentityFixtures.cs" Link="PacketByteIdentityFixtures.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\CapturingLogger.cs" Link="TestDoubles\CapturingLogger.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeCanonicalCardNameResolver.cs" Link="TestDoubles\FakeCanonicalCardNameResolver.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeCategoryKnowledgeStore.cs" Link="TestDoubles\FakeCategoryKnowledgeStore.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeCommanderCategoryNormsProvider.cs" Link="TestDoubles\FakeCommanderCategoryNormsProvider.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeFeatureFlagCache.cs" Link="TestDoubles\FakeFeatureFlagCache.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeHttpClientFactory.cs" Link="TestDoubles\FakeHttpClientFactory.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeLogger.cs" Link="TestDoubles\FakeLogger.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeResiliencePipelineProvider.cs" Link="TestDoubles\FakeResiliencePipelineProvider.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeScryfallRestClientFactory.cs" Link="TestDoubles\FakeScryfallRestClientFactory.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\ManualFlightTimeProvider.cs" Link="TestDoubles\ManualFlightTimeProvider.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\StubHttpMessageHandler.cs" Link="TestDoubles\StubHttpMessageHandler.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\TestServiceFactory.cs" Link="TestDoubles\TestServiceFactory.cs" />
   </ItemGroup>
 
 </Project>

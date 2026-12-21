@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 
@@ -50,12 +51,6 @@ public sealed class DeckDiffViewModel
 
     /// <summary>Prompt context explaining inferred category suggestions.</summary>
     public string? InferredSuggestionContextText { get; init; }
-
-    /// <summary>Fallback category hints derived from EDHREC themes.</summary>
-    public string? EdhrecCategoriesText { get; init; }
-
-    /// <summary>Prompt context explaining EDHREC-derived category hints.</summary>
-    public string? EdhrecSuggestionContextText { get; init; }
 
     /// <summary>Category hints returned by Scryfall Tagger.</summary>
     public string? TaggerCategoriesText { get; init; }

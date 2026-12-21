@@ -1,10 +1,26 @@
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
+using DeckFlow.Core.Commander;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Tests;
 
 public sealed class FollowUpPromptContractTests
 {
+    [Fact]
+    public void AssertNoCedh_AcceptsTextWithoutCedh()
+    {
+        CommanderPromptContractAssertions.AssertNoCedh("Bracket 4: High-Power");
+    }
+
+    [Theory]
+    [InlineData("cEDH")]
+    [InlineData("CEDH")]
+    public void AssertNoCedh_RejectsCedhRegardlessOfCase(string prompt)
+    {
+        Assert.Throws<Xunit.Sdk.DoesNotContainException>(
+            () => CommanderPromptContractAssertions.AssertNoCedh(prompt));
+    }
+
     [Theory]
     [InlineData("ChatGPT")]
     [InlineData("Claude")]
@@ -28,8 +44,9 @@ public sealed class FollowUpPromptContractTests
 
         var prompt = variant.Build(comparisonSchemaJson);
 
-        Assert.Contains("\"deck_a_bracket\": \"Bracket 3: Clash\"", prompt, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("\"deck_b_bracket\": \"Bracket 4: High-Power\"", prompt, StringComparison.OrdinalIgnoreCase);
+        var ruleset = CommanderRuleset.LoadEmbedded();
+        Assert.Contains($"\"deck_a_bracket\": \"Bracket 3: {ruleset.GetTier(3).Name}\"", prompt, StringComparison.Ordinal);
+        Assert.Contains($"\"deck_b_bracket\": \"Bracket 4: {ruleset.GetTier(4).Name}\"", prompt, StringComparison.Ordinal);
         CommanderPromptContractAssertions.AssertCurrentWording(prompt, platform);
         CommanderPromptContractAssertions.AssertNoCedh(prompt);
     }

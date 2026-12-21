@@ -4,6 +4,7 @@ using System.Data.Common;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers.Api;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 
@@ -62,7 +64,6 @@ public sealed class SuggestionsApiControllerTests
             Array.Empty<string>(),
             new[] { "Draw", "Ramp" },
             Array.Empty<string>(),
-            Array.Empty<string>(),
             new Dictionary<string, int>(StringComparer.Ordinal),
             new CardDeckTotals(3, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["mainboard"] = 3 }),
             new[] { "cached store" },
@@ -92,7 +93,6 @@ public sealed class SuggestionsApiControllerTests
             "Guardian Project",
             ["Card Draw", "Ramp"],
             ["Draw", "Protection"],
-            ["Protection"],
             ["Protection", "Tutor"],
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
@@ -104,7 +104,7 @@ public sealed class SuggestionsApiControllerTests
             {
                 ["mainboard"] = 60
             }),
-            ["reference deck", "cached store", "EDHREC", "Scryfall Tagger"],
+            ["reference deck", "cached store", "Scryfall Tagger"],
             false);
 
         var controller = CreateController(
@@ -123,17 +123,17 @@ public sealed class SuggestionsApiControllerTests
             payload.WeightedCategories,
             row =>
             {
-                Assert.Equal("Protection", row.Category);
-                Assert.Equal(120, row.DeckCount);
-                Assert.Equal(100, row.Percent);
-                Assert.Equal(3, row.SourceCount);
-                Assert.Equal(4, row.SourceTotal);
-            },
-            row =>
-            {
                 Assert.Equal("Draw", row.Category);
                 Assert.Equal(70, row.DeckCount);
                 Assert.Equal(100, row.Percent);
+            },
+            row =>
+            {
+                Assert.Equal("Protection", row.Category);
+                Assert.Equal(120, row.DeckCount);
+                Assert.Equal(100, row.Percent);
+                Assert.Equal(2, row.SourceCount);
+                Assert.Equal(3, row.SourceTotal);
             },
             row =>
             {
@@ -147,7 +147,7 @@ public sealed class SuggestionsApiControllerTests
                 Assert.Null(row.DeckCount);
                 Assert.Null(row.Percent);
                 Assert.Equal(1, row.SourceCount);
-                Assert.Equal(4, row.SourceTotal);
+                Assert.Equal(3, row.SourceTotal);
             });
     }
 
@@ -158,7 +158,6 @@ public sealed class SuggestionsApiControllerTests
             "Guardian Project",
             Array.Empty<string>(),
             Array.Empty<string>(),
-            ["Ramp"],
             ["Protection", "Draw"],
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
@@ -169,7 +168,7 @@ public sealed class SuggestionsApiControllerTests
             {
                 ["mainboard"] = 60
             }),
-            ["EDHREC", "Scryfall Tagger"],
+            ["Scryfall Tagger"],
             false);
 
         var controller = CreateController(
@@ -186,7 +185,7 @@ public sealed class SuggestionsApiControllerTests
         var ok = Assert.IsType<OkObjectResult>(response.Result);
         var payload = Assert.IsType<CategorySuggestionApiResponse>(ok.Value);
         var mergedCategoriesText = Assert.IsType<string>(payload.MergedCategoriesText);
-        Assert.Equal("- Ramp" + Environment.NewLine + "- Draw" + Environment.NewLine + "- Protection", mergedCategoriesText);
+        Assert.Equal("- Draw" + Environment.NewLine + "- Protection", mergedCategoriesText);
         Assert.Equal(
             payload.WeightedCategories.Select(row => row.Category),
             mergedCategoriesText.Split(Environment.NewLine).Select(line => line[2..]));
@@ -197,7 +196,6 @@ public sealed class SuggestionsApiControllerTests
     {
         var result = new CategorySuggestionResult(
             "Esper Sentinel",
-            Array.Empty<string>(),
             Array.Empty<string>(),
             Array.Empty<string>(),
             new[] { "Protection", "Value" },

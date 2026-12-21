@@ -715,6 +715,17 @@ public sealed class CutLabRoleAssignerTests
     }
 
     [Theory]
+    [InlineData("casual", ManabaseMode.Casual)]
+    [InlineData("focused", ManabaseMode.Focused)]
+    [InlineData("cedh", ManabaseMode.Cedh)]
+    [InlineData("3", ManabaseMode.Casual)]
+    [InlineData("   ", ManabaseMode.Casual)]
+    public void ResolveMode_MapsStableKeysAndDefaultsForUnknownValues(string playExperience, ManabaseMode expected)
+    {
+        Assert.Equal(expected, CutLabRoleAssigner.ResolveMode(playExperience));
+    }
+
+    [Theory]
     [InlineData("cEDH", ManabaseMode.Cedh)]
     [InlineData("CeDh", ManabaseMode.Cedh)]
     [InlineData("Focused", ManabaseMode.Focused)]

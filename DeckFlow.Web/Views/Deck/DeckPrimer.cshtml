@@ -3,6 +3,7 @@
 @using DeckFlow.Web.Configuration
 @using DeckFlow.Web.Services.Tools
 @using Microsoft.Extensions.Options
+@using DeckFlow.Core.Models
 @model DeckFlow.Web.Models.DeckPrimerViewModel
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
 @{
@@ -14,20 +15,20 @@
     var promptCopyDescription = promptCopyDisabled ? "stale-prompt-ruleset" : null;
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
-    var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
-    var selectedBracket = DeckFlow.Web.Models.CommanderBracketCatalog.Find(Model.Request.TargetCommanderBracket)
-        ?? DeckFlow.Web.Models.CommanderBracketCatalog.FindByNumber(4)
+    var commanderBrackets = DeckFlow.Core.Commander.CommanderBracketCatalog.Options;
+    var selectedBracket = DeckFlow.Core.Commander.CommanderBracketCatalog.Find(Model.Request.TargetCommanderBracket)
+        ?? DeckFlow.Core.Commander.CommanderBracketCatalog.FindByNumber(4)
         ?? commanderBrackets.First();
     var selectedSectionIds = Model.Request.SelectedSectionIds.Count > 0
-        ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value, Model.Request.CedhIntent)
-        : DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value, Model.Request.CedhIntent);
+        ? DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value, Model.Request.CedhIntent)
+        : DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value, Model.Request.CedhIntent);
     var selectedSectionSet = new HashSet<string>(selectedSectionIds, StringComparer.OrdinalIgnoreCase);
     var isCedhBracket = selectedBracket.Number == 5 && Model.Request.CedhIntent;
-    var selectedPrimerStyle = Model.Request.PrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh && !isCedhBracket
-        ? DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich
+    var selectedPrimerStyle = Model.Request.PrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.FullCedh && !isCedhBracket
+        ? DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.MoxfieldRich
         : Model.Request.PrimerStyle;
-    var cedhOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.CedhOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
-    var casualOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.CasualOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+    var cedhOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.CedhOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+    var casualOnlySectionIdsJson = JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.CasualOnlySectionIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
     var promptBytes = string.IsNullOrWhiteSpace(Model.PrimerPromptText) ? 0 : Encoding.UTF8.GetByteCount(Model.PrimerPromptText);
     var promptKb = promptBytes / 1024d;
     var pasteWarn = !string.IsNullOrWhiteSpace(Model.PrimerPromptText)
@@ -147,17 +148,17 @@
             <label class="field">
                 <span>Input method</span>
                 <select name="DeckInputSource" data-df-select>
-                    <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PasteText)">Paste text</option>
-                    <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl)">Use public deck URL</option>
+                    <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PasteText)">Paste text</option>
+                    <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl)">Use public deck URL</option>
                 </select>
             </label>
-            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-sync-panel="primer-deck-url">
+            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-sync-panel="primer-deck-url">
                 <span>Public deck URL</span>
                 <input type="url" name="DeckUrl" value="@Model.Request.DeckUrl" autocomplete="url" inputmode="url" placeholder="https://moxfield.com/decks/… or https://archidekt.com/decks/…" />
                 <small class="sync-column__hint">Required for URL import. Paste a public Moxfield or Archidekt deck URL.</small>
                 @await Html.PartialAsync("_DeckFlowBridgeHint")
             </label>
-            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-sync-panel="primer-deck-text">
+            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-sync-panel="primer-deck-text">
                 <span>Deck export text</span>
                 <textarea autocomplete="off" name="DeckText" spellcheck="false">@Model.Request.DeckText</textarea>
                 <small class="sync-column__hint">Required for paste import. Paste the deck export text directly.</small>
@@ -193,8 +194,8 @@
                     {
                         <option value="@bracket.Value" data-tier-number="@bracket.Number"
                                 selected="@(string.Equals(selectedBracket.Value, bracket.Value, StringComparison.OrdinalIgnoreCase))"
-                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))"
-                                data-cedh-preset-ids="@(bracket.Number == 5 ? JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: true)) : null)">@bracket.Label</option>
+                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))"
+                                data-cedh-preset-ids="@(bracket.Number == 5 ? JsonSerializer.Serialize(DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: true)) : null)">@bracket.Label</option>
                     }
                 </select>
                 <small class="sync-column__hint">The bracket preset controls the default primer emphasis and gates cEDH-only versus casual-only sections.</small>
@@ -216,15 +217,15 @@
                 <label class="manabase-pill">
                     <input type="radio"
                            name="PrimerStyle"
-                           value="@DeckFlow.Web.Models.PrimerOutputStyle.Standard"
-                           checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.Standard ? "checked" : null)" />
+                           value="@DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.Standard"
+                           checked="@(selectedPrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.Standard ? "checked" : null)" />
                     <span>Standard</span>
                 </label>
                 <label class="manabase-pill">
                     <input type="radio"
                            name="PrimerStyle"
-                           value="@DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich"
-                           checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich ? "checked" : null)" />
+                           value="@DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.MoxfieldRich"
+                           checked="@(selectedPrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.MoxfieldRich ? "checked" : null)" />
                     <span>Moxfield-style rich</span>
                 </label>
                 <label class="manabase-pill"
@@ -232,9 +233,9 @@
                        @(isCedhBracket ? null : "hidden")>
                     <input type="radio"
                            name="PrimerStyle"
-                           value="@DeckFlow.Web.Models.PrimerOutputStyle.FullCedh"
+                           value="@DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.FullCedh"
                            disabled="@(!isCedhBracket)"
-                           checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh ? "checked" : null)" />
+                           checked="@(selectedPrimerStyle == DeckFlow.Core.Analysis.Primer.PrimerOutputStyle.FullCedh ? "checked" : null)" />
                     <span>Full cEDH primer</span>
                 </label>
             </div>
@@ -244,7 +245,7 @@
             <p class="manabase-help" data-primer-cedh-style @(isCedhBracket ? null : "hidden")>Full cEDH primer builds the most complete cEDH primer: all cEDH sections plus fast-mana, stax, free-interaction, and meta-matchup depth.</p>
         </fieldset>
 
-        @foreach (var group in DeckFlow.Web.Models.PrimerSectionCatalog.Groups)
+        @foreach (var group in DeckFlow.Core.Analysis.Primer.PrimerSectionCatalog.Groups)
         {
             var visibleSections = group.Sections
                 .Where(entry =>

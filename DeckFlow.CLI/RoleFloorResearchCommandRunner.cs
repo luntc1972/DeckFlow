@@ -7,18 +7,19 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Research;
 using DeckFlow.Core.Storage;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Http;
-using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -68,7 +69,7 @@ internal static class RoleFloorResearchCommandRunner
     private const string PriorLandStudyDate = "2026-07-16";
     private const string PriorLandStudyPath = ".planning/archive/2026-cycles/research/2026-07-16-edhrec-bracket-land-data.md";
     private const int LandsCalibrationMinCommanders = 3;
-    // Source: DeckFlow.Web/Data/manabase-baseline/latest.json, $.brackets[*].avgLands. This is the
+    // Source: DeckFlow.Hosting/Data/manabase-baseline/latest.json, $.brackets[*].avgLands. This is the
     // live shipped snapshot that resolves Cut Lab's lands floor default today via
     // EdhrecAveragesConverter -> IManabaseBaselineProvider -> CutLabFloorDefaults.ResolveLandsDefault.
     private static readonly IReadOnlyDictionary<int, double> LiveBaselineLandBracketMeans = new Dictionary<int, double>
@@ -78,7 +79,7 @@ internal static class RoleFloorResearchCommandRunner
         [4] = 34.5,
         [5] = 30.5,
     };
-    private const string LiveBaselineSnapshotPath = "DeckFlow.Web/Data/manabase-baseline/latest.json";
+    private const string LiveBaselineSnapshotPath = "DeckFlow.Hosting/Data/manabase-baseline/latest.json";
     private const string LiveBaselineGeneratedUtc = "2026-07-17T21:38:00Z";
     // Why: the 2026-07-16 prior set the per-cell EDHREC floor at 400 decks backing the cell, and
     // the manifest's min_decks: 8000 is the commander-selection floor for which commanders were
@@ -598,7 +599,12 @@ internal static class RoleFloorResearchCommandRunner
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowResiliencePipelines();
         services.AddCliFeatureFlags();
-        services.AddSingleton<IScryfallRestClientFactory, ScryfallRestClientFactory>();
+        services.AddSingleton<IScryfallRestClientFactory>(serviceProvider =>
+        {
+            var httpClientFactory = serviceProvider.GetRequiredService<IHttpClientFactory>();
+            return new ScryfallRestClientFactory(
+                () => httpClientFactory.CreateClient(ScryfallRestClientFactory.HttpClientName));
+        });
         services.AddSingleton(serviceProvider => new ScryfallCollectionCardCache(
             serviceProvider.GetService<IFeatureFlagCache>(),
             serviceProvider.GetService<ILogger<ScryfallCollectionCardCache>>()));
@@ -1113,7 +1119,7 @@ internal static class RoleFloorResearchCommandRunner
         // and B5 THIN (40), so a one-cell bracket figure is treated as a single deck's number
         // wearing the costume of an average rather than presented as supported. That matches the
         // independent B1 omission already present in ManabaseAnalysisService.cs:603-605 and the
-        // committed DeckFlow.Web/Data/manabase-baseline/latest.json snapshot.
+        // committed DeckFlow.Hosting/Data/manabase-baseline/latest.json snapshot.
         return "reported";
     }
 

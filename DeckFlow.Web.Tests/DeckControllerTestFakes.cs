@@ -3,10 +3,17 @@ using System.Collections.Generic;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
+using DeckFlow.Core.Integration.Scryfall;
 
 namespace DeckFlow.Web.Tests;
 

@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- Studio is a standalone host; project references provide assemblies, not host content. -->
+    <!-- Studio is a standalone host; child project references (Core, ContentIngestion, Hosting) provide assemblies, not host content. -->
     <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
     <_GetChildProjectCopyToPublishDirectoryItems>false</_GetChildProjectCopyToPublishDirectoryItems>
     <UserSecretsId>9b9eba2b-de02-4f06-901c-abef7d2719d6</UserSecretsId>
@@ -12,16 +12,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
-    <ProjectReference Include="..\DeckFlow.Web\DeckFlow.Web.csproj" />
+    <ProjectReference Include="..\DeckFlow.ContentIngestion\DeckFlow.ContentIngestion.csproj" />
+    <ProjectReference Include="..\DeckFlow.Hosting\DeckFlow.Hosting.csproj" />
+    <Content Include="..\DeckFlow.Web\Data\oracle-tags\latest.json"
+             Link="oracle-tags\latest.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-
-  <!-- Do not import Web's static asset manifest into Studio's independent host. -->
-  <Target Name="ExcludeWebStaticAssets" AfterTargets="ResolveReferencedProjectsStaticWebAssetsConfiguration">
-    <ItemGroup>
-      <StaticWebAssetProjectConfiguration Remove="@(StaticWebAssetProjectConfiguration)"
-                                          Condition="'%(Filename)' == 'DeckFlow.Web'" />
-    </ItemGroup>
-  </Target>
 
   <ItemGroup>
     <!-- Why: Studio.Tests exercises internal service seams, including ArtifactPathSafety

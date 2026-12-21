@@ -31,7 +31,10 @@ public static class OracleTagBulkParser
                     ReadIds(root.GetProperty("child_ids")),
                     root.GetProperty("taggings").EnumerateArray()
                         .Select(t => new OracleTagging(t.GetProperty("oracle_id").GetGuid(), RequiredString(t.GetProperty("weight"))))
-                        .ToArray()));
+                        .ToArray())
+                {
+                    Label = root.TryGetProperty("label", out var label) ? label.GetString() : null,
+                });
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
             {
@@ -59,7 +62,7 @@ public static class OracleTagBulkParser
     }
 
     private static Guid[] ReadIds(JsonElement element) =>
-        element.EnumerateArray().Select(id => id.GetGuid()).ToArray();
+        element.ValueKind == JsonValueKind.Null ? [] : element.EnumerateArray().Select(id => id.GetGuid()).ToArray();
 
     private static string RequiredString(JsonElement element) =>
         element.GetString() ?? throw new FormatException("Expected a non-null string.");

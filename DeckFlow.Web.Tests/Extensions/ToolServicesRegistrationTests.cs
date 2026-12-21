@@ -1,28 +1,32 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Discovery;
-using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Tests.Infrastructure;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using RestSharp;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Knowledge.Discovery;
+using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests.Extensions;
 
@@ -36,8 +40,6 @@ public sealed class ToolServicesRegistrationTests
         (typeof(IRoleFloorBaselineProvider), ServiceLifetime.Singleton),
         (typeof(IManabaseBaselineProvider), ServiceLifetime.Singleton),
         (typeof(ICommanderStapleProvider), ServiceLifetime.Singleton),
-        (typeof(EdhrecCardLookup), ServiceLifetime.Singleton),
-        (typeof(IEdhrecCardLookup), ServiceLifetime.Singleton),
         (typeof(IEdhrecCommanderThemeService), ServiceLifetime.Singleton),
         (typeof(IMoxfieldDeckImporter), ServiceLifetime.Singleton),
         (typeof(IArchidektDeckImporter), ServiceLifetime.Singleton),
@@ -124,7 +126,7 @@ public sealed class ToolServicesRegistrationTests
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(AppContext.BaseDirectory));
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(AppContext.BaseDirectory));
         services.AddSingleton<ICategoryKnowledgeReader>(new FakeCategoryKnowledgeReader());
         services.AddSingleton<ICategoryObservationWriter>(new FakeCategoryObservationWriter());
         services.AddSingleton<IFeatureFlagCache>(new FakeFeatureFlagCache());
@@ -137,6 +139,9 @@ public sealed class ToolServicesRegistrationTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();
         using var otherScope = provider.CreateScope();
+        // Why: resolving path-dependent bundled providers proves the generic-only host environment suffices.
+        Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
+        Assert.True(provider.GetRequiredService<ICedhLandBaselineProvider>().TryGetBaseline(["Kinnan, Bonder Prodigy"], out _, out _, out _, out _));
         Assert.Same(scope.ServiceProvider.GetRequiredService<ICommanderCardSearch>(),
             otherScope.ServiceProvider.GetRequiredService<ICommanderCardSearch>());
         Assert.NotSame(scope.ServiceProvider.GetRequiredService<IDeckCommanderLoader>(),
@@ -164,7 +169,7 @@ public sealed class ToolServicesRegistrationTests
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(AppContext.BaseDirectory));
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(AppContext.BaseDirectory));
         services.AddSingleton<ICategoryKnowledgeReader>(new FakeCategoryKnowledgeReader());
         services.AddSingleton<ICategoryObservationWriter>(new FakeCategoryObservationWriter());
         services.AddSingleton<IFeatureFlagCache>(new FakeFeatureFlagCache());
@@ -176,6 +181,9 @@ public sealed class ToolServicesRegistrationTests
         static MemoizingDeckEntryLoader Loader(object service) => Assert.IsType<MemoizingDeckEntryLoader>(
             service.GetType().GetField("_deckEntryLoader", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(service));
 
+        // Why: the registered classifier must be the Core implementation, composed through the Web adapters.
+        Assert.IsType<BracketClassificationService>(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
+        Assert.IsType<CommanderSpellbookService>(provider.GetRequiredService<ICommanderSpellbookService>());
         var first = Loader(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
         Assert.Same(first, Loader(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>()));
         var second = Loader(otherScope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
@@ -276,12 +284,8 @@ public sealed class ToolServicesRegistrationTests
             string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100) => throw new NotSupportedException();
     }
 
-    private sealed class StubWebHostEnvironment(string contentRootPath) : IWebHostEnvironment
+    private sealed class StubHostEnvironment(string contentRootPath) : IHostEnvironment
     {
-        public string WebRootPath { get; set; } = contentRootPath;
-
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-
         public string ApplicationName { get; set; } = "DeckFlow.Web.Tests";
 
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();

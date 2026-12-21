@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
@@ -31,18 +32,10 @@ public sealed class CategorySuggestionApiResponse
     public string InferredCategoriesText { get; init; } = string.Empty;
     /// <summary>Prompt context explaining locally inferred categories.</summary>
     public string InferredSuggestionContextText { get; init; } = string.Empty;
-    /// <summary>
-    /// Fallback themes inferred from EDHREC data.
-    /// </summary>
-    public string EdhrecCategoriesText { get; init; } = string.Empty;
-    /// <summary>Prompt context explaining EDHREC-derived category hints.</summary>
-    public string EdhrecSuggestionContextText { get; init; } = string.Empty;
     /// <summary>Whether the response includes exact reference-deck categories.</summary>
     public bool HasExactCategories { get; init; }
     /// <summary>Whether the response includes locally inferred categories.</summary>
     public bool HasInferredCategories { get; init; }
-    /// <summary>Whether the response includes EDHREC-derived category hints.</summary>
-    public bool HasEdhrecCategories { get; init; }
     /// <summary>
     /// Oracle/functional tags from Scryfall Tagger.
     /// </summary>

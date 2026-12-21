@@ -2,6 +2,7 @@ using System.Net;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
@@ -15,7 +16,6 @@ using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Harvest;
-using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Web.Tests.TestDoubles;
 using Microsoft.Extensions.Caching.Memory;
@@ -4765,7 +4765,9 @@ public sealed class CutLabPageServiceTests
         services.AddSingleton<IDeckEntryLoader>(new FakeLoader([]));
         services.AddSingleton<IScryfallCardResolver>(new FakeResolver([]));
         services.AddSingleton<ScryfallCollectionCardCache>();
-        services.AddSingleton<ScryfallReferenceResolver>();
+        services.AddSingleton(provider => new ScryfallReferenceResolver(
+            provider.GetRequiredService<IScryfallCardResolver>(),
+            provider.GetRequiredService<ScryfallCollectionCardCache>()));
         services.AddSingleton<ICommanderBanListService>(new FakeBanListService([]));
         if (!omitManabaseBaseline)
         {

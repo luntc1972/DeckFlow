@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.Caching.Memory;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.CLI.Agent;
 

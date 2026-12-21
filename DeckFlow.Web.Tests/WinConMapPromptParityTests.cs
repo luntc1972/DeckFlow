@@ -3,9 +3,10 @@
 // WINCON-04: the win-condition/combo map block must appear in all three paste artifacts, and the
 // flag-OFF (null winConMapText) path must stay byte-identical.
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

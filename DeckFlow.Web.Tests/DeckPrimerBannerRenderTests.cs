@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using AngleSharp.Html.Parser;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
@@ -23,6 +24,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.ObjectPool;
 using Microsoft.Extensions.Options;
 using Xunit;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.Web.Tests;
 
@@ -256,6 +258,26 @@ public sealed class DeckPrimerBannerRenderTests
         Assert.Equal(!effectiveCedh, style.HasAttribute("disabled"));
     }
 
+    [Fact]
+    public async Task DeckPrimerView_WithFullCedhPostedAtHighPower_SelectsMoxfieldRich()
+    {
+        var model = BuildModel(
+            staleDetectionEnabled: false,
+            generatedPrimerHash: null,
+            isStale: false,
+            changedCardCount: null,
+            primerPromptText: string.Empty,
+            bracket: "High-Power");
+        model.Request.PrimerStyle = PrimerOutputStyle.FullCedh;
+
+        var document = new HtmlParser().ParseDocument(await RenderDeckPrimerViewAsync(model));
+
+        var fullCedh = Assert.Single(document.QuerySelectorAll("input[name=PrimerStyle][value=FullCedh]"));
+        var rich = Assert.Single(document.QuerySelectorAll("input[name=PrimerStyle][value=MoxfieldRich]"));
+        Assert.True(fullCedh.HasAttribute("disabled"));
+        Assert.True(rich.HasAttribute("checked"));
+    }
+
     private static DeckPrimerViewModel BuildModel(
         bool staleDetectionEnabled,
         string? generatedPrimerHash,
@@ -310,7 +332,7 @@ public sealed class DeckPrimerBannerRenderTests
         services.AddLogging();
         services.AddDataProtection();
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
-        services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());
+        services.AddSingleton<DeckFlow.Core.Integration.IFeatureFlagCache>(new FakeFeatureFlagCache());
         services.AddSingleton<IOptions<AiPlatformOptions>>(Options.Create(new AiPlatformOptions()));
         services.AddControllersWithViews().AddApplicationPart(typeof(DeckPrimerController).Assembly);
 

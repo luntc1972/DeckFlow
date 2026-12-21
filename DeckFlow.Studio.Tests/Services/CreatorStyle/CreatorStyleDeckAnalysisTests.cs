@@ -1,11 +1,11 @@
 using System.Net;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
-using DeckFlow.Web.Services.Manabase;
 using RestSharp;
 using Xunit;
 

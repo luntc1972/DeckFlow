@@ -1,3 +1,5 @@
+using DeckFlow.Core.Analysis.Primer;
+
 namespace DeckFlow.Web.Tests;
 
 /// <summary>Golden constants for <see cref="DeckPrimerByteIdentityTests"/>, captured from a real

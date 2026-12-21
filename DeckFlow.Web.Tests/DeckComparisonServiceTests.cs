@@ -1,11 +1,14 @@
 using System.Net;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using RestSharp;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 
@@ -16,6 +19,48 @@ namespace DeckFlow.Web.Tests;
 /// </summary>
 public sealed class DeckComparisonServiceTests
 {
+    [Theory]
+    [InlineData(3, 3, "Deck A", "Deck B", 2, true)]
+    [InlineData(4, 3, "Deck A", "Deck B", 2, false)]
+    [InlineData(3, 4, "Deck A", "Deck B", 2, false)]
+    [InlineData(3, 3, "Renamed A", "Deck B", 2, false)]
+    [InlineData(3, 3, "Deck A", "Renamed B", 2, false)]
+    [InlineData(3, 3, "Deck A", "Deck B", 3, false)]
+    [InlineData(3, 3, " Deck A ", " Deck B ", 2, true)]
+    public async Task TryComputeCacheKeyAsync_UsesComparisonPromptInputs(
+        int deckATier, int deckBTier, string deckAName, string deckBName, int workflowStep, bool expectSameKey)
+    {
+        var service = CreateService();
+
+        Task<string?> ComputeKey(int tierA, int tierB, string nameA, string nameB, int step) =>
+            service.TryComputeCacheKeyAsync(new DeckComparisonRequest
+            {
+                DeckASource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n1 Sol Ring",
+                DeckBSource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n1 Arcane Signet",
+                DeckABracket = "Clash",
+                DeckBBracket = "Clash",
+                DeckABracketTier = tierA,
+                DeckBBracketTier = tierB,
+                DeckAName = nameA,
+                DeckBName = nameB,
+                WorkflowStep = step
+            }, CancellationToken.None);
+
+        var originalKey = await ComputeKey(3, 3, "Deck A", "Deck B", 2);
+        var candidateKey = await ComputeKey(deckATier, deckBTier, deckAName, deckBName, workflowStep);
+
+        Assert.False(string.IsNullOrEmpty(originalKey));
+        Assert.False(string.IsNullOrEmpty(candidateKey));
+        if (expectSameKey)
+        {
+            Assert.Equal(originalKey, candidateKey);
+        }
+        else
+        {
+            Assert.NotEqual(originalKey, candidateKey);
+        }
+    }
+
     [Fact]
     public async Task BuildAsync_PromptUsesInstructionFirstEvidenceBasedFormat()
     {

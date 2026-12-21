@@ -1,6 +1,7 @@
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.CLI;
 

@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Manabase;
 
 namespace DeckFlow.CLI;
 
@@ -18,14 +20,14 @@ internal sealed class CliBaselineFlagOverlay : IFeatureFlagCache
 
     // Why: PD-02 enables a display-only flag in process; this override is never persisted.
     /// <inheritdoc />
-    public bool IsEnabled(string key) => string.Equals(key, ManabaseAnalysisService.BaselineFlagKey, StringComparison.Ordinal) || _inner.IsEnabled(key);
+    public bool IsEnabled(string key) => string.Equals(key, ManabaseAnalysisFlagKeys.BaselineFlagKey, StringComparison.Ordinal) || _inner.IsEnabled(key);
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, bool> Snapshot()
     {
         var flags = new Dictionary<string, bool>(_inner.Snapshot(), StringComparer.Ordinal)
         {
-            [ManabaseAnalysisService.BaselineFlagKey] = true,
+            [ManabaseAnalysisFlagKeys.BaselineFlagKey] = true,
         };
         return new ReadOnlyDictionary<string, bool>(flags);
     }

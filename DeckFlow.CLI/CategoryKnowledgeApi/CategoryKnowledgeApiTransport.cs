@@ -1,6 +1,5 @@
 using System.Net;
-using DeckFlow.Web.Infrastructure;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Polly;
 using RestSharp;
 
@@ -25,7 +24,7 @@ internal static class CategoryKnowledgeApiTransport
     /// <summary>Builds a request for <paramref name="route"/> carrying the owner key header.</summary>
     internal static RestRequest NewRequest(CategoryKnowledgeApiClientOptions options, string route, Method method)
         => new RestRequest(CategoryKnowledgeApiRoutes.Prefix + "/" + route, method)
-            .AddHeader(AgentApiKeyGateAttribute.HeaderName, options.ApiKey);
+            .AddHeader(CategoryKnowledgeApiProtocol.AgentKeyHeaderName, options.ApiKey);
 
     /// <summary>
     /// Runs one request through <paramref name="pipeline"/>. Throws <see cref="OperationCanceledException"/> when the

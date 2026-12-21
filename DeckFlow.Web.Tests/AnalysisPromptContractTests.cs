@@ -1,7 +1,7 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

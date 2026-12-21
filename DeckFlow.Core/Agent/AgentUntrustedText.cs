@@ -1,10 +1,12 @@
+using DeckFlow.Core.Models;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Text supplied by a source that cannot direct agent behavior.</summary>
 public sealed record AgentUntrustedText
 {
     /// <summary>Maximum retained length in UTF-16 code units across all untrusted observation text.</summary>
-    public const int MaxLength = 256;
+    public const int MaxLength = ProviderTextExcerpt.MaxLength;
 
     /// <summary>Trust label supplied by the session.</summary>
     public string Label { get; init; } = "untrusted";
@@ -21,17 +23,17 @@ public sealed record AgentUntrustedText
     /// <summary>Wraps provider prose and limits its length without splitting a surrogate pair.</summary>
     public static AgentUntrustedText FromProvider(string text)
     {
-        var length = Math.Min(text.Length, AgentUntrustedText.MaxLength);
-        if (length < text.Length && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
-        {
-            length--;
-        }
+        return FromExcerpt(ProviderTextExcerpt.From(text));
+    }
 
+    /// <summary>Wraps an already-bounded provider excerpt without retaining any further text.</summary>
+    public static AgentUntrustedText FromExcerpt(ProviderTextExcerpt excerpt)
+    {
         return new AgentUntrustedText
         {
-            Text = text[..length],
-            Truncated = length < text.Length,
-            OriginalLength = text.Length,
+            Text = excerpt.Text,
+            Truncated = excerpt.Truncated,
+            OriginalLength = excerpt.OriginalLength,
         };
     }
 }

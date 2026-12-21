@@ -7,8 +7,8 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Web.Services.Discovery;
 using Polly.Timeout;
+using DeckFlow.Core.Knowledge.Discovery;
 
 namespace DeckFlow.CLI.Agent;
 

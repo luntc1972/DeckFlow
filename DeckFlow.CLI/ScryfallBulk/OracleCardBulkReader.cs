@@ -10,9 +10,13 @@ namespace DeckFlow.CLI.ScryfallBulk;
 
 internal static class OracleCardBulkReader
 {
-    internal sealed record Card(Guid OracleId, ScryfallCardData Data, string Name, int? EdhrecRank, bool CommanderLegal)
+    internal sealed record Card(IReadOnlyList<Guid> OracleIds, ScryfallCardData Data, string Name, int? EdhrecRank, bool CommanderLegal)
     {
-        internal OracleTagCardFacts ToFacts() => new(OracleId, Data.Keywords ?? [],
+        internal Guid OracleId => OracleIds[0];
+
+        internal IEnumerable<OracleTagCardFacts> AllFacts() => OracleIds.Select(ToFacts);
+
+        private OracleTagCardFacts ToFacts(Guid oracleId) => new(oracleId, Data.Keywords ?? [],
             Data.OracleText ?? string.Join('\n', Data.CardFaces?.Select(face => face.OracleText) ?? []));
     }
 
@@ -62,8 +66,7 @@ internal static class OracleCardBulkReader
                 ?? throw new FormatException("Bulk line must contain card report fields.");
             if (string.IsNullOrWhiteSpace(projection.Name))
                 throw new FormatException("Bulk card must have a name.");
-            if (!Guid.TryParse(data.OracleId, out var oracleId))
-                throw new FormatException($"Invalid oracle_id for {projection.Name}.");
+            var oracleIds = ReadOracleIds(data, projection.Name);
             var status = projection.Legalities?.GetValueOrDefault("commander");
             // Why: the named-ban snapshot and unban overrides outrank Scryfall's status (PLAN 4.4).
             var commanderLegal = CommanderBanResolver.Default.Resolve(projection.Name, upstreamCommanderStatus: status).Status switch
@@ -72,11 +75,29 @@ internal static class OracleCardBulkReader
                 CommanderBanStatus.Legal => true,
                 _ => status == CommanderLegalityStatus.Legal,
             };
-            return new Card(oracleId, data, projection.Name, projection.EdhrecRank, commanderLegal);
+            return new Card(oracleIds, data, projection.Name, projection.EdhrecRank, commanderLegal);
         }
         catch (Exception exception) when (OracleTagCommandFailures.IsInvalidJson(exception))
         {
             throw new FormatException($"Malformed oracle_cards JSONL in {path}, line {lineNumber}: {exception.Message}", exception);
         }
+    }
+
+    private static IReadOnlyList<Guid> ReadOracleIds(ScryfallCardData data, string name)
+    {
+        if (Guid.TryParse(data.OracleId, out var id)) return [id];
+
+        if (data.OracleId is null && data.CardFaces is { } faces)
+        {
+            var faceIds = faces
+                .Select(face => Guid.TryParse(face?.OracleId, out var faceId) ? faceId : (Guid?)null)
+                .Where(faceId => faceId.HasValue)
+                .Select(faceId => faceId.GetValueOrDefault())
+                .Distinct()
+                .ToArray();
+            if (faceIds.Length > 0) return faceIds;
+        }
+
+        throw new FormatException($"Invalid oracle_id for {name}.");
     }
 }

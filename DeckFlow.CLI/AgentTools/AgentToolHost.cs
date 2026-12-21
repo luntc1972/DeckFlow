@@ -1,10 +1,10 @@
 using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
-using DeckFlow.Web.Services;
 using DeckFlow.CLI.Agent;
-using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Http;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,6 +12,7 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Polly.Registry;
 using Serilog;
+using DeckFlow.Core.Knowledge.Discovery;
 
 namespace DeckFlow.CLI.AgentTools;
 

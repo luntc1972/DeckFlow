@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using Xunit;
 

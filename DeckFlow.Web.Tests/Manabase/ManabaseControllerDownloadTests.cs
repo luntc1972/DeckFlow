@@ -8,7 +8,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -288,7 +290,7 @@ public sealed class ManabaseControllerDownloadTests
         var controller = new ManabaseController(
             service,
             new StubCardSearchService(),
-            new ManabaseRunService(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+            ManabaseRunComposition.Create(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {
@@ -317,7 +319,7 @@ public sealed class ManabaseControllerDownloadTests
         services.AddLogging();
         services.AddDataProtection();
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
-        services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());
+        services.AddSingleton<DeckFlow.Core.Integration.IFeatureFlagCache>(new FakeFeatureFlagCache());
         services.AddControllersWithViews().AddApplicationPart(typeof(ManabaseController).Assembly);
 
         using var serviceProvider = services.BuildServiceProvider();
@@ -370,6 +372,11 @@ public sealed class ManabaseControllerDownloadTests
     /// <summary>Fake service that returns a canned report and records the last options used.</summary>
     private sealed class StubService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         private readonly ManabaseReport _report;
         private readonly ManabaseVerdict? _verdict;
         private readonly ManabaseRampDrawBudget? _budget;
@@ -414,6 +421,11 @@ public sealed class ManabaseControllerDownloadTests
     /// <summary>Fake service that always throws the given exception from AnalyzeAsync.</summary>
     private sealed class ThrowingService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         private readonly Exception _exception;
 
         public ThrowingService(Exception exception) => _exception = exception;
@@ -433,6 +445,11 @@ public sealed class ManabaseControllerDownloadTests
 
     private sealed class SelectionRequiredService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(
             string deckSource,
             string? deckName,

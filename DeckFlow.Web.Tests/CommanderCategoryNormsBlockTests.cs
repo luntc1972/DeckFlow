@@ -1,4 +1,5 @@
 // Why: expected strings are test-side literals on purpose, so a production typo fails here.
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using Xunit;

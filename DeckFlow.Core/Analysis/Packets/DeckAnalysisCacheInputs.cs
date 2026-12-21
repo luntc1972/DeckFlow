@@ -1,0 +1,30 @@
+namespace DeckFlow.Core.Analysis.Packets;
+
+/// <summary>Defines deck, option, platform, and question inputs for a deck-analysis packet cache key.</summary>
+internal sealed record DeckAnalysisCacheInputs(
+    string Commander,
+    string NormalizedDeckSource,
+    bool IncludeCardVersions,
+    bool IncludeCandidateReferencesInAnalysis,
+    string TargetAiPlatformKey,
+    IReadOnlyList<string> SelectedQuestionIds,
+    int WorkflowStep,
+    string Format,
+    string DeckName,
+    string DeckSource,
+    string TargetCommanderBracket,
+    int? TargetCommanderBracketTier,
+    string FreeformQuestion,
+    IReadOnlyList<string> CardSpecificQuestionCardNames,
+    string BudgetUpgradeAmount,
+    string StrategyNotes,
+    string MetaNotes,
+    string DecklistExportFormat,
+    string PreferredCategories,
+    string ProtectedCards,
+    string CompanionName,
+    string DeckProfileJson,
+    IReadOnlyList<string> SelectedSetCodes,
+    string SetPacketText,
+    string SetUpgradeFocus,
+    string SetUpgradeResponseJson);

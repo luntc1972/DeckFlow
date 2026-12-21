@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;

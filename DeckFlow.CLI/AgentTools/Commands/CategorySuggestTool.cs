@@ -1,13 +1,11 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Categories;
+using DeckFlow.Core.Knowledge;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
-/// <summary>Exposes category suggestions and the shared Web ranking to agents.</summary>
+/// <summary>Exposes category suggestions and the shared ranking to agents.</summary>
 internal static class CategorySuggestTool
 {
     /// <summary>Creates the category-suggest command.</summary>
@@ -66,7 +64,7 @@ internal static class CategorySuggestTool
         var presentation = CategorySuggestionPresentation.Build(result);
         return new AgentToolOutcome(new CategorySuggestData(
             result.CardName, result.ExactCategories.ToArray(), result.InferredCategories.ToArray(),
-            result.EdhrecCategories.ToArray(), result.TaggerCategories.ToArray(), result.CategoryDeckCounts,
+            result.TaggerCategories.ToArray(), result.CategoryDeckCounts,
             CardDeckTotalsData.From(result.CardDeckTotals), result.UsedSources.ToArray(), result.NothingFound,
             presentation.RankedRows.Select(row => new CategoryWeightRowData(
                 row.Category, row.DeckCount, row.Percent, row.SourceCount, row.SourceTotal)).ToArray(),

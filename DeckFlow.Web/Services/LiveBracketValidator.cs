@@ -6,16 +6,16 @@ internal static class LiveBracketValidator
 {
     internal static string Normalize(string bracket, CommanderRuleset ruleset)
     {
+        var parser = new CommanderTierReferenceParser(ruleset);
         if (string.IsNullOrWhiteSpace(bracket)
-            || !new CommanderTierReferenceParser(ruleset).TryParse(bracket, out var tier, out var form))
+            || !parser.TryParse(bracket, out var tier, out var form))
         {
             return bracket;
         }
 
         if (form == CommanderTierReferenceForm.LegacyName)
         {
-            var validValues = string.Join(", ", ruleset.Tiers.Select(option => $"{option.Number} ({option.Name})"));
-            throw new InvalidOperationException($"Unknown bracket. Valid values: {validValues}.");
+            throw new InvalidOperationException(parser.DescribeRetiredName(bracket, tier));
         }
 
         return tier.Name;

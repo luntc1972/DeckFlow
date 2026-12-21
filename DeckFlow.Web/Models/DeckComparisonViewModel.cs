@@ -1,3 +1,5 @@
+using DeckFlow.Core.Analysis.Comparison;
+
 namespace DeckFlow.Web.Models;
 
 /// <summary>

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Web.Services;
 using RestSharp;
 using Xunit;

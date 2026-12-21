@@ -2,8 +2,10 @@ using System.Net;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
@@ -11,12 +13,11 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging.Abstractions;
 using RestSharp;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 
@@ -1311,6 +1312,56 @@ Commander
         Assert.False(string.IsNullOrEmpty(keyWhenOff));
     }
 
+    /// <summary>Verifies that different prompt inputs produce different keys for the same deck.</summary>
+    [Theory]
+    [InlineData("High-Power", "How can I improve this deck?")]
+    [InlineData("Clash", "How do I protect my commander?")]
+    public async Task TryComputeCacheKeyAsync_DistinguishesPromptInputs(string bracket, string question)
+    {
+        var service = CreateService(moxfieldDeckImporter: new FakeMoxfieldDeckImporter(
+            entries: CreateCompanionFixtureEntries(includeBackgroundCommander: false)));
+        const string originalQuestion = "How can I improve this deck?";
+
+        Task<string?> ComputeKey(string targetBracket, string freeformQuestion) =>
+            service.TryComputeCacheKeyAsync(new DeckAnalysisRequest
+            {
+                DeckInputSource = DeckInputSource.PublicUrl,
+                DeckSource = "https://www.moxfield.com/decks/test-prompt-cache-inputs",
+                WorkflowStep = 2,
+                TargetCommanderBracket = targetBracket,
+                FreeformQuestion = freeformQuestion
+            }, CancellationToken.None);
+
+        var originalKey = await ComputeKey("Clash", originalQuestion);
+
+        Assert.False(string.IsNullOrEmpty(originalKey));
+        Assert.Equal(originalKey, await ComputeKey("Clash", originalQuestion));
+        var changedKey = await ComputeKey(bracket, question);
+        Assert.False(string.IsNullOrEmpty(changedKey));
+        Assert.NotEqual(originalKey, changedKey);
+    }
+
+    [Fact]
+    public async Task TryComputeCacheKeyAsync_IgnoresNullAndBlankSelectedSetCodes()
+    {
+        var service = CreateService(moxfieldDeckImporter: new FakeMoxfieldDeckImporter(
+            entries: CreateCompanionFixtureEntries(includeBackgroundCommander: false)));
+        var request = new DeckAnalysisRequest
+        {
+            DeckInputSource = DeckInputSource.PublicUrl,
+            DeckSource = "https://www.moxfield.com/decks/test-prompt-cache-inputs",
+            WorkflowStep = 2,
+            SelectedSetCodes = ["neo"]
+        };
+        var originalKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+
+        request.SelectedSetCodes = [null!, " neo ", " "];
+        var candidateKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+
+        Assert.False(string.IsNullOrEmpty(originalKey));
+        Assert.Equal(originalKey, candidateKey);
+    }
+
     /// <summary>
     /// Codex 73 MEDIUM: a lone carriage return (no line feed) must not survive into the rendered
     /// companion line — the shared whitespace collapse only splits on \n, so the companion path
@@ -2289,10 +2340,11 @@ Commander
                 BaseAddress = new Uri("https://api.scryfall.com/")
             }),
             new FakeResiliencePipelineProvider(),
+            collectionCardCache: new ScryfallCollectionCardCache(),
             executeCollectionAsyncOverride: executeCollectionAsync ?? ((request, _) => Task.FromResult(CreateCollectionResponse(request))),
             executeSearchAsyncOverride: executeSearchAsync ?? ((request, _) => Task.FromResult(CreateSearchResponse(request))),
             executeNamedAsyncOverride: executeNamedAsync ?? ((request, _) => Task.FromResult(CreateNamedResponse(request))));
-        return new DeckAnalysisPacketService(
+        return DeckAnalysisPacketComposition.Create(
             cardResolver,
             new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
             new DeckEntryLoader(

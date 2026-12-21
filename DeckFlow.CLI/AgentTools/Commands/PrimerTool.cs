@@ -1,13 +1,12 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
-/// <summary>Builds deck-primer packets for agents using the shared Web service.</summary>
+/// <summary>Builds deck-primer packets for agents using the shared primer workflow.</summary>
 internal static class PrimerTool
 {
     /// <summary>Creates the primer command.</summary>

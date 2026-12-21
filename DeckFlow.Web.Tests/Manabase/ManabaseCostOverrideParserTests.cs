@@ -1,4 +1,4 @@
-using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Core.Manabase;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;

@@ -1,8 +1,8 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.Agent;

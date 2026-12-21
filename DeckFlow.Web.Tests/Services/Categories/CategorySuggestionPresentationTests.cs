@@ -1,10 +1,10 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Controllers.Api;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.Api;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Categories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -86,7 +86,6 @@ public sealed class CategorySuggestionPresentationTests
                 "Guardian Project",
                 ["Card Draw", "Ramp"],
                 ["Draw", "Protection"],
-                ["Protection"],
                 ["Protection", "Tutor"],
                 new Dictionary<string, int>(StringComparer.Ordinal)
                 {
@@ -95,7 +94,7 @@ public sealed class CategorySuggestionPresentationTests
                     ["ramp"] = 30
                 },
                 new CardDeckTotals(60, new Dictionary<string, int> { ["mainboard"] = 60 }),
-                ["reference deck", "cached store", "EDHREC", "Scryfall Tagger"],
+                ["reference deck", "cached store", "Scryfall Tagger"],
                 false);
 
     private static void AssertPresentation(int emptyDeckCount, IReadOnlyList<CategoryWeightRow> rows, string? mergedText, string? message)
@@ -112,12 +111,12 @@ public sealed class CategorySuggestionPresentationTests
 
         Assert.Equal(new[]
         {
-            new CategoryWeightRow("Protection", 120, 100, 3, 4),
-            new CategoryWeightRow("Draw", 70, 100, 2, 4),
-            new CategoryWeightRow("Ramp", 30, 50, 1, 4),
-            new CategoryWeightRow("Tutor", null, null, 1, 4)
+            new CategoryWeightRow("Draw", 70, 100, 2, 3),
+            new CategoryWeightRow("Protection", 120, 100, 2, 3),
+            new CategoryWeightRow("Ramp", 30, 50, 1, 3),
+            new CategoryWeightRow("Tutor", null, null, 1, 3)
         }, rows);
-        Assert.Equal(string.Join(Environment.NewLine, "- Protection", "- Draw", "- Ramp", "- Tutor"), mergedText);
+        Assert.Equal(string.Join(Environment.NewLine, "- Draw", "- Protection", "- Ramp", "- Tutor"), mergedText);
         Assert.Null(message);
     }
 

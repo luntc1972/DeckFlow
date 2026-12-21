@@ -2,8 +2,8 @@ using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
@@ -36,11 +36,9 @@ internal static class ManabaseTool
             }
 
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
-            var request = new ManabaseRequest
+            var request = new ManabaseRunRequest
             {
-                DeckInputSource = input.Source,
-                DeckUrl = input.Url,
-                DeckText = input.Text,
+                DeckSource = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text,
                 Mode = Enum.Parse<ManabaseMode>(parsed.GetValueForOption(mode)!, ignoreCase: true),
                 Bracket = selectedBracket,
                 SelectedCommander = parsed.GetValueForOption(commander) ?? string.Empty,

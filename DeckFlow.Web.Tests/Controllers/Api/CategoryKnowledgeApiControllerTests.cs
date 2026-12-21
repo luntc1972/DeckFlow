@@ -4,6 +4,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers.Api;
 using DeckFlow.Web.Infrastructure;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.0.1" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\TestSupport\Agent\AgentStoreTestDirectories.cs" Link="Shared\Core\Agent\AgentStoreTestDirectories.cs" />
+    <Compile Include="..\TestSupport\Commander\FakeSpellbookService.cs" Link="Shared\Core\Commander\FakeSpellbookService.cs" />
+    <Compile Include="..\TestSupport\Commander\SharedBracketFixture.cs" Link="Shared\Core\Commander\SharedBracketFixture.cs" />
+    <Compile Include="..\TestSupport\CreatorStyleProfileTestData.cs" Link="Shared\Core\CreatorStyleProfileTestData.cs" />
+    <Compile Include="..\TestSupport\CreatorSuppressionPostgresFactAttribute.cs" Link="Shared\Core\CreatorSuppressionPostgresFactAttribute.cs" />
+    <Compile Include="..\TestSupport\LegalCommanderDeck.cs" Link="Shared\Core\LegalCommanderDeck.cs" />
+    <Compile Include="..\TestSupport\Orchestration\RecordingOrchestratorDoubles.cs" Link="Shared\Core\Orchestration\RecordingOrchestratorDoubles.cs" />
+    <Compile Include="..\TestSupport\Orchestration\ThrowingOrchestratorDependencies.cs" Link="Shared\Core\Orchestration\ThrowingOrchestratorDependencies.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\TestSupport\Fixtures\OracleTags\oracle-cards-sample.jsonl" Link="Fixtures\OracleTags\oracle-cards-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestSupport\Fixtures\OracleTags\oracle-tags-sample.jsonl" Link="Fixtures\OracleTags\oracle-tags-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeckFlow.CLI\DeckFlow.CLI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
+</Project>

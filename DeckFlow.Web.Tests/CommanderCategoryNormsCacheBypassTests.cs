@@ -1,8 +1,8 @@
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

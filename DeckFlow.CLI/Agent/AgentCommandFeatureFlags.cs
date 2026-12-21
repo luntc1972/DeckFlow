@@ -1,4 +1,5 @@
 using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.CLI.Agent;
 

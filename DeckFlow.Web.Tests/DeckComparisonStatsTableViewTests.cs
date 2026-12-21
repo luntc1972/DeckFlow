@@ -19,6 +19,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.ObjectPool;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Tests;
 
@@ -113,7 +114,7 @@ public sealed class DeckComparisonStatsTableViewTests
         services.AddLogging();
         services.AddDataProtection();
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
-        services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache(new Dictionary<string, bool> { ["tool.manabase.enabled"] = manabaseEnabled }));
+        services.AddSingleton<DeckFlow.Core.Integration.IFeatureFlagCache>(new FakeFeatureFlagCache(new Dictionary<string, bool> { ["tool.manabase.enabled"] = manabaseEnabled }));
         services.AddControllersWithViews().AddApplicationPart(typeof(DeckPacketController).Assembly);
 
         using var serviceProvider = services.BuildServiceProvider();

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
@@ -8,7 +9,6 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Tests.Commander;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -27,6 +27,10 @@ public sealed class BracketClassificationServiceTests
         FakeSpellbookService spellbook,
         List<DeckEntry>? entries = null,
         string? detectedCompanionName = null)
+        => BuildService(
+            new FakeDeckEntryLoader(entries ?? FixtureDeck(), detectedCompanionName), spellbook);
+
+    private static IBracketClassificationService BuildService(IDeckEntryLoader loader, ICommanderSpellbookService spellbook)
     {
         var registry = new BracketPromptVariantRegistry(new IBracketPromptVariant[]
         {
@@ -35,12 +39,12 @@ public sealed class BracketClassificationServiceTests
             new GeminiBracketPromptVariant(),
         });
 
-        return new BracketClassificationService(
-            new FakeDeckEntryLoader(entries ?? FixtureDeck(), detectedCompanionName),
+        return BracketClassificationComposition.Create(
+            loader,
             spellbook,
             new EmbeddedCommanderRulesetProvider(),
             registry,
-            NullLogger<BracketClassificationService>.Instance);
+            NullLogger.Instance);
     }
 
     /// <summary>
@@ -341,16 +345,146 @@ public sealed class BracketClassificationServiceTests
         Assert.Equal<CommanderBanFinding>(fixture.BanFindings, assessment.BanFindings);
     }
 
+    // ── Typed (already-loaded) intake ──────────────────────────────────────
+
+    [Theory]
+    [InlineData(null, "ChatGPT")]
+    [InlineData(4, "Claude")]
+    public async Task ClassifyLoadedDeckAsync_MatchesSourceRoute(int? target, string platform)
+    {
+        const string lutri = "Lutri, the Spellchaser";
+        const string notice = "Imported through the fallback parser.";
+        var combos = new CommanderSpellbookResult(
+            IncludedCombos:
+            [
+                new SpellbookCombo(["Thassa's Oracle", "Demonic Consultation"], ["Win the game"], "Cast Consultation, then Oracle."),
+            ],
+            AlmostIncludedCombos: []);
+        var entries = new List<DeckEntry> { Entry("Thassa's Oracle"), Entry("Demonic Consultation"), Entry("Time Warp"), Entry("Island") };
+        var sourceService = BuildService(
+            new FakeDeckEntryLoader(entries, lutri, notice), new FakeSpellbookService(combos));
+        // Why: the typed service must never reach a loader, so its loader fails on any call.
+        var typedService = BuildService(new ThrowingDeckEntryLoader(), new FakeSpellbookService(combos));
+
+        var fromSource = await sourceService.ClassifyAsync("paste", target, platform, "My Deck", declaredExtraTurnPlan: true);
+        var fromTyped = await typedService.ClassifyLoadedDeckAsync(
+            new DeckSourceLoadResult(entries, notice, DetectedCompanionName: lutri), target, platform, "My Deck", declaredExtraTurnPlan: true);
+
+        Assert.Equal(fromSource.Assessment.Floor, fromTyped.Assessment.Floor);
+        Assert.Equal(fromSource.Assessment.IsProvisional, fromTyped.Assessment.IsProvisional);
+        Assert.Equal<CommanderConstraintCode>(
+            fromSource.Assessment.FloorReasons.Select(reason => reason.Code), fromTyped.Assessment.FloorReasons.Select(reason => reason.Code));
+        Assert.Equal<CommanderBanFinding>(fromSource.Assessment.BanFindings, fromTyped.Assessment.BanFindings);
+        Assert.Equal(fromSource.Assessment.Facts.ComboEvidence.Status, fromTyped.Assessment.Facts.ComboEvidence.Status);
+        Assert.Equal(CommanderComboEvidenceStatus.Found, fromTyped.Assessment.Facts.ComboEvidence.Status);
+        Assert.Equal(fromSource.Assessment.Facts.ComboEvidence.Pairs, fromTyped.Assessment.Facts.ComboEvidence.Pairs);
+        Assert.Equal(fromSource.PromptArtifact, fromTyped.PromptArtifact);
+        Assert.Equal(fromSource.TargetBracketNumber, fromTyped.TargetBracketNumber);
+        Assert.Equal(fromSource.Tiers.Count, fromTyped.Tiers.Count);
+        Assert.Equal(notice, fromTyped.ImportWarning);
+        Assert.Equal(fromSource.ImportWarning, fromTyped.ImportWarning);
+    }
+
+    [Fact]
+    public async Task ClassifyLoadedDeckAsync_PassesTheExactEntriesToComboLookup()
+    {
+        var entries = new List<DeckEntry> { Entry("Island"), Entry("Mountain") };
+        var spellbook = new RecordingSpellbookService();
+        var service = BuildService(new ThrowingDeckEntryLoader(), spellbook);
+
+        await service.ClassifyLoadedDeckAsync(
+            new DeckSourceLoadResult(entries, FallbackNotice: null), null, "ChatGPT", null, declaredExtraTurnPlan: false);
+
+        Assert.Equal(1, spellbook.Calls);
+        Assert.Same(entries, spellbook.Entries);
+    }
+
+    [Fact]
+    public async Task ClassifyLoadedDeckAsync_NullPayloadOrEntries_ThrowsBeforeProviders()
+    {
+        var spellbook = new RecordingSpellbookService();
+        var service = BuildService(new ThrowingDeckEntryLoader(), spellbook);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.ClassifyLoadedDeckAsync(
+            null!, null, "ChatGPT", null, declaredExtraTurnPlan: false));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.ClassifyLoadedDeckAsync(
+            new DeckSourceLoadResult(null!, FallbackNotice: null), null, "ChatGPT", null, declaredExtraTurnPlan: false));
+        Assert.Equal(0, spellbook.Calls);
+    }
+
+    [Fact]
+    public async Task ClassifyLoadedDeckAsync_AlreadyCancelled_ThrowsBeforeProviders()
+    {
+        var spellbook = new RecordingSpellbookService();
+        var service = BuildService(new ThrowingDeckEntryLoader(), spellbook);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => service.ClassifyLoadedDeckAsync(
+            new DeckSourceLoadResult([Entry("Island")], FallbackNotice: null), null, "ChatGPT", null,
+            declaredExtraTurnPlan: false, cts.Token));
+        Assert.Equal(0, spellbook.Calls);
+    }
+
+    [Fact]
+    public async Task ClassifyLoadedDeckAsync_EmptyEntries_ThrowsBeforeProviders()
+    {
+        var spellbook = new RecordingSpellbookService();
+        var service = BuildService(new ThrowingDeckEntryLoader(), spellbook);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ClassifyLoadedDeckAsync(
+            new DeckSourceLoadResult([], FallbackNotice: null), null, "ChatGPT", null, declaredExtraTurnPlan: false));
+
+        Assert.Equal("That deck looks empty.", failure.Message);
+        Assert.Equal(0, spellbook.Calls);
+    }
+
     // ── Test doubles ───────────────────────────────────────────────────────
 
-    private sealed class FakeDeckEntryLoader(List<DeckEntry> entries, string? detectedCompanionName) : IDeckEntryLoader
+    private sealed class RecordingSpellbookService : ICommanderSpellbookService
+    {
+        public int Calls { get; private set; }
+
+        public IReadOnlyList<DeckEntry>? Entries { get; private set; }
+
+        public Task<CommanderSpellbookResult?> FindCombosAsync(
+            IReadOnlyList<DeckEntry> entries,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            Entries = entries;
+            return Task.FromResult<CommanderSpellbookResult?>(new CommanderSpellbookResult([], []));
+        }
+    }
+
+    private sealed class ThrowingDeckEntryLoader : IDeckEntryLoader
+    {
+        public Task<DeckSourceLoadResult> LoadFromSourceAsync(
+            string deckSource,
+            UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
+            CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The typed path must not load a deck source.");
+
+        public Task<List<DeckEntry>> LoadAsync(
+            DeckLoadRequest request,
+            CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The typed path must not load a deck.");
+
+        public void ValidateCommanderDeckSize(
+            string systemName,
+            IReadOnlyList<DeckEntry> entries,
+            int requiredDeckSize = 100)
+            => throw new InvalidOperationException("The typed path must not validate through the loader.");
+    }
+
+    private sealed class FakeDeckEntryLoader(List<DeckEntry> entries, string? detectedCompanionName, string? fallbackNotice = null) : IDeckEntryLoader
     {
 
         public Task<DeckSourceLoadResult> LoadFromSourceAsync(
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new DeckSourceLoadResult(entries, FallbackNotice: null, DetectedCompanionName: detectedCompanionName));
+            => Task.FromResult(new DeckSourceLoadResult(entries, FallbackNotice: fallbackNotice, DetectedCompanionName: detectedCompanionName));
 
         public Task<List<DeckEntry>> LoadAsync(
             DeckLoadRequest request,

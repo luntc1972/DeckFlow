@@ -1,4 +1,6 @@
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
@@ -111,7 +113,7 @@ public sealed class ManabaseHandoffTests
         => new(
             service,
             new StubCardSearchService(),
-            new ManabaseRunService(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+            ManabaseRunComposition.Create(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             cache)
         {
@@ -138,6 +140,11 @@ public sealed class ManabaseHandoffTests
 
     private sealed class ThrowingManabaseAnalysisService : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Cached handoff must not analyze again.");
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(string deckSource, string? deckName, ManabaseAnalysisOptions? options = null, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("Cached handoff must not analyze again.");
 
@@ -147,6 +154,11 @@ public sealed class ManabaseHandoffTests
 
     private sealed class ReturningManabaseAnalysisService(ManabaseAnalysisResult result) : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<ManabaseAnalysisResult> AnalyzeAsync(string deckSource, string? deckName, ManabaseAnalysisOptions? options = null, CancellationToken cancellationToken = default)
             => Task.FromResult(result);
 

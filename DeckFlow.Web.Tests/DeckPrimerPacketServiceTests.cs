@@ -1,12 +1,13 @@
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.PromptBuilders.Primer;
 using System.Reflection;
 using Xunit;
+using DeckFlow.Core.Analysis.Primer;
 
 namespace DeckFlow.Web.Tests;
 
@@ -37,7 +38,7 @@ public sealed class DeckPrimerPacketServiceTests
 
         while (directory is not null)
         {
-            var candidate = Path.Combine(directory.FullName, "DeckFlow.Web", "Services", "DeckPrimerPacketService.cs");
+            var candidate = Path.Combine(directory.FullName, "DeckFlow.Core", "Analysis", "Primer", "DeckPrimerPacketService.cs");
             if (File.Exists(candidate))
             {
                 return candidate;

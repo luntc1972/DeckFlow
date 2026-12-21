@@ -5,6 +5,7 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Tools;
 using Microsoft.Data.Sqlite;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests.Tools;
 

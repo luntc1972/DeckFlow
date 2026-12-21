@@ -2,8 +2,9 @@
 @using DeckFlow.Web.Configuration
 @using DeckFlow.Web.Services.Tools
 @using Microsoft.Extensions.Options
+@using DeckFlow.Core.Models
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
-@inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
+@inject DeckFlow.Core.Integration.IFeatureFlagCache FlagCache
 @{
     ViewData["Title"] = "Compare Two MTG Commander Decks with AI";
     ViewData["Description"] = "Compare two Commander decks side by side — exact card diffs plus a one-paste analysis prompt to decide which build is stronger. Built for cEDH deck-builders.";
@@ -14,7 +15,7 @@
     var promptCopyDescription = promptCopyDisabled ? "stale-prompt-ruleset" : null;
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
-    var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
+    var commanderBrackets = DeckFlow.Core.Commander.CommanderBracketCatalog.Options;
     var presetBestPracticeHeader = """
 Use the decklists as the primary evidence base.
 Do not invent card text, archetype details, or matchup claims.
@@ -289,13 +290,13 @@ Deck B ([DECK B NAME]):
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck A.</small>
                 </label>
                 @{
-                    var deckAIsUrl = Model.Request.DeckAInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl;
+                    var deckAIsUrl = Model.Request.DeckAInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl;
                 }
                 <label class="field">
                     <span>Import method</span>
                     <select name="DeckAInputSource" data-df-select>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(deckAIsUrl ? "selected" : null)">Use public deck URL</option>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(!deckAIsUrl ? "selected" : null)">Paste text</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(deckAIsUrl ? "selected" : null)">Use public deck URL</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(!deckAIsUrl ? "selected" : null)">Paste text</option>
                     </select>
                 </label>
                 <label class="field @(deckAIsUrl ? string.Empty : "hidden")" data-sync-panel="comparison-deckA-url">
@@ -336,13 +337,13 @@ Deck B ([DECK B NAME]):
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck B.</small>
                 </label>
                 @{
-                    var deckBIsUrl = Model.Request.DeckBInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl;
+                    var deckBIsUrl = Model.Request.DeckBInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl;
                 }
                 <label class="field">
                     <span>Import method</span>
                     <select name="DeckBInputSource" data-df-select>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(deckBIsUrl ? "selected" : null)">Use public deck URL</option>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(!deckBIsUrl ? "selected" : null)">Paste text</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(deckBIsUrl ? "selected" : null)">Use public deck URL</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(!deckBIsUrl ? "selected" : null)">Paste text</option>
                     </select>
                 </label>
                 <label class="field @(deckBIsUrl ? string.Empty : "hidden")" data-sync-panel="comparison-deckB-url">

@@ -1,4 +1,5 @@
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
@@ -388,6 +389,11 @@ public sealed class ConfigurationSignalSummaryTests
 
     private sealed class FakeManabaseAnalysisService(IReadOnlyList<SpellRequirement>? analyzedSpells = null, bool nullReport = false, bool commanderSelectionRequired = false, IReadOnlyList<string>? commanderChoices = null) : IManabaseAnalysisService
     {
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(DeckSourceLoadResult loadedDeck, string? deckName,
+            ManabaseAnalysisOptions? options = null, ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public int CallCount { get; private set; }
         public ManabaseAnalysisOptions? LastOptions { get; private set; }
         public Task<ManabaseAnalysisResult> AnalyzeAsync(string deckSource, string? deckName, ManabaseAnalysisOptions? options = null, CancellationToken cancellationToken = default)

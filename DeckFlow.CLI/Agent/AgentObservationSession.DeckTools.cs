@@ -2,19 +2,24 @@ using System.Globalization;
 using System.Collections.Concurrent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Diffing;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
-using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -28,18 +33,12 @@ public sealed partial class AgentObservationSession
         services.RemoveAll<IDeckEntryLoader>();
         services.AddSingleton<IDeckEntryLoader>(new AgentObservationDeckLoader(decks));
 
-        services.RemoveAll<EdhrecCardLookup>();
-        services.RemoveAll<IEdhrecCardLookup>();
-        services.AddSingleton<IEdhrecCardLookup>(new AgentObservationEdhrecLookup(onSuppressed));
 
         services.RemoveAll<IEdhrecCommanderThemeService>();
         services.AddSingleton<IEdhrecCommanderThemeService>(new AgentObservationEdhrecTheme(onSuppressed));
 
         services.RemoveAll<IScryfallTaggerLookupService>();
         services.AddSingleton<IScryfallTaggerLookupService>(new AgentObservationTaggerLookup(onSuppressed));
-        services.RemoveAll<ScryfallTaggerHttpClient>();
-        services.RemoveAll<IScryfallTaggerHttpClient>();
-        services.AddSingleton<IScryfallTaggerHttpClient>(_ => new AgentObservationTaggerTransport(onSuppressed));
 
         services.RemoveAll<IEdhTop16Client>();
         services.AddSingleton<IEdhTop16Client>(new AgentObservationEdhTop16(onSuppressed));
@@ -172,20 +171,23 @@ public sealed partial class AgentObservationSession
                     ? "Commander Spellbook combo data was unavailable."
                     : null),
             "bracket" => await Run<BracketClassificationResult, ObservedBracket>(
+                // Why: the stored entries go straight to the typed Bracket service, so the revision id is never reloaded.
                 (services, token) => services.GetRequiredService<IBracketClassificationService>()
-                    .ClassifyAsync(current, bracket!.Number, AgentToolOptions.PlatformKey(null),
+                    .ClassifyLoadedDeckAsync(new DeckSourceLoadResult(entries.ToList(), FallbackNotice: null),
+                        bracket!.Number, AgentToolOptions.PlatformKey(null),
                         deckName: null, declaredExtraTurnPlan: false, token),
                 result => ObserveBracket(result.Assessment),
                 partialReason: result => result.Assessment.Facts.ComboEvidence.Status == CommanderComboEvidenceStatus.Unavailable
                     ? "Commander Spellbook combo data was unavailable."
                     : null),
             "manabase" => await Run<ManabaseRunResult, ObservedManabase>(
-                (services, token) => services.GetRequiredService<IManabaseRunService>().RunAsync(new ManabaseRequest
+                // Why: the stored entries go straight to analysis, and automatic bracket classification
+                // evaluates that same loaded payload through typed Bracket intake; DeckSource stays the revision id.
+                (services, token) => services.GetRequiredService<IManabaseRunService>().RunLoadedDeckAsync(new ManabaseRunRequest
                 {
-                    DeckInputSource = DeckInputSource.PasteText,
-                    DeckText = current,
+                    DeckSource = current,
                     Bracket = settings.Bracket,
-                }, null, token),
+                }, new DeckSourceLoadResult(entries.ToList(), FallbackNotice: null), null, token),
                 result => new ObservedManabase(result.Analysis.Report?.ActualLands, result.Analysis.Report?.TargetLands,
                     result.Analysis.Verdict?.HasIssues, CatalogNames(result.Analysis.Unresolved),
                     result.Analysis.CommanderSelectionRequired, CatalogNames(result.Analysis.CommanderChoices),

@@ -1,7 +1,7 @@
 @using DeckFlow.Core.Manabase
 @using DeckFlow.Web.Models
 @model DeckFlow.Web.Models.ManabaseViewModel
-@inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
+@inject DeckFlow.Core.Integration.IFeatureFlagCache FlagCache
 @{
     ViewData["Title"] = "MTG Commander Mana Base Analyzer";
     ViewData["Description"] = "Analyze your Commander mana base for color consistency and castability using Karsten-based math. Get a plain-language verdict and fixes.";

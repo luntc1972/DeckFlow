@@ -1,4 +1,4 @@
-using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Core.Knowledge.Discovery;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Discovery;

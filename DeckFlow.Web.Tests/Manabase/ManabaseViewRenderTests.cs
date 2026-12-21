@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using Microsoft.AspNetCore.Hosting;
@@ -1250,7 +1251,7 @@ public sealed class ManabaseViewRenderTests
         services.AddDataProtection();
         // The shared _DeckToolTabs partial (@inject) needs these two services to activate.
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
-        services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());
+        services.AddSingleton<DeckFlow.Core.Integration.IFeatureFlagCache>(new FakeFeatureFlagCache());
         services.AddControllersWithViews().AddApplicationPart(typeof(ManabaseController).Assembly);
 
         using var serviceProvider = services.BuildServiceProvider();

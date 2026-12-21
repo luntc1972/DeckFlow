@@ -2,13 +2,12 @@ using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Core.Loading;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
-/// <summary>Runs a fresh Cut Lab analysis using the shared Web service.</summary>
+/// <summary>Runs a fresh Cut Lab analysis using the shared Core run service.</summary>
 internal static class CutLabTool
 {
     /// <summary>Creates the cutlab command.</summary>
@@ -40,11 +39,8 @@ internal static class CutLabTool
             }
 
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
-            var request = new CutLabRequest
+            var options = new CutLabAnalysisOptions
             {
-                DeckInputSource = input.Source,
-                DeckUrl = input.Url,
-                DeckText = input.Text,
                 PrimaryPlan = parsed.GetValueForOption(primaryPlan) ?? string.Empty,
                 SecondaryPlan = parsed.GetValueForOption(secondaryPlan) ?? string.Empty,
                 Bracket = selectedBracket,
@@ -53,30 +49,33 @@ internal static class CutLabTool
                 IncludeSideboard = parsed.GetValueForOption(includeSideboard),
                 IncludeMaybeboard = parsed.GetValueForOption(includeMaybeboard),
             };
-            var result = await services.GetRequiredService<ICutLabPageService>()
-                .ProcessAsync(request, cancellationToken).ConfigureAwait(false);
+            var (_, _, _, deckSource) = DeckInputReconciler.Reconcile(input.Source, input.Url, input.Text, string.Empty);
+            var result = await services.GetRequiredService<ICutLabRunService>()
+                .RunAsync(deckSource, options, cancellationToken: cancellationToken).ConfigureAwait(false);
             var ruleset = services.GetRequiredService<ICommanderRulesetProvider>().Ruleset;
             return Map(result, ruleset);
         });
         return command;
     }
 
-    internal static AgentToolOutcome Map(CutLabProcessResult result, CommanderRuleset ruleset)
+    internal static AgentToolOutcome Map(CutLabRunResult result, CommanderRuleset ruleset)
     {
         if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
         {
             return new AgentToolOutcome(null, null, result.Warnings, result.ErrorMessage);
         }
 
-        if (!result.HasResult && !result.CommanderSelectionRequired)
+        // Why: the runner returns an analysis only for a successful run, so a null one is the "no result" case.
+        if (result.Analysis is not { } analysis)
         {
             return new AgentToolOutcome(null, null, result.Warnings, "no analysis produced");
         }
 
-        var data = new CutLabData(result.DeckName, result.CardCount, result.BoardCounts, result.IsLegal,
-            result.BannedCardsPresent, result.CommanderSelectionRequired, result.CommanderChoices,
-            result.RoleAssignmentsByCardName, result.ResolvedFloors, result.Findings, result.RoundPlan,
-            result.InitialProposalDeltas, result.Warnings)
+        var facts = analysis.Facts;
+        var data = new CutLabData(result.DeckName, facts.CardCount, facts.BoardCounts, facts.IsLegal,
+            facts.BannedCardsPresent, facts.CommanderSelectionRequired, facts.CommanderChoices,
+            facts.RoleAssignmentsByCardName, facts.ResolvedFloors, facts.Findings, analysis.RoundPlan,
+            facts.InitialProposalDeltas, result.Warnings)
         {
             CommanderRulesetId = ruleset.RulesetId,
             CommanderRulesetDate = ruleset.EffectiveDate,

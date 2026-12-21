@@ -1,0 +1,263 @@
+using System.Net.Http;
+using System;
+using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Parsing;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.PromptBuilders.MetaGap;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using RestSharp;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Packets;
+
+namespace DeckFlow.Web.Tests;
+
+/// <summary>
+/// Centralized test-helper factory for services in DeckFlow.Web/Services/ that previously
+/// exposed an internal test-compat ctor. Routes test invocations through each service's
+/// single internal ctor under [InternalsVisibleTo("DeckFlow.Web.Tests")] (D-06, TD-02).
+/// </summary>
+internal static class TestServiceFactory
+{
+    public static ScryfallCardLookupService CreateScryfallCardLookupService(
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>>? executeNamedAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallRulingsResponse>>>? executeRulingsAsync = null,
+        bool allowLive = false)
+        => new(
+            CreateScryfallRestClientFactory(),
+            new FakeResiliencePipelineProvider(),
+            null,   // cache — uses default CardLookupCache instance
+            null,   // restClientOverride
+            allowLive ? executeAsync : executeAsync ?? ((_, _) => throw new InvalidOperationException("Scryfall collection executor not stubbed in this test")),
+            allowLive ? executeSearchAsync : executeSearchAsync ?? ((_, _) => throw new InvalidOperationException("Scryfall search executor not stubbed in this test")),
+            allowLive ? executeNamedAsync : executeNamedAsync ?? ((_, _) => throw new InvalidOperationException("Scryfall named executor not stubbed in this test")),
+            allowLive ? executeRulingsAsync : executeRulingsAsync ?? ((_, _) => throw new InvalidOperationException("Scryfall rulings executor not stubbed in this test")));
+
+    public static ScryfallCardSearchService CreateScryfallCardSearchService(
+        IMemoryCache cache,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeAsync = null)
+        => new(
+            CreateScryfallRestClientFactory(),
+            new FakeResiliencePipelineProvider(),
+            cache,
+            null,
+            executeAsync);
+
+    public static ScryfallSetService CreateScryfallSetService(
+        IMemoryCache cache,
+        IMechanicLookupService mechanicLookupService,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSetListResponse>>>? executeSetListAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null)
+        => new(
+            CreateScryfallRestClientFactory(),
+            new FakeResiliencePipelineProvider(),
+            cache,
+            mechanicLookupService,
+            null,
+            executeSetListAsync,
+            executeSearchAsync);
+
+    public static ScryfallCommanderSearchService CreateScryfallCommanderSearchService(
+        IMemoryCache cache,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeAsync = null)
+        => new(
+            CreateScryfallRestClientFactory(),
+            new FakeResiliencePipelineProvider(),
+            cache,
+            null,
+            executeAsync);
+
+    public static CommanderSpellbookService CreateCommanderSpellbookService(
+        IHttpClientFactory httpClientFactory,
+        IMemoryCache memoryCache,
+        ILogger<CommanderSpellbookService>? logger = null,
+        Func<string, CancellationToken, Task<string?>>? postJsonAsync = null,
+        ICanonicalCardNameResolver? canonicalCardNameResolver = null)
+        => CommanderSpellbookComposition.Create(
+            httpClientFactory,
+            new FakeResiliencePipelineProvider(),
+            memoryCache,
+            canonicalCardNameResolver ?? new FakeCanonicalCardNameResolver(),
+            logger,
+            postJsonAsync);
+
+    public static DeckConvertService CreateDeckConvertService(
+        IDeckEntryLoader deckEntryLoader,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync = null)
+        => new(
+            CreateScryfallRestClientFactory(),
+            new FakeResiliencePipelineProvider(),
+            deckEntryLoader,
+            null,
+            executeCollectionAsync);
+
+    public static DeckAnalysisPacketService CreateDeckAnalysisPacketService(
+        IMoxfieldDeckImporter moxfieldDeckImporter,
+        IArchidektDeckImporter archidektDeckImporter,
+        MoxfieldParser moxfieldParser,
+        ArchidektParser archidektParser,
+        IMechanicLookupService mechanicLookupService,
+        ICommanderBanListService commanderBanListService,
+        IScryfallSetService scryfallSetService,
+        ICommanderSpellbookService commanderSpellbookService,
+        ILogger<DeckAnalysisPacketService>? logger = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>>? executeNamedAsync = null)
+    {
+        // Why: one resolver instance shared by the service and its reference resolver — two
+        // instances would each build their own collection cache, so the direct and batch paths
+        // would stop sharing cached identifiers.
+        var cardResolver = CreateScryfallCardResolver(executeCollectionAsync, executeSearchAsync, executeNamedAsync);
+        return DeckAnalysisPacketComposition.Create(
+            cardResolver,
+            new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
+            CreateDeckEntryLoader(moxfieldDeckImporter, archidektDeckImporter, moxfieldParser, archidektParser),
+            mechanicLookupService,
+            commanderBanListService,
+            scryfallSetService,
+            commanderSpellbookService,
+            BuildAnalysisPromptRegistry(),
+            BuildSetUpgradePromptRegistry(),
+            new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
+            flagCache: null,
+            logger: logger);
+    }
+
+    public static DeckComparisonService CreateDeckComparisonService(
+        IMoxfieldDeckImporter moxfieldDeckImporter,
+        IArchidektDeckImporter archidektDeckImporter,
+        MoxfieldParser moxfieldParser,
+        ArchidektParser archidektParser,
+        ICommanderSpellbookService commanderSpellbookService,
+        ILogger<DeckComparisonService>? logger = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null)
+    {
+        var cardResolver = CreateScryfallCardResolver(executeCollectionAsync, executeSearchAsync);
+        return DeckComparisonComposition.Create(
+            cardResolver,
+            new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
+            CreateDeckEntryLoader(moxfieldDeckImporter, archidektDeckImporter, moxfieldParser, archidektParser),
+            commanderSpellbookService,
+            BuildComparisonPromptRegistry(),
+            BuildFollowUpPromptRegistry(),
+            new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
+            logger);
+    }
+
+    public static MetaGapService CreateMetaGapService(
+        IMoxfieldDeckImporter moxfieldDeckImporter,
+        IArchidektDeckImporter archidektDeckImporter,
+        MoxfieldParser moxfieldParser,
+        ArchidektParser archidektParser,
+        IEdhTop16Client edhTop16Client,
+        ICommanderSpellbookService commanderSpellbookService,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null)
+    {
+        var cardResolver = CreateScryfallCardResolver(executeCollectionAsync, executeSearchAsync);
+        return new MetaGapService(
+            cardResolver,
+            new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
+            CreateDeckEntryLoader(moxfieldDeckImporter, archidektDeckImporter, moxfieldParser, archidektParser),
+            edhTop16Client,
+            commanderSpellbookService,
+            BuildMetaGapPromptRegistry(),
+            new PacketSessionCache());
+    }
+
+    private static AnalysisPromptVariantRegistry BuildAnalysisPromptRegistry()
+        => new(new IAnalysisPromptVariant[]
+        {
+            new ChatGptAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new GeminiAnalysisPromptVariant(),
+        });
+
+    private static SetUpgradePromptVariantRegistry BuildSetUpgradePromptRegistry()
+        => new(new ISetUpgradePromptVariant[]
+        {
+            new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+        });
+
+    private static ComparisonPromptVariantRegistry BuildComparisonPromptRegistry()
+        => new(new IComparisonPromptVariant[]
+        {
+            new ChatGptComparisonPromptVariant(),
+            new ClaudeComparisonPromptVariant(),
+            new GeminiComparisonPromptVariant(),
+        });
+
+    private static FollowUpPromptVariantRegistry BuildFollowUpPromptRegistry()
+        => new(new IFollowUpPromptVariant[]
+        {
+            new ChatGptFollowUpPromptVariant(),
+            new ClaudeFollowUpPromptVariant(),
+            new GeminiFollowUpPromptVariant(),
+        });
+
+    private static MetaGapPromptVariantRegistry BuildMetaGapPromptRegistry()
+        => new(new IMetaGapPromptVariant[]
+        {
+            new ChatGptMetaGapPromptVariant(),
+            new ClaudeMetaGapPromptVariant(),
+            new GeminiMetaGapPromptVariant(),
+        });
+
+    private static FakeScryfallRestClientFactory CreateScryfallRestClientFactory()
+        => new(new HttpClient
+        {
+            BaseAddress = new Uri("https://api.scryfall.com/")
+        });
+
+    public static ScryfallCanonicalCardNameResolver CreateScryfallCanonicalCardNameResolver(
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>> executeCollectionAsync,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>> executeSearchAsync)
+    {
+        var cache = new ScryfallCollectionCardCache();
+        var cardResolver = CreateScryfallCardResolver(executeCollectionAsync, executeSearchAsync, collectionCardCache: cache);
+        return new ScryfallCanonicalCardNameResolver(new ScryfallReferenceResolver(cardResolver, cache), cardResolver);
+    }
+
+    private static ScryfallCardResolver CreateScryfallCardResolver(
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>>? executeNamedAsync = null,
+        ScryfallCollectionCardCache? collectionCardCache = null)
+        => new(
+            CreateScryfallRestClientFactory(),
+            new FakeResiliencePipelineProvider(),
+            collectionCardCache ?? new ScryfallCollectionCardCache(),
+            restClientOverride: null,
+            executeCollectionAsyncOverride: executeCollectionAsync,
+            executeSearchAsyncOverride: executeSearchAsync,
+            executeNamedAsyncOverride: executeNamedAsync);
+
+    private static DeckEntryLoader CreateDeckEntryLoader(
+        IMoxfieldDeckImporter moxfieldDeckImporter,
+        IArchidektDeckImporter archidektDeckImporter,
+        MoxfieldParser moxfieldParser,
+        ArchidektParser archidektParser)
+        => new(
+            moxfieldDeckImporter,
+            archidektDeckImporter,
+            moxfieldParser,
+            archidektParser);
+
+    private static FakeHttpClientFactory CreateHttpClientFactory(string clientName)
+        => new(new Dictionary<string, HttpMessageHandler>
+        {
+            [clientName] = new StubHttpMessageHandler()
+        });
+}

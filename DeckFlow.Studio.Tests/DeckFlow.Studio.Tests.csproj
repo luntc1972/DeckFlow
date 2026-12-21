@@ -22,10 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\CapturingLogger.cs" Link="TestDoubles\CapturingLogger.cs" />
-    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\StubHttpMessageHandler.cs" Link="TestDoubles\StubHttpMessageHandler.cs" />
-    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeResiliencePipelineProvider.cs" Link="TestDoubles\FakeResiliencePipelineProvider.cs" />
-    <Compile Include="..\DeckFlow.Web.Tests\Infrastructure\EnvScope.cs" Link="Infrastructure\EnvScope.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\CapturingLogger.cs" Link="TestDoubles\CapturingLogger.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\StubHttpMessageHandler.cs" Link="TestDoubles\StubHttpMessageHandler.cs" />
+    <Compile Include="..\TestSupport\TestDoubles\FakeResiliencePipelineProvider.cs" Link="TestDoubles\FakeResiliencePipelineProvider.cs" />
+    <Compile Include="..\TestSupport\Infrastructure\EnvScope.cs" Link="Infrastructure\EnvScope.cs" />
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,16 +3,17 @@
 @using DeckFlow.Web.Configuration
 @using DeckFlow.Web.Services.Tools
 @using Microsoft.Extensions.Options
+@using DeckFlow.Core.Models
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
-@inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
+@inject DeckFlow.Core.Integration.IFeatureFlagCache FlagCache
 @{
     ViewData["Title"] = "MTG Commander Deck Analysis for ChatGPT";
     ViewData["Description"] = "Get a structured review of your Commander deck — strengths, weaknesses, and upgrade paths. One-paste prompt workflow for ChatGPT or Claude.";
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
     var currentStep = Math.Clamp(Model.Request.WorkflowStep, 1, 5);
-    var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
-    var questionBuckets = DeckFlow.Web.Models.AnalysisQuestionCatalog.Buckets;
+    var commanderBrackets = DeckFlow.Core.Commander.CommanderBracketCatalog.Options;
+    var questionBuckets = DeckFlow.Core.Analysis.Packets.AnalysisQuestionCatalog.Buckets;
     var analysisFollowUpPrompt = """
 Answer my follow-up questions first.
 
@@ -39,13 +40,13 @@ Do not omit any fields from the schema.
 """;
     var selectedQuestionSet = new HashSet<string>(Model.Request.SelectedAnalysisQuestions, StringComparer.OrdinalIgnoreCase);
     var openBuckets = new HashSet<string>(
-        DeckFlow.Web.Models.AnalysisQuestionCatalog.Buckets
+        DeckFlow.Core.Analysis.Packets.AnalysisQuestionCatalog.Buckets
             .Where(b => b.Questions.Any(q => selectedQuestionSet.Contains(q.Id)))
             .Select(b => b.Id),
         StringComparer.OrdinalIgnoreCase);
     // Prefer the exact Scryfall rules text from the generated set packet; fall back to the
     // AI-echoed card_text when the packet was unavailable for this session.
-    Func<DeckFlow.Web.Models.SetUpgradeTopAdd, string> resolveCardText = add =>
+    Func<DeckFlow.Core.Analysis.Packets.SetUpgradeTopAdd, string> resolveCardText = add =>
         Model.SetUpgradeCardText.TryGetValue(add.Card, out var packetText) && !string.IsNullOrWhiteSpace(packetText)
             ? packetText
             : add.CardText;
@@ -145,17 +146,17 @@ Do not omit any fields from the schema.
             <label class="field">
                 <span>Input method</span>
                 <select name="DeckInputSource" data-df-select>
-                    <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PasteText)">Paste text</option>
-                    <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl)">Use public deck URL</option>
+                    <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PasteText)">Paste text</option>
+                    <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl)">Use public deck URL</option>
                 </select>
             </label>
-            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-sync-panel="prompt-deck-url">
+            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-sync-panel="prompt-deck-url">
                 <span>Public deck URL</span>
                 <input type="url" name="DeckUrl" value="@Model.Request.DeckUrl" autocomplete="url" inputmode="url" placeholder="https://moxfield.com/decks/… or https://archidekt.com/decks/…" />
                 <small class="sync-column__hint">Required. Paste a public Moxfield or Archidekt deck URL.</small>
                 @await Html.PartialAsync("_DeckFlowBridgeHint")
             </label>
-            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-sync-panel="prompt-deck-text">
+            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-sync-panel="prompt-deck-text">
                 <span>Deck export text</span>
                 <textarea autocomplete="off" name="DeckText" spellcheck="false">@Model.Request.DeckText</textarea>
                 <small class="sync-column__hint">Required. Paste Moxfield, Archidekt, or MTG Arena deck export text directly.</small>

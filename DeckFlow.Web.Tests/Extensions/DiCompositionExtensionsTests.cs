@@ -1,22 +1,20 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
-using DeckFlow.Web.Services.PromptBuilders.Comparison;
 using DeckFlow.Web.Services.PromptBuilders.Evolution;
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
-using DeckFlow.Web.Services.PromptBuilders.Primer;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Http;
-using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +23,11 @@ using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests.Extensions;
 
@@ -43,13 +45,30 @@ namespace DeckFlow.Web.Tests.Extensions;
 public sealed class DiCompositionExtensionsTests
 {
     [Fact]
+    public void WebRuntimeDependencies_ContentProviders_Excluded()
+    {
+        var manifestPath = Path.Combine(AppContext.BaseDirectory, "DeckFlow.Web.deps.json");
+        using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+        var names = manifest.RootElement.GetProperty("libraries").EnumerateObject()
+            .Select(library => library.Name.Split('/')[0])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Assert.DoesNotContain("DeckFlow.ContentIngestion", names);
+        Assert.DoesNotContain("OpenAI", names);
+        Assert.DoesNotContain("YoutubeExplode", names);
+        Assert.DoesNotContain("AngleSharp", names);
+    }
+
+    [Fact]
     public void AddDeckFlowExtensions_ValidateOnBuild_ResolvesPacketServicesAndPromptVariantRegistries()
     {
         var services = new ServiceCollection();
 
         // Framework prerequisites
         var contentRoot = Path.Combine(Path.GetTempPath(), $"deckflow-di-{Guid.NewGuid():N}");
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(contentRoot));
+        var environment = new StubWebHostEnvironment(contentRoot);
+        services.AddSingleton<IWebHostEnvironment>(environment);
+        services.AddSingleton<IHostEnvironment>(environment);
         services.AddLogging();
         services.AddMemoryCache();
         services.AddHttpClient();
@@ -57,7 +76,7 @@ public sealed class DiCompositionExtensionsTests
         // AiPlatformOptions — required by DeckPrimerPacketService
         services.Configure<AiPlatformOptions>(_ => { });
 
-        // Feature flags — required by ScryfallTaggerLookupService
+        // Feature flags — required by OracleTagCardIndexLookupService
         services.AddDeckFlowFeatureFlags();
 
         // Resilience pipelines — required by Scryfall services
@@ -66,6 +85,7 @@ public sealed class DiCompositionExtensionsTests
         // Http clients + Scryfall services (the two Task-1 extensions)
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
 
         // Prompt variants (the Task-2 extension)
         services.AddDeckFlowPromptVariants();
@@ -98,7 +118,9 @@ public sealed class DiCompositionExtensionsTests
         Assert.NotNull(sp.GetRequiredService<IDeckPrimerPacketService>());
         var manabaseService = sp.GetRequiredService<IManabaseAnalysisService>();
         Assert.NotNull(manabaseService);
-        AssertUsesCollectionCacheSingleton(sp, manabaseService);
+        Assert.IsType<ManabaseAnalysisService>(manabaseService);
+        Assert.Same(typeof(ManabaseReport).Assembly, manabaseService.GetType().Assembly);
+        AssertUsesCollectionCacheSingleton(sp, GetManabaseCardResolverAdapter(manabaseService));
 
         // Resolve the eight prompt-variant registries (singletons)
         Assert.NotNull(sp.GetRequiredService<AnalysisPromptVariantRegistry>());
@@ -148,7 +170,9 @@ public sealed class DiCompositionExtensionsTests
     {
         var services = new ServiceCollection();
         var contentRoot = Path.Combine(Path.GetTempPath(), $"deckflow-di-{Guid.NewGuid():N}");
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(contentRoot));
+        var environment = new StubWebHostEnvironment(contentRoot);
+        services.AddSingleton<IWebHostEnvironment>(environment);
+        services.AddSingleton<IHostEnvironment>(environment);
         services.AddLogging();
         services.AddMemoryCache();
         services.AddHttpClient();
@@ -187,9 +211,19 @@ public sealed class DiCompositionExtensionsTests
             Assert.Same(resolver, field.GetValue(consumer));
         }
 
-        var protocolField = manabaseService.GetType().GetField("_collectionProtocol", BindingFlags.Instance | BindingFlags.NonPublic);
+        var manabaseResolver = GetManabaseCardResolverAdapter(manabaseService);
+        var protocolField = manabaseResolver.GetType().GetField("_collectionProtocol", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(protocolField);
-        Assert.Same(scope.ServiceProvider.GetRequiredService<IScryfallCollectionProtocol>(), protocolField.GetValue(manabaseService));
+        Assert.Same(scope.ServiceProvider.GetRequiredService<IScryfallCollectionProtocol>(), protocolField.GetValue(manabaseResolver));
+    }
+
+    // Why: the raw Scryfall dependencies moved off the analyzer; the Core analyzer now holds only
+    // the IManabaseCardResolver port, and the Web adapter behind it owns the cache and protocol.
+    private static ManabaseScryfallCardResolver GetManabaseCardResolverAdapter(object manabaseService)
+    {
+        var resolverField = manabaseService.GetType().GetField("_cardResolver", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(resolverField);
+        return Assert.IsType<ManabaseScryfallCardResolver>(resolverField.GetValue(manabaseService));
     }
 
     // Why: both guards prove the SAME invariant — a service resolved from the container holds the

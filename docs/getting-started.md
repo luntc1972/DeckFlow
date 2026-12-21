@@ -23,7 +23,7 @@ DeckFlow setup, development, and deployment guidance.
 
 ### Monthly cEDH land baseline
 
-DeckFlow commits a monthly cEDH land-baseline snapshot under `DeckFlow.Web/Data/cedh-land-baseline/` — the per-commander land-count sample the `analysis.manabase.cedh-land-target` hybrid target reads (see the mana-base analyzer notes). The pipeline is:
+DeckFlow commits a monthly cEDH land-baseline snapshot under `DeckFlow.Hosting/Data/cedh-land-baseline/` — the per-commander land-count sample the `analysis.manabase.cedh-land-target` hybrid target reads (see the mana-base analyzer notes). The pipeline is:
 
 1. Refresh `_calib` from [TopDeck.gg](https://topdeck.gg/) v2 + Scryfall. Set `TOPDECK_API_KEY` through the broker: `python3 ~/.claude/skills/exe-secrets/scripts/secret.py exec TOPDECK_API_KEY --store deckflow_openai --as TOPDECK_API_KEY -- python3 scripts/cedh-baseline/fetch.py --outdir _calib`. Defaults to a **6-month** tier window and a **12-month** supplement scan for `SUPPLEMENT_COMMANDERS`; `--since` / `--supplement-since` override. Weekly enumeration and cached per-tournament standings supply final placements; supplements reuse standings and are deduped automatically. **Attribution:** visible TopDeck credit and a link to https://topdeck.gg/ are required wherever these data are shown. Mana Base Analyzer credits and links TopDeck.gg beside the cEDH land range.
 2. Generate the monthly report + JSON snapshot with `dotnet run --project DeckFlow.CLI -- cedh-land-baseline --data _calib --month YYYY-MM`. If `latest.json` exists, the CLI checks for drift before writing. The allowed sample drop depends on the prior sample size. Resolve any blocking drift findings before committing a new snapshot.
@@ -33,9 +33,9 @@ The CLI reclassifies each cached deck through `DeckFlow.Core/Manabase/` (the app
 
 ### Commander role-floor baseline
 
-DeckFlow commits a shipped commander-aware role-floor snapshot at `DeckFlow.Web/Data/role-floor-baseline/latest.json`. Obtain the Phase 2 research findings JSON, then run `dotnet run --project DeckFlow.CLI -- role-floor-baseline --findings <path> --generated YYYY-MM-DD` to write the minified web-app snapshot under `DeckFlow.Web/Data/role-floor-baseline/`.
+DeckFlow commits a shipped commander-aware role-floor snapshot at `DeckFlow.Hosting/Data/role-floor-baseline/latest.json`. Obtain the Phase 2 research findings JSON, then run `dotnet run --project DeckFlow.CLI -- role-floor-baseline --findings <path> --generated YYYY-MM-DD` to write the minified web-app snapshot under `DeckFlow.Hosting/Data/role-floor-baseline/`.
 
-Options: `--out` defaults to `DeckFlow.Web/Data/role-floor-baseline`; `--generated` is required and must be `YYYY-MM-DD`; `--thresholds` defaults to `scripts/role-floor-baseline/drift-thresholds.json`. The command refuses to write when the drift check fails or when any adopted role row uses a non-`postgres` source.
+Options: `--out` defaults to `DeckFlow.Hosting/Data/role-floor-baseline`; `--generated` is required and must be `YYYY-MM-DD`; `--thresholds` defaults to `scripts/role-floor-baseline/drift-thresholds.json`. The command refuses to write when the drift check fails or when any adopted role row uses a non-`postgres` source.
 
 ### Oracle-tag role index
 
@@ -46,7 +46,7 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-index --generated YYYY-MM-DD --r
 dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
 ```
 
-Review the shadow report, then commit `DeckFlow.Web/Data/oracle-tag-role-index/latest.json`. The feature flag `analysis.cut-lab.oracle-tag-roles` is seeded OFF.
+Review the shadow report, then commit `DeckFlow.Hosting/Data/oracle-tag-role-index/latest.json`. The feature flag `analysis.cut-lab.oracle-tag-roles` is seeded OFF.
 
 ### Code formatting gate
 

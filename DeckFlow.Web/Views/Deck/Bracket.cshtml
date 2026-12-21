@@ -1,12 +1,13 @@
 @using DeckFlow.Core.Commander
 @using DeckFlow.Web.Configuration
 @using DeckFlow.Web.Models
-@using DeckFlow.Web.Services.PromptBuilders.Bracket
+@using DeckFlow.Core.Bracket
 @using DeckFlow.Web.Services.Tools
 @using Microsoft.Extensions.Options
+@using DeckFlow.Core.Models
 @model DeckFlow.Web.Models.BracketViewModel
 @inject IOptions<AiPlatformOptions> AiPlatformOptionsAccessor
-@inject DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache FlagCache
+@inject DeckFlow.Core.Integration.IFeatureFlagCache FlagCache
 @{
     ViewData["Title"] = "MTG Commander Bracket Checker";
     ViewData["Description"] = "Check a Commander deck against the official Magic: The Gathering bracket system and get a local classification, target-bracket gaps, and recommended cuts.";

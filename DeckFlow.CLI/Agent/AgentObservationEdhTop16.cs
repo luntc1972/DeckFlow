@@ -1,5 +1,6 @@
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.CLI.Agent;
 

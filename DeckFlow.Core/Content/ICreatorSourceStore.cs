@@ -38,7 +38,7 @@ public interface ICreatorSourceStore
 
     /// <summary>
     /// Looks up a curated creator by its normalized channel reference
-    /// (<see cref="CreatorSourceStore.NormalizeChannelRef"/>). Used at harvest time to resolve the
+    /// (<c>CreatorSourceStore.NormalizeChannelRef</c>). Used at harvest time to resolve the
     /// creator a browsed group came from so it can be linked to the ensured content source.
     /// </summary>
     /// <param name="normalizedChannelRef">The trim+lowercase normalized channel reference.</param>

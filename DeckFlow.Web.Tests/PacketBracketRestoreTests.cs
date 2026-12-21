@@ -12,6 +12,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Analysis.Primer;
+using DeckFlow.Core.Analysis.Packets;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Tests;
 

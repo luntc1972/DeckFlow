@@ -1,4 +1,4 @@
-using DeckFlow.Web.Infrastructure;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 
 namespace DeckFlow.CLI.CategoryKnowledgeApi;
 
@@ -17,7 +17,7 @@ public sealed class CategoryKnowledgeApiClientOptions
     public const string UrlEnvVar = "DECKFLOW_AGENT_API_URL";
 
     /// <summary>Environment variable holding the owner key; the same name the site reads.</summary>
-    public const string KeyEnvVar = AgentApiKeyGateAttribute.EnvVarName;
+    public const string KeyEnvVar = CategoryKnowledgeApiProtocol.AgentKeyEnvVarName;
 
     /// <summary>Base URL used when <see cref="UrlEnvVar"/> is unset.</summary>
     public const string DefaultBaseUrl = "https://www.deckflow.gg";

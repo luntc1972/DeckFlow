@@ -1,6 +1,7 @@
 using System.Net;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Core.Models;
@@ -554,46 +555,6 @@ public sealed class CreatorProfileCoordinatorTests
 
     /// <summary>Verifies that removal remeasurement retries when the timed-out build saved tag results.</summary>
     [Fact]
-    public async Task RemoveAccount_TagProgressAfterMeasurementTimeout_RetriesAndReturnsProfile()
-    {
-        var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("snail"));
-        await store.AddAccountAsync(new CreatorProfileAccount
-        {
-            Slug = "slug",
-            Platform = "moxfield",
-            Username = "other",
-            AddedUtc = new DateTimeOffset(2026, 9, 2, 12, 0, 0, TimeSpan.Zero),
-        });
-        var cache = new FakeTagProgressCache([2]);
-        var profile = NewProfile("slug", "moxfield");
-        int attempts = 0;
-        var coordinator = Build(
-            store,
-            runTimeout: TimeSpan.FromMilliseconds(100),
-            measureFromCacheAsync: async (slug, platform, ct) =>
-            {
-                Assert.Equal("moxfield", platform);
-                Assert.Single(store.RemovedAccounts);
-                ct.ThrowIfCancellationRequested();
-                if (++attempts == 1)
-                {
-                    await Task.Delay(Timeout.Infinite, ct);
-                }
-
-                return NewBuildResult(slug, platform, profile);
-            },
-            cardTagCache: cache);
-
-        var result = await coordinator.RemoveAccountAsync("slug", "archidekt", "snail");
-
-        Assert.Null(result.Error);
-        Assert.Same(profile, result.Profile);
-        Assert.Equal(2, attempts);
-        Assert.Equal(1, cache.CountCalls);
-    }
-
-    /// <summary>Verifies that removal commits before measuring with the promoted platform and returns the measurement.</summary>
-    [Fact]
     public async Task RemoveAccount_ReturnsMeasurementFromCacheWithPromotedPrimaryPlatform()
     {
         var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("snail"));
@@ -874,12 +835,17 @@ public sealed class CreatorProfileCoordinatorTests
         };
 
     [Fact]
-    public async Task Run_BuildCanceled_ReRendersWithTimeoutMessage_AndNoReport()
+    public async Task Run_BuildTimesOut_ReRendersWithTimeoutMessage_AndNoReport()
     {
         var store = new FakeCreatorProfileSourceStore();
         var controller = Build(
             store,
-            buildDetailedAsync: (slug, platform, ct) => Task.FromException<MeasuredStyleBuildResult>(new OperationCanceledException()));
+            buildDetailedAsync: async (slug, platform, ct) =>
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                throw new InvalidOperationException("Expected the build to time out.");
+            },
+            runTimeout: TimeSpan.FromMilliseconds(100));
 
         var result = await controller.RunAsync(new CreatorProfileInputModel
         {
@@ -889,8 +855,7 @@ public sealed class CreatorProfileCoordinatorTests
         });
 
         var model = Assert.IsType<CreatorProfileViewModel>(result);
-        Assert.NotNull(model.ErrorMessage);
-        Assert.Contains("timed out", model.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Creator crawl and measurement timed out. Try again in a moment.", model.ErrorMessage);
         Assert.Null(model.Report);
         Assert.Null(model.Profile);
     }
@@ -980,191 +945,6 @@ public sealed class CreatorProfileCoordinatorTests
     }
 
     /// <summary>Verifies that tag progress allows a fresh attempt that can return a profile.</summary>
-    [Fact]
-    public async Task Run_TagProgressAfterTimeout_RetriesAndReturnsProfile()
-    {
-        var store = new FakeCreatorProfileSourceStore();
-        var cache = new FakeTagProgressCache([2]);
-        var profile = NewProfile("slug", "archidekt");
-        int attempts = 0;
-        var coordinator = Build(
-            store,
-            buildDetailedAsync: async (slug, platform, ct) =>
-            {
-                ct.ThrowIfCancellationRequested();
-                if (++attempts == 1)
-                {
-                    await Task.Delay(Timeout.Infinite, ct);
-                }
-
-                return NewBuildResult(slug, platform, profile);
-            },
-            runTimeout: TimeSpan.FromMilliseconds(100),
-            cardTagCache: cache);
-
-        var result = await coordinator.RunAsync(new CreatorProfileInputModel
-        {
-            Slug = "slug",
-            Username = "user",
-            Platform = "archidekt",
-        });
-
-        Assert.Same(profile, result.Profile);
-        Assert.Null(result.ErrorMessage);
-        Assert.Equal(2, attempts);
-        Assert.Equal(1, cache.CountCalls);
-        Assert.Single(store.Upserts);
-    }
-
-    /// <summary>Verifies that a timeout with no saved tags stops after one attempt.</summary>
-    [Fact]
-    public async Task Run_NoTagProgressAfterTimeout_StopsWithoutSavedTagMessage()
-    {
-        var cache = new FakeTagProgressCache([0]);
-        int attempts = 0;
-        var coordinator = Build(
-            buildDetailedAsync: async (slug, platform, ct) =>
-            {
-                attempts++;
-                await Task.Delay(Timeout.Infinite, ct);
-                return NewBuildResult(slug, platform);
-            },
-            runTimeout: TimeSpan.FromMilliseconds(100),
-            cardTagCache: cache);
-
-        var result = await coordinator.RunAsync(new CreatorProfileInputModel
-        {
-            Slug = "slug",
-            Username = "user",
-            Platform = "archidekt",
-        });
-
-        Assert.Equal(1, attempts);
-        Assert.Equal(1, cache.CountCalls);
-        Assert.Equal("Creator crawl and measurement timed out. Try again in a moment.", result.ErrorMessage);
-    }
-
-    /// <summary>Verifies that tag progress uses the wall-clock attempt start regardless of the profile clock.</summary>
-    [Fact]
-    public async Task Run_AttemptTimeout_ChecksTagProgressSinceWallClockStart()
-    {
-        var profileClock = new FakeSuppressionTimeProvider(new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        var cache = new FakeTagProgressCache([0]);
-        var coordinator = Build(
-            buildDetailedAsync: async (slug, platform, ct) =>
-            {
-                await Task.Delay(Timeout.Infinite, ct);
-                return NewBuildResult(slug, platform);
-            },
-            timeProvider: profileClock,
-            runTimeout: TimeSpan.FromMilliseconds(250),
-            cardTagCache: cache);
-
-        var beforeRun = DateTimeOffset.UtcNow;
-        await coordinator.RunAsync(new CreatorProfileInputModel
-        {
-            Slug = "slug",
-            Username = "user",
-            Platform = "archidekt",
-        });
-        var afterRun = DateTimeOffset.UtcNow;
-
-        Assert.Equal(1, cache.CountCalls);
-        Assert.InRange(cache.LastCountSinceUtc, beforeRun.AddMinutes(-2), afterRun.AddMinutes(2));
-    }
-
-    /// <summary>Verifies the attempt cap and that earlier progress is reported even if the last attempt saved nothing.</summary>
-    [Theory]
-    [InlineData(new int[] { 5, 0 }, 5)]
-    [InlineData(new int[] { 5, 2, 3, 7 }, 17)]
-    public async Task Run_TagProgressThenFinalTimeout_ReportsAttemptsAndTotalSaved(int[] counts, int expectedSaved)
-    {
-        int expectedAttempts = counts.Length;
-        var cache = new FakeTagProgressCache(counts);
-        int attempts = 0;
-        var coordinator = Build(
-            buildDetailedAsync: async (slug, platform, ct) =>
-            {
-                attempts++;
-                await Task.Delay(Timeout.Infinite, ct);
-                return NewBuildResult(slug, platform);
-            },
-            runTimeout: TimeSpan.FromMilliseconds(100),
-            cardTagCache: cache);
-
-        var result = await coordinator.RunAsync(new CreatorProfileInputModel
-        {
-            Slug = "slug",
-            Username = "user",
-            Platform = "archidekt",
-        });
-
-        Assert.Equal(expectedAttempts, attempts);
-        Assert.Equal(expectedAttempts, cache.CountCalls);
-        Assert.Equal(
-            $"Timed out after {expectedAttempts} attempts while looking up card tags. "
-                + $"{expectedSaved} card tags were saved, so the next run continues from there — select Run Crawl + Measure again.",
-            result.ErrorMessage);
-    }
-
-    /// <summary>Verifies that a build cancellation before the attempt timeout does not trigger continuation.</summary>
-    [Fact]
-    public async Task Run_BuildCanceledBeforeAttemptTimeout_DoesNotCheckTagProgressOrRetry()
-    {
-        var cache = new FakeTagProgressCache([2, 0]);
-        int attempts = 0;
-        var coordinator = Build(
-            buildDetailedAsync: (_, _, ct) =>
-            {
-                attempts++;
-                Assert.False(ct.IsCancellationRequested);
-                return Task.FromException<MeasuredStyleBuildResult>(new TaskCanceledException());
-            },
-            runTimeout: TimeSpan.FromMinutes(1),
-            cardTagCache: cache);
-
-        var result = await coordinator.RunAsync(new CreatorProfileInputModel
-        {
-            Slug = "slug",
-            Username = "user",
-            Platform = "archidekt",
-        });
-
-        Assert.Equal(1, attempts);
-        Assert.Equal(0, cache.CountCalls);
-        Assert.Equal("Creator crawl and measurement timed out. Try again in a moment.", result.ErrorMessage);
-    }
-
-    /// <summary>Verifies that caller cancellation stops without checking the cache or retrying.</summary>
-    [Fact]
-    public async Task Run_CallerCancellation_DoesNotCheckTagProgressOrRetry()
-    {
-        using var callerCts = new CancellationTokenSource();
-        var cache = new FakeTagProgressCache([2]);
-        int attempts = 0;
-        var coordinator = Build(
-            buildDetailedAsync: async (slug, platform, ct) =>
-            {
-                attempts++;
-                callerCts.Cancel();
-                await Task.Delay(Timeout.Infinite, ct);
-                return NewBuildResult(slug, platform);
-            },
-            runTimeout: TimeSpan.FromMilliseconds(100),
-            cardTagCache: cache);
-
-        var result = await coordinator.RunAsync(new CreatorProfileInputModel
-        {
-            Slug = "slug",
-            Username = "user",
-            Platform = "archidekt",
-        }, callerCts.Token);
-
-        Assert.Equal(1, attempts);
-        Assert.Equal(0, cache.CountCalls);
-        Assert.Equal("Creator crawl and measurement was canceled.", result.ErrorMessage);
-    }
-
     [Fact]
     public async Task Run_SuppressedCreator_ReturnsRefusalWithoutBuildOrUpsert()
     {
@@ -1317,33 +1097,6 @@ public sealed class CreatorProfileCoordinatorTests
         }
     }
 
-    private sealed class FakeTagProgressCache(int[] counts) : ICreatorCardTagCache
-    {
-        private readonly Queue<int> _counts = new(counts);
-
-        internal int CountCalls { get; private set; }
-        internal DateTimeOffset LastCountSinceUtc { get; private set; }
-
-        /// <inheritdoc />
-        public Task<int> CountFetchedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default)
-        {
-            CountCalls++;
-            LastCountSinceUtc = sinceUtc;
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(_counts.Dequeue());
-        }
-
-        /// <inheritdoc />
-        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAsync(
-            IReadOnlyCollection<string> cardNames, DateTimeOffset freshSinceUtc, CancellationToken cancellationToken = default)
-            => throw new InvalidOperationException("Unexpected tag read.");
-
-        /// <inheritdoc />
-        public Task SaveAsync(
-            string cardName, IReadOnlyList<string> tags, DateTimeOffset fetchedUtc, CancellationToken cancellationToken = default)
-            => throw new InvalidOperationException("Unexpected tag save.");
-    }
-
     internal static CreatorProfileCoordinator Build(
         ICreatorProfileSourceStore? store = null,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? buildDetailedAsync = null,
@@ -1353,8 +1106,7 @@ public sealed class CreatorProfileCoordinatorTests
         ICreatorSuppressionGate? suppressionGate = null,
         ILogger<CreatorProfileCoordinator>? logger = null,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? measureFromCacheAsync = null,
-        ICreatorDeckCurationStore? curationStore = null,
-        ICreatorCardTagCache? cardTagCache = null)
+        ICreatorDeckCurationStore? curationStore = null)
     {
         return new CreatorProfileCoordinator(
             store ?? new FakeCreatorProfileSourceStore(),
@@ -1365,8 +1117,7 @@ public sealed class CreatorProfileCoordinatorTests
             suppressionGate ?? new FakeCreatorSuppressionGate(suppressionStore ?? new FakeCreatorSuppressionStore()),
             measureFromCacheAsync ?? ((slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform))),
             curationStore ?? new CreatorDeckCacheStore(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.sqlite")),
-            (_, _, _) => throw new InvalidOperationException("Unexpected manual deck import."),
-            cardTagCache);
+            (_, _, _) => throw new InvalidOperationException("Unexpected manual deck import."));
     }
 
     private static CreatorStyleProfile NewProfile(string slug, string platform) =>

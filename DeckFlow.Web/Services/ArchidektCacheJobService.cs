@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Data.Common;
 using System.Threading.Channels;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Services.Harvest;
 
 namespace DeckFlow.Web.Services;

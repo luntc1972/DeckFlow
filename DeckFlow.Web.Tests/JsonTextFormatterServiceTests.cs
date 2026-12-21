@@ -1,5 +1,6 @@
 using DeckFlow.Web.Services;
 using Xunit;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Web.Tests;
 

@@ -1,11 +1,11 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
-using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;

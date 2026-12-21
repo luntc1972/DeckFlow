@@ -1,3 +1,4 @@
+using DeckFlow.Core.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
 using Polly.Retry;
@@ -23,7 +24,7 @@ public static class ScryfallBulkPipeline
             client.DefaultRequestHeaders.UserAgent.ParseAdd("DeckFlow/1.0 (+https://github.com/luntc1972/DeckFlow)");
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json;q=0.9,*/*;q=0.8");
         });
-        services.AddResiliencePipeline<string, RestResponse>(Name, builder => builder
+        services.AddDeckFlowNamedPipeline<RestResponse>(Name, builder => builder
             .AddTimeout(TotalTimeout)
             .AddRetry(new RetryStrategyOptions<RestResponse>
             {

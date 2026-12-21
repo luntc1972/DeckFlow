@@ -1,0 +1,893 @@
+using System.Diagnostics;
+using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
+using DeckFlow.Core.Parsing;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DeckFlow.Core.Manabase;
+
+/// <inheritdoc />
+public sealed class ManabaseAnalysisService : IManabaseAnalysisService
+{
+    // Why: the index's paired/unpaired precedence bands live with the adapter that builds the batch
+    // index (ManabaseScryfallCardResolver). This band sits above both: a name-search repair is
+    // weaker than a card paired to a submission but stronger than an unpaired returned card.
+    private const int SearchFallbackPriority = 2;
+
+    // Abuse caps for this anonymous public endpoint: bound the pasted payload and the number
+    // of cards so one request can't force unbounded allocations or upstream Scryfall calls.
+    // A Commander deck is ~100 cards; these leave generous headroom while rejecting abuse.
+    private const int MaxDeckSourceChars = 100_000;
+    private const int MaxDeckCards = 500;
+    private const int MaxCompanionNameLength = 200;
+
+    // Only these boards make up the deck under analysis; a sideboard/maybeboard would skew the
+    // land target.
+    private static readonly HashSet<string> AnalyzedBoards =
+        new(StringComparer.OrdinalIgnoreCase) { "mainboard", "commander" };
+
+    private readonly IDeckEntryLoader _deckEntryLoader;
+    private readonly IManabaseCardResolver _cardResolver;
+    private readonly IManabaseAnalysisFeatures? _features;
+    private readonly IManabaseRoleEvidenceProvider? _roleEvidence;
+    private readonly ILogger _logger;
+    private readonly ICedhLandBaselineProvider? _cedhLandBaseline;
+    private readonly IManabaseBaselineProvider? _manabaseBaseline;
+
+    /// <summary>Creates the analysis service over typed card, feature and role-evidence ports.</summary>
+    /// <remarks>
+    /// Absent features read as off; absent role evidence behaves as no combo and no category source.
+    /// Hosts that hold raw transport adapters compose the ports before calling this constructor.
+    /// </remarks>
+    /// <param name="deckEntryLoader">Loads and normalizes the deck entries for a submitted source or URL.</param>
+    /// <param name="cardResolver">Resolves the deck's cards to normalized Scryfall card data.</param>
+    /// <param name="features">Feature decisions for the analysis; <see langword="null"/> reads every feature as off.</param>
+    /// <param name="roleEvidence">Combo and category evidence for plan-role tagging; <see langword="null"/> means no combo and no category source.</param>
+    /// <param name="logger">Receives stage timing and fail-open warnings; <see langword="null"/> uses <see cref="NullLogger.Instance"/>.</param>
+    /// <param name="cedhLandBaseline">Optional cEDH land-target baseline provider.</param>
+    /// <param name="manabaseBaseline">Optional community land-count baseline provider.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="deckEntryLoader"/> or <paramref name="cardResolver"/> is <see langword="null"/>.</exception>
+    public ManabaseAnalysisService(
+        IDeckEntryLoader deckEntryLoader,
+        IManabaseCardResolver cardResolver,
+        IManabaseAnalysisFeatures? features = null,
+        IManabaseRoleEvidenceProvider? roleEvidence = null,
+        ILogger? logger = null,
+        ICedhLandBaselineProvider? cedhLandBaseline = null,
+        IManabaseBaselineProvider? manabaseBaseline = null)
+    {
+        ArgumentNullException.ThrowIfNull(deckEntryLoader);
+        ArgumentNullException.ThrowIfNull(cardResolver);
+
+        _deckEntryLoader = deckEntryLoader;
+        _cardResolver = cardResolver;
+        _features = features;
+        _roleEvidence = roleEvidence;
+        _logger = logger ?? NullLogger.Instance;
+        _cedhLandBaseline = cedhLandBaseline;
+        _manabaseBaseline = manabaseBaseline;
+    }
+
+    /// <inheritdoc />
+    public async Task<ManabaseAnalysisResult> AnalyzeAsync(
+        string deckSource,
+        string? deckName,
+        ManabaseAnalysisOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => await AnalyzeAsync(deckSource, deckName, options, new ManabaseStageTracker(), cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<ManabaseAnalysisResult> AnalyzeAsync(
+        string deckSource,
+        string? deckName,
+        ManabaseAnalysisOptions? options,
+        ManabaseStageTracker stageTracker,
+        CancellationToken cancellationToken = default)
+        => await AnalyzeCoreAsync(
+                ct => LoadDeckSourceAsync(deckSource, ct),
+                deckName,
+                options,
+                stageTracker,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <summary>
+    /// Analyzes an already loaded deck through the same analysis pipeline as the source-based
+    /// overloads, so the same deck yields the same report.
+    /// </summary>
+    /// <param name="loadedDeck">The loaded deck. It keeps its parsed entries and metadata.</param>
+    /// <param name="deckName">Optional display name for the deck.</param>
+    /// <param name="options">Optional settings. Default options apply when null.</param>
+    /// <param name="stageTracker">Optional stage timing tracker. A new stage tracker is created when null.</param>
+    /// <param name="cancellationToken">Token that cancels the analysis.</param>
+    /// <returns>The analysis result, identical in shape to the source-based overloads.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="loadedDeck"/> or its <see cref="DeckSourceLoadResult.Entries"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The deck has no analyzable cards, exceeds the card limit, or none of its cards resolve.
+    /// </exception>
+    public async Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(
+        DeckSourceLoadResult loadedDeck,
+        string? deckName,
+        ManabaseAnalysisOptions? options = null,
+        ManabaseStageTracker? stageTracker = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(loadedDeck);
+        ArgumentNullException.ThrowIfNull(loadedDeck.Entries);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return await AnalyzeCoreAsync(
+                _ => Task.FromResult(loadedDeck),
+                deckName,
+                options,
+                stageTracker ?? new ManabaseStageTracker(),
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    // Shared analysis body for the source and typed entry points. The deck arrives through a deferred
+    // loader so the feature-flag snapshot reads below still happen before any source loading, exactly
+    // as they did when loading lived inside ResolveAndClassifyAsync.
+    private async Task<ManabaseAnalysisResult> AnalyzeCoreAsync(
+        Func<CancellationToken, Task<DeckSourceLoadResult>> loadDeckAsync,
+        string? deckName,
+        ManabaseAnalysisOptions? options,
+        ManabaseStageTracker stageTracker,
+        CancellationToken cancellationToken)
+    {
+        options ??= new ManabaseAnalysisOptions();
+
+        // Read the bundled manabase accuracy flag BEFORE classification — the ramp/draw land-target
+        // credit, land-ramp sim source, and pay-life untapped land handling are all built before the
+        // analyzer path runs, so reading this after Resolve would be too late.
+        bool accuracy = IsFeatureOn(ManabaseAnalysisFeature.Accuracy);
+        bool rampCreditV2 = accuracy;
+        bool landRampSim = accuracy;
+        bool payLifeUntapped = accuracy;
+        bool checkLandUntapped = accuracy;
+        bool commanderCastability = IsFeatureOn(ManabaseAnalysisFeature.CommanderCastability);
+        bool showTapAnalyzer = IsFeatureOn(ManabaseAnalysisFeature.TapAnalyzer);
+        bool showMulliganEval = IsFeatureOn(ManabaseAnalysisFeature.MulliganEval);
+        bool keepShapesFlag = IsFeatureOn(ManabaseAnalysisFeature.KeepShapes);
+        bool showFocusedTier = IsFeatureOn(ManabaseAnalysisFeature.FocusedTier);
+        bool showSourceList = IsFeatureOn(ManabaseAnalysisFeature.SourceList);
+        // Read BEFORE resolve: the flag gates the plan-role tagging (and its category + Spellbook I/O)
+        // done during classification. Off = no extra I/O and PlanRoles stay None (byte-identical path).
+        // ALSO require the opening-hand block (mulligan-eval): the "With a plan" line renders only inside
+        // that block, so enabling plan-presence alone must not do the extra I/O + sim for a line that can
+        // never show (Codex MED). Both flags on = the stat runs and surfaces.
+        bool showPlanPresence = IsFeatureOn(ManabaseAnalysisFeature.PlanPresence) && showMulliganEval;
+        bool keepShapes = keepShapesFlag && showMulliganEval;
+        bool interactionLens = IsFeatureOn(ManabaseAnalysisFeature.CedhInteractionLens);
+        bool showCedhInteractionLens = interactionLens && options.Mode == ManabaseMode.Cedh;
+        bool ritualBurst = IsFeatureOn(ManabaseAnalysisFeature.RitualBurst);
+        bool ritualLandCredit = IsFeatureOn(ManabaseAnalysisFeature.RitualLandCredit);
+        bool scryCredit = IsFeatureOn(ManabaseAnalysisFeature.ScryCredit);
+        bool colorlessSnow = IsFeatureOn(ManabaseAnalysisFeature.ColorlessSnow);
+        bool restrictedLands = IsFeatureOn(ManabaseAnalysisFeature.RestrictedLands);
+        bool cedhLandTarget = IsFeatureOn(ManabaseAnalysisFeature.CedhLandTarget);
+
+        ResolvedManabaseDeck resolved = await ResolveAndClassifyAsync(
+                loadDeckAsync,
+                rampCreditV2,
+                landRampSim,
+                payLifeUntapped,
+                checkLandUntapped,
+                restrictedLands,
+                commanderCastability,
+                // Keep-shapes in cEDH also needs PlanRoles tagged: shapes B/C read roles and shape A
+                // reads Payoff/TutorCombo. keepShapes is already gated on showMulliganEval, so this
+                // extra I/O stays off whenever the opening-hand block is hidden.
+                classifyPlanRoles: options.ClassifyPlanRoles || showPlanPresence || showCedhInteractionLens || (keepShapes && options.Mode == ManabaseMode.Cedh),
+                options.Mode,
+                options.CompanionDesignator,
+                options.SelectedCommander,
+                cancellationToken,
+                stageTracker)
+            .ConfigureAwait(false);
+
+        if (resolved.CommanderSelectionRequired)
+        {
+            return new ManabaseAnalysisResult(
+                Report: null,
+                resolved.InputSummary,
+                resolved.Unresolved,
+                resolved.FallbackNotice,
+                PromptSwapPrompt: string.Empty,
+                resolved.Deck.CostSuggestions,
+                Verdict: null,
+                Budget: null,
+                ShowPlainLanguage: false)
+            {
+                CommanderSelectionRequired = true,
+                CommanderChoices = resolved.CommanderChoices,
+                CommanderCastabilityEnabled = commanderCastability,
+                ShowFocusedTier = showFocusedTier,
+                ShowTapAnalyzer = showTapAnalyzer,
+                ShowMulliganEval = showMulliganEval,
+                ShowPlanPresence = showPlanPresence,
+                ShowKeepShapes = keepShapes,
+                ShowSourceList = showSourceList,
+                ShowCedhInteractionLens = showCedhInteractionLens,
+            };
+        }
+
+        // Fan the bundled accuracy flag out to the existing Core bools so the internal analyzer/classifier
+        // plumbing stays stable. Fail-safe OFF still comes from IsFeatureOn above.
+        bool useManaQuantity = accuracy;
+        bool colorAwareMulligan = accuracy;
+
+        // P4 gated-ramp is always on (efficacy R2 M3): before the sim credits a ramp piece's mana it
+        // verifies the ramp's OWN colored cost is payable from the current board (mirrors 17Lands),
+        // otherwise a {G} dork gets deployed from a green-less hand and its mana inflates cast %. This
+        // was previously coupled to the land-ramp-sim flag, but rocks and dorks are modeled in the sim
+        // unconditionally — land-ramp-sim only adds land-ramp SPELLS (Cultivate) — so the gate is
+        // relevant whenever the deck runs any ramp, not only when land-ramp spells are simulated.
+        // Decoupled and hardcoded on: it is pure correctness, was already live in prod (land-ramp-sim
+        // enabled), and the 9-deck calibration guard confirms a <=1pt delta with no band change.
+        // MQ-health-band: couple the verdict tier to the sim's composite-worst-color cast %. Fail-safe
+        // OFF — seeded OFF; promoted to ON once the 9-deck calibration regression guard confirms no
+        // Solid/Excellent deck regresses.
+        bool useHealthBandCastability = IsFeatureOn(ManabaseAnalysisFeature.HealthBandCastability);
+        bool useHealthBandHeadlineFloor = accuracy;
+        // cEDH-only. Enabled with a resolved commander baseline (N>=10) nudges the target toward the
+        // meta mean; enabled WITHOUT a baseline is the intended recalibrated path (drop the flat-28
+        // floor to the curve target) — so Enabled stays true even when the lookup misses. Core's
+        // N>=10 guard decides whether the mean is actually applied. Flag off / non-cEDH = Disabled.
+        CedhLandContext cedhContext = CedhLandContext.Disabled;
+        var (tier, cedhIntent, bracketSource) = ManabaseBaselineResolver.ResolveBaseline(options);
+        if (cedhLandTarget && cedhIntent)
+        {
+            double? baselineMean = null;
+            int baselineN = 0;
+            double? baselineSd = null;
+            string? generated = null;
+            double mean = 0;
+            int n = 0;
+            double sd = 0;
+            bool foundBaseline = _cedhLandBaseline is not null && TrackStage(
+                stageTracker,
+                "cEDH land-target baseline lookup",
+                () => _cedhLandBaseline.TryGetBaseline(resolved.CommanderNames, out mean, out n, out sd, out generated));
+            if (foundBaseline)
+            {
+                baselineMean = mean;
+                baselineN = n;
+                baselineSd = sd;
+            }
+
+            cedhContext = new CedhLandContext(baselineMean, baselineN, Enabled: true, BaselineSd: baselineSd, BaselineMonth: generated);
+        }
+
+        ManabaseReport report = TrackStage(stageTracker, "castability and mulligan simulation", () => ManabaseAnalyzer.Analyze(
+            resolved.Deck, options.Mode, options.CommanderImportance, options.CostOverrides,
+            useManaQuantity, colorAwareMulligan, gateRampOnCastable: true,
+            ritualBurst: ritualBurst,
+            ritualLandCredit: ritualLandCredit,
+            scryCredit: scryCredit,
+            colorlessSnow: colorlessSnow,
+            keepShapes: keepShapes,
+            interactionLens: interactionLens,
+            useHealthBandCastability: useHealthBandCastability,
+            useHealthBandHeadlineFloor: useHealthBandHeadlineFloor,
+            cedhContext: cedhContext,
+            timingHook: timing => _logger.LogInformation(
+                "Manabase stage {Stage} finished in {ElapsedMs} ms",
+                timing.Name,
+                timing.ElapsedMilliseconds)));
+
+        bool plainLanguage = IsFeatureOn(ManabaseAnalysisFeature.PlainLanguageVerdict);
+        ManabaseRampDrawBudget? budget = null;
+        ManabaseVerdict? verdict = null;
+        CardCastability? companionRow = null;
+        string swapPrompt;
+
+        if (commanderCastability && resolved.CompanionCard is not null)
+        {
+            ParsedManaCost printedCost = ManaCostParser.Parse(resolved.CompanionCard.ManaCost);
+            SpellRequirement companionRequirement = ManabaseAnalyzer.BuildCompanionSpell(
+                resolved.CompanionCard.Name, printedCost, resolved.CompanionCard.Cmc);
+            companionRow = ManabaseAnalyzer.SimulateCompanion(
+                resolved.Deck,
+                companionRequirement,
+                useManaQuantity,
+                colorAwareMulligan,
+                gateRampOnCastable: true); // always on — see the report Analyze call above (R2 M3)
+        }
+
+        if (plainLanguage)
+        {
+            if (options.Mode != ManabaseMode.Cedh)
+            {
+                budget = ManabaseRampDrawBudgetCalculator.Calculate(resolved.Deck);
+                verdict = ManabaseVerdictSynthesizer.Synthesize(report, options.Mode, budget);
+            }
+
+            swapPrompt = ManabaseSwapPromptBuilder.Build(
+                report, deckName, resolved.DecklistText, options.Mode, verdict, budget, commanderCastability, companionRow,
+                interactionLens: report.InteractionLens);
+        }
+        else
+        {
+            swapPrompt = ManabaseSwapPromptBuilder.Build(
+                report, deckName, resolved.DecklistText, options.Mode, null, null, commanderCastability, companionRow,
+                interactionLens: report.InteractionLens);
+        }
+
+        ManabaseAnalysisResult result = new ManabaseAnalysisResult(
+            report, resolved.InputSummary, resolved.Unresolved, resolved.FallbackNotice,
+            swapPrompt, resolved.Deck.CostSuggestions, verdict, budget, plainLanguage)
+        {
+            CommanderChoices = resolved.CommanderChoices,
+            CommanderCastabilityEnabled = commanderCastability,
+            CompanionRow = companionRow,
+            CommunityBaseline = TrackStage(
+                stageTracker,
+                "community baseline lookup",
+                () => ManabaseBaselineResolver.BuildCommunityBaseline(
+                    IsFeatureOn(ManabaseAnalysisFeature.Baseline) ? _manabaseBaseline : null,
+                    tier, cedhIntent, bracketSource, resolved.CommanderNames, report)),
+            ShowFocusedTier = showFocusedTier,
+            ShowTapAnalyzer = showTapAnalyzer,
+            ShowMulliganEval = showMulliganEval,
+            ShowPlanPresence = showPlanPresence,
+            ShowKeepShapes = keepShapes,
+            ShowSourceList = showSourceList,
+            ShowCedhInteractionLens = showCedhInteractionLens,
+            UnmatchedOverrideNames = report.UnmatchedOverrideNames,
+            AnalyzedSpells = resolved.Deck.Spells,
+        };
+
+        using Process process = Process.GetCurrentProcess();
+        GCMemoryInfo memoryInfo = GC.GetGCMemoryInfo();
+        _logger.LogInformation(
+            "Manabase analysis memory: peak working set {PeakWorkingSetBytes} bytes, GC heap {HeapSizeBytes} bytes, GC committed {TotalCommittedBytes} bytes",
+            process.PeakWorkingSet64,
+            memoryInfo.HeapSizeBytes,
+            memoryInfo.TotalCommittedBytes);
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<ManabaseLoadResult> LoadAsync(
+        string deckSource,
+        CancellationToken cancellationToken = default)
+    {
+        // Load surfaces cost suggestions only; neither the ramp-credit land target nor the land-ramp sim
+        // source is used here, so the flag values are immaterial — pass false.
+        ResolvedManabaseDeck resolved = await ResolveAndClassifyAsync(
+                ct => LoadDeckSourceAsync(deckSource, ct),
+                rampCreditV2: false,
+                landRampSim: false,
+                payLifeUntapped: false,
+                checkLandUntapped: false,
+                restrictedLands: false,
+                commanderCastability: false,
+                classifyPlanRoles: false,
+                mode: ManabaseMode.Casual,
+                companionDesignator: null,
+                selectedCommander: null,
+                cancellationToken,
+                new ManabaseStageTracker())
+            .ConfigureAwait(false);
+
+        // No simulation here — Load just surfaces the detected cost suggestions for review/edit.
+        return new ManabaseLoadResult(
+            resolved.InputSummary, resolved.Unresolved, resolved.FallbackNotice, resolved.Deck.CostSuggestions);
+    }
+
+    // One independent read per call, never prefetched or memoized. Fail-safe OFF: absent features read
+    // false, and the Web adapter reads a missing flag key as false.
+    private bool IsFeatureOn(ManabaseAnalysisFeature feature)
+        => _features is { } features && features.IsEnabled(feature);
+
+    // Validates the raw source text and loads it through the shared loader. Source-only concerns live
+    // here so the typed entry point, which already holds parsed entries, never touches them.
+    private async Task<DeckSourceLoadResult> LoadDeckSourceAsync(string deckSource, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(deckSource))
+        {
+            throw new InvalidOperationException("Provide a public deck URL or paste a decklist.");
+        }
+
+        if (deckSource.Length > MaxDeckSourceChars)
+        {
+            throw new InvalidOperationException("That deck input is too large to analyze.");
+        }
+
+        try
+        {
+            return await _deckEntryLoader.LoadFromSourceAsync(deckSource, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (DeckParseException exception)
+        {
+            // Surface a parse failure as a user-facing validation error, not a 500.
+            throw new InvalidOperationException(exception.Message, exception);
+        }
+    }
+
+    // Shared front half of every entry point: obtain the parsed deck (via the deferred loader, so
+    // callers control when loading happens), board-filter it, resolve every card through Scryfall,
+    // and classify it into a ManabaseDeck (which carries the detected cost suggestions). Stops short
+    // of the castability simulation so Load can reuse it cheaply.
+    private async Task<ResolvedManabaseDeck> ResolveAndClassifyAsync(
+        Func<CancellationToken, Task<DeckSourceLoadResult>> loadDeckAsync,
+        bool rampCreditV2,
+        bool landRampSim,
+        bool payLifeUntapped,
+        bool checkLandUntapped,
+        bool restrictedLands,
+        bool commanderCastability,
+        bool classifyPlanRoles,
+        ManabaseMode mode,
+        string? companionDesignator,
+        string? selectedCommander,
+        CancellationToken cancellationToken,
+        ManabaseStageTracker stageTracker)
+    {
+        DeckSourceLoadResult load = await loadDeckAsync(cancellationToken).ConfigureAwait(false);
+
+        // Moxfield plaintext exports carry no "Commander" section header — the commander is
+        // simply the leading card. Reflag inferred commander(s) to the commander board so the
+        // analyzer weights their colors and the callout names them, matching the deck-analysis
+        // tool's behavior. No-op when the source already tagged a commander board.
+        var entries = ReflagInferredCommanders(load.Entries);
+
+        var deckCards = entries
+            .Where(e => AnalyzedBoards.Contains(e.Board))
+            .ToList();
+
+        if (deckCards.Count == 0)
+        {
+            throw new InvalidOperationException("No mainboard or commander cards were found in that deck.");
+        }
+
+        if (deckCards.Count > MaxDeckCards)
+        {
+            throw new InvalidOperationException($"That deck has too many cards to analyze (limit {MaxDeckCards}).");
+        }
+
+        string? companionName = commanderCastability
+            ? ResolveCompanionName(companionDesignator, load.DetectedCompanionName)
+            : null;
+        string? normalizedCompanionName = companionName is null ? null : CardNormalizer.Normalize(companionName);
+        DeckEntry? excludedCompanionEntry = normalizedCompanionName is null
+            ? null
+            : deckCards.FirstOrDefault(entry =>
+                string.Equals(entry.Board, "mainboard", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(CardNormalizer.Normalize(entry.Name), normalizedCompanionName, StringComparison.Ordinal));
+
+        ScryfallCardNameIndex index = await TrackStageAsync(stageTracker, "card resolution", () => _cardResolver.ResolveCardsAsync(deckCards, cancellationToken)).ConfigureAwait(false);
+        ScryfallCardData? companionCard = null;
+        if (commanderCastability && companionName is not null)
+        {
+            companionCard = excludedCompanionEntry is not null
+                ? await ResolveCompanionFromDeckEntryAsync(index, excludedCompanionEntry, cancellationToken).ConfigureAwait(false)
+                : await _cardResolver.ResolveCardAsync(companionName, cancellationToken).ConfigureAwait(false);
+        }
+
+        var deckEntries = new List<DeckCardEntry>();
+        var unresolved = new List<string>();
+        foreach (DeckEntry entry in deckCards)
+        {
+            if (excludedCompanionEntry is not null && ReferenceEquals(entry, excludedCompanionEntry))
+            {
+                continue;
+            }
+
+            ScryfallCardData? card;
+            if (!index.TryResolve(entry.Name, entry.SetCode, entry.CollectorNumber, out card))
+            {
+                // The batch lookup missed this card — typically an exact printing Scryfall has no
+                // record of (e.g. an etched/promo collector number). Reuse the shared exact-name
+                // fallback that the comparison/analysis paths already use, then cache it in the
+                // index so duplicate entries don't re-query.
+                ScryfallCardData? fallback = await _cardResolver
+                    .SearchFallbackCardAsync(entry.Name, cancellationToken).ConfigureAwait(false);
+                if (fallback is not null)
+                {
+                    card = fallback;
+                    index.Add(card, priority: SearchFallbackPriority);
+                }
+            }
+
+            if (card is not null)
+            {
+                deckEntries.Add(new DeckCardEntry
+                {
+                    Card = card,
+                    Quantity = entry.Quantity,
+                    IsCommander = string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase),
+                });
+            }
+            else
+            {
+                unresolved.Add(entry.Name);
+            }
+        }
+
+        if (deckEntries.Count == 0)
+        {
+            throw new InvalidOperationException("Scryfall could not resolve any of the deck's cards; try again shortly.");
+        }
+
+        string? normalizedSelectedCommander = BoundCompanionName(selectedCommander) is { } boundedSelectedCommander
+            ? CardNormalizer.Normalize(boundedSelectedCommander)
+            : null;
+        if (normalizedSelectedCommander is not null)
+        {
+            deckEntries = deckEntries
+                .Select(entry =>
+                {
+                    bool isCommander = string.Equals(
+                        CardNormalizer.Normalize(entry.Card.Name),
+                        normalizedSelectedCommander,
+                        StringComparison.Ordinal);
+                    return entry.IsCommander == isCommander ? entry : entry with { IsCommander = isCommander };
+                })
+                .ToList();
+        }
+
+        CommanderValidationResult commanderValidation = ValidateResolvedCommanders(
+            deckEntries,
+            selectedCommanderSupplied: normalizedSelectedCommander is not null);
+        deckEntries = commanderValidation.Entries;
+
+        IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
+        ManabaseDeck deck = TrackStage(stageTracker, "bracket classification", () => ManabaseClassifier.Classify(
+            facts,
+            isSingleton: true,
+            rampCreditV2: rampCreditV2,
+            landRampSim: landRampSim,
+            payLifeUntapped: payLifeUntapped,
+            checkLandUntapped: checkLandUntapped,
+            restrictedLands: restrictedLands));
+
+        if (classifyPlanRoles)
+        {
+            deck = await TagPlanRolesAsync(deck, facts, deckCards, mode, stageTracker, cancellationToken).ConfigureAwait(false);
+        }
+
+        string decklistText = string.Join(
+            "\n",
+            deckCards.Select(e => $"{e.Quantity} {e.Name}"));
+
+        // Land count matches ManabaseReport.ActualLands (the analyzer counts IsLand sources the
+        // same way), so the loaded summary reads identically to the analyzed one.
+        int landCount = deck.Sources.Count(s => s.IsLand);
+        int cardCount = deckCards.Sum(e => e.Quantity);
+        string inputSummary = $"{cardCount} cards · {landCount} lands"
+            + (unresolved.Count > 0 ? $" · {unresolved.Count} unresolved" : string.Empty);
+
+        return new ResolvedManabaseDeck(
+            deck,
+            unresolved,
+            load.FallbackNotice,
+            decklistText,
+            inputSummary,
+            deckEntries.Where(e => e.IsCommander).Select(e => e.Card.Name).ToList(),
+            companionCard,
+            commanderValidation.CommanderChoices,
+            commanderValidation.SelectionRequired);
+    }
+
+    /// <summary>
+    /// Tag each spell with its win-directed <see cref="PlanRole"/>s for the plan-presence stat and the
+    /// cEDH interaction lens. Fetches the deck's Commander Spellbook combo pieces once and each spell's
+    /// crowd categories, both fail-open (a network/DB error yields no roles for that card, never a
+    /// failed analysis). Called when plan-presence is on, or when the cEDH interaction-lens flag is on
+    /// in cEDH mode; otherwise the default path still skips this extra I/O.
+    /// </summary>
+    private async Task<ManabaseDeck> TagPlanRolesAsync(
+        ManabaseDeck deck,
+        IReadOnlyList<CardFact> facts,
+        IReadOnlyList<DeckEntry> deckCards,
+        ManabaseMode mode,
+        ManabaseStageTracker stageTracker,
+        CancellationToken cancellationToken)
+    {
+        // Source 2 (combo pieces), fetched once. Fail-open: a Spellbook outage leaves the set empty.
+        var comboNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_roleEvidence is { HasComboProvider: true } roleEvidence)
+        {
+            try
+            {
+                IReadOnlyList<IReadOnlyList<string>> combos = await TrackStageAsync(
+                    stageTracker,
+                    "Commander Spellbook combos",
+                    () => roleEvidence.GetIncludedComboCardNamesAsync(deckCards, cancellationToken)).ConfigureAwait(false);
+                foreach (IReadOnlyList<string> comboCardNames in combos)
+                {
+                    foreach (string cardName in comboCardNames)
+                    {
+                        comboNames.Add(cardName);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Plan-presence: Commander Spellbook fetch failed; continuing without combo roles.");
+            }
+        }
+
+        var factByName = new Dictionary<string, CardFact>(StringComparer.OrdinalIgnoreCase);
+        foreach (CardFact fact in facts)
+        {
+            factByName[fact.Name] = fact;
+        }
+
+        // Source 1 (crowd categories): ONE batched lookup for the spells we will actually classify (those
+        // with a resolved fact). A per-card loop here issued one DB query per non-land card, which serially
+        // exhausted the request timeout on a full decklist (~65 sequential Postgres round-trips ~= 20s).
+        // Batching collapses it to a single query.
+        IReadOnlyDictionary<string, IReadOnlyList<string>> categoriesByName =
+            await TrackStageAsync(stageTracker, "card categories", () => GetCategoriesFailOpenAsync(
+                deck.Spells.Where(s => factByName.ContainsKey(s.Name)).Select(s => s.Name).ToList(),
+                cancellationToken)).ConfigureAwait(false);
+
+        var tagged = new List<SpellRequirement>(deck.Spells.Count);
+        foreach (SpellRequirement spell in deck.Spells)
+        {
+            PlanRole roles = PlanRole.None;
+            bool interactionMeritPreGate = false;
+            if (factByName.TryGetValue(spell.Name, out CardFact? fact))
+            {
+                IReadOnlyList<string> categories = categoriesByName.TryGetValue(spell.Name, out IReadOnlyList<string>? hit)
+                    ? hit
+                    : Array.Empty<string>();
+                roles = PlanRoleClassifier.Classify(
+                    fact,
+                    categories,
+                    comboNames.Contains(spell.Name),
+                    mode,
+                    out interactionMeritPreGate);
+            }
+
+            tagged.Add(spell with { PlanRoles = roles, IsInteractionSpell = interactionMeritPreGate });
+        }
+
+        return deck with { Spells = tagged };
+    }
+
+    // Source 1 (crowd categories), fail-open for the whole batch so a DB hiccup drops every card to the
+    // heuristic tier rather than failing the analysis. One query, never one-per-card.
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesFailOpenAsync(
+        IReadOnlyCollection<string> cardNames, CancellationToken cancellationToken)
+    {
+        if (_roleEvidence is null || cardNames.Count == 0)
+        {
+            return EmptyCategories;
+        }
+
+        try
+        {
+            return await _roleEvidence.GetCategoriesForNamesAsync(cardNames, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Plan-presence: batch category lookup failed; using heuristics only.");
+            return EmptyCategories;
+        }
+    }
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> EmptyCategories =
+        new Dictionary<string, IReadOnlyList<string>>();
+
+    // Reflags the leading Moxfield-ordering commander(s) to the commander board when the
+    // source carried no explicit commander tag. Returns the input unchanged when a commander
+    // board already exists or none can be inferred.
+    private static List<DeckEntry> ReflagInferredCommanders(List<DeckEntry> entries)
+    {
+        IReadOnlyList<string> commanderNames = CommanderInference.InferLeadingCommanderNames(entries);
+        if (commanderNames.Count == 0)
+        {
+            return entries;
+        }
+
+        var commanderNameSet = commanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Only reflag the analyzed boards. The inferred commander is always a leading mainboard
+        // entry, so restricting the promotion here keeps a same-named sideboard/maybeboard copy
+        // from being pulled into the analyzed set as a second "commander".
+        return entries
+            .Select(entry => commanderNameSet.Contains(entry.Name)
+                && !string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase)
+                ? entry with { Board = "commander" }
+                : entry)
+            .ToList();
+    }
+
+    private static CommanderValidationResult ValidateResolvedCommanders(
+        List<DeckCardEntry> entries,
+        bool selectedCommanderSupplied)
+    {
+        var validatedEntries = new List<DeckCardEntry>(entries.Count);
+        var commanderChoices = new List<string>();
+        var seenChoices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool hadFlaggedCommander = entries.Any(entry => entry.IsCommander);
+
+        foreach (DeckCardEntry entry in entries)
+        {
+            string typeLine = entry.Card.TypeLine ?? string.Empty;
+
+            // Only the planeswalker path reads oracle text ("can be your commander"); the other
+            // eligibility branches look at the type line alone, so skip the per-card oracle flatten
+            // for the common (creature/vehicle/enchantment) cards.
+            string? oracleText = typeLine.Contains("Planeswalker", StringComparison.OrdinalIgnoreCase)
+                ? NormalizeOracleText(entry.Card)
+                : null;
+            bool eligible = CommanderEligibility.IsEligible(typeLine, oracleText);
+            if (eligible && seenChoices.Add(entry.Card.Name))
+            {
+                commanderChoices.Add(entry.Card.Name);
+            }
+
+            validatedEntries.Add(entry.IsCommander && !eligible
+                ? entry with { IsCommander = false }
+                : entry);
+        }
+
+        bool noCommanderRemains = validatedEntries.All(entry => !entry.IsCommander);
+        bool selectionRequired = noCommanderRemains && (selectedCommanderSupplied || hadFlaggedCommander);
+        return new CommanderValidationResult(validatedEntries, commanderChoices, selectionRequired);
+    }
+
+    private static string NormalizeOracleText(ScryfallCardData card)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(card.OracleText))
+        {
+            parts.Add(CollapseWhitespace(card.OracleText));
+        }
+
+        foreach (ScryfallFaceData face in card.CardFaces ?? Array.Empty<ScryfallFaceData>())
+        {
+            var faceParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(face.Name))
+            {
+                faceParts.Add(face.Name.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(face.ManaCost))
+            {
+                faceParts.Add(face.ManaCost.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(face.TypeLine))
+            {
+                faceParts.Add(CollapseWhitespace(face.TypeLine));
+            }
+
+            if (!string.IsNullOrWhiteSpace(face.OracleText))
+            {
+                faceParts.Add(CollapseWhitespace(face.OracleText));
+            }
+
+            if (faceParts.Count > 0)
+            {
+                parts.Add(string.Join(" | ", faceParts));
+            }
+        }
+
+        return string.Join(" ", parts);
+    }
+
+    private static string CollapseWhitespace(string value)
+        => string.Join(" ", (value ?? string.Empty)
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    // Internal carrier for the shared resolve+classify stage (no report yet).
+    /// <summary>Carries resolved deck, commander, companion, and intake details into manabase report generation.</summary>
+    private sealed record ResolvedManabaseDeck(
+        ManabaseDeck Deck,
+        IReadOnlyList<string> Unresolved,
+        string? FallbackNotice,
+        string DecklistText,
+        string InputSummary,
+        IReadOnlyList<string> CommanderNames,
+        ScryfallCardData? CompanionCard,
+        IReadOnlyList<string> CommanderChoices,
+        bool CommanderSelectionRequired);
+
+    /// <summary>Returns validated deck entries and commander choices after manabase commander resolution.</summary>
+    private sealed record CommanderValidationResult(
+        List<DeckCardEntry> Entries,
+        IReadOnlyList<string> CommanderChoices,
+        bool SelectionRequired);
+
+    private static string? ResolveCompanionName(string? designator, string? detected)
+        => BoundCompanionName(designator) ?? BoundCompanionName(detected);
+
+    private static string? BoundCompanionName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        string trimmed = name.Trim();
+        return trimmed.Length <= MaxCompanionNameLength
+            ? trimmed
+            : trimmed[..MaxCompanionNameLength];
+    }
+
+    private async Task<T> TrackStageAsync<T>(ManabaseStageTracker tracker, string stage, Func<Task<T>> operation)
+    {
+        _logger.LogInformation("Manabase stage {Stage} started", stage);
+        tracker.StartStage(stage);
+        bool completed = false;
+        try
+        {
+            T result = await operation().ConfigureAwait(false);
+            completed = true;
+            return result;
+        }
+        finally
+        {
+            if (completed)
+            {
+                long elapsedMs = tracker.FinishStage();
+                _logger.LogInformation("Manabase stage {Stage} finished in {ElapsedMs} ms", stage, elapsedMs);
+            }
+        }
+    }
+
+    private T TrackStage<T>(ManabaseStageTracker tracker, string stage, Func<T> operation)
+    {
+        _logger.LogInformation("Manabase stage {Stage} started", stage);
+        tracker.StartStage(stage);
+        bool completed = false;
+        try
+        {
+            T result = operation();
+            completed = true;
+            return result;
+        }
+        finally
+        {
+            if (completed)
+            {
+                long elapsedMs = tracker.FinishStage();
+                _logger.LogInformation("Manabase stage {Stage} finished in {ElapsedMs} ms", stage, elapsedMs);
+            }
+        }
+    }
+
+    private async Task<ScryfallCardData?> ResolveCompanionFromDeckEntryAsync(
+        ScryfallCardNameIndex index,
+        DeckEntry companionEntry,
+        CancellationToken cancellationToken)
+    {
+        if (index.TryResolve(companionEntry.Name, companionEntry.SetCode, companionEntry.CollectorNumber, out ScryfallCardData? hit))
+        {
+            return hit;
+        }
+
+        ScryfallCardData? fallback = await _cardResolver
+            .SearchFallbackCardAsync(companionEntry.Name, cancellationToken).ConfigureAwait(false);
+        if (fallback is null)
+        {
+            return null;
+        }
+
+        index.Add(fallback, priority: SearchFallbackPriority);
+        return fallback;
+    }
+}

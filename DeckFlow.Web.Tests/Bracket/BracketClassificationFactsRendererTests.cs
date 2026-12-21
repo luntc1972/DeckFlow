@@ -1,5 +1,5 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;

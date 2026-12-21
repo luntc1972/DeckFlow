@@ -24,6 +24,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.ObjectPool;
 using Microsoft.Extensions.Options;
 using Xunit;
+using DeckFlow.Core.Models;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 
@@ -152,7 +154,7 @@ public sealed class DeckAnalysisInteractionAuditViewTests
         services.AddDataProtection();
         // The shared _DeckToolTabs partial (@inject) needs these two services to activate.
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
-        services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());
+        services.AddSingleton<DeckFlow.Core.Integration.IFeatureFlagCache>(new FakeFeatureFlagCache());
         // The _AiSelector partial (@inject IOptions<AiPlatformOptions>) needs the options accessor.
         services.AddSingleton<IOptions<AiPlatformOptions>>(Options.Create(new AiPlatformOptions()));
         services.AddControllersWithViews().AddApplicationPart(typeof(DeckPacketController).Assembly);

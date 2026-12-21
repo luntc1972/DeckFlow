@@ -1,12 +1,13 @@
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Comparison;
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
-using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Reporting;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 
@@ -354,7 +355,7 @@ public sealed class ResultContractTests
             myDeckEntries: Array.Empty<DeckFlow.Core.Models.DeckEntry>(),
             myDeckCombos: null,
             selectedEntries: Array.Empty<EdhTop16Entry>(),
-            referenceDeckCombos: Array.Empty<DeckFlow.Web.Services.CommanderSpellbookResult?>(),
+            referenceDeckCombos: Array.Empty<DeckFlow.Core.Integration.CommanderSpellbookResult?>(),
             oracleNameMap: new Dictionary<string, string>(),
             schemaJson: "{}");
 
@@ -371,7 +372,7 @@ public sealed class ResultContractTests
             myDeckEntries: Array.Empty<DeckFlow.Core.Models.DeckEntry>(),
             myDeckCombos: null,
             selectedEntries: Array.Empty<EdhTop16Entry>(),
-            referenceDeckCombos: Array.Empty<DeckFlow.Web.Services.CommanderSpellbookResult?>(),
+            referenceDeckCombos: Array.Empty<DeckFlow.Core.Integration.CommanderSpellbookResult?>(),
             oracleNameMap: new Dictionary<string, string>(),
             schemaJson: "{}");
 
@@ -391,7 +392,7 @@ public sealed class ResultContractTests
             myDeckEntries: Array.Empty<DeckFlow.Core.Models.DeckEntry>(),
             myDeckCombos: null,
             selectedEntries: Array.Empty<EdhTop16Entry>(),
-            referenceDeckCombos: Array.Empty<DeckFlow.Web.Services.CommanderSpellbookResult?>(),
+            referenceDeckCombos: Array.Empty<DeckFlow.Core.Integration.CommanderSpellbookResult?>(),
             oracleNameMap: new Dictionary<string, string>(),
             schemaJson: "{}");
 

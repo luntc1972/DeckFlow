@@ -1,4 +1,5 @@
 @using DeckFlow.Core.Models
+@using DeckFlow.Core.Knowledge
 @model DeckFlow.Web.Models.DeckDiffViewModel
 @{
     var suggestionMode = Model.SuggestionRequest.Mode;
@@ -133,7 +134,7 @@
         <strong>Source used</strong>
         <p data-api-field="source-summary-text">@Model.SuggestionSourceSummary</p>
     </section>
-    <p class="manabase-lens-note">Tagger-sourced suggestions use community card tags from <a href="https://tagger.scryfall.com" target="_blank" rel="noopener noreferrer">Scryfall Tagger</a>.</p>
+    <p class="manabase-lens-note">Tagger-sourced suggestions use community card tags from the bundled Scryfall oracle-tag index.</p>
 
     <section class="result-panel @(hasMerged ? string.Empty : "hidden")" data-api-panel="merged">
         <div class="panel-heading">

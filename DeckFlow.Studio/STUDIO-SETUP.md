@@ -21,6 +21,13 @@ Optional environment variables (set before `dotnet run`, or in a personal untrac
 - `DECKFLOW_DISABLE_AUTO_BROWSER=true` — no auto browser pop
 - `DECKFLOW_LLM_CLI_COMMAND=[...]` — routes the claude CLI through WSL
 
+### Headless test launch
+
+From the repository root, run `bash scripts/run-studio.sh` for UI testing.
+It serves Studio at http://localhost:5281 and never opens a browser.
+Set `STUDIO_PORT` to change the port. The launcher refuses to start if the port is in use.
+Test data defaults to `artifacts/studio-test-data`. Set `STUDIO_DATA_DIR` to use another directory.
+
 ## Where Studio keeps its local data
 
 `Program.cs` → `ResolveStudioDataDirectory()`:
@@ -199,9 +206,8 @@ and run.
    - Set `MTG_DATA_DIR` to the absolute directory containing local Web’s `category-knowledge.db` before launching the published executable. If relocating existing Studio data, follow the migration note above.
 3. Studio **opens your default browser automatically** at **http://localhost:5271** once it
    finishes starting. If it doesn't (or you closed the tab), browse there manually.
-   The startup log recommends `ASPNETCORE_URLS=http://localhost:NNNN`. Studio ships with a
-   Kestrel endpoint, which takes precedence over `ASPNETCORE_URLS`. Set
-   `Kestrel__Endpoints__Http__Url=http://localhost:NNNN` to change that endpoint. The browser
+   To change the port, set `Kestrel__Endpoints__Http__Url=http://localhost:NNNN` as the startup
+   log recommends. The packaged Kestrel endpoint takes precedence over `ASPNETCORE_URLS`. The browser
    opens the actual bound URL.
    Studio accepts only loopback bindings such as `localhost`, `127.0.0.1`, or `[::1]`.
    A wildcard, routable IP address, or non-localhost hostname prevents startup.

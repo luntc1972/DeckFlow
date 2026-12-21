@@ -1,0 +1,346 @@
+using System.Net;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Normalization;
+using Polly;
+using Polly.Registry;
+using RestSharp;
+using CoreScryfallCollectionIdentifier = DeckFlow.Core.Normalization.ScryfallCollectionIdentifier;
+
+namespace DeckFlow.Core.Integration.Scryfall;
+
+/// <summary>
+/// Executes Scryfall collection and fallback-search requests through the shared throttle and resilience pipeline.
+/// </summary>
+public sealed class ScryfallCardResolver : IScryfallCardResolver
+{
+    // Why 60, not the collection path's 75: cards/search is a GET, so the batch is bounded by URL
+    // length rather than the collection endpoint's JSON body. See docs/decisions/0004 and 06-CONTEXT.md.
+    private const int SearchFallbackChunkSize = 60;
+
+    private readonly Func<RestRequest, CancellationToken, Action?, Task<RestResponse<ScryfallCollectionResponse>>> _executeCollectionAsync;
+    private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>> _executeSearchAsync;
+    private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>> _executeNamedAsync;
+    private readonly IScryfallCollectionNameCache _collectionCardCache;
+
+    /// <summary>
+    /// Creates a resolver using the DI-managed Scryfall client factory and resilience pipeline.
+    /// </summary>
+    public ScryfallCardResolver(
+        IScryfallRestClientFactory scryfallRestClientFactory,
+        ResiliencePipelineProvider<string> pipelineProvider,
+        IScryfallCollectionNameCache collectionCardCache)
+        : this(
+            scryfallRestClientFactory,
+            pipelineProvider,
+            collectionCardCache,
+            null,
+            null,
+            null,
+            null)
+    {
+    }
+
+    internal ScryfallCardResolver(
+        IScryfallRestClientFactory scryfallRestClientFactory,
+        ResiliencePipelineProvider<string> pipelineProvider,
+        IScryfallCollectionNameCache collectionCardCache,
+        RestClient? restClientOverride = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsyncOverride = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsyncOverride = null,
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>>? executeNamedAsyncOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(scryfallRestClientFactory);
+        ArgumentNullException.ThrowIfNull(pipelineProvider);
+        ArgumentNullException.ThrowIfNull(collectionCardCache);
+        // Why: Core cannot construct the Web cache; every caller supplies the shared instance explicitly.
+        _collectionCardCache = collectionCardCache;
+        var pipeline = pipelineProvider.GetPipeline<RestResponse>("scryfall") ?? ResiliencePipeline<RestResponse>.Empty;
+        var client = restClientOverride ?? scryfallRestClientFactory.Create();
+        _executeCollectionAsync = executeCollectionAsyncOverride is not null
+            ? (request, cancellationToken, onRequestAdmitted) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                onRequestAdmitted?.Invoke();
+                return executeCollectionAsyncOverride(request, cancellationToken);
+            }
+        : (request, cancellationToken, onRequestAdmitted) => ScryfallThrottle.ExecuteAsync(
+            ScryfallEndpoint.Collection,
+            token => pipeline.ExecuteAsync(
+                async pollyCt =>
+                {
+                    pollyCt.ThrowIfCancellationRequested();
+                    onRequestAdmitted?.Invoke();
+                    return await client.ExecuteAsync<ScryfallCollectionResponse>(request, pollyCt).ConfigureAwait(false);
+                },
+                token).AsTask(),
+            cancellationToken);
+        _executeSearchAsync = executeSearchAsyncOverride ?? ((request, cancellationToken) =>
+            ScryfallThrottle.ExecuteAsync(
+                ScryfallEndpoint.Search,
+                token => pipeline.ExecuteAsync(
+                    async pollyCt => await client.ExecuteAsync<ScryfallSearchResponse>(request, pollyCt).ConfigureAwait(false),
+                    token).AsTask(),
+                cancellationToken));
+        _executeNamedAsync = executeNamedAsyncOverride ?? ((request, cancellationToken) =>
+            ScryfallThrottle.ExecuteAsync(
+                ScryfallEndpoint.Named,
+                token => pipeline.ExecuteAsync(
+                    async pollyCt => await client.ExecuteAsync<ScryfallCard>(request, pollyCt).ConfigureAwait(false),
+                    token).AsTask(),
+                cancellationToken));
+    }
+
+    /// <inheritdoc/>
+    public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        => ExecuteCollectionAsync(request, cancellationToken, null);
+
+    /// <inheritdoc/>
+    public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return _executeCollectionAsync(request, cancellationToken, onRequestAdmitted);
+    }
+
+    /// <inheritdoc/>
+    public async Task<RestResponse<ScryfallCard>> ExecuteNamedFuzzyAsync(string cardName, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cardName);
+
+        var request = new RestRequest("cards/named", Method.Get);
+        request.AddQueryParameter("fuzzy", NormalizeForScryfall(cardName));
+
+        var response = await _executeNamedAsync(request, cancellationToken).ConfigureAwait(false);
+        ScryfallThrottle.ThrowIfUpstreamUnavailable(response.StatusCode);
+        return response;
+    }
+
+    /// <inheritdoc/>
+    public async Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(cardName))
+        {
+            return null;
+        }
+
+        string collectionIdentifier = CoreScryfallCollectionIdentifier.ToFaceIdentifier(cardName);
+        if (_collectionCardCache.TryGetName(collectionIdentifier, out var cachedCard))
+        {
+            if (cachedCard is not null
+                && string.Equals(CardNormalizer.Normalize(cachedCard.Name), CardNormalizer.Normalize(cardName), StringComparison.Ordinal))
+            {
+                return cachedCard;
+            }
+
+            if (cachedCard is null)
+            {
+                return await SearchFallbackCardAsync(cardName, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var request = new RestRequest("cards/collection", Method.Post);
+        // Why: Scryfall cards/collection name identifiers match a single face name; combined A // B returns not_found.
+        request.AddJsonBody(new { identifiers = new object[] { new { name = collectionIdentifier } } });
+
+        RestResponse<ScryfallCollectionResponse> response =
+            await ExecuteCollectionAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode is >= HttpStatusCode.OK and < HttpStatusCode.MultipleChoices && response.Data?.Data.Count > 0)
+        {
+            ScryfallCard? hit = response.Data.Data.FirstOrDefault(card =>
+                string.Equals(CardNormalizer.Normalize(card.Name), CardNormalizer.Normalize(cardName), StringComparison.Ordinal));
+            if (hit is not null)
+            {
+                _collectionCardCache.SetNamePositive(collectionIdentifier, hit);
+                return hit;
+            }
+        }
+
+        if (response.StatusCode is >= HttpStatusCode.OK and < HttpStatusCode.MultipleChoices
+            && response.Data?.NotFound?.Any(identifier => string.Equals(identifier.Name, collectionIdentifier, StringComparison.Ordinal)) == true)
+        {
+            _collectionCardCache.SetNameCollectionMiss(collectionIdentifier);
+        }
+
+        return await SearchFallbackCardAsync(cardName, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+    {
+        var normalizedName = cardName.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedName))
+        {
+            return null;
+        }
+
+        var request = new RestRequest("cards/search", Method.Get);
+        request.AddQueryParameter("q", $"!\"{normalizedName}\"");
+        request.AddQueryParameter("unique", "cards");
+        request.AddQueryParameter("order", "name");
+
+        var response = await _executeSearchAsync(request, cancellationToken).ConfigureAwait(false);
+        if ((int)response.StatusCode >= 200 && (int)response.StatusCode < 300)
+        {
+            return response.Data?.Data.FirstOrDefault();
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        throw new HttpRequestException(
+            $"Scryfall fallback lookup failed while resolving {cardName} with HTTP {(int)response.StatusCode}.",
+            null,
+            response.StatusCode);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<ScryfallCard>?> SearchFallbackCardsAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cardNames);
+
+        var trimmedNames = cardNames
+            .Select(name => name?.Trim())
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name!)
+            .ToList();
+
+        if (trimmedNames.Count == 0)
+        {
+            return Array.Empty<ScryfallCard>();
+        }
+
+        var results = new List<ScryfallCard>();
+        foreach (var chunk in ScryfallBatching.Chunk(trimmedNames, SearchFallbackChunkSize))
+        {
+            var query = string.Join(" or ", chunk.Select(name => $"!\"{name}\""));
+            var request = new RestRequest("cards/search", Method.Get);
+            request.AddQueryParameter("q", query);
+            request.AddQueryParameter("unique", "cards");
+            request.AddQueryParameter("order", "name");
+
+            var response = await _executeSearchAsync(request, cancellationToken).ConfigureAwait(false);
+            if ((int)response.StatusCode >= 200 && (int)response.StatusCode < 300)
+            {
+                if (response.Data?.Data is { Count: > 0 } cards)
+                {
+                    results.AddRange(cards);
+                }
+
+                continue;
+            }
+
+            // Why: a search resource only 404s when EVERY term in the query missed. That is a
+            // legitimate all-miss outcome, not a rejected request, so it contributes zero cards to
+            // this chunk rather than degrading the whole batch.
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                continue;
+            }
+
+            // Why 400 returns the sentinel rather than throwing: a single malformed term must not
+            // cost the other names in this call their resolutions. The 400 sentinel signals the
+            // caller (MatchChunkAsync) to degrade the WHOLE still-unresolved set to the per-card
+            // path, which is the documented worst case of N+1 requests, never fewer resolutions
+            // than the per-card path alone would have produced.
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                return null;
+            }
+
+            // Why this reuses SearchFallbackCardAsync's exact message template rather than a new
+            // "batch" wording: consuming services (e.g. DeckComparisonService, WR-01) rely on this
+            // substring to decide that a fallback-SEARCH failure is NOT a cards/collection-call
+            // failure, so it must propagate with its ORIGINAL, non-deck-labeled message exactly as
+            // the per-name method's failure does today.
+            throw new HttpRequestException(
+                $"Scryfall fallback lookup failed while resolving {string.Join(", ", chunk)} with HTTP {(int)response.StatusCode}.",
+                null,
+                response.StatusCode);
+        }
+
+        return results;
+    }
+
+    /// <inheritdoc/>
+    public async Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(cardName))
+        {
+            return null;
+        }
+
+        var normalizedCardName = NormalizeLookupName(cardName);
+        foreach (var query in new[]
+        {
+            $"(printed:\"{NormalizeForScryfall(cardName)}\" OR name:\"{NormalizeForScryfall(cardName)}\")",
+            NormalizeForScryfall(cardName)
+        })
+        {
+            var request = new RestRequest("cards/search", Method.Get);
+            request.AddQueryParameter("q", query);
+            request.AddQueryParameter("unique", "prints");
+            request.AddQueryParameter("include_multilingual", "true");
+
+            var response = await _executeSearchAsync(request, cancellationToken).ConfigureAwait(false);
+            ScryfallThrottle.ThrowIfUpstreamUnavailable(response.StatusCode);
+            if ((int)response.StatusCode < 200 || (int)response.StatusCode >= 300 || response.Data is null)
+            {
+                continue;
+            }
+
+            var match = response.Data.Data
+                .FirstOrDefault(card => NormalizeLookupName(card.Name) == normalizedCardName)
+                ?? response.Data.Data.FirstOrDefault();
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        var namedRequest = new RestRequest("cards/named", Method.Get);
+        namedRequest.AddQueryParameter("fuzzy", NormalizeForScryfall(cardName));
+        var namedResponse = await _executeNamedAsync(namedRequest, cancellationToken).ConfigureAwait(false);
+        ScryfallThrottle.ThrowIfUpstreamUnavailable(namedResponse.StatusCode);
+        if ((int)namedResponse.StatusCode >= 200 && (int)namedResponse.StatusCode < 300 && namedResponse.Data is not null)
+        {
+            return namedResponse.Data;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Normalizes a card name for equality comparisons across quote, apostrophe, and dash variants.
+    /// </summary>
+    public static string NormalizeLookupName(string cardName)
+        => cardName
+            .Trim()
+            .Replace('\u2019', '\'')
+            .Replace('\u2018', '\'')
+            .Replace('\u02BC', '\'')
+            .Replace('\u201C', '"')
+            .Replace('\u201D', '"')
+            .Replace('\u2013', '-')
+            .Replace('\u2014', '-')
+            .ToLowerInvariant();
+
+    /// <summary>
+    /// Normalizes a card name for use in Scryfall API payloads.
+    /// Converts the single-slash DFC separator used by Archidekt exports (" / ") to the
+    /// double-slash form required by Scryfall <c>cards/search</c> and <c>cards/named</c>.
+    /// This changes only the identifier SUBMITTED to Scryfall and never the key a batch resolver
+    /// matches returned cards back on.
+    /// Verified live on 2026-07-28: <c>cards/collection</c> rejects the combined form and must
+    /// instead use <see cref="CoreScryfallCollectionIdentifier.ToFaceIdentifier(string)"/>.
+    /// DeckEntry.Name is NOT modified — normalization happens only at the call site.
+    /// </summary>
+    /// <remarks>
+    /// A live probe (<c>111.1-REVIEWS.md</c> §0, 2026-07-31) showed <c>/cards/collection</c>
+    /// resolves NEITHER slash form of a combined multiface name — so no submission spelling makes
+    /// a DFC name resolve there; it reaches its card through the search fallback either way. See
+    /// <c>docs/decisions/0004-scryfall-batch-match-key-asymmetry.md</c>.
+    /// </remarks>
+    public static string NormalizeForScryfall(string cardName)
+        => cardName.Replace(" / ", " // ");
+}

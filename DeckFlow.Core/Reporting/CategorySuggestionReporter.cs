@@ -70,19 +70,16 @@ public static class CategorySuggestionReporter
     public static IReadOnlyList<CategorySourceWeight> MergeWeighted(
         IEnumerable<string> exact,
         IEnumerable<string> inferred,
-        IEnumerable<string> edhrec,
         IEnumerable<string> tagger)
     {
         ArgumentNullException.ThrowIfNull(exact);
         ArgumentNullException.ThrowIfNull(inferred);
-        ArgumentNullException.ThrowIfNull(edhrec);
         ArgumentNullException.ThrowIfNull(tagger);
 
         var merged = new Dictionary<string, MergeEntry>(StringComparer.Ordinal);
         var sourceTotal = 0;
         sourceTotal += MergeSource(exact, SourceKind.Exact, merged);
         sourceTotal += MergeSource(inferred, SourceKind.Inferred, merged);
-        sourceTotal += MergeSource(edhrec, SourceKind.Edhrec, merged);
         sourceTotal += MergeSource(tagger, SourceKind.Tagger, merged);
 
         return merged.Values
@@ -152,16 +149,14 @@ public static class CategorySuggestionReporter
         SourceKind.Tagger => 3,
         SourceKind.Exact => 3,
         SourceKind.Inferred => 2,
-        SourceKind.Edhrec => 1,
         _ => 0,
     };
 
-    /// <summary>Ranks exact, inferred, EDHREC, and tagger evidence when category suggestions are merged.</summary>
+    /// <summary>Ranks exact, inferred, and tagger evidence when category suggestions are merged.</summary>
     private enum SourceKind
     {
         Exact,
         Inferred,
-        Edhrec,
         Tagger,
     }
 

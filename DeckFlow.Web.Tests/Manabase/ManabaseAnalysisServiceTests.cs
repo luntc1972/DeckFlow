@@ -5,6 +5,7 @@ using System.Net;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -36,18 +37,18 @@ public sealed class ManabaseAnalysisServiceTests
         string flagKey)
     {
         return (
-            new ManabaseAnalysisService(
+            ManabaseAnalysisComposition.Create(
                 new FakeLoader(entries),
                 new FakeResolver(cards),
                 new FakeFeatureFlagCache(new Dictionary<string, bool>())),
-            new ManabaseAnalysisService(
+            ManabaseAnalysisComposition.Create(
                 new FakeLoader(entries),
                 new FakeResolver(cards),
                 new FakeFeatureFlagCache(new Dictionary<string, bool>
                 {
                     [flagKey] = false,
                 })),
-            new ManabaseAnalysisService(
+            ManabaseAnalysisComposition.Create(
                 new FakeLoader(entries),
                 new FakeResolver(cards),
                 new FakeFeatureFlagCache(new Dictionary<string, bool>
@@ -82,7 +83,7 @@ public sealed class ManabaseAnalysisServiceTests
                 set: "iko", cn: "275"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync(
             "https://archidekt.com/decks/1", "Test Deck", options: null, CancellationToken.None);
@@ -119,7 +120,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Ancient Tomb", "{0}", 0, "Land"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Bello Deck");
 
@@ -150,7 +151,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Ancient Tomb", "{0}", 0, "Land"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Bello Deck");
 
@@ -178,7 +179,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Ancient Tomb", "{0}", 0, "Land"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Winota Deck");
 
@@ -212,7 +213,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Winota, Joiner of Forces", "{2}{R}{W}", 4, "Legendary Creature — Human Warrior"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Selection Deck");
 
@@ -245,7 +246,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Winota, Joiner of Forces", "{2}{R}{W}", 4, "Legendary Creature — Human Warrior"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync(
             "paste",
@@ -282,7 +283,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Abrupt Decay", "{B}{G}", 2, "Instant"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Partners");
 
@@ -321,10 +322,10 @@ public sealed class ManabaseAnalysisServiceTests
             Oracle("Sol Ring", "{1}", 1, "Artifact", "{T}: Add {C}{C}."),
         };
 
-        var off = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(Cards()));
-        var on = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(Cards()));
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(Cards()),
-            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisService.AccuracyFlagKey] = true }));
+            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = true }));
 
         var rOff = await off.AnalyzeAsync("x", null);
         var rOn = await on.AnalyzeAsync("x", null);
@@ -352,12 +353,12 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Swords to Plowshares", "{W}", 1, "Instant"),
         };
 
-        var off = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var on = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.AccuracyFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = true,
             }));
 
         ManabaseAnalysisResult offResult = await off.AnalyzeAsync("x", null);
@@ -417,10 +418,10 @@ public sealed class ManabaseAnalysisServiceTests
             return cards;
         }
 
-        var off = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(Cards()));
-        var on = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(Cards()));
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(Cards()),
-            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisService.AccuracyFlagKey] = true }));
+            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = true }));
 
         var rOff = await off.AnalyzeAsync("x", null);
         var rOn = await on.AnalyzeAsync("x", null);
@@ -485,10 +486,10 @@ public sealed class ManabaseAnalysisServiceTests
                 Rarity: "mythic"),
         };
 
-        var off = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var on = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(cards),
-            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisService.AccuracyFlagKey] = true }));
+            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = true }));
 
         var rOff = await off.AnalyzeAsync("x", null);
         var rOn = await on.AnalyzeAsync("x", null);
@@ -547,20 +548,20 @@ public sealed class ManabaseAnalysisServiceTests
                 "W", "U", "B", "R", "G"),
         };
 
-        var baseline = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var explicitOff = new ManabaseAnalysisService(
+        var baseline = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.AccuracyFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = false,
             }));
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.AccuracyFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = true,
             }));
 
         ManabaseAnalysisResult baselineResult = await baseline.AnalyzeAsync("paste", "Conditional Cycles");
@@ -658,20 +659,20 @@ public sealed class ManabaseAnalysisServiceTests
         };
         cards.AddRange(Enumerable.Range(0, 55).Select(i => Spell($"Filler {i}", "{1}", 1, "Artifact")));
 
-        var baseline = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var explicitOff = new ManabaseAnalysisService(
+        var baseline = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.RestrictedLandsFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.RestrictedLandsFlagKey] = false,
             }));
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.RestrictedLandsFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.RestrictedLandsFlagKey] = true,
             }));
 
         ManabaseAnalysisResult baselineResult = await baseline.AnalyzeAsync("paste", "Restricted Lands");
@@ -756,10 +757,10 @@ public sealed class ManabaseAnalysisServiceTests
             return cards;
         }
 
-        var off = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(Cards()));
-        var on = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(Cards()));
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(Cards()),
-            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisService.AccuracyFlagKey] = true }));
+            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = true }));
 
         var rOff = await off.AnalyzeAsync("x", null);
         var rOn = await on.AnalyzeAsync("x", null);
@@ -840,12 +841,12 @@ public sealed class ManabaseAnalysisServiceTests
         }
 
         // OFF path: no cache at all → IsFlagOn("analysis.manabase.accuracy") returns false.
-        var off = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(Cards()));
+        var off = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(Cards()));
 
         // ON path: cache present with the flag enabled.
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(Cards()),
-            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisService.AccuracyFlagKey] = true }));
+            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = true }));
 
         var rOff = await off.AnalyzeAsync("x", null);
         var rOn = await on.AnalyzeAsync("x", null);
@@ -854,9 +855,9 @@ public sealed class ManabaseAnalysisServiceTests
         int castOn = rOn.Report.Castability.First(c => c.Name == "Big Colorless").CastPercent;
 
         // Fail-safe OFF: absent cache must behave identically to explicit false.
-        var explicitOff = new ManabaseAnalysisService(
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(Cards()),
-            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisService.AccuracyFlagKey] = false }));
+            new FakeFeatureFlagCache(new Dictionary<string, bool> { [ManabaseAnalysisFlagKeys.AccuracyFlagKey] = false }));
         var rExplicitOff = await explicitOff.AnalyzeAsync("x", null);
         int castExplicitOff = rExplicitOff.Report.Castability.First(c => c.Name == "Big Colorless").CastPercent;
 
@@ -868,13 +869,13 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_RitualBurstFlagOff_MatchesBaselineCastPercent()
     {
         var (entries, cards) = RitualBurstFixture();
-        var baseline = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var explicitOff = new ManabaseAnalysisService(
+        var baseline = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.RitualBurstFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.RitualBurstFlagKey] = false,
             }));
 
         var baselineResult = await baseline.AnalyzeAsync(
@@ -891,19 +892,19 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_RitualBurstFlagOn_Cedh_RaisesTripleBlackCastPercent()
     {
         var (entries, cards) = RitualBurstFixture();
-        var off = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.RitualBurstFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.RitualBurstFlagKey] = false,
             }));
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.RitualBurstFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.RitualBurstFlagKey] = true,
             }));
 
         var offResult = await off.AnalyzeAsync(
@@ -923,19 +924,19 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_RitualBurstFlagOn_Casual_KeepsTripleBlackCastPercentUnchanged()
     {
         var (entries, cards) = RitualBurstFixture();
-        var off = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.RitualBurstFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.RitualBurstFlagKey] = false,
             }));
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.RitualBurstFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.RitualBurstFlagKey] = true,
             }));
 
         var offResult = await off.AnalyzeAsync(
@@ -952,28 +953,28 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_RitualLandCreditFlag_OffMatchesBaseline_OnReducesCedhLandTarget()
     {
         var (entries, cards) = RitualBurstFixture();
-        var baseline = new ManabaseAnalysisService(
+        var baseline = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
             }));
-        var explicitOff = new ManabaseAnalysisService(
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
-                [ManabaseAnalysisService.RitualLandCreditFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.RitualLandCreditFlagKey] = false,
             }));
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
-                [ManabaseAnalysisService.RitualLandCreditFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.RitualLandCreditFlagKey] = true,
             }));
 
         var baselineResult = await baseline.AnalyzeAsync(
@@ -1003,7 +1004,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Counterspell", "{U}{U}", 2, "Instant", oracle: "Counter target spell."),
         };
 
-        var (baseline, explicitOff, on) = BuildFlagServiceTriple(entries, cards, ManabaseAnalysisService.ScryCreditFlagKey);
+        var (baseline, explicitOff, on) = BuildFlagServiceTriple(entries, cards, ManabaseAnalysisFlagKeys.ScryCreditFlagKey);
 
         var baselineResult = await baseline.AnalyzeAsync(
             "paste", "Scry Deck", new ManabaseAnalysisOptions { Mode = ManabaseMode.Casual });
@@ -1042,7 +1043,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Arcum's Astrolabe", "{S}", 1, "Artifact"),
         };
 
-        var (baseline, explicitOff, on) = BuildFlagServiceTriple(entries, cards, ManabaseAnalysisService.ColorlessSnowFlagKey);
+        var (baseline, explicitOff, on) = BuildFlagServiceTriple(entries, cards, ManabaseAnalysisFlagKeys.ColorlessSnowFlagKey);
 
         var baselineResult = await baseline.AnalyzeAsync(
             "paste", "Category Deck", new ManabaseAnalysisOptions { Mode = ManabaseMode.Casual });
@@ -1076,7 +1077,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Snow Test Spell", "{S}{U}", 2, "Sorcery"),
         };
 
-        var (baseline, explicitOff, on) = BuildFlagServiceTriple(entries, cards, ManabaseAnalysisService.ColorlessSnowFlagKey);
+        var (baseline, explicitOff, on) = BuildFlagServiceTriple(entries, cards, ManabaseAnalysisFlagKeys.ColorlessSnowFlagKey);
 
         var baselineResult = await baseline.AnalyzeAsync(
             "paste", "Snow Reducer Deck", new ManabaseAnalysisOptions { Mode = ManabaseMode.Casual });
@@ -1100,7 +1101,7 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var (entries, cards) = CurveFixture();
         // No cache at all → IsFlagOn(TapAnalyzerFlagKey) returns false (fail-safe OFF).
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Curve Deck");
 
@@ -1111,11 +1112,11 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_TapAnalyzerFlagExplicitlyFalse_ShowTapAnalyzerFalse()
     {
         var (entries, cards) = CurveFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.TapAnalyzerFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.TapAnalyzerFlagKey] = false,
             }));
 
         var result = await service.AnalyzeAsync("paste", "Curve Deck");
@@ -1127,11 +1128,11 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_TapAnalyzerFlagOn_ShowTapAnalyzerTrue()
     {
         var (entries, cards) = CurveFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.TapAnalyzerFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.TapAnalyzerFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync("paste", "Curve Deck");
@@ -1143,7 +1144,7 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_SourceListFlagAbsent_ShowSourceListFalse()
     {
         var (entries, cards) = CurveFixture();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Curve Deck");
 
@@ -1154,11 +1155,11 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_SourceListFlagOn_ShowSourceListTrue()
     {
         var (entries, cards) = CurveFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.SourceListFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.SourceListFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync("paste", "Curve Deck");
@@ -1172,12 +1173,12 @@ public sealed class ManabaseAnalysisServiceTests
         var (entries, cards) = CedhInteractionFixture();
         var store = new FakeCategoryKnowledgeStore();
         store.CategoriesByName["Drannith Magistrate"] = new[] { "Interaction" };
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhInteractionLensFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhInteractionLensFlagKey] = true,
             }),
             store);
 
@@ -1194,13 +1195,13 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_CedhInteractionLensFlagOff_CedhMode_LeavesPromptByteIdentical()
     {
         var (entries, cards) = CedhInteractionFixture();
-        var baseline = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var explicitOff = new ManabaseAnalysisService(
+        var baseline = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhInteractionLensFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CedhInteractionLensFlagKey] = false,
             }));
 
         var baselineResult = await baseline.AnalyzeAsync(
@@ -1223,12 +1224,12 @@ public sealed class ManabaseAnalysisServiceTests
         var (entries, cards) = CedhInteractionFixture();
         var store = new FakeCategoryKnowledgeStore();
         store.CategoriesByName["Drannith Magistrate"] = new[] { "Interaction" };
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhInteractionLensFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhInteractionLensFlagKey] = true,
             }),
             store);
 
@@ -1245,14 +1246,14 @@ public sealed class ManabaseAnalysisServiceTests
         var (entries, cards) = CedhInteractionFixture();
         var store = new FakeCategoryKnowledgeStore();
         store.CategoriesByName["Drannith Magistrate"] = new[] { "Interaction" };
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhInteractionLensFlagKey] = true,
-                [ManabaseAnalysisService.MulliganEvalFlagKey] = false,
-                [ManabaseAnalysisService.PlanPresenceFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CedhInteractionLensFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.MulliganEvalFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.PlanPresenceFlagKey] = false,
             }),
             store);
 
@@ -1268,14 +1269,14 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_CedhInteractionLensFlagOn_InstantInteractionUsesPreGateSignal_WhilePlanRoleStaysStripped()
     {
         var (entries, cards) = CedhInstantInteractionFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhInteractionLensFlagKey] = true,
-                [ManabaseAnalysisService.MulliganEvalFlagKey] = true,
-                [ManabaseAnalysisService.PlanPresenceFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhInteractionLensFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.MulliganEvalFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.PlanPresenceFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync(
@@ -1330,13 +1331,13 @@ public sealed class ManabaseAnalysisServiceTests
         var store = new FakeCategoryKnowledgeStore();
         store.CategoriesByName["Plan Beater"] = new[] { "Win Condition" };
 
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.MulliganEvalFlagKey] = true,
-                [ManabaseAnalysisService.PlanPresenceFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.MulliganEvalFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.PlanPresenceFlagKey] = true,
             }),
             store);
 
@@ -1358,7 +1359,7 @@ public sealed class ManabaseAnalysisServiceTests
         var (entries, cards) = CurveFixture();
         var store = new FakeCategoryKnowledgeStore();
 
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries), new FakeResolver(cards), featureFlags: null, categoryKnowledge: store);
 
         var result = await service.AnalyzeAsync("paste", "Curve Deck");
@@ -1371,7 +1372,7 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_DefaultMode_IsCasual()
     {
         var (entries, cards) = CurveFixture();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", null);
 
@@ -1382,7 +1383,7 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_PlainLanguageFlagOff_LeavesResultNullAndPromptByteIdentical()
     {
         var (entries, cards) = CurveFixture();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", "Curve Deck");
 
@@ -1400,15 +1401,15 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var (entries, cards) = CommanderBackgroundCompanionFixture();
 
-        var baseline = new ManabaseAnalysisService(
+        var baseline = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries, detectedCompanionName: "Jegantha, the Wellspring"),
             new FakeResolver(cards));
-        var explicitOff = new ManabaseAnalysisService(
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries, detectedCompanionName: "Jegantha, the Wellspring"),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CommanderCastabilityFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CommanderCastabilityFlagKey] = false,
             }));
 
         var baselineResult = await baseline.AnalyzeAsync("paste", "Command Zone Deck");
@@ -1428,12 +1429,12 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_CommanderCastabilityFlagOn_UsesDesignatorPrecedence_ExcludesCompanionAndKeepsTwoCommanders()
     {
         var (entries, cards) = CommanderBackgroundCompanionFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries, detectedCompanionName: "Jegantha, the Wellspring"),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CommanderCastabilityFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CommanderCastabilityFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync(
@@ -1462,12 +1463,12 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_CommanderCastabilityFlagOn_ManualCompanionResolveFailure_TreatedAsNoCompanion()
     {
         var (entries, cards) = CommanderBackgroundCompanionFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries, detectedCompanionName: null),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CommanderCastabilityFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CommanderCastabilityFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync(
@@ -1487,12 +1488,12 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_PlainLanguageFlagOn_Casual_ThreadsVerdictBudgetAndPrompt()
     {
         var (entries, cards) = StrainedCommanderFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.PlainLanguageVerdictFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.PlainLanguageVerdictFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync("paste", "Strained Deck");
@@ -1507,12 +1508,12 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_PlainLanguageFlagOn_Cedh_ShowsGlossesOnly()
     {
         var (entries, cards) = StrainedCommanderFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.PlainLanguageVerdictFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.PlainLanguageVerdictFlagKey] = true,
             }));
 
         var result = await service.AnalyzeAsync(
@@ -1529,8 +1530,8 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var (entries, cards) = CurveFixture();
 
-        var casual = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var cedh = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var casual = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var cedh = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var casualResult = await casual.AnalyzeAsync(
             "paste", null, new ManabaseAnalysisOptions { Mode = ManabaseMode.Casual });
@@ -1549,16 +1550,16 @@ public sealed class ManabaseAnalysisServiceTests
         var (entries, cards) = KinnanCedhFixture();
         var provider = new FakeCedhLandBaselineProvider(found: true, mean: 25.7, n: 157);
 
-        var baseline = new ManabaseAnalysisService(
+        var baseline = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             cedhLandBaseline: provider);
-        var explicitOff = new ManabaseAnalysisService(
+        var explicitOff = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = false,
             }),
             cedhLandBaseline: provider);
 
@@ -1576,20 +1577,20 @@ public sealed class ManabaseAnalysisServiceTests
         var (entries, cards) = KinnanCedhFixture();
         var provider = new FakeCedhLandBaselineProvider(found: true, mean: 25.7, n: 157);
 
-        var off = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = false,
             }),
             cedhLandBaseline: provider);
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
             }),
             cedhLandBaseline: provider);
 
@@ -1607,20 +1608,20 @@ public sealed class ManabaseAnalysisServiceTests
         var (entries, cards) = KinnanCedhFixture();
         var provider = new FakeCedhLandBaselineProvider(found: true, mean: 25.7, n: 157);
 
-        var off = new ManabaseAnalysisService(
+        var off = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = false,
             }),
             cedhLandBaseline: provider);
-        var on = new ManabaseAnalysisService(
+        var on = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
             }),
             cedhLandBaseline: provider);
 
@@ -1636,12 +1637,12 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_CedhBaselineRangeFields_ArePopulatedWhenProviderReturnsUsableBaseline()
     {
         var (entries, cards) = KinnanCedhFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
             }),
             cedhLandBaseline: new FakeCedhLandBaselineProvider(found: true, mean: 27.5, n: 33, sd: 1.6, generated: "2026-07"));
 
@@ -1668,12 +1669,12 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_CedhBaselineRangeFields_StayNullWhenProviderMisses()
     {
         var (entries, cards) = KinnanCedhFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = true,
             }),
             cedhLandBaseline: new FakeCedhLandBaselineProvider(found: false, mean: 0, n: 0, sd: 0));
 
@@ -1696,12 +1697,12 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_CedhLandTargetFlagOff_UsesHistoricDisplayFloorWithoutBlend()
     {
         var (entries, cards) = KinnanCedhFixture();
-        var service = new ManabaseAnalysisService(
+        var service = ManabaseAnalysisComposition.Create(
             new FakeLoader(entries),
             new FakeResolver(cards),
             new FakeFeatureFlagCache(new Dictionary<string, bool>
             {
-                [ManabaseAnalysisService.CedhLandTargetFlagKey] = false,
+                [ManabaseAnalysisFlagKeys.CedhLandTargetFlagKey] = false,
             }),
             cedhLandBaseline: new FakeCedhLandBaselineProvider(found: true, mean: 27.5, n: 33, sd: 1.6, generated: "2026-07"));
 
@@ -1860,8 +1861,8 @@ public sealed class ManabaseAnalysisServiceTests
         // versus Low. Same deck, only the importance knob differs.
         var (entries, cards) = StrainedCommanderFixture();
 
-        var central = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
-        var low = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var central = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
+        var low = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var centralResult = await central.AnalyzeAsync(
             "paste", null, new ManabaseAnalysisOptions { CommanderImportance = CommanderImportance.Central });
@@ -2014,7 +2015,7 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Swords to Plowshares", "{W}", 1, "Instant"),
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         var result = await service.AnalyzeAsync("paste", null);
 
@@ -2025,7 +2026,7 @@ public sealed class ManabaseAnalysisServiceTests
     [Fact]
     public async Task AnalyzeAsync_BlankSource_Throws()
     {
-        var service = new ManabaseAnalysisService(new FakeLoader(new List<DeckEntry>()), new FakeResolver(new List<ScryfallCard>()));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(new List<DeckEntry>()), new FakeResolver(new List<ScryfallCard>()));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.AnalyzeAsync("   ", null));
@@ -2035,7 +2036,7 @@ public sealed class ManabaseAnalysisServiceTests
     public async Task AnalyzeAsync_OnlySideboard_Throws()
     {
         var entries = new List<DeckEntry> { Entry("Black Lotus", 1, "sideboard") };
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(new List<ScryfallCard>()));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(new List<ScryfallCard>()));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.AnalyzeAsync("paste", null));
@@ -2044,7 +2045,7 @@ public sealed class ManabaseAnalysisServiceTests
     [Fact]
     public async Task AnalyzeAsync_OversizeDeckSource_Throws()
     {
-        var service = new ManabaseAnalysisService(new FakeLoader(new List<DeckEntry>()), new FakeResolver(new List<ScryfallCard>()));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(new List<DeckEntry>()), new FakeResolver(new List<ScryfallCard>()));
         string huge = new string('x', 100_001);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
@@ -2057,7 +2058,7 @@ public sealed class ManabaseAnalysisServiceTests
         var entries = Enumerable.Range(0, 501)
             .Select(i => Entry($"Card {i}", 1, "mainboard"))
             .ToList();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(new List<ScryfallCard>()));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(new List<ScryfallCard>()));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.AnalyzeAsync("paste", null));
@@ -2100,7 +2101,7 @@ public sealed class ManabaseAnalysisServiceTests
         // than pay this spell's mana cost") is now auto-applied to the default analysis, so the
         // detect-only path already casts Force of Will at effective MV 0 and marks it overridden — it is
         // surfaced as a suggestion AND applied, no longer a false "demanding" {U}{U} row.
-        var detectOnly = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var detectOnly = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
         var detect = await detectOnly.AnalyzeAsync("paste", null);
         Assert.Contains(detect.Suggestions, s => s.Name == "Force of Will" && s.EffectiveCost == "0");
         CardCastability before = detect.Report.Castability.Single(c => c.Name == "Force of Will");
@@ -2109,7 +2110,7 @@ public sealed class ManabaseAnalysisServiceTests
 
         // An explicit override to the same "0" is consistent with the auto-applied state: still
         // overridden, still MV 0, and at least as castable (it cannot be made harder).
-        var applied = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var applied = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
         var withOverride = await applied.AnalyzeAsync(
             "paste", null,
             new ManabaseAnalysisOptions
@@ -2147,7 +2148,7 @@ public sealed class ManabaseAnalysisServiceTests
             fow,
         };
 
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new FakeResolver(cards));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), new FakeResolver(cards));
 
         ManabaseLoadResult result = await service.LoadAsync("paste", CancellationToken.None);
 
@@ -2159,9 +2160,187 @@ public sealed class ManabaseAnalysisServiceTests
     [Fact]
     public async Task LoadAsync_BlankSource_Throws()
     {
-        var service = new ManabaseAnalysisService(new FakeLoader(new List<DeckEntry>()), new FakeResolver(new List<ScryfallCard>()));
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(new List<DeckEntry>()), new FakeResolver(new List<ScryfallCard>()));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.LoadAsync("   "));
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_SameDeckAsSource_MatchesReportUnresolvedAndNotice_WithoutLoadingSource()
+    {
+        // Headerless deck so the shared inferred-commander reflag runs, plus one card Scryfall cannot
+        // resolve so the unresolved list is non-trivial.
+        const string notice = "Imported from the fallback parser.";
+        var entries = new List<DeckEntry>
+        {
+            Entry("Bello, Bard of the Brambles", 1, "mainboard", set: "blc", cn: "101"),
+            Entry("Aggravated Assault", 1, "mainboard"),
+            Entry("Ancient Tomb", 1, "mainboard"),
+            Land("Forest", 34),
+            Entry("Missing Card", 1, "mainboard"),
+        };
+        var cards = new List<ScryfallCard>
+        {
+            BasicLand("Forest", "G"),
+            Spell("Bello, Bard of the Brambles", "{2}{R}{G}", 4, "Legendary Creature — Elemental Bard",
+                set: "blc", cn: "101"),
+            Spell("Aggravated Assault", "{2}{R}", 3, "Enchantment"),
+            Spell("Ancient Tomb", "{0}", 0, "Land"),
+        };
+        List<DeckEntry> callerEntries = entries.ToList();
+
+        var sourceService = ManabaseAnalysisComposition.Create(new FakeLoader(entries, fallbackNotice: notice), new FakeResolver(cards));
+        var typedService = ManabaseAnalysisComposition.Create(new NoSourceLoader(), new FakeResolver(cards));
+
+        ManabaseAnalysisResult source = await sourceService.AnalyzeAsync("paste", "Bello Deck");
+        ManabaseAnalysisResult typed = await typedService.AnalyzeLoadedDeckAsync(
+            new DeckSourceLoadResult(callerEntries, notice), "Bello Deck");
+
+        Assert.NotNull(typed.Report);
+        Assert.Equal(source.Report.ActualLands, typed.Report.ActualLands);
+        Assert.Equal(source.Report.TargetLands, typed.Report.TargetLands);
+        Assert.Equal(source.Report.ColorFindings.Count, typed.Report.ColorFindings.Count);
+        Assert.Equal(
+            source.Report.Castability.Select(FormatCastabilityRow),
+            typed.Report.Castability.Select(FormatCastabilityRow));
+        Assert.Equal("Bello, Bard of the Brambles", Assert.Single(typed.Report.Castability, c => c.IsCommander).Name);
+        Assert.Equal(new[] { "Missing Card" }, typed.Unresolved);
+        Assert.Equal(source.Unresolved, typed.Unresolved);
+        Assert.Equal(notice, typed.ImportWarning);
+        Assert.Equal(source.ImportWarning, typed.ImportWarning);
+        Assert.Equal(source.InputSummary, typed.InputSummary);
+        Assert.Equal(source.PromptSwapPrompt, typed.PromptSwapPrompt);
+
+        // The inferred-commander reflag must work on a copy, never on the caller's list or records.
+        Assert.Equal(entries, callerEntries);
+        Assert.All(callerEntries, entry => Assert.Equal("mainboard", entry.Board));
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_NullLoadedDeck_Throws()
+    {
+        var service = ManabaseAnalysisComposition.Create(new NoSourceLoader(), new FakeResolver(new List<ScryfallCard>()));
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.AnalyzeLoadedDeckAsync(null!, "Deck"));
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_TypedCardResolver_UsesIndexAndSingleNameLookupWithoutTransportProviders()
+    {
+        var entries = new List<DeckEntry>
+        {
+            Entry("Wilson, Refined Grizzly", 1, "commander"),
+            Land("Forest", 20),
+            Land("Mountain", 14),
+            Entry("Cultivate", 1, "mainboard"),
+            Entry("Arcane Signet", 1, "mainboard"),
+        };
+        var resolver = new FakeTypedCardResolver(
+            indexed: new[]
+            {
+                TypedBasicLand("Forest", "G"),
+                TypedBasicLand("Mountain", "R"),
+                TypedSpell("Wilson, Refined Grizzly", "{1}{G}", 2, "Legendary Creature — Bear Warrior"),
+                TypedSpell("Cultivate", "{2}{G}", 3, "Sorcery"),
+                TypedSpell("Arcane Signet", "{2}", 2, "Artifact"),
+            },
+            singles: new[] { TypedSpell("Jegantha, the Wellspring", "{4}{R/G}", 5, "Legendary Creature — Elemental Elk") });
+
+        // Typed constructor: no IScryfallCardResolver, collection protocol or card cache is supplied.
+        var service = new ManabaseAnalysisService(
+            new NoSourceLoader(),
+            resolver,
+            new FakeAnalysisFeatures(ManabaseAnalysisFeature.CommanderCastability));
+
+        ManabaseAnalysisResult result = await service.AnalyzeLoadedDeckAsync(
+            new DeckSourceLoadResult(entries, null, "Jegantha, the Wellspring"), "Typed Deck");
+
+        Assert.NotNull(result.Report);
+        Assert.Empty(result.Unresolved);
+        Assert.Equal(34, result.Report.ActualLands);
+        Assert.Equal("Jegantha, the Wellspring", GetResultCompanionRow(result)?.Name);
+        Assert.Equal(1, resolver.BatchCalls);
+        Assert.Equal(new[] { "Jegantha, the Wellspring" }, resolver.SingleLookups);
+        Assert.Empty(resolver.FallbackLookups);
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_TypedFeaturesAndRoleEvidence_ReachAnalyzedSpellsAndGateProviderCalls()
+    {
+        var entries = new List<DeckEntry>
+        {
+            Entry("Wilson, Refined Grizzly", 1, "commander"),
+            Land("Forest", 20),
+            Land("Mountain", 14),
+            Entry("Cultivate", 1, "mainboard"),
+            Entry("Arcane Signet", 1, "mainboard"),
+        };
+        var resolver = new FakeTypedCardResolver(
+            indexed: new[]
+            {
+                TypedBasicLand("Forest", "G"),
+                TypedBasicLand("Mountain", "R"),
+                TypedSpell("Wilson, Refined Grizzly", "{1}{G}", 2, "Legendary Creature — Bear Warrior"),
+                TypedSpell("Cultivate", "{2}{G}", 3, "Sorcery"),
+                TypedSpell("Arcane Signet", "{2}", 2, "Artifact"),
+            },
+            singles: Array.Empty<ScryfallCardData>());
+        var evidence = new FakeRoleEvidenceProvider(hasComboProvider: true)
+        {
+            // Casing differs from the deck entry on purpose: combo matching stays case-insensitive.
+            IncludedCombos = new IReadOnlyList<string>[] { new[] { "CULTIVATE", "Some Absent Card" } },
+        };
+
+        // Plan-presence needs the opening-hand block, so both typed features gate the role tagging.
+        var service = new ManabaseAnalysisService(
+            new NoSourceLoader(),
+            resolver,
+            new FakeAnalysisFeatures(ManabaseAnalysisFeature.MulliganEval, ManabaseAnalysisFeature.PlanPresence),
+            evidence);
+
+        ManabaseAnalysisResult result = await service.AnalyzeLoadedDeckAsync(
+            new DeckSourceLoadResult(entries, null), "Typed Evidence Deck");
+
+        SpellRequirement cultivate = Assert.Single(result.AnalyzedSpells, spell => spell.Name == "Cultivate");
+        Assert.True(cultivate.PlanRoles.HasFlag(PlanRole.TutorCombo));
+        Assert.Equal(1, evidence.ComboCalls);
+        Assert.Equal(1, evidence.CategoryCalls);
+        Assert.Contains("Cultivate", evidence.RequestedCategoryNames);
+
+        // Without the typed features no role evidence is requested at all.
+        var gatedEvidence = new FakeRoleEvidenceProvider(hasComboProvider: true);
+        var gatedService = new ManabaseAnalysisService(new NoSourceLoader(), resolver, new FakeAnalysisFeatures(), gatedEvidence);
+
+        await gatedService.AnalyzeLoadedDeckAsync(new DeckSourceLoadResult(entries, null), "Typed Gated Deck");
+
+        Assert.Equal(0, gatedEvidence.ComboCalls);
+        Assert.Equal(0, gatedEvidence.CategoryCalls);
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_NullEntries_Throws()
+    {
+        var service = ManabaseAnalysisComposition.Create(new NoSourceLoader(), new FakeResolver(new List<ScryfallCard>()));
+
+        await Assert.ThrowsAsync<ArgumentNullException>(
+            () => service.AnalyzeLoadedDeckAsync(new DeckSourceLoadResult(null!, null), "Deck"));
+    }
+
+    [Fact]
+    public async Task AnalyzeLoadedDeckAsync_CancelledToken_ThrowsBeforeResolvingCards()
+    {
+        var entries = new List<DeckEntry> { Land("Forest", 40) };
+        var service = ManabaseAnalysisComposition.Create(
+            new NoSourceLoader(),
+            new FakeResolver(new List<ScryfallCard> { BasicLand("Forest", "G") }));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => service.AnalyzeLoadedDeckAsync(
+                new DeckSourceLoadResult(entries, null),
+                "Deck",
+                cancellationToken: cancellation.Token));
     }
 
     [Fact]
@@ -2184,8 +2363,8 @@ public sealed class ManabaseAnalysisServiceTests
             }
 
             var resolver = new StubResolver([Response(HttpStatusCode.OK, new List<ScryfallCard> { first, second }.Where(card => card != cachedCard).ToList())]);
-            var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
-            var index = await InvokeResolveCardsAsync(service, entries);
+            var cardResolver = new ManabaseScryfallCardResolver(resolver, collectionCardCache: cache);
+            var index = await cardResolver.ResolveCardsAsync(entries);
 
             Assert.True(index.TryResolve("Shared", null, null, out ScryfallCardData? resolved));
             return resolved!.CollectorNumber;
@@ -2213,9 +2392,9 @@ public sealed class ManabaseAnalysisServiceTests
             // would die on an empty queue; with it the test fails as "Expected: 1, Actual: 2".
             Response(HttpStatusCode.OK, [BasicLand("Card 75", "W")]),
         ]);
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
+        var cardResolver = new ManabaseScryfallCardResolver(resolver, collectionCardCache: cache);
 
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
 
         Assert.Equal(1, resolver.CollectionCallCount);
     }
@@ -2225,12 +2404,11 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var entries = new List<DeckEntry> { Land("Plains", 1), Land("Island", 1) };
         var protocol = new RecordingCollectionProtocol([BasicLand("Plains", "W"), BasicLand("Island", "U")]);
-        var service = new ManabaseAnalysisService(
-            new FakeLoader(entries),
+        var cardResolver = new ManabaseScryfallCardResolver(
             new ThrowingCollectionResolver(),
             collectionProtocol: protocol);
 
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
 
         ScryfallCollectionProtocolRequest request = Assert.Single(protocol.Requests);
         Assert.Equal(["Plains", "Island"], request.Identifiers.Select(identifier => identifier.Name));
@@ -2244,14 +2422,14 @@ public sealed class ManabaseAnalysisServiceTests
         var card = BasicLand(combinedName, "R");
         var protocol = new RecordingCollectionProtocol([card]);
         var cache = new ScryfallCollectionCardCache();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
+        var cardResolver = new ManabaseScryfallCardResolver(new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         Assert.Equal(["Etali, Primal Conqueror"], protocol.Requests.Single().Identifiers.Select(identifier => identifier.Name));
         Assert.True(index.TryResolve(combinedName, null, null, out _));
         Assert.True(cache.TryGetName("Etali, Primal Conqueror", out _));
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
         Assert.Single(protocol.Requests);
     }
 
@@ -2266,9 +2444,9 @@ public sealed class ManabaseAnalysisServiceTests
         };
         var protocol = new RecordingCollectionProtocol([BasicLand(combinedName, "R")]);
         var cache = new ScryfallCollectionCardCache();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
+        var cardResolver = new ManabaseScryfallCardResolver(new ThrowingCollectionResolver(), collectionCardCache: cache, collectionProtocol: protocol);
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         Assert.Equal(["Etali, Primal Conqueror"], protocol.Requests.Single().Identifiers.Select(identifier => identifier.Name));
         Assert.True(index.TryResolve(combinedName, null, null, out _));
@@ -2283,9 +2461,9 @@ public sealed class ManabaseAnalysisServiceTests
         var cache = new ScryfallCollectionCardCache();
         cache.SetNamePositive("Cached", BasicLand("Cached", "W"));
         var resolver = new StubResolver([Response(HttpStatusCode.OK, [BasicLand("Uncached One", "U"), BasicLand("Uncached Two", "B")])]);
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
+        var cardResolver = new ManabaseScryfallCardResolver(resolver, collectionCardCache: cache);
 
-        await InvokeResolveCardsAsync(service, entries);
+        await cardResolver.ResolveCardsAsync(entries);
 
         string?[] submittedNames = SubmittedIdentifierNames(resolver);
         Assert.Equal(2, submittedNames.Length);
@@ -2321,8 +2499,8 @@ public sealed class ManabaseAnalysisServiceTests
                 : cacheLater
                     ? [Response(HttpStatusCode.OK, cards.Take(75).ToList())]
                     : [Response(HttpStatusCode.OK, cards.Take(75).ToList()), Response(HttpStatusCode.OK, cards.Skip(75).ToList())];
-            var service = new ManabaseAnalysisService(new FakeLoader(entries), new StubResolver(responses), collectionCardCache: cache);
-            var index = await InvokeResolveCardsAsync(service, entries);
+            var cardResolver = new ManabaseScryfallCardResolver(new StubResolver(responses), collectionCardCache: cache);
+            var index = await cardResolver.ResolveCardsAsync(entries);
 
             Assert.True(index.TryResolve("Shared", null, null, out ScryfallCardData? resolved));
             return resolved!.CollectorNumber;
@@ -2352,9 +2530,9 @@ public sealed class ManabaseAnalysisServiceTests
             Spell("Shared", "{W}", 1, "Creature", set: "abc", cn: "9"),
             Spell("Shared", "{U}", 1, "Creature", set: "abc", cn: "1"),
         };
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new StubResolver([Response(HttpStatusCode.OK, cards)]));
+        var cardResolver = new ManabaseScryfallCardResolver(new StubResolver([Response(HttpStatusCode.OK, cards)]));
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         Assert.True(index.TryResolve("Shared", null, null, out ScryfallCardData? resolved));
         Assert.Equal("9", resolved!.CollectorNumber);
@@ -2376,9 +2554,9 @@ public sealed class ManabaseAnalysisServiceTests
             Response(HttpStatusCode.OK, firstChunk),
             Response(HttpStatusCode.OK, [Spell("Shared", "{W}", 1, "Creature", set: "abc", cn: "99")]),
         };
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), new StubResolver(responses));
+        var cardResolver = new ManabaseScryfallCardResolver(new StubResolver(responses));
 
-        var index = await InvokeResolveCardsAsync(service, entries);
+        var index = await cardResolver.ResolveCardsAsync(entries);
 
         // Why: chunk 1 returns a "Shared" (abc|1) that matched no submission, so it is unpaired.
         // Chunk 2 submits "Shared" and pairs abc|99 to it. The printing tiebreak would pick the
@@ -2407,22 +2585,17 @@ public sealed class ManabaseAnalysisServiceTests
 
     // --- helpers -------------------------------------------------------------
 
-    // Why: ResolveCardsAsync is private; every test that needs the batch/cache path directly goes
-    // through this one seam rather than repeating the reflection boilerplate.
-    private static Task<ScryfallCardNameIndex> InvokeResolveCardsAsync(ManabaseAnalysisService service, IReadOnlyList<DeckEntry> entries)
-    {
-        MethodInfo method = typeof(ManabaseAnalysisService).GetMethod("ResolveCardsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return (Task<ScryfallCardNameIndex>)method.Invoke(service, [entries, CancellationToken.None])!;
-    }
-
-    // Why: the bands are private consts on the service. Reflecting them is weaker than a behavioral
-    // test, but fallback-vs-unpaired is only observable through a Scryfall response shape the
-    // resolver does not produce, so pinning the decision beats leaving the ordering unguarded.
+    // Why: the bands are private consts split across two types: the search-fallback band stays on
+    // the service, the unpaired/paired bands moved to the Scryfall card resolver. Reflecting them is
+    // weaker than a behavioral test, but fallback-vs-unpaired is only observable through a Scryfall
+    // response shape the resolver does not produce, so pinning the decision beats leaving the
+    // ordering unguarded.
     private static int PriorityBand(string name) =>
-        (int)typeof(ManabaseAnalysisService).GetField(name, BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
+        (int)(name == "SearchFallbackPriority" ? typeof(ManabaseAnalysisService) : typeof(ManabaseScryfallCardResolver))
+            .GetField(name, BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
 
     private static int PairedBand(int globalPosition) =>
-        (int)typeof(ManabaseAnalysisService).GetMethod("PairedPriority", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [globalPosition])!;
+        (int)typeof(ManabaseScryfallCardResolver).GetMethod("PairedPriority", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [globalPosition])!;
 
     private static string?[] SubmittedIdentifierNames(StubResolver resolver)
     {
@@ -2441,7 +2614,7 @@ public sealed class ManabaseAnalysisServiceTests
         var entries = new List<DeckEntry> { Land("Plains", 1) };
         var resolver = new CountingResolver([BasicLand("Plains", "W")]);
         var cache = new ScryfallCollectionCardCache();
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), resolver, collectionCardCache: cache);
 
         await service.AnalyzeAsync("paste", "first");
         await service.AnalyzeAsync("paste", "second");
@@ -2457,7 +2630,7 @@ public sealed class ManabaseAnalysisServiceTests
         var cache = new ScryfallCollectionCardCache();
         cache.SetNamePositive("Plains", BasicLand("Plains", "W"));
         cache.SetNamePositive("Island", BasicLand("Island", "U"));
-        var service = new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache);
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader(entries), resolver, collectionCardCache: cache);
 
         var result = await service.AnalyzeAsync("paste", "cached");
 
@@ -2473,10 +2646,10 @@ public sealed class ManabaseAnalysisServiceTests
         var resolver = new CountingResolver([card]);
         var cache = new ScryfallCollectionCardCache();
 
-        await new ManabaseAnalysisService(new FakeLoader([Entry("Flavor Name", 1, "mainboard", "abc", "1")]), resolver, collectionCardCache: cache)
+        await ManabaseAnalysisComposition.Create(new FakeLoader([Entry("Flavor Name", 1, "mainboard", "abc", "1")]), resolver, collectionCardCache: cache)
             .AnalyzeAsync("paste", "printing");
         Assert.False(cache.TryGetName("Canonical Name", out _));
-        await new ManabaseAnalysisService(new FakeLoader([Entry("Canonical Name", 1, "mainboard")]), resolver, collectionCardCache: cache)
+        await ManabaseAnalysisComposition.Create(new FakeLoader([Entry("Canonical Name", 1, "mainboard")]), resolver, collectionCardCache: cache)
             .AnalyzeAsync("paste", "name");
 
         Assert.Equal(2, resolver.CollectionCallCount);
@@ -2491,7 +2664,7 @@ public sealed class ManabaseAnalysisServiceTests
         var resolver = new CountingResolver([card]);
         var cache = new ScryfallCollectionCardCache();
         cache.SetNameCollectionMiss("Fallback Plains");
-        var service = new ManabaseAnalysisService(new FakeLoader([Land("Fallback Plains", 1)]), resolver, collectionCardCache: cache);
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader([Land("Fallback Plains", 1)]), resolver, collectionCardCache: cache);
 
         await service.AnalyzeAsync("paste", "fallback");
 
@@ -2513,7 +2686,7 @@ public sealed class ManabaseAnalysisServiceTests
             Response(HttpStatusCode.OK, [first]),
             Response(statusCode, [leaked], [new ScryfallCollectionNameIdentifier("Missing")])]);
 
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => new ManabaseAnalysisService(new FakeLoader(entries), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "failure"));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => ManabaseAnalysisComposition.Create(new FakeLoader(entries), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "failure"));
 
         Assert.Equal(statusCode, error.StatusCode);
         Assert.Equal($"Scryfall card lookup (cards/collection) returned HTTP {(int)statusCode} during mana-base analysis.", error.Message);
@@ -2528,8 +2701,8 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var cache = new ScryfallCollectionCardCache();
         var resolver = new StubResolver([Response(HttpStatusCode.OK, [BasicLand("Found", "W")], [new ScryfallCollectionNameIdentifier("Missing")]), Response(HttpStatusCode.OK, [BasicLand("Found", "W")])]);
-        await new ManabaseAnalysisService(new FakeLoader([Land("Found", 1), Land("Missing", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "one");
-        await new ManabaseAnalysisService(new FakeLoader([Land("Found", 1), Land("Missing", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "two");
+        await ManabaseAnalysisComposition.Create(new FakeLoader([Land("Found", 1), Land("Missing", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "one");
+        await ManabaseAnalysisComposition.Create(new FakeLoader([Land("Found", 1), Land("Missing", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "two");
         Assert.Equal(1, resolver.CollectionCallCount);
         Assert.True(cache.TryGetName("Missing", out var missing));
         Assert.Null(missing);
@@ -2540,7 +2713,7 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var cache = new ScryfallCollectionCardCache();
         var resolver = new StubResolver([Response(HttpStatusCode.OK, [BasicLand("Found", "W")]), Response(HttpStatusCode.OK, [BasicLand("Found", "W")])]);
-        var service = new ManabaseAnalysisService(new FakeLoader([Land("Found", 1), Land("Unknown", 1)]), resolver, collectionCardCache: cache);
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader([Land("Found", 1), Land("Unknown", 1)]), resolver, collectionCardCache: cache);
         await service.AnalyzeAsync("paste", "one");
         await service.AnalyzeAsync("paste", "two");
         Assert.Equal(2, resolver.CollectionCallCount);
@@ -2555,7 +2728,7 @@ public sealed class ManabaseAnalysisServiceTests
         foreach (var response in new[] { Response(HttpStatusCode.OK, null), ThrowingResponse() })
         {
             var resolver = new StubResolver([response]);
-            await Assert.ThrowsAsync<HttpRequestException>(() => new ManabaseAnalysisService(new FakeLoader([Land("Unknown", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "failure"));
+            await Assert.ThrowsAsync<HttpRequestException>(() => ManabaseAnalysisComposition.Create(new FakeLoader([Land("Unknown", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "failure"));
             Assert.True(cache.TryGetName("Saved", out var saved));
             Assert.NotNull(saved);
             Assert.False(cache.TryGetName("Unknown", out _));
@@ -2567,7 +2740,7 @@ public sealed class ManabaseAnalysisServiceTests
     {
         var cache = new ScryfallCollectionCardCache();
         var resolver = new StubResolver([Response(HttpStatusCode.OK, [Spell("Same", "{W}", 1, "Creature", set: "a", cn: "1"), Spell("Same", "{U}", 1, "Creature", set: "b", cn: "2"), Spell("Other", "{B}", 1, "Creature", set: "p", cn: "9"), Spell("Different", "{R}", 1, "Creature", set: "p", cn: "9"), Spell("No Print", "{G}", 1, "Creature"), Spell("Unique", "{G}", 1, "Creature")])]);
-        await new ManabaseAnalysisService(new FakeLoader([Land("Same", 1), Entry("Request", 1, "mainboard", "p", "9"), Land("No Print", 1), Land("Unique", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "ambiguous");
+        await ManabaseAnalysisComposition.Create(new FakeLoader([Land("Same", 1), Entry("Request", 1, "mainboard", "p", "9"), Land("No Print", 1), Land("Unique", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "ambiguous");
         Assert.False(cache.TryGetName("Same", out _));
         Assert.False(cache.TryGetPrinting("p", "9", out _));
         Assert.False(cache.TryGetPrinting("", "", out _));
@@ -2581,7 +2754,7 @@ public sealed class ManabaseAnalysisServiceTests
         var cache = new ScryfallCollectionCardCache();
         cache.SetNamePositive("Cached", BasicLand("Cached", "W"));
         var resolver = new StubResolver([Response(HttpStatusCode.OK, [BasicLand("Uncached", "U")])]);
-        await new ManabaseAnalysisService(new FakeLoader([Land("Cached", 1), Land("Uncached", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "partial");
+        await ManabaseAnalysisComposition.Create(new FakeLoader([Land("Cached", 1), Land("Uncached", 1)]), resolver, collectionCardCache: cache).AnalyzeAsync("paste", "partial");
         Assert.Equal(1, resolver.CollectionCallCount);
         string payload = System.Text.Json.JsonSerializer.Serialize(resolver.Requests.Single().Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody).Value);
         Assert.Contains("Uncached", payload);
@@ -2604,7 +2777,7 @@ public sealed class ManabaseAnalysisServiceTests
         // call count rather than as a queue-exhaustion exception.
         var resolver = new StubResolver([Response(HttpStatusCode.OK, [BasicLand("A", "W")])]);
 
-        await new ManabaseAnalysisService(new FakeLoader([Land("A // B", 1)]), resolver, collectionCardCache: cache)
+        await ManabaseAnalysisComposition.Create(new FakeLoader([Land("A // B", 1)]), resolver, collectionCardCache: cache)
             .AnalyzeAsync("paste", "double-face");
 
         // Why: a one-card deck fails Commander validation, so this asserts the cache contract only.
@@ -2721,21 +2894,154 @@ public sealed class ManabaseAnalysisServiceTests
     {
         private readonly List<DeckEntry> _entries;
         private readonly string? _detectedCompanionName;
+        private readonly string? _fallbackNotice;
 
-        public FakeLoader(List<DeckEntry> entries, string? detectedCompanionName = null)
+        public FakeLoader(List<DeckEntry> entries, string? detectedCompanionName = null, string? fallbackNotice = null)
         {
             _entries = entries;
             _detectedCompanionName = detectedCompanionName;
+            _fallbackNotice = fallbackNotice;
         }
 
         public Task<DeckSourceLoadResult> LoadFromSourceAsync(
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new DeckSourceLoadResult(_entries, null, _detectedCompanionName));
+            => Task.FromResult(new DeckSourceLoadResult(_entries, _fallbackNotice, _detectedCompanionName));
 
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
+
+        public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
+        {
+        }
+    }
+
+    private static ScryfallCardData TypedBasicLand(string name, string color) => new()
+    {
+        Name = name,
+        TypeLine = $"Basic Land — {name}",
+        Layout = "normal",
+        Cmc = 0,
+        ProducedMana = new[] { color },
+        Rarity = "common",
+    };
+
+    private static ScryfallCardData TypedSpell(string name, string manaCost, double cmc, string typeLine) => new()
+    {
+        Name = name,
+        ManaCost = manaCost,
+        TypeLine = typeLine,
+        OracleText = "...",
+        Layout = "normal",
+        Cmc = cmc,
+        Rarity = "rare",
+    };
+
+    // Typed feature double: exactly the listed features read as on.
+    private sealed class FakeAnalysisFeatures : IManabaseAnalysisFeatures
+    {
+        private readonly HashSet<ManabaseAnalysisFeature> _enabled;
+
+        public FakeAnalysisFeatures(params ManabaseAnalysisFeature[] enabled)
+        {
+            _enabled = new HashSet<ManabaseAnalysisFeature>(enabled);
+        }
+
+        public bool IsEnabled(ManabaseAnalysisFeature feature) => _enabled.Contains(feature);
+    }
+
+    // Typed role-evidence double: serves canned combos and no categories, counting each provider call.
+    private sealed class FakeRoleEvidenceProvider : IManabaseRoleEvidenceProvider
+    {
+        public FakeRoleEvidenceProvider(bool hasComboProvider)
+        {
+            HasComboProvider = hasComboProvider;
+        }
+
+        public bool HasComboProvider { get; }
+
+        public IReadOnlyList<IReadOnlyList<string>> IncludedCombos { get; init; } = Array.Empty<IReadOnlyList<string>>();
+
+        public int ComboCalls { get; private set; }
+
+        public int CategoryCalls { get; private set; }
+
+        public IReadOnlyCollection<string> RequestedCategoryNames { get; private set; } = Array.Empty<string>();
+
+        public Task<IReadOnlyList<IReadOnlyList<string>>> GetIncludedComboCardNamesAsync(
+            IReadOnlyList<DeckEntry> deckCards,
+            CancellationToken cancellationToken = default)
+        {
+            ComboCalls++;
+            return Task.FromResult(IncludedCombos);
+        }
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(
+            IReadOnlyCollection<string> cardNames,
+            CancellationToken cancellationToken = default)
+        {
+            CategoryCalls++;
+            RequestedCategoryNames = cardNames.ToList();
+            return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(
+                new Dictionary<string, IReadOnlyList<string>>());
+        }
+    }
+
+    // Typed port double: serves a prebuilt index and single-name hits, with no Scryfall transport.
+    private sealed class FakeTypedCardResolver : IManabaseCardResolver
+    {
+        private readonly IReadOnlyList<ScryfallCardData> _indexed;
+        private readonly Dictionary<string, ScryfallCardData> _singles;
+
+        public FakeTypedCardResolver(IReadOnlyList<ScryfallCardData> indexed, IReadOnlyList<ScryfallCardData> singles)
+        {
+            _indexed = indexed;
+            _singles = singles.ToDictionary(card => card.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public int BatchCalls { get; private set; }
+
+        public List<string> SingleLookups { get; } = new();
+
+        public List<string> FallbackLookups { get; } = new();
+
+        public Task<ScryfallCardNameIndex> ResolveCardsAsync(IReadOnlyList<DeckEntry> deckCards, CancellationToken cancellationToken = default)
+        {
+            BatchCalls++;
+            var index = new ScryfallCardNameIndex();
+            foreach (ScryfallCardData card in _indexed)
+            {
+                index.Add(card);
+            }
+
+            return Task.FromResult(index);
+        }
+
+        public Task<ScryfallCardData?> ResolveCardAsync(string cardName, CancellationToken cancellationToken = default)
+        {
+            SingleLookups.Add(cardName);
+            return Task.FromResult(_singles.GetValueOrDefault(cardName));
+        }
+
+        public Task<ScryfallCardData?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken = default)
+        {
+            FallbackLookups.Add(cardName);
+            return Task.FromResult<ScryfallCardData?>(null);
+        }
+    }
+
+    // Fails the test if the typed entry point reaches back into source loading.
+    private sealed class NoSourceLoader : IDeckEntryLoader
+    {
+        public Task<DeckSourceLoadResult> LoadFromSourceAsync(
+            string deckSource,
+            UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
+            CancellationToken cancellationToken = default)
+            => throw new Xunit.Sdk.XunitException("The typed Manabase entry point must not load from a deck source.");
+
+        public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
+            => throw new Xunit.Sdk.XunitException("The typed Manabase entry point must not load deck entries.");
 
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
         {
@@ -2865,7 +3171,7 @@ public sealed class ManabaseControllerCompanionTests
         var controller = new ManabaseController(
             service,
             new StubCardSearchService(),
-            new ManabaseRunService(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+            ManabaseRunComposition.Create(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {
@@ -2891,6 +3197,14 @@ public sealed class ManabaseControllerCompanionTests
         }
 
         public ManabaseAnalysisOptions? LastOptions { get; private set; }
+
+        public Task<ManabaseAnalysisResult> AnalyzeLoadedDeckAsync(
+            DeckSourceLoadResult loadedDeck,
+            string? deckName,
+            ManabaseAnalysisOptions? options = null,
+            ManabaseStageTracker? stageTracker = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
 
         public Task<ManabaseAnalysisResult> AnalyzeAsync(
             string deckSource,

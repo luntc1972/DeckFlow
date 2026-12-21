@@ -2,14 +2,14 @@ using System.CommandLine;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Extensions;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +39,8 @@ internal static class ManabaseCommandRunner
             }
             await using var scope = provider.CreateAsyncScope();
             options = await ResolveBracketAsync(options, scope.ServiceProvider.GetRequiredService<IBracketClassificationService>(), source,
-                scope.ServiceProvider.GetRequiredService<ILogger<ManabaseRunService>>());
+                // Why: the category string keeps the logger category the runner logged under before it moved to Core.
+                scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(ManabaseRunComposition.LoggerCategory));
             string? focusedTierNote = FocusedTierNote(options.Mode, scope.ServiceProvider.GetRequiredService<IManabaseRunService>().IsFocusedTierEnabled());
             if (focusedTierNote is not null)
             {
@@ -113,7 +114,7 @@ internal static class ManabaseCommandRunner
         services.AddDeckFlowBracketClassification();
         services.AddDeckFlowManabaseServices();
         // Why: share the website's focused-tier flag decision without changing CLI analysis mode.
-        services.AddScoped<IManabaseRunService, ManabaseRunService>();
+        services.AddDeckFlowManabaseRunService();
         services.RemoveAll<IFeatureFlagCache>();
         services.AddSingleton<IFeatureFlagCache>(sp => new CliBaselineFlagOverlay(sp.GetRequiredService<FeatureFlagCache>()));
         return services;
@@ -126,7 +127,8 @@ internal static class ManabaseCommandRunner
             return options;
         }
 
-        var (bracket, source) = await ManabaseRunService.AutoClassifyBracketAsync(classifier, deckSource, null, logger, cancellationToken);
+        var (bracket, source) = await ManabaseRunService.AutoClassifyBracketAsync(
+            new ManabaseBracketClassifier(classifier), deckSource, null, logger, cancellationToken);
         if (!bracket.HasValue)
         {
             return options;

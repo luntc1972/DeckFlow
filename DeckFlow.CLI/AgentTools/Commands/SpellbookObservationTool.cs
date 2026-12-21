@@ -1,4 +1,5 @@
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;

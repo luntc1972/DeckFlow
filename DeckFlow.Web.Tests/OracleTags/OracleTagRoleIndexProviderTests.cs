@@ -49,7 +49,7 @@ public sealed class OracleTagRoleIndexProviderTests
     [Fact]
     public void Load_CommittedIndex_Parses()
     {
-        var provider = new OracleTagRoleIndexProvider(Path.Combine(RepoPaths.Root(), "DeckFlow.Web",
+        var provider = new OracleTagRoleIndexProvider(Path.Combine(RepoPaths.Root(), "DeckFlow.Hosting",
             "Data", "oracle-tag-role-index", "latest.json"));
         Assert.Equal(OracleTagRoleIndexLoadStatus.Loaded, provider.LoadStatus);
         Assert.NotNull(provider.Index);
@@ -60,9 +60,9 @@ public sealed class OracleTagRoleIndexProviderTests
     [Fact]
     public void Csproj_IndexContent_CopyToPublishDirectoryPreserveNewest()
     {
-        var project = XDocument.Load(Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "DeckFlow.Web.csproj"));
+        var project = XDocument.Load(Path.Combine(RepoPaths.Root(), "DeckFlow.Hosting", "DeckFlow.Hosting.csproj"));
         var content = Assert.Single(project.Descendants("Content"),
-            item => (string?)item.Attribute("Update") == @"Data\oracle-tag-role-index\*.json");
+            item => ((string?)item.Attribute("Include"))?.Split(';').Contains(@"Data\oracle-tag-role-index\*.json") == true);
         Assert.Equal("PreserveNewest", (string?)content.Element("CopyToOutputDirectory"));
         Assert.Equal("PreserveNewest", (string?)content.Element("CopyToPublishDirectory"));
     }

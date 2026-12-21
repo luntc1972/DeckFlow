@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Why: AddHttpClient/RemoveAllLoggers and IMemoryCache ship in the shared framework; no package needed. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.79" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
+    <!-- Override the transitive SQLitePCLRaw 2.1.11 (NU1903 / GHSA-2m69-gcr7-jv3q: the whole 2.1.x
+         line bundles a vulnerable SQLite; no 2.1.x patch exists). 3.x bundles a patched engine and
+         satisfies Microsoft.Data.Sqlite.Core's "SQLitePCLRaw.core >= 2.1.11" floor. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Why: Hosting owns the shared baseline snapshots; they flow to the CLI and Web build and publish
+         output at the same runtime Data\ paths the providers read. Dated .md reports stay source-only. -->
+    <Content Include="Data\cedh-land-baseline\*.json;Data\manabase-baseline\*.json;Data\oracle-tag-role-index\*.json;Data\commander-staples\*.json;Data\commander-staples\LICENSE-EDHREC.txt;Data\role-floor-baseline\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Why: files moved from the Web SDK project relied on its implicit usings. -->
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+</Project>

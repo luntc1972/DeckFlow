@@ -28,15 +28,8 @@ public sealed class CedhBaselineDriftRegressionTests
         JsonSerializer.Deserialize<CedhLandBaselineSnapshot>(File.ReadAllText(FixturePath(name)), JsonOptions)
         ?? throw new InvalidOperationException($"Fixture {name} did not deserialize.");
 
-    private static CedhDriftThresholds LoadCommittedThresholds()
-    {
-        string path = Path.GetFullPath(
-            Path.Combine(
-                AppContext.BaseDirectory,
-                "..", "..", "..", "..",
-                "scripts", "cedh-baseline", "drift-thresholds.json"));
-        return CedhDriftThresholds.FromJson(File.ReadAllText(path));
-    }
+    private static CedhDriftThresholds LoadCommittedThresholds() =>
+        CedhDriftThresholds.FromJson(File.ReadAllText(FixturePath("drift-thresholds.json")));
 
     [Fact]
     public void CommittedThresholds_RejectTheJuly2026CorruptSnapshot()

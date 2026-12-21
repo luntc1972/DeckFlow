@@ -3,9 +3,10 @@
 // INTERACT-03: the interaction audit block must appear in all three paste artifacts, and the
 // flag-OFF (null interactionAuditText) path must stay byte-identical.
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Web.Tests;
 

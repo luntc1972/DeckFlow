@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.Web.Services.Harvest;
 

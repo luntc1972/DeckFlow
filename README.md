@@ -105,7 +105,8 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | --- | --- | --- |
 | `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
-| `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. |
+| `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. The `tagger` mode reads the bundled oracle-tag index. |
+| `scryfall-oracle-tags` | None | `--output <directory>`, `--cache-dir <directory>`, `--refresh`, `--offline`. Builds the oracle-tag index from Scryfall bulk data. |
 | `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`, `--cedh-intent` (tier 5 only). Builds a primer prompt packet. |
 | `analysis` | `--deck <input>`, `--bracket <bracket>`, `--question <identifier>` | `--card <name>`, `--budget <amount>`, `--export-format <format>`, `--strategy-notes <text>`, `--meta-notes <text>`, `--ai-platform chatgpt\|claude` (default `claude`). `--question` and `--card` accept multiple values via repeated options. Builds an analysis prompt packet. |
 | `compare` | `--deck-a <input>`, `--deck-b <input>`, `--bracket-a <bracket>`, `--bracket-b <bracket>` | `--deck-a-name <name>`, `--deck-b-name <name>`, `--ai-platform chatgpt\|claude` (default `claude`). Builds a deck-comparison prompt packet. |
@@ -208,14 +209,14 @@ These two commands measure Scryfall's community oracle tags against Cut Lab's ha
 Cut Lab uses the generated index when `analysis.cut-lab.oracle-tag-roles` is enabled. The flag defaults off.
 
 ```bash
-# Download oracle_tags and, for filtered maps, oracle_cards, then write DeckFlow.Web/Data/oracle-tag-role-index/latest.json
+# Download oracle_tags and, for filtered maps, oracle_cards, then write DeckFlow.Hosting/Data/oracle-tag-role-index/latest.json
 dotnet run --project DeckFlow.CLI -- oracle-tag-index --generated 2026-12-10
 
 # Compare tag roles with CutLabRoleAssigner roles (cEDH mode) over the oracle_cards bulk file
 dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
 ```
 
-- **Map:** `DeckFlow.Web/Data/oracle-tag-role-index/tag-role-map.json` maps Scryfall tag **ids** (not
+- **Map:** `DeckFlow.Hosting/Data/oracle-tag-role-index/tag-role-map.json` maps Scryfall tag **ids** (not
   slugs, which can change) to Cut Lab role keys. Changing the map means bumping its `version`
   and regenerating the index. An entry's optional `excludeTagIds` prunes branches for that entry.
   Global `denyTagIds` suppresses direct taggings while preserving descendant traversal. Optional

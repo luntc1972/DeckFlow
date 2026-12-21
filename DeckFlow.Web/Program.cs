@@ -13,7 +13,9 @@ using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Parsing;
+using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Infrastructure;
@@ -26,6 +28,7 @@ using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.Options;
+using DeckFlow.Core.Models;
 
 namespace DeckFlow.Web;
 
@@ -227,7 +230,7 @@ public partial class Program
         });
 
         // HTTP infrastructure: IHttpClientFactory-backed clients (D-01) + Polly v8 pipelines (D-03..05).
-        // Tagger uses a typed client with cookie-disabled SocketsHttpHandler (D-06); other three are named.
+        // Registers named clients for render-api, edhrec, commander-spellbook, and scryfall-rest.
         // Pipelines are registered into IResiliencePipelineRegistry<string> via AddResiliencePipeline<...>;
         // services resolve them via ResiliencePipelineProvider<string> (no keyed-services attribute - checker B2).
         builder.Services.AddDeckFlowHttpClients();
@@ -298,7 +301,8 @@ public partial class Program
                 options.IncludeXmlComments(xmlPath);
             }
         });
-        builder.Services.AddDeckFlowToolServices();
+        // Why: Web's own Data/ no longer ships the shared baselines; Hosting's packaged copies are the fallback.
+        builder.Services.AddDeckFlowToolServices(usePackagedBaseDirectoryFallback: true);
         builder.Services.AddCategoryKnowledgeStore();
         builder.Services.AddCategoryKnowledgeRoleForwarding();
         builder.Services.AddSingleton<ArchidektCacheJobService>();

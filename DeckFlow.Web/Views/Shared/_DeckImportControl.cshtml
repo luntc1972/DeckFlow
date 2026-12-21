@@ -1,12 +1,12 @@
 @model DeckImportControlModel
 @{
-    var isUrl = Model.Source == DeckFlow.Web.Models.DeckInputSource.PublicUrl;
+    var isUrl = Model.Source == DeckFlow.Core.Models.DeckInputSource.PublicUrl;
 }
 <div class="field">
     <label for="@Model.IdPrefix-input-source">Input method</label>
     <select id="@Model.IdPrefix-input-source" name="DeckInputSource" data-df-select>
-        <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(isUrl ? "selected" : null)">Use public deck URL</option>
-        <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(!isUrl ? "selected" : null)">Paste text</option>
+        <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(isUrl ? "selected" : null)">Use public deck URL</option>
+        <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(!isUrl ? "selected" : null)">Paste text</option>
     </select>
 </div>
 

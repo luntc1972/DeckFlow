@@ -1,6 +1,7 @@
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;

@@ -1,6 +1,7 @@
 using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -48,17 +49,43 @@ internal sealed class AgentObservationSanitizer : IAgentObservationSanitizer
     private static bool IsCategoryEvidence(string evidence) =>
         evidence.StartsWith(CommanderCategoryPrefix, StringComparison.Ordinal);
 
+    private static AgentComboPath? ToAgentPath(SpellbookComboInventory? inventory) =>
+        inventory is null
+            ? null
+            : new AgentComboPath
+            {
+                Id = inventory.Id,
+                Groups = inventory.Groups,
+                Dependencies = inventory.Dependencies,
+                Pieces = inventory.Pieces.Select(piece => new AgentComboPiece
+                {
+                    Name = piece.Name,
+                    SourceCardId = piece.SourceCardId,
+                    OracleId = piece.OracleId,
+                    Quantity = piece.Quantity,
+                    ExecutionZones = piece.ExecutionZones,
+                    CardStates = piece.CardStates,
+                    MustBeCommander = piece.MustBeCommander,
+                }).ToArray(),
+                // Why: provider prose stays untrusted; it never becomes trusted display evidence.
+                UntrustedPrerequisites = inventory.Prerequisites.Select(AgentUntrustedText.FromExcerpt).ToArray(),
+                ManaNeeded = inventory.ManaNeeded,
+                ManaValueNeeded = inventory.ManaValueNeeded,
+                RequiredTemplates = inventory.RequiredTemplates,
+                HasTemplateDependencies = inventory.HasTemplateDependencies,
+            };
+
     private static ObservedSpellbook SanitizeSpellbook(SpellbookObservationData spellbook) =>
         new(spellbook.Combos.IncludedCombos.Select(combo =>
                 new ObservedSpellbookCombo(combo.CardNames, combo.Results, combo.Popularity, combo.ManaValueNeeded)
                 {
-                    InventoryDetails = combo.InventoryDetails,
+                    InventoryDetails = ToAgentPath(combo.InventoryDetails),
                 }).ToArray(),
             spellbook.Combos.AlmostIncludedCombos.Select(combo =>
                 new ObservedSpellbookAlmostCombo(combo.MissingCard, combo.CardsInDeck, combo.Results,
                     combo.MissingCardColorIdentity, combo.VariantColorIdentity)
                 {
-                    InventoryDetails = combo.InventoryDetails,
+                    InventoryDetails = ToAgentPath(combo.InventoryDetails),
                 }).ToArray(),
             spellbook.Entries.Select(entry =>
                 new ObservedDeckEntry(entry.Name, entry.Quantity, entry.Board,

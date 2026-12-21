@@ -1,3 +1,5 @@
+using DeckFlow.Core.Bracket;
+
 namespace DeckFlow.Core.Commander;
 
 /// <summary>Card detections and caller-supplied evidence used to assess a Commander deck.</summary>

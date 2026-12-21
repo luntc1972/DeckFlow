@@ -1,12 +1,12 @@
 using System.Net;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Knowledge.Discovery;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Discovery;
-using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using Xunit;
 

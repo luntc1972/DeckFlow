@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Studio.Models;
