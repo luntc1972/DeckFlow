@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>Weighted merged category metadata for Suggest Categories UI rendering.</summary>
 /// <param name="Category">The merged category label shown to the user.</param>

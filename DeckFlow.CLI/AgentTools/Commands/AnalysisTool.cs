@@ -1,13 +1,11 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
-/// <summary>Builds deck-analysis packets for agents using the shared Web service.</summary>
+/// <summary>Builds deck-analysis packets for agents using the shared analysis workflow.</summary>
 internal static class AnalysisTool
 {
     /// <summary>Creates the analysis command.</summary>

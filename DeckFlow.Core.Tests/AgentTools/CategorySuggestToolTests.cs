@@ -4,9 +4,7 @@ using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Categories;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;

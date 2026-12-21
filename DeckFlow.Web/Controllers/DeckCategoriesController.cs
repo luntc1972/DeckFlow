@@ -6,7 +6,6 @@ using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Categories;
 
 namespace DeckFlow.Web.Controllers;
 

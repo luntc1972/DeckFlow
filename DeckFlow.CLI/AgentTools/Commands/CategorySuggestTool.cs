@@ -1,12 +1,11 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Knowledge;
-using DeckFlow.Web.Services.Categories;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
-/// <summary>Exposes category suggestions and the shared Web ranking to agents.</summary>
+/// <summary>Exposes category suggestions and the shared ranking to agents.</summary>
 internal static class CategorySuggestTool
 {
     /// <summary>Creates the category-suggest command.</summary>

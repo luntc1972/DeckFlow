@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;

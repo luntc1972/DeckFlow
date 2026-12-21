@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services.Categories;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Builds weighted category rows shared by the MVC and API suggestion paths.

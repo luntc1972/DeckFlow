@@ -1,7 +1,6 @@
-using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 
-namespace DeckFlow.Web.Services.Categories;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Builds the shared ranked category rows and copy text for suggestion results.

@@ -1,6 +1,4 @@
-using DeckFlow.Web.Models;
-
-namespace DeckFlow.Web.Services.Categories;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Contains the ranked category suggestion presentation shared by consumers.

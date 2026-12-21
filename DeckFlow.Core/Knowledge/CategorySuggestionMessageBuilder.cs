@@ -1,7 +1,7 @@
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Builds user-facing messages for category suggestion lookups.

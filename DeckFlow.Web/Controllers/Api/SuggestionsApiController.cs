@@ -10,7 +10,6 @@ using DeckFlow.Web.Models.Api;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Security;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Categories;
 using Microsoft.AspNetCore.Mvc;
 using DeckFlow.Core.Integration;
 
