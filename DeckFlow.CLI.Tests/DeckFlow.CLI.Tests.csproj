@@ -21,19 +21,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\DeckFlow.Core.Tests\Agent\AgentStoreTestDirectories.cs" Link="Shared\Core\Agent\AgentStoreTestDirectories.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\Commander\FakeSpellbookService.cs" Link="Shared\Core\Commander\FakeSpellbookService.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\Commander\SharedBracketFixture.cs" Link="Shared\Core\Commander\SharedBracketFixture.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\CreatorStyleProfileTestData.cs" Link="Shared\Core\CreatorStyleProfileTestData.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\CreatorSuppressionPostgresFactAttribute.cs" Link="Shared\Core\CreatorSuppressionPostgresFactAttribute.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\LegalCommanderDeck.cs" Link="Shared\Core\LegalCommanderDeck.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\Orchestration\RecordingOrchestratorDoubles.cs" Link="Shared\Core\Orchestration\RecordingOrchestratorDoubles.cs" />
-    <Compile Include="..\DeckFlow.Core.Tests\Orchestration\ThrowingOrchestratorDependencies.cs" Link="Shared\Core\Orchestration\ThrowingOrchestratorDependencies.cs" />
+    <Compile Include="..\TestSupport\Agent\AgentStoreTestDirectories.cs" Link="Shared\Core\Agent\AgentStoreTestDirectories.cs" />
+    <Compile Include="..\TestSupport\Commander\FakeSpellbookService.cs" Link="Shared\Core\Commander\FakeSpellbookService.cs" />
+    <Compile Include="..\TestSupport\Commander\SharedBracketFixture.cs" Link="Shared\Core\Commander\SharedBracketFixture.cs" />
+    <Compile Include="..\TestSupport\CreatorStyleProfileTestData.cs" Link="Shared\Core\CreatorStyleProfileTestData.cs" />
+    <Compile Include="..\TestSupport\CreatorSuppressionPostgresFactAttribute.cs" Link="Shared\Core\CreatorSuppressionPostgresFactAttribute.cs" />
+    <Compile Include="..\TestSupport\LegalCommanderDeck.cs" Link="Shared\Core\LegalCommanderDeck.cs" />
+    <Compile Include="..\TestSupport\Orchestration\RecordingOrchestratorDoubles.cs" Link="Shared\Core\Orchestration\RecordingOrchestratorDoubles.cs" />
+    <Compile Include="..\TestSupport\Orchestration\ThrowingOrchestratorDependencies.cs" Link="Shared\Core\Orchestration\ThrowingOrchestratorDependencies.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\DeckFlow.Core.Tests\Fixtures\OracleTags\oracle-cards-sample.jsonl" Link="Fixtures\OracleTags\oracle-cards-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\DeckFlow.Core.Tests\Fixtures\OracleTags\oracle-tags-sample.jsonl" Link="Fixtures\OracleTags\oracle-tags-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestSupport\Fixtures\OracleTags\oracle-cards-sample.jsonl" Link="Fixtures\OracleTags\oracle-cards-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestSupport\Fixtures\OracleTags\oracle-tags-sample.jsonl" Link="Fixtures\OracleTags\oracle-tags-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

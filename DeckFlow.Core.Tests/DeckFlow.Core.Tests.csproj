@@ -21,7 +21,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Fixtures/OracleTags/*.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestSupport\Fixtures\OracleTags\oracle-cards-sample.jsonl" Link="Fixtures\OracleTags\oracle-cards-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestSupport\Fixtures\OracleTags\oracle-tags-sample.jsonl" Link="Fixtures\OracleTags\oracle-tags-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/stax-protection-catalog-names.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
@@ -40,6 +41,16 @@
 
   <ItemGroup>
     <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+    <Compile Include="..\TestSupport\Agent\AgentStoreTestDirectories.cs" Link="Agent\AgentStoreTestDirectories.cs" />
+    <Compile Include="..\TestSupport\ArchidektThrottleCollection.cs" Link="ArchidektThrottleCollection.cs" />
+    <Compile Include="..\TestSupport\Commander\FakeSpellbookService.cs" Link="Commander\FakeSpellbookService.cs" />
+    <Compile Include="..\TestSupport\Commander\SharedBracketFixture.cs" Link="Commander\SharedBracketFixture.cs" />
+    <Compile Include="..\TestSupport\CreatorStyleProfileTestData.cs" Link="CreatorStyleProfileTestData.cs" />
+    <Compile Include="..\TestSupport\CreatorSuppressionPostgresFactAttribute.cs" Link="CreatorSuppressionPostgresFactAttribute.cs" />
+    <Compile Include="..\TestSupport\LegalCommanderDeck.cs" Link="LegalCommanderDeck.cs" />
+    <Compile Include="..\TestSupport\Orchestration\FakeOrchestratorStores.cs" Link="Orchestration\FakeOrchestratorStores.cs" />
+    <Compile Include="..\TestSupport\Orchestration\RecordingOrchestratorDoubles.cs" Link="Orchestration\RecordingOrchestratorDoubles.cs" />
+    <Compile Include="..\TestSupport\Orchestration\ThrowingOrchestratorDependencies.cs" Link="Orchestration\ThrowingOrchestratorDependencies.cs" />
   </ItemGroup>
 
 </Project>

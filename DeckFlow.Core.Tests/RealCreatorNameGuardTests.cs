@@ -162,6 +162,7 @@ public sealed class RealCreatorNameGuardTests
 
             var isTestPath = path.Contains(".Tests/", StringComparison.Ordinal)
                 || path.StartsWith("docs/", StringComparison.Ordinal)
+                || path.StartsWith("TestSupport/", StringComparison.Ordinal)
                 || path.Contains("/Fixtures/", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("tests/", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("DeckFlow.Web/ts-tests/", StringComparison.Ordinal)
