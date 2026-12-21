@@ -26,6 +26,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <Content Include="Fixtures\cedh-drift\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\scripts\cedh-baseline\drift-thresholds.json"
+             Link="Fixtures\cedh-drift\drift-thresholds.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="TestData\quote-cap-fixtures.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <TargetPath>TestData/quote-cap-fixtures.json</TargetPath>
@@ -33,9 +35,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeckFlow.CLI\DeckFlow.CLI.csproj" />
     <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
-    <ProjectReference Include="..\DeckFlow.Web\DeckFlow.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

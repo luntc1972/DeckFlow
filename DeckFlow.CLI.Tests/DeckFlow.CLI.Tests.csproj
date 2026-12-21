@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.0.1" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\DeckFlow.Core.Tests\Agent\AgentStoreTestDirectories.cs" Link="Shared\Core\Agent\AgentStoreTestDirectories.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Commander\FakeSpellbookService.cs" Link="Shared\Core\Commander\FakeSpellbookService.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Commander\SharedBracketFixture.cs" Link="Shared\Core\Commander\SharedBracketFixture.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\CreatorStyleProfileTestData.cs" Link="Shared\Core\CreatorStyleProfileTestData.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\CreatorSuppressionPostgresFactAttribute.cs" Link="Shared\Core\CreatorSuppressionPostgresFactAttribute.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\LegalCommanderDeck.cs" Link="Shared\Core\LegalCommanderDeck.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Orchestration\RecordingOrchestratorDoubles.cs" Link="Shared\Core\Orchestration\RecordingOrchestratorDoubles.cs" />
+    <Compile Include="..\DeckFlow.Core.Tests\Orchestration\ThrowingOrchestratorDependencies.cs" Link="Shared\Core\Orchestration\ThrowingOrchestratorDependencies.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\DeckFlow.Core.Tests\Fixtures\OracleTags\oracle-cards-sample.jsonl" Link="Fixtures\OracleTags\oracle-cards-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Core.Tests\Fixtures\OracleTags\oracle-tags-sample.jsonl" Link="Fixtures\OracleTags\oracle-tags-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-07.json" Link="Data\cedh-land-baseline\2026-07.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-07.md" Link="Data\cedh-land-baseline\2026-07.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-12.json" Link="Data\cedh-land-baseline\2026-12.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\2026-12.md" Link="Data\cedh-land-baseline\2026-12.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\cedh-land-baseline\latest.json" Link="Data\cedh-land-baseline\latest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\commander-staples\LICENSE-EDHREC.txt" Link="Data\commander-staples\LICENSE-EDHREC.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\commander-staples\latest.json" Link="Data\commander-staples\latest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\manabase-baseline\latest.json" Link="Data\manabase-baseline\latest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\oracle-tag-role-index\latest.json" Link="Data\oracle-tag-role-index\latest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\oracle-tag-role-index\tag-role-map.json" Link="Data\oracle-tag-role-index\tag-role-map.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\DeckFlow.Web\Data\role-floor-baseline\latest.json" Link="Data\role-floor-baseline\latest.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeckFlow.CLI\DeckFlow.CLI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
+</Project>
