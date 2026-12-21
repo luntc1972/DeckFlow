@@ -157,6 +157,62 @@ public sealed partial class AgentCommandTests
     }
 
     [Fact]
+    public async Task Finish_BuildWithChangedGameChangerCatalog_ReportsBlocked()
+    {
+        using var run = BuildFixture();
+        await run.InitAsync();
+
+        // Seed and apply against an earlier catalog. The CLI reads the current embedded catalog at finish.
+        var previousCatalog = AgentGameChangerList.TryCreate(new DateOnly(2026, 1, 1), ["Fixture Commander"])!;
+        var store = new AgentRunStore(run.Root, new Probe(), run.Clock, readGameChangerList: () => previousCatalog);
+        var template = run.State;
+        var initial = Require(store.ReadRevision(run.RunId, run.InitialId));
+        var blobs = template.BlobHashes.Except(template.RevisionHashes.Values, StringComparer.Ordinal).Select(hash =>
+        {
+            var blob = store.ReadBlob(run.RunId, hash);
+            Assert.Null(blob.Error);
+            return blob.Value;
+        }).ToArray();
+        var runId = Guid.NewGuid();
+        var spec = template.RunSpec with
+        {
+            RunId = runId,
+            Authorization = template.RunSpec.Authorization with { RunFamilyId = runId },
+            Constraints = template.RunSpec.Constraints with { GameChangerCap = 1 },
+            ToolSettings = template.RunSpec.ToolSettings with
+            {
+                GameChangerCatalogSha256 = previousCatalog.Sha256,
+                GameChangerCatalogEffectiveDate = AgentGameChangerCap.FormatDate(previousCatalog.EffectiveDate)
+            }
+        };
+        var state = Require(store.Create(spec, initial, blobs));
+        var id = runId.ToString("D");
+        var catalog = AgentCommandSession.ReadCatalog(store, state);
+        var workflow = new AgentRevisionWorkflow(store,
+            new AgentDeckValidator(catalog, catalog, () => previousCatalog), catalog.Names);
+        foreach (var quantity in new[] { 25, 25, 25, 24 })
+        {
+            var preview = Require(workflow.Preview(id, new AgentRevisionChangeSet
+            {
+                BaseRevisionId = state.CurrentRevisionId,
+                Adds = [Card(Land, quantity)]
+            }));
+            state = Require(workflow.Apply(id, preview.Id));
+        }
+
+        var applied = Require(store.ReadRevision(id, state.CurrentRevisionId));
+        Assert.Equal(AgentRevisionEligibilityStatus.Eligible, workflow.AssessEligibility(state, applied, evidence: null).Status);
+
+        var result = await run.InvokeAsync("", "finish", id);
+
+        AssertError(result, "finish", nameof(AgentErrorCode.GameChangerCapUnknown), AgentCommandExitCodes.Rejected);
+        Assert.Contains("Game Changer catalog digest changed.", Text(result.Json.GetProperty("error"), "message"));
+        var outcome = result.Json.GetProperty("data").GetProperty("outcome");
+        Assert.False(outcome.GetProperty("isFinalized").GetBoolean());
+        Assert.Equal(nameof(AgentEvaluationStoppingReason.Blocked), Text(outcome, "stoppingReason"));
+    }
+
+    [Fact]
     public async Task Finish_CompleteIneligibleBuildWithExhaustedBudget_ReportsExhausted()
     {
         using var run = StrategicBuildFixture(proposals: 2);
