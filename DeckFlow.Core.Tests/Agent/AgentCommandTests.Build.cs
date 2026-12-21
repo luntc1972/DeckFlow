@@ -156,6 +156,25 @@ public sealed partial class AgentCommandTests
     }
 
     [Fact]
+    public async Task Finish_CompleteIneligibleBuildWithExhaustedBudget_ReportsExhausted()
+    {
+        using var run = StrategicBuildFixture(proposals: 2);
+        await run.InitAsync();
+        var applied = await ApplyCompletedStrategicBuildAsync(run);
+        var later = await PreviewStrategicBuildAsync(run, applied, [Card(Cut)], [Card(Land)],
+            AgentQualitativeAssessment.Neutral);
+        Assert.Equal(nameof(AgentEvaluationDecision.Accepted), Text(later.GetProperty("data").GetProperty("evaluation"), "decision"));
+
+        var result = await run.InvokeAsync("", "finish", run.RunId);
+
+        AssertError(result, "finish", "BudgetExhausted", AgentCommandExitCodes.Exhausted);
+        var outcome = result.Json.GetProperty("data").GetProperty("outcome");
+        Assert.Equal(applied, outcome.GetProperty("selectedRevisionId").GetGuid());
+        Assert.False(outcome.GetProperty("isFinalized").GetBoolean());
+        Assert.Equal(nameof(AgentEvaluationStoppingReason.Exhausted), Text(outcome, "stoppingReason"));
+    }
+
+    [Fact]
     public async Task Rollback_BuildToCompleteAncestorWithUnfavorableStrategy_RejectsModel()
     {
         using var run = StrategicBuildFixture();
@@ -476,8 +495,8 @@ public sealed partial class AgentCommandTests
             InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)]
         });
 
-    private static Fixture StrategicBuildFixture() =>
-        new(goals: [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }], configureSpec: spec => spec with
+    private static Fixture StrategicBuildFixture(int proposals = 10) =>
+        new(proposals: proposals, goals: [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }], configureSpec: spec => spec with
         {
             Mode = AgentMode.Build,
             PoolMode = AgentPoolMode.ApprovedList,
