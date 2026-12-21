@@ -1,7 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Reporting;
 
 /// <summary>
 /// Extracts the <c>&lt;result&gt;...&lt;/result&gt;</c> payload or fenced-JSON block from AI text returns so the response parsers can consume well-formed JSON.
@@ -23,6 +23,11 @@ public static class JsonTextFormatterService
     // (paste-into-gemini.google.com flow).
     internal const string GeminiJsonMandate =
         "MANDATORY — DO NOT SKIP: Your response MUST end with a <result>...</result> block containing a single JSON object that matches the schema above. The JSON block is REQUIRED even if you have already produced a complete readable analysis — without it your response is invalid and DeckFlow will reject the upload. Do not summarise. Do not say \"and the JSON is...\". Output the literal <result> tag, then the JSON object, then </result>. Nothing else after </result>.";
+
+    // Why: one message for every truncated-paste rejection (Web response parsers and the
+    // comparison workflow) so the wording cannot drift between hosts.
+    internal const string TruncatedResponseMessage =
+        "The pasted response appears truncated — wait for the AI to finish generating before copying, then re-submit.";
 
     /// <summary>
     /// Replace embedded newlines with spaces and trim. Used by request-context

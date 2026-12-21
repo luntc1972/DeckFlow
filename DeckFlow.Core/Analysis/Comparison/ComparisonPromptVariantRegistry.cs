@@ -1,8 +1,6 @@
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Comparison;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Dispatches comparison prompt construction to the registered <see cref="IComparisonPromptVariant"/>

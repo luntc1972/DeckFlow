@@ -11,7 +11,7 @@
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
     var currentStep = Math.Clamp(Model.Request.WorkflowStep, 1, 5);
-    var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
+    var commanderBrackets = DeckFlow.Core.Commander.CommanderBracketCatalog.Options;
     var questionBuckets = DeckFlow.Web.Models.AnalysisQuestionCatalog.Buckets;
     var analysisFollowUpPrompt = """
 Answer my follow-up questions first.

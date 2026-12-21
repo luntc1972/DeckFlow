@@ -10,9 +10,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Comparison;
 using DeckFlow.Web.Services.PromptBuilders.Evolution;
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
 using DeckFlow.Web.Services.PromptBuilders.Primer;
 using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
@@ -27,6 +25,7 @@ using System.Net;
 using System.Reflection;
 using System.Text;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Tests.Extensions;
 

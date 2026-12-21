@@ -1,7 +1,6 @@
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Comparison;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Strategy interface for building a deck-comparison prompt body targeting a specific AI platform.

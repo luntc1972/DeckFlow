@@ -7,14 +7,13 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Comparison;
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
 using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using RestSharp;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Tests;
 
@@ -144,7 +143,7 @@ internal static class TestServiceFactory
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null)
     {
         var cardResolver = CreateScryfallCardResolver(executeCollectionAsync, executeSearchAsync);
-        return new DeckComparisonService(
+        return DeckComparisonComposition.Create(
             cardResolver,
             new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
             CreateDeckEntryLoader(moxfieldDeckImporter, archidektDeckImporter, moxfieldParser, archidektParser),

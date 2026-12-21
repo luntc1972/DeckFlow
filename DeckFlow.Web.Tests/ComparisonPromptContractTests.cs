@@ -1,7 +1,8 @@
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.PromptBuilders.Comparison;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Commander;
 
 namespace DeckFlow.Web.Tests;
 

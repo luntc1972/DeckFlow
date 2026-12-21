@@ -4,6 +4,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Tests;
 
@@ -18,8 +19,8 @@ public sealed class PacketSizeEstimatorTests
     public void EstimateSizeBytes_DeckComparisonWithStatTable_AddsRowLengths()
     {
         var result = new DeckComparisonResult("", "", "", "", "", "", "", "", "", null, null);
-        var table = new DeckFlow.Web.Models.DeckComparisonStatTable("Alpha", "Beta",
-            [new DeckFlow.Web.Models.DeckComparisonStatRow("Cards", "10", "12", "+2")]);
+        var table = new DeckFlow.Core.Analysis.Comparison.DeckComparisonStatTable("Alpha", "Beta",
+            [new DeckFlow.Core.Analysis.Comparison.DeckComparisonStatRow("Cards", "10", "12", "+2")]);
 
         Assert.Equal(20, PacketSizeEstimator.EstimateSizeBytes(result with { StatTable = table })
             - PacketSizeEstimator.EstimateSizeBytes(result));

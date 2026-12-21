@@ -10,6 +10,7 @@ using System.Text;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Studio.Services.CreatorStyle;
 

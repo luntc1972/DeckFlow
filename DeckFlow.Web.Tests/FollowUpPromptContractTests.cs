@@ -1,5 +1,5 @@
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
 using Xunit;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Tests;
 

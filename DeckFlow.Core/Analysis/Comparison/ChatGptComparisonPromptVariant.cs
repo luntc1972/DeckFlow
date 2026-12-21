@@ -1,24 +1,22 @@
 using System.Text;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 
-namespace DeckFlow.Web.Services.PromptBuilders.Comparison;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 // Helpers used: AppendPromptDeckSection, IndentJson [promoted to internal on DeckComparisonService].
 // JsonTextFormatterService is a public static.
 
 /// <summary>
-/// Builds a deck-comparison prompt body formatted for Gemini (markdown persona-scaffold with schema-strictness language).
+/// Builds a deck-comparison prompt body formatted for ChatGPT (markdown-headed, fenced JSON output).
 /// </summary>
-internal sealed class GeminiComparisonPromptVariant : IComparisonPromptVariant
+internal sealed class ChatGptComparisonPromptVariant : IComparisonPromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
-    public AiPlatform Platform => AiPlatform.Gemini;
+    public AiPlatform Platform => AiPlatform.ChatGpt;
 
     /// <summary>
-    /// Builds the Gemini-targeted comparison prompt text for the given request.
-    /// Body is a byte-for-byte copy of the pre-refactor BuildComparisonPromptGemini switch arm (Phase 15-02).
+    /// Builds the ChatGPT-targeted comparison prompt text for the given request.
+    /// Body is a byte-for-byte copy of the pre-refactor BuildComparisonPromptChatGpt switch arm (Phase 15-02).
     /// </summary>
     public string Build(
         DeckComparisonService.DeckComparisonDeckSummary deckA,
@@ -31,12 +29,12 @@ internal sealed class GeminiComparisonPromptVariant : IComparisonPromptVariant
         string comparisonSchemaJson)
     {
         var builder = new StringBuilder();
-        builder.AppendLine("You are an expert Magic: The Gathering analyst with Commander metagame knowledge.");
-        builder.AppendLine("You analyze Commander decks rigorously and base every conclusion on observable card text and deck composition.");
+        builder.AppendLine("EXECUTE NOW — perform the entire task defined below and output the complete result in this reply. Do not ask which task to run, do not ask for confirmation, and do not wait for further instructions; the full task is specified below.");
         builder.AppendLine();
-        builder.AppendLine("Think carefully through the problem before responding. Read every supplied section in full before forming any conclusion. When in doubt, prefer evidence-based caveats over confident speculation.");
-        builder.AppendLine();
+
         builder.AppendLine($"Title this chat: {deckA.CommanderName} vs {deckB.CommanderName} | Deck Comparison");
+        builder.AppendLine();
+        builder.AppendLine("You are an expert Magic: The Gathering deck analyst specializing in Commander.");
         builder.AppendLine();
         builder.AppendLine("## TASK");
         builder.AppendLine("Based only on the provided deck contents and supplied context, compare the decks in a typical multiplayer Commander environment.");
@@ -75,16 +73,13 @@ internal sealed class GeminiComparisonPromptVariant : IComparisonPromptVariant
         builder.AppendLine("- Major overlap and major differences");
         builder.AppendLine();
         builder.AppendLine("## OUTPUT FORMAT");
-        builder.AppendLine("Place your readable analysis BEFORE the <result> tag. Inside the <result> wrapper, return ONLY a single JSON object — no prose, no markdown, no commentary inside the tags. The JSON must conform exactly to the schema below: no extra fields, no missing fields, no narrative wrappers.");
-        builder.AppendLine();
-        builder.AppendLine("Structure your readable analysis (placed BEFORE the <result> wrapper) as follows:");
+        builder.AppendLine("Structure your response as follows:");
         builder.AppendLine();
         builder.AppendLine("A. Readable comparison — one subsection per axis above, then a concise side-by-side summary.");
         builder.AppendLine("B. Five concrete cards or packages that best explain the gap between the two decks, with one sentence of reasoning each.");
         builder.AppendLine("C. Final verdict — which deck is stronger overall and why, in 2-4 sentences.");
         builder.AppendLine("D. You MUST return the JSON inside a fenced ```json code block (triple-backtick json). Do not return raw JSON outside a code block. The top-level object must be named deck_comparison.");
         builder.AppendLine();
-        builder.AppendLine(JsonTextFormatterService.ResultWrapInstruction);
         builder.AppendLine();
         builder.AppendLine("JSON requirements:");
         builder.AppendLine("- Return valid JSON only inside the fenced ```json code block.");
@@ -107,8 +102,6 @@ internal sealed class GeminiComparisonPromptVariant : IComparisonPromptVariant
         builder.AppendLine();
         builder.AppendLine("## COMPARISON CONTEXT");
         builder.AppendLine(comparisonContextText);
-        builder.AppendLine();
-        builder.AppendLine(JsonTextFormatterService.GeminiJsonMandate);
         return builder.ToString().TrimEnd();
     }
 }

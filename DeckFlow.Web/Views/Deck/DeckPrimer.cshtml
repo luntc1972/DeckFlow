@@ -14,9 +14,9 @@
     var promptCopyDescription = promptCopyDisabled ? "stale-prompt-ruleset" : null;
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
-    var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
-    var selectedBracket = DeckFlow.Web.Models.CommanderBracketCatalog.Find(Model.Request.TargetCommanderBracket)
-        ?? DeckFlow.Web.Models.CommanderBracketCatalog.FindByNumber(4)
+    var commanderBrackets = DeckFlow.Core.Commander.CommanderBracketCatalog.Options;
+    var selectedBracket = DeckFlow.Core.Commander.CommanderBracketCatalog.Find(Model.Request.TargetCommanderBracket)
+        ?? DeckFlow.Core.Commander.CommanderBracketCatalog.FindByNumber(4)
         ?? commanderBrackets.First();
     var selectedSectionIds = Model.Request.SelectedSectionIds.Count > 0
         ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value, Model.Request.CedhIntent)

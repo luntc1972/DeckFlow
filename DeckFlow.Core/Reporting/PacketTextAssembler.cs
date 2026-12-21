@@ -1,7 +1,7 @@
 using System.Text;
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.Packets;
+namespace DeckFlow.Core.Reporting;
 
 /// <summary>
 /// Shared prompt-ASSEMBLY mechanics (Cluster D/E from Phase 83 research) reused by the packet

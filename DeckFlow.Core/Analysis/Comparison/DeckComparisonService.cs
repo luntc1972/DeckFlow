@@ -13,57 +13,13 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
 using Microsoft.Extensions.Logging.Abstractions;
-using DeckFlow.Web.Services.Http;
 using Polly;
 using Polly.Registry;
 using RestSharp;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.Packets;
-using DeckFlow.Web.Services.PromptBuilders.Comparison;
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
-using DeckFlow.Web.Services.Scryfall;
+using DeckFlow.Core.Normalization;
+using Microsoft.Extensions.Logging;
 
-namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// Builds the deck-comparison prompt packet by hydrating two decks side-by-side.
-/// </summary>
-public interface IDeckComparisonService
-{
-    /// <summary>
-    /// Builds the deck-comparison packet for the supplied two-deck request.
-    /// </summary>
-    /// <param name="request">Comparison workflow request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<DeckComparisonResult> BuildAsync(DeckComparisonRequest request, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Attempts to compute the packet-session cache key for the supplied comparison request.
-    /// </summary>
-    /// <param name="request">Comparison workflow request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<string?> TryComputeCacheKeyAsync(DeckComparisonRequest request, CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// Returns the results of a deck-comparison packet build.
-/// </summary>
-public sealed record DeckComparisonResult(
-    string InputSummary,
-    string DeckAListText,
-    string DeckBListText,
-    string DeckAComboText,
-    string DeckBComboText,
-    string ComparisonContextText,
-    string ComparisonPromptText,
-    string FollowUpPromptText,
-    string ComparisonSchemaJson,
-    DeckComparisonResponse? ComparisonResponse,
-    string? TimingSummary,
-    string? ResolvedDeckACommander = null,
-    string? ResolvedDeckBCommander = null,
-    string? RequestContextText = null,
-    DeckComparisonStatTable? StatTable = null);
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Hydrates two decks via Scryfall, queries Commander Spellbook for each, derives the side-by-side comparison context (role counts, mana curves, combo gaps), and composes the JSON-bound comparison prompt artifacts saved to the session zip.
@@ -74,10 +30,10 @@ public sealed class DeckComparisonService : IDeckComparisonService
     private readonly ICommanderSpellbookService _commanderSpellbookService;
     private readonly IScryfallCardResolver _scryfallCardResolver;
     private readonly ScryfallReferenceResolver _scryfallReferenceResolver;
-    private readonly ILogger<DeckComparisonService> _logger;
+    private readonly ILogger _logger;
     private readonly ComparisonPromptVariantRegistry _comparisonPromptRegistry;
     private readonly FollowUpPromptVariantRegistry _followUpPromptRegistry;
-    private readonly PacketSessionCache _packetCache;
+    private readonly Action<string, DeckComparisonResult>? _onResultCached;
     private readonly ICommanderRulesetProvider _rulesetProvider;
 
     internal DeckComparisonService(
@@ -87,9 +43,9 @@ public sealed class DeckComparisonService : IDeckComparisonService
         ICommanderSpellbookService commanderSpellbookService,
         ComparisonPromptVariantRegistry comparisonPromptRegistry,
         FollowUpPromptVariantRegistry followUpPromptRegistry,
-        PacketSessionCache packetCache,
         ICommanderRulesetProvider rulesetProvider,
-        ILogger<DeckComparisonService>? logger = null)
+        Action<string, DeckComparisonResult>? onResultCached = null,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
         ArgumentNullException.ThrowIfNull(scryfallReferenceResolver);
@@ -97,7 +53,6 @@ public sealed class DeckComparisonService : IDeckComparisonService
         ArgumentNullException.ThrowIfNull(commanderSpellbookService);
         ArgumentNullException.ThrowIfNull(comparisonPromptRegistry);
         ArgumentNullException.ThrowIfNull(followUpPromptRegistry);
-        ArgumentNullException.ThrowIfNull(packetCache);
         ArgumentNullException.ThrowIfNull(rulesetProvider);
         _scryfallCardResolver = scryfallCardResolver;
         _scryfallReferenceResolver = scryfallReferenceResolver;
@@ -105,9 +60,9 @@ public sealed class DeckComparisonService : IDeckComparisonService
         _commanderSpellbookService = commanderSpellbookService;
         _comparisonPromptRegistry = comparisonPromptRegistry;
         _followUpPromptRegistry = followUpPromptRegistry;
-        _packetCache = packetCache;
+        _onResultCached = onResultCached;
         _rulesetProvider = rulesetProvider;
-        _logger = logger ?? NullLogger<DeckComparisonService>.Instance;
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>
@@ -183,7 +138,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
         }
 
         var inputs = BuildDeckComparisonCacheInputs(request, deckA, deckB);
-        return PacketSessionCache.ComputeKey(inputs);
+        return CanonicalCacheKey.Compute(inputs);
     }
 
     /// <inheritdoc/>
@@ -292,16 +247,16 @@ public sealed class DeckComparisonService : IDeckComparisonService
         // here AND from TryComputeCacheKeyAsync) guarantees write↔read parity.
         // `deckA` and `deckB` LoadedDeck locals are already in scope at line 198 (assigned at lines 140 + 144).
         var cacheInputs = BuildDeckComparisonCacheInputs(request, deckA, deckB);
-        var cacheKey = PacketSessionCache.ComputeKey(cacheInputs);
-        _packetCache.Set(cacheKey, result, PacketSizeEstimator.EstimateSizeBytes(result));
+        var cacheKey = CanonicalCacheKey.Compute(cacheInputs);
+        _onResultCached?.Invoke(cacheKey, result);
 
         return result;
     }
 
     /// <summary>
     /// Plain-text scalar key/value envelope round-tripped through the comparison zip.
-    /// Mirrors <see cref="DeckAnalysisPacketService"/>'s BuildRequestContextText for Packets.
-    /// Parsed via <see cref="RequestContextParser"/>; unknown keys are ignored.
+    /// Mirrors <c>DeckAnalysisPacketService</c>'s BuildRequestContextText for Packets.
+    /// Parsed via <c>RequestContextParser</c>; unknown keys are ignored.
     /// </summary>
     internal static string BuildRequestContextText(DeckComparisonRequest request)
         => BuildRequestContextText(request, CommanderRuleset.LoadEmbedded());
@@ -791,7 +746,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
         }
         catch (JsonException)
         {
-            throw new InvalidOperationException(ResponseParsers.TruncatedResponseMessage);
+            throw new InvalidOperationException(JsonTextFormatterService.TruncatedResponseMessage);
         }
 
         using (document)

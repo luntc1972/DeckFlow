@@ -6,6 +6,7 @@ using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Services;
 
@@ -223,14 +224,6 @@ internal sealed record DeckAnalysisCacheInputs(
     bool IncludeCandidateReferencesInAnalysis,
     string TargetAiPlatformKey,
     IReadOnlyList<string> SelectedQuestionIds);
-
-/// <summary>Defines both decks, brackets, and target platform for a deck-comparison packet cache key.</summary>
-internal sealed record DeckComparisonCacheInputs(
-    string NormalizedDeckASource,
-    string NormalizedDeckBSource,
-    string DeckABracket,
-    string DeckBBracket,
-    string TargetAiPlatformKey);
 
 /// <summary>Defines deck and tournament filters for a cEDH meta-gap packet cache key.</summary>
 internal sealed record MetaGapCacheInputs(

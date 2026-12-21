@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Raw statistics for one deck in the comparison.

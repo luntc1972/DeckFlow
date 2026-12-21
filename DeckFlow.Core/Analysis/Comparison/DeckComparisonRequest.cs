@@ -1,7 +1,7 @@
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Form-bound request DTO for the deck-comparison page; captures two deck inputs (URL or pasted text), per-deck commander bracket, AI-platform selection, and the round-tripped comparison response state used across workflow steps.

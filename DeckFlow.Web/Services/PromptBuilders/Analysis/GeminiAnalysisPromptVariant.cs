@@ -3,6 +3,8 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
+using DeckFlow.Core.Commander;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Web.Services.PromptBuilders.Analysis;
 

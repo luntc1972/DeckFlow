@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Top-level JSON shape returned by the deck-comparison prompt; carries per-deck identity, themes, strengths, weaknesses, axis-by-axis comparisons, an overall verdict, and per-deck recommendation buckets.
@@ -162,22 +162,4 @@ public sealed class DeckComparisonResponse
     /// </summary>
     [JsonPropertyName("confidence_notes")]
     public IReadOnlyList<string> ConfidenceNotes { get; init; } = Array.Empty<string>();
-}
-
-/// <summary>
-/// Per-deck recommendation buckets produced by the deck-comparison prompt; lists the player profiles or use-cases each deck is recommended for.
-/// </summary>
-public sealed class DeckComparisonRecommendation
-{
-    /// <summary>
-    /// Player profiles or use-cases where the first deck is the better fit.
-    /// </summary>
-    [JsonPropertyName("deck_a")]
-    public IReadOnlyList<string> DeckA { get; init; } = Array.Empty<string>();
-
-    /// <summary>
-    /// Player profiles or use-cases where the second deck is the better fit.
-    /// </summary>
-    [JsonPropertyName("deck_b")]
-    public IReadOnlyList<string> DeckB { get; init; } = Array.Empty<string>();
 }

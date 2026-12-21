@@ -1,6 +1,6 @@
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services.Packets;
+namespace DeckFlow.Core.Loading;
 
 /// <summary>
 /// Shared first-match commander reflag helper (Cluster B from Phase 83 research). Body is a
@@ -8,7 +8,7 @@ namespace DeckFlow.Web.Services.Packets;
 /// <c>DeckComparisonService</c> and <c>MetaGapService</c>.
 /// </summary>
 /// <remarks>
-/// <see cref="DeckFlow.Web.Services.DeckAnalysisPacketService"/>'s commander reflag (its <c>ResolvePreScryfallCommanderState</c>
+/// DeckAnalysisPacketService's commander reflag (its <c>ResolvePreScryfallCommanderState</c>
 /// / <c>BuildAsync</c> logic) is INTENTIONALLY NOT covered by this helper — it reflags every entry
 /// whose name is in a partner-aware inferred-commander-names set, not just the first match, which
 /// is load-bearing for partner-pair commander decks. Do not route Analysis through this helper.

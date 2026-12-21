@@ -19,7 +19,6 @@ using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.Http;
-using DeckFlow.Web.Services.Packets;
 using Polly;
 using Polly.Registry;
 using RestSharp;
@@ -29,6 +28,7 @@ using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using DeckFlow.Web.Services.Scryfall;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Web.Services;
 

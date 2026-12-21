@@ -1,9 +1,7 @@
 using System.Text;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 
-namespace DeckFlow.Web.Services.PromptBuilders.FollowUp;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 // Helpers used: IndentJson [promoted to internal on DeckComparisonService].
 // JsonTextFormatterService is a public static.

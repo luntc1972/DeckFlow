@@ -6,6 +6,8 @@ using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
+using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Web.Services;
 

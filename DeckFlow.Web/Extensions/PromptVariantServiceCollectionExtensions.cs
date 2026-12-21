@@ -1,13 +1,12 @@
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
-using DeckFlow.Web.Services.PromptBuilders.Comparison;
 using DeckFlow.Web.Services.PromptBuilders.Evolution;
-using DeckFlow.Web.Services.PromptBuilders.FollowUp;
 using DeckFlow.Web.Services.PromptBuilders.MetaGap;
 using DeckFlow.Web.Services.PromptBuilders.Primer;
 using DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Analysis.Comparison;
 
 namespace DeckFlow.Web.Extensions;
 

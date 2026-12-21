@@ -14,7 +14,7 @@
     var promptCopyDescription = promptCopyDisabled ? "stale-prompt-ruleset" : null;
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
-    var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
+    var commanderBrackets = DeckFlow.Core.Commander.CommanderBracketCatalog.Options;
     var presetBestPracticeHeader = """
 Use the decklists as the primary evidence base.
 Do not invent card text, archetype details, or matchup claims.

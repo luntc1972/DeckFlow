@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DeckFlow.Web.Models;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Web.Services;
 
@@ -13,8 +14,7 @@ internal static class ResponseParsers
         PropertyNameCaseInsensitive = true
     };
 
-    internal const string TruncatedResponseMessage =
-        "The pasted response appears truncated — wait for the AI to finish generating before copying, then re-submit.";
+    internal const string TruncatedResponseMessage = JsonTextFormatterService.TruncatedResponseMessage;
 
     public static DeckAnalysisResponse ParseAnalysisResponse(string input)
     {

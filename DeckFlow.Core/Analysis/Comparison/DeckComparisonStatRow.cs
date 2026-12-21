@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// A display-ready statistical comparison row.

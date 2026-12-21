@@ -1,7 +1,6 @@
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.FollowUp;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Dispatches follow-up prompt construction to the registered <see cref="IFollowUpPromptVariant"/>

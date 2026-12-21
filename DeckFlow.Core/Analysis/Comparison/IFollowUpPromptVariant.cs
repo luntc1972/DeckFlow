@@ -1,7 +1,6 @@
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services.PromptBuilders.FollowUp;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Strategy interface for building a deck-comparison follow-up prompt body targeting a specific AI platform.

@@ -1,7 +1,7 @@
 using System.Globalization;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Analysis.Comparison;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Analysis.Comparison;
 
 /// <summary>
 /// Builds the display-ready deck comparison statistics table.
