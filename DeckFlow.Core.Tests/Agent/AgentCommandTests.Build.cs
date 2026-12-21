@@ -78,9 +78,10 @@ public sealed partial class AgentCommandTests
     }
 
     [Theory]
-    [InlineData(2, "NoEligibleRevision", AgentCommandExitCodes.Rejected)]
-    [InlineData(1, "BudgetExhausted", AgentCommandExitCodes.Exhausted)]
-    public async Task Finish_IncompleteBuild_ReturnsSavedDraftAndCounts(int proposals, string error, int exitCode)
+    [InlineData(2, "NoEligibleRevision", AgentCommandExitCodes.Rejected, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    [InlineData(1, "BudgetExhausted", AgentCommandExitCodes.Exhausted, AgentEvaluationStoppingReason.Exhausted)]
+    public async Task Finish_IncompleteBuild_ReturnsSavedDraftAndCounts(
+        int proposals, string error, int exitCode, AgentEvaluationStoppingReason stoppingReason)
     {
         using var run = BuildFixture(proposals);
         await run.InitAsync();
@@ -96,6 +97,7 @@ public sealed partial class AgentCommandTests
         var outcome = data.GetProperty("outcome");
         Assert.Equal(current, outcome.GetProperty("selectedRevisionId").GetGuid());
         Assert.False(outcome.GetProperty("isFinalized").GetBoolean());
+        Assert.Equal(stoppingReason.ToString(), Text(outcome, "stoppingReason"));
         Assert.Equal(saved.Entries.OrderBy(card => card.Zone).ThenBy(card => card.CardId),
             outcome.GetProperty("decklist").Deserialize<AgentCardQuantity[]>(AgentCommandJson.Output));
     }
@@ -121,6 +123,53 @@ public sealed partial class AgentCommandTests
         var restored = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
         Assert.Equal(run.InitialId, restored.GetProperty("decklistRevisionId").GetGuid());
         Assert.Equal(before.GetProperty("decklist").GetRawText(), restored.GetProperty("decklist").GetRawText());
+    }
+
+    [Theory]
+    [InlineData(AgentQualitativeAssessment.Favorable, true, AgentEvaluationStoppingReason.Satisfied)]
+    [InlineData(AgentQualitativeAssessment.Neutral, false, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    [InlineData(AgentQualitativeAssessment.Unfavorable, false, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    public async Task Finish_BuildWithUpdatedStrategicJudgment_ReportsAppliedDeckEvaluation(
+        AgentQualitativeAssessment assessment, bool satisfied, AgentEvaluationStoppingReason stoppingReason)
+    {
+        using var run = StrategicBuildFixture();
+        await run.InitAsync();
+        var applied = await ApplyCompletedStrategicBuildAsync(run);
+        var later = await PreviewStrategicBuildAsync(run, applied, [Card(Cut)], [Card(Land)], assessment);
+        Assert.Equal(nameof(AgentEvaluationDecision.Accepted), Text(later.GetProperty("evaluation"), "decision"));
+
+        var result = await run.InvokeAsync("", "finish", run.RunId);
+
+        if (satisfied)
+        {
+            AssertOk(result, "finish");
+        }
+        else
+        {
+            AssertError(result, "finish", "NoEligibleRevision", AgentCommandExitCodes.Rejected);
+        }
+
+        var outcome = result.Json.GetProperty("data").GetProperty("outcome");
+        Assert.Equal(applied, outcome.GetProperty("selectedRevisionId").GetGuid());
+        Assert.Equal(satisfied, outcome.GetProperty("isFinalized").GetBoolean());
+        Assert.Equal(stoppingReason.ToString(), Text(outcome, "stoppingReason"));
+    }
+
+    [Fact]
+    public async Task Rollback_BuildToCompleteAncestorWithUnfavorableStrategy_RejectsModel()
+    {
+        using var run = StrategicBuildFixture();
+        await run.InitAsync();
+        var ancestor = await ApplyCompletedStrategicBuildAsync(run);
+        var later = await PreviewStrategicBuildAsync(run, ancestor, [Card(Cut)], [Card(Land)],
+            AgentQualitativeAssessment.Unfavorable);
+        var applied = AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(later, "previewId")), "apply");
+        var current = applied.GetProperty("revisionId").GetGuid();
+
+        var result = await run.InvokeAsync("", "rollback", run.RunId, current.ToString("D"), ancestor.ToString("D"));
+
+        AssertError(result, "rollback", "RevisionRejected", AgentCommandExitCodes.Rejected);
+        Assert.Equal(current, run.State.CurrentRevisionId);
     }
 
     [Fact]
@@ -426,6 +475,49 @@ public sealed partial class AgentCommandTests
             ApprovedPool = [Card(Land, 99)],
             InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)]
         });
+
+    private static Fixture StrategicBuildFixture() =>
+        new(goals: [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }], configureSpec: spec => spec with
+        {
+            Mode = AgentMode.Build,
+            PoolMode = AgentPoolMode.ApprovedList,
+            ApprovedPool = [Card(Land, 99), Card(Cut)],
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, 75)],
+            BatchLimits = new AgentBatchLimits { Adds = 25, Removes = 1 }
+        });
+
+    private static async Task<Guid> ApplyCompletedStrategicBuildAsync(Fixture run)
+    {
+        var preview = await PreviewStrategicBuildAsync(run, run.InitialId, [Card(Land, 24)], [],
+            AgentQualitativeAssessment.Neutral);
+        var applied = AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId")), "apply");
+        return applied.GetProperty("revisionId").GetGuid();
+    }
+
+    private static async Task<JsonElement> PreviewStrategicBuildAsync(Fixture run, Guid basis,
+        IReadOnlyList<AgentCardQuantity> adds, IReadOnlyList<AgentCardQuantity> removes, AgentQualitativeAssessment baseline)
+    {
+        var change = JsonSerializer.Serialize(new
+        {
+            BaseRevisionId = basis,
+            Adds = adds,
+            Removes = removes,
+            StrategicAssessments = new[]
+            {
+                new AgentPreviewStrategicAssessment
+                {
+                    GoalIndex = 0,
+                    Baseline = new AgentStrategicJudgment { Assessment = baseline, Reason = "Commander support in the applied deck." },
+                    Candidate = new AgentStrategicJudgment
+                    {
+                        Assessment = AgentQualitativeAssessment.Favorable,
+                        Reason = "The proposed deck supports its commander."
+                    }
+                }
+            }
+        }, AgentCommandJson.Output);
+        return AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+    }
 
     private static async Task<Guid> ApplyBuildBatchAsync(Fixture run, Guid basis, int quantity)
     {
