@@ -80,9 +80,14 @@ public sealed class DeckComparisonService : IDeckComparisonService
         return new DeckComparisonCacheInputs(
             NormalizedDeckASource: BuildCanonicalDeckSourceText(deckA),
             NormalizedDeckBSource: BuildCanonicalDeckSourceText(deckB),
-            DeckABracket: request.DeckABracket,
-            DeckBBracket: request.DeckBBracket,
-            TargetAiPlatformKey: request.TargetAiPlatform);
+            DeckABracket: request.DeckABracket.Trim(),
+            DeckBBracket: request.DeckBBracket.Trim(),
+            TargetAiPlatformKey: request.TargetAiPlatform.Trim(),
+            DeckABracketTier: request.DeckABracketTier,
+            DeckBBracketTier: request.DeckBBracketTier,
+            DeckAName: request.DeckAName.Trim(),
+            DeckBName: request.DeckBName.Trim(),
+            WorkflowStep: request.WorkflowStep);
     }
 
     /// <summary>

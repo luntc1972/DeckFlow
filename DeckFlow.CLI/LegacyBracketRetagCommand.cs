@@ -76,7 +76,7 @@ internal static class LegacyBracketRetagCommand
                 $"legacy-bracket-retag-{(apply ? "apply" : "preview")}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}.json");
             var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (string.Equals(reportPath, expected?.FullName, pathComparison)
-                || string.Equals(reportPath, sqlitePath, pathComparison)
+                || SqlitePathGuard.IsDatabaseOrSidecar(reportPath, sqlitePath)
                 || ReportContainsProtectedContent(reportPath, apply ? expected?.FullName : null))
             {
                 error.WriteLine("--report must differ from the SQLite database and the reviewed preview report.");

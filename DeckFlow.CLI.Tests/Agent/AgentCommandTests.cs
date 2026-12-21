@@ -1422,13 +1422,9 @@ public sealed partial class AgentCommandTests
 
         Assert.True(rootType.IsInstanceOfType(services.GetRequiredService(rootType)), tool);
         Assert.IsType<AgentObservationEdhrecTheme>(Assert.Single(services.GetServices<IEdhrecCommanderThemeService>()));
-        Assert.IsType<AgentObservationEdhrecLookup>(Assert.Single(services.GetServices<IEdhrecCardLookup>()));
         Assert.IsType<AgentObservationTaggerLookup>(Assert.Single(services.GetServices<IScryfallTaggerLookupService>()));
-        Assert.IsType<AgentObservationTaggerTransport>(Assert.Single(services.GetServices<IScryfallTaggerHttpClient>()));
         Assert.IsType<AgentObservationEdhTop16>(Assert.Single(services.GetServices<IEdhTop16Client>()));
         Assert.IsType<AgentObservationMechanicLookup>(Assert.Single(services.GetServices<IMechanicLookupService>()));
-        Assert.Null(services.GetService<EdhrecCardLookup>());
-        Assert.Null(services.GetService<ScryfallTaggerHttpClient>());
     }
 
     [Fact]
@@ -1569,7 +1565,6 @@ public sealed partial class AgentCommandTests
 
     [Theory]
     [InlineData("cutlab", AgentProvider.ProductionCategories, "EDHREC commander themes were suppressed.")]
-    [InlineData("category-suggest", AgentProvider.ProductionCategories, "EDHREC card categories were suppressed.")]
     public async Task Command_ObserveDeckTools_SealedHostSuppressesUnauthorizedProviders(
         string tool, AgentProvider knowledgeSource, string suppression)
     {
@@ -2760,7 +2755,7 @@ public sealed partial class AgentCommandTests
         {
             Assert.Equal("Fixture Commander", request.CardName);
             Assert.Equal(CategorySuggestionMode.CachedData, request.Mode);
-            return Task.FromResult(new CategorySuggestionResult(request.CardName, [], ["Ramp"], [Sentinel], [Sentinel],
+            return Task.FromResult(new CategorySuggestionResult(request.CardName, [], ["Ramp"], [Sentinel],
                 new Dictionary<string, int> { ["Ramp"] = 2 }, new CardDeckTotals(4, new Dictionary<string, int>()),
                 [Sentinel], NothingFound: false));
         }

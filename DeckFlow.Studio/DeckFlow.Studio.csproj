@@ -14,6 +14,10 @@
     <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
     <ProjectReference Include="..\DeckFlow.ContentIngestion\DeckFlow.ContentIngestion.csproj" />
     <ProjectReference Include="..\DeckFlow.Hosting\DeckFlow.Hosting.csproj" />
+    <Content Include="..\DeckFlow.Web\Data\oracle-tags\latest.json"
+             Link="oracle-tags\latest.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

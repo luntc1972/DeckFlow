@@ -88,7 +88,6 @@ public sealed class DeckCategoriesControllerTests
                 "Guardian Project",
                 ["Card Draw"],
                 ["Ramp", "Draw"],
-                ["PUMP✊"],
                 ["Draw"],
                 new Dictionary<string, int>(StringComparer.Ordinal)
                 {
@@ -117,7 +116,6 @@ public sealed class DeckCategoriesControllerTests
         Assert.Equal("- Draw" + Environment.NewLine + "- Ramp", model.MergedCategoriesText);
         Assert.Equal("- Card Draw", model.ExactSuggestedCategoriesText);
         Assert.Equal("- Ramp" + Environment.NewLine + "- Draw", model.InferredCategoriesText);
-        Assert.Equal("- PUMP✊", model.EdhrecCategoriesText);
         Assert.Equal("- Draw", model.TaggerCategoriesText);
     }
 
@@ -129,7 +127,6 @@ public sealed class DeckCategoriesControllerTests
                 "Guardian Project",
                 ["Card Draw", "Ramp"],
                 ["Draw", "Protection"],
-                ["Protection"],
                 ["Protection", "Tutor"],
                 new Dictionary<string, int>(StringComparer.Ordinal)
                 {
@@ -141,7 +138,7 @@ public sealed class DeckCategoriesControllerTests
                 {
                     ["mainboard"] = 60
                 }),
-                ["reference deck", "cached store", "EDHREC", "Scryfall Tagger"],
+                ["reference deck", "cached store", "Scryfall Tagger"],
                 false)),
             new StubCardSearchService(),
             NullLogger<DeckCategoriesController>.Instance)
@@ -162,19 +159,19 @@ public sealed class DeckCategoriesControllerTests
             model.WeightedCategories,
             row =>
             {
-                Assert.Equal("Protection", row.Category);
-                Assert.Equal(120, row.DeckCount);
-                Assert.Equal(100, row.Percent);
-                Assert.Equal(3, row.SourceCount);
-                Assert.Equal(4, row.SourceTotal);
-            },
-            row =>
-            {
                 Assert.Equal("Draw", row.Category);
                 Assert.Equal(70, row.DeckCount);
                 Assert.Equal(100, row.Percent);
                 Assert.Equal(2, row.SourceCount);
-                Assert.Equal(4, row.SourceTotal);
+                Assert.Equal(3, row.SourceTotal);
+            },
+            row =>
+            {
+                Assert.Equal("Protection", row.Category);
+                Assert.Equal(120, row.DeckCount);
+                Assert.Equal(100, row.Percent);
+                Assert.Equal(2, row.SourceCount);
+                Assert.Equal(3, row.SourceTotal);
             },
             row =>
             {
@@ -182,7 +179,7 @@ public sealed class DeckCategoriesControllerTests
                 Assert.Equal(30, row.DeckCount);
                 Assert.Equal(50, row.Percent);
                 Assert.Equal(1, row.SourceCount);
-                Assert.Equal(4, row.SourceTotal);
+                Assert.Equal(3, row.SourceTotal);
             },
             row =>
             {
@@ -190,7 +187,7 @@ public sealed class DeckCategoriesControllerTests
                 Assert.Null(row.DeckCount);
                 Assert.Null(row.Percent);
                 Assert.Equal(1, row.SourceCount);
-                Assert.Equal(4, row.SourceTotal);
+                Assert.Equal(3, row.SourceTotal);
             });
     }
 
@@ -202,7 +199,6 @@ public sealed class DeckCategoriesControllerTests
                 "Guardian Project",
                 Array.Empty<string>(),
                 Array.Empty<string>(),
-                ["Ramp"],
                 ["Protection", "Draw"],
                 new Dictionary<string, int>(StringComparer.Ordinal)
                 {
@@ -213,7 +209,7 @@ public sealed class DeckCategoriesControllerTests
                 {
                     ["mainboard"] = 60
                 }),
-                ["EDHREC", "Scryfall Tagger"],
+                ["Scryfall Tagger"],
                 false)),
             new StubCardSearchService(),
             NullLogger<DeckCategoriesController>.Instance)
@@ -231,7 +227,7 @@ public sealed class DeckCategoriesControllerTests
 
         var model = Assert.IsType<DeckDiffViewModel>(Assert.IsType<ViewResult>(response).Model);
         var mergedCategoriesText = Assert.IsType<string>(model.MergedCategoriesText);
-        Assert.Equal("- Ramp" + Environment.NewLine + "- Draw" + Environment.NewLine + "- Protection", mergedCategoriesText);
+        Assert.Equal("- Draw" + Environment.NewLine + "- Protection", mergedCategoriesText);
         Assert.Equal(
             model.WeightedCategories.Select(row => row.Category),
             mergedCategoriesText.Split(Environment.NewLine).Select(line => line[2..]));
@@ -245,7 +241,6 @@ public sealed class DeckCategoriesControllerTests
                 "Guardian Project",
                 ["Card Draw"],
                 ["Ramp"],
-                Array.Empty<string>(),
                 Array.Empty<string>(),
                 new Dictionary<string, int>(StringComparer.Ordinal),
                 new CardDeckTotals(0, new Dictionary<string, int>()),

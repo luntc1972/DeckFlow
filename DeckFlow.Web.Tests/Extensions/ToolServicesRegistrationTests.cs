@@ -40,8 +40,6 @@ public sealed class ToolServicesRegistrationTests
         (typeof(IRoleFloorBaselineProvider), ServiceLifetime.Singleton),
         (typeof(IManabaseBaselineProvider), ServiceLifetime.Singleton),
         (typeof(ICommanderStapleProvider), ServiceLifetime.Singleton),
-        (typeof(EdhrecCardLookup), ServiceLifetime.Singleton),
-        (typeof(IEdhrecCardLookup), ServiceLifetime.Singleton),
         (typeof(IEdhrecCommanderThemeService), ServiceLifetime.Singleton),
         (typeof(IMoxfieldDeckImporter), ServiceLifetime.Singleton),
         (typeof(IArchidektDeckImporter), ServiceLifetime.Singleton),

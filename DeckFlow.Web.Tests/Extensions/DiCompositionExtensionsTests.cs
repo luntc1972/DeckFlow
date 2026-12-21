@@ -74,7 +74,7 @@ public sealed class DiCompositionExtensionsTests
         // AiPlatformOptions — required by DeckPrimerPacketService
         services.Configure<AiPlatformOptions>(_ => { });
 
-        // Feature flags — required by ScryfallTaggerLookupService
+        // Feature flags — required by OracleTagCardIndexLookupService
         services.AddDeckFlowFeatureFlags();
 
         // Resilience pipelines — required by Scryfall services
@@ -83,6 +83,7 @@ public sealed class DiCompositionExtensionsTests
         // Http clients + Scryfall services (the two Task-1 extensions)
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
 
         // Prompt variants (the Task-2 extension)
         services.AddDeckFlowPromptVariants();

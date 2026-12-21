@@ -93,6 +93,12 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 ? request.DeckBName.Trim()
                 : fallbackCommanderName;
 
+    private void NormalizeComparisonBrackets(DeckComparisonRequest request)
+    {
+        request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+        request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+    }
+
     /// <summary>
     /// Renders the staged deck-analysis packet workflow. Set options load asynchronously on the client.
     /// </summary>
@@ -448,8 +454,6 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
-            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
-            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
             if (!ModelState.IsValid)
             {
                 return View("DeckComparison", new DeckComparisonViewModel
@@ -459,6 +463,8 @@ public sealed class DeckPacketController : DeckToolControllerBase
                     ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
                 });
             }
+
+            NormalizeComparisonBrackets(request);
 
             var result = await _deckComparisonService.BuildAsync(request, HttpContext.RequestAborted);
             return View("DeckComparison", new DeckComparisonViewModel
@@ -519,8 +525,6 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
-            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
-            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
             if (!ModelState.IsValid)
             {
                 return View("DeckComparison", new DeckComparisonViewModel
@@ -530,6 +534,8 @@ public sealed class DeckPacketController : DeckToolControllerBase
                     ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
                 });
             }
+
+            NormalizeComparisonBrackets(request);
 
             if (string.IsNullOrWhiteSpace(request.DeckASource)
                 && string.IsNullOrWhiteSpace(request.DeckBSource)

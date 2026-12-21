@@ -12,8 +12,7 @@ namespace DeckFlow.Studio.Services;
 ///
 /// Retries are restricted to idempotent GET/HEAD requests. POST calls (the LLM distiller and Whisper)
 /// are non-idempotent and may be billed per call, and their request content cannot be safely re-sent —
-/// retrying could double-charge or fail on consumed content — so they pass straight through, matching
-/// the web app's no-retry-on-POST stance (ResiliencePipelineFactory "tagger-post").
+/// retrying could double-charge or fail on consumed content — so they pass straight through.
 /// </summary>
 public sealed class ResilientHttpHandler : DelegatingHandler
 {

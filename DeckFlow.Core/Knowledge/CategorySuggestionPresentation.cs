@@ -17,7 +17,6 @@ public static class CategorySuggestionPresentation
         var weighted = CategorySuggestionReporter.MergeWeighted(
             result.ExactCategories,
             result.InferredCategories,
-            result.EdhrecCategories,
             result.TaggerCategories);
         // Why: ranked display rows drive both the weighted table and plain copy text so they agree on screen.
         var rankedRows = CategoryWeightRowFactory.Build(

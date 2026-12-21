@@ -130,7 +130,7 @@ public sealed class EdhrecCommanderThemeServiceTests : IDisposable
     public async Task GetThemeCardNamesAsync_InvalidCommander_PreservesExceptionAndCapacity(string? commander)
     {
         var service = CreateService(new RecordingHandler());
-        var expected = Assert.ThrowsAny<ArgumentException>(() => DeckFlow.Core.Integration.EdhrecCardLookup.Slugify(commander!));
+        var expected = Assert.ThrowsAny<ArgumentException>(() => DeckFlow.Core.Integration.EdhrecSlug.Slugify(commander!));
         var actual = await Assert.ThrowsAnyAsync<ArgumentException>(() => service.GetThemeCardNamesAsync(commander!, "counters"));
         Assert.Equal(expected.GetType(), actual.GetType());
         Assert.Equal(expected.Message, actual.Message);

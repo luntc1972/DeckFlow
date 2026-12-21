@@ -211,7 +211,7 @@ public static class CutLabFloorPolicy
             return (declaredBracket.Value, cedhIntent, false);
         }
 
-        return (ManabaseModeTiers.GetFallbackTier(mode), cedhIntent, true);
+        return (ManabaseModeDefaults.GetFallbackTier(mode), cedhIntent, true);
     }
 
     /// <summary>Returns the default targeted-interaction floor for the mapped old-scale row.</summary>

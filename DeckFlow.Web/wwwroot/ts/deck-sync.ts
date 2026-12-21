@@ -858,7 +858,7 @@ const restoreFormFields = (form: HTMLFormElement, data: Record<string, string[]>
 
     if (element instanceof HTMLInputElement) {
       if (element.type === 'checkbox' || element.type === 'radio') {
-        element.checked = values.includes(element.value);
+        element.checked = !element.disabled && values.includes(element.value);
         return;
       }
 

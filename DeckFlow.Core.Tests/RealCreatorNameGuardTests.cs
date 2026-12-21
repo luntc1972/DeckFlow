@@ -35,6 +35,13 @@ public sealed class RealCreatorNameGuardTests
     }
 
     [Fact]
+    public void EnumerateFiles_IncludesLegacyBracketRetagRunbook()
+    {
+        var root = GetRepoRoot(AppContext.BaseDirectory);
+        Assert.Contains("docs/ops/legacy-bracket-retag.md", EnumerateFiles(root));
+    }
+
+    [Fact]
     public void FindHits_SlashDelimitedPath_FlagsPath()
     {
         WithRepo(root =>
@@ -152,14 +159,6 @@ public sealed class RealCreatorNameGuardTests
         var hits = new List<string>();
         foreach (var path in EnumerateFiles(root))
         {
-            if (path == "docs/release-notes.md"
-                || path.StartsWith("docs/research/", StringComparison.Ordinal)
-                || path.StartsWith("docs/decisions/", StringComparison.Ordinal)
-                || path.StartsWith("DeckFlow.Hosting/Data/", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             var isTestPath = path.Contains(".Tests/", StringComparison.Ordinal)
                 || path.StartsWith("docs/", StringComparison.Ordinal)
                 || path.StartsWith("TestSupport/", StringComparison.Ordinal)
@@ -279,7 +278,12 @@ public sealed class RealCreatorNameGuardTests
         Git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.Ordinal)
-            .Where(path => File.Exists(Path.Combine(root, path)))
+            .Where(path => path != "docs/release-notes.md"
+                && !path.StartsWith("docs/research/", StringComparison.Ordinal)
+                && !path.StartsWith("docs/decisions/", StringComparison.Ordinal)
+                && !path.StartsWith("DeckFlow.Web/Data/", StringComparison.Ordinal)
+                && !path.StartsWith("DeckFlow.Hosting/Data/", StringComparison.Ordinal)
+                && File.Exists(Path.Combine(root, path)))
             .ToArray();
 
     private static string GetRepoRoot(string start)

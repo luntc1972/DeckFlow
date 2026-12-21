@@ -507,6 +507,27 @@ def read_json_url(url: str, user_agent: str) -> dict[str, object]:
         return json.loads(response.read().decode("utf-8"))
 
 
+def flatten_deck(deck: object) -> list[object]:
+    if isinstance(deck, list):
+        return deck
+    if not isinstance(deck, dict):
+        return []
+
+    commanders = deck.get("commander_v2")
+    if "commander_v2" not in deck:
+        commanders = [[name, 1] for name in normalize_list(deck.get("commander"))]
+    groups = normalize_mapping(deck.get("cards")).values()
+    entries: list[object] = []
+    for group in (commanders, *groups):
+        for pair in normalize_list(group):
+            if not isinstance(pair, list) or len(pair) != 2:
+                continue
+            name, count = pair
+            if isinstance(name, str) and name.strip() and type(count) is int and count > 0:
+                entries.append(f"{count} {name}")
+    return entries
+
+
 def trim_payload(
     cell: dict[str, object], payload: dict[str, object], served_scale: str
 ) -> dict[str, object]:
@@ -524,7 +545,7 @@ def trim_payload(
         "bracket_index": cell["bracket_index"],
         "bracket_scale": served_scale,
         "n_decks": bracket_counts.get(bracket_index) if isinstance(bracket_counts, dict) else None,
-        "deck": payload.get("deck") if isinstance(payload.get("deck"), list) else [],
+        "deck": flatten_deck(payload.get("deck")),
         "land": payload.get("land"),
         "basic": payload.get("basic"),
         "nonbasic": payload.get("nonbasic"),
@@ -600,6 +621,7 @@ def is_cached_cell_for_scale(path: Path, scale: str, *, require_provenance: bool
             cached = json.load(handle)
         return (
             isinstance(cached, dict)
+            and bool(normalize_list(cached.get("deck")))
             and cached.get("bracket_scale", "old") == scale
             and (not require_provenance or cached.get("scale_confirmed_by_unique_slug") is True)
         )

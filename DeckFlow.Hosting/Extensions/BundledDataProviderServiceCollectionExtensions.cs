@@ -1,3 +1,4 @@
+using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.CutLab;
@@ -74,6 +75,23 @@ public static class BundledDataProviderServiceCollectionExtensions
         services.AddSingleton<IOracleTagRoleIndexProvider>(sp => new OracleTagRoleIndexProvider(
             ResolveDataFile(getContentRootPath(sp), packagedBaseDirectory, OracleTagRoleIndexProvider.DataFilePathFor),
             sp.GetService<ILogger<OracleTagRoleIndexProvider>>()));
-        return services;
+        return AddDeckFlowOracleTagCardIndex(services,
+            sp => ResolveDataFile(getContentRootPath(sp), packagedBaseDirectory, OracleTagCardIndexProvider.DataFilePathFor));
+    }
+
+    /// <summary>Registers the oracle-tag card index using the supplied file path.</summary>
+    public static IServiceCollection AddDeckFlowOracleTagCardIndex(this IServiceCollection services, string indexPath)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(indexPath);
+        return AddDeckFlowOracleTagCardIndex(services, _ => indexPath);
+    }
+
+    /// <summary>Registers the oracle-tag card index provider using a path resolved from the service provider.</summary>
+    public static IServiceCollection AddDeckFlowOracleTagCardIndex(this IServiceCollection services, Func<IServiceProvider, string> getIndexPath)
+    {
+        return services.AddSingleton(sp => new OracleTagCardIndexProvider(
+            getIndexPath(sp),
+            sp.GetService<ILogger<OracleTagCardIndexProvider>>()));
     }
 }

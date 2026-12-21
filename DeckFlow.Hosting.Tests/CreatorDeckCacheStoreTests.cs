@@ -32,61 +32,6 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
 
     /// <summary>Verifies that Oracle tags survive reopening the store and resolve case-insensitively.</summary>
     [Fact]
-    public async Task CardTags_RoundTripAcrossStores_CaseInsensitive()
-    {
-        await _store.SaveAsync("Éowyn, Shieldmaiden", ["ramp", "draw"], CachedUtc);
-
-        var reopenedStore = new CreatorDeckCacheStore(_dbPath);
-        var result = await reopenedStore.GetAsync(["éOWYN, SHIELDMAIDEN", "Missing Card"], CachedUtc);
-
-        Assert.Single(result);
-        Assert.Equal(["ramp", "draw"], result["éowyn, shieldmaiden"]);
-    }
-
-    /// <summary>Verifies that results older than the inclusive cutoff are excluded from a batch.</summary>
-    [Fact]
-    public async Task CardTags_GetAsync_ExcludesStaleRows()
-    {
-        await _store.SaveAsync("Fresh Card", ["draw"], CachedUtc.ToOffset(TimeSpan.FromHours(2)));
-        await _store.SaveAsync("Stale Card", ["ramp"], CachedUtc.AddTicks(-1));
-
-        var result = await _store.GetAsync(["Fresh Card", "Stale Card"], CachedUtc);
-
-        Assert.Single(result);
-        Assert.Equal(["draw"], result["Fresh Card"]);
-    }
-
-    /// <summary>Verifies inclusive UTC filtering and that a refreshed row counts without adding a row.</summary>
-    [Fact]
-    public async Task CardTags_CountFetchedSinceAsync_IncludesBoundaryAndRefetchedRows()
-    {
-        await _store.SaveAsync("Stale Card", ["ramp"], CachedUtc.AddTicks(-1));
-        await _store.SaveAsync("Boundary Card", ["draw"], CachedUtc);
-        await _store.SaveAsync("New Card", ["draw"], CachedUtc.AddTicks(1));
-
-        var since = CachedUtc.ToOffset(TimeSpan.FromHours(2));
-        Assert.Equal(2, await _store.CountFetchedSinceAsync(since));
-
-        await _store.SaveAsync("STALE CARD", ["draw"], CachedUtc.AddTicks(2));
-
-        Assert.Equal(3, await _store.CountFetchedSinceAsync(since));
-        Assert.Equal(3, await _store.CountFetchedSinceAsync(CachedUtc.AddDays(-1)));
-    }
-
-    /// <summary>Verifies that an upsert replaces both tags and the fetched timestamp.</summary>
-    [Fact]
-    public async Task CardTags_SaveAsync_OverwritesTagsAndTimestamp()
-    {
-        await _store.SaveAsync("Test Card", ["ramp"], CachedUtc);
-        await _store.SaveAsync("TEST CARD", ["draw"], CachedUtc.AddDays(1));
-
-        var result = await _store.GetAsync(["Test Card"], CachedUtc.AddDays(1));
-
-        Assert.Single(result);
-        Assert.Equal(["draw"], result["Test Card"]);
-    }
-
-    [Fact]
     public async Task UpsertAsync_ThenGetByCreator_RoundTripsMultiDeckSet()
     {
         var expected = CreateDeckSet("snail");

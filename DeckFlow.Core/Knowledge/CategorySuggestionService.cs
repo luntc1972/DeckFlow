@@ -12,29 +12,23 @@ namespace DeckFlow.Core.Knowledge;
 public sealed class CategorySuggestionService : ICategorySuggestionService
 {
     private readonly ICategoryKnowledgeReader _knowledgeStore;
-    private readonly ICategoryObservationWriter _observationWriter;
     private readonly ArchidektParser _archidektParser;
     private readonly IArchidektDeckImporter _archidektImporter;
     private readonly IScryfallTaggerLookupService _taggerService;
-    private readonly IEdhrecCardLookup _edhrecCardLookup;
 
     /// <summary>
     /// Initializes a new instance of <see cref="CategorySuggestionService"/>.
     /// </summary>
     public CategorySuggestionService(
         ICategoryKnowledgeReader knowledgeStore,
-        ICategoryObservationWriter observationWriter,
         ArchidektParser archidektParser,
         IArchidektDeckImporter archidektImporter,
-        IScryfallTaggerLookupService taggerService,
-        IEdhrecCardLookup edhrecCardLookup)
+        IScryfallTaggerLookupService taggerService)
     {
         _knowledgeStore = knowledgeStore;
-        _observationWriter = observationWriter;
         _archidektParser = archidektParser;
         _archidektImporter = archidektImporter;
         _taggerService = taggerService;
-        _edhrecCardLookup = edhrecCardLookup;
     }
 
     /// <inheritdoc />
@@ -82,15 +76,6 @@ public sealed class CategorySuggestionService : ICategorySuggestionService
             ? await _knowledgeStore.GetCardDeckTotalsAsync(cardName, cancellationToken: cancellationToken)
             : CardDeckTotals.Empty;
 
-        var edhrecCategories = runCachedPath && exactCategories.Count == 0 && inferredCategories.Count == 0 && taggerCategories.Count == 0
-            ? await _edhrecCardLookup.LookupCategoriesAsync(cardName, cancellationToken)
-            : Array.Empty<string>();
-
-        if (edhrecCategories.Count > 0)
-        {
-            await _observationWriter.PersistObservedCategoriesAsync("edhrec", cardName, edhrecCategories, cancellationToken: cancellationToken);
-        }
-
         var usedSources = new List<string>();
         if (exactCategories.Count > 0)
         {
@@ -107,18 +92,12 @@ public sealed class CategorySuggestionService : ICategorySuggestionService
             usedSources.Add("cached store");
         }
 
-        if (edhrecCategories.Count > 0)
-        {
-            usedSources.Add("EDHREC");
-        }
-
-        var nothingFound = exactCategories.Count == 0 && inferredCategories.Count == 0 && edhrecCategories.Count == 0 && taggerCategories.Count == 0;
+        var nothingFound = exactCategories.Count == 0 && inferredCategories.Count == 0 && taggerCategories.Count == 0;
 
         return new CategorySuggestionResult(
             cardName,
             exactCategories,
             inferredCategories,
-            edhrecCategories,
             taggerCategories,
             categoryDeckCounts,
             cardTotals,

@@ -7,7 +7,7 @@ requires_flag: tool.bracket.enabled
 
 # Commander Bracket Checker
 
-The Commander Bracket Checker page (`/bracket`) classifies a Commander deck into the official WotC 1–5 bracket system using four signals: Game Changers, two-card combos, mass land denial, and a declared multi-extra-turn plan. The classification is **computed directly in DeckFlow** — no AI round-trip is needed for the bracket number itself.
+The Commander Bracket Checker page (`/bracket`) classifies a Commander deck into the official WotC 1–5 bracket system using four measurable signals: Game Changers, two-card combos, mass land denial, and a declared multi-extra-turn plan. The classification is **computed directly in DeckFlow** — no AI round-trip is needed for the bracket number itself.
 
 ## Step 1 — Load a Deck
 
@@ -45,7 +45,7 @@ The full scale is 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Un
 
 ## Combo Detection
 
-Two-card combo detection uses Commander Spellbook. Classification counts complete combos with exactly two named cards and no required template pieces, regardless of the combo’s result. Pairs beyond the display limit still count. If the service is temporarily unavailable, DeckFlow notes this on the result page and the copied prompt states that combo detection was unavailable — the classification degrades gracefully rather than asserting "no combos."
+Two-card combo detection uses Commander Spellbook. Classification counts complete combos with exactly two named cards and no required template pieces, regardless of the combo’s result. Pairs beyond the display limit still count. If the service is temporarily unavailable, DeckFlow notes this on the result page and the copied prompt states that combo detection was unavailable — the classification degrades gracefully rather than asserting "no combos." The result shows “Provisional floor” when combo detection is unavailable and the reported bracket does not allow two-card combos. A complete two-card combo could raise the floor.
 
 ## Commander Ruleset Date
 

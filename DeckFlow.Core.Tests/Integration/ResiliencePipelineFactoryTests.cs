@@ -36,8 +36,6 @@ public sealed class ResiliencePipelineFactoryTests
 
     [Theory]
     [InlineData("spellbook")]
-    [InlineData("tagger")]
-    [InlineData("tagger-post")]
     [InlineData("scryfall")]
     [InlineData("render")]
     [InlineData("moxfield")]

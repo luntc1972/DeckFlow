@@ -22,6 +22,8 @@ beforeAll(async () => {
       <input name="DeckUrl" value="https://example.com/default">
       <textarea name="DeckText">Default list</textarea>
       <input type="checkbox" name="IncludePrimer" value="true">
+      <input type="checkbox" name="IncludeVersions" value="true" disabled>
+      <input type="radio" name="DisabledMode" value="cached" disabled>
       <input type="radio" name="Mode" value="default" checked>
       <input type="radio" name="Mode" value="cached">
     </form>
@@ -34,6 +36,8 @@ beforeAll(async () => {
     DeckUrl: ['https://example.com/cached'],
     DeckText: ['Cached list'],
     IncludePrimer: ['true'],
+    IncludeVersions: ['true'],
+    DisabledMode: ['cached'],
     Mode: ['cached'],
   }));
 
@@ -59,6 +63,16 @@ describe('deck-sync form-state restoration', () => {
 
   it('restores matching multi-select values from a mixed cache', () => {
     expect(Array.from(select('MixedMultiple').selectedOptions, option => option.value)).toEqual(['Unlimited']);
+  });
+
+  it('keeps cached disabled checkboxes and radios unchecked when enabled later', () => {
+    for (const name of ['IncludeVersions', 'DisabledMode']) {
+      const input = document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      expect(input.disabled).toBe(true);
+      expect(input.checked).toBe(false);
+      input.disabled = false;
+      expect(input.checked).toBe(false);
+    }
   });
 
   it('still restores text inputs, textareas, checkboxes, and radios', () => {

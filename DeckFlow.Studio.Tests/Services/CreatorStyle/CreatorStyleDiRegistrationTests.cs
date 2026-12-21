@@ -45,7 +45,6 @@ public sealed class CreatorStyleDiRegistrationTests
         typeof(ICardNameGrounder),
         typeof(ICardGroundingGuard),
         typeof(ICreatorDeckCacheStore),
-        typeof(ICreatorCardTagCache),
         typeof(ICreatorProfileSourceStore),
         typeof(ICreatorStyleProfileStore),
         typeof(CreatorWhitelistPoolBuilder),
@@ -166,9 +165,6 @@ public sealed class CreatorStyleDiRegistrationTests
         });
         using IServiceScope scope = provider.CreateScope();
         Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
-        Assert.Same(
-            provider.GetRequiredService<ICreatorDeckCacheStore>(),
-            scope.ServiceProvider.GetRequiredService<ICreatorCardTagCache>());
 
         Assert.Equal(ServiceLifetime.Scoped, Assert.Single(addedDescriptors,
             descriptor => descriptor.ServiceType == typeof(DeckFlow.Studio.Services.CreatorProfileLinkService)).Lifetime);
@@ -259,6 +255,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowOracleTagCardIndex(Path.Combine(AppContext.BaseDirectory, "oracle-tags", "latest.json"));
         services.AddStudioFeatureFlags();
 
 

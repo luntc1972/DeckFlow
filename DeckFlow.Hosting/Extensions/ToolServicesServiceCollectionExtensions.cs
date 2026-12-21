@@ -58,8 +58,6 @@ public static class ToolServicesServiceCollectionExtensions
     {
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowPacketServices();
-        services.AddSingleton<EdhrecCardLookup>();
-        services.AddSingleton<IEdhrecCardLookup>(sp => new CachingEdhrecCardLookup(sp.GetRequiredService<EdhrecCardLookup>()));
         services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
         services.AddSingleton<ICommanderCardSearch, CommanderCardSearchAdapter>();
         services.AddScoped<IDeckCommanderLoader, DeckCommanderLoaderAdapter>();

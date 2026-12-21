@@ -258,6 +258,26 @@ public sealed class DeckPrimerBannerRenderTests
         Assert.Equal(!effectiveCedh, style.HasAttribute("disabled"));
     }
 
+    [Fact]
+    public async Task DeckPrimerView_WithFullCedhPostedAtHighPower_SelectsMoxfieldRich()
+    {
+        var model = BuildModel(
+            staleDetectionEnabled: false,
+            generatedPrimerHash: null,
+            isStale: false,
+            changedCardCount: null,
+            primerPromptText: string.Empty,
+            bracket: "High-Power");
+        model.Request.PrimerStyle = PrimerOutputStyle.FullCedh;
+
+        var document = new HtmlParser().ParseDocument(await RenderDeckPrimerViewAsync(model));
+
+        var fullCedh = Assert.Single(document.QuerySelectorAll("input[name=PrimerStyle][value=FullCedh]"));
+        var rich = Assert.Single(document.QuerySelectorAll("input[name=PrimerStyle][value=MoxfieldRich]"));
+        Assert.True(fullCedh.HasAttribute("disabled"));
+        Assert.True(rich.HasAttribute("checked"));
+    }
+
     private static DeckPrimerViewModel BuildModel(
         bool staleDetectionEnabled,
         string? generatedPrimerHash,

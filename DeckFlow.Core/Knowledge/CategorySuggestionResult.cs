@@ -9,7 +9,6 @@ public sealed record CategorySuggestionResult(
     string CardName,
     IReadOnlyList<string> ExactCategories,
     IReadOnlyList<string> InferredCategories,
-    IReadOnlyList<string> EdhrecCategories,
     IReadOnlyList<string> TaggerCategories,
     IReadOnlyDictionary<string, int> CategoryDeckCounts,
     CardDeckTotals CardDeckTotals,
@@ -23,7 +22,6 @@ public sealed record CategorySuggestionResult(
     /// <returns>An empty suggestion result.</returns>
     public static CategorySuggestionResult Empty(string cardName) => new(
         cardName,
-        Array.Empty<string>(),
         Array.Empty<string>(),
         Array.Empty<string>(),
         Array.Empty<string>(),

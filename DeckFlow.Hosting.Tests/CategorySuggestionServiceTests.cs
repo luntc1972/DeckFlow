@@ -37,7 +37,7 @@ public sealed class CategorySuggestionServiceTests
         };
 
         var store = new FakeKnowledgeStore(new[] { new[] { "Ramp" } }, processedDeckCount: 3, totals, categoryDeckCounts);
-        var service = new CategorySuggestionService(store, store, new ArchidektParser(), new FakeImporter(), new FakeTaggerService(), new FakeEdhrecCardLookup());
+        var service = new CategorySuggestionService(store, new ArchidektParser(), new FakeImporter(), new FakeTaggerService());
 
         var request = new CategorySuggestionRequest
         {
@@ -66,7 +66,7 @@ public sealed class CategorySuggestionServiceTests
         {
             RunCacheSweepException = new InvalidOperationException("Cache sweep should not run.")
         };
-        var service = new CategorySuggestionService(store, store, new ArchidektParser(), new FakeImporter(), new FakeTaggerService(), new FakeEdhrecCardLookup());
+        var service = new CategorySuggestionService(store, new ArchidektParser(), new FakeImporter(), new FakeTaggerService());
 
         var request = new CategorySuggestionRequest
         {
@@ -91,7 +91,7 @@ public sealed class CategorySuggestionServiceTests
             new() { Name = "Guardian Project", NormalizedName = CardNormalizer.Normalize("Guardian Project"), Category = "Draw,Ramp", Quantity = 1, Board = "mainboard" }
         };
         var importer = new FakeImporter(entries);
-        var service = new CategorySuggestionService(store, store, new ArchidektParser(), importer, new FakeTaggerService(), new FakeEdhrecCardLookup());
+        var service = new CategorySuggestionService(store, new ArchidektParser(), importer, new FakeTaggerService());
 
         var request = new CategorySuggestionRequest
         {
@@ -113,7 +113,7 @@ public sealed class CategorySuggestionServiceTests
     {
         var store = new FakeKnowledgeStore(new[] { Array.Empty<string>() }, processedDeckCount: 0, CardDeckTotals.Empty);
         var tagger = new FakeTaggerService("Protection", "Value");
-        var service = new CategorySuggestionService(store, store, new ArchidektParser(), new FakeImporter(), tagger, new FakeEdhrecCardLookup());
+        var service = new CategorySuggestionService(store, new ArchidektParser(), new FakeImporter(), tagger);
 
         var result = await service.SuggestAsync(new CategorySuggestionRequest
         {
@@ -137,7 +137,7 @@ public sealed class CategorySuggestionServiceTests
         });
         var store = new FakeKnowledgeStore(new[] { new[] { "Draw" } }, processedDeckCount: 4, totals);
         var tagger = new FakeTaggerService("Value");
-        var service = new CategorySuggestionService(store, store, new ArchidektParser(), new FakeImporter(), tagger, new FakeEdhrecCardLookup());
+        var service = new CategorySuggestionService(store, new ArchidektParser(), new FakeImporter(), tagger);
 
         var result = await service.SuggestAsync(new CategorySuggestionRequest
         {
@@ -150,6 +150,27 @@ public sealed class CategorySuggestionServiceTests
         Assert.Contains("cached store", result.UsedSources);
         Assert.Contains("Scryfall Tagger", result.UsedSources);
         Assert.Equal(0, store.RunCacheSweepCalls);
+        Assert.Equal(1, tagger.LookupCalls);
+    }
+
+    [Fact]
+    public async Task SuggestAsync_AllModeReturnsNoSuggestionsWhenSourcesAreEmpty()
+    {
+        var store = new FakeKnowledgeStore(new[] { Array.Empty<string>() }, processedDeckCount: 0, CardDeckTotals.Empty);
+        var tagger = new FakeTaggerService();
+        var service = new CategorySuggestionService(store, new ArchidektParser(), new FakeImporter(), tagger);
+
+        var result = await service.SuggestAsync(new CategorySuggestionRequest
+        {
+            CardName = "Guardian Project",
+            Mode = CategorySuggestionMode.All
+        });
+
+        Assert.True(result.NothingFound);
+        Assert.Empty(result.ExactCategories);
+        Assert.Empty(result.InferredCategories);
+        Assert.Empty(result.TaggerCategories);
+        Assert.Empty(result.UsedSources);
         Assert.Equal(1, tagger.LookupCalls);
     }
 
@@ -302,11 +323,5 @@ public sealed class CategorySuggestionServiceTests
             LookupCalls++;
             return Task.FromResult(_responses);
         }
-    }
-
-    private sealed class FakeEdhrecCardLookup : IEdhrecCardLookup
-    {
-        public Task<IReadOnlyList<string>> LookupCategoriesAsync(string cardName, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
     }
 }

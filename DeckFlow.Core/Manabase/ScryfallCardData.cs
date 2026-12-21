@@ -78,6 +78,11 @@ public sealed record ScryfallCardData
 /// <summary>One face of a multi-faced Scryfall card.</summary>
 public sealed record ScryfallFaceData
 {
+    /// <summary>Face oracle ID, when supplied by Scryfall.</summary>
+    [JsonPropertyName("oracle_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OracleId { get; init; }
+
     /// <summary>Face name.</summary>
     [JsonPropertyName("name")]
     public string? Name { get; init; }

@@ -13,8 +13,8 @@ namespace DeckFlow.Web.Tests;
 
 public sealed class LiveBracketValidationTests
 {
-    internal const string ValidBracketError =
-        "Unknown bracket. Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).";
+    internal const string ValidBracketValues =
+        "Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).";
 
     [Theory]
     [InlineData("4", "High-Power")]
@@ -30,17 +30,18 @@ public sealed class LiveBracketValidationTests
     }
 
     [Theory]
-    [InlineData("Core")]
-    [InlineData("Upgraded")]
-    [InlineData("Optimized")]
-    [InlineData("cedh")]
-    public void Normalize_LegacyName_ListsValidBrackets(string bracket)
+    [InlineData("Core", "2 (Battlecruiser)")]
+    [InlineData("Upgraded", "3 (Clash)")]
+    [InlineData("Optimized", "4 (High-Power)")]
+    [InlineData("cedh", "5 (Unlimited)")]
+    [InlineData("  oPtiMized  ", "4 (High-Power)")]
+    public void Normalize_LegacyName_IdentifiesReplacement(string bracket, string replacement)
     {
         var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
 
         var error = Assert.Throws<InvalidOperationException>(() => LiveBracketValidator.Normalize(bracket, ruleset));
 
-        Assert.Equal(ValidBracketError, error.Message);
+        Assert.Equal($"'{bracket.Trim()}' is a retired bracket name; use {replacement}. {ValidBracketValues}", error.Message);
     }
 
     [Theory]
@@ -55,7 +56,7 @@ public sealed class LiveBracketValidationTests
         var result = download ? await controller.DeckAnalysisDownload(request) : await controller.DeckAnalysis(request);
 
         var model = Assert.IsType<DeckAnalysisViewModel>(Assert.IsType<ViewResult>(result).Model);
-        Assert.Equal(ValidBracketError, model.ErrorMessage);
+        Assert.Equal($"'Optimized' is a retired bracket name; use 4 (High-Power). {ValidBracketValues}", model.ErrorMessage);
         Assert.Null(service.LastRequest);
     }
 
@@ -75,6 +76,22 @@ public sealed class LiveBracketValidationTests
         Assert.Equal("High-Power", Assert.IsType<DeckAnalysisRequest>(service.LastRequest).TargetCommanderBracket);
     }
 
+    /// <summary>Verifies that invalid comparison form values take precedence over retired bracket names.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeckComparison_InvalidModelState_TakesPrecedenceOverLegacyBracket(bool download)
+    {
+        var controller = CreatePacketController(new StubDeckAnalysisPacketService());
+        controller.ModelState.AddModelError(nameof(DeckComparisonRequest.DeckABracketTier), "Invalid tier.");
+        var request = new DeckComparisonRequest { DeckABracket = "Optimized" };
+
+        var result = download ? await controller.DeckComparisonDownload(request) : await controller.DeckComparison(request);
+
+        var model = Assert.IsType<DeckComparisonViewModel>(Assert.IsType<ViewResult>(result).Model);
+        Assert.Equal("The comparison form contains invalid values. Review the highlighted fields and try again.", model.ErrorMessage);
+    }
+
     [Theory]
     [InlineData("Core", "Clash", false)]
     [InlineData("Battlecruiser", "Upgraded", false)]
@@ -88,7 +105,10 @@ public sealed class LiveBracketValidationTests
         var result = download ? await controller.DeckComparisonDownload(request) : await controller.DeckComparison(request);
 
         var model = Assert.IsType<DeckComparisonViewModel>(Assert.IsType<ViewResult>(result).Model);
-        Assert.Equal(ValidBracketError, model.ErrorMessage);
+        var replacementMessage = deckA == "Core"
+            ? "'Core' is a retired bracket name; use 2 (Battlecruiser)."
+            : "'Upgraded' is a retired bracket name; use 3 (Clash).";
+        Assert.Equal($"{replacementMessage} {ValidBracketValues}", model.ErrorMessage);
         Assert.Null(model.ComparisonPromptText);
     }
 

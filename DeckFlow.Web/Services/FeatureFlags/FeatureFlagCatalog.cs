@@ -25,7 +25,7 @@ public static class FeatureFlagCatalog
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["service.scryfall-tagger.enabled"] =
-                "Scrape Scryfall Tagger to enrich category suggestions. Off falls back to the other suggestion sources.",
+                "Use the Scryfall oracle-tag bulk index to enrich category suggestions. Off falls back to the other suggestion sources.",
             ["tool.help.enabled"] =
                 "Show the in-app Help section and its navigation link.",
             ["service.harvest-cron.enabled"] =

@@ -112,6 +112,11 @@ oracleTagShadowCommand.AddOption(oracleTagShadowCacheOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowRefreshOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowOfflineOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowExamplesOption);
+var scryfallOracleTagsCommand = new Command("scryfall-oracle-tags", "Build the Scryfall oracle tag card index. Exit codes: 0 = written; 1 = bad arguments; 2 = bulk data or output failure.");
+var scryfallOracleTagsOutputOption = new Option<string>(new[] { "--output", "--out" }, () => Path.Combine("DeckFlow.Web", "Data", "oracle-tags")) { Description = "Output directory for the generated index." };
+var scryfallOracleTagsCacheOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk")) { Description = "Directory for cached Scryfall bulk downloads." };
+var scryfallOracleTagsRefreshOption = new Option<bool>("--refresh") { Description = "Force fresh bulk downloads." };
+var scryfallOracleTagsOfflineOption = new Option<bool>("--offline") { Description = "Use cached bulk data without contacting Scryfall." };
 var oracleTagIndexCommand = new Command("oracle-tag-index", "Build the Cut Lab oracle tag role index. Exit codes: 0 = written; 1 = bad arguments; 2 = missing or unresolved role map, or invalid role key.");
 var oracleTagGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
 var oracleTagMapOption = new Option<string>("--map", () => Path.Combine("DeckFlow.Hosting", "Data", "oracle-tag-role-index", "tag-role-map.json")) { Description = "Path to the curated role map." };
@@ -243,6 +248,10 @@ cedhLandBaselineCommand.AddOption(cedhLandBaselineDataOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineOutOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineMonthOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineThresholdsOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsOutputOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsCacheOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsRefreshOption);
+scryfallOracleTagsCommand.AddOption(scryfallOracleTagsOfflineOption);
 oracleTagIndexCommand.AddOption(oracleTagGeneratedOption);
 oracleTagIndexCommand.AddOption(oracleTagMapOption);
 oracleTagIndexCommand.AddOption(oracleTagOutOption);
@@ -364,6 +373,7 @@ foreach (var command in new Command[]
     cedhLandCalibrateCommand,
     cedhLandBaselineCommand,
     oracleTagShadowCommand,
+    scryfallOracleTagsCommand,
     oracleTagIndexCommand,
     roleFloorBaselineCommand,
     roleFloorResearchCommand,
@@ -464,6 +474,11 @@ oracleTagShadowCommand.SetHandler((string indexPath, string? mapPath, string sta
 {
     Environment.ExitCode = OracleTagShadowReportCommandRunner.RunAsync(indexPath, mapPath, staplesPath, outputDirectory, cacheDirectory, refresh, examples, offline).GetAwaiter().GetResult();
 }, oracleTagShadowIndexOption, oracleTagShadowMapOption, oracleTagShadowStaplesOption, oracleTagShadowOutOption, oracleTagShadowCacheOption, oracleTagShadowRefreshOption, oracleTagShadowExamplesOption, oracleTagShadowOfflineOption);
+
+scryfallOracleTagsCommand.SetHandler((string outputDirectory, string cacheDirectory, bool refresh, bool offline) =>
+{
+    Environment.ExitCode = ScryfallOracleTagsCommandRunner.RunAsync(outputDirectory, cacheDirectory, refresh, offline).GetAwaiter().GetResult();
+}, scryfallOracleTagsOutputOption, scryfallOracleTagsCacheOption, scryfallOracleTagsRefreshOption, scryfallOracleTagsOfflineOption);
 
 oracleTagIndexCommand.SetHandler((string generated, string mapPath, string outputDirectory, string cacheDirectory, bool refresh, bool offline) =>
 {

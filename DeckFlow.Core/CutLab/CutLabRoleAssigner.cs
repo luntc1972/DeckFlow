@@ -61,22 +61,19 @@ public static class CutLabRoleAssigner
         .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
 
     /// <summary>Maps the Cut Lab play-experience string to the shared classifier mode.</summary>
-    /// <param name="playExperience">User-selected play-experience label.</param>
+    /// <param name="playExperience">User-selected play-experience key or label.</param>
     /// <returns>The matching mode, or <see cref="ManabaseMode.Casual"/> when unspecified or unknown.</returns>
-    public static ManabaseMode ResolveMode(string? playExperience)
+    public static ManabaseMode ResolveMode(string? playExperience) => playExperience?.ToLowerInvariant() switch
     {
-        if (string.Equals(playExperience, ManabaseLabels.Mode(ManabaseMode.Cedh), StringComparison.OrdinalIgnoreCase))
-        {
-            return ManabaseMode.Cedh;
-        }
-
-        if (string.Equals(playExperience, ManabaseLabels.Mode(ManabaseMode.Focused), StringComparison.OrdinalIgnoreCase))
-        {
-            return ManabaseMode.Focused;
-        }
-
-        return ManabaseMode.Casual;
-    }
+        "casual" => ManabaseMode.Casual,
+        "focused" => ManabaseMode.Focused,
+        "cedh" => ManabaseMode.Cedh,
+        _ when string.Equals(playExperience, ManabaseLabels.Mode(ManabaseMode.Cedh), StringComparison.OrdinalIgnoreCase)
+            => ManabaseMode.Cedh,
+        _ when string.Equals(playExperience, ManabaseLabels.Mode(ManabaseMode.Focused), StringComparison.OrdinalIgnoreCase)
+            => ManabaseMode.Focused,
+        _ => ManabaseMode.Casual,
+    };
 
     internal static string DisplayLabelFor(string roleKey)
         => RoleDisplayLabels.TryGetValue(roleKey, out string? label) ? label : roleKey;

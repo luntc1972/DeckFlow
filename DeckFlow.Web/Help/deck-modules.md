@@ -48,7 +48,7 @@ Bracket 4 High Power, or cEDH.
 
 That profile is not only a label: it also selects the mana-base mode used when you analyze the
 compiled configuration. cEDH sets competitive intent and selects the cEDH mode; Bracket 4 High
-Power maps to Focused. Both raise the colour-support bar above Casual, and cEDH also lowers the
+Power maps to Focused. Both raise the color-support bar above Casual, and cEDH also lowers the
 land target. The equal-card-count
 balance check counts each alternative's strategy cards only — linked mana support is excluded.
 

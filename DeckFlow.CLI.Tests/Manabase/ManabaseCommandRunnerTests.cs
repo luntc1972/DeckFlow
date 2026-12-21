@@ -24,6 +24,15 @@ namespace DeckFlow.Core.Tests.Manabase;
 
 public sealed class ManabaseCommandRunnerTests
 {
+    [Fact]
+    public void CreateManabaseServices_ResolvesEmbeddedRulesetDate()
+    {
+        using var services = ManabaseCommandRunner.CreateManabaseServices().BuildServiceProvider();
+        var provider = services.GetRequiredService<ICommanderRulesetProvider>();
+
+        Assert.Equal(CommanderRuleset.LoadEmbedded().EffectiveDate, provider.Ruleset.EffectiveDate);
+    }
+
     private const string Url = "https://moxfield.com/decks/example";
 
     [Theory]

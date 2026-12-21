@@ -56,7 +56,7 @@ public sealed class EdhrecCommanderCardListSource : IEdhrecCommanderCardListSour
             return new() { UnavailableReason = "invalid commander slug" };
         }
 
-        string slug = EdhrecCardLookup.Slugify(commanderNames[0]);
+        string slug = EdhrecSlug.Slugify(commanderNames[0]);
         if (!EdhrecCommanderThemeService.IsValidSlug(slug))
         {
             return new() { UnavailableReason = "invalid commander slug" };

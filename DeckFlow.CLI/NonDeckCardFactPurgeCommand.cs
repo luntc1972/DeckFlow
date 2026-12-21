@@ -138,10 +138,7 @@ internal static class NonDeckCardFactPurgeCommand
             return Fail(error, "--report must use a different path from --expect-report.");
         }
 
-        if (sqliteFile is not null && (string.Equals(sqliteFile.FullName, reportPath, pathComparison)
-            || string.Equals(sqliteFile.FullName + "-wal", reportPath, pathComparison)
-            || string.Equals(sqliteFile.FullName + "-shm", reportPath, pathComparison)
-            || string.Equals(sqliteFile.FullName + "-journal", reportPath, pathComparison)))
+        if (SqlitePathGuard.IsDatabaseOrSidecar(reportPath, sqliteFile?.FullName))
         {
             return Fail(error, "--report must use a different path from --db or its SQLite sidecar files.");
         }

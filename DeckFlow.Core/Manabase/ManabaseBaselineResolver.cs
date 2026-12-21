@@ -19,7 +19,7 @@ internal static class ManabaseBaselineResolver
             return (explicitBracket, cedhIntent, options.BracketSource ?? ManabaseBracketSource.Override);
         }
 
-        return (ManabaseModeTiers.GetFallbackTier(options.Mode), cedhIntent, ManabaseBracketSource.Fallback);
+        return (ManabaseModeDefaults.GetFallbackTier(options.Mode), cedhIntent, ManabaseBracketSource.Fallback);
     }
 
     /// <summary>

@@ -23,4 +23,11 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Content Include="..\DeckFlow.Web\Data\oracle-tags\latest.json"
+             Link="Data\oracle-tags\latest.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

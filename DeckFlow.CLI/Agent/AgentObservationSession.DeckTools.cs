@@ -33,18 +33,12 @@ public sealed partial class AgentObservationSession
         services.RemoveAll<IDeckEntryLoader>();
         services.AddSingleton<IDeckEntryLoader>(new AgentObservationDeckLoader(decks));
 
-        services.RemoveAll<EdhrecCardLookup>();
-        services.RemoveAll<IEdhrecCardLookup>();
-        services.AddSingleton<IEdhrecCardLookup>(new AgentObservationEdhrecLookup(onSuppressed));
 
         services.RemoveAll<IEdhrecCommanderThemeService>();
         services.AddSingleton<IEdhrecCommanderThemeService>(new AgentObservationEdhrecTheme(onSuppressed));
 
         services.RemoveAll<IScryfallTaggerLookupService>();
         services.AddSingleton<IScryfallTaggerLookupService>(new AgentObservationTaggerLookup(onSuppressed));
-        services.RemoveAll<ScryfallTaggerHttpClient>();
-        services.RemoveAll<IScryfallTaggerHttpClient>();
-        services.AddSingleton<IScryfallTaggerHttpClient>(_ => new AgentObservationTaggerTransport(onSuppressed));
 
         services.RemoveAll<IEdhTop16Client>();
         services.AddSingleton<IEdhTop16Client>(new AgentObservationEdhTop16(onSuppressed));

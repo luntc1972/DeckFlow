@@ -11,4 +11,8 @@ public sealed record OracleTag(
     string Slug,
     IReadOnlyList<Guid> ParentIds,
     IReadOnlyList<Guid> ChildIds,
-    IReadOnlyList<OracleTagging> Taggings);
+    IReadOnlyList<OracleTagging> Taggings)
+{
+    /// <summary>The display label supplied by Scryfall, when present.</summary>
+    public string? Label { get; init; }
+}

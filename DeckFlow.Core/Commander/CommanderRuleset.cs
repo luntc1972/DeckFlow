@@ -68,6 +68,10 @@ public sealed class CommanderRuleset
     /// <summary>Gets the tiers in tier-number order.</summary>
     public IReadOnlyList<CommanderTier> Tiers { get; }
 
+    /// <summary>Formats the supplied tiers as a comma-separated list of numbers and names, in input order.</summary>
+    public static string DescribeTiers(IEnumerable<CommanderTier> tiers) =>
+        string.Join(", ", tiers.Select(tier => $"{tier.Number} ({tier.Name})"));
+
     /// <summary>Gets the canonical Game Changers and their categories.</summary>
     public IReadOnlyList<CommanderGameChanger> GameChangers { get; }
 

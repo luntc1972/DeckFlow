@@ -26,7 +26,7 @@ public static class ScryfallServiceCollectionExtensions
     /// ban-list, spellbook, EDH Top-16, and related support singletons.
     /// </summary>
     /// <remarks>
-    /// Depends on: <c>AddDeckFlowHttpClients()</c> (named clients + CookieContainer),
+    /// Depends on: <c>AddDeckFlowHttpClients()</c> (named clients),
     /// <c>AddDeckFlowResiliencePipelines()</c> (<see cref="ResiliencePipelineProvider{TKey}"/>),
     /// and <c>AddMemoryCache()</c> being registered before this call.
     /// </remarks>
@@ -45,9 +45,6 @@ public static class ScryfallServiceCollectionExtensions
             return new ScryfallRestClientFactory(
                 () => httpClientFactory.CreateClient(ScryfallRestClientFactory.HttpClientName));
         });
-
-        // CSRF + cookie session store for the Tagger flow (D-07, HIGH-2: 270s TTL).
-        services.AddSingleton<ITaggerSessionCache, TaggerSessionCache>();
 
         services.AddSingleton<ICommanderSearchService>(sp =>
             new ScryfallCommanderSearchService(
@@ -109,7 +106,7 @@ public static class ScryfallServiceCollectionExtensions
                 sp.GetRequiredService<IMemoryCache>(),
                 sp.GetRequiredService<IMechanicLookupService>()));
         services.AddSingleton<IEdhTop16Client, EdhTop16Client>();
-        services.AddSingleton<IScryfallTaggerLookupService, ScryfallTaggerLookupService>();
+        services.AddSingleton<IScryfallTaggerLookupService, OracleTagCardIndexLookupService>();
 
         return services;
     }

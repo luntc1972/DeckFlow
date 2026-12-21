@@ -230,7 +230,7 @@ public partial class Program
         });
 
         // HTTP infrastructure: IHttpClientFactory-backed clients (D-01) + Polly v8 pipelines (D-03..05).
-        // Tagger uses a typed client with cookie-disabled SocketsHttpHandler (D-06); other three are named.
+        // Registers named clients for render-api, edhrec, commander-spellbook, and scryfall-rest.
         // Pipelines are registered into IResiliencePipelineRegistry<string> via AddResiliencePipeline<...>;
         // services resolve them via ResiliencePipelineProvider<string> (no keyed-services attribute - checker B2).
         builder.Services.AddDeckFlowHttpClients();
