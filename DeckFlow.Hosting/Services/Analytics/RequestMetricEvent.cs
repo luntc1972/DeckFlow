@@ -14,7 +14,7 @@ namespace DeckFlow.Web.Services.Analytics;
 /// <c>error_count</c> in <c>request_metrics</c>.
 /// </param>
 /// <param name="IpHash">
-/// SHA-256 hex hash of the client IP (via <see cref="DeckFlow.Web.Security.IpHasher"/>),
+/// SHA-256 hex hash of the client IP (provided by the Web middleware),
 /// or <c>null</c> when the IP could not be resolved. Stored in
 /// <c>request_metric_ip_seen</c> for unique-IP counting without retaining PII (SC #3).
 /// </param>

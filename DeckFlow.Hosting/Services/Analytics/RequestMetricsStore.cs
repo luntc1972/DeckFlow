@@ -62,9 +62,9 @@ public sealed class RequestMetricsStore : IRequestMetricsStore
     /// <see cref="DeckFlowDatabaseConnectionFactory.CreateHarvestStateConnection"/>,
     /// which shares the harvest/feedback Postgres DB (analytics is co-located per D-01).
     /// </summary>
-    /// <param name="environment">Web host environment used by the connection factory.</param>
+    /// <param name="environment">Host environment used by the connection factory.</param>
     /// <param name="services">Optional service provider (D-14 lazy DI pattern).</param>
-    public RequestMetricsStore(IWebHostEnvironment environment, IServiceProvider? services = null)
+    public RequestMetricsStore(IHostEnvironment environment, IServiceProvider? services = null)
         : this(DeckFlowDatabaseConnectionFactory.CreateHarvestStateConnection(environment), services) { }
 
     /// <inheritdoc />

@@ -1,4 +1,5 @@
 using AngleSharp.Html.Parser;
+using DeckFlow.Hosting.Analytics;
 using DeckFlow.Web.Controllers.Admin;
 using DeckFlow.Web.Models.Admin;
 using DeckFlow.Web.Models;
@@ -25,7 +26,7 @@ public sealed class AdminSecondaryPagesViewRenderTests
     [Fact]
     public async Task AnalyticsIndex_RangeChipsRenderInPageHeaderActions()
     {
-        var document = await LayoutDocumentAsync(Model("7d", Array.Empty<AdminAnalyticsViewModel.RouteRow>()));
+        var document = await LayoutDocumentAsync(Model("7d", Array.Empty<RequestMetricsRouteRow>()));
         Assert.Equal("Page-usage analytics", document.QuerySelector("h1.admin-page-header__title")!.TextContent.Trim());
         Assert.Equal("Page-view and traffic analytics over time.", document.QuerySelector(".admin-page-header__lede")!.TextContent.Trim());
         var chips = document.QuerySelectorAll(".admin-page-header__actions nav.admin-filter-chips[aria-label='Time range'] a.admin-filter-chips__chip");
@@ -38,7 +39,7 @@ public sealed class AdminSecondaryPagesViewRenderTests
     [Fact]
     public async Task AnalyticsIndex_NoRoutes_RendersSharedEmptyState()
     {
-        var document = await DocumentAsync(Model("7d", Array.Empty<AdminAnalyticsViewModel.RouteRow>()));
+        var document = await DocumentAsync(Model("7d", Array.Empty<RequestMetricsRouteRow>()));
         Assert.Equal("No request metrics recorded yet for this window.", document.QuerySelector("p.admin-empty")!.TextContent.Trim());
         Assert.Empty(document.QuerySelectorAll("table"));
     }
@@ -92,9 +93,9 @@ public sealed class AdminSecondaryPagesViewRenderTests
         Assert.Empty(document.QuerySelectorAll(".admin-feedback-detail, .detail-message, .detail-actions, button.danger"));
     }
 
-    private static AdminAnalyticsViewModel Model(string range, IReadOnlyList<AdminAnalyticsViewModel.RouteRow> routes) => new() { Range = range, Routes = routes };
+    private static AdminAnalyticsViewModel Model(string range, IReadOnlyList<RequestMetricsRouteRow> routes) => new() { Range = range, Routes = routes };
 
-    private static AdminAnalyticsViewModel.RouteRow Row(string route) => new(route, 4, 2, 0.1, new[] { 1, 2 });
+    private static RequestMetricsRouteRow Row(string route) => new(route, 4, 2, 0.1, new[] { 1, 2 });
 
     private static FeedbackItem Item(long id, FeedbackType type, FeedbackStatus status, string message = "message") =>
         new(id, DateTime.UtcNow, type, message, null, null, null, null, null, status);
