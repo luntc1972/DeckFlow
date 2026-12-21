@@ -1,0 +1,102 @@
+@using DeckFlow.Studio.Models.Agent
+
+@if (ProposalAdds.Count > 0)
+{
+    <section aria-label="Proposed additions">
+        <h3>Proposed additions</h3>
+        <ul>
+            @foreach (var addition in ProposalAdds)
+            {
+                <li><span class="proposal-marker proposal-marker-in">← IN</span> @addition.Quantity × @addition.Name</li>
+            }
+        </ul>
+    </section>
+}
+
+<label>Filter cards <input class="form-control" type="search" @bind="_filter" @bind:event="oninput" /></label>
+<label>Card markers
+    <select class="form-select" @bind="_marker">
+        <option value="">All cards</option>
+        <option value="Protected">Protected</option>
+        <option value="Required">Required package</option>
+        <option value="Changed">Changed</option>
+    </select>
+</label>
+@{
+    var visible = Cards.Where(card => card.Name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase)
+        && MatchesMarker(card)).ToArray();
+}
+<p>@visible.Sum(card => card.Quantity) of @Cards.Sum(card => card.Quantity) cards</p>
+@if (visible.Length == 0)
+{
+    <p>@(Cards.Count == 0 ? "No cards to display." : "No cards match the filter.")</p>
+}
+@foreach (var zone in visible.GroupBy(card => card.Zone))
+{
+    <h3>@AgentDisplayText.Format(zone.Key) (@zone.Sum(card => card.Quantity))</h3>
+    @foreach (var type in zone.GroupBy(card => string.IsNullOrWhiteSpace(card.TypeGroup) ? "Type not available" : card.TypeGroup))
+    {
+        <h4>@type.Key (@type.Sum(card => card.Quantity))</h4>
+        <ul class="deck-card-list">
+            @foreach (var card in type)
+            {
+                <li class="deck-card-row">
+                    <button class="deck-card-button" type="button" aria-pressed="@(SelectedCard == card ? "true" : "false")"
+                            @onclick="() => _selected = card">
+                        <span class="deck-card-quantity">@card.Quantity ×</span> @card.Name
+                    </button>
+                    @if (!string.IsNullOrWhiteSpace(card.ManaCost))
+                    {
+                        <span class="deck-card-cost">@card.ManaCost</span>@(" ")
+                    }
+                    @if (ProposalRemoves.Any(removal => removal.Zone == card.Zone
+                        && string.Equals(removal.Name, card.Name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        <span class="proposal-marker proposal-marker-out">→ OUT</span>
+                    }
+                    @if (card.IsProtected is true || card.IsRequired is true || card.IsChanged)
+                    {
+                        <div class="deck-card-markers">
+                            @if (card.IsProtected is true)
+                            {
+                                <span class="workbench-marker">Protected</span>@(" ")
+                            }
+                            @if (card.IsRequired is true)
+                            {
+                                <span class="workbench-marker">Required package</span>@(" ")
+                            }
+                            @if (card.IsChanged)
+                            {
+                                <span class="workbench-marker">Changed</span>
+                            }
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+<CardInspector Card="SelectedCard" />
+
+@code {
+    /// <summary>Cards added by the proposal in review.</summary>
+    [Parameter] public IReadOnlyList<AgentCardChange> ProposalAdds { get; init; } = [];
+    /// <summary>Cards removed by the proposal in review.</summary>
+    [Parameter] public IReadOnlyList<AgentCardChange> ProposalRemoves { get; init; } = [];
+
+    /// <summary>Gets or sets the cards in the current deck.</summary>
+    [Parameter] public IReadOnlyList<AgentDeckCardRow> Cards { get; set; } = [];
+
+    private string _filter = "";
+    private string _marker = "";
+    private AgentDeckCardRow? _selected;
+    private bool MatchesMarker(AgentDeckCardRow card) => _marker switch
+    {
+        "Protected" => card.IsProtected is true,
+        "Required" => card.IsRequired is true,
+        "Changed" => card.IsChanged,
+        _ => true
+    };
+
+    private AgentDeckCardRow? SelectedCard => _selected is { } card && Cards.Contains(card) ? card : null;
+}

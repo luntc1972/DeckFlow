@@ -193,6 +193,7 @@ public partial class Program
         // Why: Data/ is reserved for the guard against Web content leaking into Studio output.
         builder.Services.AddDeckFlowOracleTagCardIndex(Path.Combine(AppContext.BaseDirectory, "oracle-tags", "latest.json"));
         builder.Services.AddStudioFeatureFlags();
+        builder.Services.AddAgentWorkbench();
         builder.Services.AddDeckFlowDeckImporters();
         builder.Services.AddOptions<CreatorStyleOptions>().BindConfiguration("CreatorStyle");
         builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath), contentKbDatabasePath);
@@ -283,6 +284,7 @@ public partial class Program
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestQueueCoordinator>();
         // Why: one state per circuit preserves in-app navigation state and isolates browser tabs and users.
         // A full reload creates a new circuit with fresh state.
+        builder.Services.AddScoped<DeckFlow.Studio.Services.NavRailState>();
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.HarvestSessionState>();
         // Why: exclusion changes use the scoped HarvestSessionState and IContentMaintenanceOrchestrator.
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.VideoExclusionCoordinator>();

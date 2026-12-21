@@ -1,0 +1,12 @@
+@if (Text is not null)
+{
+    <p id="@Id" class="disabled-control-hint">@Text</p>
+}
+
+@code {
+    /// <summary>The ID referenced by the disabled control.</summary>
+    [Parameter, EditorRequired] public string Id { get; init; } = "";
+
+    /// <summary>The visible reason, or null when the control is enabled.</summary>
+    [Parameter] public string? Text { get; init; }
+}

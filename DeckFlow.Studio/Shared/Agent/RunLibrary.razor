@@ -1,0 +1,66 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+<section aria-labelledby="run-library-heading">
+    <h2 id="run-library-heading">Run library</h2>
+    @if (IsPreview)
+    {
+        <p>Preview runs · Sample data</p>
+    }
+    <button type="button" class="btn btn-primary" @onclick="OnNewRun">New run</button>
+    <label>Mode
+        <select class="form-select" @bind="_mode">
+            <option value="">All modes</option>
+            @foreach (var mode in Enum.GetValues<AgentMode>())
+            {
+                <option value="@mode">@AgentDisplayText.Format(mode)</option>
+            }
+        </select>
+    </label>
+    <label>Status
+        <select class="form-select" @bind="_status">
+            <option value="">All statuses</option>
+            @foreach (var status in Runs.Select(run => run.State).Distinct().Order())
+            {
+                <option value="@status">@status</option>
+            }
+        </select>
+    </label>
+    @if (VisibleRuns.Length == 0)
+    {
+        <p>@(Runs.Count == 0 ? "No runs found." : "No runs match these filters.")</p>
+    }
+    else
+    {
+        <ul class="run-library">
+            @foreach (var run in VisibleRuns)
+            {
+                <li>
+                    <a href="@($"agent-workbench?run={Uri.EscapeDataString(run.RunId)}")">@run.DisplayName</a>
+                    <span>@string.Join(", ", run.Commanders) · @AgentDisplayText.Format(run.Mode) · @run.CurrentRevisionLabel · @run.State</span>
+                    <time datetime="@run.LastActivity.ToString("O")">@(run.LastActivityLabel ?? run.LastActivity.ToString("u"))</time>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    /// <summary>Gets or sets the runs supplied by the page.</summary>
+    [Parameter] public IReadOnlyList<AgentRunSummary> Runs { get; set; } = [];
+
+    /// <summary>Gets or sets whether the library contains sample data.</summary>
+    [Parameter] public bool IsPreview { get; set; }
+
+    /// <summary>Gets or sets the callback that opens run setup.</summary>
+    [Parameter] public EventCallback OnNewRun { get; set; }
+
+    private string _mode = "";
+    private string _status = "";
+
+    private AgentRunSummary[] VisibleRuns => Runs
+        .Where(run => (_mode.Length == 0 || run.Mode.ToString() == _mode)
+            && (_status.Length == 0 || run.State == _status))
+        .OrderByDescending(run => run.LastActivity)
+        .ToArray();
+}

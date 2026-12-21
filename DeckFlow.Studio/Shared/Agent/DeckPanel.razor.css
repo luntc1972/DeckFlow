@@ -1,0 +1,16 @@
+.proposal-marker {
+    border: 1px solid;
+    border-radius: var(--sp-3);
+    padding-inline: var(--sp-1);
+    white-space: nowrap;
+}
+
+.proposal-marker-in {
+    background-color: var(--studio-success-bg);
+    color: var(--studio-success-text);
+}
+
+.proposal-marker-out {
+    background-color: var(--studio-secondary-bg);
+    color: var(--studio-secondary);
+}

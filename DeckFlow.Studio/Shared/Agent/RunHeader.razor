@@ -1,0 +1,53 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+@{ var run = Snapshot.Run; }
+<header>
+    <div class="run-line">
+        <div class="run-heading">
+            <button type="button" class="btn btn-link p-0 run-library-link" @onclick="OnOpenLibrary">Run library</button>
+            <span aria-hidden="true">/</span>
+            <h1>@run.DisplayName</h1>
+            <dl class="run-meta">
+                <div><dt class="visually-hidden">Mode</dt><dd>@AgentDisplayText.Format(run.Mode)</dd></div>
+                <div><dt class="visually-hidden">Revision</dt><dd>@run.CurrentRevisionLabel</dd></div>
+                <div><dt class="visually-hidden">Cards</dt><dd>@run.CardCount@(run.TargetCardCount is { } target ? $" / {target}" : "") cards</dd></div>
+                <div><dt class="visually-hidden">Run state</dt><dd><span class="run-state-pill">@run.State</span></dd></div>
+                <div><dt class="visually-hidden">Autonomy</dt><dd>@run.AutonomyLabel</dd></div>
+                @if (Snapshot.StoppingReason is { } stoppingReason)
+                {
+                    <div><dt class="visually-hidden">Stopping reason</dt><dd>@AgentDisplayText.Format(stoppingReason)</dd></div>
+                }
+            </dl>
+            <details>
+                <summary>Run details</summary>
+                <dl class="run-details">
+                    <div><dt>Commanders</dt><dd>@string.Join(", ", run.Commanders)</dd></div>
+                    <div><dt>Knowledge</dt><dd>@run.KnowledgeSource</dd></div>
+                    <div><dt>Candidate pool</dt><dd>@AgentDisplayText.Format(run.CandidatePool)</dd></div>
+                    @if (run.Mode != AgentMode.Analyze && Snapshot.SelectedFinalRevisionId is { } finalRevision)
+                    {
+                        <div><dt>Final revision</dt><dd class="final-revision-id">@finalRevision</dd></div>
+                    }
+                </dl>
+            </details>
+        </div>
+        <div class="run-actions">@Actions</div>
+    </div>
+@if (Snapshot.IsPreview)
+{
+    <div class="preview-banner">Preview data — not connected to the agent</div>
+}
+
+</header>
+
+@code {
+    /// <summary>Run controls supplied by the workbench.</summary>
+    [Parameter] public RenderFragment? Actions { get; init; }
+
+    /// <summary>Gets or sets the callback that returns to the run library.</summary>
+    [Parameter] public EventCallback OnOpenLibrary { get; set; }
+
+    /// <summary>Gets or sets the workbench snapshot.</summary>
+    [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+}

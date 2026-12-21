@@ -1,0 +1,12 @@
+.proposal-card {
+    border: 1px solid var(--studio-border);
+}
+
+/* RevisionChanges renders Additions followed by Removals. */
+article ::deep > section:first-of-type > h5 {
+    color: var(--studio-success-text);
+}
+
+article ::deep > section:nth-of-type(2) > h5 {
+    color: var(--studio-secondary);
+}

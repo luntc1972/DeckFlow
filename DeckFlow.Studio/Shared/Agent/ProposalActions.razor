@@ -1,0 +1,137 @@
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        @if (Observe.Visible)
+        {
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Observe.Enabled)" aria-describedby="@Description(Observe)" @onclick="OnObserve">Request more observations</button>
+        }
+        @if (Explanation.Visible)
+        {
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Explanation.Enabled)" aria-describedby="@Description(Explanation, hintId: _explanationHintId)" @onclick="OnExplanation">Request explanation</button>
+        }
+        @if (Compare.Visible)
+        {
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Compare.Enabled)" aria-describedby="@Description(Compare)" @onclick="OnCompare">Compare</button>
+        }
+    </div>
+    <div class="d-flex flex-wrap align-items-end gap-2">
+        @if (Reject.Visible)
+        {
+            @if (_rejectOpen)
+            {
+                <label>Rejection reason (required)
+                    <input class="form-control" id="@_rejectReasonId" required maxlength="2048" @ref="_reasonInput"
+                           @bind="_reason" @bind:event="oninput" disabled="@(!Reject.Enabled)" />
+                </label>
+                <button type="button" class="btn btn-outline-secondary decision-reject" disabled="@(!Reject.Enabled || string.IsNullOrWhiteSpace(_reason))"
+                        aria-describedby="@(Reject.Enabled && string.IsNullOrWhiteSpace(_reason) ? _rejectHintId : RejectDescription)" @onclick="RejectAsync">Reject</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-outline-secondary decision-reject" disabled="@(!Reject.Enabled)"
+                        aria-describedby="@RejectDescription" @onclick="RevealReject">Reject…</button>
+            }
+        }
+        @if (!Analyze && Accept.Visible)
+        {
+            <button type="button" class="btn btn-primary decision-accept" disabled="@(!Accept.Enabled)" aria-describedby="@Description(Accept, primary: true)" @onclick="OnAccept">Accept</button>
+        }
+    </div>
+</div>
+@if (!Analyze && Accept.Visible && !Accept.Enabled)
+{
+    <DisabledControlHint Id="@_acceptHintId" Text="@(DecisionTargetReason ?? (NoEligibleProposal ? "No proposal is eligible to accept." : DisabledReason))" />
+}
+@if (Explanation.Visible && !Explanation.Enabled)
+{
+    <span id="@_explanationHintId" class="@(PrimaryHintOnly ? "visually-hidden" : "workbench-meta")">@(ExplanationReason ?? DisabledReason)</span>
+}
+@if (DecisionTargetReason is not null && Reject.Visible && !Reject.Enabled)
+{
+    <span id="@_decisionHintId" class="@(!Analyze && Accept.Visible ? "visually-hidden" : "workbench-meta")">@DecisionTargetReason</span>
+}
+@if ((Reject.Visible && !Reject.Enabled && DecisionTargetReason is null) || (Compare.Visible && !Compare.Enabled)
+    || (Observe.Visible && !Observe.Enabled))
+{
+    <span id="@_hintId" class="@(PrimaryHintOnly ? "visually-hidden" : "workbench-meta")">@DisabledReason</span>
+}
+@if (_rejectOpen && Reject.Enabled && string.IsNullOrWhiteSpace(_reason))
+{
+    <span id="@_rejectHintId" class="visually-hidden">Enter a rejection reason.</span>
+}
+
+@code {
+    /// <summary>Whether the proposal is a saved Analyze alternative.</summary>
+    [Parameter] public bool Analyze { get; init; }
+    /// <summary>Page-supplied availability for acceptance.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Accept { get; init; }
+    /// <summary>Page-supplied availability for rejection.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Reject { get; init; }
+    /// <summary>Page-supplied availability for comparison.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Compare { get; init; }
+    /// <summary>Page-supplied availability for an explanation.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Explanation { get; init; }
+    /// <summary>Page-supplied availability for additional observations.</summary>
+    [Parameter] public (bool Visible, bool Enabled) Observe { get; init; }
+    /// <summary>Raised when the owner requests acceptance.</summary>
+    [Parameter] public EventCallback OnAccept { get; init; }
+    /// <summary>Raised when the owner requests rejection with a required reason.</summary>
+    [Parameter] public EventCallback<string> OnReject { get; init; }
+    /// <summary>Raised when the owner requests comparison.</summary>
+    [Parameter] public EventCallback OnCompare { get; init; }
+    /// <summary>Raised when the owner requests an explanation.</summary>
+    [Parameter] public EventCallback OnExplanation { get; init; }
+    /// <summary>Raised when the owner requests additional observations.</summary>
+    [Parameter] public EventCallback OnObserve { get; init; }
+    /// <summary>Explains why proposal review actions are unavailable.</summary>
+    [Parameter] public string DisabledReason { get; init; } = "Action unavailable for this proposal.";
+
+    /// <summary>Explains why the displayed proposal cannot be accepted or rejected.</summary>
+    [Parameter] public string? DecisionTargetReason { get; init; }
+
+    /// <summary>Explains why an explanation cannot be requested.</summary>
+    [Parameter] public string? ExplanationReason { get; init; }
+
+    /// <summary>Whether a connected run has no proposal eligible for acceptance.</summary>
+    [Parameter] public bool NoEligibleProposal { get; init; }
+
+    /// <summary>Whether only the primary action's disabled reason is visible.</summary>
+    [Parameter] public bool PrimaryHintOnly { get; init; }
+
+    private readonly string _hintId = $"workbench-proposal-hint-{Guid.NewGuid():N}";
+    private string _acceptHintId => $"{_hintId}-accept";
+    private string _explanationHintId => $"{_hintId}-explanation";
+    private string _decisionHintId => $"{_hintId}-decision";
+    private string _rejectHintId => $"{_hintId}-reject";
+
+    private string? RejectDescription => Description(Reject, hintId: DecisionTargetReason is null ? null : _decisionHintId);
+
+    private string? Description((bool Visible, bool Enabled) action, bool primary = false, string? hintId = null) =>
+        action.Enabled ? null : hintId ?? (primary ? _acceptHintId : _hintId);
+
+    private string _rejectReasonId => $"{_hintId}-reason";
+    private ElementReference _reasonInput;
+    private bool _rejectOpen;
+    private bool _focusReason;
+    private string _reason = "";
+
+    private void RevealReject()
+    {
+        _rejectOpen = true;
+        _focusReason = true;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusReason)
+        {
+            _focusReason = false;
+            await _reasonInput.FocusAsync();
+        }
+    }
+
+    private Task RejectAsync() => Reject.Enabled && !string.IsNullOrWhiteSpace(_reason)
+        ? OnReject.InvokeAsync(_reason)
+        : Task.CompletedTask;
+
+}

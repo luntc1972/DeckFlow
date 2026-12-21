@@ -1,4 +1,7 @@
 using Bunit;
+using DeckFlow.Studio.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using DeckFlow.Studio.Shared;
 
 namespace DeckFlow.Studio.Tests;
@@ -9,6 +12,13 @@ namespace DeckFlow.Studio.Tests;
 /// </summary>
 public sealed class NavMenuTests : BunitContext
 {
+    /// <summary>Registers the scoped navigation rail state for component renders.</summary>
+    public NavMenuTests()
+    {
+        Services.AddScoped<NavRailState>();
+        JSInterop.Setup<string>("studioTheme.get").SetResult(StudioTheme.Light);
+    }
+
     // ── A3: Primary links and content pipeline destinations ──────────────────
 
     [Fact]
@@ -105,19 +115,19 @@ public sealed class NavMenuTests : BunitContext
         var cut = Render<NavMenu>();
         var headers = cut.FindAll(".nav-section-header").Select(header => header.TextContent.Trim());
 
-        Assert.Equal(new[] { "Content Pipeline", "Creator Style", "Tools", "Harvest Exclusions" }, headers);
+        Assert.Equal(new[] { "Content Pipeline", "Creator Style", "Deck Agent", "Tools", "Harvest Exclusions" }, headers);
     }
 
     // ── A3/91-07: All destinations are present (count check) ──────────────────
 
     [Fact]
-    public void NavMenu_Renders_AllThirteenDestinations()
+    public void NavMenu_Renders_AllFourteenDestinations()
     {
         var cut = Render<NavMenu>();
         var navLinks = cut.FindAll("nav a.nav-link");
         // Home, Workflow Guide, Harvest Creators, Harvest, Review, Publish, Published,
-        // Creator Profile, Deck Builders, Creator Style, YouTube Export, Skipped, Blocked = 13
-        Assert.Equal(13, navLinks.Count);
+        // Creator Profile, Deck Builders, Creator Style, Agent Workbench, YouTube Export, Skipped, Blocked = 14
+        Assert.Equal(14, navLinks.Count);
         cut.Find("a[href='published']");
         cut.Find("a[href='creator-profile']");
         cut.Find("a[href='deck-builders']");
@@ -135,7 +145,7 @@ public sealed class NavMenuTests : BunitContext
         Assert.Equal(new[]
         {
             "", "guide", "creators", "harvest", "review", "publish", "published",
-            "creator-profile", "deck-builders", "creator-style", "youtube-export", "skipped", "blocked"
+            "creator-profile", "deck-builders", "creator-style", "agent-workbench", "youtube-export", "skipped", "blocked"
         }, hrefs);
     }
 
@@ -194,4 +204,67 @@ public sealed class NavMenuTests : BunitContext
         Assert.True(cut.Find("#studio-nav-menu").ClassList.Contains("collapse"));
         Assert.Equal("false", cut.Find(".navbar-toggler").GetAttribute("aria-expanded"));
     }
+
+    /// <summary>Checks the desktop toggle's accessible state and click behavior.</summary>
+    [Fact]
+    public void RailToggle_ReflectsTheStateAndTogglesIt()
+    {
+        var cut = Render<NavMenu>();
+
+        Assert.Equal("studio-nav-menu", cut.Find("button.nav-rail-toggle[type=button]").GetAttribute("aria-controls"));
+        Assert.Equal("true", cut.Find(".nav-rail-toggle").GetAttribute("aria-expanded"));
+        Assert.Equal("Collapse navigation", cut.Find(".nav-rail-toggle").GetAttribute("aria-label"));
+        Assert.Empty(cut.FindAll(".nav-rail-collapsed"));
+
+        cut.Find(".nav-rail-toggle").Click();
+
+        Assert.Equal("false", cut.Find(".nav-rail-toggle").GetAttribute("aria-expanded"));
+        Assert.Equal("Expand navigation", cut.Find(".nav-rail-toggle").GetAttribute("aria-label"));
+        Assert.Single(cut.FindAll(".nav-rail-collapsed"));
+        Assert.True(Services.GetRequiredService<NavRailState>().IsCollapsed("/"));
+    }
+
+    /// <summary>Checks that every rail destination retains its text and tooltip.</summary>
+    [Fact]
+    public void CollapsedRail_RetainsLinkTextsAndTitles()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench");
+        var cut = Render<NavMenu>();
+        var links = cut.FindAll("nav a.nav-link");
+
+        Assert.Equal(14, links.Count);
+        Assert.All(links, link =>
+        {
+            var label = link.QuerySelector(".nav-link-label");
+            Assert.NotNull(label);
+            Assert.False(string.IsNullOrWhiteSpace(label.TextContent));
+            Assert.Equal(link.TextContent.Trim(), label.TextContent);
+            Assert.Equal(label.TextContent, link.GetAttribute("title"));
+        });
+
+        Assert.Equal("About", cut.Find("a.nav-footer-link").GetAttribute("title"));
+    }
+
+    /// <summary>Checks route defaults and the precedence of an explicit choice.</summary>
+    [Fact]
+    public async Task Navigation_UsesRouteDefaultUntilOwnerChooses()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var cut = Render<NavMenu>();
+
+        Assert.Empty(cut.FindAll(".nav-rail-collapsed"));
+        await cut.InvokeAsync(() => navigation.NavigateTo("/agent-workbench?run=x"));
+        Assert.Single(cut.FindAll(".nav-rail-collapsed"));
+        cut.Find(".nav-rail-toggle").Click();
+
+        await cut.InvokeAsync(() =>
+        {
+            navigation.NavigateTo("/");
+            navigation.NavigateTo("/agent-workbench");
+        });
+
+        Assert.Empty(cut.FindAll(".nav-rail-collapsed"));
+        Assert.Equal("true", cut.Find(".nav-rail-toggle").GetAttribute("aria-expanded"));
+    }
+
 }

@@ -1,8 +1,20 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
+﻿@using DeckFlow.Studio.Services
+@implements IDisposable
+@inject NavRailState RailState
+@inject NavigationManager Navigation
+
+<div class="nav-rail @(RailCollapsed ? "nav-rail-collapsed" : null)">
+<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand studio-wordmark" href=""><img src="img/deckflow-studio-icon.svg" alt="" class="studio-brand-logo" width="28" height="28">DeckFlow Studio</a>
+        <a class="navbar-brand studio-wordmark" href=""><img src="img/deckflow-studio-icon.svg" alt="" class="studio-brand-logo" width="28" height="28"><span class="nav-link-label">DeckFlow Studio</span></a>
         <button title="Navigation menu" class="navbar-toggler" aria-controls="studio-nav-menu" aria-expanded="@((!collapseNavMenu).ToString().ToLowerInvariant())" @onclick="ToggleNavMenu">
             <span class="navbar-toggler-icon"></span>
+        </button>
+        <button type="button" class="nav-rail-toggle" aria-controls="studio-nav-menu"
+                aria-expanded="@((!RailCollapsed).ToString().ToLowerInvariant())"
+                aria-label="@(RailCollapsed ? "Expand navigation" : "Collapse navigation")"
+                @onclick="ToggleRail">
+            <span class="oi @(RailCollapsed ? "oi-chevron-right" : "oi-chevron-left")" aria-hidden="true"></span>
         </button>
     </div>
 </div>
@@ -10,86 +22,127 @@
 <div id="studio-nav-menu" class="@NavMenuCssClass" @onclick="CollapseNavMenu">
     <nav class="flex-column">
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="oi oi-home" aria-hidden="true"></span> Home
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All" title="@(RailTitle("Home"))">
+                <span class="oi oi-home" aria-hidden="true"></span> <span class="nav-link-label">Home</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="guide">
-                <span class="oi oi-book" aria-hidden="true"></span> Workflow Guide
+            <NavLink class="nav-link" href="guide" title="@(RailTitle("Workflow Guide"))">
+                <span class="oi oi-book" aria-hidden="true"></span> <span class="nav-link-label">Workflow Guide</span>
             </NavLink>
         </div>
         <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
         <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Content Pipeline">Content Pipeline</div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="creators">
-                <span class="oi oi-people" aria-hidden="true"></span> Harvest Creators
+            <NavLink class="nav-link" href="creators" title="@(RailTitle("Harvest Creators"))">
+                <span class="oi oi-people" aria-hidden="true"></span> <span class="nav-link-label">Harvest Creators</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="harvest">
-                <span class="oi oi-cloud-download" aria-hidden="true"></span> Harvest
+            <NavLink class="nav-link" href="harvest" title="@(RailTitle("Harvest"))">
+                <span class="oi oi-cloud-download" aria-hidden="true"></span> <span class="nav-link-label">Harvest</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="review">
-                <span class="oi oi-task" aria-hidden="true"></span> Review
+            <NavLink class="nav-link" href="review" title="@(RailTitle("Review"))">
+                <span class="oi oi-task" aria-hidden="true"></span> <span class="nav-link-label">Review</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="publish">
-                <span class="oi oi-cloud-upload" aria-hidden="true"></span> Publish
+            <NavLink class="nav-link" href="publish" title="@(RailTitle("Publish"))">
+                <span class="oi oi-cloud-upload" aria-hidden="true"></span> <span class="nav-link-label">Publish</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="published">
-                <span class="oi oi-book" aria-hidden="true"></span> Published
+            <NavLink class="nav-link" href="published" title="@(RailTitle("Published"))">
+                <span class="oi oi-book" aria-hidden="true"></span> <span class="nav-link-label">Published</span>
             </NavLink>
         </div>
         <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
         <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Creator Style">Creator Style</div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="creator-profile">
-                <span class="oi oi-person" aria-hidden="true"></span> Creator Profile
+            <NavLink class="nav-link" href="creator-profile" title="@(RailTitle("Creator Profile"))">
+                <span class="oi oi-person" aria-hidden="true"></span> <span class="nav-link-label">Creator Profile</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="deck-builders">
-                <span class="oi oi-list" aria-hidden="true"></span> Deck Builders
+            <NavLink class="nav-link" href="deck-builders" title="@(RailTitle("Deck Builders"))">
+                <span class="oi oi-list" aria-hidden="true"></span> <span class="nav-link-label">Deck Builders</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="creator-style">
-                <span class="oi oi-pencil" aria-hidden="true"></span> Creator Style
+            <NavLink class="nav-link" href="creator-style" title="@(RailTitle("Creator Style"))">
+                <span class="oi oi-pencil" aria-hidden="true"></span> <span class="nav-link-label">Creator Style</span>
+            </NavLink>
+        </div>
+        <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
+        <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Deck Agent">Deck Agent</div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="agent-workbench" title="@(RailTitle("Agent Workbench"))">
+                <span class="oi oi-layers" aria-hidden="true"></span> <span class="nav-link-label">Agent Workbench</span>
             </NavLink>
         </div>
         <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
         <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Tools">Tools</div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="youtube-export">
-                <span class="oi oi-data-transfer-download" aria-hidden="true"></span> YouTube Export
+            <NavLink class="nav-link" href="youtube-export" title="@(RailTitle("YouTube Export"))">
+                <span class="oi oi-data-transfer-download" aria-hidden="true"></span> <span class="nav-link-label">YouTube Export</span>
             </NavLink>
         </div>
         <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
         <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Harvest Exclusions">Harvest Exclusions</div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="skipped">
-                <span class="oi oi-media-skip-forward" aria-hidden="true"></span> Skipped
+            <NavLink class="nav-link" href="skipped" title="@(RailTitle("Skipped"))">
+                <span class="oi oi-media-skip-forward" aria-hidden="true"></span> <span class="nav-link-label">Skipped</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="blocked">
-                <span class="oi oi-ban" aria-hidden="true"></span> Blocked
+            <NavLink class="nav-link" href="blocked" title="@(RailTitle("Blocked"))">
+                <span class="oi oi-ban" aria-hidden="true"></span> <span class="nav-link-label">Blocked</span>
             </NavLink>
         </div>
     </nav>
     <div class="nav-footer px-3 pb-3 pt-2">
         <div class="nav-section-divider mb-2" aria-hidden="true"></div>
-        <a class="nav-footer-link" href="https://www.deckflow.gg" target="_blank" rel="noopener noreferrer">About</a>
+        <a class="nav-footer-link" href="https://www.deckflow.gg" target="_blank" rel="noopener noreferrer" title="@(RailTitle("About"))"><span class="oi oi-info nav-footer-icon" aria-hidden="true"></span><span class="nav-link-label">About</span></a>
+        <ThemeSwitch Collapsed="RailCollapsed" />
     </div>
 </div>
 
+</div>
+
 @code {
+    private string CurrentRoute => Navigation.ToBaseRelativePath(Navigation.Uri);
+
+    private bool RailCollapsed => RailState.IsCollapsed(CurrentRoute);
+
+    protected override void OnInitialized()
+    {
+        RailState.Changed += OnRailChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private string? RailTitle(string label) => RailCollapsed ? label : null;
+
+    private void ToggleRail() => RailState.Toggle(CurrentRoute);
+
+    private void OnRailChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (RailState.ExplicitChoice is null)
+        {
+            OnRailChanged();
+        }
+    }
+
+    /// <summary>Releases the circuit and navigation event subscriptions.</summary>
+    public void Dispose()
+    {
+        RailState.Changed -= OnRailChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+
     private bool collapseNavMenu = true;
 
     private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;

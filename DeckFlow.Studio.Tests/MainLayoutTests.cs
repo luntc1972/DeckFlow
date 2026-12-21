@@ -1,4 +1,6 @@
 using Bunit;
+using DeckFlow.Studio.Services;
+using Microsoft.Extensions.DependencyInjection;
 using DeckFlow.Studio.Shared;
 
 namespace DeckFlow.Studio.Tests;
@@ -8,6 +10,13 @@ namespace DeckFlow.Studio.Tests;
 /// </summary>
 public sealed class MainLayoutTests : BunitContext
 {
+    /// <summary>Registers the scoped navigation rail state for component renders.</summary>
+    public MainLayoutTests()
+    {
+        Services.AddScoped<NavRailState>();
+        JSInterop.Setup<string>("studioTheme.get").SetResult(StudioTheme.Light);
+    }
+
     // Why: This invariant protects every new-tab link rendered by MainLayout, including child components.
     [Fact]
     public void MainLayout_EveryNewTabLink_CarriesNoopenerNoreferrer()

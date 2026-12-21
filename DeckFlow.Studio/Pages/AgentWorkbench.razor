@@ -1,0 +1,225 @@
+@page "/agent-workbench"
+@inherits StudioCancellableComponentBase
+@using DeckFlow.Core.Agent.Workbench
+@using DeckFlow.Studio.Models.Agent
+@using DeckFlow.Studio.Services.Agent
+@using DeckFlow.Studio.Shared.Agent
+@inject AgentWorkbenchCoordinator Coordinator
+@inject AgentWorkbenchSessionState Session
+@inject NavigationManager Navigation
+
+<PageTitle>Agent Workbench</PageTitle>
+
+<div class="workbench-page @(_snapshot is null ? null : "workbench-open")">
+@if (_snapshot is null)
+{
+    <h1 class="studio-page-title">Agent Workbench</h1>
+}
+
+@if (_loading)
+{
+    <p role="status">Loading workbench…</p>
+}
+else if (_snapshot is { } snapshot)
+{
+    var compare = Coordinator.CompareOperation(snapshot);
+    var unavailable = snapshot.IsPreview ? "Not connected to the agent" : "Action unavailable for this run.";
+    var compareHint = Coordinator.IsEnabled(snapshot, compare, _historicalRevision) ? null
+        : !snapshot.IsPreview && compare == AgentWorkbenchOperation.CompareRevisions
+            && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
+            ? "Select an earlier revision to compare." : unavailable;
+    var finishEnabled = Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Finish);
+
+    var historyView = _agentView == AgentView.History
+        || (_agentView == AgentView.Comparison && _comparisonReturnView == AgentView.History);
+    var selectedDeckRevision = (historyView || _agentView == AgentView.Export)
+        && _historicalRevision != snapshot.CurrentRevisionId ? _historicalRevision : null;
+    var deckProposal = historyView || selectedDeckRevision is not null ? null : SelectedProposal(snapshot);
+    var proposal = _agentView == AgentView.Proposal ? deckProposal : null;
+    var export = _agentView == AgentView.Export ? ExportRevision(snapshot) : null;
+    <RunHeader Snapshot="snapshot" OnOpenLibrary="OpenLibrary">
+        <Actions>
+            @if (Coordinator.IsVisible(snapshot, AgentWorkbenchOperation.Finish))
+            {
+                <button type="button" class="btn btn-outline-secondary"
+                        disabled="@(!finishEnabled)" aria-describedby="@(finishEnabled ? null : "workbench-finish-hint")"
+                        @onclick="() => ShowResultAsync(token => Coordinator.FinishAsync(snapshot, token))">Finish run</button>
+                <DisabledControlHint Id="workbench-finish-hint" Text="@(finishEnabled ? null : unavailable)" />
+            }
+        </Actions>
+    </RunHeader>
+    <RunHealthSummary Snapshot="snapshot" @key="snapshot.Run.RunId" />
+
+    <div class="workspace">
+        <section class="workspace-panel" id="workbench-stage" aria-labelledby="workbench-stage-heading">
+            <h2 id="workbench-stage-heading">@StageLabel(_agentView)</h2>
+            @switch (_agentView)
+            {
+                case AgentView.Proposal:
+                    @if (proposal is null)
+                    {
+                        <p>No proposals to review.</p>
+                    }
+                    else
+                    {
+                        @if (snapshot.Proposals.Count > 1)
+                        {
+                            var index = ProposalIndex(snapshot);
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2" role="group" aria-label="Proposal navigation">
+                                <span role="status">Proposal @(index + 1) of @snapshot.Proposals.Count</span>
+                                <button type="button" class="btn btn-outline-secondary" disabled="@(index == 0)"
+                                        @onclick="() => MoveProposal(snapshot, -1)">Previous</button>
+                                <button type="button" class="btn btn-outline-secondary" disabled="@(index == snapshot.Proposals.Count - 1)"
+                                        @onclick="() => MoveProposal(snapshot, 1)">Next</button>
+                            </div>
+                        }
+                        <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze" ShowActions="false" />
+                    }
+                    break;
+                case AgentView.Chat:
+                    <AgentConversation Snapshot="snapshot" ComposerOnly="false"
+                                       OnMessage="message => SendConversationMessageAsync(snapshot, message)" />
+                    break;
+                case AgentView.Activity:
+                    <RunActivity Entries="snapshot.Activity" />
+                    break;
+                case AgentView.History:
+                <RevisionTimeline Revisions="snapshot.Revisions" Analyze="IsAnalyze" Current="@snapshot.CurrentRevisionId"
+                                  Selected="@(_historicalRevision ?? snapshot.CurrentRevisionId)" OnSelect="SelectRevisionAsync"
+                                  Rollback="Availability(snapshot, AgentWorkbenchOperation.Rollback, _historicalRevision)"
+                                  RollbackReason="@(!snapshot.IsPreview && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
+                                      ? "Select an earlier revision to roll back to." : unavailable)"
+                                  OnRollback="() => ShowResultAsync(token => Coordinator.RollbackAsync(snapshot, _historicalRevision, token))" />
+                    break;
+                case AgentView.Comparison:
+                    @foreach (var comparison in snapshot.Comparisons)
+                    {
+                        <article>
+                            <RevisionComparison Comparison="comparison" />
+                        </article>
+                    }
+                    break;
+                case AgentView.Export:
+                    @if (!IsAnalyze && snapshot.SelectedFinalRevisionId is { } final && final.ToString() != snapshot.CurrentRevisionId)
+                    {
+                        <p>Selected final revision @(RevisionLabel(snapshot, final.ToString()) ?? "Revision not available") differs from current revision @(RevisionLabel(snapshot, snapshot.CurrentRevisionId) ?? "Revision not available").</p>
+                    }
+                    <ExportDialog Revision="export" RevisionLabel="@ExportRevisionLabel(snapshot, export)" OnClose="CloseExport" />
+                    break;
+            }
+        </section>
+        <section class="workspace-panel deck-panel" id="workbench-deck" aria-labelledby="workbench-deck-heading">
+            <h2 id="workbench-deck-heading">Deck</h2>
+            @if (selectedDeckRevision is { } selected)
+            {
+                <p>Selected revision @(RevisionLabel(snapshot, selected) ?? "Revision not available"). Run health shows the current revision.</p>
+                @if (_selectedExport is { } historical)
+                {
+                    <DeckPanel Cards="historical.Deck" @key="selected" />
+                }
+                else
+                {
+                    <p>Selected revision decklist unavailable.</p>
+                }
+            }
+            else if (!snapshot.HasCurrentDeck)
+            {
+                <p>Current revision decklist unavailable.</p>
+            }
+            else
+            {
+                <DeckPanel Cards="snapshot.Deck" ProposalAdds="@(deckProposal?.Adds ?? [])"
+                           ProposalRemoves="@(deckProposal?.Removes ?? [])" @key="snapshot.Run.RunId" />
+            }
+        </section>
+
+    </div>
+
+    <div class="stage-actions" role="region" aria-label="Stage actions">
+        @if (proposal is not null)
+        {
+            // The coordinator can only dispatch a decision to its single stored proposal.
+            var targetsStoredProposal = snapshot.IsPreview || TargetsStoredProposal(snapshot, proposal);
+            var accept = Availability(snapshot, AgentWorkbenchOperation.Apply);
+            var reject = Availability(snapshot, AgentWorkbenchOperation.Reject);
+            <ProposalActions @key="proposal.PreviewId" Analyze="IsAnalyze"
+                             Accept="(accept.Visible, accept.Enabled && targetsStoredProposal)"
+                             Reject="(reject.Visible, reject.Enabled && targetsStoredProposal)"
+                             Compare="Availability(snapshot, compare, proposal.CandidateRevisionId)"
+                             Explanation="(true, false)" ExplanationReason="@unavailable" Observe="Availability(snapshot, AgentWorkbenchOperation.Observe)"
+                             OnAccept="() => DecideAsync(snapshot, proposal, token => Coordinator.AcceptAsync(snapshot, token))"
+                             OnReject="reason => DecideAsync(snapshot, proposal, token => Coordinator.RejectAsync(snapshot, reason, token))"
+                             NoEligibleProposal="@(!snapshot.IsPreview && !proposal.IsEligible)"
+                             DecisionTargetReason="@(targetsStoredProposal ? null : WrongDecisionTarget)"
+                             DisabledReason="@(snapshot.IsPreview ? unavailable : "Action unavailable for this proposal.")"
+                             OnCompare="() => CompareAsync(snapshot, proposal.CandidateRevisionId)"
+                             OnObserve="() => RequestObservationsAsync(snapshot)" PrimaryHintOnly="true" />
+        }
+        <div hidden="@(_agentView != AgentView.Chat)">
+            <AgentConversation @key="(snapshot.Run.RunId, snapshot.CurrentRevisionId)" Snapshot="snapshot" ComposerOnly="true" PrimarySend="@(_agentView == AgentView.Chat)"
+                               OnSend="submission => SendConversationMessageAsync(snapshot, submission.Text, submission.ConfirmSent)" />
+        </div>
+        @if (_agentView == AgentView.Comparison)
+        {
+            var returnToProposal = _comparisonReturnView == AgentView.Proposal && snapshot.Proposals.Count > 0;
+            <button type="button" class="btn btn-primary" @onclick="() => BackFromComparison(returnToProposal)">
+                @(returnToProposal ? "Back to proposal" : "Back to chat")
+            </button>
+        }
+        else if (_agentView == AgentView.History)
+        {
+            @if (Coordinator.IsVisible(snapshot, compare))
+            {
+                <button type="button" class="btn btn-outline-secondary"
+                        disabled="@(compareHint is not null)" aria-describedby="@(compareHint is null ? null : "workbench-compare-hint")"
+                        @onclick="() => CompareAsync(snapshot, _historicalRevision)">Compare versions</button>
+                @if (compareHint is not null)
+                {
+                    <span id="workbench-compare-hint" class="@(snapshot.IsPreview ? "visually-hidden" : "workbench-meta")">@compareHint</span>
+                }
+            }
+        }
+        else if (_agentView == AgentView.Export)
+        {
+            @if (export is not null)
+            {
+                <a class="btn btn-primary" href="@DecklistDownload(export.GetMoxfieldText())" download="decklist.txt">Download decklist</a>
+            }
+            else
+            {
+                <button type="button" class="btn btn-primary" disabled aria-describedby="workbench-download-hint">Download decklist</button>
+                <DisabledControlHint Id="workbench-download-hint" Text="Selected revision decklist unavailable." />
+            }
+        }
+        <div role="status" aria-live="polite">@_operationMessage</div>
+    </div>
+
+    <div class="stage-dock" role="group" aria-label="Workbench stage views">
+        @foreach (var view in DockViews)
+        {
+            <button type="button" class="@(_agentView == view ? "dock-selected" : null)" aria-pressed="@AriaBool(_agentView == view)"
+                    aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({snapshot.Proposals.Count})" : StageLabel(view))</button>
+        }
+    </div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(RunId))
+    {
+        <p role="status">The selected run is unavailable.</p>
+    }
+    @if (Session.Draft is { } draft)
+    {
+        <RunSetupWizard @key="draft.Fields" Draft="draft.Fields" InitialStep="draft.Step"
+                        OnStepChanged="step => RememberWizardStep(draft.Fields, step)" OnCancel="CancelSetup"
+                        OnDraft="DraftRunAsync" OnInitialize="InitializeRunAsync"
+                        CanDraft="Coordinator.IsVisible(AgentWorkbenchOperation.DraftRunSpec)"
+                        CanInitialize="Coordinator.IsVisible(AgentWorkbenchOperation.Initialize)" />
+        <div role="status" aria-live="polite">@_operationMessage</div>
+    }
+    else
+    {
+        <RunLibrary Runs="_library" IsPreview="Coordinator.IsPreviewLibrary" OnNewRun="ShowSetup" />
+    }
+}
+</div>

@@ -1,0 +1,833 @@
+using System.Collections.Concurrent;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Models.Agent;
+using RunSummary = DeckFlow.Studio.Models.Agent.AgentRunSummary;
+
+namespace DeckFlow.Studio.Services.Agent;
+
+/// <summary>Loads Workbench state and dispatches owner actions through the agent contracts.</summary>
+/// <param name="runs">Loads and initializes runs.</param>
+/// <param name="observations">Provides evidence about deck revisions.</param>
+/// <param name="proposals">Executes proposal and revision actions.</param>
+/// <param name="policy">Reports the configured autonomy level and enforcement.</param>
+public sealed class AgentWorkbenchCoordinator(
+    IAgentRunService runs,
+    IAgentObservationService observations,
+    IAgentProposalService proposals,
+    IAgentExecutionPolicy policy)
+{
+    private readonly Dictionary<string, RunSummary> _library = [];
+    private readonly Dictionary<string, RunView> _runs = [];
+    private readonly ConcurrentDictionary<(string, AgentWorkbenchOperation), Lazy<Task<string>>> _pending = new();
+
+    private sealed record RunView(
+        AgentWorkbenchSnapshot Snapshot,
+        AgentRunStatusSummary? Status = null,
+        AgentProposalPreview? Proposal = null,
+        AgentRevisionChangeSet? Changes = null,
+        IReadOnlyList<AgentRunDeckEntry>? ProposalDeck = null,
+        IReadOnlyList<AgentRunRevisionLineageEntry>? RevisionHistory = null);
+
+    /// <summary>Whether the run library is showing sample runs.</summary>
+    public bool IsPreviewLibrary { get; private set; }
+
+    /// <summary>The identifier of the run selected after initialization.</summary>
+    public Guid? SelectedRunId { get; private set; }
+
+    private string AutonomyLabel => policy.IsEnforced ? AgentDisplayText.Format(policy.Level) : $"{AgentDisplayText.Format(policy.Level)} (not enforced)";
+
+    /// <summary>Loads the run library, using sample runs when the service is disconnected.</summary>
+    /// <param name="cancellationToken">Cancels loading the run library.</param>
+    public async Task<IReadOnlyList<RunSummary>> ListRunsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await runs.ListRunsAsync(new(), cancellationToken);
+        IsPreviewLibrary = result.Outcome == AgentWorkbenchOutcome.NotConnected;
+        if (IsPreviewLibrary)
+        {
+            return PreviewAgentWorkbenchData.CreateRuns();
+        }
+
+        var library = result.Value?.Select(run => new RunSummary(run.RunId.ToString(),
+            run.DisplayName ?? run.RunId.ToString(), run.CommanderNames ?? [], run.Mode,
+            RevisionLabel(run.CurrentRevisionId, KnownRevisionLabel(GetSnapshot(run.RunId.ToString()), run.CurrentRevisionId)),
+            AgentDisplayText.Format(run.State), run.LastActivity)).ToArray() ?? [];
+        foreach (var run in library)
+        {
+            _library[run.RunId] = run;
+        }
+
+        return library;
+    }
+
+    /// <summary>Loads the Workbench snapshot for the requested run.</summary>
+    /// <param name="runId">The identifier from the run library or URL.</param>
+    /// <param name="cancellationToken">Cancels loading the run snapshot.</param>
+    public Task<AgentWorkbenchSnapshot?> LoadAsync(string runId, CancellationToken cancellationToken = default) =>
+        LoadAsync(runId, cancellationToken, refresh: false);
+
+    private async Task<AgentWorkbenchSnapshot?> LoadAsync(string runId, CancellationToken cancellationToken, bool refresh)
+    {
+        if (refresh && !_runs.ContainsKey(runId))
+        {
+            return null;
+        }
+
+        if (!Guid.TryParse(runId, out var id) || id == Guid.Empty)
+        {
+            await ListRunsAsync(cancellationToken);
+            return IsPreviewLibrary ? LoadPreview(runId) : null;
+        }
+
+        var key = id.ToString();
+        var result = await runs.GetStatusAsync(id, cancellationToken);
+        if (refresh && !_runs.ContainsKey(key))
+        {
+            return null;
+        }
+
+        if (result.Outcome == AgentWorkbenchOutcome.NotConnected)
+        {
+            return LoadPreview(runId);
+        }
+
+        if (result.Value is not { } status)
+        {
+            _runs.Remove(key);
+            return null;
+        }
+
+        return await LoadStatusAsync(key, status, cancellationToken, refresh);
+    }
+
+    private AgentWorkbenchSnapshot? LoadPreview(string runId)
+    {
+        if (PreviewAgentWorkbenchData.Find(runId) is not { } preview)
+        {
+            return null;
+        }
+
+        var snapshot = preview with { Run = preview.Run with { AutonomyLabel = AutonomyLabel } };
+        _runs[runId] = new(snapshot);
+        return snapshot;
+    }
+
+    /// <summary>Returns the most recent in-memory snapshot for the specified run.</summary>
+    /// <param name="runId">The identifier of the run to look up.</param>
+    public AgentWorkbenchSnapshot? GetSnapshot(string runId) =>
+        _runs.GetValueOrDefault(Guid.TryParse(runId, out var id) ? id.ToString() : runId)?.Snapshot;
+
+    private async Task<AgentWorkbenchSnapshot?> LoadStatusAsync(string runId, AgentRunStatus status, CancellationToken token, bool refresh)
+    {
+        var history = await runs.GetRevisionHistoryAsync(status.RunId, token);
+        var detail = await runs.GetRevisionAsync(status.RunId, status.Status.CurrentRevisionId, token);
+        var previous = _runs.GetValueOrDefault(runId);
+        // Why: An operation refresh must not recreate a run evicted while its deck was loading.
+        if (refresh && previous is null)
+        {
+            return null;
+        }
+
+        var summary = _library.GetValueOrDefault(runId);
+        var current = status.Status.CurrentRevisionId.ToString();
+        var revisionDetail = detail.Value;
+        string Label(Guid id) => RevisionLabel(id, HistoryLabel(history.Value, id), LineageLabel(revisionDetail, id));
+        // Why: A status response may identify a deck snapshot from a different revision.
+        var deck = status.DecklistRevisionId == status.Status.CurrentRevisionId ? status.Decklist
+            : revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
+                ? revisionDetail.Decklist : null;
+        var cards = (deck ?? []).Select(card => new AgentDeckCardRow(card.Name ?? card.CardId.ToString(),
+            card.Quantity, card.Zone, "", "", null, null, false)).ToArray();
+        var evaluation = revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
+            ? revisionDetail.Evaluation : null;
+        var proposal = previous?.Proposal;
+        var changes = previous?.Changes;
+        var previousProposal = previous?.Snapshot.Proposals.FirstOrDefault();
+        string ProposalLabel(Guid id) => RevisionLabel(id, HistoryLabel(history.Value, id),
+            LineageLabel(revisionDetail, id) ?? (id == proposal?.BaseRevisionId
+                ? previousProposal?.BaseRevisionLabel : previousProposal?.CandidateRevisionLabel));
+        var snapshot = new AgentWorkbenchSnapshot(false,
+            new(runId, summary?.DisplayName ?? runId,
+                summary?.Commanders ?? cards.Where(card => card.Zone == AgentZone.CommandZone).Select(card => card.Name).ToArray(),
+                status.Mode, Label(status.Status.CurrentRevisionId), cards.Sum(card => card.Quantity), null,
+                AgentDisplayText.Format(status.Status.State), AgentDisplayText.Format(status.KnowledgeSource), AutonomyLabel, status.Pool),
+            cards, MapProposal(proposal, status.Status.CurrentRevisionId, changes, previous?.ProposalDeck ?? deck ?? [], ProposalLabel),
+            evaluation?.Gates.Select(MapGate).ToArray() ?? [],
+            evaluation?.Goals.Select(goal => new AgentEvaluationRow(AgentDisplayText.Format(goal.Goal.Kind),
+                GoalStatus(goal),
+                goal.Measurement?.Before?.ToString(System.Globalization.CultureInfo.CurrentCulture),
+                goal.Measurement?.After?.ToString(System.Globalization.CultureInfo.CurrentCulture),
+                goal.Goal.Unit)
+            { Detail = goal.Reason }).ToArray() ?? [],
+            [],
+            history.Value?.Select(revision => new AgentRevisionEntry(revision.RevisionId.ToString(),
+                Label(revision.RevisionId), revision.ParentRevisionId?.ToString(), revision.CreatedAt)).ToArray() ?? [],
+            [])
+        {
+            CurrentRevisionId = current,
+            HasCurrentDeck = deck is not null,
+            CurrentRevisionStatus = evaluation?.Decision == AgentEvaluationDecision.Rejected
+                ? AgentDisplayStatus.Fail : AgentDisplayStatus.Unknown,
+            StoppingReason = evaluation?.StoppingReason ?? previous?.Snapshot.StoppingReason,
+            Evidence = previous?.Snapshot.Evidence ?? [],
+            EvidenceFailure = previous?.Snapshot.EvidenceFailure,
+            FinishEvidenceGaps = previous?.Snapshot.FinishEvidenceGaps ?? [],
+            Activity = previous?.Snapshot.Activity ?? [],
+            Comparisons = previous?.Snapshot.Comparisons ?? [],
+            GoldfishNotApplicable = !status.Goldfish.IsValid
+        };
+
+        snapshot = MapStatusSummary(snapshot, status.Status);
+        _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value);
+        return snapshot;
+    }
+
+    private static string RevisionLabel(Guid id, string? historyLabel = null, string? detailLabel = null) =>
+        id == Guid.Empty ? "Revision not available"
+            : !string.IsNullOrWhiteSpace(historyLabel) ? historyLabel
+            : !string.IsNullOrWhiteSpace(detailLabel) ? detailLabel
+            : $"Revision {id.ToString("N")[..8]}";
+
+    private static string? HistoryLabel(IReadOnlyList<AgentRunRevisionLineageEntry>? history, Guid id) =>
+        history?.FirstOrDefault(revision => revision.RevisionId == id)?.Label;
+
+    private static string? LineageLabel(AgentRunRevisionDetail? detail, Guid id) =>
+        detail is not null && detail.Lineage.RevisionId == id ? detail.Lineage.Label : null;
+
+    private static string? KnownRevisionLabel(AgentWorkbenchSnapshot? snapshot, Guid id) =>
+        snapshot?.Revisions.FirstOrDefault(revision => revision.Id == id.ToString())?.Label
+        ?? (snapshot is not null && snapshot.CurrentRevisionId == id.ToString() ? snapshot.Run.CurrentRevisionLabel : null);
+
+    private static AgentDisplayStatus GoalStatus(AgentGoalEvaluation goal) => goal switch
+    {
+        { MeetsBounds: false } or { Status: AgentGoalEvaluationStatus.RegressionBeyondTolerance } => AgentDisplayStatus.Fail,
+        { Measurement.Status: AgentEvidenceStatus.Partial } => AgentDisplayStatus.Provisional,
+        { Measurement.Status: AgentEvidenceStatus.NoData } => AgentDisplayStatus.NoData,
+        { Measurement.Status: AgentEvidenceStatus.Unavailable } => AgentDisplayStatus.Unavailable,
+        { Status: AgentGoalEvaluationStatus.Assessed } => AgentDisplayStatus.Assessed,
+        { MeetsBounds: true, Measurement.Status: AgentEvidenceStatus.Available } => goal.Status switch
+        {
+            AgentGoalEvaluationStatus.Improved or AgentGoalEvaluationStatus.ToleratedRegression => AgentDisplayStatus.Pass,
+            AgentGoalEvaluationStatus.Neutral => AgentDisplayStatus.NoMeasuredImprovement,
+            _ => AgentDisplayStatus.Unknown
+        },
+        _ => AgentDisplayStatus.Unknown
+    };
+
+    private static AgentBudgetCounter MapBudget(string label, AgentBudgetCounterSnapshot budget) =>
+        new(label, budget.Used, budget.Limit, budget.Remaining, budget.Exhausted);
+
+    // Why: Diagnostic is an inherited violation on a non-final revision. Not applicable describes an
+    // observation tool that did not run, and only an observation result can mark evidence provisional.
+    private static AgentEvaluationRow MapGate(AgentEvaluationGate gate) =>
+        new(gate.Reason, gate.Status switch
+        {
+            AgentEvaluationGateStatus.Passed => AgentDisplayStatus.Pass,
+            AgentEvaluationGateStatus.Failed => AgentDisplayStatus.Fail,
+            AgentEvaluationGateStatus.Diagnostic => AgentDisplayStatus.Inherited,
+            _ => AgentDisplayStatus.Unknown
+        }, null, null, default);
+
+    private static AgentEvaluationRow MapGoal(AgentGoalEvaluation goal) =>
+        new(AgentDisplayText.Format(goal.Goal.Kind), GoalStatus(goal), goal.Measurement?.Before?.ToString(),
+            goal.Measurement?.After?.ToString(), goal.Goal.Unit)
+        { Detail = goal.Reason };
+
+    private static IReadOnlyList<AgentWorkbenchProposal> MapProposal(AgentProposalPreview? proposal, Guid current,
+        AgentRevisionChangeSet? changes, IReadOnlyList<AgentRunDeckEntry> deck, Func<Guid, string> label)
+    {
+        if (proposal is null)
+        {
+            return [];
+        }
+
+        var evaluation = proposal.Evaluation;
+        var eligibility = AgentProposalAcceptance.CanAccept(evaluation, proposal.BaseRevisionId == current);
+        var gates = evaluation.Gates.Select(MapGate).ToArray();
+        var gateStatus = gates.Any(gate => gate.Status == AgentDisplayStatus.Fail) ? AgentDisplayStatus.Fail
+            : gates.Count(gate => gate.Status == AgentDisplayStatus.Pass) > 0
+                && gates.All(gate => gate.Status is AgentDisplayStatus.Pass or AgentDisplayStatus.Inherited)
+                    ? AgentDisplayStatus.Pass : AgentDisplayStatus.Unknown;
+
+        return [new(proposal.PreviewId.Value ?? "", proposal.BaseRevisionId.ToString(),
+            proposal.CandidateRevisionId.ToString(), MapChanges(changes?.Adds), MapChanges(changes?.Removes),
+            eligibility.Allowed, proposal.BaseRevisionId != current, gateStatus, proposal.Rationale ?? "")
+        {
+            BaseRevisionLabel = label(proposal.BaseRevisionId),
+            CandidateRevisionLabel = label(proposal.CandidateRevisionId),
+            Goals = evaluation.Goals.Select(MapGoal).ToArray(),
+            Gates = gates,
+            MeasuredEvidence = evaluation.Goals.Where(goal => goal.Measurement is not null).Select(goal => goal.Reason).ToArray(),
+            QualitativeJudgment = proposal.QualitativeJudgment.Select(judgment => judgment.Reason).ToArray(),
+            Unknowns = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).Select(gate => gate.Reason)
+                .Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown).Select(goal => goal.Reason)).ToArray(),
+            TradeOffs = evaluation.TradeOffs.Select(goal => goal.Reason).ToArray(),
+            EvidenceSources = evaluation.Goals.SelectMany(goal => goal.EvidenceIds)
+                .Concat(proposal.QualitativeJudgment.SelectMany(judgment => judgment.EvidenceIds))
+                .Distinct().Select(id => id.ToString()).ToArray()
+        }];
+
+        IReadOnlyList<AgentCardChange> MapChanges(IReadOnlyList<AgentCardQuantity>? rows) =>
+            rows?.Select(card => new AgentCardChange(deck.FirstOrDefault(entry => entry.CardId == card.CardId)?.Name
+                ?? card.CardId.ToString(), card.Quantity, card.Zone)).ToArray() ?? [];
+    }
+
+    /// <summary>Selects the comparison operation available for the run.</summary>
+    /// <param name="snapshot">The snapshot of the run to compare.</param>
+    public AgentWorkbenchOperation CompareOperation(AgentWorkbenchSnapshot snapshot) =>
+        IsVisible(snapshot, AgentWorkbenchOperation.CompareAnalyze)
+            ? AgentWorkbenchOperation.CompareAnalyze
+            : AgentWorkbenchOperation.CompareRevisions;
+
+    /// <summary>Checks whether the operation catalog allows the owner to see the action.</summary>
+    /// <param name="snapshot">The snapshot that supplies the run mode and pool.</param>
+    /// <param name="operation">The action to check.</param>
+    public bool IsVisible(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation) =>
+        AgentWorkbenchOperationCatalog.IsAllowed(operation, snapshot.Run.Mode, snapshot.Run.CandidatePool, AgentWorkbenchCaller.Owner);
+
+    /// <summary>Checks whether the action can be dispatched for the run.</summary>
+    /// <param name="snapshot">The snapshot of the run to act on.</param>
+    /// <param name="operation">The action to check.</param>
+    /// <param name="historicalRevision">The selected historical revision identifier for actions that require one.</param>
+    public bool IsEnabled(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision = null)
+        => !_pending.ContainsKey((snapshot.Run.RunId, operation)) && CanDispatch(snapshot, operation, historicalRevision);
+
+    private bool CanDispatch(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision)
+    {
+        var view = _runs.GetValueOrDefault(snapshot.Run.RunId);
+        return view?.Status is { } status && !snapshot.IsPreview && IsVisible(snapshot, operation)
+            && view.Snapshot.CurrentRevisionId == snapshot.CurrentRevisionId
+            && !AgentWorkbenchOperationCatalog.IsBlockedByBudget(operation, status.Budget,
+                status.Deadline <= DateTimeOffset.UtcNow, ownerAuthorized: false)
+            && (operation != AgentWorkbenchOperation.Apply || view.Snapshot.Proposals.Any(proposal => proposal.IsEligible))
+            && (operation != AgentWorkbenchOperation.Reject || view.Proposal is not null)
+            && (operation != AgentWorkbenchOperation.Rollback || IsAncestor(snapshot, historicalRevision))
+            && (operation != AgentWorkbenchOperation.CompareRevisions
+                || (historicalRevision != snapshot.CurrentRevisionId
+                    && (snapshot.Revisions.Any(revision => revision.Id == historicalRevision)
+                        || snapshot.Proposals.Any(proposal => proposal.CandidateRevisionId == historicalRevision && !proposal.IsStale))));
+    }
+
+    private static bool IsAncestor(AgentWorkbenchSnapshot snapshot, string? target)
+    {
+        var seen = new HashSet<string>();
+        var revision = snapshot.CurrentRevisionId;
+        while (revision is not null && seen.Add(revision))
+        {
+            revision = snapshot.Revisions.FirstOrDefault(entry => entry.Id == revision)?.ParentId;
+            if (revision is not null && revision == target)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static AgentWorkbenchOperationContext OwnerContext() =>
+        new() { OperationId = Guid.NewGuid(), Caller = AgentWorkbenchCaller.Owner };
+
+    /// <summary>Checks owner actions offered before a run exists.</summary>
+    /// <param name="operation">The setup operation to check.</param>
+    public bool IsVisible(AgentWorkbenchOperation operation) =>
+        AgentWorkbenchOperationCatalog.IsAllowed(operation, AgentMode.Tune, AgentPoolMode.OriginalOnly, AgentWorkbenchCaller.Owner);
+
+    /// <summary>Drafts a run specification from the supplied URL or decklist text.</summary>
+    /// <param name="request">The typed deck source.</param>
+    /// <param name="cancellationToken">Cancels the draft import.</param>
+    public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(
+        AgentDraftRunSpecRequest request, CancellationToken cancellationToken = default) =>
+        request.Validate() is { } validation
+            ? Task.FromResult(AgentWorkbenchResult<AgentRunSpecDraft>.MalformedInput(Guid.Empty, validation))
+            : runs.DraftRunSpecAsync(request, cancellationToken);
+
+    /// <summary>Initializes a run and selects the identifier returned by the run service.</summary>
+    /// <param name="request">The reviewed run specification and budget.</param>
+    /// <param name="cancellationToken">Cancels initialization and loading the new run.</param>
+    /// <param name="import">The last draft result, used for feedback when no spec was available.</param>
+    public async Task<string> InitializeAsync(AgentInitializeRunRequest? request, CancellationToken cancellationToken = default,
+        AgentWorkbenchResult<AgentRunSpecDraft>? import = null)
+    {
+        SelectedRunId = null;
+        if (request is null)
+        {
+            // Why: A disconnected import has no valid spec to send to initialization.
+            return import?.Message ?? "Import a deck before initializing.";
+        }
+
+        if (request.Validate() is { } validation)
+        {
+            return validation;
+        }
+
+        var result = await runs.InitializeAsync(request, OwnerContext(), cancellationToken);
+        if (result.Outcome == AgentWorkbenchOutcome.Succeeded && result.Value is { } status)
+        {
+            SelectedRunId = status.RunId;
+            await LoadStatusAsync(status.RunId.ToString(), status, cancellationToken, refresh: false);
+        }
+
+        return result.Message;
+    }
+
+    /// <summary>Compares the Analyze run or compares the current revision against a historical one.</summary>
+    /// <param name="snapshot">The snapshot of the run to compare.</param>
+    /// <param name="historicalRevision">The historical revision identifier for a revision comparison.</param>
+    /// <param name="token">Cancels the comparison.</param>
+    public Task<string> CompareAsync(AgentWorkbenchSnapshot snapshot, string? historicalRevision, CancellationToken token = default)
+    {
+        var operation = CompareOperation(snapshot);
+        return Dispatch(snapshot, operation, historicalRevision, async (runId, context) =>
+        {
+            if (operation == AgentWorkbenchOperation.CompareAnalyze)
+            {
+                var analysis = await proposals.CompareAnalyzeAsync(runId, token);
+                if (analysis.Outcome != AgentWorkbenchOutcome.Succeeded)
+                {
+                    SetComparisons(snapshot.Run.RunId, []);
+                }
+                else if (analysis.Value is { } report)
+                {
+                    SetComparisons(snapshot.Run.RunId, MapAnalyze(report, id => RevisionLabel(id, KnownRevisionLabel(snapshot, id))));
+                }
+
+                return (analysis.Message, analysis.Outcome);
+            }
+
+            var result = await proposals.CompareRevisionsAsync(runId, Guid.Parse(snapshot.CurrentRevisionId!),
+                Guid.Parse(historicalRevision!), context, token);
+            if (result.Outcome == AgentWorkbenchOutcome.Succeeded)
+            {
+                var first = await runs.GetRevisionAsync(runId, Guid.Parse(snapshot.CurrentRevisionId!), token);
+                var second = await runs.GetRevisionAsync(runId, Guid.Parse(historicalRevision!), token);
+                if (first.Value is { } baseline && second.Value is { } candidate)
+                {
+                    var history = _runs.GetValueOrDefault(snapshot.Run.RunId)?.RevisionHistory;
+                    string Label(AgentRunRevisionDetail detail) => RevisionLabel(detail.Lineage.RevisionId,
+                        HistoryLabel(history, detail.Lineage.RevisionId), detail.Lineage.Label);
+                    SetComparisons(snapshot.Run.RunId, [CompareDecks(baseline, candidate, Label(baseline), Label(candidate)) with
+                    {
+                        BracketEvidence = snapshot.Evidence.Where(evidence => evidence.ObservationTool == AgentObservationTool.Bracket
+                            && (evidence.ObservedRevisionId == baseline.Lineage.RevisionId
+                                || evidence.ObservedRevisionId == candidate.Lineage.RevisionId))
+                            .Select(evidence => $"{evidence.ObservedRevisionLabel ?? "Revision not available"}: {AgentDisplayText.Format(evidence.Status)} ({AgentDisplayText.Format(evidence.Source)})"
+                                + (evidence.IsProvisional ? " — Provisional" : "")).ToArray()
+                    }]);
+                }
+                else
+                {
+                    SetComparisons(snapshot.Run.RunId, []);
+                }
+            }
+            else
+            {
+                SetComparisons(snapshot.Run.RunId, []);
+            }
+
+            return await RecordObservationAsync(snapshot.Run.RunId, result, token);
+        });
+    }
+
+    /// <summary>Runs an observation and records its evidence in the snapshot.</summary>
+    /// <param name="request">The revision and tool to observe.</param>
+    /// <param name="token">Cancels the observation.</param>
+    public Task<string> ObserveAsync(AgentObserveRequest request, CancellationToken token = default) =>
+        Dispatch(_runs[request.RunId.ToString()].Snapshot, AgentWorkbenchOperation.Observe, null,
+            async (_, context) => await RecordObservationAsync(request.RunId.ToString(),
+                await observations.ObserveAsync(request, context, token), token));
+
+    /// <summary>Previews a change set and records the result for proposal actions.</summary>
+    /// <param name="request">The run and proposed changes.</param>
+    /// <param name="token">Cancels the preview.</param>
+    public Task<string> PreviewAsync(AgentPreviewRequest request, CancellationToken token = default)
+    {
+        var key = request.RunId.ToString();
+        return Dispatch(_runs[key].Snapshot, AgentWorkbenchOperation.Preview, null, async (_, context) =>
+        {
+            var result = await proposals.PreviewAsync(request, context, token);
+            if (result.Outcome == AgentWorkbenchOutcome.Succeeded && result.Value is { } proposal
+                && _runs.TryGetValue(key, out var current) && current.Status is { } status)
+            {
+                var additions = request.ChangeSet.Adds.Count == 0 ? null
+                    : (await runs.GetRevisionAsync(request.RunId, proposal.CandidateRevisionId, token)).Value;
+                var removals = request.ChangeSet.Removes.Count == 0 ? null
+                    : (await runs.GetRevisionAsync(request.RunId, proposal.BaseRevisionId, token)).Value;
+                var cards = (additions?.Decklist ?? []).Concat(removals?.Decklist ?? []).ToArray();
+                UpdateRun(key, view => view with
+                {
+                    Proposal = proposal,
+                    Changes = request.ChangeSet,
+                    ProposalDeck = cards,
+                    Snapshot = view.Snapshot with
+                    {
+                        Proposals = MapProposal(proposal, view.Status?.CurrentRevisionId ?? status.CurrentRevisionId, request.ChangeSet, cards,
+                            id => RevisionLabel(id, HistoryLabel(view.RevisionHistory, id),
+                                LineageLabel(additions, id) ?? LineageLabel(removals, id) ?? KnownRevisionLabel(view.Snapshot, id)))
+                    }
+                });
+            }
+
+            await RefreshAsync(key, result.Status, token);
+            return (result.Message, result.Outcome);
+        });
+    }
+
+    /// <summary>Applies the stored proposal if the run and evaluation allow acceptance.</summary>
+    /// <param name="snapshot">The snapshot of the run containing the proposal.</param>
+    /// <param name="token">Cancels proposal acceptance.</param>
+    public Task<string> AcceptAsync(AgentWorkbenchSnapshot snapshot, CancellationToken token = default) =>
+        Dispatch(snapshot, AgentWorkbenchOperation.Apply, null, async (runId, context) =>
+        {
+            var result = await proposals.ApplyAsync(runId, _runs[snapshot.Run.RunId].Proposal!.PreviewId, context, token);
+            await RefreshProposalAsync(snapshot.Run.RunId, result, token);
+            return (result.Message, result.Outcome);
+        });
+
+    /// <summary>Rejects the stored proposal after validating the owner rationale.</summary>
+    /// <param name="snapshot">The snapshot of the run containing the proposal.</param>
+    /// <param name="rationale">The owner’s reason for rejecting the proposal.</param>
+    /// <param name="token">Cancels proposal rejection.</param>
+    public Task<string> RejectAsync(AgentWorkbenchSnapshot snapshot, string rationale, CancellationToken token = default) =>
+        Dispatch(snapshot, AgentWorkbenchOperation.Reject, null, async (runId, context) =>
+        {
+            var request = new AgentRejectRequest
+            {
+                RunId = runId,
+                PreviewId = _runs[snapshot.Run.RunId].Proposal!.PreviewId,
+                Rationale = rationale
+            };
+            if (request.Validate() is { } error)
+            {
+                return (error, AgentWorkbenchOutcome.MalformedInput);
+            }
+
+            var result = await proposals.RejectAsync(request, context, token);
+            await RefreshProposalAsync(snapshot.Run.RunId, result, token);
+            return (result.Message, result.Outcome);
+        });
+
+    /// <summary>Requests a rollback from the current revision to the selected historical revision.</summary>
+    /// <param name="snapshot">The snapshot containing the expected current revision.</param>
+    /// <param name="historicalRevision">The revision identifier to restore.</param>
+    /// <param name="token">Cancels the rollback.</param>
+    public Task<string> RollbackAsync(AgentWorkbenchSnapshot snapshot, string? historicalRevision, CancellationToken token = default) =>
+        Dispatch(snapshot, AgentWorkbenchOperation.Rollback, historicalRevision, async (runId, context) =>
+        {
+            var result = await proposals.RollbackAsync(new()
+            {
+                RunId = runId,
+                ExpectedCurrentRevisionId = Guid.Parse(snapshot.CurrentRevisionId!),
+                TargetRevisionId = Guid.Parse(historicalRevision!)
+            }, context, token);
+            await LoadAsync(snapshot.Run.RunId, token, refresh: true);
+            return (result.Message, result.Outcome);
+        });
+
+    /// <summary>Finishes the run and records the selected final revision.</summary>
+    /// <param name="snapshot">The snapshot of the run to finish.</param>
+    /// <param name="token">Cancels the finish operation.</param>
+    public Task<string> FinishAsync(AgentWorkbenchSnapshot snapshot, CancellationToken token = default) =>
+        Dispatch(snapshot, AgentWorkbenchOperation.Finish, null, async (runId, context) =>
+        {
+            var result = await proposals.FinishAsync(runId, context, token);
+            await RefreshAsync(snapshot.Run.RunId, result.Status, token);
+            if (result.Value is { } outcome)
+            {
+                UpdateRun(snapshot.Run.RunId, view => view with
+                {
+                    Snapshot = view.Snapshot with
+                    {
+                        SelectedFinalRevisionId = outcome.SelectedRevisionId,
+                        StoppingReason = outcome.StoppingReason,
+                        FinishEvidenceGaps = outcome.Uncertainties
+                    }
+                });
+            }
+
+            return (result.Message, result.Outcome);
+        });
+
+    private async Task RefreshProposalAsync(string runId, AgentWorkbenchResult result, CancellationToken token)
+    {
+        if (result.Outcome == AgentWorkbenchOutcome.Succeeded)
+        {
+            UpdateRun(runId, view => view with
+            {
+                Proposal = null,
+                Changes = null,
+                ProposalDeck = null,
+                Snapshot = view.Snapshot with { Proposals = [] }
+            });
+        }
+
+        await LoadAsync(runId, token, refresh: true);
+    }
+
+    private async Task<(string Message, AgentWorkbenchOutcome Outcome)> RecordObservationAsync(string runId, AgentWorkbenchResult<AgentObservationResult> result,
+        CancellationToken token)
+    {
+        if (!_runs.TryGetValue(runId, out var view))
+        {
+            return (result.Message, result.Outcome);
+        }
+
+        var snapshot = view.Snapshot;
+        if (result.Value is { } observation)
+        {
+            var observedRevisionId = observation.RevisionId.ToString();
+            var revisionLabel = snapshot.Revisions.FirstOrDefault(revision => revision.Id == observedRevisionId)?.Label
+                ?? (snapshot.CurrentRevisionId == observedRevisionId ? snapshot.Run.CurrentRevisionLabel : null);
+            var evidence = new AgentEvidenceItem(AgentDisplayText.Format(observation.Tool), observation.Provider, observation.RevisionId,
+                observation.Status, observation.Freshness, observation.Completeness, observation.IsCached,
+                observation.MeasuredAt, observation.IsProvisional)
+            {
+                ObservationTool = observation.Tool,
+                ObservedRevisionLabel = string.IsNullOrWhiteSpace(revisionLabel) || Guid.TryParse(revisionLabel, out _)
+                    ? null : revisionLabel
+            };
+            snapshot = snapshot with { Evidence = [.. snapshot.Evidence, evidence] };
+        }
+
+        _runs[runId] = view with
+        {
+            Snapshot = snapshot with
+            {
+                EvidenceFailure = result.Outcome == AgentWorkbenchOutcome.Succeeded ? null : result.Message
+            }
+        };
+        await RefreshAsync(runId, result.Status, token);
+        return (result.Message, result.Outcome);
+    }
+
+    private Task RefreshAsync(string runId, AgentRunStatusSummary? status, CancellationToken token)
+    {
+        if (!_runs.TryGetValue(runId, out var view))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (status is null || status.CurrentRevisionId.ToString() != view.Snapshot.CurrentRevisionId)
+        {
+            return LoadAsync(runId, token, refresh: true);
+        }
+
+        _runs[runId] = view with { Status = status, Snapshot = MapStatusSummary(view.Snapshot, status) };
+        return Task.CompletedTask;
+    }
+
+    private static AgentWorkbenchSnapshot MapStatusSummary(AgentWorkbenchSnapshot snapshot, AgentRunStatusSummary status)
+    {
+        var budget = status.Budget;
+        return snapshot with
+        {
+            Run = snapshot.Run with { State = AgentDisplayText.Format(status.State) },
+            SelectedFinalRevisionId = status.SelectedRevisionId,
+            UnmetGoals = status.UnmetRequirements,
+            EnabledFlags = status.EnabledFlags,
+            UnverifiedGates = status.UnverifiedGates?.Select(MapGate).ToArray() ?? [],
+            DurationLimit = budget.DurationLimit,
+            DurationUsed = budget.DurationUsed,
+            DurationRemaining = budget.DurationRemaining,
+            Budget = [MapBudget("Observations", budget.Observations), MapBudget("Proposals", budget.Proposals),
+                MapBudget("Accepted revisions", budget.AcceptedRevisions)]
+        };
+    }
+
+    /// <summary>Returns the disconnected conversation response for the selected revision.</summary>
+    /// <param name="snapshot">The run and current revision for the conversation.</param>
+    /// <param name="message">The owner-entered message or suggestion.</param>
+    public Task<AgentWorkbenchResult> SendMessageAsync(AgentWorkbenchSnapshot snapshot, string message) =>
+        Task.FromResult(AgentWorkbenchResult.NotConnected(Guid.Empty, "Conversation is not connected to the agent."));
+
+    /// <summary>Reads export data for a selected revision without changing the run.</summary>
+    /// <param name="snapshot">The run containing the revision.</param>
+    /// <param name="revisionId">The selected revision to read.</param>
+    /// <param name="token">Cancels the revision read.</param>
+    public async Task<AgentRevisionExport?> LoadRevisionExportAsync(AgentWorkbenchSnapshot snapshot,
+        string revisionId, CancellationToken token)
+    {
+        if (revisionId == snapshot.CurrentRevisionId)
+        {
+            return AgentRevisionExport.FromSnapshot(snapshot);
+        }
+
+        if (snapshot.IsPreview)
+        {
+            return PreviewAgentWorkbenchData.FindRevision(snapshot, revisionId);
+        }
+
+        if (!Guid.TryParse(snapshot.Run.RunId, out var runId) || !Guid.TryParse(revisionId, out var revision))
+        {
+            return null;
+        }
+
+        var result = await runs.GetRevisionAsync(runId, revision, token);
+        if (result.Value is not { } detail || detail.Lineage.RevisionId != revision)
+        {
+            return null;
+        }
+
+        var evaluation = detail.Evaluation;
+        var isSelectedFinal = snapshot.SelectedFinalRevisionId == revision;
+        return new()
+        {
+            RevisionId = revisionId,
+            Deck = detail.Decklist.Select(card => new AgentDeckCardRow(card.Name ?? card.CardId.ToString(),
+                card.Quantity, card.Zone, "", "", null, null, false)).ToArray(),
+            Status = evaluation?.Decision == AgentEvaluationDecision.Rejected ? AgentDisplayStatus.Fail
+                : AgentRevisionExport.ExportStatus(evaluation?.Gates.Select(MapGate).ToArray() ?? []),
+            UnmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false).Select(goal => goal.Reason) ?? [])
+                .Concat(isSelectedFinal && snapshot.UnmetGoals is { } unmetGoals ? unmetGoals.Select(goal => goal.Reason) : []).Distinct().ToArray(),
+            EvidenceGaps = (evaluation?.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
+                .Select(gate => gate.Reason) ?? []).Concat(isSelectedFinal ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray(),
+            StoppingReason = isSelectedFinal ? snapshot.StoppingReason ?? evaluation?.StoppingReason : evaluation?.StoppingReason
+        };
+    }
+
+    private void SetComparisons(string runId, IReadOnlyList<AgentRevisionComparison> comparisons)
+    {
+        UpdateRun(runId, view => view with { Snapshot = view.Snapshot with { Comparisons = comparisons } });
+    }
+
+    private static AgentRevisionComparison CompareDecks(AgentRunRevisionDetail first, AgentRunRevisionDetail second,
+        string firstLabel, string secondLabel)
+    {
+        var baseline = first.Decklist.Select(card => new AgentCardChange(card.Name ?? card.CardId.ToString(), card.Quantity, card.Zone)).ToArray();
+        var candidate = second.Decklist.Select(card => new AgentCardChange(card.Name ?? card.CardId.ToString(), card.Quantity, card.Zone)).ToArray();
+        var beforeGoals = first.Evaluation?.Goals ?? [];
+        var afterGoals = second.Evaluation?.Goals ?? [];
+        var gates = (first.Evaluation?.Gates ?? []).Select(gate => (Revision: firstLabel, Gate: gate))
+            .Concat((second.Evaluation?.Gates ?? []).Select(gate => (Revision: secondLabel, Gate: gate))).ToArray();
+
+        return Diff(firstLabel, secondLabel, baseline, candidate) with
+        {
+            Goals = afterGoals.Where(goal => goal.Measurement is not null).Select(goal => MapGoal(goal) with
+            {
+                Before = beforeGoals.FirstOrDefault(before => before.GoalIndex == goal.GoalIndex)?.Measurement?.After?.ToString()
+            }).ToArray(),
+            Legality = GateEvidence(gate => gate.ValidationReason is AgentDeckValidationReason.LegalityUnknown
+                or AgentDeckValidationReason.BannedCard or AgentDeckValidationReason.ColorIdentity or AgentDeckValidationReason.ColorIdentityUnknown),
+            RequiredPackages = GateEvidence(gate => gate.ValidationReason is AgentDeckValidationReason.RequiredPackage
+                or AgentDeckValidationReason.RequiredPackageConditions),
+            TradeOffs = second.Evaluation?.TradeOffs.Select(goal => goal.Reason).ToArray() ?? []
+        };
+
+        string[] GateEvidence(Func<AgentEvaluationGate, bool> matches) =>
+            gates.Where(entry => matches(entry.Gate)).Select(entry =>
+                $"{entry.Revision}: {AgentDisplayText.Format(MapGate(entry.Gate).Status)} — {entry.Gate.Reason}").ToArray();
+    }
+
+    private static IReadOnlyList<AgentRevisionComparison> MapAnalyze(AgentAnalyzeResult report, Func<Guid, string> label)
+    {
+        var versions = report.Ranking.SelectMany((group, index) =>
+            group.VersionIds.Select(id => (Id: id, Group: index, group.Relation))).ToArray();
+        return versions.Zip(versions.Skip(1), (first, second) =>
+        {
+            var firstLabel = label(first.Id);
+            var secondLabel = label(second.Id);
+            var comparison = report.ExactList.ContainsKey(first.Id) && report.ExactList.ContainsKey(second.Id)
+                ? Diff(firstLabel, secondLabel, Cards(first.Id), Cards(second.Id))
+                : new AgentRevisionComparison { First = firstLabel, Second = secondLabel, HasCardChanges = false };
+            var violations = report.FailingVersions.Where(failure => failure.VersionId == first.Id || failure.VersionId == second.Id)
+                .SelectMany(failure => failure.Violations.Concat(failure.Unknowns).Select(gate => (failure.VersionId, Gate: gate))).ToArray();
+            return comparison with
+            {
+                Relation = first.Relation == AgentAnalyzeRankingRelation.Incomparable
+                    || second.Relation == AgentAnalyzeRankingRelation.Incomparable ? AgentAnalyzeRankingRelation.Incomparable
+                    : first.Group == second.Group ? first.Relation : null,
+                Legality = violations.Where(item => item.Gate.ValidationReason is AgentDeckValidationReason.BannedCard
+                    or AgentDeckValidationReason.LegalityUnknown).Select(item => $"{label(item.VersionId)}: {item.Gate.Reason}").ToArray(),
+                RequiredPackages = violations.Where(item => item.Gate.ValidationReason is AgentDeckValidationReason.RequiredPackage
+                    or AgentDeckValidationReason.RequiredPackageConditions).Select(item => $"{label(item.VersionId)}: {item.Gate.Reason}").ToArray(),
+                TradeOffs = report.TradeOffs.Where(finding => finding.VersionId == first.Id || finding.VersionId == second.Id)
+                    .Select(finding => finding.Reason).ToArray()
+            };
+        }).ToArray();
+
+        AgentCardChange[] Cards(Guid id) => report.ExactList.GetValueOrDefault(id)?
+            .Select(card => new AgentCardChange(card.Name ?? "Unknown card", card.Quantity, card.Zone)).ToArray() ?? [];
+    }
+
+    private static AgentRevisionComparison Diff(string first, string second, IReadOnlyList<AgentCardChange> before,
+        IReadOnlyList<AgentCardChange> after) => new()
+        {
+            First = first,
+            Second = second,
+            Adds = Increases(before, after),
+            Removes = Increases(after, before)
+        };
+
+    private static AgentCardChange[] Increases(IReadOnlyList<AgentCardChange> before, IReadOnlyList<AgentCardChange> after) =>
+        after.GroupBy(card => (card.Name, card.Zone)).Select(group => new AgentCardChange(group.Key.Name,
+            group.Sum(card => card.Quantity) - before.Where(card => card.Name == group.Key.Name && card.Zone == group.Key.Zone)
+                .Sum(card => card.Quantity), group.Key.Zone)).Where(card => card.Quantity > 0).ToArray();
+
+    private void UpdateRun(string runId, Func<RunView, RunView> update)
+    {
+        // Why: Refresh may remove a run before its operation completes.
+        if (_runs.TryGetValue(runId, out var view))
+        {
+            _runs[runId] = update(view);
+        }
+    }
+
+    private void RecordActivity(string runId, AgentActivityEntry entry, AgentActivityEntry? previous = null) =>
+        UpdateRun(runId, view => view with
+        {
+            Snapshot = view.Snapshot with
+            {
+                Activity = [.. view.Snapshot.Activity.Where(item => !ReferenceEquals(item, previous)), entry]
+            }
+        });
+
+    private Task<string> Dispatch(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation,
+        string? historicalRevision, Func<Guid, AgentWorkbenchOperationContext, Task<(string Message, AgentWorkbenchOutcome Outcome)>> execute)
+    {
+        var key = (snapshot.Run.RunId, operation);
+        if (_pending.TryGetValue(key, out var pending))
+        {
+            return pending.Value;
+        }
+
+        if (!CanDispatch(snapshot, operation, historicalRevision))
+        {
+            return Task.FromResult(snapshot.IsPreview ? AgentWorkbenchMessages.NotConnected : "This action is unavailable.");
+        }
+
+        return _pending.GetOrAdd(key, _ => new Lazy<Task<string>>(ExecuteAsync)).Value;
+
+        async Task<string> ExecuteAsync()
+        {
+            var entry = new AgentActivityEntry { Operation = AgentDisplayText.Format(operation), State = "Running", Time = DateTimeOffset.UtcNow };
+            RecordActivity(key.Item1, entry);
+            try
+            {
+                var (message, outcome) = await execute(Guid.Parse(snapshot.Run.RunId), OwnerContext());
+                var state = outcome switch
+                {
+                    AgentWorkbenchOutcome.Succeeded => "Completed",
+                    AgentWorkbenchOutcome.Cancelled => "Cancelled",
+                    AgentWorkbenchOutcome.TimedOut => "Timed out",
+                    _ => "Failed"
+                };
+                RecordActivity(key.Item1, entry with { State = state, Outcome = message }, entry);
+                return message;
+            }
+            catch (OperationCanceledException)
+            {
+                const string message = "The operation was cancelled.";
+                RecordActivity(key.Item1, entry with { State = "Cancelled", Outcome = message }, entry);
+                return message;
+            }
+            catch
+            {
+                RecordActivity(key.Item1, entry with { State = "Failed" }, entry);
+                throw;
+            }
+            finally
+            {
+                _pending.TryRemove(key, out _);
+            }
+        }
+    }
+}

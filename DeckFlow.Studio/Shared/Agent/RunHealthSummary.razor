@@ -1,0 +1,78 @@
+@using DeckFlow.Studio.Models.Agent
+
+@{
+    var checks = Snapshot.Gates.Union(Snapshot.UnverifiedGates).Concat(Snapshot.Goals);
+    var passingCount = 0;
+    var attention = new List<AgentEvaluationRow>();
+    foreach (var check in checks)
+    {
+        if (check.Status == AgentDisplayStatus.Pass)
+        {
+            passingCount++;
+        }
+        else
+        {
+            attention.Add(check);
+        }
+    }
+
+    var counters = Snapshot.Budget.Where(item => item.Limit > 0 && item.Used >= item.Limit * 0.8m).ToArray();
+    var durationNearLimit = Snapshot.DurationLimit > TimeSpan.Zero
+        && Snapshot.DurationUsed.Ticks >= Snapshot.DurationLimit.Ticks * 0.8m;
+}
+
+<details class="run-health">
+    <summary>
+        <strong>Run health:</strong>
+        @if (attention.Count == 0)
+        {
+            @(" all checks pass")
+        }
+        @foreach (var check in attention)
+        {
+            <span class="health-pill @(check.Status switch
+            {
+                AgentDisplayStatus.Fail => "health-pill-failing",
+                AgentDisplayStatus.Unknown => "health-pill-unknown",
+                _ => null
+            })"><span aria-hidden="true">@StatusIcon(check.Status)</span> @check.Label @AgentDisplayText.Format(check.Status)</span>
+        }
+        @foreach (var counter in counters)
+        {
+            <span class="health-pill">@($"{counter.Label} {counter.Used} / {counter.Limit}")</span>
+        }
+        @if (durationNearLimit)
+        {
+            <span class="health-pill">@($"Duration {Snapshot.DurationUsed} / {Snapshot.DurationLimit}")</span>
+        }
+        @if (counters.Length == 0 && !durationNearLimit)
+        {
+            <span class="health-pill health-pill-ok">Budget ok</span>
+        }
+        @if (passingCount > 0)
+        {
+            <span class="workbench-meta">@passingCount passing, hidden</span>
+        }
+    </summary>
+    <GoalEvaluationPanel Snapshot="Snapshot" />
+    <EvidenceExplorer Snapshot="Snapshot" />
+    <BudgetIndicator Snapshot="Snapshot" />
+</details>
+
+@code {
+    /// <summary>Gets or sets the workbench snapshot.</summary>
+    [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+
+    private static string StatusIcon(AgentDisplayStatus status) => status switch
+    {
+        AgentDisplayStatus.Fail => "×",
+        AgentDisplayStatus.NotApplicable => "—",
+        AgentDisplayStatus.Inherited => "↳",
+        AgentDisplayStatus.Provisional => "~",
+        AgentDisplayStatus.NoMeasuredImprovement => "–",
+        AgentDisplayStatus.NoData => "∅",
+        AgentDisplayStatus.Unavailable => "!",
+        AgentDisplayStatus.Assessed => "–",
+        _ => "?"
+    };
+}

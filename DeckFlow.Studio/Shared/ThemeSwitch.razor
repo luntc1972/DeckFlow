@@ -1,0 +1,86 @@
+@using DeckFlow.Studio.Services
+@inject IJSRuntime JS
+
+@if (Collapsed)
+{
+    <div class="theme-switch-rail">
+        <button type="button" aria-label="@CycleLabel" title="@CycleLabel" @onclick="() => ApplyAsync(NextTheme)">
+            <span class="oi oi-contrast" aria-hidden="true"></span>
+        </button>
+    </div>
+}
+else
+{
+    <div class="theme-switch" role="group" aria-label="Theme">
+        <span>Theme</span>
+        <div class="theme-options">
+            @foreach (var (value, label) in Options)
+            {
+                <button type="button" aria-pressed="@(CurrentTheme == value ? "true" : "false")"
+                        @onclick="() => ApplyAsync(value)">@label</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (string Value, string Label)[] Options =
+    [
+        (StudioTheme.Light, "Light"),
+        (StudioTheme.Dark, "Dark")
+    ];
+
+    private string? _theme;
+
+    /// <summary>Shows a theme toggle button when the navigation rail is collapsed.</summary>
+    [Parameter] public bool Collapsed { get; set; }
+
+    private string CurrentTheme => _theme ?? StudioTheme.Light;
+
+    private string NextTheme => CurrentTheme switch
+    {
+        StudioTheme.Light => StudioTheme.Dark,
+        _ => StudioTheme.Light
+    };
+
+    private string CycleLabel => $"Theme: {LabelFor(CurrentTheme)}. Switch to {LabelFor(NextTheme)}";
+
+    private static string LabelFor(string theme) => Options.First(option => option.Value == theme).Label;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var renderedTheme = await JS.InvokeAsync<string?>("studioTheme.get");
+            // A choice made while the initial read was pending takes precedence.
+            _theme ??= StudioTheme.Resolve(renderedTheme);
+            StateHasChanged();
+        }
+        catch (Exception ex) when (InteropUnavailable(ex))
+        {
+            // Keep the default available if interop cannot read the page.
+        }
+    }
+
+    private async Task ApplyAsync(string theme)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("studioTheme.set", theme);
+            _theme = theme;
+        }
+        catch (Exception ex) when (InteropUnavailable(ex))
+        {
+            // Retain the last known choice so the controls can be used again.
+        }
+    }
+
+    private static bool InteropUnavailable(Exception ex) =>
+        ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException;
+}

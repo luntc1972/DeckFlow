@@ -1,0 +1,47 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+<h3>Evidence</h3>
+@if (Snapshot.EvidenceFailure is { } failure)
+{
+    <p>Evidence request failed · @failure</p>
+}
+@if (Snapshot.GoldfishNotApplicable)
+{
+    <p>Goldfish · Not applicable</p>
+}
+@if (Snapshot.Evidence.Count > 0)
+{
+    <ul class="evidence-list workbench-evidence">
+        @foreach (var evidence in Snapshot.Evidence)
+        {
+            <li>
+                @evidence.Tool · @AgentDisplayText.Format(evidence.Source) · @(evidence.ObservedRevisionLabel ?? "Revision not available")
+                · @Describe(evidence) · @AgentDisplayText.Format(evidence.Freshness) · @AgentDisplayText.Format(evidence.Completeness)
+                · @(evidence.IsCached ? "Cached" : "Uncached")
+                · <time datetime="@evidence.ObservedAt.ToString("O")">@(evidence.ObservedAtLabel ?? evidence.ObservedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture))</time>
+                @if (evidence.IsProvisional)
+                {
+                    <span class="workbench-marker evidence-marker">Provisional</span>
+                }
+            </li>
+        }
+    </ul>
+}
+
+else
+{
+    <p>Evidence not available.</p>
+}
+
+@code {
+    /// <summary>Gets or sets the workbench snapshot.</summary>
+    [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+
+    private static string Describe(AgentEvidenceItem item) => item.Status switch
+    {
+        AgentEvidenceStatus.NoData when item.Completeness == AgentEvidenceCompleteness.Complete && !item.IsProvisional
+            => "Verified result: no data",
+        _ => AgentDisplayText.Format(item.Status)
+    };
+}

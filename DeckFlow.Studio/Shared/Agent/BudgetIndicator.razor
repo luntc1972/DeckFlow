@@ -1,0 +1,38 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+<h3>Budget</h3>
+@if (Snapshot.Budget.Count == 0)
+{
+    <p>Budget counters not available.</p>
+}
+<ul class="budget-list">
+    @foreach (var counter in Snapshot.Budget)
+    {
+        <li class="budget-row">
+            <span class="budget-label">@counter.Label</span>
+            <span class="budget-values">@counter.Used / @counter.Limit used · @counter.Remaining remaining @(counter.Exhausted ? "· Exhausted" : "")</span>
+            <progress aria-label="@counter.Label" value="@counter.Used" max="@Math.Max(1, counter.Limit)"></progress>
+        </li>
+    }
+    @if (Snapshot.DurationLimit > TimeSpan.Zero)
+    {
+        <li class="budget-row">
+            <span class="budget-label">Duration</span>
+            <span class="budget-values">@Snapshot.DurationUsed / @Snapshot.DurationLimit used · @Snapshot.DurationRemaining remaining @(Snapshot.DurationRemaining <= TimeSpan.Zero ? "· Exhausted" : "")</span>
+        </li>
+    }
+    else
+    {
+        <li>Duration not available.</li>
+    }
+</ul>
+@if (Snapshot.EnabledFlags.Count > 0)
+{
+    <p>Enabled flags · @string.Join(", ", Snapshot.EnabledFlags)</p>
+}
+
+@code {
+    /// <summary>Gets or sets the workbench snapshot.</summary>
+    [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+}

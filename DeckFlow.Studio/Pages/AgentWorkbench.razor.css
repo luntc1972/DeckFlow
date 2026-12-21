@@ -1,0 +1,318 @@
+.workbench-open {
+    height: calc(100dvh - 2 * var(--sp-4));
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+}
+
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+    gap: var(--sp-3);
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.workspace-panel {
+    overflow: auto;
+    background-color: var(--studio-surface);
+    border: 1px solid var(--studio-border);
+    padding: var(--sp-3);
+}
+
+.stage-actions,
+.stage-dock {
+    flex: 0 0 auto;
+    border-top: 1px solid var(--studio-border);
+    padding-block-start: var(--sp-2);
+}
+
+.stage-dock {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+}
+
+.stage-dock button {
+    min-height: 32px;
+    padding: var(--sp-2);
+    background: none;
+    border: 0;
+    border-top: 2px solid transparent;
+    color: var(--studio-muted);
+    cursor: pointer;
+}
+
+.stage-dock .dock-selected {
+    border-top-color: var(--studio-accent);
+    color: color-mix(in srgb, var(--studio-accent) 75%, var(--studio-link));
+    font-weight: var(--fw-semibold);
+}
+
+.workbench-page ::deep h2 {
+    color: var(--studio-link);
+}
+
+.workspace ::deep .workbench-marker,
+.workbench-page ::deep .run-health .workbench-marker {
+    background-color: var(--studio-soft);
+    color: var(--studio-link);
+}
+
+.workbench-page ::deep a:not(.btn),
+.workbench-page ::deep .btn-link {
+    color: var(--studio-link);
+}
+
+.workbench-page ::deep :is(.btn-primary, .btn-outline-secondary) {
+    --studio-button-text: var(--studio-text);
+    --studio-button-bg: transparent;
+    --studio-button-border: var(--studio-control-border);
+    --studio-button-hover-bg: var(--studio-soft);
+    color: var(--studio-button-text);
+    background-color: var(--studio-button-bg);
+    border-color: var(--studio-button-border);
+}
+
+.workbench-page ::deep :is(.btn-primary, .btn-outline-secondary):is(:hover, :focus, :active, .active) {
+    color: var(--studio-button-text);
+    background-color: var(--studio-button-hover-bg);
+    border-color: var(--studio-button-border);
+}
+
+.stage-actions ::deep .btn-primary.decision-accept {
+    --studio-button-text: var(--studio-on-accent);
+    --studio-button-bg: var(--studio-accent-strong);
+    --studio-button-border: var(--studio-accent);
+    --studio-button-hover-bg: color-mix(in srgb, var(--studio-accent-strong) 90%, var(--studio-bg));
+}
+
+.stage-actions ::deep .btn-outline-secondary.decision-reject {
+    --studio-button-text: color-mix(in srgb, var(--studio-danger) 90%, var(--studio-text));
+    --studio-button-border: var(--studio-danger);
+}
+
+.workbench-page ::deep .revision-selected {
+    --studio-button-text: var(--studio-link);
+    --studio-button-border: var(--studio-accent);
+}
+
+.workbench-page ::deep :is(.btn-primary, .btn-outline-secondary):is(:disabled, .disabled) {
+    color: var(--studio-muted);
+    background-color: var(--studio-surface-warm);
+    border-color: var(--studio-control-border);
+    opacity: 1;
+}
+
+.workbench-page ::deep .btn-primary:is(:disabled, .disabled) {
+    color: var(--studio-on-accent);
+    background-color: color-mix(in srgb, var(--studio-accent-strong) 85%, var(--studio-surface));
+    border-color: var(--studio-accent);
+}
+
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+    outline: 2px solid var(--studio-focus);
+    outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+    h1.h4 {
+        margin-block: 0 var(--sp-3);
+    }
+
+    .workspace-panel h2,
+    .revision-comparison h2 {
+        font-size: var(--fs-title);
+        font-weight: var(--fw-regular);
+        margin-block: 0 var(--sp-2);
+    }
+
+    .workspace-panel ::deep summary {
+        font-size: var(--fs-body);
+    }
+
+    .workspace-panel h3,
+    .workspace-panel ::deep h3,
+    .revision-comparison ::deep h3,
+    .workspace ::deep #workbench-export-heading {
+        font-size: var(--fs-body);
+        font-weight: bold;
+        margin-block: var(--sp-2) var(--sp-1);
+    }
+
+    .workspace-panel ::deep h4,
+    .workspace-panel ::deep h5,
+    .workspace-panel ::deep h6,
+    .revision-comparison ::deep h4,
+    .revision-comparison ::deep h5,
+    .revision-comparison ::deep h6 {
+        font-size: var(--fs-meta);
+        font-weight: bold;
+        margin-block: var(--sp-2) var(--sp-1);
+    }
+}
+
+@media (min-width: 768px) {
+    .deck-panel ::deep .deck-card-row {
+        --deck-card-button-border-width: 1px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--sp-1) var(--sp-2);
+        margin-block-end: var(--sp-3);
+    }
+
+    .deck-panel ::deep .deck-card-cost {
+        margin-inline-start: auto;
+        white-space: nowrap;
+    }
+
+    .deck-panel ::deep .deck-card-markers {
+        display: flex;
+        flex: 1 1 100%;
+        padding-inline-start: calc(var(--sp-6) + var(--sp-1) + var(--sp-1) + var(--deck-card-button-border-width));
+        flex-wrap: wrap;
+        gap: var(--sp-1) var(--sp-2);
+    }
+
+    .workspace ::deep .workbench-marker,
+    .workbench-page ::deep .run-health .workbench-marker {
+        display: inline-block;
+        white-space: nowrap;
+        padding-inline: var(--sp-2);
+        border: 1px solid var(--studio-accent);
+        border-radius: var(--sp-3);
+    }
+
+    .workbench-page ::deep .run-health .evidence-marker {
+        margin-inline-start: var(--sp-2);
+    }
+}
+
+@media (min-width: 768px) {
+    .workspace ::deep .deck-card-list,
+    .workbench-page ::deep .evaluation-list,
+    .workbench-page ::deep .budget-list {
+        list-style: none;
+        padding-inline-start: 0;
+        margin-block-end: var(--sp-2);
+    }
+
+    .deck-panel ::deep .deck-card-button {
+        display: grid;
+        flex: 1 1 min-content;
+        grid-template-columns: var(--sp-6) 1fr;
+        align-items: baseline;
+        gap: var(--sp-1);
+        padding: var(--sp-1);
+        background: transparent;
+        border: var(--deck-card-button-border-width) solid transparent;
+        color: var(--studio-link);
+        text-align: start;
+    }
+
+    .deck-panel ::deep .deck-card-quantity {
+        text-align: end;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .deck-panel ::deep .deck-card-button[aria-pressed="true"] {
+        border-color: var(--studio-accent);
+        font-weight: bold;
+    }
+
+    .deck-panel ::deep .deck-card-button:focus-visible {
+        outline: 2px solid var(--studio-focus);
+    }
+
+    .workbench-page ::deep .budget-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--sp-1) var(--sp-2);
+        margin-block-end: var(--sp-2);
+    }
+
+    .workbench-page ::deep .budget-label {
+        flex: 1 0 auto;
+    }
+
+    .workbench-page ::deep .budget-values {
+        min-inline-size: 0;
+    }
+
+    .workbench-page ::deep .budget-row progress {
+        flex-basis: 100%;
+        inline-size: 100%;
+        accent-color: var(--studio-accent-strong);
+    }
+
+    .workbench-page ::deep .evaluation-row {
+        margin-block-end: var(--sp-2);
+    }
+
+    .workbench-page ::deep .evaluation-row-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--sp-1) var(--sp-2);
+    }
+
+    .workbench-page ::deep .evaluation-label {
+        flex: 1 1 min-content;
+    }
+
+    .workbench-page ::deep .evaluation-row .gate-status {
+        margin-inline-start: auto;
+        white-space: nowrap;
+    }
+}
+
+@media (min-width: 768px) {
+    .workspace ::deep .proposal-id,
+    .workbench-page ::deep .workbench-evidence,
+    .workbench-page ::deep .evaluation-detail,
+    .workspace ::deep p.conversation-text,
+    .workspace ::deep dd.conversation-text {
+        overflow-wrap: break-word;
+    }
+
+    .workspace ::deep .workbench-marker {
+        font-size: var(--fs-meta);
+    }
+
+    .workspace ::deep time,
+    .workspace ::deep .workbench-meta,
+    .workbench-page ::deep .run-health .workbench-meta,
+    .stage-actions ::deep .workbench-meta {
+        font-size: var(--fs-meta);
+        color: var(--studio-muted);
+    }
+}
+
+.workbench-page ::deep #workbench-export-text {
+    font-family: var(--studio-font-mono);
+}
+
+@media (min-width: 768px) {
+    .workspace ::deep .workbench-export {
+        margin-block-start: var(--sp-2);
+        padding: var(--sp-3);
+        border: 1px solid var(--studio-border);
+        background-color: var(--studio-surface);
+        color: var(--studio-text);
+    }
+
+    .workspace ::deep .workbench-export :focus-visible {
+        outline: 2px solid var(--studio-focus);
+        outline-offset: 2px;
+    }
+
+    .workspace ::deep .workbench-export :is(select, textarea) {
+        border-color: var(--studio-border);
+        background-color: var(--studio-input);
+        color: var(--studio-text);
+    }
+}

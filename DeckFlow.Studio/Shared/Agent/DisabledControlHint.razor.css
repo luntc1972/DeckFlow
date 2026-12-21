@@ -1,0 +1,7 @@
+@media (min-width: 768px) {
+    .disabled-control-hint {
+        margin-block: var(--sp-1) 0;
+        font-size: var(--fs-meta);
+        color: var(--studio-muted);
+    }
+}

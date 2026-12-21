@@ -9,7 +9,7 @@ main {
 }
 
 .sidebar {
-    background: var(--studio-surface);
+    background: var(--studio-surface-warm);
     border-right: 1px solid var(--studio-border);
 }
 
@@ -29,6 +29,20 @@ main {
         height: 100vh;
         position: sticky;
         top: 0;
+    }
+
+    .sidebar:has(> .nav-rail-collapsed) {
+        width: 3.5rem;
+        flex-shrink: 0;
+        overflow-y: auto;
+    }
+
+    main:has(> .studio-content > .workbench-page) {
+        min-width: 0;
+    }
+
+    .studio-content:has(> .workbench-page) {
+        max-width: none;
     }
 
     article {
