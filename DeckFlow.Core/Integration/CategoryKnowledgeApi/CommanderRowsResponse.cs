@@ -1,6 +1,6 @@
 using DeckFlow.Core.Reporting;
 
-namespace DeckFlow.Web.Services.CategoryKnowledgeApi;
+namespace DeckFlow.Core.Integration.CategoryKnowledgeApi;
 
 /// <summary>
 /// Commander category rows, capped at <c>CategoryKnowledgeApiLimits.MaxCommanderRows</c>.

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Registry;

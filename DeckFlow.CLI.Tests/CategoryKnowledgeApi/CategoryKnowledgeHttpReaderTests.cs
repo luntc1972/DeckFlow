@@ -6,7 +6,7 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Microsoft.Extensions.Logging;
 using Polly;
 using RestSharp;

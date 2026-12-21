@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CategoryKnowledgeApi;
+namespace DeckFlow.Core.Integration.CategoryKnowledgeApi;
 
 /// <summary>Batch request for qualifying canonical card roles on a board.</summary>
 /// <param name="Names">Card names to resolve.</param>

@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CategoryKnowledgeApi;
+namespace DeckFlow.Core.Integration.CategoryKnowledgeApi;
 
 /// <summary>
 /// A single count returned by the category knowledge API.

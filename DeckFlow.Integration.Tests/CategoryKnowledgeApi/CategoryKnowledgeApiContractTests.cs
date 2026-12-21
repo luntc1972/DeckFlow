@@ -6,7 +6,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers.Api;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Xunit;
 

@@ -1,7 +1,7 @@
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Security;
 using DeckFlow.Web.Services.Analytics;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;

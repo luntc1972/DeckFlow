@@ -1,5 +1,5 @@
 using DeckFlow.Web.Infrastructure;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 

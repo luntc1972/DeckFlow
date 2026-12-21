@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using DeckFlow.CLI.CategoryKnowledgeApi;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
 using Polly.Registry;

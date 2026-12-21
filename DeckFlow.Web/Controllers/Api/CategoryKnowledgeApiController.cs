@@ -3,6 +3,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Services;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;

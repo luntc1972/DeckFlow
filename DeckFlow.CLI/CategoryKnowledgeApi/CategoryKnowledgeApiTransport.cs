@@ -1,5 +1,5 @@
 using System.Net;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using Polly;
 using RestSharp;
 

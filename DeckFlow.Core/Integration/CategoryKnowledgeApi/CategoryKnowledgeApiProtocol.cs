@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CategoryKnowledgeApi;
+namespace DeckFlow.Core.Integration.CategoryKnowledgeApi;
 
 /// <summary>
 /// Authentication protocol names for the keyed category knowledge API, shared by the server gate

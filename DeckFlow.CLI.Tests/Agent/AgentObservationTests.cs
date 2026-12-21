@@ -12,7 +12,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.Discovery;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;

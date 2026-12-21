@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.CategoryKnowledgeApi;
+namespace DeckFlow.Core.Integration.CategoryKnowledgeApi;
 
 /// <summary>
 /// Batch category lookup request. Both option fields must be set together or both left null.
