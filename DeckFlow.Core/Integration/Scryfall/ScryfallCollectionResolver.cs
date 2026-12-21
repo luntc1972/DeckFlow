@@ -1,20 +1,19 @@
 using System.Net;
-using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using RestSharp;
 
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>
 /// Shared Scryfall <c>/cards/collection</c> batch resolver for deck-entry inputs.
 /// </summary>
-internal static class ScryfallCollectionResolver
+public static class ScryfallCollectionResolver
 {
     /// <summary>
     /// Resolves deck entries to Scryfall cards using the supplied collection request executor.
     /// </summary>
-    internal static async Task<IReadOnlyList<ScryfallCard>> ResolveCardsAsync(
+    public static async Task<IReadOnlyList<ScryfallCard>> ResolveCardsAsync(
         IReadOnlyList<DeckEntry> deckCards,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>> executeCollectionAsync,
         string errorMessageSuffix,

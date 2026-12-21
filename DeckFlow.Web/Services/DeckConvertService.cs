@@ -6,7 +6,6 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.Http;
-using DeckFlow.Web.Services.Scryfall;
 using Polly;
 using Polly.Registry;
 using RestSharp;

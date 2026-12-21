@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
-using DeckFlow.Core.Agent;
 
-namespace DeckFlow.CLI.Agent;
+namespace DeckFlow.Core.Agent;
 
-internal sealed record AgentCommandRunSpec
+/// <summary>User-authored agent run specification, drafted by tools or read from JSON.</summary>
+public sealed record AgentCommandRunSpec
 {
     /// <summary>Gets the version of the user run specification.</summary>
     public required int SchemaVersion { get; init; }
@@ -46,13 +46,16 @@ internal sealed record AgentCommandRunSpec
     /// <summary>Gets the canonical card names keyed by card ID.</summary>
     public required IReadOnlyDictionary<Guid, CardIdentity> CanonicalCards { get; init; }
 
-    internal sealed record CardIdentity
+    /// <summary>Canonical identity of a card in the run specification.</summary>
+    public sealed record CardIdentity
     {
         /// <summary>Gets the canonical card name.</summary>
         public required string Name { get; init; }
     }
 
-    internal AgentRunInitRequest ToRequest(string budgetPath) => new()
+    /// <summary>Builds the run-initialization request for this specification.</summary>
+    /// <param name="budgetPath">Path of the budget file sealed with the run.</param>
+    public AgentRunInitRequest ToRequest(string budgetPath) => new()
     {
         Initiator = AgentAuthority.User,
         Mode = Mode,
