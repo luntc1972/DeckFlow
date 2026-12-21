@@ -1,8 +1,8 @@
 using System.Text.Json;
 using DeckFlow.Core.Research;
 using DeckFlow.Web.Services;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -44,7 +44,7 @@ public sealed class RoleFloorBaselineProvider : IRoleFloorBaselineProvider
     /// content root.
     /// </summary>
     public RoleFloorBaselineProvider(
-        IWebHostEnvironment env,
+        IHostEnvironment env,
         IMemoryCache cache,
         ILogger<RoleFloorBaselineProvider>? logger = null)
         : this(

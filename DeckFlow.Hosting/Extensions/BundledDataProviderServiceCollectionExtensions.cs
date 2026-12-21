@@ -34,7 +34,7 @@ public static class BundledDataProviderServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         return AddBundledDataProviders(
             services,
-            sp => sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath,
+            sp => sp.GetRequiredService<IHostEnvironment>().ContentRootPath,
             usePackagedBaseDirectoryFallback ? AppContext.BaseDirectory : null);
     }
 

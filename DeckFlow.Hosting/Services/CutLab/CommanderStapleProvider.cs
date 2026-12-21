@@ -3,7 +3,7 @@ using System.Text.Json;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Edhrec;
 using DeckFlow.Core.Normalization;
-using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -33,7 +33,7 @@ public sealed class CommanderStapleProvider : ICommanderStapleProvider
     private readonly Lazy<IReadOnlyDictionary<string, IReadOnlySet<string>>> _lookup;
 
     /// <summary>DI constructor — locates <c>Data/commander-staples/latest.json</c> in the content root.</summary>
-    public CommanderStapleProvider(IWebHostEnvironment env, ILogger<CommanderStapleProvider>? logger = null)
+    public CommanderStapleProvider(IHostEnvironment env, ILogger<CommanderStapleProvider>? logger = null)
         : this(DataFilePathFor(env.ContentRootPath), logger)
     {
     }

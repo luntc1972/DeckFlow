@@ -28,7 +28,7 @@ public static class ToolServicesServiceCollectionExtensions
     /// <param name="services">The service collection to configure.</param>
     /// <returns>The same service collection for chaining.</returns>
     /// <remarks>
-    /// Callers supply HTTP clients, resilience pipelines, Scryfall services, a Web host
+    /// Callers supply HTTP clients, resilience pipelines, Scryfall services, a generic host
     /// environment, feature flags, and category knowledge reader and observation writer.
     /// </remarks>
     public static IServiceCollection AddDeckFlowToolServices(this IServiceCollection services) =>
@@ -42,7 +42,7 @@ public static class ToolServicesServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddDeckFlowBundledDataProviders(usePackagedBaseDirectoryFallback);
-        return AddToolServices(services, sp => sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath);
+        return AddToolServices(services, sp => sp.GetRequiredService<IHostEnvironment>().ContentRootPath);
     }
 
     /// <summary>Registers tool services using the supplied content root rather than a web host.</summary>

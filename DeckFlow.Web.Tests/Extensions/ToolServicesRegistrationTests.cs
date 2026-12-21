@@ -18,7 +18,6 @@ using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Tests.Infrastructure;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -129,7 +128,7 @@ public sealed class ToolServicesRegistrationTests
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(AppContext.BaseDirectory));
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(AppContext.BaseDirectory));
         services.AddSingleton<ICategoryKnowledgeReader>(new FakeCategoryKnowledgeReader());
         services.AddSingleton<ICategoryObservationWriter>(new FakeCategoryObservationWriter());
         services.AddSingleton<IFeatureFlagCache>(new FakeFeatureFlagCache());
@@ -142,6 +141,9 @@ public sealed class ToolServicesRegistrationTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();
         using var otherScope = provider.CreateScope();
+        // Why: resolving path-dependent bundled providers proves the generic-only host environment suffices.
+        Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
+        Assert.True(provider.GetRequiredService<ICedhLandBaselineProvider>().TryGetBaseline(["Kinnan, Bonder Prodigy"], out _, out _, out _, out _));
         Assert.Same(scope.ServiceProvider.GetRequiredService<ICommanderCardSearch>(),
             otherScope.ServiceProvider.GetRequiredService<ICommanderCardSearch>());
         Assert.NotSame(scope.ServiceProvider.GetRequiredService<IDeckCommanderLoader>(),
@@ -169,7 +171,7 @@ public sealed class ToolServicesRegistrationTests
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
-        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(AppContext.BaseDirectory));
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(AppContext.BaseDirectory));
         services.AddSingleton<ICategoryKnowledgeReader>(new FakeCategoryKnowledgeReader());
         services.AddSingleton<ICategoryObservationWriter>(new FakeCategoryObservationWriter());
         services.AddSingleton<IFeatureFlagCache>(new FakeFeatureFlagCache());
@@ -284,12 +286,8 @@ public sealed class ToolServicesRegistrationTests
             string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100) => throw new NotSupportedException();
     }
 
-    private sealed class StubWebHostEnvironment(string contentRootPath) : IWebHostEnvironment
+    private sealed class StubHostEnvironment(string contentRootPath) : IHostEnvironment
     {
-        public string WebRootPath { get; set; } = contentRootPath;
-
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-
         public string ApplicationName { get; set; } = "DeckFlow.Web.Tests";
 
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();

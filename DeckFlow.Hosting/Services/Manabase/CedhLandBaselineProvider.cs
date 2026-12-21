@@ -1,8 +1,8 @@
 using System.Text.Json;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -26,7 +26,7 @@ public sealed class CedhLandBaselineProvider : ICedhLandBaselineProvider
     /// content root.
     /// </summary>
     public CedhLandBaselineProvider(
-        IWebHostEnvironment env,
+        IHostEnvironment env,
         IMemoryCache cache,
         ILogger<CedhLandBaselineProvider>? logger = null)
         : this(
