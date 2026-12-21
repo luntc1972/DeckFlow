@@ -4,7 +4,7 @@ From the repository root, prefix each command below with `dotnet run --project D
 
 On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name, and Windows run roots must still be on local fixed NTFS.
 
-All Linux invocations that open or create an agent run store require its data directory to be on a supported filesystem, including invocations through `dotnet run` and the published binary. Under WSL, use a supported Linux filesystem because Windows-drive mounts such as `/mnt/c` are rejected. See “Native Linux run storage” in the Deckbuilding agent guide (`docs/agent-deckbuilding.md`).
+All Linux invocations that open or create an agent run store require its data directory to be on a supported filesystem, including invocations from source and through the published binary. Under WSL, use a supported Linux filesystem because Windows-drive mounts such as `/mnt/c` are rejected. See “Native Linux run storage” in the Deckbuilding agent guide (`docs/agent-deckbuilding.md`).
 
 ```text
 agent init <runSpecPath> <budgetPath>
