@@ -1198,7 +1198,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 }
 
                 combined = await _distiller.ExtractCombinedAsync(transcript.Body, cancellationToken).ConfigureAwait(false);
-                var combinedCost = isSubscriptionProvider ? 0m : LlmSpendLedger.ComputeCostUsd(combined.Usage.InputTokens, combined.Usage.OutputTokens);
+                var combinedCost = isSubscriptionProvider ? 0m : LlmTokenPricing.ComputeCostUsd(combined.Usage.InputTokens, combined.Usage.OutputTokens);
                 await _llmLedger.RecordCallAsync(
                     video.Id,
                     combined.Usage.InputTokens,

@@ -156,7 +156,7 @@ public interface IContentSiteIndexStore
     /// <summary>
     /// Sets <c>body_sha256</c> for a single row ONLY when it is currently <see langword="null"/> —
     /// safe to call repeatedly (D-08 backfill): a row that already carries a hash is left untouched
-    /// (never overwrites an existing hash). Real-implemented on <see cref="ContentSiteIndexStore"/>;
+    /// (never overwrites an existing hash). Real-implemented on <c>ContentSiteIndexStore</c>;
     /// this default interface method mirrors <see cref="DeleteAllRowsAsync"/>'s throwing-escape-hatch
     /// idiom so the ~13 hand-written test doubles that don't need backfill semantics compile unchanged.
     /// </summary>

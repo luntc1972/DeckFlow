@@ -14,6 +14,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.79" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
+    <!-- Override the transitive SQLitePCLRaw 2.1.11 (NU1903 / GHSA-2m69-gcr7-jv3q: the whole 2.1.x
+         line bundles a vulnerable SQLite; no 2.1.x patch exists). 3.x bundles a patched engine and
+         satisfies Microsoft.Data.Sqlite.Core's "SQLitePCLRaw.core >= 2.1.11" floor. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Why: files moved from the Web SDK project relied on its implicit usings. -->
     <Using Include="Microsoft.AspNetCore.Hosting" />
     <Using Include="Microsoft.Extensions.DependencyInjection" />

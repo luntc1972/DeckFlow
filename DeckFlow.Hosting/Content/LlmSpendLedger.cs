@@ -8,11 +8,6 @@ namespace DeckFlow.Core.Content;
 /// </summary>
 public sealed class LlmSpendLedger : SpendLedgerBase, ILlmSpendLedger
 {
-    // Why: gpt-4o-mini pricing confirmed 2026-05-27 per platform.openai.com (A1).
-    private const decimal Gpt4oMiniInputUsdPerMillion = 0.15m;
-    private const decimal Gpt4oMiniOutputUsdPerMillion = 0.60m;
-    private const decimal TokensPerMillion = 1_000_000m;
-
     /// <summary>
     /// Creates a SQLite-backed spend ledger using the file at <paramref name="databasePath"/>.
     /// </summary>
@@ -88,13 +83,7 @@ public sealed class LlmSpendLedger : SpendLedgerBase, ILlmSpendLedger
     /// <param name="outputTokens">Exact output token count from the completion usage payload.</param>
     /// <returns>USD cost for the exact token counts.</returns>
     public static decimal ComputeCostUsd(int inputTokens, int outputTokens)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(inputTokens);
-        ArgumentOutOfRangeException.ThrowIfNegative(outputTokens);
-
-        return inputTokens / TokensPerMillion * Gpt4oMiniInputUsdPerMillion
-            + outputTokens / TokensPerMillion * Gpt4oMiniOutputUsdPerMillion;
-    }
+        => LlmTokenPricing.ComputeCostUsd(inputTokens, outputTokens);
 
     /// <inheritdoc />
     protected override string PostgresCreateTableSql => """

@@ -390,12 +390,12 @@ internal static class DistillationValidation
         => char.IsLetterOrDigit(character) || character == '_';
 
     internal static decimal ComputeProjectedVideoCostUsd(string transcript)
-        => LlmSpendLedger.ComputeCostUsd(
+        => LlmTokenPricing.ComputeCostUsd(
             EstimateTokenCount(transcript) * DistillationCallCount,
             CombinedMaxOutputTokens);
 
     internal static decimal ComputeProjectedCallCostUsd(string transcript, int maxOutputTokens)
-        => LlmSpendLedger.ComputeCostUsd(EstimateTokenCount(transcript), maxOutputTokens);
+        => LlmTokenPricing.ComputeCostUsd(EstimateTokenCount(transcript), maxOutputTokens);
 
     internal static int EstimateTokenCount(string transcript)
         => Math.Max(1, (int)Math.Ceiling(transcript.Length / 4m));

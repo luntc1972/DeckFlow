@@ -12,6 +12,16 @@ namespace DeckFlow.Core.Tests;
 /// </summary>
 public sealed class CategoryKnowledgeRepositoryTests : IDisposable
 {
+    [Fact]
+    public void CategoryKnowledgeData_CoreAssembly_ExcludesSqlProviders()
+    {
+        var coreAssembly = typeof(ICategoryKnowledgeReader).Assembly;
+
+        Assert.DoesNotContain(coreAssembly.GetReferencedAssemblies(), reference =>
+            reference.Name is "Dapper" or "Microsoft.Data.Sqlite" or "Npgsql" or "DeckFlow.Hosting");
+        Assert.Equal("DeckFlow.Hosting", typeof(CategoryKnowledgeRepository).Assembly.GetName().Name);
+    }
+
     private readonly string _databasePath;
     private readonly string _tempDirectory;
 
