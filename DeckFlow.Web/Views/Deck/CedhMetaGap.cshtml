@@ -127,13 +127,13 @@
                 </label>
 
                 @{
-                    var metaIsUrl = Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl;
+                    var metaIsUrl = Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl;
                 }
                 <label class="field">
                     <span>Import method</span>
                     <select name="DeckInputSource" data-df-select>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(metaIsUrl ? "selected" : null)">Use public deck URL</option>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(!metaIsUrl ? "selected" : null)">Paste text</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(metaIsUrl ? "selected" : null)">Use public deck URL</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(!metaIsUrl ? "selected" : null)">Paste text</option>
                     </select>
                 </label>
                 <label class="field @(metaIsUrl ? string.Empty : "hidden")" data-sync-panel="metagap-deck-url">

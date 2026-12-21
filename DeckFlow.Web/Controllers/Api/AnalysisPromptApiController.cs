@@ -1,5 +1,6 @@
 using System.Net;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.Api;
 using DeckFlow.Web.Security;

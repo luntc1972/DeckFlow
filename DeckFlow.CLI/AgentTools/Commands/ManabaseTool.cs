@@ -2,6 +2,7 @@ using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using Microsoft.Extensions.DependencyInjection;
 

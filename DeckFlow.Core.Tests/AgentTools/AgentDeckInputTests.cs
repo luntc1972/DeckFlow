@@ -1,4 +1,5 @@
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using Xunit;
 

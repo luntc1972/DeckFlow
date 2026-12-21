@@ -1,4 +1,5 @@
 using System.Net;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services;

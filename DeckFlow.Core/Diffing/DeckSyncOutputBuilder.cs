@@ -1,8 +1,8 @@
 using DeckFlow.Core.Exporting;
+using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Diffing;
 
 /// <summary>
 /// Builds the text artifacts shared by deck-sync callers.

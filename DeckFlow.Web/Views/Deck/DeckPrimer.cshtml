@@ -147,17 +147,17 @@
             <label class="field">
                 <span>Input method</span>
                 <select name="DeckInputSource" data-df-select>
-                    <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PasteText)">Paste text</option>
-                    <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl)">Use public deck URL</option>
+                    <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PasteText)">Paste text</option>
+                    <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl)">Use public deck URL</option>
                 </select>
             </label>
-            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-sync-panel="primer-deck-url">
+            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl ? string.Empty : "hidden")" data-sync-panel="primer-deck-url">
                 <span>Public deck URL</span>
                 <input type="url" name="DeckUrl" value="@Model.Request.DeckUrl" autocomplete="url" inputmode="url" placeholder="https://moxfield.com/decks/… or https://archidekt.com/decks/…" />
                 <small class="sync-column__hint">Required for URL import. Paste a public Moxfield or Archidekt deck URL.</small>
                 @await Html.PartialAsync("_DeckFlowBridgeHint")
             </label>
-            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Web.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-sync-panel="primer-deck-text">
+            <label class="field sync-column__input-field @(Model.Request.DeckInputSource == DeckFlow.Core.Models.DeckInputSource.PasteText ? string.Empty : "hidden")" data-sync-panel="primer-deck-text">
                 <span>Deck export text</span>
                 <textarea autocomplete="off" name="DeckText" spellcheck="false">@Model.Request.DeckText</textarea>
                 <small class="sync-column__hint">Required for paste import. Paste the deck export text directly.</small>

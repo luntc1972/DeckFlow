@@ -5,6 +5,7 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;

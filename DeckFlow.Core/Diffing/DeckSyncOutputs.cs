@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Diffing;
 
 /// <summary>
 /// Contains the text artifacts produced by a deck comparison.

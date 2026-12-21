@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using Xunit;
 

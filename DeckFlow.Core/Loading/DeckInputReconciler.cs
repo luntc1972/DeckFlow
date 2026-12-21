@@ -1,4 +1,6 @@
-namespace DeckFlow.Web.Models;
+using DeckFlow.Core.Models;
+
+namespace DeckFlow.Core.Loading;
 
 /// <summary>
 /// Reconciles a deck input's split UI fields (<see cref="DeckInputSource"/> + URL + text) with the
@@ -6,7 +8,7 @@ namespace DeckFlow.Web.Models;
 /// whose canonical source is round-tripped as a bare string (restored from a packet zip) and so
 /// must be split back into the UI fields for redisplay.
 /// </summary>
-internal static class DeckInputReconciler
+public static class DeckInputReconciler
 {
     /// <summary>
     /// Reconciles the split fields with the canonical source and returns the normalized tuple.
@@ -36,7 +38,13 @@ internal static class DeckInputReconciler
             : (DeckInputSource.PasteText, url, source, source);
     }
 
-    internal static bool LooksLikeUrl(string value)
+    /// <summary>
+    /// Returns whether a deck input value, ignoring surrounding whitespace, starts with an
+    /// <c>http://</c> or <c>https://</c> scheme and so is treated as a public deck URL.
+    /// </summary>
+    /// <param name="value">Deck input text or URL.</param>
+    /// <returns><see langword="true"/> when the trimmed value is an HTTP(S) URL; otherwise <see langword="false"/>.</returns>
+    public static bool LooksLikeUrl(string value)
     {
         var trimmed = value.Trim();
         return trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)

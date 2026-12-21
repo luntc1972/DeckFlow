@@ -2,7 +2,7 @@ using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Loading;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;

@@ -1,8 +1,7 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
-using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;

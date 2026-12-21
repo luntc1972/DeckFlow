@@ -1,4 +1,5 @@
 using System.Linq;
+using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Infrastructure;
@@ -59,13 +60,13 @@ public sealed class DeckSyncApiController : ControllerBase
         if (!HasMoxfieldInput(request))
         {
             var leftSystem = DeckSyncSupport.GetLeftPanelSystem(request.Direction);
-            return BadRequest(new { Message = request.MoxfieldInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl ? $"A {leftSystem} deck URL is required." : $"{leftSystem} text is required." });
+            return BadRequest(new { Message = request.MoxfieldInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl ? $"A {leftSystem} deck URL is required." : $"{leftSystem} text is required." });
         }
 
         if (!HasArchidektInput(request))
         {
             var rightSystem = DeckSyncSupport.GetRightPanelSystem(request.Direction);
-            return BadRequest(new { Message = request.ArchidektInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl ? $"A {rightSystem} deck URL is required." : $"{rightSystem} text is required." });
+            return BadRequest(new { Message = request.ArchidektInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl ? $"A {rightSystem} deck URL is required." : $"{rightSystem} text is required." });
         }
 
         try
@@ -112,7 +113,7 @@ public sealed class DeckSyncApiController : ControllerBase
     /// </summary>
     /// <param name="request">Incoming deck-sync API request.</param>
     private static bool HasMoxfieldInput(DeckSyncApiRequest request)
-        => request.MoxfieldInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl
+        => request.MoxfieldInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl
             ? !string.IsNullOrWhiteSpace(request.MoxfieldUrl)
             : !string.IsNullOrWhiteSpace(request.MoxfieldText);
 
@@ -121,7 +122,7 @@ public sealed class DeckSyncApiController : ControllerBase
     /// </summary>
     /// <param name="request">Incoming deck-sync API request.</param>
     private static bool HasArchidektInput(DeckSyncApiRequest request)
-        => request.ArchidektInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl
+        => request.ArchidektInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl
             ? !string.IsNullOrWhiteSpace(request.ArchidektUrl)
             : !string.IsNullOrWhiteSpace(request.ArchidektText);
 
@@ -132,7 +133,7 @@ public sealed class DeckSyncApiController : ControllerBase
     /// <param name="exception">Exception thrown while processing the request.</param>
     private static string BuildUserFacingErrorMessage(DeckSyncApiRequest request, Exception exception)
     {
-        if (request.MoxfieldInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl
+        if (request.MoxfieldInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl
             && !string.IsNullOrWhiteSpace(request.MoxfieldUrl)
             && exception is HttpRequestException httpException
             && httpException.StatusCode == HttpStatusCode.Forbidden)

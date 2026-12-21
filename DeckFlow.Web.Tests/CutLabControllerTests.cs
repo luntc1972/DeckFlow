@@ -1,6 +1,7 @@
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;

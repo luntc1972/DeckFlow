@@ -1,6 +1,6 @@
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Diffing;
 
 /// <summary>
 /// Resolves deck-system labels and source-target mappings for compare workflows.

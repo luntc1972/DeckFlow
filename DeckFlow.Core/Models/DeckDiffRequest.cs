@@ -1,6 +1,4 @@
-using DeckFlow.Core.Models;
-
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Models;
 
 /// <summary>Request model bound from the deck sync comparison form.</summary>
 public sealed class DeckDiffRequest

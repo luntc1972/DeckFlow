@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Models;
 
 /// <summary>Ways a user can provide deck input to DeckFlow workflows.</summary>
 public enum DeckInputSource

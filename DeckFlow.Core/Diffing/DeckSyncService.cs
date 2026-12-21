@@ -1,28 +1,8 @@
-using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// Defines the deck synchronization service used by the web UI.
-/// </summary>
-public interface IDeckSyncService
-{
-    /// <summary>
-    /// Compares two decks according to the provided request.
-    /// </summary>
-    /// <param name="request">Deck diff request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<DeckSyncResult> CompareDecksAsync(DeckDiffRequest request, CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// Carries the loaded deck entries alongside the generated diff.
-/// </summary>
-public sealed record DeckSyncResult(DeckDiff Diff, LoadedDecks LoadedDecks);
+namespace DeckFlow.Core.Diffing;
 
 /// <summary>
 /// Loads deck inputs from either site, validates Commander deck size, and produces compare results.

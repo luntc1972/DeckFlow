@@ -289,13 +289,13 @@ Deck B ([DECK B NAME]):
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck A.</small>
                 </label>
                 @{
-                    var deckAIsUrl = Model.Request.DeckAInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl;
+                    var deckAIsUrl = Model.Request.DeckAInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl;
                 }
                 <label class="field">
                     <span>Import method</span>
                     <select name="DeckAInputSource" data-df-select>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(deckAIsUrl ? "selected" : null)">Use public deck URL</option>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(!deckAIsUrl ? "selected" : null)">Paste text</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(deckAIsUrl ? "selected" : null)">Use public deck URL</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(!deckAIsUrl ? "selected" : null)">Paste text</option>
                     </select>
                 </label>
                 <label class="field @(deckAIsUrl ? string.Empty : "hidden")" data-sync-panel="comparison-deckA-url">
@@ -336,13 +336,13 @@ Deck B ([DECK B NAME]):
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck B.</small>
                 </label>
                 @{
-                    var deckBIsUrl = Model.Request.DeckBInputSource == DeckFlow.Web.Models.DeckInputSource.PublicUrl;
+                    var deckBIsUrl = Model.Request.DeckBInputSource == DeckFlow.Core.Models.DeckInputSource.PublicUrl;
                 }
                 <label class="field">
                     <span>Import method</span>
                     <select name="DeckBInputSource" data-df-select>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PublicUrl" selected="@(deckBIsUrl ? "selected" : null)">Use public deck URL</option>
-                        <option value="@DeckFlow.Web.Models.DeckInputSource.PasteText" selected="@(!deckBIsUrl ? "selected" : null)">Paste text</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PublicUrl" selected="@(deckBIsUrl ? "selected" : null)">Use public deck URL</option>
+                        <option value="@DeckFlow.Core.Models.DeckInputSource.PasteText" selected="@(!deckBIsUrl ? "selected" : null)">Paste text</option>
                     </select>
                 </label>
                 <label class="field @(deckBIsUrl ? string.Empty : "hidden")" data-sync-panel="comparison-deckB-url">

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;

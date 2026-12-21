@@ -1,3 +1,5 @@
+using DeckFlow.Core.Models;
+
 namespace DeckFlow.Web.Models;
 
 /// <summary>Request model bound from the deck format conversion form.</summary>

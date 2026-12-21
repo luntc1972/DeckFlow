@@ -1,4 +1,5 @@
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
 
 namespace DeckFlow.Web.Models;
 

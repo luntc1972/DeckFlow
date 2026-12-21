@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using AngleSharp.Html.Parser;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
