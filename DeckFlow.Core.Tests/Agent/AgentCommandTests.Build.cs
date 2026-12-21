@@ -136,7 +136,7 @@ public sealed partial class AgentCommandTests
         await run.InitAsync();
         var applied = await ApplyCompletedStrategicBuildAsync(run);
         var later = await PreviewStrategicBuildAsync(run, applied, [Card(Cut)], [Card(Land)], assessment);
-        Assert.Equal(nameof(AgentEvaluationDecision.Accepted), Text(later.GetProperty("evaluation"), "decision"));
+        Assert.Equal(nameof(AgentEvaluationDecision.Accepted), Text(later.GetProperty("data").GetProperty("evaluation"), "decision"));
 
         var result = await run.InvokeAsync("", "finish", run.RunId);
 
