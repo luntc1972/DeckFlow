@@ -1,6 +1,7 @@
 using System.Diagnostics;
+using DeckFlow.Core.Integration;
 
-namespace DeckFlow.Core.Integration;
+namespace DeckFlow.ContentIngestion;
 
 /// <summary>
 /// Shells out to ffmpeg to split large audio files into fixed-duration chunks.

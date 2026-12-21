@@ -1,11 +1,12 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Text.Json;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using OpenAI;
 using OpenAI.Chat;
 
-namespace DeckFlow.Core.Integration;
+namespace DeckFlow.ContentIngestion;
 
 /// <summary>
 /// Pure OpenAI chat adapter for transcript summary, clip, and tag distillation.

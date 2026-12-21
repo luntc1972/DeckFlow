@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
+using DeckFlow.ContentIngestion;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using Xunit;

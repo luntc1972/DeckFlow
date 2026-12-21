@@ -1,3 +1,4 @@
+using DeckFlow.ContentIngestion;
 using DeckFlow.Core.Integration;
 using Xunit;
 

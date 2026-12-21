@@ -1,4 +1,6 @@
-namespace DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration;
+
+namespace DeckFlow.ContentIngestion;
 
 /// <summary>
 /// Resolves the configured YouTube transcript provider.

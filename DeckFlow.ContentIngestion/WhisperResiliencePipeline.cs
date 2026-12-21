@@ -3,7 +3,7 @@ using Polly;
 using Polly.Retry;
 using Polly.Timeout;
 
-namespace DeckFlow.Core.Integration;
+namespace DeckFlow.ContentIngestion;
 
 /// <summary>
 /// Builds the concrete Polly pipeline used for Whisper transcription calls.

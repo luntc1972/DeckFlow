@@ -1,11 +1,12 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Integration;
 using OpenAI;
 using OpenAI.Audio;
 using Polly;
 
-namespace DeckFlow.Core.Integration;
+namespace DeckFlow.ContentIngestion;
 
 /// <summary>
 /// Pure Whisper transcription service with spend-cap gating and large-audio chunking.

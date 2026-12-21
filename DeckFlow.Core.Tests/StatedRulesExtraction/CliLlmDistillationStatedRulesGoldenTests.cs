@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DeckFlow.ContentIngestion;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;

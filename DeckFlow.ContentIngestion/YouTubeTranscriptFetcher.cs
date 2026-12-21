@@ -1,10 +1,11 @@
+using DeckFlow.Core.Integration;
 using Polly;
 using Polly.Retry;
 using YoutubeExplode;
 using YoutubeExplode.Exceptions;
 using YoutubeExplode.Videos.ClosedCaptions;
 
-namespace DeckFlow.Core.Integration;
+namespace DeckFlow.ContentIngestion;
 
 /// <summary>
 /// Fetches YouTube closed captions through YoutubeExplode.

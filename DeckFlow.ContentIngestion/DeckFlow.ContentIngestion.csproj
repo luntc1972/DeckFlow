@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenAI" Version="2.13.0" />
+    <PackageReference Include="YoutubeExplode" Version="6.6.2" />
+    <!-- Override YoutubeExplode's vulnerable transitive AngleSharp 1.4.0 dependency. -->
+    <PackageReference Include="AngleSharp" Version="1.7.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Why: Core.Tests exercises the providers' internal test seams (executeAsync constructors,
+         BuildStartInfo, FormatTimestampedCaption and similar). -->
+    <InternalsVisibleTo Include="DeckFlow.Core.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeckFlow.Studio.Tests", "De
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeckFlow.Hosting", "DeckFlow.Hosting\DeckFlow.Hosting.csproj", "{72C83097-5D26-4C0A-88C1-94DFF07778BB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeckFlow.ContentIngestion", "DeckFlow.ContentIngestion\DeckFlow.ContentIngestion.csproj", "{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -125,6 +127,18 @@ Global
 		{72C83097-5D26-4C0A-88C1-94DFF07778BB}.Release|x64.Build.0 = Release|Any CPU
 		{72C83097-5D26-4C0A-88C1-94DFF07778BB}.Release|x86.ActiveCfg = Release|Any CPU
 		{72C83097-5D26-4C0A-88C1-94DFF07778BB}.Release|x86.Build.0 = Release|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Debug|x64.Build.0 = Debug|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Debug|x86.Build.0 = Debug|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Release|x64.ActiveCfg = Release|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Release|x64.Build.0 = Release|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Release|x86.ActiveCfg = Release|Any CPU
+		{75EFC8A3-3E65-4C90-90E0-E119F2D9783A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

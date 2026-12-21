@@ -1,4 +1,4 @@
-namespace DeckFlow.Core.Integration;
+namespace DeckFlow.ContentIngestion;
 
 /// <summary>
 /// Shared helpers for surfacing external-process output in error messages.

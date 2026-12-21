@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
+    <ProjectReference Include="..\DeckFlow.ContentIngestion\DeckFlow.ContentIngestion.csproj" />
     <ProjectReference Include="..\DeckFlow.Web\DeckFlow.Web.csproj" />
   </ItemGroup>
 

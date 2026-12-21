@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Text.Json;
 using DeckFlow.CLI;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.ContentIngestion;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;

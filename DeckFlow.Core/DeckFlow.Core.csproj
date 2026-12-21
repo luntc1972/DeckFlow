@@ -19,11 +19,14 @@
   <ItemGroup>
     <PackageReference Include="Polly" Version="8.7.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
-    <PackageReference Include="OpenAI" Version="2.13.0" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.3" />
     <PackageReference Include="RestSharp" Version="114.0.0" />
-    <PackageReference Include="YoutubeExplode" Version="6.6.2" />
-    <!-- Override YoutubeExplode's vulnerable transitive AngleSharp 1.4.0 dependency. -->
-    <PackageReference Include="AngleSharp" Version="1.7.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Why: the content-ingestion providers moved to DeckFlow.ContentIngestion but still call
+         Core's internal DistillationValidation sanitizers. -->
+    <InternalsVisibleTo Include="DeckFlow.ContentIngestion" />
   </ItemGroup>
 
   <ItemGroup>

@@ -23,6 +23,7 @@ using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Analysis.Primer;
@@ -43,6 +44,21 @@ namespace DeckFlow.Web.Tests.Extensions;
 /// </remarks>
 public sealed class DiCompositionExtensionsTests
 {
+    [Fact]
+    public void WebRuntimeDependencies_ContentProviders_Excluded()
+    {
+        var manifestPath = Path.Combine(AppContext.BaseDirectory, "DeckFlow.Web.deps.json");
+        using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+        var names = manifest.RootElement.GetProperty("libraries").EnumerateObject()
+            .Select(library => library.Name.Split('/')[0])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Assert.DoesNotContain("DeckFlow.ContentIngestion", names);
+        Assert.DoesNotContain("OpenAI", names);
+        Assert.DoesNotContain("YoutubeExplode", names);
+        Assert.DoesNotContain("AngleSharp", names);
+    }
+
     [Fact]
     public void AddDeckFlowExtensions_ValidateOnBuild_ResolvesPacketServicesAndPromptVariantRegistries()
     {
