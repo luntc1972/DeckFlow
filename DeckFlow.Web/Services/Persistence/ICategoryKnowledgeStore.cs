@@ -1,3 +1,5 @@
+using DeckFlow.Core.Knowledge;
+
 namespace DeckFlow.Web.Services;
 
 /// <summary>

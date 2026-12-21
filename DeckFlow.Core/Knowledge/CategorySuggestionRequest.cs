@@ -1,6 +1,6 @@
 using DeckFlow.Core.Models;
 
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Request payload for a single-card category suggestion lookup.

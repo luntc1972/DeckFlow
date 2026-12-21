@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Web.Services.CommanderCategoryNorms;
 

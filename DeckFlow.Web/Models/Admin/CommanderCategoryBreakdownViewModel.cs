@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Models.Admin;

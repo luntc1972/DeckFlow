@@ -1,7 +1,6 @@
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Storage;
-using DeckFlow.Web.Services;
 using Microsoft.Data.Sqlite;
 
 namespace DeckFlow.CLI.Agent;

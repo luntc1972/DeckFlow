@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Services;
 using Xunit;

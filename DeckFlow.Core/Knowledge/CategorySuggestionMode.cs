@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>Suggestion sources that can contribute card category recommendations.</summary>
 public enum CategorySuggestionMode

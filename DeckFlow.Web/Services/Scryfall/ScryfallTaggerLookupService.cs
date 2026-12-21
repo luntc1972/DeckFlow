@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.Caching.Memory;
@@ -15,17 +16,6 @@ using Polly.Registry;
 using RestSharp;
 
 namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// Fetches community-curated oracle tags from Scryfall Tagger for a given card.
-/// </summary>
-public interface IScryfallTaggerLookupService
-{
-    /// <summary>
-    /// Looks up oracle/functional tags for the supplied card name via the Scryfall Tagger GraphQL endpoint.
-    /// </summary>
-    Task<IReadOnlyList<string>> LookupOracleTagsAsync(string cardName, CancellationToken cancellationToken = default);
-}
 
 /// <summary>
 /// Resolves a card to its Scryfall set+number, then looks up Tagger oracle tags

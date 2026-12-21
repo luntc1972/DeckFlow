@@ -1,5 +1,6 @@
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.FeatureFlags;

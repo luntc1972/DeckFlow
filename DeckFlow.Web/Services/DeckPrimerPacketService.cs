@@ -4,6 +4,7 @@ using System.Text;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;

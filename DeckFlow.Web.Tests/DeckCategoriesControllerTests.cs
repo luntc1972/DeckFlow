@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers;

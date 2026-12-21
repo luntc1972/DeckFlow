@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Models;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>Aggregated category count for cards found in harvested commander decks.</summary>
 /// <param name="Category">Category label assigned to harvested commander cards.</param>

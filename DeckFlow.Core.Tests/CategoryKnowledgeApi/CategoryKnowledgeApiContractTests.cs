@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers.Api;
 using DeckFlow.Web.Services;

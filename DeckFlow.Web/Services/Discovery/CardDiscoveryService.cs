@@ -4,6 +4,7 @@ using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Filtering;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge.CardGrounding;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;

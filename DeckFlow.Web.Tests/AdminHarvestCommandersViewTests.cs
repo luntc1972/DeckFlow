@@ -1,4 +1,5 @@
 using AngleSharp.Html.Parser;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Controllers.Admin;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.Admin;

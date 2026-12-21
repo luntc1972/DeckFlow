@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.Extensions.Logging;
 using Polly;

@@ -1,7 +1,6 @@
-using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Reads stored category observations and deck counts.

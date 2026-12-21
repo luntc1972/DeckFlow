@@ -1,6 +1,6 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
-using DeckFlow.Web.Services;
+using DeckFlow.Core.Knowledge;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;

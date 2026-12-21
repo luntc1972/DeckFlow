@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;

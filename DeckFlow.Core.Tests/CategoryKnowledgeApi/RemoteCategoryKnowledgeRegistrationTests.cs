@@ -1,4 +1,5 @@
 using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Core.Integration;

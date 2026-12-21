@@ -1,34 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Models;
-using DeckFlow.Web.Models;
+using DeckFlow.Core.Reporting;
 
-namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// Provides cached insights about commander category usage.
-/// </summary>
-public interface ICommanderCategoryService
-{
-    /// <summary>
-    /// Retrieves category usage for the specified commander.
-    /// </summary>
-    Task<CommanderCategoryResult> LookupAsync(string commanderName, CancellationToken cancellationToken = default, bool includeProcessedDeckCount = true);
-}
-
-/// <summary>
-/// Represents the commander category lookup outcome.
-/// </summary>
-public sealed record CommanderCategoryResult(
-    string CommanderName,
-    IReadOnlyList<CategoryKnowledgeRow> Rows,
-    IReadOnlyList<CommanderCategorySummary> Summaries,
-    int HarvestedDeckCount,
-    CardDeckTotals CardDeckTotals);
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Default implementation of the commander category service.

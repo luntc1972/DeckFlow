@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.Builder;

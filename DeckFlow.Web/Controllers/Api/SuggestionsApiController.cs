@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Linq;
 using System.Net.Http;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;

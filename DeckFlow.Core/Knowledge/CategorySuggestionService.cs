@@ -1,58 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Models;
 
-namespace DeckFlow.Web.Services;
-
-/// <summary>
-/// Computes category suggestions for cards using the cached store, reference decks, and fallbacks.
-/// </summary>
-public interface ICategorySuggestionService
-{
-    /// <summary>
-    /// Executes a lookup for category suggestions.
-    /// </summary>
-    /// <param name="request">Request describing the lookup mode.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<CategorySuggestionResult> SuggestAsync(CategorySuggestionRequest request, CancellationToken cancellationToken = default);
-}
-
-/// <summary>
-/// Represents the outcome of a category suggestion lookup.
-/// </summary>
-public sealed record CategorySuggestionResult(
-    string CardName,
-    IReadOnlyList<string> ExactCategories,
-    IReadOnlyList<string> InferredCategories,
-    IReadOnlyList<string> EdhrecCategories,
-    IReadOnlyList<string> TaggerCategories,
-    IReadOnlyDictionary<string, int> CategoryDeckCounts,
-    CardDeckTotals CardDeckTotals,
-    IReadOnlyList<string> UsedSources,
-    bool NothingFound)
-{
-    /// <summary>
-    /// Creates an empty result for a card that produced no suggestions from any source.
-    /// </summary>
-    /// <param name="cardName">Card name that was queried.</param>
-    /// <returns>An empty suggestion result.</returns>
-    public static CategorySuggestionResult Empty(string cardName) => new(
-        cardName,
-        Array.Empty<string>(),
-        Array.Empty<string>(),
-        Array.Empty<string>(),
-        Array.Empty<string>(),
-        new Dictionary<string, int>(StringComparer.Ordinal),
-        CardDeckTotals.Empty,
-        Array.Empty<string>(),
-        true);
-}
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Default implementation of <see cref="ICategorySuggestionService"/>.

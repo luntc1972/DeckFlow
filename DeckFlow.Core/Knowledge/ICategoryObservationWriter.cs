@@ -1,7 +1,6 @@
 using DeckFlow.Core.Integration;
-using DeckFlow.Core.Knowledge;
 
-namespace DeckFlow.Web.Services;
+namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Persists category observations and URL-import processing metadata.

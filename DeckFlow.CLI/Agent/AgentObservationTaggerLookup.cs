@@ -1,4 +1,4 @@
-using DeckFlow.Web.Services;
+using DeckFlow.Core.Integration.Scryfall;
 
 namespace DeckFlow.CLI.Agent;
 

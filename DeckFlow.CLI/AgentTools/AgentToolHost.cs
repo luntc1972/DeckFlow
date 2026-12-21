@@ -1,6 +1,6 @@
 using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Extensions;
-using DeckFlow.Web.Services;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
