@@ -136,7 +136,7 @@ On a successful `finish`, `data.outcome` gives the `selectedRevisionId`, `isFina
 
 The outcome also lists `preservedRequiredPackageIds`, `lostRequiredPackageIds`, and `unverifiedRequiredPackageIds` for the selected deck, along with `stoppingReason` and `uncertainties` about incomplete or unavailable evidence.
 
-A Build `finish` finalizes only the applied deck that passes all final requirements, including a `Favorable` assessment for every strategic goal. When Build stops blocked or exhausted, `data.outcome` contains the current draft with `isFinalized: false` and describes missing requirements or unknown facts. Read `data.totalCardCount` and `data.missingCardCount` for construction progress. The exit code is 4 when blocked and 5 when the budget or deadline is exhausted.
+A Build `finish` finalizes only the applied deck that passes all final requirements, including a `Favorable` assessment for every strategic goal. When `finish` reports an unfinished Build outcome, `data.outcome` contains the current deck with `isFinalized: false`. After an eligibility failure, `data.outcome.stoppingReason` comes from the evaluation just made by `finish`. Budget or deadline exhaustion reports `Exhausted`. Read `data.totalCardCount` and `data.missingCardCount` for construction progress. The exit code is 4 when blocked and 5 when the budget or deadline is exhausted.
 
 | Code | Name in `AgentCommandExitCodes.cs` | Meaning |
 | --- | --- | --- |
