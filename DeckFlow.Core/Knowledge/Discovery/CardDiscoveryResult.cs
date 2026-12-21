@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Ranked candidates and search diagnostics for the supplied commander context.</summary>
 public sealed record CardDiscoveryResult(

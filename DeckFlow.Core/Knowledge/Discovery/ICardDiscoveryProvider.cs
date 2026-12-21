@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Fetches a bounded set of candidate cards.</summary>
 public interface ICardDiscoveryProvider

@@ -12,7 +12,6 @@ using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Discovery;
-using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
@@ -25,6 +24,7 @@ using Microsoft.Extensions.Hosting;
 using RestSharp;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
+using DeckFlow.Core.Knowledge.Discovery;
 
 namespace DeckFlow.Web.Tests.Extensions;
 

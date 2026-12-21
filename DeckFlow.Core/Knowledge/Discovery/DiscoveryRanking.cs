@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Orders discovery candidates by evidence strength and deterministic tie breakers.</summary>
 internal static class DiscoveryRanking

@@ -1,6 +1,6 @@
 using System.Net;
 using DeckFlow.CLI.CategoryKnowledgeApi;
-using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Core.Knowledge.Discovery;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 

@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>A legal, classified card with the evidence used to rank it.</summary>
 /// <param name="Name">Scryfall card name.</param>

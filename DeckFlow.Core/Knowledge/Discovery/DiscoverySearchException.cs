@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Identifies a failure of the Scryfall card discovery search.</summary>
 public sealed class DiscoverySearchException : HttpRequestException

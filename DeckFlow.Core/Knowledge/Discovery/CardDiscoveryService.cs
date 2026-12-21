@@ -9,10 +9,8 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.Scryfall;
 
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Combines Scryfall search hits with Cut Lab roles and harvested commander evidence.</summary>
 public sealed class CardDiscoveryService(

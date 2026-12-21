@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Specifies commander or deck context and filters for a card discovery search.</summary>
 public sealed record CardDiscoveryRequest

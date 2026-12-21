@@ -1,6 +1,6 @@
 using DeckFlow.Core.Loading;
 
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Exposes commander deck loading through the host's shared deck loader.</summary>
 internal sealed class DeckCommanderLoaderAdapter(IDeckEntryLoader loader) : IDeckCommanderLoader

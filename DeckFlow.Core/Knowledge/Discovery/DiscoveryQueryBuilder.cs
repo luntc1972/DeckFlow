@@ -2,9 +2,8 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Services.CutLab;
 
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Builds Scryfall queries from validated discovery filters.</summary>
 public static class DiscoveryQueryBuilder

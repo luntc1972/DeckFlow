@@ -1,7 +1,4 @@
-using DeckFlow.Core.Integration.Scryfall;
-using DeckFlow.Web.Services;
-
-namespace DeckFlow.Web.Services.Scryfall;
+namespace DeckFlow.Core.Integration.Scryfall;
 
 /// <summary>Resolves commander names through the shared fallback search.</summary>
 public interface ICommanderCardSearch

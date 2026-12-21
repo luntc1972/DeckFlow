@@ -1,5 +1,5 @@
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Core.Knowledge.Discovery;
 using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
 

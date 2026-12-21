@@ -1,4 +1,4 @@
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Filters for discovering commander-legal cards.</summary>
 public sealed record DiscoveryQuery(

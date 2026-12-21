@@ -4,8 +4,8 @@ using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Web.Services.Discovery;
 using Microsoft.Extensions.DependencyInjection;
+using DeckFlow.Core.Knowledge.Discovery;
 using Request = DeckFlow.CLI.Agent.AgentCommands.Request;
 
 namespace DeckFlow.CLI.Agent;

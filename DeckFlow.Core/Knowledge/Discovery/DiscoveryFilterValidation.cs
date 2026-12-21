@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 internal static class DiscoveryFilterValidation
 {

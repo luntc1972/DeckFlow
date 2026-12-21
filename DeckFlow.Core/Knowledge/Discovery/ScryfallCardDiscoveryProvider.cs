@@ -1,12 +1,11 @@
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Integration.Scryfall;
-using DeckFlow.Web.Services.Http;
 using Polly;
 using Polly.Registry;
 using RestSharp;
 
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Fetches EDHREC-ordered card candidates from Scryfall within a fixed page budget.</summary>
 public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
@@ -14,7 +13,13 @@ public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
     private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>> _executeAsync;
 
-    internal ScryfallCardDiscoveryProvider(
+    /// <summary>Creates a provider that searches Scryfall through the named <c>scryfall</c> resilience pipeline and the shared throttle.</summary>
+    /// <param name="scryfallRestClientFactory">Creates the Scryfall REST client.</param>
+    /// <param name="pipelineProvider">Resolves the <c>scryfall</c> resilience pipeline.</param>
+    /// <param name="rulesetProvider">Supplies the ban ruleset applied to queries.</param>
+    /// <param name="restClientOverride">Optional client replacing the factory-created one.</param>
+    /// <param name="executeAsyncOverride">Optional executor replacing the throttled pipeline call.</param>
+    public ScryfallCardDiscoveryProvider(
         IScryfallRestClientFactory scryfallRestClientFactory,
         ResiliencePipelineProvider<string> pipelineProvider,
         ICommanderRulesetProvider rulesetProvider,

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using DeckFlow.CLI.CategoryKnowledgeApi;
-using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Core.Knowledge.Discovery;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;

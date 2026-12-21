@@ -1,7 +1,6 @@
 using DeckFlow.Core.CutLab;
-using DeckFlow.Web.Services.CutLab;
 
-namespace DeckFlow.Web.Services.Discovery;
+namespace DeckFlow.Core.Knowledge.Discovery;
 
 /// <summary>Cut Lab roles supported by card discovery, excluding lands, enablers, and the residual role.</summary>
 public static class DiscoveryRoles
