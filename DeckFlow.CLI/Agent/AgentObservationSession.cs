@@ -154,8 +154,7 @@ public sealed partial class AgentObservationSession
     private DiscoverData FilterBuildDiscovery(DiscoverData data, AgentRunState state)
     {
         var names = AgentCommandSession.ReadCatalog(_store, state).Names;
-        var approvedNames = state.RunSpec.Pool.Entries.Select(entry => entry.CardId).Where(names.ContainsKey)
-            .Select(id => CardNormalizer.Normalize(names[id])).ToHashSet(StringComparer.Ordinal);
+        var approvedNames = GetApprovedNames(state.RunSpec.Pool.Entries.Select(entry => entry.CardId), names);
         var candidates = data.Candidates.Where(candidate => approvedNames.Contains(CardNormalizer.Normalize(candidate.Name))).ToArray();
         if (candidates.Length == data.Candidates.Count)
         {

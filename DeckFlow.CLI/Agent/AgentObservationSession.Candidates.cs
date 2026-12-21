@@ -244,13 +244,16 @@ public sealed partial class AgentObservationSession
     // Why: Unspaced slashes are part of names such as SP//dr, Piloted by Peni.
     private static string[] SplitCardName(string name) => name.Split([" // ", " / "], 2, StringSplitOptions.None);
 
+    private static HashSet<string> GetApprovedNames(IEnumerable<Guid> approvedIds, IReadOnlyDictionary<Guid, string> names) =>
+        approvedIds.Where(names.ContainsKey).Select(id => CardNormalizer.Normalize(names[id]))
+            .ToHashSet(StringComparer.Ordinal);
+
     private static ObservedCandidate[] RankEdhrecCandidates(
         IReadOnlyList<EdhrecCommanderCardListEntry> entries, IReadOnlyList<EdhrecCommanderCardListEntry> newEntries,
         HashSet<string> newNames, HashSet<string> seen, IReadOnlyDictionary<Guid, string> names, HashSet<Guid> approvedIds,
         bool allLegal, bool approvedOnly)
     {
-        var approvedNames = approvedIds.Where(names.ContainsKey).Select(id => CardNormalizer.Normalize(names[id]))
-            .ToHashSet(StringComparer.Ordinal);
+        var approvedNames = GetApprovedNames(approvedIds, names);
         var catalogIds = names.Where(pair => !approvedOnly || approvedIds.Contains(pair.Key))
             .GroupBy(pair => CardNormalizer.Normalize(pair.Value), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Min(pair => pair.Key), StringComparer.Ordinal);
