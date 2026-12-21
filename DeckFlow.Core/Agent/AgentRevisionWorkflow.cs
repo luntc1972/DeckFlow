@@ -269,8 +269,12 @@ public sealed partial class AgentRevisionWorkflow(
         _store.DecideRevisionPreview(runId, previewId, rationale: rationale);
 
     /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
-    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId)
+    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId) => Finish(runId, out _);
+
+    /// <summary>Finalizes an eligible revision and exposes the evaluation for a Build eligibility failure.</summary>
+    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, out AgentEvaluationResult? failedBuildEvaluation)
     {
+        failedBuildEvaluation = null;
         var opened = _store.Open(runId);
         if (opened.Value is not { } state)
         {
@@ -287,7 +291,7 @@ public sealed partial class AgentRevisionWorkflow(
 
         if (state.RunSpec.Mode == AgentMode.Build)
         {
-            return FinishBuild(runId, state);
+            return FinishBuild(runId, state, out failedBuildEvaluation);
         }
 
         AgentEvaluationResult? currentEvaluation = null;
@@ -345,8 +349,10 @@ public sealed partial class AgentRevisionWorkflow(
             : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, currentEvaluation?.Reason);
     }
 
-    private AgentRunStoreResult<AgentRunFinalization> FinishBuild(string runId, AgentRunState state)
+    private AgentRunStoreResult<AgentRunFinalization> FinishBuild(
+        string runId, AgentRunState state, out AgentEvaluationResult? failedEvaluation)
     {
+        failedEvaluation = null;
         var id = state.CurrentRevisionId;
         var read = _store.ReadRevision(runId, id);
         var applied = _store.ReadAppliedPreview(runId, id);
@@ -374,6 +380,7 @@ public sealed partial class AgentRevisionWorkflow(
             return Fail<AgentRunFinalization>(exhausted);
         }
 
+        failedEvaluation = evaluation;
         var unknownGates = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();
         var unknowns = unknownGates.Select(gate => gate.Reason)
             .Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)

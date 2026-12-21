@@ -48,9 +48,15 @@ internal static class AgentCommandReport
     }
 
     internal static object IncompleteBuild(AgentRunStore store, string runId,
-        AgentRunStoreResult<AgentRunFinalization> finished)
+        AgentRunStoreResult<AgentRunFinalization> finished, AgentEvaluationResult? evaluation)
     {
         var outcome = AgentCommandException.Require(store.BuildOutcome(runId));
+        // Why: The applied preview can predate the evidence and judgments finish just used.
+        if (evaluation is not null)
+        {
+            outcome = outcome with { StoppingReason = evaluation.StoppingReason };
+        }
+
         if ((finished.Error is AgentErrorCode.GameChangerCapUnknown or AgentErrorCode.RevisionEvidenceMissing)
             && finished.Diagnostic is { } unknown && !outcome.Uncertainties.Contains(unknown, StringComparer.Ordinal))
         {
