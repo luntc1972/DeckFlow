@@ -159,6 +159,23 @@ public sealed partial class AgentCommandTests
     [Fact]
     public async Task Finish_BuildWithChangedGameChangerCatalog_ReportsBlocked()
     {
+        var outcome = await FinishBuildWithChangedGameChangerCatalogAsync(complete: true);
+
+        Assert.Single(outcome.GetProperty("uncertainties").EnumerateArray(),
+            uncertainty => uncertainty.GetString()!.Contains("Game Changer catalog digest changed.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Finish_IncompleteBuildWithChangedGameChangerCatalog_ReportsCatalogUncertainty()
+    {
+        var outcome = await FinishBuildWithChangedGameChangerCatalogAsync(complete: false);
+
+        Assert.Contains(outcome.GetProperty("uncertainties").EnumerateArray(),
+            uncertainty => uncertainty.GetString()!.Contains("Game Changer catalog digest changed.", StringComparison.Ordinal));
+    }
+
+    private static async Task<JsonElement> FinishBuildWithChangedGameChangerCatalogAsync(bool complete)
+    {
         using var run = BuildFixture();
         await run.InitAsync();
 
@@ -190,7 +207,9 @@ public sealed partial class AgentCommandTests
         var catalog = AgentCommandSession.ReadCatalog(store, state);
         var workflow = new AgentRevisionWorkflow(store,
             new AgentDeckValidator(catalog, catalog, () => previousCatalog), catalog.Names);
-        foreach (var quantity in new[] { 25, 25, 25, 24 })
+        // Why: One preview leaves a draft; four previews fill the deck.
+        int[] quantities = complete ? [25, 25, 25, 24] : [25];
+        foreach (var quantity in quantities)
         {
             var preview = Require(workflow.Preview(id, new AgentRevisionChangeSet
             {
@@ -200,8 +219,12 @@ public sealed partial class AgentCommandTests
             state = Require(workflow.Apply(id, preview.Id));
         }
 
-        var applied = Require(store.ReadRevision(id, state.CurrentRevisionId));
-        Assert.Equal(AgentRevisionEligibilityStatus.Eligible, workflow.AssessEligibility(state, applied, evidence: null).Status);
+        // Why: The completed deck was eligible against the catalog used to apply it.
+        if (complete)
+        {
+            var applied = Require(store.ReadRevision(id, state.CurrentRevisionId));
+            Assert.Equal(AgentRevisionEligibilityStatus.Eligible, workflow.AssessEligibility(state, applied, evidence: null).Status);
+        }
 
         var result = await run.InvokeAsync("", "finish", id);
 
@@ -210,6 +233,7 @@ public sealed partial class AgentCommandTests
         var outcome = result.Json.GetProperty("data").GetProperty("outcome");
         Assert.False(outcome.GetProperty("isFinalized").GetBoolean());
         Assert.Equal(nameof(AgentEvaluationStoppingReason.Blocked), Text(outcome, "stoppingReason"));
+        return outcome;
     }
 
     [Fact]

@@ -277,10 +277,9 @@ public sealed partial class AgentRevisionWorkflow(
     public AgentRunStoreResult<AgentRunState> Reject(string runId, string previewId, string rationale) =>
         _store.DecideRevisionPreview(runId, previewId, rationale: rationale);
 
-    /// <summary>Builds the run outcome, including current eligibility for an unfinished, complete Build deck.</summary>
+    /// <summary>Builds the run outcome using current evidence for an unfinished Build run.</summary>
     public AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory = null) =>
-        _store.BuildOutcome(runId, inventory, (state, revision, applied) =>
-            EvaluateBuildDeck(state, revision, applied, complete: true));
+        _store.BuildOutcome(runId, inventory, EvaluateBuildDeck);
 
     /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
     public AgentRunStoreResult<AgentRunFinalization> Finish(string runId)

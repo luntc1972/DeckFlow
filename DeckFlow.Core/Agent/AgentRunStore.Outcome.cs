@@ -16,12 +16,12 @@ public sealed partial class AgentRunStore
         BuildOutcome(runId, inventory, evaluateBuildDeck: null);
 
     internal AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory,
-        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, AgentEvaluationResult>? evaluateBuildDeck) =>
+        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, bool, AgentEvaluationResult>? evaluateBuildDeck) =>
         WithLockedState(runId, create: false, (runDirectory, _, state) =>
             AgentRunStoreResult<AgentRunOutcome>.Success(BuildOutcome(runDirectory, state!, inventory, evaluateBuildDeck)));
 
     private AgentRunOutcome BuildOutcome(string runDirectory, AgentRunState state, AgentComboInventory? inventory,
-        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, AgentEvaluationResult>? evaluateBuildDeck)
+        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, bool, AgentEvaluationResult>? evaluateBuildDeck)
     {
         var selectedId = state.Finalization?.SelectedRevisionId ?? state.CurrentRevisionId;
         var selected = LoadRevision(runDirectory, state, selectedId)
@@ -110,13 +110,20 @@ public sealed partial class AgentRunStore
         }
 
         var budgetError = state.Finalization is null ? GetOutcomeBudgetError(state) : null;
-        // Why: Current judgments can invalidate a complete deck after its applied preview was stored.
+        AgentEvaluationResult? draftEvaluation = null;
+        // Why: Current evidence can invalidate a complete deck or reveal unknowns on a draft.
         if (evaluateBuildDeck is not null && state.RunSpec.Mode == AgentMode.Build && state.Finalization is null
-            && budgetError is null && IsDeckComplete(selected.Entries))
+            && budgetError is null)
         {
-            var current = evaluateBuildDeck(state, selected, selectedPreview);
+            var complete = IsDeckComplete(selected.Entries);
+            var current = evaluateBuildDeck(state, selected, selectedPreview, complete);
+            // Why: A draft keeps its stored evaluation and uses current evidence only for uncertainties.
+            if (!complete)
+            {
+                draftEvaluation = current;
+            }
             // Why: An eligible deck keeps the stored stopping reason until it is finalized.
-            if (current.StoppingReason != AgentEvaluationStoppingReason.AlreadySatisfied)
+            else if (current.StoppingReason != AgentEvaluationStoppingReason.AlreadySatisfied)
             {
                 evaluation = current;
             }
@@ -124,10 +131,7 @@ public sealed partial class AgentRunStore
 
         if (evaluation is not null)
         {
-            uncertainties.AddRange(evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
-                .Select(gate => gate.Reason));
-            uncertainties.AddRange(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
-                .Select(goal => $"Goal {goal.GoalIndex}: {goal.Reason}"));
+            uncertainties.AddRange(Unknowns(evaluation));
         }
         else if (state.RunSpec.Goals.Count > 0)
         {
@@ -138,6 +142,12 @@ public sealed partial class AgentRunStore
         {
             NoteDegradedEvidence(assessment.Baseline, uncertainties);
             NoteDegradedEvidence(assessment.Candidate, uncertainties);
+        }
+
+        // Why: Append only current draft uncertainties that the outcome has not already captured.
+        if (draftEvaluation is not null)
+        {
+            uncertainties.AddRange(Unknowns(draftEvaluation).Except(uncertainties, StringComparer.Ordinal));
         }
 
         return new AgentRunOutcome
@@ -156,6 +166,12 @@ public sealed partial class AgentRunStore
                     ? AgentEvaluationStoppingReason.Blocked : null),
             Uncertainties = uncertainties.Distinct(StringComparer.Ordinal).ToArray()
         };
+
+        static IEnumerable<string> Unknowns(AgentEvaluationResult result) =>
+            result.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
+                .Select(gate => gate.Reason)
+                .Concat(result.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
+                    .Select(goal => $"Goal {goal.GoalIndex}: {goal.Reason}"));
     }
 
     private static AgentAppliedRevisionOutcome SummarizeApplied(
