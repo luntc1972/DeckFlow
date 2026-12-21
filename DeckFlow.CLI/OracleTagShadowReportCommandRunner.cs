@@ -86,7 +86,10 @@ internal static class OracleTagShadowReportCommandRunner
                 await foreach (var card in OracleCardBulkReader.ReadAsync(cardsPath, cancellationToken))
                 {
                     cachedCards.Add(card);
-                    cardFacts[card.OracleId] = card.ToFacts();
+                    foreach (var facts in card.AllFacts())
+                    {
+                        cardFacts[facts.OracleId] = facts;
+                    }
                 }
             }
 

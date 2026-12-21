@@ -183,13 +183,48 @@ public sealed class OracleTagRoleFilterTests
             var facts = new List<OracleTagCardFacts>();
             await foreach (var card in OracleCardBulkReader.ReadAsync(path, CancellationToken.None))
             {
-                facts.Add(card.ToFacts());
+                facts.AddRange(card.AllFacts());
             }
 
             var result = Assert.Single(facts);
             Assert.Equal(CardId, result.OracleId);
             Assert.Equal(expected, result.OracleText);
             Assert.Equal("Cycling", Assert.Single(result.Keywords));
+        }
+        finally
+        {
+            Directory.Delete(cache, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("{\"oracle_id\":\"malformed\"}", true)]
+    [InlineData("{\"oracle_id\":\"malformed\"}", false)]
+    public async Task ReadCards_SkipsInvalidFaceOracleIdsAndRequiresAValidId(string invalidFace, bool includeValidIds)
+    {
+        var validFaces = includeValidIds ? $",{{\"oracle_id\":\"{CardId}\"}},{{\"oracle_id\":\"{CardId}\"}}" : "";
+        var content = $$"""
+            {"name":"Test Card","card_faces":[{{invalidFace}}{{validFaces}}]}
+            """;
+        var client = FakeBulkClient.ForOracleFixture("oracle_cards", content);
+        var cache = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var (path, _) = await ScryfallBulkCache.EnsureAsync(client, "oracle_cards", cache, false);
+            await using var cards = OracleCardBulkReader.ReadAsync(path, CancellationToken.None).GetAsyncEnumerator();
+            if (includeValidIds)
+            {
+                Assert.True(await cards.MoveNextAsync());
+                Assert.Equal(CardId, Assert.Single(cards.Current.OracleIds));
+                Assert.False(await cards.MoveNextAsync());
+            }
+            else
+            {
+                var exception = await Assert.ThrowsAsync<FormatException>(async () => { await cards.MoveNextAsync(); });
+                Assert.Equal("Invalid oracle_id for Test Card.", exception.InnerException?.Message);
+            }
         }
         finally
         {

@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text;
+using DeckFlow.Core.Normalization;
 
 namespace DeckFlow.Core.Knowledge;
 
@@ -18,27 +17,8 @@ public static class CommanderSearchKey
             return null;
         }
 
-        var trimmed = value.Trim();
-        try
-        {
-            var decomposed = trimmed.Normalize(NormalizationForm.FormD);
-            var builder = new StringBuilder(decomposed.Length);
-            foreach (var character in decomposed)
-            {
-                // Why: this accent fold runs in C# because SQLite's lower() folds ASCII only.
-                if (CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
-                {
-                    builder.Append(character);
-                }
-            }
-
-            var normalized = builder.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
-            return normalized.Length == 0 ? null : normalized;
-        }
-        catch (ArgumentException)
-        {
-            var fallback = trimmed.ToLowerInvariant();
-            return fallback.Length == 0 ? null : fallback;
-        }
+        // Why: this accent fold runs in C# because SQLite's lower() folds ASCII only.
+        var normalized = AccentFold.Fold(value);
+        return normalized.Length == 0 ? null : normalized;
     }
 }
