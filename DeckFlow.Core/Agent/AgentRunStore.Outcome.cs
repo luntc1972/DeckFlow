@@ -1,16 +1,27 @@
+using DeckFlow.Core.Knowledge;
+
 namespace DeckFlow.Core.Agent;
 
 public sealed partial class AgentRunStore
 {
-    /// <summary>Builds an outcome from the run's stored state and decisions without calling providers.</summary>
+    /// <summary>
+    /// Builds an outcome from the run's stored state and decisions without calling providers.
+    /// This method reports stored evaluations, and callers that need current eligibility for an unfinished Build deck
+    /// should use <see cref="AgentRevisionWorkflow.BuildOutcome"/>.
+    /// </summary>
     /// <param name="runId">The run to summarize.</param>
     /// <param name="inventory">Optional inventory of known paths to assess against the applied changes.</param>
     /// <returns>The final outcome, or a snapshot of the current deck and available evidence for an open run.</returns>
     public AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory = null) =>
-        WithLockedState(runId, create: false, (runDirectory, _, state) =>
-            AgentRunStoreResult<AgentRunOutcome>.Success(BuildOutcome(runDirectory, state!, inventory)));
+        BuildOutcome(runId, inventory, evaluateBuildDeck: null);
 
-    private AgentRunOutcome BuildOutcome(string runDirectory, AgentRunState state, AgentComboInventory? inventory)
+    internal AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory,
+        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, AgentEvaluationResult>? evaluateBuildDeck) =>
+        WithLockedState(runId, create: false, (runDirectory, _, state) =>
+            AgentRunStoreResult<AgentRunOutcome>.Success(BuildOutcome(runDirectory, state!, inventory, evaluateBuildDeck)));
+
+    private AgentRunOutcome BuildOutcome(string runDirectory, AgentRunState state, AgentComboInventory? inventory,
+        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, AgentEvaluationResult>? evaluateBuildDeck)
     {
         var selectedId = state.Finalization?.SelectedRevisionId ?? state.CurrentRevisionId;
         var selected = LoadRevision(runDirectory, state, selectedId)
@@ -98,6 +109,19 @@ public sealed partial class AgentRunStore
             }
         }
 
+        var budgetError = state.Finalization is null ? GetOutcomeBudgetError(state) : null;
+        // Why: Current judgments can invalidate a complete deck after its applied preview was stored.
+        if (evaluateBuildDeck is not null && state.RunSpec.Mode == AgentMode.Build && state.Finalization is null
+            && budgetError is null && IsDeckComplete(selected.Entries))
+        {
+            var current = evaluateBuildDeck(state, selected, selectedPreview);
+            // Why: An eligible deck keeps the stored stopping reason until it is finalized.
+            if (current.StoppingReason != AgentEvaluationStoppingReason.AlreadySatisfied)
+            {
+                evaluation = current;
+            }
+        }
+
         if (evaluation is not null)
         {
             uncertainties.AddRange(evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
@@ -126,7 +150,7 @@ public sealed partial class AgentRunStore
                 .Except(blockers, StringComparer.Ordinal).ToArray(),
             LostRequiredPackageIds = lost,
             UnverifiedRequiredPackageIds = unverified,
-            StoppingReason = state.Finalization is null && GetOutcomeBudgetError(state) is not null
+            StoppingReason = budgetError is not null
                 ? AgentEvaluationStoppingReason.Exhausted
                 : evaluation?.StoppingReason ?? (state.RunSpec.Mode == AgentMode.Build
                     ? AgentEvaluationStoppingReason.Blocked : null),
@@ -202,6 +226,9 @@ public sealed partial class AgentRunStore
                 + $"{packages.Status}, {packages.Freshness}, {packages.Completeness}.");
         }
     }
+
+    internal static bool IsDeckComplete(IReadOnlyList<AgentCardQuantity> entries) =>
+        entries.Sum(entry => (long)entry.Quantity) == DeckLegality.CommanderDeckSize;
 
     internal AgentErrorCode? GetOutcomeBudgetError(AgentRunState state)
     {

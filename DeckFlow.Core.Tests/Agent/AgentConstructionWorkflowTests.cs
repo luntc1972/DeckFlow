@@ -95,6 +95,61 @@ public sealed class AgentConstructionWorkflowTests
         }
     }
 
+    [Theory]
+    [InlineData(AgentQualitativeAssessment.Neutral)]
+    [InlineData(AgentQualitativeAssessment.Unfavorable)]
+    public async Task BuildOutcome_CompleteBuildWithDowngradedStrategicJudgment_ReportsCurrentEvaluation(
+        AgentQualitativeAssessment assessment)
+    {
+        var replacement = Card(Id(1));
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
+        {
+            ApprovedPool = [Card(Island, 99), replacement],
+            BatchLimits = new AgentBatchLimits { Adds = 25, Removes = 1 },
+            Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
+        });
+        var preview = await PreviewWithStrategy(run, [Card(Island, 24)], [],
+            AgentQualitativeAssessment.Neutral, AgentQualitativeAssessment.Favorable);
+        Assert.Equal(AgentEvaluationDecision.Accepted, preview.Evaluation.Decision);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, preview.Evaluation.StoppingReason);
+        run.Apply(preview);
+
+        var appliedId = preview.Candidate.Revision.RevisionId;
+        var later = await PreviewWithStrategy(run, [replacement], [Card(Island)],
+            assessment, AgentQualitativeAssessment.Favorable);
+        Assert.Equal(appliedId, later.Baseline.Revision.RevisionId);
+        Assert.Equal(AgentEvaluationDecision.Accepted, later.Evaluation.Decision);
+        Assert.Equal(assessment, run.State.GoalJudgments[appliedId][0].Judgment.Assessment);
+
+        var outcome = Value(run.Workflow.BuildOutcome(run.RunId));
+
+        Assert.Equal(appliedId, outcome.SelectedRevisionId);
+        Assert.False(outcome.IsFinalized);
+        Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, outcome.StoppingReason);
+        Assert.Null(run.State.Finalization);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, run.Outcome().StoppingReason);
+    }
+
+    [Fact]
+    public async Task BuildOutcome_CompleteFavorableUnfinishedBuild_KeepsStoredEvaluation()
+    {
+        using var run = new AgentWorkflowFixture(BuildRequest(Deck(76)) with
+        {
+            ApprovedPool = [Card(Island, 99)],
+            BatchLimits = new AgentBatchLimits { Adds = 24 },
+            Goals = [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }]
+        });
+        var preview = await PreviewWithStrategy(run, [Card(Island, 24)], [],
+            AgentQualitativeAssessment.Neutral, AgentQualitativeAssessment.Favorable);
+        run.Apply(preview);
+
+        var outcome = Value(run.Workflow.BuildOutcome(run.RunId));
+
+        Assert.False(outcome.IsFinalized);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, outcome.StoppingReason);
+        Assert.Equal(run.Outcome().StoppingReason, outcome.StoppingReason);
+    }
+
     [Fact]
     public async Task Finish_BuildCallerFavorableThenJudgmentDowngraded_NoEligibleRevision()
     {

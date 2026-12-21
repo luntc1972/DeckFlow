@@ -65,7 +65,7 @@ public sealed partial class AgentRevisionWorkflow
             .ToArray();
         if (indexes.Length == 0
             || (state.RunSpec.Mode == AgentMode.Build
-                && !IsDeckComplete(candidate.Entries))
+                && !AgentRunStore.IsDeckComplete(candidate.Entries))
             || (retry && !preview!.Evaluation.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown
                 && indexes.Contains(goal.GoalIndex)))
             || !AgentDeckValidator.IsWithinSealedPool(state.RunSpec, candidate.Entries)

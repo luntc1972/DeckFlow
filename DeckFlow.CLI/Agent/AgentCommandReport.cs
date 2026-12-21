@@ -47,21 +47,9 @@ internal static class AgentCommandReport
         };
     }
 
-    internal static object IncompleteBuild(AgentRunStore store, string runId,
-        AgentRunStoreResult<AgentRunFinalization> finished, AgentEvaluationResult? evaluation)
+    internal static object IncompleteBuild(AgentRevisionWorkflow workflow, string runId)
     {
-        var outcome = AgentCommandException.Require(store.BuildOutcome(runId));
-        // Why: The applied preview can predate the evidence and judgments finish just used.
-        if (evaluation is not null)
-        {
-            outcome = outcome with { StoppingReason = evaluation.StoppingReason };
-        }
-
-        if ((finished.Error is AgentErrorCode.GameChangerCapUnknown or AgentErrorCode.RevisionEvidenceMissing)
-            && finished.Diagnostic is { } unknown && !outcome.Uncertainties.Contains(unknown, StringComparer.Ordinal))
-        {
-            outcome = outcome with { Uncertainties = [.. outcome.Uncertainties, unknown] };
-        }
+        var outcome = AgentCommandException.Require(workflow.BuildOutcome(runId));
 
         var totalCardCount = outcome.Decklist.Sum(entry => (long)entry.Quantity);
         return new
@@ -73,7 +61,8 @@ internal static class AgentCommandReport
     }
 
     internal static object Finish(AgentRunStore store, AgentRunState state,
-        AgentRunFinalization finalization, AgentCommandCardCatalog catalog, DateTimeOffset now)
+        AgentRunFinalization finalization, AgentCommandCardCatalog catalog, DateTimeOffset now,
+        AgentRevisionWorkflow? workflow = null)
     {
         var runId = state.RunId.ToString("D");
         var selected = AgentCommandException.Require(store.ReadRevision(runId, finalization.SelectedRevisionId));
@@ -87,7 +76,8 @@ internal static class AgentCommandReport
 
         var preview = ReadDecision<AgentRevisionPreview>(store, state, AgentOperation.Apply, selected.RevisionId);
         var initialEvidence = preview?.Baseline.Revision.RevisionId == initial.RevisionId ? preview.Baseline : null;
-        var outcome = AgentCommandException.Require(store.BuildOutcome(runId));
+        // Why: Direct callers reporting a finalized run can read its stored outcome without a workflow.
+        var outcome = AgentCommandException.Require(workflow?.BuildOutcome(runId) ?? store.BuildOutcome(runId));
         var (adds, removes) = Diff(initial, selected);
         var entries = selected.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToList();
         var unmetGoals = UnmetGoals(state, evaluation);

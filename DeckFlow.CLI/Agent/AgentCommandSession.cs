@@ -402,15 +402,15 @@ internal sealed class AgentCommandSession(
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, request.State!);
         var workflow = CreateWorkflow(services, request, catalog);
-        var finished = workflow.Finish(request.RunId!, out var failedBuildEvaluation);
+        var finished = workflow.Finish(request.RunId!);
         if (request.State!.RunSpec.Mode == AgentMode.Build && finished.Error is not null)
         {
-            request.FailureData = AgentCommandReport.IncompleteBuild(store, request.RunId!, finished, failedBuildEvaluation);
+            request.FailureData = AgentCommandReport.IncompleteBuild(workflow, request.RunId!);
         }
         var finalization = AgentCommandException.Require(finished);
         request.RevisionId = finalization.SelectedRevisionId;
         request.State = AgentCommandException.Require(store.Open(request.RunId!));
-        return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow());
+        return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow(), workflow);
     }
 
     internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null)

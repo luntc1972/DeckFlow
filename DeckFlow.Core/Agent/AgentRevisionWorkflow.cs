@@ -1,5 +1,3 @@
-using DeckFlow.Core.Knowledge;
-
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Validates and evaluates typed revision proposals within a sealed run.</summary>
@@ -279,13 +277,14 @@ public sealed partial class AgentRevisionWorkflow(
     public AgentRunStoreResult<AgentRunState> Reject(string runId, string previewId, string rationale) =>
         _store.DecideRevisionPreview(runId, previewId, rationale: rationale);
 
-    /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
-    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId) => Finish(runId, out _);
+    /// <summary>Builds the run outcome, including current eligibility for an unfinished, complete Build deck.</summary>
+    public AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory = null) =>
+        _store.BuildOutcome(runId, inventory, (state, revision, applied) =>
+            EvaluateBuildDeck(state, revision, applied, complete: true));
 
-    /// <summary>Finalizes an eligible revision and exposes the evaluation if a complete Build deck fails eligibility.</summary>
-    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, out AgentEvaluationResult? failedBuildEvaluation)
+    /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
+    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId)
     {
-        failedBuildEvaluation = null;
         var opened = _store.Open(runId);
         if (opened.Value is not { } state)
         {
@@ -302,7 +301,7 @@ public sealed partial class AgentRevisionWorkflow(
 
         if (state.RunSpec.Mode == AgentMode.Build)
         {
-            return FinishBuild(runId, state, out failedBuildEvaluation);
+            return FinishBuild(runId, state);
         }
 
         AgentEvaluationResult? currentEvaluation = null;
@@ -360,10 +359,8 @@ public sealed partial class AgentRevisionWorkflow(
             : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, currentEvaluation?.Reason);
     }
 
-    private AgentRunStoreResult<AgentRunFinalization> FinishBuild(
-        string runId, AgentRunState state, out AgentEvaluationResult? failedEvaluation)
+    private AgentRunStoreResult<AgentRunFinalization> FinishBuild(string runId, AgentRunState state)
     {
-        failedEvaluation = null;
         var id = state.CurrentRevisionId;
         var read = _store.ReadRevision(runId, id);
         var applied = _store.ReadAppliedPreview(runId, id);
@@ -372,14 +369,8 @@ public sealed partial class AgentRevisionWorkflow(
             return Fail<AgentRunFinalization>(read.Error ?? applied.Error ?? AgentErrorCode.StateCorrupt);
         }
 
-        // Why: Build finish uses the latest recorded judgments for the applied deck.
-        var evidence = applied.Value is { } preview
-            ? WithoutCallerGoalsWithStoredJudgments(state, id, CallerEvidenceFrom(preview.Candidate))
-            : null;
-
-        var complete = IsDeckComplete(revision.Entries);
-        var assessed = AssessRevision(state, revision, evidence, final: complete);
-        var evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessed, final: complete));
+        var complete = AgentRunStore.IsDeckComplete(revision.Entries);
+        var evaluation = EvaluateBuildDeck(state, revision, applied.Value, complete);
         // Why: Only the current applied deck can complete a construction run.
         if (applied.Value is not null && evaluation.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
         {
@@ -395,8 +386,6 @@ public sealed partial class AgentRevisionWorkflow(
             return Fail<AgentRunFinalization>(exhausted);
         }
 
-        // Why: An incomplete draft keeps its construction stopping reason.
-        failedEvaluation = complete ? evaluation : null;
         var unknownGates = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();
         var unknowns = unknownGates.Select(gate => gate.Reason)
             .Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
@@ -405,6 +394,17 @@ public sealed partial class AgentRevisionWorkflow(
             ? Fail<AgentRunFinalization>(unknownGates.FirstOrDefault()?.ErrorCode ?? AgentErrorCode.RevisionEvidenceMissing,
                 string.Join(" ", unknowns))
             : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, evaluation.Reason);
+    }
+
+    private AgentEvaluationResult EvaluateBuildDeck(
+        AgentRunState state, AgentDeckRevision revision, AgentRevisionPreview? applied, bool complete)
+    {
+        // Why: The latest recorded judgments take precedence over the applied preview's caller evidence.
+        var evidence = applied is not null
+            ? WithoutCallerGoalsWithStoredJudgments(state, revision.RevisionId, CallerEvidenceFrom(applied.Candidate))
+            : null;
+        var assessed = AssessRevision(state, revision, evidence, final: complete);
+        return AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessed, final: complete));
     }
 
     internal AgentRevisionEligibility AssessEligibility(
@@ -449,7 +449,7 @@ public sealed partial class AgentRevisionWorkflow(
     {
         var baseline = AssessRevision(state, baseRevision, baselineEvidence);
         var final = state.RunSpec.Mode == AgentMode.Build
-            && IsDeckComplete(candidateRevision.Entries);
+            && AgentRunStore.IsDeckComplete(candidateRevision.Entries);
         var candidate = AssessRevision(state, candidateRevision, candidateEvidence, final);
         if (issue is not null)
         {
@@ -498,9 +498,6 @@ public sealed partial class AgentRevisionWorkflow(
             ChargedCost = state.GetChargedCost()
         };
     }
-
-    private static bool IsDeckComplete(IReadOnlyList<AgentCardQuantity> entries) =>
-        entries.Sum(entry => (long)entry.Quantity) == DeckLegality.CommanderDeckSize;
 
     private static AgentEvaluationRevision AddFailure(AgentEvaluationRevision revision, AgentDeckValidationIssue issue) =>
         revision with
