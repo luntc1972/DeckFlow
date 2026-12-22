@@ -4,6 +4,8 @@ DeckFlow feature highlights.
 
 ## Local-only Knowledge Base and creator tools
 
+Content KB notes include a **Principles and Instructions** section when the video teaches deck-building theory or procedures, preserving its questions, checklists, and steps alongside the summary and key clips.
+
 Studio’s Published page offers reversible Unpublish/Restore for notes and their optional prompt sibling, moving them between `<kbRoot>/content-kb/<slug>/` and `<kbRoot>/unpublished/<slug>/` without deleting files. Publish skips unpublished artifacts until they are restored on the Published page.
 
 The public site no longer hosts the content knowledge base or creator admin pages. Harvest Creators links each canonical slug to its saved deck-site source and measured profile, and Creator Profile offers a saved-creator picker with source prefill. Local Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). The Harvest Creators page (`/creators`) provides local Suppress and Unsuppress actions; Harvest and Review honor changes without purging content. Unsuppress removes only the creator’s own entry; Harvest matches current Harvest Creators display names. Studio publishes only to the private artifact root, with no production sync. Export never deletes files in the private root. Home and Review show Never published, Published-hidden, Published and Local-newer. Review's **Hide published** checkbox, on by default, hides Published and Published-hidden entries so the queue shows only entries that still need an export; select-all and batch actions skip hidden rows. The publish stamp is recorded after a successful artifact copy. A stamp failure warns without undoing exported files.
