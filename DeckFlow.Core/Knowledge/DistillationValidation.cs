@@ -126,8 +126,33 @@ internal static class DistillationValidation
     {
         summary ??= string.Empty;
         var words = GetWords(summary);
-        return words.Length <= SummaryMaxWords
-            ? summary
+        if (words.Length <= SummaryMaxWords)
+        {
+            return summary;
+        }
+
+        var remaining = summary.AsSpan();
+        var lastSentenceEnd = 0;
+        for (var index = 0; index < SummaryMaxWords; index++)
+        {
+            remaining = remaining.TrimStart()[words[index].Length..];
+            var word = words[index].AsSpan().TrimEnd("\"'’”)]".AsSpan());
+            if (word.IsEmpty || word[^1] is not ('.' or '!' or '?'))
+            {
+                continue;
+            }
+
+            // Why: A lowercase next word can signal an abbreviation within a sentence.
+            if (word[^1] == '.' && index + 1 < SummaryMaxWords && char.IsLower(words[index + 1], 0))
+            {
+                continue;
+            }
+
+            lastSentenceEnd = summary.Length - remaining.Length;
+        }
+
+        return lastSentenceEnd > 0
+            ? summary[..lastSentenceEnd]
             : string.Join(" ", words.Take(SummaryMaxWords));
     }
 
