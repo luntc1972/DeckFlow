@@ -35,7 +35,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     private Guid _observingRevisionId;
 
     internal AgentAnalyzeCommandFixture(bool goldfish = false, int proposals = 12, AgentGoal? goal = null,
-        IAgentGoalEvidenceProducer? goalEvidenceProducer = null)
+        IAgentGoalEvidenceProducer? goalEvidenceProducer = null, bool sealBudgetAtSystemTime = false)
     {
         _goldfish = goldfish;
         _goalEvidenceProducer = goalEvidenceProducer;
@@ -67,6 +67,22 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
             request = request with { Goals = [goal] };
         }
         var spec = Assert.IsType<AgentRunSpec>(Initialize(request, proposals).Spec);
+        if (sealBudgetAtSystemTime)
+        {
+            var budget = spec.Authorization.Budget;
+            var startedAt = TimeProvider.System.GetUtcNow().AddMinutes(-1);
+            spec = spec with
+            {
+                Authorization = spec.Authorization with
+                {
+                    Budget = budget with
+                    {
+                        StartedAt = startedAt,
+                        Deadline = startedAt + budget.Limits.Duration
+                    }
+                }
+            };
+        }
         RunId = spec.RunId;
         Initial = new AgentDeckRevision
         {
@@ -101,6 +117,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     }
 
     internal Guid RunId { get; }
+    internal string DataDirectory => _root;
     internal AgentDeckRevision Initial { get; }
     internal AgentRunState State => Value(_store.Open(RunId.ToString("D")));
     internal IReadOnlyList<DeckEntry> SpellbookEntries => _spellbook.Entries;
