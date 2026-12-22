@@ -520,6 +520,30 @@ public sealed class LegacyBracketRetagTests : IDisposable
         await AssertOldOutputAsync(videoId, "Optimized");
     }
 
+    /// <summary>Verifies that a missing requested ID leaves the eligible live re-distill successful.</summary>
+    [Fact]
+    public async Task DistillAsync_ExplicitRedistillWithUnknownId_DistillsEligibleAndReportsSkipped()
+    {
+        const string key = "eligible";
+        const string unknown = "unknown";
+        var sourceId = await InsertSourceAsync();
+        await _sources.SetEnabledAsync(sourceId, true);
+        var videoId = await InsertVideoAsync(sourceId, key, "Optimized", Distilled);
+        var progress = new RecordingOrchestratorProgress();
+
+        var result = await CreateOrchestrator(new ConfigurableDistillationService(clipCount: 3)).DistillAsync(
+            limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true,
+            videoIds: [key, unknown, unknown], progress: progress);
+
+        Assert.True(result.Success);
+        Assert.Equal(1, result.VideosDistilled);
+        Assert.Equal(key, Assert.Single(result.DistilledVideos).NaturalKeyValue);
+        Assert.Equal(unknown, Assert.Single(result.SkippedVideoIds));
+        Assert.Single(progress.Messages, message => message.Contains($"skipped {unknown}:", StringComparison.Ordinal));
+        var output = await ReadOutputAsync(videoId);
+        Assert.Equal(3, output.Clips.Count);
+    }
+
     private ContentKbOrchestrator CreateOrchestrator(ILlmDistillationService distiller)
         => new(
             _sources,

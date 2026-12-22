@@ -262,6 +262,10 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             var requestedKeys = videoIds is { Count: > 0 }
                 ? new HashSet<string>(videoIds, StringComparer.Ordinal)
                 : null;
+            // Why: Only explicit re-distill reports requested IDs the source walk never attempted.
+            var unattemptedKeys = redistill && requestedKeys is not null
+                ? new HashSet<string>(requestedKeys, StringComparer.Ordinal)
+                : null;
             var maxVideosPerSource = requestedKeys?.Count ?? Math.Max(1, limit);
             var monthKey = _utcNow().UtcDateTime.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             var generatedUtc = _utcNow().ToUniversalTime();
@@ -330,6 +334,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                         }
 
                         attemptedForSource++;
+                        unattemptedKeys?.Remove(naturalKey);
                         if (dryRun)
                         {
                             var transcript = await _videoStore.GetLatestTranscriptAsync(video.Id, cancellationToken).ConfigureAwait(false);
@@ -400,6 +405,13 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 }
             }
 
+            var skippedVideoIds = unattemptedKeys?.OrderBy(key => key, StringComparer.Ordinal).ToArray() ?? [];
+            foreach (var key in skippedVideoIds)
+            {
+                _logger.LogWarning("skipped {VideoId}: re-distill was not attempted", key);
+                progress?.Report($"skipped {key}: re-distill was not attempted");
+            }
+
             if (dryRun)
             {
                 _logger.LogInformation(
@@ -413,6 +425,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                     Success = true,
                     WouldRun = counts.WouldRun,
                     ProjectedSpendUsd = counts.ProjectedSpendUsd,
+                    SkippedVideoIds = skippedVideoIds,
                     DryRun = true,
                 };
             }
@@ -436,6 +449,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 LlmCalls = counts.LlmCalls,
                 LlmSpendUsd = counts.LlmSpendUsd,
                 FailedVideoIds = counts.FailedVideoIds,
+                SkippedVideoIds = skippedVideoIds,
                 DistilledVideos = counts.DistilledVideos,
                 AbortedReason = abortedReason,
                 DryRun = false,

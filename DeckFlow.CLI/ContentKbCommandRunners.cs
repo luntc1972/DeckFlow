@@ -126,6 +126,13 @@ internal static class ContentKbCommandRunners
                 return 1;
             }
 
+            // Why: A partial explicit selection must fail the command after eligible IDs finish.
+            if (result.SkippedVideoIds.Count > 0)
+            {
+                Console.Error.WriteLine($"Skipped re-distill video IDs: {string.Join(", ", result.SkippedVideoIds)}");
+                return 1;
+            }
+
             return 0;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

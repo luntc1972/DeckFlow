@@ -86,10 +86,13 @@ public sealed class RunDistillAsyncTests : IDisposable
         Assert.Equal("Video video-two", row.Title);
     }
 
+    /// <summary>Checks the real CLI preview and its exit code without running a model.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RunDistillAsync_ExplicitVideoIds_PreviewsOnlyEligibleRequestedVideos(bool redistill)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RunDistillAsync_ExplicitVideoIds_ReportsSkippedRedistillIdsAndSetsExitCode(
+        bool redistill, bool includeUnknown)
     {
         Directory.CreateDirectory(_artifactRoot);
         var db = new FileInfo(Path.Combine(_artifactRoot, "content-kb.db"));
@@ -114,18 +117,34 @@ public sealed class RunDistillAsyncTests : IDisposable
         const string providerVariable = LlmDistillationProviderFactory.EnvironmentVariableName;
         var originalProvider = Environment.GetEnvironmentVariable(providerVariable);
         var originalOut = Console.Out;
+        var originalError = Console.Error;
         using var output = new StringWriter();
+        using var error = new StringWriter();
         try
         {
             Environment.SetEnvironmentVariable(providerVariable, "claude");
             Console.SetOut(output);
+            Console.SetError(error);
+            var requestedIds = includeUnknown
+                ? "requested-pending,requested-distilled,unknown"
+                : "requested-pending,requested-distilled";
             var exitCode = await ContentKbCommandRunners.RunDistillAsync(
                 db, limit: 1, dryRun: true, Log.Logger, CancellationToken.None,
-                ContentKbCommandRunners.ParseVideoIds("requested-pending,requested-distilled"),
+                ContentKbCommandRunners.ParseVideoIds(requestedIds),
                 artifactRoot: _artifactRoot, redistill: redistill);
 
-            Assert.Equal(0, exitCode);
+            Assert.Equal(includeUnknown ? 1 : 0, exitCode);
             var preview = output.ToString();
+            if (includeUnknown)
+            {
+                Assert.Contains("skipped unknown:", preview);
+                Assert.Contains("Skipped re-distill video IDs: unknown", error.ToString());
+            }
+            else
+            {
+                Assert.DoesNotContain("Skipped re-distill video IDs:", error.ToString());
+            }
+
             Assert.Contains("WOULD distill ($0, subscription) requested-pending", preview);
             if (redistill)
             {
@@ -142,6 +161,7 @@ public sealed class RunDistillAsyncTests : IDisposable
         finally
         {
             Console.SetOut(originalOut);
+            Console.SetError(originalError);
             Environment.SetEnvironmentVariable(providerVariable, originalProvider);
             ClearPool(db.FullName);
         }
