@@ -64,6 +64,11 @@ button,
     }
 }
 
+/* The framework reconnect dialog always has a white background. */
+#components-reconnect-modal {
+    color: #212529;
+}
+
 @media (prefers-color-scheme: dark) {
     :root {
         --studio-bg: #0f172a;
