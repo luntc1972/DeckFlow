@@ -206,7 +206,7 @@ public sealed class DistillationValidationTests
     public void TruncateSummary_TitleAtFourHundredthWord_UsesEarlierSentenceEnd()
     {
         const string expected = "Keep this sentence.";
-        var summary = expected + " " + string.Join(" ", Enumerable.Repeat("word", 396)) + " Mr. Negative";
+        var summary = expected + " Then " + string.Join(" ", Enumerable.Repeat("word", 395)) + " Mr. Negative";
 
         Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
     }
