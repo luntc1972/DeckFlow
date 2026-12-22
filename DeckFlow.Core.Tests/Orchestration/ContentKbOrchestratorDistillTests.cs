@@ -159,12 +159,14 @@ public sealed class ContentKbOrchestratorDistillTests
     {
         var videoStore = new DistillTestVideoStore();
         videoStore.AddPending(SourceId, VideoId, YoutubeVideoId, Transcript);
+        // Why: the fake's default clips all sit at 0s, which clip validation rejects.
+        var distiller = new FakeLlmDistillationService { ClipsResult = new ClipsResult([new ClipItem(10, "first"), new ClipItem(20, "second"), new ClipItem(30, "third")], new TokenUsage(200, 20)) };
         var artifactRoot = Directory.CreateTempSubdirectory("deckflow-redistill-");
         var dbPath = Path.Combine(artifactRoot.FullName, "content-kb.db");
         var indexStore = new ContentSiteIndexStore(dbPath);
         try
         {
-            var orchestrator = CreateOrchestrator(videoStore, artifactRoot: artifactRoot.FullName, indexStore: indexStore);
+            var orchestrator = CreateOrchestrator(videoStore, distiller, artifactRoot.FullName, indexStore);
             var original = await orchestrator.DistillAsync(limit: 1, dryRun: false, isSubscriptionProvider: true);
             Assert.Equal(NaturalKey, Assert.Single(original.DistilledVideos).NaturalKeyValue);
             Assert.Equal(1, await indexStore.SetApprovalStatusAsync(ContentSourceType.Youtube, NaturalKey, "approved"));
