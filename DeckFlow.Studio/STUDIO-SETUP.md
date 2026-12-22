@@ -86,6 +86,8 @@ In Studio’s Harvest page, use **Skip** or **Block** on discovery or pending di
 - `harvest` fetches transcripts for enabled YouTube sources only. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
 - `distill` processes harvested transcripts into artifacts. No required options; `--limit` defaults to five per enabled source, `--dry-run` estimates spend without processing, and `--video-ids` selects specific pending entries instead of applying the limit.
 
+In Studio Harvest, select distilled, approved, or published videos and confirm both checkboxes on the Distill card. The CLI equivalent is `distill --video-ids <ids> --redistill`, which overwrites local notes and resets approval to pending.
+
 To update legacy Commander bracket tags, run `retag-legacy-bracket-content --db <path-to-content-kb.db> --report preview.json` against the Studio database. Review the JSON, then run the command with the same `--db` and `--apply --expect-report preview.json` to re-distill the reviewed items.
 
 Example invocations (replace the placeholder URL with the desired channel URL):

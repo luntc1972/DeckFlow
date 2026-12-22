@@ -80,6 +80,7 @@ internal static class ContentKbCommandRunners
         }
     }
 
+    /// <summary>Runs Content KB distillation, with optional re-distillation of explicit video IDs.</summary>
     public static async Task<int> RunDistillAsync(
         FileInfo? db,
         int limit,
@@ -88,9 +89,16 @@ internal static class ContentKbCommandRunners
         CancellationToken ct,
         IReadOnlyList<string>? videoIds = null,
         string? artifactRoot = null,
-        Func<string, string?>? environmentVariableGetter = null)
+        Func<string, string?>? environmentVariableGetter = null,
+        bool redistill = false)
     {
         ArgumentNullException.ThrowIfNull(logger);
+
+        if (redistill && videoIds is not { Count: > 0 })
+        {
+            Console.Error.WriteLine("--redistill requires --video-ids with at least one video ID.");
+            return 1;
+        }
 
         try
         {
@@ -108,7 +116,8 @@ internal static class ContentKbCommandRunners
                 transcriptSource: new ThrowingTranscriptSource(),
                 chunker: new ThrowingFfmpegAudioChunker());
             var result = await orchestrator
-                .DistillAsync(limit, dryRun, isSubscriptionProvider, videoIds: videoIds, progress: new ConsoleOrchestratorProgress(), cancellationToken: ct)
+                .DistillAsync(limit, dryRun, isSubscriptionProvider, redistill: redistill, videoIds: videoIds,
+                    progress: new ConsoleOrchestratorProgress(), cancellationToken: ct)
                 .ConfigureAwait(false);
 
             if (!result.Success)

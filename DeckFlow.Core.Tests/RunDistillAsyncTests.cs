@@ -86,6 +86,92 @@ public sealed class RunDistillAsyncTests : IDisposable
         Assert.Equal("Video video-two", row.Title);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunDistillAsync_ExplicitVideoIds_PreviewsOnlyEligibleRequestedVideos(bool redistill)
+    {
+        Directory.CreateDirectory(_artifactRoot);
+        var db = new FileInfo(Path.Combine(_artifactRoot, "content-kb.db"));
+        var sourceStore = new ContentSourceStore(db.FullName);
+        var videoStore = new ContentVideoStore(db.FullName);
+        await sourceStore.EnsureSchemaAsync();
+        await videoStore.EnsureSchemaAsync();
+        var sourceId = await sourceStore.InsertSourceAsync("test-source", "Test source", ContentSourceType.Youtube, "https://example.test/channel");
+        await sourceStore.SetEnabledAsync(sourceId, true);
+
+        foreach (var key in new[] { "requested-pending", "requested-distilled", "unrequested-distilled" })
+        {
+            var videoId = await videoStore.InsertVideoAsync(
+                sourceId, key, null, key, $"https://example.test/{key}", null, TranscriptStatus.Captions);
+            await videoStore.InsertTranscriptAsync(videoId, TranscriptSource.Captions, "Test transcript");
+            if (key != "requested-pending")
+            {
+                await videoStore.SetDistillStatusAsync(videoId, DistillationValidation.DistillStatusDistilled);
+            }
+        }
+
+        const string providerVariable = LlmDistillationProviderFactory.EnvironmentVariableName;
+        var originalProvider = Environment.GetEnvironmentVariable(providerVariable);
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            Environment.SetEnvironmentVariable(providerVariable, "claude");
+            Console.SetOut(output);
+            var exitCode = await ContentKbCommandRunners.RunDistillAsync(
+                db, limit: 1, dryRun: true, Log.Logger, CancellationToken.None,
+                ContentKbCommandRunners.ParseVideoIds("requested-pending,requested-distilled"),
+                artifactRoot: _artifactRoot, redistill: redistill);
+
+            Assert.Equal(0, exitCode);
+            var preview = output.ToString();
+            Assert.Contains("WOULD distill ($0, subscription) requested-pending", preview);
+            if (redistill)
+            {
+                Assert.Contains("re-distilling requested-distilled", preview);
+                Assert.Contains("WOULD distill ($0, subscription) requested-distilled", preview);
+            }
+            else
+            {
+                Assert.DoesNotContain("requested-distilled", preview);
+            }
+
+            Assert.DoesNotContain("unrequested-distilled", preview);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Environment.SetEnvironmentVariable(providerVariable, originalProvider);
+            ClearPool(db.FullName);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" , ,")]
+    public async Task RunDistillAsync_RedistillWithoutVideoIds_FailsBeforeOpeningDatabase(string? videoIds)
+    {
+        var db = new FileInfo(Path.Combine(_artifactRoot, "content-kb.db"));
+        var originalError = Console.Error;
+        using var error = new StringWriter();
+        try
+        {
+            Console.SetError(error);
+            var exitCode = await ContentKbCommandRunners.RunDistillAsync(
+                db, limit: 1, dryRun: false, Log.Logger, CancellationToken.None,
+                ContentKbCommandRunners.ParseVideoIds(videoIds), artifactRoot: _artifactRoot, redistill: true);
+
+            Assert.Equal(1, exitCode);
+            Assert.Contains("--redistill requires --video-ids with at least one video ID.", error.ToString());
+            Assert.False(File.Exists(db.FullName));
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+    }
+
     [Fact]
     public async Task RunDistillAsync_SkipsDistilledAndReattemptsFailedSkippedOverCapAndMissingStatus()
     {

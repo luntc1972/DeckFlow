@@ -178,6 +178,7 @@ var distillDbOption = new Option<FileInfo?>("--db") { Description = "Path to the
 var distillLimitOption = new Option<int>("--limit", () => 5) { Description = "Videos to distill per enabled source." };
 var distillDryRunOption = new Option<bool>("--dry-run", () => false) { Description = "Estimate projected spend over pending videos and process nothing." };
 var distillVideoIdsOption = new Option<string?>("--video-ids") { Description = "Comma-separated natural keys (YouTube video ids or RSS guids) to distill; other pending videos are skipped and --limit is ignored." };
+var distillRedistillOption = new Option<bool>("--redistill") { Description = "Re-distill the specified videos, overwriting their notes and resetting approval to pending. Requires --video-ids." };
 var contentKbCheckCommand = new Command("content-kb-check", "Checks content_site_index rows against local artifact files and reports orphans (read-only; exits 1 when a published orphan exists).");
 var contentKbCheckDbOption = new Option<FileInfo?>("--db") { Description = "Path to the content KB database. Defaults to artifacts/content-kb.db." };
 var contentKbCheckArtifactRootOption = new Option<DirectoryInfo?>("--artifact-root") { Description = "Artifact directory: either the data-root parent of content-kb/ or the content-kb directory itself (both are normalized). Defaults to MTG_DATA_DIR/content-kb, then DECKFLOW_KB_ROOT/content-kb." };
@@ -301,6 +302,7 @@ distillCommand.AddOption(distillDbOption);
 distillCommand.AddOption(distillLimitOption);
 distillCommand.AddOption(distillDryRunOption);
 distillCommand.AddOption(distillVideoIdsOption);
+distillCommand.AddOption(distillRedistillOption);
 contentKbCheckCommand.AddOption(contentKbCheckDbOption);
 contentKbCheckCommand.AddOption(contentKbCheckArtifactRootOption);
 creatorStyleImportStatedCommand.AddOption(creatorStyleImportStatedFileOption);
@@ -542,10 +544,11 @@ corpusResetCommand.SetHandler((FileInfo? db, string? connectionString, bool dryR
     Environment.ExitCode = ContentKbCommandRunners.RunCorpusResetAsync(db, connectionString, dryRun, Log.Logger, CancellationToken.None).GetAwaiter().GetResult();
 }, corpusResetDbOption, corpusResetConnectionStringOption, corpusResetDryRunOption);
 
-distillCommand.SetHandler((FileInfo? db, int limit, bool dryRun, string? videoIds) =>
+distillCommand.SetHandler((FileInfo? db, int limit, bool dryRun, string? videoIds, bool redistill) =>
 {
-    Environment.ExitCode = ContentKbCommandRunners.RunDistillAsync(db, limit, dryRun, Log.Logger, CancellationToken.None, ContentKbCommandRunners.ParseVideoIds(videoIds)).GetAwaiter().GetResult();
-}, distillDbOption, distillLimitOption, distillDryRunOption, distillVideoIdsOption);
+    Environment.ExitCode = ContentKbCommandRunners.RunDistillAsync(
+        db, limit, dryRun, Log.Logger, CancellationToken.None, ContentKbCommandRunners.ParseVideoIds(videoIds), redistill: redistill).GetAwaiter().GetResult();
+}, distillDbOption, distillLimitOption, distillDryRunOption, distillVideoIdsOption, distillRedistillOption);
 
 contentKbCheckCommand.SetHandler((FileInfo? db, DirectoryInfo? artifactRoot) =>
 {

@@ -206,6 +206,10 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   The commands exit 2 on missing required cache files or invalid input, including a missing, corrupt,
   incompatible or stale report index.
 
+## CLI: Content KB distill
+
+Use `distill --video-ids <ids> --redistill` to overwrite existing local notes and reset approval to pending. Studio Harvest also supports re-distilling approved and published videos after both confirmations.
+
 ## CLI: Legacy bracket retagging
 
 Generate a preview JSON report with `retag-legacy-bracket-content --db <path-to-content-kb.db> --report preview.json`.
