@@ -1,0 +1,318 @@
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
+using Xunit;
+using static DeckFlow.Core.Tests.Agent.AgentReadAssert;
+using static DeckFlow.Core.Tests.Agent.AgentRunReaderFixture;
+
+namespace DeckFlow.Core.Tests.Agent;
+
+/// <summary>Verifies proposals and revision artifacts through a separate read-only store reader.</summary>
+public sealed class AgentRunStoreReaderProposalTests
+{
+    /// <summary>Reads back the preview fields written by the workflow.</summary>
+    [Fact]
+    public void ReadProposals_PreviewStoredByWorkflow_MatchesStoredFields()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100, Card(First)), AgentMode.Tune);
+        var preview = run.Preview(adds: [Card(Second)], removes: [Card(First)]);
+
+        var stored = Assert.Single(Ok(run.CreateReader().ReadProposals(run.RunGuid)));
+
+        SameCanonicalJson(preview.Id, stored.PreviewId);
+        SameCanonicalJson(run.State.RevisionPreviews[preview.Id], stored.BlobHash);
+        SameCanonicalJson(preview, stored.Preview);
+        SameCanonicalJson(preview.Changes.BaseRevisionId, stored.BaseRevisionId);
+        SameCanonicalJson(preview.Candidate.Revision.RevisionId, stored.CandidateRevisionId);
+    }
+
+    /// <summary>A preview with an active base and no decision remains pending.</summary>
+    [Fact]
+    public void ReadProposals_PreviewOnCurrentRevision_MarksPending()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        run.Preview(removes: [Card(First)]);
+
+        var stored = Assert.Single(Ok(run.CreateReader().ReadProposals(run.RunGuid)));
+
+        SameCanonicalJson(AgentStoredProposalStatus.Pending, stored.Status);
+        Assert.Null(stored.Decision);
+    }
+
+    /// <summary>Applying a preview supersedes its undecided competitor.</summary>
+    [Fact]
+    public void ReadProposals_AfterApply_MarksAppliedAndSupersedesCompetitor()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First), Card(Second)));
+        var preview = run.Preview(removes: [Card(First)]);
+        var competitor = run.Preview(removes: [Card(Second)]);
+        var applied = run.Apply(preview);
+
+        var stored = Ok(run.CreateReader().ReadProposals(run.RunGuid));
+
+        SameCanonicalJson(new[] { preview.Id, competitor.Id }.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
+            stored.Select(proposal => proposal.PreviewId).ToArray());
+        var selected = Assert.Single(stored, proposal => proposal.PreviewId == preview.Id);
+        SameCanonicalJson(AgentStoredProposalStatus.Applied, selected.Status);
+        SameCanonicalJson(applied.Decisions.Last(decision => decision.Operation == AgentOperation.Apply), selected.Decision);
+        var superseded = Assert.Single(stored, proposal => proposal.PreviewId == competitor.Id);
+        SameCanonicalJson(AgentStoredProposalStatus.Superseded, superseded.Status);
+        Assert.Null(superseded.Decision);
+    }
+
+    /// <summary>Rejection exposes the recorded rationale.</summary>
+    [Fact]
+    public void ReadProposals_AfterReject_MarksRejectedWithRationale()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        const string rationale = "Keep this card.";
+        run.Reject(preview.Id, rationale);
+
+        var stored = Assert.Single(Ok(run.CreateReader().ReadProposals(run.RunGuid)));
+
+        SameCanonicalJson(AgentStoredProposalStatus.Rejected, stored.Status);
+        SameCanonicalJson(rationale, Assert.IsType<AgentRunDecision>(stored.Decision).Rationale);
+    }
+
+    /// <summary>The last decision for a candidate takes precedence.</summary>
+    [Fact]
+    public void ReadProposals_AfterApplyAndRejectOfSameCandidate_UsesLastDecision()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        run.Apply(preview);
+        var rejected = run.Reject(preview.Id, "Reconsidered.");
+
+        var stored = Assert.Single(Ok(run.CreateReader().ReadProposals(run.RunGuid)));
+
+        SameCanonicalJson(AgentStoredProposalStatus.Rejected, stored.Status);
+        SameCanonicalJson(rejected.Decisions[^1], stored.Decision);
+    }
+
+    /// <summary>Finalizing a run supersedes a pending preview on the current revision.</summary>
+    [Fact]
+    public void ReadProposals_FinalizedRun_HasNoPending()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100, Card(First)));
+        run.Preview(removes: [Card(First)]);
+        var reader = run.CreateReader();
+        SameCanonicalJson(AgentStoredProposalStatus.Pending, Assert.Single(Ok(reader.ReadProposals(run.RunGuid))).Status);
+        run.Finish();
+
+        var stored = Assert.Single(Ok(reader.ReadProposals(run.RunGuid)));
+
+        SameCanonicalJson(AgentStoredProposalStatus.Superseded, stored.Status);
+    }
+
+    /// <summary>A single proposal read matches the corresponding list entry.</summary>
+    [Fact]
+    public void ReadProposal_StoredPreviewId_ReturnsMatchingProposal()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        var reader = run.CreateReader();
+
+        SameCanonicalJson(Assert.Single(Ok(reader.ReadProposals(run.RunGuid))),
+            Ok(reader.ReadProposal(run.RunGuid, preview.Id)));
+    }
+
+    /// <summary>Malformed identifiers fail preview identifier validation.</summary>
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    public void ReadProposal_MalformedId_ReturnsNotFound(string previewId)
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+
+        SameCanonicalJson(AgentRunReadStatus.NotFound, run.CreateReader().ReadProposal(run.RunGuid, previewId).Status);
+    }
+
+    /// <summary>A readable run can lack a proposal with a valid identifier.</summary>
+    [Fact]
+    public void ReadProposal_UnknownIdOnReadableRun_ReturnsNotFound()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+
+        SameCanonicalJson(AgentRunReadStatus.NotFound, run.CreateReader().ReadProposal(run.RunGuid, new string('f', 64)).Status);
+    }
+
+    /// <summary>A corrupt committed state is reported as unreadable.</summary>
+    [Fact]
+    public void ReadProposal_UnreadableRunState_ReturnsUnreadable()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        File.WriteAllBytes(Path.Combine(run.RunDirectory, "state.json"), "invalid JSON"u8.ToArray());
+
+        AssertProposalReadFailure(run.CreateReader(), run.RunGuid, preview.Id, AgentRunReadStatus.Unreadable);
+    }
+
+    /// <summary>Corrupt artifacts on an existing run are reported as unreadable.</summary>
+    [Fact]
+    public void ReadProposal_CorruptPreviewBlob_ReturnsUnreadable()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        var hash = run.State.RevisionPreviews[preview.Id];
+        File.WriteAllBytes(AgentRunStore.BlobPath(run.RunDirectory, hash), "invalid preview"u8.ToArray());
+
+        AssertProposalReadFailure(run.CreateReader(), run.RunGuid, preview.Id, AgentRunReadStatus.Unreadable);
+    }
+
+    /// <summary>Missing runs preserve the list status and read metadata.</summary>
+    [Fact]
+    public void ReadProposal_MissingRunDirectory_ReturnsNotFound()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+
+        AssertProposalReadFailure(run.CreateReader(), Guid.NewGuid(), new string('f', 64), AgentRunReadStatus.NotFound);
+    }
+
+    /// <summary>Rejected roots preserve the list status and read metadata.</summary>
+    [Fact]
+    public void ReadProposal_RejectedRoot_ReturnsRunRootRejected()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+
+        AssertProposalReadFailure(run.CreateReader(AgentRunRootVolume.Network), run.RunGuid, new string('f', 64),
+            AgentRunReadStatus.RunRootRejected);
+    }
+
+    /// <summary>Workflow decisions are visible in the committed reader snapshot.</summary>
+    [Fact]
+    public void ReadRun_AfterPreviewApplyAndReject_MatchesStoreOpen()
+    {
+        using var run = new AgentRunReaderFixture(Deck(102, Card(First), Card(Second)));
+        run.Apply(run.Preview(removes: [Card(First)]));
+        run.Reject(run.Preview(removes: [Card(Second)]).Id, "Keep the second card.");
+
+        SameCanonicalJson(run.State, Ok(run.CreateReader().ReadRun(run.RunGuid)));
+    }
+
+    /// <summary>Legacy states can have an initial identifier without a stored deck.</summary>
+    [Fact]
+    public void ReadRevision_LegacyInitialRevisionWithoutBlob_ReturnsNotFound()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+        var legacyRunId = Guid.NewGuid();
+        var initialId = Guid.NewGuid();
+        run.SaveLegacy(new AgentRunState
+        {
+            RunId = legacyRunId,
+            RunSpec = new AgentRunSpec { RunId = legacyRunId, InitialDeckHash = "initial-deck" },
+            CurrentRevisionId = initialId
+        });
+        var reader = run.CreateReader();
+        Ok(reader.ReadRun(legacyRunId));
+
+        SameCanonicalJson(AgentRunReadStatus.NotFound, reader.ReadRevision(legacyRunId, initialId).Status);
+    }
+
+    /// <summary>A missing revision on a readable run is reported as not found.</summary>
+    [Fact]
+    public void ReadRevision_UnknownRevisionId_ReturnsNotFound()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+
+        SameCanonicalJson(AgentRunReadStatus.NotFound, run.CreateReader().ReadRevision(run.RunGuid, Guid.NewGuid()).Status);
+    }
+
+    /// <summary>Stored history exposes order, parent links, apply rationale and selected ancestry.</summary>
+    [Fact]
+    public void ReadRevisionHistory_AfterApply_MarksSelectedLineage()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        var applied = run.Apply(preview);
+        var candidate = preview.Candidate.Revision;
+        var reader = run.CreateReader();
+
+        SameCanonicalJson(candidate, Ok(reader.ReadRevision(run.RunGuid, candidate.RevisionId)));
+        var expected = new AgentRunRevisionLineageEntry[]
+        {
+            new() { RevisionId = run.Initial.RevisionId, CreatedAt = run.Initial.CreatedAt, IsInSelectedLineage = true },
+            new()
+            {
+                RevisionId = candidate.RevisionId,
+                ParentRevisionId = preview.Changes.BaseRevisionId,
+                CreatedAt = candidate.CreatedAt,
+                Rationale = applied.Decisions.Last(decision => decision.Operation == AgentOperation.Apply).Rationale,
+                IsInSelectedLineage = true
+            }
+        };
+        var ordered = expected.OrderBy(entry => entry.CreatedAt).ThenBy(entry => entry.RevisionId).ToArray();
+        SameCanonicalJson(ordered, Ok(reader.ReadRevisionHistory(run.RunGuid)).ToArray());
+
+        run.Rollback();
+
+        SameCanonicalJson(ordered.Select(entry => entry with
+        {
+            IsInSelectedLineage = entry.RevisionId == run.Initial.RevisionId
+        }).ToArray(), Ok(reader.ReadRevisionHistory(run.RunGuid)).ToArray());
+    }
+
+    /// <summary>Revision details include ordered catalog names and the apply decision's evaluation.</summary>
+    [Fact]
+    public void ReadRevisionDetail_AppliedRevision_ReturnsNamesAndStoredEvaluation()
+    {
+        using var run = new AgentRunReaderFixture(Deck(102, Card(First), Card(Second), Card(Third)));
+        var preview = run.Preview(removes: [Card(Third), Card(Land)]);
+        var applied = run.Apply(preview);
+        var applyHash = Assert.Single(applied.Decisions.Last(decision => decision.Operation == AgentOperation.Apply).EvidenceHashes);
+        var expected = AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(run.RunDirectory, applyHash).Evaluation;
+        var reader = run.CreateReader();
+
+        var detail = Ok(reader.ReadRevisionDetail(run.RunGuid, applied.CurrentRevisionId));
+
+        SameCanonicalJson(expected, detail.Evaluation);
+        SameCanonicalJson(new AgentRunDeckEntry[]
+        {
+            new() { CardId = First, Name = "Fixture First", Quantity = 1, Zone = AgentZone.MainDeck },
+            new() { CardId = Second, Name = "Fixture Second", Quantity = 1, Zone = AgentZone.MainDeck },
+            new() { CardId = Land, Name = "Island", Quantity = 97, Zone = AgentZone.MainDeck },
+            new() { CardId = AgentRunReaderFixture.Commander, Name = "Fixture Commander", Quantity = 1, Zone = AgentZone.CommandZone }
+        }, detail.Decklist.ToArray());
+        Assert.Null(Ok(reader.ReadRevisionDetail(run.RunGuid, run.Initial.RevisionId)).Evaluation);
+    }
+
+    /// <summary>A finish decision's evaluation takes precedence over the applied preview.</summary>
+    [Fact]
+    public void ReadRevisionDetail_FinishedRun_UsesFinishEvaluation()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100, Card(First)), AgentMode.Tune,
+            goals: [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints }]);
+        var preview = run.Evaluate(run.Preview(adds: [Card(Second)], removes: [Card(First)]), 40, 60);
+        var applied = run.Apply(preview);
+        var applyHash = Assert.Single(applied.Decisions.Last(decision => decision.Operation == AgentOperation.Apply).EvidenceHashes);
+        var appliedEvaluation = AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(run.RunDirectory, applyHash).Evaluation;
+        var finalized = run.Finish();
+        SameCanonicalJson(applied.CurrentRevisionId, finalized.SelectedRevisionId);
+        var finish = run.State.Decisions.Last(decision => decision.Operation == AgentOperation.Finish);
+        var finishHash = Assert.Single(finish.EvidenceHashes);
+        var expected = AgentRunStore.LoadRevisionArtifact<AgentEvaluationResult>(run.RunDirectory, finishHash);
+        Assert.False(string.Equals(appliedEvaluation.Reason, expected.Reason, StringComparison.Ordinal));
+
+        var detail = Ok(run.CreateReader().ReadRevisionDetail(run.RunGuid, finalized.SelectedRevisionId));
+
+        SameCanonicalJson(expected, detail.Evaluation);
+    }
+
+    private static T Ok<T>(AgentRunRead<T> read) where T : class
+    {
+        SameCanonicalJson(AgentRunReadStatus.Ok, read.Status);
+        return Assert.IsAssignableFrom<T>(read.Value);
+    }
+
+    private static void AssertProposalReadFailure(
+        AgentRunStoreReader reader, Guid runId, string previewId, AgentRunReadStatus status)
+    {
+        var list = reader.ReadProposals(runId);
+        var proposal = reader.ReadProposal(runId, previewId);
+
+        SameCanonicalJson(status, list.Status);
+        SameCanonicalJson(list.Status, proposal.Status);
+        SameCanonicalJson(list.Detail, proposal.Detail);
+        SameCanonicalJson(list.ReadAt, proposal.ReadAt);
+        Assert.Null(proposal.Value);
+    }
+}

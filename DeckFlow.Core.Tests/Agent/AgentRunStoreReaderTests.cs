@@ -100,11 +100,29 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         var hash = AgentHash.Sha256(AgentRunStore.Canonicalize(blob));
         File.Delete(AgentRunStore.BlobPath(RunDirectory, hash));
 
+        reader = CreateReader();
         var listing = reader.ListRuns();
 
         Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
         Assert.Null(Assert.Single(listing.Runs).CommanderNames);
         Assert.Equal(AgentRunReadStatus.Unreadable, reader.ReadCardNames(RunId).Status);
+    }
+
+    /// <summary>Reuses a verified catalog after the file is deleted.</summary>
+    [Fact]
+    public void ReadCardNames_CachedCatalogBlobDeleted_ReturnsNames()
+    {
+        var blob = CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [RunId] = new() { Name = "Commander" } });
+        CreateAuthorizedRun(blobs: [blob]);
+        var reader = CreateReader();
+        var initial = reader.ReadCardNames(RunId);
+        Assert.Equal(AgentRunReadStatus.Ok, initial.Status);
+        File.Delete(AgentRunStore.BlobPath(RunDirectory, AgentHash.Sha256(AgentRunStore.Canonicalize(blob))));
+
+        var cached = reader.ReadCardNames(RunId);
+
+        Assert.Equal(AgentRunReadStatus.Ok, cached.Status);
+        AgentReadAssert.SameCanonicalJson(initial.Value, cached.Value);
     }
 
     /// <summary>Matches the store's committed state to the reader's summary.</summary>

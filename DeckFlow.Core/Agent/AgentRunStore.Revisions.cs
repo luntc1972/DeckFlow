@@ -174,12 +174,12 @@ public sealed partial class AgentRunStore
                 hash is null ? null : LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash));
         });
 
-    private static AgentRevisionPreview LoadRevisionPreview(string runDirectory, AgentRunState state, string previewId) =>
+    internal static AgentRevisionPreview LoadRevisionPreview(string runDirectory, AgentRunState state, string previewId) =>
         state.RevisionPreviews.TryGetValue(previewId, out var hash)
             ? LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash)
             : throw new StoreException(AgentErrorCode.RevisionPreviewNotFound);
 
-    private static T LoadRevisionArtifact<T>(string runDirectory, string hash) where T : class
+    internal static T LoadRevisionArtifact<T>(string runDirectory, string hash) where T : class
     {
         var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash)
             ?? throw new StoreException(AgentErrorCode.StateCorrupt);

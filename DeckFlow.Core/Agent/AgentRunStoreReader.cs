@@ -94,6 +94,176 @@ public sealed class AgentRunStoreReader
         };
     }
 
+    /// <summary>Reads a stored deck revision.</summary>
+    public AgentRunRead<AgentDeckRevision> ReadRevision(Guid runId, Guid revisionId) =>
+        ReadCaptured<AgentDeckRevision>(runId, (state, directory) => LoadRequestedRevision(directory, state, revisionId));
+
+    /// <summary>Reads stored revisions in creation order with their selected lineage and apply rationales.</summary>
+    public AgentRunRead<IReadOnlyList<AgentRunRevisionLineageEntry>> ReadRevisionHistory(Guid runId) =>
+        ReadCaptured<IReadOnlyList<AgentRunRevisionLineageEntry>>(runId, (state, directory) =>
+        {
+            var revisions = state.RevisionHashes.Keys.ToDictionary(id => id,
+                id => AgentRunStore.LoadRevision(directory, state, id)!);
+            var lineage = SelectedLineage(state, id => revisions.GetValueOrDefault(id));
+            return revisions.Values.OrderBy(revision => revision.CreatedAt).ThenBy(revision => revision.RevisionId)
+                .Select(revision => DescribeRevision(state, revision, lineage)).ToArray();
+        });
+
+    /// <summary>Reads a stored revision's lineage, decklist and decision evaluation.</summary>
+    public AgentRunRead<AgentRunRevisionDetail> ReadRevisionDetail(Guid runId, Guid revisionId) =>
+        ReadCaptured<AgentRunRevisionDetail>(runId, (state, directory) =>
+        {
+            var revision = LoadRequestedRevision(directory, state, revisionId);
+            if (revision is null)
+            {
+                return null;
+            }
+
+            var lineage = SelectedLineage(state, id => id == revisionId
+                ? revision
+                : AgentRunStore.LoadRevision(directory, state, id));
+            var names = ReadNames(state, directory).Names;
+            var decklist = revision.Entries.Select(card => new AgentRunDeckEntry
+            {
+                CardId = card.CardId,
+                Name = names?.GetValueOrDefault(card.CardId),
+                Quantity = card.Quantity,
+                Zone = card.Zone
+            }).OrderBy(card => card.Zone).ThenBy(card => card.Name, StringComparer.Ordinal)
+                .ThenBy(card => card.CardId).ToArray();
+
+            var finishHash = LastDecision(state, revisionId, AgentOperation.Finish)?.EvidenceHashes.FirstOrDefault();
+            var applyHash = LastDecision(state, revisionId, AgentOperation.Apply)?.EvidenceHashes.FirstOrDefault();
+            return new AgentRunRevisionDetail
+            {
+                Lineage = DescribeRevision(state, revision, lineage),
+                Decklist = decklist,
+                Evaluation = finishHash is not null
+                    ? AgentRunStore.LoadRevisionArtifact<AgentEvaluationResult>(directory, finishHash)
+                    : applyHash is not null
+                        ? AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(directory, applyHash).Evaluation
+                        : null
+            };
+        });
+
+    /// <summary>Reads stored proposals and their decision status in candidate creation order.</summary>
+    public AgentRunRead<IReadOnlyList<AgentStoredProposal>> ReadProposals(Guid runId) =>
+        ReadCaptured<IReadOnlyList<AgentStoredProposal>>(runId, (state, directory) =>
+            state.RevisionPreviews.Select(entry =>
+            {
+                var preview = AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(directory, entry.Value);
+                if (preview.Changes is null || preview.Baseline is null || preview.Candidate?.Revision is null || preview.Evaluation is null)
+                {
+                    throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt);
+                }
+
+                // Why: DecideRevisionPreview can re-store the artifact under a new hash. The candidate revision ID stays the same.
+                var decision = state.Decisions.LastOrDefault(recorded =>
+                    recorded.RevisionId == preview.Candidate.Revision.RevisionId &&
+                    recorded.Operation is AgentOperation.Apply or AgentOperation.Reject);
+                var status = decision?.Operation switch
+                {
+                    AgentOperation.Apply => AgentStoredProposalStatus.Applied,
+                    AgentOperation.Reject => AgentStoredProposalStatus.Rejected,
+                    _ when state.Finalization is null && preview.Changes.BaseRevisionId == state.CurrentRevisionId =>
+                        AgentStoredProposalStatus.Pending,
+                    _ => AgentStoredProposalStatus.Superseded
+                };
+                return new AgentStoredProposal
+                {
+                    PreviewId = entry.Key,
+                    BlobHash = entry.Value,
+                    Preview = preview,
+                    Status = status,
+                    Decision = decision
+                };
+            }).OrderBy(proposal => proposal.Preview.Candidate.Revision.CreatedAt)
+                .ThenBy(proposal => proposal.PreviewId, StringComparer.Ordinal).ToArray());
+
+    /// <summary>Reads a stored proposal by its preview identifier.</summary>
+    public AgentRunRead<AgentStoredProposal> ReadProposal(Guid runId, string previewId)
+    {
+        if (!AgentPreviewId.TryParse(previewId, out _))
+        {
+            return new() { Status = AgentRunReadStatus.NotFound, ReadAt = _timeProvider.GetUtcNow() };
+        }
+
+        var read = ReadProposals(runId);
+        if (read.Value is not { } proposals)
+        {
+            return new() { Status = read.Status, ReadAt = read.ReadAt, Detail = read.Detail };
+        }
+
+        var proposal = proposals.FirstOrDefault(entry => entry.PreviewId == previewId);
+        return new()
+        {
+            Status = proposal is null ? AgentRunReadStatus.NotFound : AgentRunReadStatus.Ok,
+            Value = proposal,
+            ReadAt = read.ReadAt
+        };
+    }
+
+    private AgentRunRead<T> ReadCaptured<T>(Guid runId, Func<AgentRunState, string, T?> project) where T : class
+    {
+        var read = CaptureRun(runId, out var directory);
+        if (read.Value is not { } state)
+        {
+            return new() { Status = read.Status, ReadAt = read.ReadAt, Detail = read.Detail };
+        }
+
+        try
+        {
+            var value = project(state, directory!);
+            return new()
+            {
+                Status = value is null ? AgentRunReadStatus.NotFound : AgentRunReadStatus.Ok,
+                Value = value,
+                ReadAt = read.ReadAt
+            };
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return new() { Status = AgentRunReadStatus.Unreadable, ReadAt = read.ReadAt, Detail = exception.GetType().Name };
+        }
+    }
+
+    private static AgentDeckRevision? LoadRequestedRevision(string directory, AgentRunState state, Guid revisionId)
+    {
+        try
+        {
+            return AgentRunStore.LoadRevision(directory, state, revisionId);
+        }
+        catch (AgentRunStore.StoreException exception) when (exception.Error == AgentErrorCode.RevisionNotFound)
+        {
+            return null;
+        }
+    }
+
+    private static HashSet<Guid> SelectedLineage(AgentRunState state, Func<Guid, AgentDeckRevision?> load)
+    {
+        var lineage = new HashSet<Guid>();
+        Guid? revisionId = state.Finalization?.SelectedRevisionId ?? state.CurrentRevisionId;
+        while (revisionId is { } id && lineage.Add(id))
+        {
+            revisionId = load(id)?.BaseRevisionId;
+        }
+
+        return lineage;
+    }
+
+    private static AgentRunRevisionLineageEntry DescribeRevision(
+        AgentRunState state, AgentDeckRevision revision, HashSet<Guid> lineage) => new()
+        {
+            RevisionId = revision.RevisionId,
+            ParentRevisionId = revision.BaseRevisionId,
+            CreatedAt = revision.CreatedAt,
+            IsInSelectedLineage = lineage.Contains(revision.RevisionId),
+            Rationale = LastDecision(state, revision.RevisionId, AgentOperation.Apply)?.Rationale
+        };
+
+    private static AgentRunDecision? LastDecision(AgentRunState state, Guid revisionId, AgentOperation operation) =>
+        state.Decisions.LastOrDefault(decision => decision.Operation == operation && decision.RevisionId == revisionId);
+
     private (AgentRunReadStatus Status, string? Root, string? RunsDirectory, string? Detail) ResolveReadRoot()
     {
         var root = AgentRunRootRules.Normalize(_runRoot);
@@ -154,7 +324,7 @@ public sealed class AgentRunStoreReader
                 ? new() { Status = AgentRunReadStatus.Unreadable, ReadAt = readAt, Detail = "state.json missing" }
                 : new() { Status = AgentRunReadStatus.Ok, Value = state, ReadAt = readAt };
         }
-        catch (Exception exception) when (exception is AgentRunStore.StoreException or JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return new() { Status = AgentRunReadStatus.Unreadable, ReadAt = readAt, Detail = exception.GetType().Name };
         }
@@ -177,7 +347,8 @@ public sealed class AgentRunStoreReader
                 ? (null, "catalog extension invalid")
                 : (catalog.ToDictionary(entry => entry.Key, entry => entry.Value?.Name ?? throw new JsonException()), null);
         }
-        catch (Exception exception) when (exception is AgentRunStore.StoreException or JsonException or IOException or UnauthorizedAccessException or ArgumentNullException)
+        // Why: Corrupt catalog content can also throw InvalidOperationException or NullReferenceException, and the run must stay listed.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return (null, exception.GetType().Name);
         }
@@ -185,10 +356,10 @@ public sealed class AgentRunStoreReader
 
     private JsonElement ReadCatalogBlob(string runDirectory, string hash)
     {
-        var bytes = AgentRunStore.ReadVerifiedBlob(AgentRunStore.BlobPath(runDirectory, hash), hash)
-            ?? throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt);
         var blob = _catalogBlobs.GetOrAdd(hash, _ =>
         {
+            var bytes = AgentRunStore.ReadVerifiedBlob(AgentRunStore.BlobPath(runDirectory, hash), hash)
+                ?? throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt);
             using var document = JsonDocument.Parse(bytes);
             var element = document.RootElement;
             return element.ValueKind == JsonValueKind.Object && element.TryGetProperty("kind", out var kind)
