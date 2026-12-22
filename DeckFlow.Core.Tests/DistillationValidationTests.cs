@@ -149,6 +149,22 @@ public sealed class DistillationValidationTests
         Assert.Equal(400, DistillationValidation.CountWords(truncated));
         Assert.DoesNotContain("word401", truncated, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TruncateSummary_OverLimitMidSentence_EndsAtLastCompleteSentence()
+    {
+        var expected = string.Join(" ", Enumerable.Range(1, 39)
+            .Select(index => $"Marker{index} starts this sentence and the remaining words follow here."));
+        const string tail = "Tail begins the final sentence and keeps going until all thirty words have been written " +
+            "so the word limit falls well before the sentence reaches its ending and stops here.";
+
+        var truncated = DistillationValidation.TruncateSummary(expected + " " + tail);
+
+        Assert.Equal(expected, truncated);
+        Assert.Equal(390, DistillationValidation.CountWords(truncated));
+        Assert.DoesNotContain("Tail", truncated, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("He said \"one two three four five six seven eight\" then", 8)]
     [InlineData("The player's deck is ready", 0)]
