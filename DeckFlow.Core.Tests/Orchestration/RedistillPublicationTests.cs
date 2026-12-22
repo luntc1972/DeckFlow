@@ -34,7 +34,7 @@ public sealed class RedistillPublicationTests : IDisposable
     [InlineData("commit-without-prompt")]
     public async Task DistillAsync_PublicationStepFails_RestoresPreviousRevision(string step)
     {
-        var (orchestrator, _) = await SeedAsync();
+        var (orchestrator, _, _) = await SeedAsync();
         var trigger = step switch
         {
             "index" => "BEFORE INSERT ON content_site_index",
@@ -106,7 +106,7 @@ public sealed class RedistillPublicationTests : IDisposable
             });
             return connection;
         });
-        var (orchestrator, _) = await SeedAsync(videos);
+        var (orchestrator, _, _) = await SeedAsync(videos);
         await ExecuteAsync("""
             CREATE TRIGGER cancel_publication AFTER UPDATE OF status ON content_distill_status
             BEGIN
@@ -123,11 +123,74 @@ public sealed class RedistillPublicationTests : IDisposable
         await AssertSnapshotAsync(before);
     }
 
+    /// <summary>Verifies that a failed restore leaves a backup and preserves the publication error.</summary>
+    [Fact]
+    public async Task PublishRevisionAsync_RestoreFails_LeavesPreviousBytesInReportedBackup()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ArtifactPath)!);
+        byte[] previousBytes = [0xEF, 0xBB, 0xBF, 0x61, 0x0D, 0x0A];
+        await File.WriteAllBytesAsync(ArtifactPath, previousBytes);
+        var publicationFailure = new InvalidOperationException("Commit failed.");
+        var failures = new List<string>();
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ContentArtifactWriter.PublishRevisionAsync(ArtifactRoot, Slug, Key, "New notes\n", null,
+                () =>
+                {
+                    // Why: A directory at the destination blocks the restore move on Windows and Linux.
+                    File.Delete(ArtifactPath);
+                    Directory.CreateDirectory(ArtifactPath);
+                    return Task.FromException(publicationFailure);
+                },
+                (_, step) => failures.Add(step), CancellationToken.None));
+
+        Assert.Same(publicationFailure, thrown);
+        var backup = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(ArtifactPath)!));
+        Assert.Matches(@"^published\.md\.redistill-[0-9a-f]{32}\.bak$", Path.GetFileName(backup));
+        Assert.Equal(previousBytes, await File.ReadAllBytesAsync(backup));
+        Assert.Contains(backup, Assert.Single(failures));
+    }
+
+    /// <summary>Verifies cancellation after file installation rolls back files and database rows.</summary>
+    [Fact]
+    public async Task PublishRedistillAsync_CancelledAfterFileInstall_RestoresPreviousRevision()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var videos = new ContentVideoStore(DatabasePath);
+        var (_, index, videoId) = await SeedAsync(videos);
+        await videos.SetDistillStatusAsync(videoId, "failed");
+        var row = Assert.IsType<ContentSiteIndexRow>(await index.GetByNaturalKeyAsync(ContentSourceType.Youtube, Key));
+        var before = await ReadSnapshotAsync();
+        const string artifact = "New notes\n";
+        const string prompt = "New prompt\n";
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => videos.PublishRedistillAsync(
+            videoId, row with { Title = "New title", BodySha256 = ContentSiteIndexContentSignature.ComputeBodySha256(artifact) },
+            "New summary", [(42, "New clip", 0)], new Dictionary<string, IReadOnlyList<string>>
+            {
+                [ContentTagDimension.Bracket] = ["Core"],
+            },
+            commit => ContentArtifactWriter.PublishRevisionAsync(ArtifactRoot, Slug, Key, artifact, prompt,
+                async () =>
+                {
+                    Assert.Equal(artifact, await File.ReadAllTextAsync(ArtifactPath));
+                    Assert.Equal(prompt, await File.ReadAllTextAsync(PromptPath));
+                    // Why: Cancel after the final file move, so only the store's commit guard can observe it.
+                    cancellation.Cancel();
+                    await commit();
+                },
+                (_, _) => { }, cancellation.Token),
+            (_, _) => { }, cancellation.Token));
+
+        Assert.Equal(cancellation.Token, thrown.CancellationToken);
+        await AssertSnapshotAsync(before);
+    }
+
     /// <summary>Verifies successful publication writes the new revision without leaving stages.</summary>
     [Fact]
     public async Task DistillAsync_PublicationSucceeds_ReplacesRevisionAndRemovesStages()
     {
-        var (orchestrator, index) = await SeedAsync();
+        var (orchestrator, index, _) = await SeedAsync();
         var before = await ReadSnapshotAsync();
 
         var result = await orchestrator.DistillAsync(
@@ -156,7 +219,7 @@ public sealed class RedistillPublicationTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private async Task<(ContentKbOrchestrator Orchestrator, ContentSiteIndexStore Index)> SeedAsync(
+    private async Task<(ContentKbOrchestrator Orchestrator, ContentSiteIndexStore Index, long VideoId)> SeedAsync(
         ContentVideoStore? videos = null)
     {
         videos ??= new ContentVideoStore(DatabasePath);
@@ -197,7 +260,7 @@ public sealed class RedistillPublicationTests : IDisposable
             sources, videos, index, new ThrowingBlockedVideoStore(), new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(), new ThrowingWhisperSpendLedger(), new ConfigurableDistillationService(clipCount: 3),
             new ThrowingYouTubeChannelVideoLister(), new ThrowingTranscriptSource(), new ThrowingFfmpegAudioChunker(),
-            () => ExportedUtc.AddDays(1), new ContentKbOrchestratorOptions { ArtifactRoot = ArtifactRoot }), index);
+            () => ExportedUtc.AddDays(1), new ContentKbOrchestratorOptions { ArtifactRoot = ArtifactRoot }), index, videoId);
     }
 
     private SqliteConnection OpenableConnection()

@@ -190,7 +190,7 @@ public static class ContentArtifactWriter
         var artifactPath = Path.Combine(directory, artifactName);
         var promptPath = Path.Combine(directory, promptName);
         var stagedFiles = new List<(string Path, string Stage)>();
-        var installedFiles = new List<(string Path, string Stage, byte[]? PreviousBytes)>();
+        var installedFiles = new List<(string Path, byte[]? PreviousBytes)>();
         try
         {
             Directory.CreateDirectory(directory);
@@ -215,7 +215,7 @@ public static class ContentArtifactWriter
 
                 // Why: Sibling rename avoids exposing a partially written document.
                 File.Move(stage, path, overwrite: true);
-                installedFiles.Add((path, stage, previousBytes));
+                installedFiles.Add((path, previousBytes));
             }
 
             await commit().ConfigureAwait(false);
@@ -225,7 +225,8 @@ public static class ContentArtifactWriter
             // Why: Undo successful installs in reverse order, even when the request was cancelled.
             for (var i = installedFiles.Count - 1; i >= 0; i--)
             {
-                var (path, stage, previousBytes) = installedFiles[i];
+                var (path, previousBytes) = installedFiles[i];
+                var step = $"restore {Path.GetFileName(path)}";
                 try
                 {
                     if (previousBytes is null)
@@ -234,13 +235,17 @@ public static class ContentArtifactWriter
                     }
                     else
                     {
-                        File.WriteAllBytes(stage, previousBytes);
-                        File.Move(stage, path, overwrite: true);
+                        // Why: Stage cleanup must leave the previous bytes available if the restore move fails.
+                        var backup = $"{path}.redistill-{Guid.NewGuid():N}.bak";
+                        step = $"write rollback backup {backup}";
+                        File.WriteAllBytes(backup, previousBytes);
+                        step = $"restore {Path.GetFileName(path)} from {backup}";
+                        File.Move(backup, path, overwrite: true);
                     }
                 }
                 catch (Exception exception)
                 {
-                    reportRollbackFailure(exception, $"restore {Path.GetFileName(path)}");
+                    ReportFailure(exception, step);
                 }
             }
 
@@ -256,8 +261,20 @@ public static class ContentArtifactWriter
                 }
                 catch (Exception exception)
                 {
-                    reportRollbackFailure(exception, $"delete {Path.GetFileName(stage)}");
+                    ReportFailure(exception, $"delete {Path.GetFileName(stage)}");
                 }
+            }
+        }
+
+        void ReportFailure(Exception exception, string step)
+        {
+            try
+            {
+                reportRollbackFailure(exception, step);
+            }
+            catch (Exception)
+            {
+                // Why: A reporting failure must never replace the publication exception.
             }
         }
 
