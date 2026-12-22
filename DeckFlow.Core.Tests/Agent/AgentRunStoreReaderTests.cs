@@ -20,6 +20,93 @@ public sealed class AgentRunStoreReaderTests : IDisposable
     private string RunsDirectory => Path.Combine(_root, "agent-runs");
     private string RunDirectory => Path.Combine(RunsDirectory, RunId.ToString("D"));
 
+    /// <summary>Reports empty and unknown run IDs as absent.</summary>
+    [Fact]
+    public void ReadRun_UnknownRun_ReturnsNotFound()
+    {
+        CreateAuthorizedRun();
+        var reader = CreateReader();
+
+        Assert.Equal(AgentRunReadStatus.NotFound, reader.ReadRun(Guid.Empty).Status);
+        Assert.Equal(AgentRunReadStatus.NotFound, reader.ReadRun(OtherRunId).Status);
+    }
+
+    /// <summary>Reads the same committed state as the store and reports the reader's time.</summary>
+    [Fact]
+    public void ReadRun_StoreWrittenRun_MatchesStoreOpen()
+    {
+        var store = CreateAuthorizedRun();
+        var opened = store.Open(RunId.ToString("D"));
+        Assert.Null(opened.Error);
+        var expected = Assert.IsType<AgentRunState>(opened.Value);
+        _clock.UtcNow = Now.AddSeconds(1);
+
+        var read = CreateReader().ReadRun(RunId);
+
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        AgentReadAssert.SameCanonicalJson(expected, Assert.IsType<AgentRunState>(read.Value));
+        Assert.Equal(_clock.UtcNow, read.ReadAt);
+    }
+
+    /// <summary>Reads every name from the store-written card catalog.</summary>
+    [Fact]
+    public void ReadCardNames_StoreWrittenRunWithCatalog_ReturnsNames()
+    {
+        var cards = new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [RunId] = new() { Name = "First card" },
+            [OtherRunId] = new() { Name = "Second card" },
+        };
+        CreateAuthorizedRun(blobs: [CatalogBlob(cards)]);
+
+        var read = CreateReader().ReadCardNames(RunId);
+
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        var names = Assert.IsAssignableFrom<IReadOnlyDictionary<Guid, string>>(read.Value);
+        Assert.Equal(cards.Count, names.Count);
+        Assert.Equal("First card", names[RunId]);
+        Assert.Equal("Second card", names[OtherRunId]);
+    }
+
+    /// <summary>Lists commander names in slot order.</summary>
+    [Fact]
+    public void ListRuns_RunWithCatalog_FillsCommanderNamesInSlotOrder()
+    {
+        var cards = new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [RunId] = new() { Name = "First commander" },
+            [OtherRunId] = new() { Name = "Second commander" },
+        };
+        CreateAuthorizedRun(commanders:
+        [
+            new() { CardId = OtherRunId, Slot = 2 },
+            new() { CardId = RunId, Slot = 1 },
+        ], blobs: [CatalogBlob(cards)]);
+
+        var listing = CreateReader().ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Equal(new[] { "First commander", "Second commander" }, Assert.Single(listing.Runs).CommanderNames);
+    }
+
+    /// <summary>Keeps the run listed when its catalog blob cannot be read.</summary>
+    [Fact]
+    public void ListRuns_RunWithMissingCatalog_LeavesCommanderNamesNull()
+    {
+        var blob = CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [RunId] = new() { Name = "Commander" } });
+        CreateAuthorizedRun(commanders: [new() { CardId = RunId, Slot = 1 }], blobs: [blob]);
+        var reader = CreateReader();
+        Assert.Equal(AgentRunReadStatus.Ok, reader.ReadCardNames(RunId).Status);
+        var hash = AgentHash.Sha256(AgentRunStore.Canonicalize(blob));
+        File.Delete(AgentRunStore.BlobPath(RunDirectory, hash));
+
+        var listing = reader.ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Null(Assert.Single(listing.Runs).CommanderNames);
+        Assert.Equal(AgentRunReadStatus.Unreadable, reader.ReadCardNames(RunId).Status);
+    }
+
     /// <summary>Matches the store's committed state to the reader's summary.</summary>
     [Fact]
     public void ListRuns_StoreWrittenRun_ReturnsSummary()
@@ -260,7 +347,11 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 
     private AgentRunStoreReader CreateReader() => new(_root, _probe, _clock);
 
-    private AgentRunStore CreateAuthorizedRun(Guid? runId = null)
+    private static JsonElement CatalogBlob(IReadOnlyDictionary<Guid, AgentRunCatalogCard> cards) =>
+        JsonSerializer.SerializeToElement(new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, cards), AgentRunStore.JsonOptions);
+
+    private AgentRunStore CreateAuthorizedRun(Guid? runId = null, IReadOnlyList<AgentCommanderSlot>? commanders = null,
+        IReadOnlyList<JsonElement>? blobs = null)
     {
         var id = runId ?? RunId;
         var store = new AgentRunStore(_root, _probe, _clock, retryCount: 0, retryDelay: TimeSpan.Zero);
@@ -274,6 +365,7 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         var spec = new AgentRunSpec
         {
             RunId = id,
+            Commanders = commanders ?? Array.Empty<AgentCommanderSlot>(),
             InitialDeckHash = initial.DeckHash,
             Authorization = new AgentRunAuthorization
             {
@@ -288,7 +380,7 @@ public sealed class AgentRunStoreReaderTests : IDisposable
                 },
             },
         };
-        Assert.Null(store.Create(spec, initial).Error);
+        Assert.Null(store.Create(spec, initial, blobs).Error);
         return store;
     }
 
