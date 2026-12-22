@@ -497,6 +497,51 @@ public sealed partial class AgentCommandTests
     }
 
     [Fact]
+    public void SerializeCatalog_LegacyFixtureCards_MatchesLegacyBlobBytes()
+    {
+        const string expected = """{"cards":{"00000000-0000-0000-0000-000000000001":{"commanderFacts":{"faceTexts":[],"keywords":[],"oracleText":"","typeLine":"Legendary Creature \u2014 Human"},"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":false,"maxCopies":null},"name":"Fixture Commander"},"00000000-0000-0000-0000-000000000002":{"commanderFacts":null,"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":true,"maxCopies":null},"name":"Island"},"00000000-0000-0000-0000-000000000003":{"commanderFacts":null,"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":false,"maxCopies":null},"name":"Fixture Cut"}},"kind":"deckflow.agent.card-catalog.v2"}""";
+        const string expectedHash = "a590bd0ba25926dc9a3366a74d084e92e90571f3f30817a78b2dbcb913cb2f37";
+        var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentCommandCardCatalog.Card>
+            {
+                [Guid.Parse("00000000-0000-0000-0000-000000000001")] = new()
+                {
+                    Name = "Fixture Commander",
+                    CommanderFacts = new AgentCommanderFacts
+                    {
+                        TypeLine = "Legendary Creature — Human",
+                        OracleText = "",
+                        Keywords = [],
+                        FaceTexts = []
+                    },
+                    Legality = Legality(false)
+                },
+                [Guid.Parse("00000000-0000-0000-0000-000000000002")] = new()
+                {
+                    Name = "Island",
+                    Legality = Legality(true)
+                },
+                [Guid.Parse("00000000-0000-0000-0000-000000000003")] = new()
+                {
+                    Name = "Fixture Cut",
+                    Legality = Legality(false)
+                }
+            });
+
+        var bytes = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(catalog, AgentCommandJson.Stored));
+
+        Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(bytes));
+        Assert.Equal(expectedHash, AgentHash.Sha256(bytes));
+
+        static DeckFlow.Core.Modular.ModularCardLegalityFacts Legality(bool singletonExempt) => new()
+        {
+            ColorIdentity = ["U"],
+            IsBanned = false,
+            IsSingletonExempt = singletonExempt
+        };
+    }
+
+    [Fact]
     public void Open_VersionOneStateWithoutCandidateBoards_Loads()
     {
         using var run = new Fixture();
