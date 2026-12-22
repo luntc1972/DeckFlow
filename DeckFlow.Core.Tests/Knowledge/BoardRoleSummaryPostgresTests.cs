@@ -303,6 +303,45 @@ public sealed class BoardRoleSummaryPostgresTests
             Assert.Equal(new BoardCategoryRole("draw", 2, 2), await ReadDrawAsync(upgraded));
         });
 
+    [CreatorSuppressionPostgresFact]
+    public Task Rebuild_StoresRoleRowsInCardBoardCategoryOrder()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await connection.ExecuteAsync("""
+                INSERT INTO cards (id, normalized_card_name, display_name)
+                SELECT id, 'fixture card ' || id, 'Fixture Card ' || id
+                FROM generate_series(2, 201) AS cards(id);
+
+                INSERT INTO card_deck_totals (source_id, card_id, board, deck_count, last_seen_utc)
+                SELECT 1, id, board, 1, '2026-12-12'
+                FROM generate_series(2, 201) AS cards(id)
+                CROSS JOIN (VALUES ('mainboard'), ('maybeboard')) AS boards(board);
+
+                INSERT INTO card_category_observations
+                    (source_id, card_id, card_name, category, board, deck_count, count, last_seen_utc)
+                SELECT 1, id, 'Fixture Card ' || id, category, board, 1, 1, '2026-12-12'
+                FROM generate_series(2, 201) AS cards(id)
+                CROSS JOIN (VALUES ('mainboard'), ('maybeboard')) AS boards(board)
+                CROSS JOIN (VALUES ('Draw'), ('Removal')) AS categories(category)
+                ORDER BY id DESC;
+                """);
+
+            await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+
+            // Why: scattered role rows made production lookups read about one page per row.
+            var physical = (await connection.QueryAsync<(int CardId, string Board, string Category)>("""
+                SELECT card_id, board, category FROM board_role_summary_roles ORDER BY ctid;
+                """)).ToArray();
+            var expected = (await connection.QueryAsync<(int CardId, string Board, string Category)>("""
+                SELECT card_id, board, category FROM board_role_summary_roles ORDER BY card_id, board, category;
+                """)).ToArray();
+
+            Assert.Equal(801, physical.Length);
+            Assert.Equal(expected, physical);
+        });
+
     private static async Task<DbConnection> CreateFixtureAsync(RelationalDatabaseConnection info, CategoryKnowledgeRepository repository)
     {
         await repository.EnsureSchemaAsync();

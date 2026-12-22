@@ -406,11 +406,13 @@ internal sealed partial class CardCategoryRepository
         SELECT card_id, board, NULL, deck_count FROM card_deck_totals_archive WHERE deck_count > 0;
         """;
 
+    // Why: Store rows for each card together. Scattered rows made production lookups read about one page per row.
     private const string WriteBoardRoleSummaryRolesSql = """
         INSERT INTO board_role_summary_roles (generation, card_id, board, category, decks)
         SELECT @buildId, card_id, board, category, SUM(decks)::bigint
         FROM pg_temp.board_role_summary_accumulator WHERE category IS NOT NULL
-        GROUP BY card_id, board, category;
+        GROUP BY card_id, board, category
+        ORDER BY card_id, board, category;
         """;
 
     private const string WriteBoardRoleSummaryPresenceSql = """

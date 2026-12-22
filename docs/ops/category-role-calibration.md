@@ -195,6 +195,8 @@ PY
 
 On the 2026-12-13 logical restore, rebuilds took 129–150 s, wrote about 2.65 GB of temp per build, and generated 0.72–0.80 GB of WAL. The roles table grew from 421 to 700 MiB across two replacement rebuilds. Publication inserts the new generation, switches the pointer, and deletes the previous generation's rows in the same transaction. Vacuum can make the space occupied by deleted rows reusable within the table. Returning space to the filesystem generally requires a rewrite.
 
+The rebuild inserts role rows in `card_id, board, category` order so that each card's rows are stored together. An existing generation keeps its old row order until the next successful rebuild, so run one after deploying this change. On the 2026-12-22 local copy, a 25-card lookup took 13–16 ms on repeat runs after an ordered rebuild. The first lookup took 136 ms because it also read past the previous generation's deleted rows.
+
 Legacy and board-role lookups each covered 100% of the 6 fixtures and 100 hot cards, with 0 role differences. The hot lookup took 93.8 ms DB-side and 66–128 ms over HTTP. Web working set increased by about 3.9 MB. The summary contained 59,016 card-boards with one role, 535 with two, and 7 with three.
 
 ## Enable or roll back
