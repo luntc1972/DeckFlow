@@ -156,6 +156,7 @@ internal static class DistillationValidation
 
     private static string TruncatePrincipleBody(string body)
     {
+        body = Regex.Replace(body, @"(^|[\r\n])( *)#", @"$1$2\#");
         var words = 0;
         var lastWordEnd = 0;
         foreach (var word in Regex.EnumerateMatches(body, @"\S+"))

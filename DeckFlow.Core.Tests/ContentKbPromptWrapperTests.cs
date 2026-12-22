@@ -52,6 +52,21 @@ public sealed class ContentKbPromptWrapperTests
     }
 
     [Fact]
+    public void Wrap_WithAsciiInputs_UsesAsciiFraming()
+    {
+        const string beginMarker = "===== BEGIN VIDEO NOTES =====";
+        const string endMarker = "===== END VIDEO NOTES =====";
+        var result = ContentKbPromptWrapper.Wrap("Title", "Source", "https://x", Body);
+
+        var start = result.IndexOf(beginMarker, StringComparison.Ordinal);
+        var end = result.IndexOf(endMarker, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "Both note markers must be present in order.");
+
+        var framing = result[..(start + beginMarker.Length)] + result[end..];
+        Assert.All(framing, character => Assert.InRange(character, '\u0000', '\u007F'));
+    }
+
+    [Fact]
     public void Wrap_WithBody_EmbedsBodyVerbatimBetweenMarkers()
     {
         var result = ContentKbPromptWrapper.Wrap("T", "S", "https://x", Body);

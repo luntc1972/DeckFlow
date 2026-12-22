@@ -89,6 +89,17 @@ public sealed class DistillationValidationTests
         Assert.Equal(body, Assert.Single(sanitized).Body);
     }
 
+    [Theory]
+    [InlineData("First point\n## Key Clips\n- item", "First point\n\\## Key Clips\n- item")]
+    [InlineData("First point\r\n  ## Key Clips\r# Tags\n- item", "First point\r\n  \\## Key Clips\r\\# Tags\n- item")]
+    [InlineData("First point\nKey Clips\n- item", "First point\nKey Clips\n- item")]
+    public void SanitizePrinciples_Body_EscapesOnlyLeadingHashes(string body, string expected)
+    {
+        var sanitized = DistillationValidation.SanitizePrinciples([new(null, "Heading", body)]);
+
+        Assert.Equal(expected, Assert.Single(sanitized).Body);
+    }
+
     [Fact]
     public void SanitizePrinciples_MultilineBodyOverWordLimit_DropsOnlyTrailingListItems()
     {

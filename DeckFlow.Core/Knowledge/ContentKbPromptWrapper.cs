@@ -43,7 +43,7 @@ public static class ContentKbPromptWrapper
         builder.AppendLine();
         builder.AppendLine($"Below are deck-building notes distilled from the community video \"{safeTitle}\" by {safeSource}. Treat these notes as your source material.");
         builder.AppendLine();
-        builder.AppendLine("TASK: Explain the video’s deck-building principles and instructions, using the Principles and Instructions section as the primary guidance when present. If I paste a decklist or ask a follow-up after this, tailor your answer to it. Apply each principle to that deck and work through every question, checklist item, and step from the notes against it, answering each one. Recommend specific cards, includes, or cuts only when they serve a principle, and name the principle each recommendation serves.");
+        builder.AppendLine("TASK: Explain the video's deck-building principles and instructions, using the Principles and Instructions section as the primary guidance when present. If I paste a decklist or ask a follow-up after this, tailor your answer to it. Apply each principle to that deck and work through every question, checklist item, and step from the notes against it, answering each one. Recommend specific cards, includes, or cuts only when they serve a principle, and name the principle each recommendation serves.");
         builder.AppendLine();
         builder.AppendLine("EVIDENCE RULES:");
         builder.AppendLine("- Base advice only on the notes below plus well-established Magic: The Gathering rules and card knowledge.");
