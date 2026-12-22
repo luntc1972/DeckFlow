@@ -538,7 +538,7 @@ export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=t
 
 # Production init uses card-resolution providers. The existing command tests use
 # fake services to initialize runs and exercise the parser and tool dispatch
-# without a network call. Building Core.Tests also builds its CLI reference.
+# without a network call. CLI.Tests contains both test classes.
 filter='FullyQualifiedName~AgentCommandTests.Command_MalformedChange_StableErrorEnvelope'
 filter+='|FullyQualifiedName~AgentCommandTests.Command_UnknownTool_Rejects'
 filter+='|FullyQualifiedName~AgentCommandTests.Init_WithoutUserAuthorizationFile_Rejects'
@@ -547,7 +547,7 @@ filter+='|FullyQualifiedName~AgentCommandTests.Command_DiscoverUnderPoolOnlyTrim
 filter+='|FullyQualifiedName~AgentCommandTests.Rollback_AbsentOrInvalidAuthorization_ChargesOnlyWhenAbsent'
 filter+='|FullyQualifiedName~AgentCommandTests.Rollback_SupervisedWithValidAuthorization_RejectsWithoutCharge'
 filter+='|FullyQualifiedName~AgentAnalyzeTests.Import_SupervisedWithValidAuthorization_RejectsWithoutCharge'
-if "$sdk" test DeckFlow.Core.Tests/DeckFlow.Core.Tests.csproj --no-restore --nologo -v:q --filter "$filter" > "$work_dir/dotnet-test.log" 2>&1 &&
+if "$sdk" test DeckFlow.CLI.Tests/DeckFlow.CLI.Tests.csproj --no-restore --nologo -v:q --filter "$filter" > "$work_dir/dotnet-test.log" 2>&1 &&
     grep -qE '^Passed![[:space:]]+-[[:space:]]+Failed:[[:space:]]*0,[[:space:]]+Passed:[[:space:]]*18,[[:space:]]+Skipped:[[:space:]]*0,[[:space:]]+Total:[[:space:]]*18([,[:space:]]|$)' "$work_dir/dotnet-test.log"; then
     pass '18 offline command tests passed with zero failures and skips (malformed stdin, unknown tool, init files, cumulative budget, trim seal, rollback authorization, supervised rollback and import)'
 else
