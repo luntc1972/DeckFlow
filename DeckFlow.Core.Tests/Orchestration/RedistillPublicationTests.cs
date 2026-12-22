@@ -172,11 +172,9 @@ public sealed class RedistillPublicationTests : IDisposable
         await videos.InsertTagAsync(videoId, ContentTagDimension.Bracket, "Optimized");
         await videos.SetDistillStatusAsync(videoId, "distilled");
 
-        const string oldArtifact = "Old artifact
-";
+        const string oldArtifact = "Old artifact\n";
         ContentArtifactWriter.WriteFile(ArtifactRoot, Slug, Key, oldArtifact);
-        ContentArtifactWriter.WritePromptFile(ArtifactRoot, Slug, Key, "Old prompt
-");
+        ContentArtifactWriter.WritePromptFile(ArtifactRoot, Slug, Key, "Old prompt\n");
         await index.UpsertRowAsync(new ContentSiteIndexRow
         {
             Id = 0,
