@@ -139,6 +139,26 @@ public sealed class AgentCliInFlightRegistryTests
         Assert.Single(notifications);
     }
 
+    /// <summary>Verifies a callback can wait for another thread to acquire the registry lock.</summary>
+    [Fact]
+    public void Release_CallbackReadsFromAnotherThread_AllowsRegistryAccessBeforeCallbackReturns()
+    {
+        var registry = new AgentCliInFlightRegistry();
+        var call = CreateCall();
+        IReadOnlyList<AgentCliInFlightCall>? running = null;
+        using var subscription = registry.SubscribeCompleted(call.RunId, _ =>
+        {
+            running = RunOnAnotherThread(() => registry.Running(call.RunId));
+        });
+        var reservation = registry.TryBegin(call, out _);
+        Assert.NotNull(reservation);
+
+        reservation.Dispose();
+
+        Assert.NotNull(running);
+        Assert.Empty(running);
+    }
+
     /// <summary>A failing callback leaves release and other callbacks intact.</summary>
     [Fact]
     public void Release_SubscriberThrows_StillReleasesAndNotifiesOthers()
@@ -200,6 +220,9 @@ public sealed class AgentCliInFlightRegistryTests
         Assert.Same(first.ServiceProvider.GetRequiredService<IAgentCliProcessStarter>(),
             second.ServiceProvider.GetRequiredService<IAgentCliProcessStarter>());
     }
+
+    private static T RunOnAnotherThread<T>(Func<T> action) =>
+        Task.Run(action).WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
 
     private static AgentCliInFlightCall CreateCall() =>
         new(Guid.NewGuid(), Guid.NewGuid(), "observe", DateTimeOffset.UnixEpoch);

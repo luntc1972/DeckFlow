@@ -67,8 +67,8 @@ public sealed class AgentCliStartInfoFactoryTests
     public void Create_SpecialCharacterArguments_KeepsEachVerbatim()
     {
         string[] arguments = ["contains spaces", "contains \"quotes\"", "-leading-dash", ""];
-        var invocation = AgentCliCommands.Status(Guid.NewGuid(), Guid.NewGuid(), AgentCliLimits.Default)
-            with { Arguments = arguments };
+        var invocation = AgentCliCommands.Status(Guid.NewGuid(), Guid.NewGuid(), AgentCliLimits.Default);
+        invocation = invocation with { Arguments = arguments };
 
         var startInfo = AgentCliStartInfoFactory.Create(
             CreateLocation(), invocation, new Dictionary<string, string>());

@@ -62,6 +62,16 @@ internal sealed class AgentCliRunner(
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
             reservation?.Dispose();
+            if (exception is Win32Exception win32)
+            {
+                logger.LogWarning("Agent CLI call {CorrelationId} {Command} start failed {ExceptionType} (native error {NativeErrorCode})",
+                    invocation.OperationId, invocation.ExpectedCommand, exception.GetType().Name, win32.NativeErrorCode);
+            }
+            else
+            {
+                LogFailure(invocation, "start", exception);
+            }
+
             return result with { StartProblem = "Studio could not start the DeckFlow CLI." };
         }
         catch
@@ -90,6 +100,7 @@ internal sealed class AgentCliRunner(
                 {
                     if (failure is not null)
                     {
+                        LogFailure(invocation, "execution", failure);
                         if (resultReady.TrySetException(failure))
                         {
                             callerOutcome.TrySetException(resultReady.Task.Exception!.InnerExceptions);
@@ -110,18 +121,8 @@ internal sealed class AgentCliRunner(
                 }
             }, null, limits.StillRunningNotice, Timeout.InfiniteTimeSpan);
 
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await ExecuteAsync(process, invocation, WithCompletion, reservation,
-                        Publish, CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    Publish(null, exception);
-                }
-            });
+            ObserveFault(Task.Run(() => ExecuteAsync(process, invocation, WithCompletion, reservation,
+                Publish, CancellationToken.None)));
 
             return await callerOutcome.Task.ConfigureAwait(false);
         }
@@ -144,16 +145,16 @@ internal sealed class AgentCliRunner(
                     invocation.OperationId, exception.GetType().Name);
             }
 
-            _ = execution.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            var cleanup = LogStoppedExecutionAsync(execution, invocation);
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await execution.WaitAsync(limits.KillDrainGrace, timeProvider).ConfigureAwait(false);
+                await cleanup.WaitAsync(limits.KillDrainGrace, timeProvider).ConfigureAwait(false);
             }
-            catch (Exception exception) when (execution.IsCompleted || exception is TimeoutException)
+            catch (TimeoutException)
             {
-                // The deadline determines the caller's outcome even if cleanup faults.
+                logger.LogWarning("Agent CLI call {CorrelationId} {Command} cleanup is still pending",
+                    invocation.OperationId, invocation.ExpectedCommand);
             }
             return WithCompletion(AgentCliCompletion.TimedOut);
         }
@@ -168,31 +169,65 @@ internal sealed class AgentCliRunner(
         CancellationToken stop)
     {
         Task? pipes = null;
+        var waitFailurePublished = false;
         try
         {
             // A child may fill stdout before reading stdin, so start both drains before writing.
             var stdout = AgentCliOutputDrain.DrainAsync(process.StandardOutput, limits.StdoutCapBytes, CancellationToken.None);
             var stderr = AgentCliOutputDrain.TailAsync(process.StandardError, limits.StderrTailBytes, CancellationToken.None);
-            var stdin = WriteStdinAsync(process, invocation.Stdin);
+            var output = Task.WhenAll(stdout, stderr);
+            var allPipes = Task.WhenAll(output, ObserveStdinAsync(WriteStdinAsync(process, invocation.Stdin), invocation));
+            pipes = allPipes;
 
-            // A child can close stdin and keep running. Keep its reservation through exit,
-            // then release it even on failure so the run and command can be admitted again.
+            async Task WaitForCompletionAsync(CancellationToken exitToken)
+            {
+                try
+                {
+                    await process.WaitForExitAsync(exitToken).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    ObserveFault(allPipes);
+                    if (publish is not null)
+                    {
+                        waitFailurePublished = true;
+                        publish(null, exception);
+                        try
+                        {
+                            // EOF from both pipes is the remaining indication that the child has exited.
+                            await output.ConfigureAwait(false);
+                        }
+                        catch (Exception)
+                        {
+                            // The combined pipe task observes these faults along with any stdin fault.
+                        }
+                    }
+
+                    throw;
+                }
+
+                await allPipes.ConfigureAwait(false);
+            }
+
+            using var exitCancellation = stop.CanBeCanceled ? new CancellationTokenSource() : null;
+            var completion = WaitForCompletionAsync(exitCancellation?.Token ?? CancellationToken.None);
             try
             {
-                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-            finally
-            {
-                pipes = Task.WhenAll(stdout, stderr, ObserveStdinAsync(stdin, invocation));
-            }
-
-            try
-            {
-                await pipes.WaitAsync(stop).ConfigureAwait(false);
+                await completion.WaitAsync(stop).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {
-                await pipes.WaitAsync(limits.KillDrainGrace, timeProvider).ConfigureAwait(false);
+                using var grace = new CancellationTokenSource(limits.KillDrainGrace, timeProvider);
+                try
+                {
+                    await completion.WaitAsync(grace.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (grace.IsCancellationRequested)
+                {
+                    ObserveFault(completion);
+                    exitCancellation!.Cancel();
+                    return withCompletion(AgentCliCompletion.TimedOut);
+                }
             }
 
             var (retained, truncated) = await stdout.ConfigureAwait(false);
@@ -215,7 +250,11 @@ internal sealed class AgentCliRunner(
         }
         catch (Exception exception)
         {
-            publish?.Invoke(null, exception);
+            if (!waitFailurePublished)
+            {
+                publish?.Invoke(null, exception);
+            }
+
             throw;
         }
         finally
@@ -234,12 +273,36 @@ internal sealed class AgentCliRunner(
                     }
                 }
             }
+            catch (Exception exception) when (publish is not null)
+            {
+                publish(null, exception);
+            }
             finally
             {
                 reservation?.Dispose();
             }
         }
     }
+
+    private async Task LogStoppedExecutionAsync(Task execution, AgentCliInvocation invocation)
+    {
+        try
+        {
+            await execution.ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            LogFailure(invocation, "execution", exception);
+        }
+    }
+
+    private void LogFailure(AgentCliInvocation invocation, string stage, Exception exception) =>
+        logger.LogWarning("Agent CLI call {CorrelationId} {Command} {Stage} failed {ExceptionType}",
+            invocation.OperationId, invocation.ExpectedCommand, stage, exception.GetType().Name);
+
+    private static void ObserveFault(Task task) =>
+        _ = task.ContinueWith(completed => { _ = completed.Exception; }, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     private static async Task WriteStdinAsync(IAgentCliProcess process, byte[]? bytes)
     {

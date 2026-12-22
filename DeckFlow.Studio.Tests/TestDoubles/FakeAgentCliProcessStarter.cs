@@ -56,6 +56,9 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
         /// <summary>Gets or sets whether killing the child leaves its output pipes open.</summary>
         public bool KeepStreamsOpenOnKill { get; init; }
 
+        /// <summary>Gets or sets whether a kill attempt leaves the child running.</summary>
+        public bool KeepRunningOnKill { get; init; }
+
         /// <summary>Gets or sets whether stdin waits for stdout to reach EOF.</summary>
         public bool WaitForStdoutBeforeWritingStdin { get; init; }
 
@@ -70,6 +73,9 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
 
         /// <summary>Gets or sets a failure to throw when observing process exit.</summary>
         public Exception? ExitWaitFailure { get; init; }
+
+        /// <summary>Gets or sets whether exit observation fails before the child exits.</summary>
+        public bool FailWaitBeforeExit { get; init; }
 
         /// <summary>Gets or sets a callback invoked at the end of disposal.</summary>
         public Action? OnDispose { get; set; }
@@ -141,7 +147,11 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
         /// <inheritdoc />
         public async Task WaitForExitAsync(CancellationToken cancellationToken)
         {
-            await _exited.Task.WaitAsync(cancellationToken);
+            if (!FailWaitBeforeExit)
+            {
+                await _exited.Task.WaitAsync(cancellationToken);
+            }
+
             if (ExitWaitFailure is { } failure)
             {
                 throw failure;
@@ -153,7 +163,7 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
         {
             Interlocked.Increment(ref _killCount);
             KilledAfterDispose = _disposed.Task.IsCompleted;
-            if (!KilledAfterDispose)
+            if (!KilledAfterDispose && !KeepRunningOnKill)
             {
                 if (!KeepStreamsOpenOnKill)
                 {
