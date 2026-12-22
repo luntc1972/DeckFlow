@@ -80,6 +80,8 @@ internal static class AgentCliOutputDrain
             start++;
         }
 
-        return Encoding.UTF8.GetString(ring, start, retained - start);
+        var tail = Encoding.UTF8.GetString(ring, start, retained - start);
+        var newline = truncated ? tail.IndexOf('\n') : -1;
+        return tail[(newline + 1)..];
     }
 }

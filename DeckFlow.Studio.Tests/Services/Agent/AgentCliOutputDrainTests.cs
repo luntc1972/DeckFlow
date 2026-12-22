@@ -57,6 +57,18 @@ public sealed class AgentCliOutputDrainTests
         Assert.Equal(stream.Length, stream.Position);
     }
 
+    /// <summary>Verifies that dropping bytes discards the partial first line when possible.</summary>
+    [Theory]
+    [InlineData(12, "next\nline")]
+    [InlineData(25, "C:\\private\\deck\nnext\nline")]
+    [InlineData(4, "line")]
+    public async Task TailAsync_ReceivedStderr_ReturnsCompleteLinesWhenTruncated(int tailBytes, string expected)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("C:\\private\\deck\nnext\nline"));
+
+        Assert.Equal(expected, await AgentCliOutputDrain.TailAsync(stream, tailBytes, CancellationToken.None));
+    }
+
     private sealed class ChunkedMemoryStream(byte[] input) : MemoryStream(input)
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
