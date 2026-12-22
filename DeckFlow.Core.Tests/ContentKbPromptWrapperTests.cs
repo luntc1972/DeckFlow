@@ -20,20 +20,21 @@ public sealed class ContentKbPromptWrapperTests
             Body);
 
         Assert.Contains("expert Magic: The Gathering deck-building assistant", result, StringComparison.Ordinal);
-        Assert.Contains("TASK:", result, StringComparison.Ordinal);
+        var taskLine = Assert.Single(result.Split(Environment.NewLine), line => line.StartsWith("TASK:", StringComparison.Ordinal));
+        Assert.Contains("Principles and Instructions", taskLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("(specific cards, includes and cuts, synergies)", taskLine, StringComparison.Ordinal);
         Assert.Contains("EVIDENCE RULES:", result, StringComparison.Ordinal);
         Assert.Contains("Do not invent card names", result, StringComparison.Ordinal);
+        Assert.Contains("Principles and Instructions entries and the clips together as the ground truth", result, StringComparison.Ordinal);
+        Assert.Contains("the clips for quoted moments", result, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Wrap_WithBody_IncludesIndependenceLineExactlyOnce()
+    public void Wrap_WithBody_OmitsDeckFlowDisclaimer()
     {
-        const string independenceLine = "This material is an independent summary produced by DeckFlow, not written by or endorsed by the creator(s) named; do not present it as the creator's own words or endorsement.";
-
         var result = ContentKbPromptWrapper.Wrap("T", "S", "https://x", Body);
 
-        Assert.Equal(1, CountOccurrences(result, independenceLine));
-        Assert.Contains(independenceLine, result, StringComparison.Ordinal);
+        Assert.DoesNotContain("produced by DeckFlow", result, StringComparison.Ordinal);
     }
 
     [Fact]
