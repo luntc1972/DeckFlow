@@ -192,6 +192,21 @@ public sealed class DistillationValidationTests
     }
 
     [Theory]
+    [InlineData("\"the")]
+    [InlineData("'the")]
+    [InlineData("‘the")]
+    [InlineData("“the")]
+    [InlineData("(the")]
+    [InlineData("[(the")]
+    public void TruncateSummary_AbbreviationBeforeLowercaseWordWithOpeningPunctuation_UsesEarlierSentenceEnd(string nextWord)
+    {
+        const string expected = "Keep this sentence.";
+        var summary = expected + $" Compare e.g. {nextWord} ramp " + string.Join(" ", Enumerable.Repeat("word", 400));
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Theory]
     [InlineData("Mr.")]
     [InlineData("dR.")]
     public void TruncateSummary_TitleBeforeCapitalizedName_UsesEarlierSentenceEnd(string title)
@@ -211,11 +226,33 @@ public sealed class DistillationValidationTests
         Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
     }
 
-    [Fact]
-    public void TruncateSummary_TitlesAtWordLimitWithoutSentenceEnd_OmitsTrailingTitles()
+    [Theory]
+    [InlineData("draw—Mr. Negative")]
+    [InlineData("*Mr. Negative*")]
+    [InlineData("(Mr. Negative)")]
+    [InlineData("Mr.) Negative")]
+    public void TruncateSummary_TitleWithAttachedPunctuation_UsesEarlierSentenceEnd(string phrase)
     {
-        var expected = string.Join(" ", Enumerable.Repeat("word", 398));
-        var summary = expected + " Dr. Mr. Negative";
+        const string expected = "Keep this sentence.";
+        var summary = expected + $" Then {phrase} " + string.Join(" ", Enumerable.Repeat("word", 400));
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Fact]
+    public void TruncateSummary_TitlesAtWordLimitWithoutSentenceEnd_KeepsTrailingTitles()
+    {
+        var expected = string.Join(" ", Enumerable.Repeat("word", 398)) + " Dr. Mr.";
+        var summary = expected + " Negative";
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Fact]
+    public void TruncateSummary_FourHundredOneTitleWords_KeepsFirstFourHundredWords()
+    {
+        var expected = string.Join(" ", Enumerable.Repeat("Mr.", 400));
+        var summary = expected + " Mr.";
 
         Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
     }

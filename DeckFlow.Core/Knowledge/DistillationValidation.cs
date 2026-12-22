@@ -139,24 +139,18 @@ internal static class DistillationValidation
 
         var remaining = summary.AsSpan();
         var lastSentenceEnd = 0;
-        var fallbackWordCount = 0;
         for (var index = 0; index < SummaryMaxWords; index++)
         {
             remaining = remaining.TrimStart()[words[index].Length..];
             var word = words[index].AsSpan().TrimEnd("\"'’”)]".AsSpan());
-            if (!word.IsEmpty && word[^1] == '.' && SummaryTitleAbbreviations.Contains(word.TrimStart("\"'‘“([".AsSpan()).ToString()))
-            {
-                continue;
-            }
-
-            fallbackWordCount = index + 1;
             if (word.IsEmpty || word[^1] is not ('.' or '!' or '?'))
             {
                 continue;
             }
 
             // Why: A lowercase next word can signal an abbreviation within a sentence.
-            if (word[^1] == '.' && index + 1 < SummaryMaxWords && char.IsLower(words[index + 1], 0))
+            if (word[^1] == '.' &&
+                (IsSummaryTitle(word) || (index + 1 < SummaryMaxWords && StartsWithLowercase(words[index + 1]))))
             {
                 continue;
             }
@@ -166,7 +160,24 @@ internal static class DistillationValidation
 
         return lastSentenceEnd > 0
             ? summary[..lastSentenceEnd]
-            : string.Join(" ", words.Take(fallbackWordCount));
+            : string.Join(" ", words.Take(SummaryMaxWords));
+    }
+
+    private static bool IsSummaryTitle(ReadOnlySpan<char> word)
+    {
+        var start = word.Length - 1;
+        while (start > 0 && char.IsLetter(word[start - 1]))
+        {
+            start--;
+        }
+
+        return SummaryTitleAbbreviations.Contains(word[start..].ToString());
+    }
+
+    private static bool StartsWithLowercase(string word)
+    {
+        var trimmed = word.AsSpan().TrimStart("\"'‘“([".AsSpan());
+        return !trimmed.IsEmpty && char.IsLower(trimmed[0]);
     }
 
     internal static IReadOnlyList<PrincipleItem> SanitizePrinciples(IReadOnlyList<PrincipleItem?>? principles)
