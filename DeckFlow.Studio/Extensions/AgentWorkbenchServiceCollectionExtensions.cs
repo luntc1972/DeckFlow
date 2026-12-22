@@ -18,6 +18,8 @@ public static class AgentWorkbenchServiceCollectionExtensions
         services.AddSingleton<IAgentHostEnvironment, SystemAgentHostEnvironment>();
         services.TryAddSingleton<IAgentRunRootProbe, DriveInfoAgentRunRootProbe>();
         services.AddLogging();
+        services.AddOptions<AgentWorkbenchOptions>().BindConfiguration(AgentWorkbenchOptions.SectionName);
+        services.AddSingleton<AgentCliLocator>();
         services.AddSingleton(static provider => new AgentRunStoreReader(
             provider.GetRequiredService<IAgentHostEnvironment>().GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable),
             provider.GetRequiredService<IAgentRunRootProbe>(),
