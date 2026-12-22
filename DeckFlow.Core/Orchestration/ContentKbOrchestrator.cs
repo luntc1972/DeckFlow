@@ -311,22 +311,15 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
                         var naturalKey = GetContentNaturalKey(video);
                         var status = await _videoStore.GetDistillStatusAsync(video.Id, cancellationToken).ConfigureAwait(false);
-                        if (string.Equals(status, DistillationValidation.DistillStatusDistilled, StringComparison.Ordinal))
+                        var alreadyDistilled = string.Equals(status, DistillationValidation.DistillStatusDistilled, StringComparison.Ordinal);
+                        // Why: Only an explicit request can replace already-distilled output.
+                        var replaceExisting = alreadyDistilled && redistill && requestedKeys?.Contains(naturalKey) == true;
+                        if (alreadyDistilled)
                         {
-                            // Why: redistill=true bypasses the already-distilled skip ONLY for videos
-                            // explicitly listed in requestedKeys; a distilled video outside the targeted
-                            // set is still skipped so a blanket re-distill cannot occur (T-45-15).
-                            if (redistill && requestedKeys is not null && requestedKeys.Contains(naturalKey))
+                            if (replaceExisting)
                             {
                                 _logger.LogInformation("re-distilling {VideoId} (redistill=true)", naturalKey);
                                 progress?.Report($"re-distilling {naturalKey}");
-                                if (!dryRun)
-                                {
-                                    // Why: clear prior child rows before re-distilling so no orphaned
-                                    // half-old/half-new rows remain (T-45-16). Status reset is implicit:
-                                    // DistillVideoAsync re-sets it to "distilled" on success.
-                                    await _videoStore.ClearDistillOutputAsync(video.Id, cancellationToken).ConfigureAwait(false);
-                                }
                             }
                             else
                             {
@@ -377,7 +370,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                             generatedUtc,
                             progress,
                             cancellationToken,
-                            isSubscriptionProvider).ConfigureAwait(false);
+                            isSubscriptionProvider,
+                            explicitRedistill: replaceExisting).ConfigureAwait(false);
 
                         counts.Add(outcome);
                         if (outcome.AbortedReason is not null)
@@ -1131,8 +1125,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         IOrchestratorProgress? progress,
         CancellationToken cancellationToken,
         bool isSubscriptionProvider = false,
-        bool targeted = false)
+        bool targeted = false,
+        bool explicitRedistill = false)
     {
+        // Why: Explicit re-distill also delays replacing stored output until publication.
+        targeted |= explicitRedistill;
         var naturalKey = GetContentNaturalKey(video);
         var sw = Stopwatch.StartNew();
         var llmCalls = 0;
@@ -1146,6 +1143,14 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
             var classification = await _distiller.ClassifyAsync(transcript.Body, cancellationToken).ConfigureAwait(false);
             var classifiedDrop = string.Equals(classification.Verdict, "drop", StringComparison.OrdinalIgnoreCase);
+            // Why: An explicit re-distill keeps the prior revision when the classifier drops it.
+            if (classifiedDrop && explicitRedistill)
+            {
+                _logger.LogInformation("re-distill kept existing output for {VideoId} reason={Reason}", naturalKey, classification.Reason);
+                progress?.Report($"kept existing output for {naturalKey}: classifier drop ({classification.Reason})");
+                return new DistillVideoOutcome(false, false, llmCalls, llmSpend, FailedVideoId: null, AbortedReason: null);
+            }
+
             // Why: A targeted refresh keeps the published item even when the classifier advises dropping it.
             if (classifiedDrop && !targeted)
             {
@@ -1284,6 +1289,13 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 summary.Summary,
                 clips.Clips.Select(clip => (clip.TimestampSeconds, clip.Excerpt)).ToArray(),
                 principles);
+            // Why: Honor cancellation before publication starts, then finish replacing all parts of the revision.
+            if (explicitRedistill)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                cancellationToken = CancellationToken.None;
+            }
+
             ContentArtifactWriter.WriteFile(_artifactRoot, source.SourceSlug, naturalKey, artifactText);
 
             // Bake the paste-ready AI prompt into a sibling {id}.prompt.md at distill time so the

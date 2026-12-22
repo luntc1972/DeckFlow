@@ -465,6 +465,61 @@ public sealed class LegacyBracketRetagTests : IDisposable
         await AssertOldOutputAsync(videoId, "Optimized");
     }
 
+    /// <summary>Verifies that explicit re-distill preserves a published revision until validation succeeds.</summary>
+    [Theory]
+    [InlineData("drop", 3, null, 0)]
+    [InlineData("keep", 3, "extraction failed", 1)]
+    [InlineData("keep", 1, null, 1)]
+    public async Task DistillAsync_RejectedExplicitRedistill_PreservesPublishedOutput(
+        string verdict, int clipCount, string? extractionError, int expectedFailures)
+    {
+        const string key = "published";
+        const string sourceSlug = ContentSourceType.Youtube;
+        var sourceId = await InsertSourceAsync();
+        await _sources.SetEnabledAsync(sourceId, true);
+        var videoId = await InsertVideoAsync(sourceId, key, "Optimized", Distilled);
+        var artifactPath = ContentArtifactWriter.WriteFile(ArtifactRoot, sourceSlug, key, "Old artifact");
+        var promptPath = ContentArtifactWriter.WritePromptFile(ArtifactRoot, sourceSlug, key, "Old prompt");
+        var exportedUtc = DateTimeOffset.Parse("2026-06-16T00:00:00Z");
+        await _index.UpsertContentColumnsOnlyAsync(new ContentSiteIndexRow
+        {
+            Id = 0,
+            Source = sourceSlug,
+            Title = "Test item",
+            VideoUrl = "https://www.youtube.com/watch?v=published",
+            ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath(sourceSlug, key),
+            IndexedUtc = exportedUtc,
+            YoutubeVideoId = key,
+            ArchetypeTags = [],
+            BracketTags = ["Optimized"],
+            CardCategoryTags = [],
+        });
+        Assert.Equal(1, await _index.SetApprovalStatusAsync(ContentSourceType.Youtube, key, "approved"));
+        Assert.Equal(1, await _index.MarkExportedAsync([(ContentSourceType.Youtube, key)], exportedUtc));
+        var originalRow = Assert.IsType<ContentSiteIndexRow>(
+            await _index.GetByNaturalKeyAsync(ContentSourceType.Youtube, key));
+        Assert.True(originalRow.IsVisible);
+
+        var distiller = new ConfigurableDistillationService(clipCount, verdict, combinedFailureMessage: extractionError);
+        var result = await CreateOrchestrator(distiller).DistillAsync(
+            limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [key]);
+
+        Assert.True(result.Success);
+        Assert.Equal(0, result.VideosDistilled);
+        Assert.Equal(0, result.VideosFiltered);
+        Assert.Equal(expectedFailures, result.DistillFailed);
+        Assert.Equal(expectedFailures == 0 ? Array.Empty<string>() : new[] { key }, result.FailedVideoIds);
+        var row = Assert.IsType<ContentSiteIndexRow>(await _index.GetByNaturalKeyAsync(ContentSourceType.Youtube, key));
+        Assert.Equal(originalRow.Id, row.Id);
+        Assert.Equal(originalRow.ApprovalStatus, row.ApprovalStatus);
+        Assert.Equal(originalRow.PushedToProdUtc, row.PushedToProdUtc);
+        Assert.True(row.IsVisible);
+        Assert.Equal("Old artifact", await File.ReadAllTextAsync(artifactPath));
+        Assert.Equal("Old prompt", await File.ReadAllTextAsync(promptPath));
+        Assert.Equal(Distilled, await _videos.GetDistillStatusAsync(videoId));
+        await AssertOldOutputAsync(videoId, "Optimized");
+    }
+
     private ContentKbOrchestrator CreateOrchestrator(ILlmDistillationService distiller)
         => new(
             _sources,
