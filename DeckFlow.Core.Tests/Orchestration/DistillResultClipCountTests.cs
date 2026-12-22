@@ -84,7 +84,7 @@ public sealed class DistillResultClipCountTests : IDisposable
         Assert.Equal(6, entry.ClipCount);
         Assert.Equal(1, distiller.CombinedCalls);
         var artifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath("test-source", entry.NaturalKeyValue);
-        var artifact = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, artifactPath));
+        var artifact = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, artifactPath["content-kb/".Length..]));
         Assert.DoesNotContain("## Principles and Instructions", artifact, StringComparison.Ordinal);
     }
 
@@ -125,8 +125,8 @@ public sealed class DistillResultClipCountTests : IDisposable
 
         var artifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath("test-source", "yt-over-cap");
         var promptPath = ContentArtifactWriter.ComputeRelativePromptPath("test-source", "yt-over-cap");
-        var artifact = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, artifactPath));
-        var prompt = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, promptPath));
+        var artifact = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, artifactPath["content-kb/".Length..]));
+        var prompt = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, promptPath["content-kb/".Length..]));
         foreach (var principle in principles)
         {
             Assert.Contains("### " + principle.Heading, artifact, StringComparison.Ordinal);
