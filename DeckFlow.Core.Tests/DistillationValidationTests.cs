@@ -165,6 +165,54 @@ public sealed class DistillationValidationTests
         Assert.DoesNotContain("Tail", truncated, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TruncateSummary_UnderLimit_ReturnsInputUnchanged()
+    {
+        const string summary = "  First sentence.\n\tAn unfinished thought  ";
+
+        Assert.Same(summary, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Fact]
+    public void TruncateSummary_SentenceEndsWithClosingQuote_KeepsQuoteAndOriginalSpacing()
+    {
+        const string expected = "  Earlier sentence.\n\tShe said \"Keep  going.\"";
+        var summary = expected + " \n\tNext " + string.Join(" ", Enumerable.Repeat("word", 400));
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Fact]
+    public void TruncateSummary_AbbreviationBeforeLowercaseWord_UsesEarlierSentenceEnd()
+    {
+        const string expected = "Keep this sentence.";
+        var summary = expected + " Compare vs. the table and e.g. ramp " + string.Join(" ", Enumerable.Repeat("word", 400));
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Fact]
+    public void TruncateSummary_FourHundredthWordEndsSentence_KeepsFourHundredWords()
+    {
+        var expected = string.Join("  ", Enumerable.Repeat("word", 400)) + ".";
+
+        var truncated = DistillationValidation.TruncateSummary(expected + " lowercase");
+
+        Assert.Equal(expected, truncated);
+        Assert.Equal(400, DistillationValidation.CountWords(truncated));
+    }
+
+    [Theory]
+    [InlineData("!")]
+    [InlineData("?")]
+    public void TruncateSummary_ExclamationOrQuestionMark_EndsSentence(string punctuation)
+    {
+        var expected = "Earlier sentence. Next sentence" + punctuation;
+        var summary = expected + " lowercase " + string.Join(" ", Enumerable.Repeat("word", 400));
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
     [Theory]
     [InlineData("He said \"one two three four five six seven eight\" then", 8)]
     [InlineData("The player's deck is ready", 0)]
