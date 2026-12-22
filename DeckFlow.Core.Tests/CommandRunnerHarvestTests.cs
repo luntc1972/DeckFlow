@@ -466,7 +466,7 @@ public sealed class CommandRunnerHarvestTests
             IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
             Func<Func<Task>, Task> publishFilesAndCommit,
             Action<Exception, string> reportRollbackFailure,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);

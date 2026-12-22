@@ -225,7 +225,7 @@ public interface IContentVideoStore
         IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
         Func<Func<Task>, Task> publishFilesAndCommit,
         Action<Exception, string> reportRollbackFailure,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the durable distill status for a video.

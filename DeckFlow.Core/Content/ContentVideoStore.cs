@@ -411,7 +411,7 @@ public sealed class ContentVideoStore : IContentVideoStore
         IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
         Func<Func<Task>, Task> publishFilesAndCommit,
         Action<Exception, string> reportRollbackFailure,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
         ArgumentNullException.ThrowIfNull(clips);

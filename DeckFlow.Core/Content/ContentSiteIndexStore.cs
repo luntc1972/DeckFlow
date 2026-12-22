@@ -237,7 +237,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         => new(UpsertContentColumnsOnlySql, BuildUpsertParameters(row, naturalKey), transaction,
             cancellationToken: cancellationToken);
 
-
     /// <inheritdoc />
     public async Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(
         string naturalKeyType,
