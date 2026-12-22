@@ -1,0 +1,35 @@
+using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Extensions;
+using DeckFlow.Studio.Services.Agent;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DeckFlow.Studio.Tests.Services.Agent;
+
+/// <summary>Validates the default Workbench service registrations.</summary>
+public sealed class AgentWorkbenchCompositionTests
+{
+    /// <summary>Validates the Workbench registrations and the shared runner lifetime.</summary>
+    [Fact]
+    public void AddAgentWorkbench_ValidatedProvider_ResolvesScopedServicesAndSharesRunner()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddAgentWorkbench();
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateOnBuild = true,
+            ValidateScopes = true
+        });
+        using var firstScope = provider.CreateScope();
+        using var secondScope = provider.CreateScope();
+
+        Assert.NotNull(firstScope.ServiceProvider.GetRequiredService<AgentWorkbenchCoordinator>());
+        Assert.IsType<AgentSetupCheck>(firstScope.ServiceProvider.GetRequiredService<IAgentSetupCheck>());
+        Assert.IsType<AgentRunService>(firstScope.ServiceProvider.GetRequiredService<IAgentRunService>());
+        Assert.Same(firstScope.ServiceProvider.GetRequiredService<IAgentCliRunner>(),
+            secondScope.ServiceProvider.GetRequiredService<IAgentCliRunner>());
+    }
+}

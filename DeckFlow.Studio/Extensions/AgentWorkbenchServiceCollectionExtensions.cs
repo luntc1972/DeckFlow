@@ -20,6 +20,7 @@ public static class AgentWorkbenchServiceCollectionExtensions
         services.AddLogging();
         services.AddOptions<AgentWorkbenchOptions>().BindConfiguration(AgentWorkbenchOptions.SectionName);
         services.AddSingleton<AgentCliLocator>();
+        services.AddScoped<IAgentSetupCheck, AgentSetupCheck>();
         services.AddSingleton<AgentCliInFlightRegistry>();
         services.AddSingleton<IAgentCliProcessStarter, SystemAgentCliProcessStarter>();
         services.AddSingleton(AgentCliLimits.Default);
