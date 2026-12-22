@@ -250,6 +250,23 @@ public sealed class AgentCliRunnerTests : IDisposable
         Assert.Equal(1, process.DisposeCount);
     }
 
+    /// <summary>Verifies that grace expiry cancels the process exit wait after a failed kill.</summary>
+    [Fact]
+    public async Task RunAsync_ReadOnlyKillFailsAndGraceExpires_CancelsExitWait()
+    {
+        var runner = CreateRunner();
+        var process = Queue(new FakeProcess { KeepRunningOnKill = true, KillFailure = new Win32Exception() });
+        var call = runner.RunAsync(Invocation());
+        await ReachGraceAsync(process, Limits.ReadOnlyTimeout);
+
+        Assert.False(process.ExitWaitToken.IsCancellationRequested);
+        _clock.Advance(Limits.KillDrainGrace);
+
+        Assert.Equal(AgentCliCompletion.TimedOut, (await Within(call)).Completion);
+        await Within(process.Disposed);
+        Assert.True(process.ExitWaitToken.IsCancellationRequested);
+    }
+
     /// <summary>Verifies the deadline logs when cleanup is still pending at the end of the grace period.</summary>
     [Fact]
     public async Task RunAsync_ReadOnlyCleanupOutlastsGrace_LogsPendingAndReturnsTimedOut()
@@ -654,6 +671,86 @@ public sealed class AgentCliRunnerTests : IDisposable
         AssertWarning($"Agent CLI call {invocation.OperationId} {invocation.ExpectedCommand} start failed Win32Exception (native error 5)");
         Assert.Single(_starter.Calls);
         Assert.Empty(_registry.Running(invocation.RunId!.Value));
+    }
+
+    /// <summary>Verifies the invalid-operation start failure is logged and releases the reservation.</summary>
+    [Fact]
+    public async Task RunAsync_StarterThrowsInvalidOperationException_ReturnsFailedToStartAndReleasesReservation()
+    {
+        var runner = CreateRunner();
+        _starter.StartFailure = new InvalidOperationException("Private error details");
+        var invocation = Invocation(mutating: true);
+
+        var result = await Within(runner.RunAsync(invocation));
+
+        Assert.Equal(AgentCliCompletion.FailedToStart, result.Completion);
+        Assert.False(string.IsNullOrWhiteSpace(result.StartProblem));
+        AssertWarning($"Agent CLI call {invocation.OperationId} {invocation.ExpectedCommand} start failed InvalidOperationException");
+        Assert.Empty(_registry.Running(invocation.RunId!.Value));
+    }
+
+    /// <summary>Verifies a detached nonzero exit writes exactly one sanitized warning.</summary>
+    [Fact]
+    public async Task Runner_DetachedMutationExitsNonZero_LogsOneScrubbedWarning()
+    {
+        var invocation = Invocation(mutating: true) with
+        {
+            Arguments = ["observe", _directory.FullName, "api_key=arg-secret"]
+        };
+        var stdout = $$"""{"schemaVersion":1,"command":"observe","runId":"{{invocation.RunId}}","ok":false,"error":{"code":"StateMissing"} }""";
+
+        await ExitMutationAsync(invocation, exitCode: 6, detached: true, stdout: stdout,
+            stderr: @"at C:\private-stderr api_key=stderr-secret");
+
+        AssertWarning($"Agent CLI call {invocation.OperationId} observe failed: completion Exited, exit 6, code StateMissing, arguments observe <run root> api_key=<redacted>, stderr at <path>");
+    }
+
+    /// <summary>Verifies the caller owns the warning when it observes a nonzero exit.</summary>
+    [Fact]
+    public async Task Runner_ObservedMutationExitsNonZero_WritesNoRunnerWarning()
+    {
+        await ExitMutationAsync(Invocation(mutating: true), exitCode: 6, detached: false);
+
+        Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    /// <summary>Verifies a detached successful exit writes no warning.</summary>
+    [Fact]
+    public async Task Runner_DetachedMutationExitsZero_WritesNoWarning()
+    {
+        await ExitMutationAsync(Invocation(mutating: true), exitCode: 0, detached: true);
+
+        Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    private async Task ExitMutationAsync(
+        AgentCliInvocation invocation, int exitCode, bool detached, string stdout = "", string stderr = "")
+    {
+        var runner = CreateRunner();
+        var process = Queue(new FakeProcess(Encoding.UTF8.GetBytes(stdout), Encoding.UTF8.GetBytes(stderr))
+        {
+            ExitCode = exitCode
+        });
+        var completed = CompletionSignal();
+        using var subscription = _registry.SubscribeCompleted(invocation.RunId!.Value, entry => completed.TrySetResult(entry));
+        var call = runner.RunAsync(invocation);
+        await Within(_starter.NextStartAsync());
+        if (detached)
+        {
+            await Within(_clock.WaitForTimerAsync(Limits.StillRunningNotice));
+            _clock.Advance(Limits.StillRunningNotice);
+            Assert.Equal(AgentCliCompletion.StillRunning, (await Within(call)).Completion);
+        }
+
+        process.Exit();
+        if (!detached)
+        {
+            var result = await Within(call);
+            Assert.Equal(AgentCliCompletion.Exited, result.Completion);
+            Assert.Equal(exitCode, result.ExitCode);
+        }
+
+        await Within(completed.Task);
     }
 
     private void AssertWarning(string message)

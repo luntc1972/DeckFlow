@@ -105,11 +105,26 @@ internal sealed class AgentCliRunner(
                         {
                             callerOutcome.TrySetException(resultReady.Task.Exception!.InnerExceptions);
                         }
+
+                        return;
                     }
-                    else if (resultReady.TrySetResult(completed!))
+
+                    if (!resultReady.TrySetResult(completed!) ||
+                        callerOutcome.TrySetResult(completed!) || completed!.ExitCode is null or 0)
                     {
-                        callerOutcome.TrySetResult(completed!);
+                        return;
                     }
+                }
+
+                try
+                {
+                    var parse = AgentCliEnvelopeParser.Parse(completed!, invocation);
+                    AgentCliFailureLog.WriteWarning(logger, invocation, completed!.Completion, completed.ExitCode,
+                        AgentCliFailures.CliErrorCodeOf(parse), completed.StderrTail, runRoot);
+                }
+                catch (Exception)
+                {
+                    // Detached diagnostics must not affect process cleanup or reservation release.
                 }
             }
 

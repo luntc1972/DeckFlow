@@ -137,6 +137,9 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
         /// <inheritdoc />
         public int ExitCode { get; init; }
 
+        /// <summary>Gets the cancellation token supplied to the process exit wait.</summary>
+        public CancellationToken ExitWaitToken { get; private set; }
+
         /// <summary>Allows the process to exit and its output pipes to reach EOF.</summary>
         public void Exit()
         {
@@ -147,6 +150,7 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
         /// <inheritdoc />
         public async Task WaitForExitAsync(CancellationToken cancellationToken)
         {
+            ExitWaitToken = cancellationToken;
             if (!FailWaitBeforeExit)
             {
                 await _exited.Task.WaitAsync(cancellationToken);
