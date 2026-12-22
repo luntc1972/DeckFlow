@@ -23,11 +23,12 @@ public sealed class AgentWorkbenchCoordinator(
     AgentWorkbenchReadStatus readStatus,
     AgentCliInFlightRegistry inFlight)
 {
-    private readonly Dictionary<string, RunSummary> _library = [];
-    private readonly Dictionary<string, RunView> _runs = [];
+    private readonly ConcurrentDictionary<string, RunSummary> _library = new();
+    private readonly ConcurrentDictionary<string, RunView> _runs = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _readGates = new();
     private readonly ConcurrentDictionary<(string, AgentWorkbenchOperation), Lazy<Task<string>>> _pending = new();
 
-    private readonly Dictionary<string, (long Load, AgentCliFailure? Failure)> _loadFailures = [];
+    private readonly Dictionary<string, AgentCliFailure> _loadFailures = [];
     private long _latestLoad;
 
     private sealed class EmptySubscription : IDisposable
@@ -46,7 +47,6 @@ public sealed class AgentWorkbenchCoordinator(
         AgentRevisionChangeSet? Changes = null,
         IReadOnlyList<AgentRunDeckEntry>? ProposalDeck = null,
         IReadOnlyList<AgentRunRevisionLineageEntry>? RevisionHistory = null,
-        long Load = 0,
         string? HistoryFailure = null,
         string? DetailFailure = null);
 
@@ -56,7 +56,7 @@ public sealed class AgentWorkbenchCoordinator(
     /// <summary>The identifier of the run selected after initialization.</summary>
     public Guid? SelectedRunId { get; private set; }
 
-    /// <summary>The failure of the most recently started load, if that load failed.</summary>
+    /// <summary>The failure of the most recently requested load, if that load failed.</summary>
     public AgentCliFailure? LastLoadFailure { get; private set; }
 
     /// <summary>Returns the failure of the most recent load started for the specified run.</summary>
@@ -66,7 +66,7 @@ public sealed class AgentWorkbenchCoordinator(
         var key = Guid.TryParse(runId, out var id) ? id.ToString() : runId;
         lock (_loadFailures)
         {
-            return _loadFailures.GetValueOrDefault(key).Failure;
+            return _loadFailures.GetValueOrDefault(key);
         }
     }
 
@@ -155,14 +155,44 @@ public sealed class AgentWorkbenchCoordinator(
     {
         var parsed = Guid.TryParse(runId, out var id);
         var key = parsed ? id.ToString() : runId;
-        var load = BeginLoad(key);
+        var load = BeginLoad();
 
-        if (refresh && !_runs.ContainsKey(runId))
+        return await ReadRunAsync(key, id, cancellationToken,
+            () => LoadRunAsync(runId, key, id, load, cancellationToken, refresh));
+    }
+
+    private async Task<AgentWorkbenchSnapshot?> ReadRunAsync(string key, Guid id, CancellationToken token,
+        Func<Task<AgentWorkbenchSnapshot?>> read)
+    {
+        if (id == Guid.Empty)
+        {
+            ResetRunFailure(key);
+            return await read();
+        }
+
+        // Why: An overlapping read could change the stale notes and failure sentences the page reads under a view it did not produce.
+        var gate = _readGates.GetOrAdd(key, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(token);
+        try
+        {
+            ResetRunFailure(key);
+            return await read();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<AgentWorkbenchSnapshot?> LoadRunAsync(string runId, string key, Guid id, long load,
+        CancellationToken cancellationToken, bool refresh)
+    {
+        if (refresh && !_runs.ContainsKey(id == Guid.Empty ? runId : key))
         {
             return null;
         }
 
-        if (!parsed || id == Guid.Empty)
+        if (id == Guid.Empty)
         {
             await ListRunsAsync(cancellationToken);
             return IsPreviewLibrary ? LoadPreview(runId) : null;
@@ -175,10 +205,7 @@ public sealed class AgentWorkbenchCoordinator(
                 new(result.Message, result.ErrorCode?.ToString() ?? "none", result.OperationId, []);
             lock (_loadFailures)
             {
-                if (_loadFailures[key].Load == load)
-                {
-                    _loadFailures[key] = (load, failure);
-                }
+                _loadFailures[key] = failure;
 
                 if (_latestLoad == load)
                 {
@@ -191,7 +218,7 @@ public sealed class AgentWorkbenchCoordinator(
                 return previous.Snapshot;
             }
 
-            _runs.Remove(key);
+            _runs.TryRemove(key, out _);
             return null;
         }
 
@@ -207,21 +234,28 @@ public sealed class AgentWorkbenchCoordinator(
 
         if (result.Value is not { } status)
         {
-            _runs.Remove(key);
+            _runs.TryRemove(key, out _);
             return null;
         }
 
-        return await LoadStatusAsync(key, status, cancellationToken, refresh, load);
+        return await LoadStatusAsync(key, status, cancellationToken, refresh);
     }
 
-    private long BeginLoad(string runId)
+    private long BeginLoad()
     {
         lock (_loadFailures)
         {
             var load = ++_latestLoad;
-            _loadFailures[runId] = (load, null);
             LastLoadFailure = null;
             return load;
+        }
+    }
+
+    private void ResetRunFailure(string key)
+    {
+        lock (_loadFailures)
+        {
+            _loadFailures.Remove(key);
         }
     }
 
@@ -242,7 +276,7 @@ public sealed class AgentWorkbenchCoordinator(
     public AgentWorkbenchSnapshot? GetSnapshot(string runId) =>
         _runs.GetValueOrDefault(Guid.TryParse(runId, out var id) ? id.ToString() : runId)?.Snapshot;
 
-    private async Task<AgentWorkbenchSnapshot?> LoadStatusAsync(string runId, AgentRunStatus status, CancellationToken token, bool refresh, long load)
+    private async Task<AgentWorkbenchSnapshot?> LoadStatusAsync(string runId, AgentRunStatus status, CancellationToken token, bool refresh)
     {
         var history = await runs.GetRevisionHistoryAsync(status.RunId, token);
         var detail = await runs.GetRevisionAsync(status.RunId, status.Status.CurrentRevisionId, token);
@@ -303,21 +337,8 @@ public sealed class AgentWorkbenchCoordinator(
         };
 
         snapshot = MapStatusSummary(snapshot, status.Status);
-        lock (_loadFailures)
-        {
-            if (_loadFailures[runId].Load == load)
-            {
-                _loadFailures[runId] = (load, null);
-            }
-
-            if (_runs.TryGetValue(runId, out var stored) && stored.Load > load)
-            {
-                return stored.Snapshot;
-            }
-
-            _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value,
-                load, history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null);
-        }
+        _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value,
+            history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null);
         return snapshot;
     }
 
@@ -504,7 +525,9 @@ public sealed class AgentWorkbenchCoordinator(
         {
             SelectedRunId = status.RunId;
             var runId = status.RunId.ToString();
-            await LoadStatusAsync(runId, status, cancellationToken, refresh: false, BeginLoad(runId));
+            BeginLoad();
+            await ReadRunAsync(runId, status.RunId, cancellationToken,
+                () => LoadStatusAsync(runId, status, cancellationToken, refresh: false));
         }
 
         return result.Message;

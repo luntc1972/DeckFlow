@@ -216,9 +216,9 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.Empty(page.FindAll("[role='alert']"));
     }
 
-    /// <summary>Retains the newer revision failure when a previous read of the same run completes late.</summary>
+    /// <summary>Retains the newer revision failure when a previous read of the same run finishes first.</summary>
     [Fact]
-    public async Task LoadAsync_EarlierRevisionReadFailsLate_KeepsNewerRevisionFailure()
+    public async Task LoadAsync_EarlierRevisionReadFailsFirst_KeepsNewerRevisionFailure()
     {
         Services.AddPreviewAgentWorkbench();
         var run = new FakeAgentServices(AgentMode.Tune);
@@ -231,12 +231,13 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
 
         var earlier = coordinator.LoadAsync(key);
         await gate.Entered.Task.WaitAsync(TestTimeout);
+        var later = coordinator.LoadAsync(key);
+        Assert.Equal(1, service.Count(run.RunId));
         service.HistoryGate = null;
         service.HistoryFailure = (run.RunId, "Newer history failure.");
-        Assert.NotNull(await coordinator.LoadAsync(key).WaitAsync(TestTimeout));
 
         gate.Release.SetResult();
-        await earlier.WaitAsync(TestTimeout);
+        Assert.All(await Task.WhenAll(earlier, later).WaitAsync(TestTimeout), snapshot => Assert.NotNull(snapshot));
         Assert.Equal("Newer history failure.", coordinator.GetRevisionFailures(key).History);
     }
 
@@ -305,9 +306,52 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         }
     }
 
-    /// <summary>Keeps the newer deck after an older completion refresh returns.</summary>
+    /// <summary>Shows the deck and history alert from the last good read when reopening times out.</summary>
     [Fact]
-    public async Task AgentWorkbench_OlderCompletionRefreshEndsAfterFinish_KeepsNewerDeck()
+    public async Task AgentWorkbench_ReopenWhileFinishReadPending_KeepsUpdatedDeckAndHistoryAlert()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: true);
+            var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            runner.Enqueue(status);
+            runner.Enqueue(pending.Task);
+            runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+            Navigate(runId);
+            var page = Render<AgentWorkbench>();
+            var finish = page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run");
+            var click = finish.ClickAsync(new MouseEventArgs());
+            try
+            {
+                await page.InvokeAsync(() => Assert.Equal(2, runner.Invocations.Count)).WaitAsync(TestTimeout);
+                await page.Find("button.run-library-link").ClickAsync(new MouseEventArgs()).WaitAsync(TestTimeout);
+                Assert.NotNull(page.Find("#run-library-heading"));
+                await page.InvokeAsync(() => Navigate(runId)).WaitAsync(TestTimeout);
+                Assert.Equal(2, runner.Invocations.Count);
+            }
+            finally
+            {
+                pending.SetResult(WithCard(status, "New Card"));
+                await click.WaitAsync(TestTimeout);
+            }
+
+            page.WaitForAssertion(() => Assert.Contains("the latest read failed", page.Markup), TestTimeout);
+            Assert.Equal(3, runner.Invocations.Count);
+            Assert.Contains("New Card", page.Find("#workbench-deck").TextContent);
+            Assert.Single(page.FindComponents<AgentCliFailureNotice>());
+            page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+            AssertUnreadableHistory(page);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Keeps the deck from Finish run after it waits for a completion refresh.</summary>
+    [Fact]
+    public async Task AgentWorkbench_FinishWaitsForCompletionRefresh_KeepsNewerDeck()
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -320,19 +364,20 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             Navigate(runId);
             var page = Render<AgentWorkbench>();
             using var command = Reserve(runId);
+            var click = Task.CompletedTask;
             try
             {
                 await page.InvokeAsync(command.Dispose).WaitAsync(TestTimeout);
                 Assert.Equal(2, runner.Invocations.Count);
                 var finish = page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run");
                 Assert.False(finish.HasAttribute("disabled"));
-                await finish.ClickAsync(new MouseEventArgs()).WaitAsync(TestTimeout);
-                Assert.Contains("New Card", page.Find("#workbench-deck").TextContent);
+                click = finish.ClickAsync(new MouseEventArgs());
+                await page.InvokeAsync(() => Assert.Equal(2, runner.Invocations.Count)).WaitAsync(TestTimeout);
             }
             finally
             {
                 pending.SetResult(WithCard(status, "Old Card"));
-                await page.Instance.CompletionRefresh.WaitAsync(TestTimeout);
+                await Task.WhenAll(page.Instance.CompletionRefresh, click).WaitAsync(TestTimeout);
             }
 
             var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
