@@ -640,15 +640,21 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
         }
 
+        /// <summary>Verifies that both confirmations are required again after a live run.</summary>
         [Theory]
-        [InlineData(false, "Approved")]
-        [InlineData(true, "Published")]
-        public async Task Distill_AlreadyDistilledSelection_RequiresBothConfirmations(bool published, string badge)
+        [InlineData(false, "Approved", true)]
+        [InlineData(true, "Published", true)]
+        [InlineData(true, "Published", false)]
+        public async Task Distill_AlreadyDistilledSelection_RequiresBothConfirmations(
+            bool published, string badge, bool success)
         {
             const string videoId = "existing-video";
             var index = new MapSiteIndexStore();
             index.Rows[videoId] = MakeIndexRow(videoId, "approved", published ? DateTimeOffset.UnixEpoch : null, published);
-            var distill = new RecordingDistillOrchestrator();
+            var distill = new RecordingDistillOrchestrator
+            {
+                LiveResult = new DistillResult { Success = success },
+            };
             var (cut, _, _, _) = RenderHarvest(
                 new[] { Vid(videoId, "Existing video") }, new MapBlockedStore(), index, distill: distill);
 
@@ -678,7 +684,14 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.Equal(new[] { videoId }, Assert.Single(distill.DistillCalls));
                 Assert.True(distill.LastLiveRedistill);
+                Assert.False(cut.Find("#redistillCheck1").HasAttribute("checked"));
+                Assert.Empty(cut.FindAll("#redistillCheck2"));
+                Assert.True(runButton().HasAttribute("disabled"));
             }, UiTimeout);
+
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck1").Change(true));
+            Assert.False(cut.Find("#redistillCheck2").HasAttribute("checked"));
+            Assert.True(runButton().HasAttribute("disabled"));
         }
 
         [Fact]

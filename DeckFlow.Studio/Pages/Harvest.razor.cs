@@ -1417,6 +1417,13 @@ public partial class Harvest
             _distillTickerCts?.Dispose();
             _distillTickerCts = null;
 
+            // Why: A confirmed live run consumes both confirmations. Preview can still reuse them.
+            if (redistillConfirmed)
+            {
+                _redistillCheck1 = false;
+                _redistillCheck2 = false;
+            }
+
             _distillLiveInFlight = false;
             if (_pendingLoaded)
             {
