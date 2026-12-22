@@ -14,14 +14,14 @@ namespace DeckFlow.Core.Agent;
 /// </remarks>
 public sealed partial class AgentRunStore
 {
-    private const string StateFileName = "state.json";
+    internal const string StateFileName = "state.json";
     private const string TempSuffix = ".tmp-";
     private const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode PrivateDirectoryMode = PrivateFileMode | UnixFileMode.UserExecute;
     private const UnixFileMode GroupOrOtherMode =
         UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
         | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
@@ -632,7 +632,7 @@ public sealed partial class AgentRunStore
     private static bool IsValidRevision(AgentDeckRevision revision) =>
         revision.RevisionId != Guid.Empty && revision.Entries is not null && !string.IsNullOrWhiteSpace(revision.DeckHash);
 
-    private static Guid InitialRevisionId(AgentRunState state) => state.InitialRevisionId ?? state.CurrentRevisionId;
+    internal static Guid InitialRevisionId(AgentRunState state) => state.InitialRevisionId ?? state.CurrentRevisionId;
 
     private AgentRunState StoreRevision(string runDirectory, AgentRunState state, AgentDeckRevision revision)
     {
@@ -699,7 +699,7 @@ public sealed partial class AgentRunStore
             : null;
     }
 
-    private static AgentDeckRevision? LoadRevision(string runDirectory, AgentRunState state, Guid revisionId)
+    internal static AgentDeckRevision? LoadRevision(string runDirectory, AgentRunState state, Guid revisionId)
     {
         if (!state.RevisionHashes.TryGetValue(revisionId, out var hash))
         {
@@ -736,15 +736,7 @@ public sealed partial class AgentRunStore
 
         try
         {
-            var volumeRoot = Path.GetPathRoot(root)!;
-            var checkedRoot = volumeRoot;
-            foreach (var component in root[volumeRoot.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-            {
-                checkedRoot = ChildPath(checkedRoot, component);
-            }
-
-            var runsDirectory = ChildPath(checkedRoot, "agent-runs", storeDirectory: true);
-            var runDirectory = ChildPath(runsDirectory, id.ToString("D"), storeDirectory: true);
+            var runDirectory = ResolveRunDirectory(root, id);
             if (!OperatingSystem.IsWindows())
             {
                 ChildPath(runDirectory, "blobs", storeDirectory: true);
@@ -766,7 +758,22 @@ public sealed partial class AgentRunStore
         }
     }
 
-    private static string? NormalizeRunRoot(string? root)
+    internal static string ResolveRunsDirectory(string normalizedRoot)
+    {
+        var volumeRoot = Path.GetPathRoot(normalizedRoot)!;
+        var checkedRoot = volumeRoot;
+        foreach (var component in normalizedRoot[volumeRoot.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            checkedRoot = ChildPath(checkedRoot, component);
+        }
+
+        return ChildPath(checkedRoot, "agent-runs", storeDirectory: true);
+    }
+
+    internal static string ResolveRunDirectory(string normalizedRoot, Guid runId) =>
+        ChildPath(ResolveRunsDirectory(normalizedRoot), runId.ToString("D"), storeDirectory: true);
+
+    internal static string? NormalizeRunRoot(string? root)
     {
         if (string.IsNullOrWhiteSpace(root)
             || (root.Length >= 2 && IsSeparator(root[0]) && IsSeparator(root[1]))
@@ -788,7 +795,7 @@ public sealed partial class AgentRunStore
 
     private static bool IsSeparator(char character) => character is '/' or '\\';
 
-    private static string ChildPath(string parent, string name, bool storeDirectory = false)
+    internal static string ChildPath(string parent, string name, bool storeDirectory = false)
     {
         if (name.Length == 0 || name is "." or ".." || name.Any(IsSeparator) || Path.IsPathRooted(name))
         {
@@ -818,7 +825,7 @@ public sealed partial class AgentRunStore
         return path;
     }
 
-    private static FileAttributes? GetAttributes(string path)
+    internal static FileAttributes? GetAttributes(string path)
     {
         try
         {
@@ -928,7 +935,7 @@ public sealed partial class AgentRunStore
         return ReadCommittedState(runDirectory, runId);
     }
 
-    private static AgentRunState? ReadCommittedState(string runDirectory, Guid runId)
+    internal static AgentRunState? ReadCommittedState(string runDirectory, Guid runId, bool verifyReferences = true)
     {
         var statePath = ChildPath(runDirectory, StateFileName);
         if (GetAttributes(statePath) is null)
@@ -936,7 +943,7 @@ public sealed partial class AgentRunStore
             return null;
         }
 
-        using var document = JsonDocument.Parse(File.ReadAllBytes(statePath));
+        using var document = JsonDocument.Parse(ReadSharedBytes(statePath));
         var envelope = document.RootElement;
         if (envelope.ValueKind != JsonValueKind.Object
             || !envelope.TryGetProperty("sha256", out var hash)
@@ -954,11 +961,15 @@ public sealed partial class AgentRunStore
             throw new StoreException(AgentErrorCode.StateCorrupt);
         }
 
-        VerifyReferences(runDirectory, state.BlobHashes);
+        if (verifyReferences)
+        {
+            VerifyReferences(runDirectory, state.BlobHashes);
+        }
+
         return state;
     }
 
-    private static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId, bool creating = false)
+    internal static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId, bool creating = false)
     {
         if (state is not
             {
@@ -1046,17 +1057,26 @@ public sealed partial class AgentRunStore
         }
     }
 
-    private static string BlobPath(string runDirectory, string hash) =>
+    internal static string BlobPath(string runDirectory, string hash) =>
         ChildPath(ChildPath(runDirectory, "blobs"), hash + ".json");
 
-    private static byte[]? ReadVerifiedBlob(string path, string hash)
+    // Why: Delete sharing lets the writer use File.Replace while a reader has the file open.
+    internal static byte[] ReadSharedBytes(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var bytes = new MemoryStream();
+        stream.CopyTo(bytes);
+        return bytes.ToArray();
+    }
+
+    internal static byte[]? ReadVerifiedBlob(string path, string hash)
     {
         if (GetAttributes(path) is null)
         {
             return null;
         }
 
-        var bytes = File.ReadAllBytes(path);
+        var bytes = ReadSharedBytes(path);
         if (!string.Equals(hash, AgentHash.Sha256(bytes), StringComparison.Ordinal))
         {
             throw new StoreException(AgentErrorCode.StateCorrupt);
@@ -1132,10 +1152,10 @@ public sealed partial class AgentRunStore
     private static bool IsSharingViolation(IOException exception) =>
         exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021);
 
-    private static bool IsHash(string? hash) =>
+    internal static bool IsHash(string? hash) =>
         hash is { Length: 64 } && hash.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 
-    private static byte[] Canonicalize(JsonElement element)
+    internal static byte[] Canonicalize(JsonElement element)
     {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -1177,7 +1197,7 @@ public sealed partial class AgentRunStore
         }
     }
 
-    private sealed class StoreException(AgentErrorCode error) : Exception
+    internal sealed class StoreException(AgentErrorCode error) : Exception
     {
         public AgentErrorCode Error { get; } = error;
     }
