@@ -8,6 +8,25 @@ namespace DeckFlow.Studio.Tests.Services.Agent;
 /// <summary>Verifies Studio failure text and diagnostic scrubbing.</summary>
 public sealed class AgentCliErrorTextTests
 {
+    /// <summary>Verifies that trailing assignment separators still identify standalone secret names.</summary>
+    [Theory]
+    [InlineData("token:")]
+    [InlineData("token=")]
+    public void IsSecretName_TokenWithTrailingSeparator_ReturnsTrue(string argument)
+    {
+        Assert.True(AgentCliErrorText.IsSecretName(argument));
+    }
+
+    /// <summary>Verifies drive roots do not label unrelated text or bare drive references as run roots.</summary>
+    [Theory]
+    [InlineData("C:", "see <path>")]
+    [InlineData("C:\\", "see C: now")]
+    public void Scrub_DriveRoot_DoesNotInsertRunRootLabel(string runRoot, string expected)
+    {
+        Assert.Equal("abc", AgentCliErrorText.Scrub("abc", runRoot));
+        Assert.Equal(expected, AgentCliErrorText.Scrub("see C: now", runRoot));
+    }
+
     /// <summary>Verifies text for every known code and outcome.</summary>
     [Fact]
     public void Sentence_AllCodesAndOutcomes_ReturnsStudioText()

@@ -29,6 +29,8 @@ public partial class Program
     /// <param name="args">Command-line arguments.</param>
     public static async Task Main(string[] args)
     {
+        WindowsErrorDialogs.Suppress();
+
         // Why: resolve the data dir + logs dir BEFORE anything can fail so a packaged,
         // double-clicked exe that crashes on startup (e.g. Kestrel port-in-use) still leaves a
         // log file on disk after the console window closes. logs/ sits beside content-kb.db.

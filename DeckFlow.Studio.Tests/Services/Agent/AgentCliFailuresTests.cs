@@ -219,6 +219,38 @@ public sealed class AgentCliFailuresTests
         Assert.DoesNotContain("FAKE1", message);
     }
 
+    /// <summary>Verifies a spaced password assignment redacts the value in the next argument.</summary>
+    [Fact]
+    public void WriteWarning_PasswordAssignmentWithSeparateValue_OmitsSecret()
+    {
+        var provider = new CapturingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var invocation = Invocation with { Arguments = ["password = ", "FAKE1"] };
+
+        AgentCliFailureLog.WriteWarning(factory.CreateLogger<AgentCliFailureLog>(), invocation, Run.Completion,
+            Run.ExitCode, "StateMissing", "", null);
+
+        var message = Assert.Single(provider.Logger.Entries).Message;
+        Assert.Contains("<redacted>", message);
+        Assert.DoesNotContain("FAKE1", message);
+    }
+
+    /// <summary>Verifies the configured run root is removed from logged standard error.</summary>
+    [Fact]
+    public void WriteWarning_RunRootInStderr_RedactsRunRoot()
+    {
+        const string runRoot = "D-data/jane";
+        var provider = new CapturingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+
+        AgentCliFailureLog.WriteWarning(factory.CreateLogger<AgentCliFailureLog>(), Invocation, Run.Completion,
+            Run.ExitCode, "StateMissing", $"Cannot read {runRoot}/state.json", runRoot);
+
+        var message = Assert.Single(provider.Logger.Entries).Message;
+        Assert.Contains("stderr Cannot read <run root>", message);
+        Assert.DoesNotContain(runRoot, message);
+    }
+
     /// <summary>Verifies the join stays on one line and applies its own length cap.</summary>
     [Fact]
     public void WriteWarning_LongMultilineArguments_FlattensAndCapsJoinedText()
