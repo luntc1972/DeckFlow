@@ -664,7 +664,7 @@ output, settings = Path(capture).read_text(encoding="utf-8").split("\nSettings p
 argv = shlex.split(output.splitlines()[0].removeprefix("Claude argv: "))
 prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
 prompt = prompt_path.read_text(encoding="utf-8")
-assert f"`{binary} agent status {run_id}`" in prompt
+assert f"`{binary} agent status {run_id} --context`" in prompt
 assert "dotnet run" not in prompt
 assert not re.search(r"dotnet(?:\.exe)?\s+run", prompt, re.IGNORECASE)
 assert "--no-build" not in prompt

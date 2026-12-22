@@ -69,6 +69,19 @@ A blocked or exhausted run reports its current draft. Build discovery returns on
 the approved pool. A truncated search can miss approved cards. Cards outside
 the approved pool can never be added.
 
+Use `agent status <runId> --context` at startup and after compaction to read
+the sealed objective and revision-specific pool quantities. Plain status keeps
+its current response. Reuse the seal between revisions and recompute pool
+quantities from the current decklist or fetch fresh context before planning
+additions. Match context quantities and decklist by revision. Refresh if
+`status.currentRevisionId` differs from `data.context.revisionId`.
+
+Pool entries cover main-deck limits. `AllLegal` has null entries except in
+removals-only runs, which list the original main deck. Additions require a
+non-removals-only seal and a positive add batch limit. Pool headroom does not
+grant permission. See the [context contract](docs/agent-run-context.md) for the
+full field and pool rules.
+
 On Linux or WSL, see [how to publish the native Linux CLI](docs/agent-deckbuilding.md#publish-the-linux-cli)
 and the [Linux run storage rules](docs/agent-deckbuilding.md#native-linux-run-storage).
 

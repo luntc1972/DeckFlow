@@ -593,7 +593,7 @@ internal sealed class AgentCommandSession(
             .ThenBy(card => card.CardId).ToArray();
         var isGoldfishValid = AgentGoldfishSettingsValidator.TryValidate(state.RunSpec.ToolSettings,
             state.RunSpec.Constraints.RequiredPackages, out _, out var goldfishRejection);
-        return new
+        var data = new
         {
             Mode = state.RunSpec.Mode,
             Goals = state.RunSpec.Goals.Select((goal, index) => new { GoalIndex = index, goal.Kind }).ToArray(),
@@ -601,6 +601,15 @@ internal sealed class AgentCommandSession(
             Decklist = decklist,
             Goldfish = new { IsValid = isGoldfishValid, Rejection = goldfishRejection }
         };
+        return request.IncludeContext ? new
+        {
+            data.Mode,
+            data.Goals,
+            data.DecklistRevisionId,
+            data.Decklist,
+            data.Goldfish,
+            Context = AgentRunContextProjector.Project(state, revision, names)
+        } : data;
     }
 
     internal object DescribeStatus(Request request)

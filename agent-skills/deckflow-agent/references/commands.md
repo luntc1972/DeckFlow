@@ -8,7 +8,7 @@ All Linux invocations that open or create an agent run store require its data di
 
 ```text
 agent init <runSpecPath> <budgetPath>
-agent status <runId>
+agent status <runId> [--context]
 agent compare <runId>
 agent observe <runId> <revisionId> <tool> [--role <role>] [--against <revisionId>]
 agent observe <runId> <tool> --revision <revisionId> [--role <role>] [--against <revisionId>]
@@ -25,9 +25,15 @@ agent finish <runId>
 
 ## Status
 
-`agent status <runId>` reports the run mode in `data.mode` as `Tune`, `Trim`, or `Analyze`. It lists every sealed goal in order in `data.goals`, with its zero-based `goalIndex` and `kind`, regardless of evaluation state.
+`agent status <runId>` reports the run mode in `data.mode` as `Build`, `Tune`, `Trim`, or `Analyze`. It lists every sealed goal in order in `data.goals`, with its zero-based `goalIndex` and `kind`, regardless of evaluation state.
 
-`agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in tune, trim, and analyze modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone (MainDeck before CommandZone), then by ordinal name (null first), then by ascending card ID. In an analyze run, the status decklist stays at the initial revision because no revision is applied. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
+`agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in all four modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone (MainDeck before CommandZone), then by ordinal name (null first), then by ascending card ID. In an analyze run, the status decklist stays at the initial revision because no revision is applied. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
+
+`agent status <runId> --context` adds `data.context` to the normal status response. `contextSchemaVersion` is 1, independent of the envelope version. See the [context contract](../../../docs/agent-run-context.md) for the sealed and revision-specific fields, privacy rules, and example.
+
+Read full context at startup and after compaction. Use plain status for routine checks and reuse the sealed part. If the revision has changed, recompute quantities from that revision's decklist and sealed `maxQuantity`, or fetch fresh context before planning additions. Never combine revision-specific context and a decklist from different revisions. The context, decklist, and `data.decklistRevisionId` come from the same snapshot. The envelope `status` re-reads the run. If `status.currentRevisionId` differs from `data.context.revisionId`, refresh.
+
+The pool reports `mode`, effective `removalsOnly`, `explicitUserApproval`, `additionsAllowed`, and `entries`. Additions require `removalsOnly: false` and `batchLimits.adds > 0`. Entries list main-deck limits only. An `AllLegal` pool has `entries: null` unless the run is removals-only, in which case entries list the original main deck. This rule is independent of the batch limit. Command-zone commitments appear in `commanders`. An ID sealed in both zones keeps its main-deck entry, and only main-deck copies count toward `currentQuantity`. For limited entries, `remainingAddQuantity` is zero when additions are unavailable and otherwise `max(0, maxQuantity - currentQuantity)`. Batch limits, prohibited cards, and copy limits still apply.
 
 `data.goldfish` reports sealed goldfish settings validity in the status response. `isValid` is `true` with `rejection: null` when the settings are valid. When `isValid` is `false`, `rejection` contains the rejected `parameterName` and the validator's `reason` as an enum name. Status reports settings validity only. The goldfish observation checks version eligibility when it runs.
 

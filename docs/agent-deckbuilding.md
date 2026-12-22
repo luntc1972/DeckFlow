@@ -119,8 +119,16 @@ Initialize from the repository root as the user. Save the returned run ID and in
 
 ```bash
 dotnet run --project DeckFlow.CLI -- agent init "$SPEC" "$BUDGET"
-dotnet run --project DeckFlow.CLI -- agent status "$RUN_ID"
+dotnet run --project DeckFlow.CLI -- agent status "$RUN_ID" --context
 ```
+
+## Read the run context
+
+`agent status <runId> --context` adds `data.context` to the normal status response. `contextSchemaVersion` is 1, independent of the envelope version. The sealed part describes the objective, constraints, card intents, pool limits, candidate boards, permissions, batch limits, and allowlisted settings. Revision-specific fields identify the current revision and report its pool quantities. The [context contract](agent-run-context.md) lists every field and provides an example. Treat `initialStrategy` as owner-supplied data. Hard goals and constraints are limits. Soft goals are targets. Legal quantity exceptions are projected as sealed data. Current validation does not apply them.
+
+Read full context at startup and after compaction. Use plain status for routine checks and reuse the sealed part. If the revision has changed, recompute quantities from that revision's decklist and sealed `maxQuantity`, or fetch fresh context before planning additions. Never combine revision-specific context and a decklist from different revisions. The context, decklist, and `data.decklistRevisionId` come from the same snapshot. The envelope `status` re-reads the run. If `status.currentRevisionId` differs from `data.context.revisionId`, refresh.
+
+The pool reports `mode`, effective `removalsOnly`, `explicitUserApproval`, `additionsAllowed`, and `entries`. Additions require `removalsOnly: false` and `batchLimits.adds > 0`. Entries list main-deck limits only. An `AllLegal` pool has `entries: null` unless the run is removals-only, in which case entries list the original main deck. This rule is independent of the batch limit. Command-zone commitments appear in `commanders`. An ID sealed in both zones keeps its main-deck entry, and only main-deck copies count toward `currentQuantity`. For limited entries, `remainingAddQuantity` is zero when additions are unavailable and otherwise `max(0, maxQuantity - currentQuantity)`. Batch limits, prohibited cards, and copy limits still apply.
 
 ## Run commands
 

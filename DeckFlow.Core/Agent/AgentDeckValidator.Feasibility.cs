@@ -145,7 +145,7 @@ public sealed partial class AgentDeckValidator
     private static Dictionary<(Guid CardId, AgentZone Zone), long> RequiredQuantities(IEnumerable<AgentCardQuantity> cards) =>
         cards.GroupBy(card => (card.CardId, card.Zone)).ToDictionary(group => group.Key, group => (long)group.Max(card => card.Quantity));
 
-    private static Dictionary<(Guid CardId, AgentZone Zone), long>? MainDeckPoolLimits(AgentRunSpec spec)
+    internal static Dictionary<(Guid CardId, AgentZone Zone), long>? MainDeckPoolLimits(AgentRunSpec spec)
     {
         if (spec.Pool.Mode == AgentPoolMode.AllLegal)
         {

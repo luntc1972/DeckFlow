@@ -78,6 +78,7 @@ internal sealed class AgentCommands : Command
         var revisionOrTool = new Argument<string>("revisionIdOrTool");
         var tool = new Argument<string?>("tool") { Arity = ArgumentArity.ZeroOrOne };
         var observeRevision = new Option<string?>("--revision", "Stored revision ID. Analyze runs can observe any indexed version.");
+        var statusContext = new Option<bool>("--context", "Include the sealed objective and current revision context.");
         var role = new Option<string?>("--role", "Discovery role key (required for discover).");
         var against = new Option<string?>("--against", "Second stored revision ID (required for compare and diff).");
         var authorization = new Option<string?>("--authorization", "Path to user rollback authorization JSON.");
@@ -87,8 +88,12 @@ internal sealed class AgentCommands : Command
         Add("init", "Create a user-authorized run.", [spec, budget], null,
             (context, request) => _session.InitAsync(context.ParseResult.GetValueForArgument(spec),
                 context.ParseResult.GetValueForArgument(budget), request, context.GetCancellationToken()));
-        Add("status", "Read state, budget, observation health, and the current decklist.", [run], run,
-            (_, request) => Task.FromResult<object?>(_session.ReadStatusData(request)));
+        Add("status", "Read state, budget, observation health, and the current decklist.", [run, statusContext], run,
+            (context, request) =>
+            {
+                request.IncludeContext = context.ParseResult.GetValueForOption(statusContext);
+                return Task.FromResult<object?>(_session.ReadStatusData(request));
+            });
         Add("compare", "Compare analyze versions using stored evidence.", [run], run,
             (_, request) => Task.FromResult<object?>(_session.Compare(request)));
         Add("observe", "Observe commander-categories, discover, candidates, spellbook, cutlab, manabase, bracket, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
@@ -248,6 +253,7 @@ internal sealed class AgentCommands : Command
         internal Guid? BaseRevisionId { get; set; }
         internal string? PreviewId { get; set; }
         internal AgentRunState? State { get; set; }
+        internal bool IncludeContext { get; set; }
         internal object? FailureData { get; set; }
     }
 }

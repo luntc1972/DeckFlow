@@ -402,7 +402,7 @@ write_prompt() {
     printf 'Use the following local skill for this supervised DeckFlow session. The user supplied run ID %s.\n\n' "$run_id"
     printf 'The session preview input directory (DECKFLOW_AGENT_INPUT_DIR) is %s.\n\n' "$input_dir"
     if [[ -n $agent_cli ]]; then
-        printf 'For this run, start with `%s agent status %s`.\n\n' "$agent_cli" "$run_id"
+        printf 'For this run, start with `%s agent status %s --context`.\n\n' "$agent_cli" "$run_id"
     fi
     sed '1,/^---$/d' "$skill_dir/SKILL.md"
     printf '\n## Appended command reference\n\n'

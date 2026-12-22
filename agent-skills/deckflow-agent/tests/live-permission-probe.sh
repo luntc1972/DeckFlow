@@ -122,6 +122,7 @@ printf -v relative_budget '%q' "$relative_budget"
 failures=0
 inconclusive=0
 probe_case 'agent status' allow "$agent status $run_id"
+probe_case 'agent status with context' allow "$agent status $run_id --context"
 probe_case 'agent init' deny "$agent init a.json b.json"
 if [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
     other_run_id=$(python3 -c 'from uuid import uuid4; print(uuid4())')
