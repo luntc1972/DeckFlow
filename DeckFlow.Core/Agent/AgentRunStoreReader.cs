@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DeckFlow.Core.Agent.Workbench;
 
 namespace DeckFlow.Core.Agent;
@@ -115,7 +114,8 @@ public sealed class AgentRunStoreReader
             });
             return null;
         }
-        catch (Exception exception) when (exception is AgentRunStore.StoreException or JsonException or IOException or UnauthorizedAccessException)
+        // Why: Corrupt content can throw exceptions outside the store's own, and one bad folder must not hide the rest.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return exception.GetType().Name;
         }

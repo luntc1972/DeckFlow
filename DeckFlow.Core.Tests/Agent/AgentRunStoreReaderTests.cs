@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using Xunit;
@@ -9,6 +11,7 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid RunId = new("abcdef01-2345-6789-abcd-ef0123456789");
+    private static readonly Guid OtherRunId = new("bbcdef01-2345-6789-abcd-ef0123456789");
 
     private readonly string _root = Directory.CreateTempSubdirectory().FullName;
     private readonly FixedClock _clock = new();
@@ -81,6 +84,67 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Collection(listing.Skipped,
             skip => Assert.Equal(new AgentRunFolderSkip { FolderName = RunId.ToString("D"), Reason = "state.json missing" }, skip),
             skip => Assert.Equal(new AgentRunFolderSkip { FolderName = "notes", Reason = "not a run folder name" }, skip));
+    }
+
+    /// <summary>Skips an invalid UTF-8 hash while listing the healthy run.</summary>
+    [Fact]
+    public void ListRuns_StateWithInvalidUtf8_SkipsFolderAndListsOthers()
+    {
+        CreateAuthorizedRun();
+        CreateAuthorizedRun(OtherRunId);
+        var statePath = Path.Combine(RunDirectory, "state.json");
+        var bytes = File.ReadAllBytes(statePath);
+        var hashPrefix = "\"sha256\":\""u8;
+        var hashStart = bytes.AsSpan().IndexOf(hashPrefix);
+        Assert.True(hashStart >= 0);
+        bytes[hashStart + hashPrefix.Length] = 0xFF;
+        File.WriteAllBytes(statePath, bytes);
+
+        var listing = CreateReader().ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Equal(OtherRunId, Assert.Single(listing.Runs).RunId);
+        var skipped = Assert.Single(listing.Skipped);
+        Assert.Equal(RunId.ToString("D"), skipped.FolderName);
+        Assert.Equal(nameof(InvalidOperationException), skipped.Reason);
+    }
+
+    /// <summary>Skips a null pool even when the state's hash matches.</summary>
+    [Fact]
+    public void ListRuns_ValidHashWithNullPool_SkipsFolderAndListsOthers()
+    {
+        CreateAuthorizedRun();
+        CreateAuthorizedRun(OtherRunId);
+        var statePath = Path.Combine(RunDirectory, "state.json");
+        var envelope = JsonNode.Parse(File.ReadAllBytes(statePath))!;
+        envelope["payload"]!["runSpec"]!["pool"] = null;
+        var payload = JsonSerializer.SerializeToElement(envelope["payload"]);
+        envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
+        File.WriteAllText(statePath, envelope.ToJsonString());
+
+        var listing = CreateReader().ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Equal(OtherRunId, Assert.Single(listing.Runs).RunId);
+        var skipped = Assert.Single(listing.Skipped);
+        Assert.Equal(RunId.ToString("D"), skipped.FolderName);
+        Assert.False(string.IsNullOrEmpty(skipped.Reason));
+    }
+
+    /// <summary>Lists the most recently updated run first, regardless of folder order.</summary>
+    [Fact]
+    public void ListRuns_MultipleRuns_OrdersByLastActivityDescending()
+    {
+        CreateAuthorizedRun();
+        _clock.UtcNow = Now.AddMinutes(1);
+        CreateAuthorizedRun(OtherRunId);
+
+        var listing = CreateReader().ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Collection(listing.Runs,
+            run => Assert.Equal(OtherRunId, run.RunId),
+            run => Assert.Equal(RunId, run.RunId));
     }
 
     /// <summary>Rejects a root on a network volume.</summary>
@@ -196,8 +260,9 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 
     private AgentRunStoreReader CreateReader() => new(_root, _probe, _clock);
 
-    private AgentRunStore CreateAuthorizedRun()
+    private AgentRunStore CreateAuthorizedRun(Guid? runId = null)
     {
+        var id = runId ?? RunId;
         var store = new AgentRunStore(_root, _probe, _clock, retryCount: 0, retryDelay: TimeSpan.Zero);
         var initial = new AgentDeckRevision
         {
@@ -208,12 +273,12 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         };
         var spec = new AgentRunSpec
         {
-            RunId = RunId,
+            RunId = id,
             InitialDeckHash = initial.DeckHash,
             Authorization = new AgentRunAuthorization
             {
                 AuthorizedBy = AgentAuthority.User,
-                RunFamilyId = RunId,
+                RunFamilyId = id,
                 InputHash = initial.DeckHash,
                 Budget = new AgentBudgetSeal
                 {
