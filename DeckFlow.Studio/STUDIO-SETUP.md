@@ -26,7 +26,7 @@ Optional environment variables (set before `dotnet run`, or in a personal untrac
 From the repository root, run `bash scripts/run-studio.sh` for UI testing.
 It serves Studio at http://localhost:5281 and never opens a browser.
 Set `STUDIO_PORT` to change the port. The launcher refuses to start if the port is in use.
-Test data defaults to `artifacts/studio-test-data`. Set `STUDIO_DATA_DIR` to use another directory.
+Data defaults to `%LOCALAPPDATA%\DeckFlow` when WSL can resolve the Windows folder, and to `${XDG_DATA_HOME:-$HOME/.local/share}/DeckFlow` otherwise. Set `STUDIO_DATA_DIR` to override the directory. The launcher builds the checkout CLI and sets `AgentWorkbench__CliPath` to its executable. Workbench is supported when Studio runs on Windows.
 
 ## Where Studio keeps its local data
 
@@ -141,6 +141,8 @@ set DECKFLOW_LLM_CLI_COMMAND=["cmd.exe","/c","claude.cmd","-p","{instruction}","
 
 ## Run the standalone Windows executable
 
+For Workbench setup, see [Agent Workbench in Studio (Windows)](../docs/agent-deckbuilding.md#agent-workbench-in-studio-windows).
+
 Package DeckFlow.Studio as a self-contained `win-x64` executable you can run on a clean
 Windows machine with **no .NET runtime or SDK installed**. This is the DIST-01 packaging
 path.
@@ -186,6 +188,8 @@ relative to the exe at startup (it cannot be embedded). The distribution folder 
 ```
 artifacts/studio-release/
   DeckFlow.Studio.exe              (~116 MB, self-contained win-x64 bundle)
+  DeckFlow.CLI.exe                 (self-contained win-x64 bundle)
+  Data/                            (CLI data, including oracle-tags/latest.json)
   wwwroot/                         (~1.6 MB: _framework/blazor.server.js, CSS, etc.)
   appsettings.json                 (Logging config + Kestrel port pin)
   DeckFlow.Studio.staticwebassets.endpoints.json

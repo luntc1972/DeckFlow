@@ -5,7 +5,7 @@
 # Usage (from WSL, from the repo root or anywhere):
 #   bash scripts/publish-studio.sh
 #
-# Output: artifacts/studio-release/  (exe + wwwroot + appsettings.json + endpoints manifest)
+# Output: artifacts/studio-release/  (DeckFlow.Studio.exe + DeckFlow.CLI.exe + wwwroot + appsettings.json + endpoints manifest)
 #         artifacts/DeckFlowStudio-<date>.zip
 set -euo pipefail
 
@@ -40,6 +40,10 @@ mkdir -p "artifacts"
 echo "Publishing DeckFlow.Studio (win-x64, self-contained, single-file) ..."
 "$DOTNET" publish "$CSPROJ" -p:PublishProfile=win-x64-selfcontained -o "$OUT_DIR"
 
+# D-01: One release folder. Studio looks for the CLI next to its executable; the CLI owns its Data folders.
+echo "Publishing DeckFlow.CLI (win-x64, self-contained, single-file) ..."
+"$DOTNET" publish DeckFlow.CLI/DeckFlow.CLI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$OUT_DIR"
+
 # Strip non-distribution files
 echo "Stripping non-distribution files ..."
 find "$OUT_DIR" -maxdepth 5 \( \
@@ -57,6 +61,11 @@ if [[ -f "$EXE" ]]; then
     echo "Artifact: $EXE  (${SZ_MB} MB)"
 else
     echo "ERROR: DeckFlow.Studio.exe not found in output dir after publish." >&2
+    exit 1
+fi
+
+if [[ ! -f "$OUT_DIR/DeckFlow.CLI.exe" ]]; then
+    echo "ERROR: DeckFlow.CLI.exe not found in output dir after publish." >&2
     exit 1
 fi
 

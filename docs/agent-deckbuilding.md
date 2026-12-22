@@ -32,6 +32,23 @@ Each accepted draft batch increases the card count and must pass the hard deck c
 
 Build candidates are limited to approved cards from sealed candidate boards and EDHREC. In Build, discovery returns only cards in the approved pool. A truncated search can miss approved cards. Cards outside the approved pool can never be added. Finish succeeds only for the applied deck that passes final checks. If the run is blocked or exhausts its budget or deadline, finish reports the exact current draft, remaining slots, and any unresolved facts without finalizing it.
 
+### Agent Workbench in Studio (Windows)
+
+Supported setup: DeckFlow Studio on Windows, the agent's launch.sh session in WSL driving the Windows DeckFlow CLI, and a run root on a local NTFS drive outside any Git worktree.
+
+Use the same `MTG_DATA_DIR` for Studio and the `launch.sh` session. For example, use `%LOCALAPPDATA%\DeckFlow` on a local NTFS drive outside every Git worktree. The store adds `agent-runs`, so runs land in `%LOCALAPPDATA%\DeckFlow\agent-runs\<run id>`. Leave `agent-runs` out of the configured value. Forward `MTG_DATA_DIR` from WSL to Windows through `WSLENV` as described in the [runtime boundary](../agent-skills/deckflow-agent/references/runtime-boundary.md).
+
+Studio resolves the CLI as follows:
+
+- Releases built by `scripts/publish-studio.ps1` or `scripts/publish-studio.sh` put `DeckFlow.CLI.exe` next to `DeckFlow.Studio.exe`, where Studio looks by default.
+- To use another CLI, set `AgentWorkbench:CliPath` (environment variable `AgentWorkbench__CliPath`) to the absolute path of an existing file. `scripts/run-studio.sh` sets it to the checkout build.
+
+The setup panel shows the run root, detected volume, supported setup, CLI path and its source, and any problems with setup instructions. Use **Re-check** to run the checks again without restarting Studio. Restart Studio after changing `MTG_DATA_DIR` so it picks up the new environment value.
+
+The message “The agent CLI and Studio do not match” appears when the CLI reports an envelope schema version other than the one Studio expects, or when Studio gets no usable JSON envelope because the output is empty, is not JSON, or lacks a schema version. In the second case the received version is shown as `none`. Check that the CLI path in the message points to the intended file, and rebuild or republish Studio and the CLI from compatible builds.
+
+Studio never reads the API key file or the private directory. It starts the CLI with only `MTG_DATA_DIR`, `SystemRoot`, and `windir` in its environment and passes no proxy variables.
+
 ### Native Linux run storage
 
 The Linux CLI checks the filesystem of the mount that contains `MTG_DATA_DIR`. It accepts ext4, xfs, and btrfs. The allow-list limits support to filesystem types covered by tests. It rejects network and FUSE filesystems and other local types, including overlay, tmpfs, ext2, ext3, f2fs, zfs, ntfs3, vfat, and exfat. This rules out the default Docker container layer and WSL Windows-drive mounts such as `/mnt/c`. Use a directory on the Linux filesystem under WSL.

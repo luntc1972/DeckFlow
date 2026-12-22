@@ -8,12 +8,12 @@
 #
 # Output: artifacts\studio-release\  (exe + wwwroot + appsettings.json + endpoints manifest)
 #         artifacts\DeckFlowStudio-<version>.zip
-$ErrorActionPreference = 'Stop'
-
 param(
     [string]$OutDir  = "artifacts\studio-release",
     [string]$Version = (Get-Date -Format "yyyy.MM.dd")
 )
+
+$ErrorActionPreference = 'Stop'
 
 # Resolve repo root (script lives in scripts\, so go up one level)
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..'))
@@ -47,6 +47,15 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+# D-01: One release folder. Studio looks for the CLI next to its executable; the CLI owns its Data folders.
+Write-Host "Publishing DeckFlow.CLI (win-x64, self-contained, single-file) ..."
+$CliCsprojPath = Join-Path $RepoRoot "DeckFlow.CLI\DeckFlow.CLI.csproj"
+& $DotNet publish $CliCsprojPath -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $AbsOutDir
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "dotnet publish failed (exit code $LASTEXITCODE)."
+    exit $LASTEXITCODE
+}
+
 # Strip non-distribution files
 Write-Host "Stripping non-distribution files ..."
 $StripPatterns = @('*.pdb', '*.xml', 'web.config', 'appsettings.Development.json')
@@ -62,6 +71,11 @@ if (Test-Path $ExePath) {
     Write-Host "Artifact: $ExePath  ($SizeMB MB)"
 } else {
     Write-Error "DeckFlow.Studio.exe not found in output dir after publish."
+    exit 1
+}
+
+if (-not (Test-Path -LiteralPath (Join-Path $AbsOutDir "DeckFlow.CLI.exe") -PathType Leaf)) {
+    Write-Error "DeckFlow.CLI.exe not found in output dir after publish."
     exit 1
 }
 
