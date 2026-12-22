@@ -26,7 +26,7 @@
         <strong>Run health:</strong>
         @if (attention.Count == 0)
         {
-            @(" all checks pass")
+            @(passingCount == 0 ? " no check results available " : " all checks pass ")
         }
         @foreach (var check in attention)
         {
@@ -43,9 +43,13 @@
         }
         @if (durationNearLimit)
         {
-            <span class="health-pill">@($"Duration {Snapshot.DurationUsed} / {Snapshot.DurationLimit}")</span>
+            <span class="health-pill">@($"Duration {AgentDisplayText.Format(Snapshot.DurationUsed)} / {AgentDisplayText.Format(Snapshot.DurationLimit)}")@(Snapshot.DurationUsed >= Snapshot.DurationLimit ? " · Exhausted" : "")</span>
         }
-        @if (counters.Length == 0 && !durationNearLimit)
+        else if (Snapshot.Budget.Count == 0 && Snapshot.DurationLimit <= TimeSpan.Zero)
+        {
+            <span class="health-pill">Budget not available</span>
+        }
+        else if (counters.Length == 0)
         {
             <span class="health-pill health-pill-ok">Budget ok</span>
         }

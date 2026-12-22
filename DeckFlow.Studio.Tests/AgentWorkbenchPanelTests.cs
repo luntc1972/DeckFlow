@@ -182,6 +182,7 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
     {
         var snapshot = Empty with
         {
+            Budget = [new("Observations", 1, 100, 99, false)],
             Gates =
             [
                 new("Deck size", AgentDisplayStatus.Fail, null, null, AgentGoalUnit.None),
@@ -194,6 +195,52 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Assert.Contains("Early mana Unknown", health.Find(".health-pill.health-pill-unknown").TextContent);
         Assert.Equal("Budget ok", health.Find(".health-pill.health-pill-ok").TextContent);
         Assert.Contains("Deck size Fail", health.Find(".health-pill.health-pill-failing").TextContent);
+    }
+
+    /// <summary>Checks the text and styling when neither evaluation nor budget data is available.</summary>
+    [Fact]
+    public void RunHealthSummary_NoChecksOrBudget_ShowsUnavailableStates()
+    {
+        var health = Render<RunHealthSummary>(p => p.Add(x => x.Snapshot, Empty));
+        var summary = health.Find("summary");
+
+        Assert.Contains("Run health: no check results available Budget not available", summary.TextContent);
+        Assert.DoesNotContain("all checks pass", summary.TextContent);
+        Assert.DoesNotContain("Budget ok", summary.TextContent);
+        Assert.Empty(summary.QuerySelectorAll(".health-pill-ok"));
+    }
+
+    /// <summary>Checks that a duration-only budget below its limit is reported as healthy.</summary>
+    [Fact]
+    public void RunHealthSummary_DurationOnlyBudgetBelowThreshold_ShowsBudgetOk()
+    {
+        var snapshot = Empty with
+        {
+            DurationLimit = TimeSpan.FromMinutes(30),
+            DurationUsed = TimeSpan.FromMinutes(2)
+        };
+        var health = Render<RunHealthSummary>(p => p.Add(x => x.Snapshot, snapshot));
+        var summary = health.Find("summary");
+
+        Assert.Contains("Budget ok", summary.TextContent);
+        Assert.DoesNotContain("Budget not available", summary.TextContent);
+    }
+
+    /// <summary>Checks duration formatting and the exhaustion threshold.</summary>
+    [Theory]
+    [InlineData(14_400_000_000L, "Duration 0:24:00 / 0:30:00")]
+    [InlineData(18_000_000_000L, "Duration 0:30:00 / 0:30:00 · Exhausted")]
+    [InlineData(44_397_179_359L, "Duration 1:13:59 / 0:30:00 · Exhausted")]
+    public void RunHealthSummary_DurationNearLimit_ShowsFormattedDuration(long usedTicks, string expected)
+    {
+        var snapshot = Empty with
+        {
+            DurationLimit = TimeSpan.FromMinutes(30),
+            DurationUsed = TimeSpan.FromTicks(usedTicks)
+        };
+        var health = Render<RunHealthSummary>(p => p.Add(x => x.Snapshot, snapshot));
+
+        Assert.Equal(expected, health.Find("summary .health-pill").TextContent);
     }
 
     /// <summary>Checks which check statuses and budget values appear in the collapsed summary.</summary>
@@ -235,6 +282,7 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         else
         {
             Assert.Contains("all checks pass", summary);
+            Assert.StartsWith("Run health: all checks pass ", summary);
             Assert.DoesNotContain("Deck size", summary);
             Assert.DoesNotContain("Early mana", summary);
         }
@@ -389,6 +437,21 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Assert.Contains("0 remaining", budget.Markup);
         Assert.Contains("Exhausted", budget.Find("li").TextContent);
         Assert.Contains("Duration", budget.Markup);
+    }
+
+    /// <summary>Checks whole-second formatting for all three budget durations.</summary>
+    [Fact]
+    public void BudgetIndicator_DurationBudget_FormatsUsedLimitAndRemaining()
+    {
+        var snapshot = Empty with
+        {
+            DurationLimit = TimeSpan.FromMinutes(30),
+            DurationUsed = TimeSpan.FromSeconds(1440.5),
+            DurationRemaining = TimeSpan.FromSeconds(359.5)
+        };
+        var budget = Render<BudgetIndicator>(p => p.Add(x => x.Snapshot, snapshot));
+
+        Assert.Equal("0:24:00 / 0:30:00 used · 0:05:59 remaining", budget.Find(".budget-values").TextContent.Trim());
     }
 
     /// <summary>Checks per-item provenance and distinguishes verified empty results from missing evidence.</summary>

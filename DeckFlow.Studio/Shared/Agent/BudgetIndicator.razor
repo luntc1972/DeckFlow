@@ -19,7 +19,7 @@
     {
         <li class="budget-row">
             <span class="budget-label">Duration</span>
-            <span class="budget-values">@Snapshot.DurationUsed / @Snapshot.DurationLimit used · @Snapshot.DurationRemaining remaining @(Snapshot.DurationRemaining <= TimeSpan.Zero ? "· Exhausted" : "")</span>
+            <span class="budget-values">@AgentDisplayText.Format(Snapshot.DurationUsed) / @AgentDisplayText.Format(Snapshot.DurationLimit) used · @AgentDisplayText.Format(Snapshot.DurationRemaining) remaining @(Snapshot.DurationRemaining <= TimeSpan.Zero ? "· Exhausted" : "")</span>
         </li>
     }
     else

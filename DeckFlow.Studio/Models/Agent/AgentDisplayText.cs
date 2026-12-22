@@ -1,11 +1,19 @@
+using System.Globalization;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 
 namespace DeckFlow.Studio.Models.Agent;
 
-/// <summary>Provides reader-facing labels for Workbench enum values.</summary>
+/// <summary>Formats values for display in the Agent Workbench.</summary>
 public static class AgentDisplayText
 {
+    /// <summary>Formats a non-negative duration as whole hours, minutes, and seconds.</summary>
+    public static string Format(TimeSpan value)
+    {
+        value = value < TimeSpan.Zero ? TimeSpan.Zero : value;
+        return string.Create(CultureInfo.InvariantCulture, $"{value.Ticks / TimeSpan.TicksPerHour}:{value.Minutes:00}:{value.Seconds:00}");
+    }
+
     /// <summary>Returns the display label for the supplied value.</summary>
     public static string Format(AgentZone value) => value switch
     {
