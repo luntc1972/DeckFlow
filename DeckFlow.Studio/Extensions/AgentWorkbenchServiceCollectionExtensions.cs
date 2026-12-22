@@ -20,6 +20,8 @@ public static class AgentWorkbenchServiceCollectionExtensions
         services.AddLogging();
         services.AddOptions<AgentWorkbenchOptions>().BindConfiguration(AgentWorkbenchOptions.SectionName);
         services.AddSingleton<AgentCliLocator>();
+        services.AddSingleton<AgentCliInFlightRegistry>();
+        services.AddSingleton<IAgentCliProcessStarter, SystemAgentCliProcessStarter>();
         services.AddSingleton(static provider => new AgentRunStoreReader(
             provider.GetRequiredService<IAgentHostEnvironment>().GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable),
             provider.GetRequiredService<IAgentRunRootProbe>(),
