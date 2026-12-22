@@ -27,7 +27,7 @@ public sealed class ContentArtifactWriterTests : IDisposable
     [Fact]
     public void ToText_EmitsLockedSectionsTagsAndClipTimestamps()
     {
-        const string summary = "This is a concise standalone summary under the upstream 200-word limit.";
+        const string summary = "This is a concise standalone summary.";
 
         var text = ContentArtifactWriter.ToText(
             CreateMetadata(),
@@ -53,6 +53,56 @@ public sealed class ContentArtifactWriterTests : IDisposable
         Assert.StartsWith("- The guest", unknownTimestampClip, StringComparison.Ordinal);
         Assert.DoesNotContain("[00:00]", unknownTimestampClip, StringComparison.Ordinal);
         Assert.DoesNotContain('[', unknownTimestampClip);
+    }
+
+    [Fact]
+    public void ToText_TimedAndUntimedPrinciples_RendersSectionBetweenSummaryAndClips()
+    {
+        var newline = Environment.NewLine;
+        var listBody = string.Join(newline, "- Can the deck still function?", "- Can it still win?");
+        var expected = string.Join(newline, new[]
+        {
+            "## Summary",
+            "",
+            "Summary text.",
+            "",
+            "## Principles and Instructions",
+            "",
+            "### Test without the commander",
+            "",
+            "**[15:01]**",
+            listBody,
+            "",
+            "### Tune in batches",
+            "",
+            "Replace five underperformers, play, and repeat.",
+            "",
+            "## Key Clips",
+        });
+
+        var text = ContentArtifactWriter.ToText(
+            CreateMetadata(),
+            "Summary text.",
+            [(134, "The host explains why cheap interaction matters.")],
+            [
+                new(901, "Test without\r\n the\tcommander", listBody),
+                new(null, "Tune in batches", "Replace five underperformers, play, and repeat."),
+            ]);
+
+        Assert.Contains(expected, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToText_EmptyPrinciplesList_OmitsSectionAndMatchesDefaultOutput()
+    {
+        var metadata = CreateMetadata();
+        (int? TimestampSeconds, string Excerpt)[] clips = [(134, "Keep up cheap interaction.")];
+
+        var defaultText = ContentArtifactWriter.ToText(metadata, "Summary text.", clips);
+        var text = ContentArtifactWriter.ToText(metadata, "Summary text.", clips, []);
+
+        Assert.Equal(defaultText, text);
+        Assert.DoesNotContain("## Principles and Instructions", text, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -33,26 +33,78 @@ public sealed class DistillationValidationTests
     }
 
     [Fact]
-    public void SanitizeClips_DropsNegativeTimestamps_ClampsToEight_AndPreservesOrder()
+    public void SanitizeClips_NegativeTimestampAndSixteenValidClips_KeepsFirstFifteenValidClips()
     {
-        var clips = new List<ClipItem>
-        {
-            new(-1, "drop"),
-            new(10, "1"),
-            new(20, "2"),
-            new(30, "3"),
-            new(40, "4"),
-            new(50, "5"),
-            new(60, "6"),
-            new(70, "7"),
-            new(80, "8"),
-            new(90, "9"),
-        };
+        var validClips = Enumerable.Range(1, 16).Select(index => new ClipItem(index * 10, $"Clip {index}")).ToArray();
+        ClipItem[] clips = [new(-1, "drop"), ..validClips];
 
         var sanitized = DistillationValidation.SanitizeClips(clips);
 
-        Assert.Equal(8, sanitized.Count);
-        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], sanitized.Select(clip => clip.TimestampSeconds).ToArray());
+        Assert.Equal(15, sanitized.Count);
+        Assert.Equal(validClips.Take(15), sanitized);
+    }
+
+    [Fact]
+    public void SanitizePrinciples_MissingEntriesOrBlankText_KeepsOnlyCompleteEntries()
+    {
+        var sanitized = DistillationValidation.SanitizePrinciples(
+        [
+            null,
+            new(10, " ", "Body"),
+            new(20, "Heading", "\t"),
+            new(-1, "  Valid heading  ", "Body"),
+        ]);
+
+        Assert.Equal(new PrincipleItem(null, "Valid heading", "Body"), Assert.Single(sanitized));
+    }
+
+    [Fact]
+    public void SanitizePrinciples_TwentyOneEntries_KeepsFirstTwentyInOrder()
+    {
+        var principles = Enumerable.Range(1, 21).Select(index => new PrincipleItem(index, $"Heading {index}", "Body")).ToArray();
+
+        var sanitized = DistillationValidation.SanitizePrinciples(principles);
+
+        Assert.Equal(20, sanitized.Count);
+        Assert.Equal(principles.Take(20), sanitized);
+    }
+
+    [Fact]
+    public void SanitizePrinciples_SingleLineOverWordLimit_KeepsFirstOneHundredFiftyWords()
+    {
+        var words = Enumerable.Range(1, 151).Select(index => $"word{index}").ToArray();
+
+        var sanitized = DistillationValidation.SanitizePrinciples([new(null, "Heading", string.Join(" ", words))]);
+
+        Assert.Equal(string.Join(" ", words.Take(150)), Assert.Single(sanitized).Body);
+    }
+
+    [Fact]
+    public void SanitizePrinciples_MultilineBodyUnderWordLimit_PreservesLineBreaks()
+    {
+        const string body = "- First question?\r\n- Second question?\n- Third question?";
+
+        var sanitized = DistillationValidation.SanitizePrinciples([new(null, "Heading", body)]);
+
+        Assert.Equal(body, Assert.Single(sanitized).Body);
+    }
+
+    [Fact]
+    public void SanitizePrinciples_MultilineBodyOverWordLimit_DropsOnlyTrailingListItems()
+    {
+        var items = Enumerable.Range(1, 4)
+            .Select(index => $"- Item {index} {string.Join(" ", Enumerable.Repeat("word", 46))}")
+            .ToArray();
+
+        var sanitized = DistillationValidation.SanitizePrinciples([new(null, "Heading", string.Join("\r\n", items))]);
+
+        Assert.Equal(string.Join("\r\n", items.Take(3)), Assert.Single(sanitized).Body);
+    }
+
+    [Fact]
+    public void SanitizePrinciples_NullInput_ReturnsEmptyList()
+    {
+        Assert.Empty(DistillationValidation.SanitizePrinciples(null));
     }
 
     [Fact]
@@ -77,14 +129,14 @@ public sealed class DistillationValidationTests
     }
 
     [Fact]
-    public void TruncateSummary_TruncatesToFirstTwoHundredWords()
+    public void TruncateSummary_FourHundredOneWords_KeepsFirstFourHundredWords()
     {
-        var summary = string.Join(" ", Enumerable.Range(1, 205).Select(index => $"word{index}"));
+        var summary = string.Join(" ", Enumerable.Range(1, 401).Select(index => $"word{index}"));
 
         var truncated = DistillationValidation.TruncateSummary(summary);
 
-        Assert.Equal(200, DistillationValidation.CountWords(truncated));
-        Assert.DoesNotContain("word201", truncated, StringComparison.Ordinal);
+        Assert.Equal(400, DistillationValidation.CountWords(truncated));
+        Assert.DoesNotContain("word401", truncated, StringComparison.Ordinal);
     }
     [Theory]
     [InlineData("He said \"one two three four five six seven eight\" then", 8)]

@@ -123,10 +123,10 @@ public sealed class LlmDistillationServiceTests
     }
 
     [Fact]
-    public async Task SummarizeAsync_TruncatesLongSummary()
+    public async Task SummarizeAsync_OverWordLimit_TruncatesSummary()
     {
         using var httpClient = new HttpClient();
-        var longSummary = string.Join(" ", Enumerable.Range(1, 205).Select(index => $"word{index}"));
+        var longSummary = string.Join(" ", Enumerable.Range(1, 401).Select(index => $"word{index}"));
         var completions = new Queue<ChatCompletion>(
         [
             CreateCompletion($$"""{"summary":"{{longSummary}}"}""")
@@ -135,25 +135,27 @@ public sealed class LlmDistillationServiceTests
 
         var result = await service.SummarizeAsync("transcript");
 
-        Assert.Equal(200, DistillationValidation.CountWords(result.Summary));
-        Assert.DoesNotContain("word201", result.Summary, StringComparison.Ordinal);
+        Assert.Equal(400, DistillationValidation.CountWords(result.Summary));
+        Assert.DoesNotContain("word401", result.Summary, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ExtractClipsAsync_SanitizesNegativeTimestampAndOverlongList()
     {
         using var httpClient = new HttpClient();
+        var clips = Enumerable.Range(1, 16)
+            .Select(index => new { timestamp_seconds = index * 10, excerpt = $"Clip {index}" })
+            .Prepend(new { timestamp_seconds = -5, excerpt = "drop" });
         var completions = new Queue<ChatCompletion>(
         [
-            CreateCompletion(
-                """{"clips":[{"timestamp_seconds":-5,"excerpt":"drop"},{"timestamp_seconds":10,"excerpt":"1"},{"timestamp_seconds":20,"excerpt":"2"},{"timestamp_seconds":30,"excerpt":"3"},{"timestamp_seconds":40,"excerpt":"4"},{"timestamp_seconds":50,"excerpt":"5"},{"timestamp_seconds":60,"excerpt":"6"},{"timestamp_seconds":70,"excerpt":"7"},{"timestamp_seconds":80,"excerpt":"8"},{"timestamp_seconds":90,"excerpt":"9"}]}""")
+            CreateCompletion(JsonSerializer.Serialize(new { clips }))
         ]);
         var service = CreateService(httpClient, completions);
 
         var result = await service.ExtractClipsAsync("transcript");
 
-        Assert.Equal(8, result.Clips.Count);
-        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], result.Clips.Select(clip => clip.TimestampSeconds).ToArray());
+        Assert.Equal(15, result.Clips.Count);
+        Assert.Equal(Enumerable.Range(1, 15).Select(index => (int?)(index * 10)), result.Clips.Select(clip => clip.TimestampSeconds));
     }
 
     [Fact]
@@ -174,12 +176,16 @@ public sealed class LlmDistillationServiceTests
     }
 
     [Fact]
-    public async Task ExtractCombinedAsync_ComposesExistingMethodsAndSumsUsage()
+    public async Task ExtractCombinedAsync_FourExtractionCalls_ReturnsPrinciplesAndSumsUsage()
     {
         using var httpClient = new HttpClient();
         var completions = new Queue<ChatCompletion>(
         [
             CreateCompletion("""{"summary":"Build around sacrifice payoffs."}""", inputTokens: 101, outputTokens: 11),
+            CreateCompletion(
+                """{"principles":[{"timestamp_seconds":120,"heading":"Plan for commander removal","body":"- Can the deck still draw?\n- Can it still win?"}]}""",
+                inputTokens: 404,
+                outputTokens: 44),
             CreateCompletion(
                 """{"clips":[{"timestamp_seconds":120,"excerpt":"Use the commander as a draw engine."},{"timestamp_seconds":null,"excerpt":"Protect the combo turn."},{"timestamp_seconds":480,"excerpt":"Close with a sacrifice loop."}]}""",
                 inputTokens: 202,
@@ -189,16 +195,40 @@ public sealed class LlmDistillationServiceTests
                 inputTokens: 303,
                 outputTokens: 33)
         ]);
-        var service = CreateService(httpClient, completions);
+        var outputBudgets = new List<int?>();
+        var service = new LlmDistillationService(httpClient, (_, options, _) =>
+        {
+            outputBudgets.Add(options.MaxOutputTokenCount);
+            return Task.FromResult(completions.Dequeue());
+        });
 
         var result = await service.ExtractCombinedAsync("transcript");
 
         Assert.Equal("Build around sacrifice payoffs.", result.Summary);
         Assert.Equal(3, result.Clips.Count);
+        Assert.Equal(
+            new PrincipleItem(120, "Plan for commander removal", "- Can the deck still draw?\n- Can it still win?"),
+            Assert.Single(result.Principles));
+        Assert.Equal<int?>([900, 6000, 2400, 200], outputBudgets);
         Assert.Equal(["aristocrats"], result.Archetype);
         Assert.Equal(["High-Power"], result.Bracket);
         Assert.Equal(["draw", "win-cons"], result.CardCategory);
-        Assert.Equal(new TokenUsage(606, 66), result.Usage);
+        Assert.Equal(new TokenUsage(1010, 110), result.Usage);
+        Assert.Empty(completions);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"principles":null}""")]
+    public async Task ExtractPrinciplesAsync_MissingOrNullPrinciples_ReturnsEmptyList(string payload)
+    {
+        using var httpClient = new HttpClient();
+        var completions = new Queue<ChatCompletion>([CreateCompletion(payload)]);
+        var service = CreateService(httpClient, completions);
+
+        var result = await service.ExtractPrinciplesAsync("transcript");
+
+        Assert.Empty(result.Principles);
         Assert.Empty(completions);
     }
 

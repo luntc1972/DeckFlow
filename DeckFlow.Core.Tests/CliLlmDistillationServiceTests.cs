@@ -203,7 +203,7 @@ public sealed class CliLlmDistillationServiceTests
     [Fact]
     public async Task Summarize_LongSummary_TruncatesWithoutRetry()
     {
-        var longSummary = string.Join(" ", Enumerable.Range(1, 205).Select(index => $"word{index}"));
+        var longSummary = string.Join(" ", Enumerable.Range(1, 401).Select(index => $"word{index}"));
         var stdout = new Queue<string>([ClaudeEnvelope($$"""{"summary":"{{longSummary}}"}""")]);
         var service = CreateService(stdout);
 
@@ -211,8 +211,8 @@ public sealed class CliLlmDistillationServiceTests
             ValidOverride,
             () => service.SummarizeAsync("transcript"));
 
-        Assert.Equal(200, DistillationValidation.CountWords(result.Summary));
-        Assert.DoesNotContain("word201", result.Summary, StringComparison.Ordinal);
+        Assert.Equal(400, DistillationValidation.CountWords(result.Summary));
+        Assert.DoesNotContain("word401", result.Summary, StringComparison.Ordinal);
         Assert.Empty(stdout);
     }
 
@@ -222,7 +222,7 @@ public sealed class CliLlmDistillationServiceTests
         var stdout = new Queue<string>(
         [
             ClaudeEnvelope(
-                """{"clips":[{"timestamp_seconds":-5,"excerpt":"drop"},{"timestamp_seconds":10,"excerpt":"1"},{"timestamp_seconds":20,"excerpt":"2"},{"timestamp_seconds":30,"excerpt":"3"},{"timestamp_seconds":40,"excerpt":"4"},{"timestamp_seconds":50,"excerpt":"5"},{"timestamp_seconds":60,"excerpt":"6"},{"timestamp_seconds":70,"excerpt":"7"},{"timestamp_seconds":80,"excerpt":"8"},{"timestamp_seconds":90,"excerpt":"9"}]}""")
+                $$"""{"clips":{{OverlongClipsJson()}}}""")
         ]);
         var service = CreateService(stdout);
 
@@ -230,8 +230,8 @@ public sealed class CliLlmDistillationServiceTests
             ValidOverride,
             () => service.ExtractClipsAsync("transcript"));
 
-        Assert.Equal(8, result.Clips.Count);
-        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], result.Clips.Select(clip => clip.TimestampSeconds).ToArray());
+        Assert.Equal(15, result.Clips.Count);
+        Assert.Equal(Enumerable.Range(1, 15).Select(index => (int?)(index * 10)), result.Clips.Select(clip => clip.TimestampSeconds));
         Assert.Empty(stdout);
     }
 
@@ -290,17 +290,17 @@ public sealed class CliLlmDistillationServiceTests
     }
 
     [Fact]
-    public async Task ExtractCombinedAsync_BuildsCombinedInstructionAndSanitizesPayload()
+    public async Task ExtractCombinedAsync_CombinedPayload_UsesCombinedInstructionAndSanitizesResult()
     {
         CliCommandSpec? capturedSpec = null;
-        var longSummary = string.Join(" ", Enumerable.Range(1, 205).Select(index => $"word{index}"));
+        var longSummary = string.Join(" ", Enumerable.Range(1, 401).Select(index => $"word{index}"));
         var service = new CliLlmDistillationService(
             "claude",
             (spec, _, _) =>
             {
                 capturedSpec = spec;
                 return Task.FromResult(ClaudeEnvelope($$"""
-                    {"summary":"{{longSummary}}","clips":[{"timestamp_seconds":-5,"excerpt":"drop"},{"timestamp_seconds":10,"excerpt":"1"},{"timestamp_seconds":20,"excerpt":"2"},{"timestamp_seconds":30,"excerpt":"3"},{"timestamp_seconds":40,"excerpt":"4"},{"timestamp_seconds":50,"excerpt":"5"},{"timestamp_seconds":60,"excerpt":"6"},{"timestamp_seconds":70,"excerpt":"7"},{"timestamp_seconds":80,"excerpt":"8"},{"timestamp_seconds":90,"excerpt":"9"}],"archetype":["banana","Aristocrats","ARISTOCRATS","tokens"],"bracket":["High-Power","high-power","Optimized"],"card_category":["artifacts","draw","DRAW","ramp"]}
+                    {"summary":"{{longSummary}}","principles":[{"timestamp_seconds":901,"heading":"Test without the commander","body":"- Can the deck still function?\n- Can it still win?"}],"clips":{{OverlongClipsJson()}},"archetype":["banana","Aristocrats","ARISTOCRATS","tokens"],"bracket":["High-Power","high-power","Optimized"],"card_category":["artifacts","draw","DRAW","ramp"]}
                     """));
             });
 
@@ -314,13 +314,33 @@ public sealed class CliLlmDistillationServiceTests
         Assert.True(promptIndex > 0);
         Assert.StartsWith(DistillationSchemas.CombinedSystemPrompt, arguments[promptIndex], StringComparison.Ordinal);
         Assert.Contains(DistillationSchemas.CombinedSchema, arguments[promptIndex], StringComparison.Ordinal);
-        Assert.Equal(200, DistillationValidation.CountWords(result.Summary));
-        Assert.Equal(8, result.Clips.Count);
-        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], result.Clips.Select(clip => clip.TimestampSeconds).ToArray());
+        Assert.Equal(
+            new PrincipleItem(901, "Test without the commander", "- Can the deck still function?\n- Can it still win?"),
+            Assert.Single(result.Principles));
+        Assert.Equal(400, DistillationValidation.CountWords(result.Summary));
+        Assert.Equal(15, result.Clips.Count);
+        Assert.Equal(Enumerable.Range(1, 15).Select(index => (int?)(index * 10)), result.Clips.Select(clip => clip.TimestampSeconds));
         Assert.Equal(["aristocrats", "tokens"], result.Archetype);
         Assert.Equal(["High-Power"], result.Bracket);
         Assert.Equal(["draw", "ramp"], result.CardCategory);
         Assert.Equal(new TokenUsage(0, 0), result.Usage);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"principles\":null")]
+    public async Task ExtractCombinedAsync_MissingOrNullPrinciples_ReturnsEmptyList(string principlesProperty)
+    {
+        var payload = $$"""{"summary":"A deck-building summary","clips":[],"archetype":[],"bracket":[],"card_category":[]{{principlesProperty}}}""";
+        var stdout = new Queue<string>([ClaudeEnvelope(payload)]);
+        var service = CreateService(stdout);
+
+        var result = await WithCommandOverrideAsync(
+            ValidOverride,
+            () => service.ExtractCombinedAsync("transcript"));
+
+        Assert.Empty(result.Principles);
+        Assert.Empty(stdout);
     }
 
     [Fact]
@@ -507,6 +527,11 @@ public sealed class CliLlmDistillationServiceTests
         Assert.Equal(0, invocations);
         Assert.Contains(CliLlmDistillationService.CliCommandEnvironmentKey, exception.Message, StringComparison.Ordinal);
     }
+
+    private static string OverlongClipsJson()
+        => JsonSerializer.Serialize(Enumerable.Range(1, 16)
+            .Select(index => new { timestamp_seconds = index * 10, excerpt = $"Clip {index}" })
+            .Prepend(new { timestamp_seconds = -5, excerpt = "drop" }));
 
     private static string ClaudeEnvelope(string result, bool isError = false)
         => JsonSerializer.Serialize(new

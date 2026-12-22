@@ -10,12 +10,19 @@ namespace DeckFlow.Core.Tests;
 /// podcast) + clip count for every successfully distilled video, while filtered/failed/dry-run
 /// videos produce no entry (D-01, D-11).
 /// </summary>
-public sealed class DistillResultClipCountTests
+public sealed class DistillResultClipCountTests : IDisposable
 {
     private const long SourceId = 1;
     private const string Transcript = "This is a test transcript for clip-count surfacing.";
 
-    private static ContentKbOrchestrator CreateOrchestrator(
+    private readonly string _artifactRoot = Directory.CreateTempSubdirectory("deckflow-clipcount-tests-").FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_artifactRoot, recursive: true);
+    }
+
+    private ContentKbOrchestrator CreateOrchestrator(
         ClipCountTestVideoStore videoStore,
         ConfigurableDistillationService distiller,
         string sourceType = ContentSourceType.Youtube,
@@ -51,13 +58,13 @@ public sealed class DistillResultClipCountTests
             () => DateTimeOffset.Parse("2026-06-15T00:00:00Z"),
             new ContentKbOrchestratorOptions
             {
-                ArtifactRoot = Path.Combine(Path.GetTempPath(), "deckflow-clipcount-tests"),
+                ArtifactRoot = _artifactRoot,
             },
             logger: logger);
     }
 
     [Fact]
-    public async Task DistillAsync_YouTubeVideo_SurfacesNaturalKeyAndClipCount()
+    public async Task DistillAsync_YouTubeVideoWithoutPrinciples_SurfacesNaturalKeyAndClipCount()
     {
         var videoStore = new ClipCountTestVideoStore();
         videoStore.AddPendingYoutube(SourceId, videoId: 10, youtubeVideoId: "yt-aaa", Transcript);
@@ -75,14 +82,28 @@ public sealed class DistillResultClipCountTests
         Assert.Equal(ContentSourceType.Youtube, entry.NaturalKeyType);
         Assert.Equal("yt-aaa", entry.NaturalKeyValue);
         Assert.Equal(6, entry.ClipCount);
+        Assert.Equal(1, distiller.CombinedCalls);
+        var artifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath("test-source", entry.NaturalKeyValue);
+        var artifact = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, artifactPath));
+        Assert.DoesNotContain("## Principles and Instructions", artifact, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task DistillAsync_OverCapExcerpt_RetriesAndDistills()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task DistillAsync_FirstAttemptHasPrinciples_WritesArtifactAndBakedPrompt(int overCapAttempts)
     {
         var videoStore = new ClipCountTestVideoStore();
         videoStore.AddPendingYoutube(SourceId, videoId: 10, youtubeVideoId: "yt-over-cap", Transcript);
-        var distiller = new ConfigurableDistillationService(clipCount: 3, overCapAttempts: 1);
+        var principles = new PrincipleItem[]
+        {
+            new(901, "Test without the commander", "- Can the deck draw?\n- Can it win?"),
+            new(null, "Tune in batches", "Replace five underperformers, play, and repeat."),
+        };
+        var distiller = new ConfigurableDistillationService(clipCount: 3, overCapAttempts: overCapAttempts)
+        {
+            FirstAttemptPrinciples = principles,
+        };
         var logger = new RecordingLogger<ContentKbOrchestrator>();
         var ledger = new FakeLlmSpendLedger();
 
@@ -95,11 +116,22 @@ public sealed class DistillResultClipCountTests
 
         Assert.True(result.DistilledVideos.Count == 1,
             string.Join(Environment.NewLine, logger.Entries.Select(entry => entry.Exception?.Message ?? entry.Message)));
-        Assert.Equal(2, distiller.CombinedCalls);
-        Assert.Equal(2, result.LlmCalls);
-        Assert.Equal(new[] { 0m, 0m }, ledger.RecordedCosts);
+        var expectedCalls = overCapAttempts + 1;
+        Assert.Equal(expectedCalls, distiller.CombinedCalls);
+        Assert.Equal(expectedCalls, result.LlmCalls);
+        Assert.Equal(Enumerable.Repeat(0m, expectedCalls), ledger.RecordedCosts);
         Assert.Equal(3, videoStore.InsertedClips.Count);
         Assert.Equal(DistillationValidation.DistillStatusDistilled, await videoStore.GetDistillStatusAsync(10));
+
+        var artifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath("test-source", "yt-over-cap");
+        var promptPath = ContentArtifactWriter.ComputeRelativePromptPath("test-source", "yt-over-cap");
+        var artifact = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, artifactPath));
+        var prompt = await File.ReadAllTextAsync(Path.Combine(_artifactRoot, promptPath));
+        foreach (var principle in principles)
+        {
+            Assert.Contains("### " + principle.Heading, artifact, StringComparison.Ordinal);
+            Assert.Contains("### " + principle.Heading, prompt, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -311,6 +343,8 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
 
     public int CombinedCalls { get; private set; }
 
+    public IReadOnlyList<PrincipleItem> FirstAttemptPrinciples { get; init; } = [];
+
     public ConfigurableDistillationService(int clipCount, string verdict = "keep", bool throwOnClips = false, string? timeoutTranscript = null, int overCapAttempts = 0, string? combinedFailureMessage = null)
     {
         _clipCount = clipCount;
@@ -373,7 +407,10 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
             ["combo"],
             ["cEDH"],
             ["win-cons"],
-            new TokenUsage(330, 33)));
+            new TokenUsage(330, 33))
+        {
+            Principles = CombinedCalls == 1 ? FirstAttemptPrinciples : [],
+        });
     }
 
     public Task<TagsResult> InferTagsAsync(string transcript, CancellationToken cancellationToken = default)

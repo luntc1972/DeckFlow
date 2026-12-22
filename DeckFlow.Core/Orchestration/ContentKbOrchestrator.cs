@@ -1179,6 +1179,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
             CombinedExtractionResult combined;
             IReadOnlyList<ClipItem> validClips;
+            IReadOnlyList<PrincipleItem> principles = [];
             var attempt = 0;
             do
             {
@@ -1210,6 +1211,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 llmSpend += combinedCost;
 
                 validClips = DistillationValidation.SanitizeClips(combined.Clips);
+                var extractedPrinciples = DistillationValidation.SanitizePrinciples(combined.Principles);
+                if (extractedPrinciples.Count > 0)
+                {
+                    principles = extractedPrinciples;
+                }
                 attempt++;
                 // Why: Allow one more extraction when too few clips survive without letting retries run up spend.
             }
@@ -1276,7 +1282,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             var artifactText = ContentArtifactWriter.ToText(
                 metadata,
                 summary.Summary,
-                clips.Clips.Select(clip => (clip.TimestampSeconds, clip.Excerpt)).ToArray());
+                clips.Clips.Select(clip => (clip.TimestampSeconds, clip.Excerpt)).ToArray(),
+                principles);
             ContentArtifactWriter.WriteFile(_artifactRoot, source.SourceSlug, naturalKey, artifactText);
 
             // Bake the paste-ready AI prompt into a sibling {id}.prompt.md at distill time so the

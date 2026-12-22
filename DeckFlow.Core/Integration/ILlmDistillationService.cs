@@ -35,7 +35,16 @@ public interface ILlmDistillationService
     Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Extracts the summary, key clips, and candidate tags from a transcript in one call.
+    /// Extracts deck-building principles and instructions from a transcript.
+    /// </summary>
+    /// <param name="transcript">Transcript text to distill.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The extracted principles and token usage.</returns>
+    Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+        => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+
+    /// <summary>
+    /// Extracts the summary, principles, key clips, and candidate tags from a transcript.
     /// </summary>
     /// <param name="transcript">Transcript text to distill.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -43,6 +52,7 @@ public interface ILlmDistillationService
     async Task<CombinedExtractionResult> ExtractCombinedAsync(string transcript, CancellationToken cancellationToken = default)
     {
         var summary = await SummarizeAsync(transcript, cancellationToken).ConfigureAwait(false);
+        var principles = await ExtractPrinciplesAsync(transcript, cancellationToken).ConfigureAwait(false);
         var clips = await ExtractClipsAsync(transcript, cancellationToken).ConfigureAwait(false);
         var tags = await InferTagsAsync(transcript, cancellationToken).ConfigureAwait(false);
 
@@ -53,8 +63,11 @@ public interface ILlmDistillationService
             tags.Bracket,
             tags.CardCategory,
             new TokenUsage(
-                summary.Usage.InputTokens + clips.Usage.InputTokens + tags.Usage.InputTokens,
-                summary.Usage.OutputTokens + clips.Usage.OutputTokens + tags.Usage.OutputTokens));
+                summary.Usage.InputTokens + principles.Usage.InputTokens + clips.Usage.InputTokens + tags.Usage.InputTokens,
+                summary.Usage.OutputTokens + principles.Usage.OutputTokens + clips.Usage.OutputTokens + tags.Usage.OutputTokens))
+        {
+            Principles = principles.Principles,
+        };
     }
 
     /// <summary>
