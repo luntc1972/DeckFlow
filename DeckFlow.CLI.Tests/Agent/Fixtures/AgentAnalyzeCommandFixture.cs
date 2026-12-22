@@ -76,8 +76,8 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
             Entries = entries,
             CreatedAt = Now
         };
-        var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind,
-            new Dictionary<Guid, AgentCommandCardCatalog.Card>
+        var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentRunCatalogCard>
             {
                 [AgentWorkflowFixture.Commander] = CatalogCard(CommanderName) with
                 {
@@ -289,7 +289,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
             return new AgentToolEnvelope { Ok = true, Tool = invocation.Tool, KnowledgeSource = "local", Data = data };
         });
 
-    private static AgentCommandCardCatalog.Card CatalogCard(string name, bool singletonExempt = false) => new()
+    private static AgentRunCatalogCard CatalogCard(string name, bool singletonExempt = false) => new()
     {
         Name = name,
         Legality = new ModularCardLegalityFacts { ColorIdentity = ["U"], IsBanned = false, IsSingletonExempt = singletonExempt }

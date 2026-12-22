@@ -37,7 +37,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
             CreatedAt = Now
         };
         var names = request.InitialDeck.Select(card => card.CardId).Concat([Island, Id(1), Id(2), Id(3), Id(4), Id(5)])
-            .Distinct().ToDictionary(id => id, id => new AgentCommandCardCatalog.Card
+            .Distinct().ToDictionary(id => id, id => new AgentRunCatalogCard
             {
                 Name = Name(id),
                 CommanderFacts = id == AgentWorkflowFixture.Commander ? new AgentCommanderFacts

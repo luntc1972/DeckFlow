@@ -306,7 +306,7 @@ internal sealed class AgentCommandSession(
         }
 
         var budget = new AgentObservationRequestBudget();
-        AgentCommandCardCatalog.Snapshot extension;
+        AgentRunCardCatalog extension;
         try
         {
             using var resolverServices = BuildCardResolutionServices(state.RunSpec, budget);
@@ -651,29 +651,8 @@ internal sealed class AgentCommandSession(
     internal static AgentCommandCardCatalog ReadCatalog(AgentRunStore store, AgentRunState state)
     {
         var runId = state.RunId.ToString("D");
-        AgentCommandCardCatalog.Snapshot? ReadSnapshot(string hash)
-        {
-            var blob = AgentCommandException.Require(store.ReadBlob(runId, hash));
-            return blob.ValueKind == JsonValueKind.Object && blob.TryGetProperty("kind", out var kind)
-                && kind.ValueKind == JsonValueKind.String && kind.GetString() == AgentCommandCardCatalog.BlobKind
-                ? blob.Deserialize<AgentCommandCardCatalog.Snapshot>(AgentCommandJson.Stored)
-                : null;
-        }
-
-        var initial = state.BlobHashes.Except(state.CatalogExtensionHashes, StringComparer.Ordinal)
-            .Select(ReadSnapshot).FirstOrDefault(snapshot => snapshot is not null);
-        var cards = initial is null
-            ? new Dictionary<Guid, AgentCommandCardCatalog.Card>()
-            : new Dictionary<Guid, AgentCommandCardCatalog.Card>(initial.Cards);
-        foreach (var hash in state.CatalogExtensionHashes)
-        {
-            var extension = ReadSnapshot(hash)
-                ?? throw new AgentCommandException("The run's card catalog extension is invalid.", AgentErrorCode.StateCorrupt);
-            foreach (var (id, card) in extension.Cards)
-            {
-                cards.TryAdd(id, card);
-            }
-        }
+        var cards = AgentRunCardCatalog.Merge(state, hash => AgentCommandException.Require(store.ReadBlob(runId, hash)))
+            ?? throw new AgentCommandException("The run's card catalog extension is invalid.", AgentErrorCode.StateCorrupt);
 
         return new AgentCommandCardCatalog(cards);
     }

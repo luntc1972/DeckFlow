@@ -80,7 +80,7 @@ internal static class AgentValidationComposition
         return new AgentDeckValidator(commanderFacts, catalog, () => ReadGameChangerList(services));
     }
 
-    internal static async Task<AgentCommandCardCatalog.Snapshot> ResolveCardCatalogAsync(
+    internal static async Task<AgentRunCardCatalog> ResolveCardCatalogAsync(
         IServiceProvider services, AgentCommandRunSpec input, CancellationToken cancellationToken)
     {
         var commanderFacts = services.GetRequiredService<IAgentCommanderFacts>();
@@ -94,12 +94,12 @@ internal static class AgentValidationComposition
             requireAll: false, cancellationToken);
     }
 
-    internal static Task<AgentCommandCardCatalog.Snapshot> ResolveCardCatalogAsync(
+    internal static Task<AgentRunCardCatalog> ResolveCardCatalogAsync(
         IServiceProvider services, IReadOnlyList<Guid> cardIds, CancellationToken cancellationToken) =>
         ResolveCardCatalogAsync(services, services.GetService<IAgentCommanderFacts>(),
             cardIds.ToDictionary(id => id, _ => (string?)null), requireAll: true, cancellationToken);
 
-    private static async Task<AgentCommandCardCatalog.Snapshot> ResolveCardCatalogAsync(
+    private static async Task<AgentRunCardCatalog> ResolveCardCatalogAsync(
         IServiceProvider services, IAgentCommanderFacts? commanderFacts, IReadOnlyDictionary<Guid, string?> expectedNames,
         bool requireAll, CancellationToken cancellationToken)
     {
@@ -124,10 +124,10 @@ internal static class AgentValidationComposition
             }
         }
 
-        var cards = new Dictionary<Guid, AgentCommandCardCatalog.Card>();
+        var cards = new Dictionary<Guid, AgentRunCatalogCard>();
         if (requireAll && verifiedCards.Count != expectedNames.Count)
         {
-            return new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind, cards);
+            return new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, cards);
         }
 
         var fallbackNames = verifiedCards.Values
@@ -150,7 +150,7 @@ internal static class AgentValidationComposition
                     HasCommanderStatus(verifiedCard) ? verifiedCard.Legalities : fallbackCard?.Legalities);
             if (!requireAll || facts is not null)
             {
-                cards.Add(id, new AgentCommandCardCatalog.Card
+                cards.Add(id, new AgentRunCatalogCard
                 {
                     Name = verifiedCard?.Name ?? expectedName!,
                     CommanderFacts = requireAll || verifiedCard is null ? null : commanderFacts?.GetFacts(id),
@@ -159,7 +159,7 @@ internal static class AgentValidationComposition
             }
         }
 
-        return new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind, cards);
+        return new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, cards);
     }
 
     private static bool NeedsLegalityFallback(AgentCardFacts card) =>

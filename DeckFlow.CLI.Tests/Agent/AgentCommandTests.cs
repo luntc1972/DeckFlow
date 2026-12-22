@@ -501,8 +501,8 @@ public sealed partial class AgentCommandTests
     {
         const string expected = """{"cards":{"00000000-0000-0000-0000-000000000001":{"commanderFacts":{"faceTexts":[],"keywords":[],"oracleText":"","typeLine":"Legendary Creature \u2014 Human"},"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":false,"maxCopies":null},"name":"Fixture Commander"},"00000000-0000-0000-0000-000000000002":{"commanderFacts":null,"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":true,"maxCopies":null},"name":"Island"},"00000000-0000-0000-0000-000000000003":{"commanderFacts":null,"legality":{"colorIdentity":["U"],"isBanned":false,"isSingletonExempt":false,"maxCopies":null},"name":"Fixture Cut"}},"kind":"deckflow.agent.card-catalog.v2"}""";
         const string expectedHash = "a590bd0ba25926dc9a3366a74d084e92e90571f3f30817a78b2dbcb913cb2f37";
-        var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind,
-            new Dictionary<Guid, AgentCommandCardCatalog.Card>
+        var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentRunCatalogCard>
             {
                 [Guid.Parse("00000000-0000-0000-0000-000000000001")] = new()
                 {
@@ -1370,8 +1370,8 @@ public sealed partial class AgentCommandTests
         var spec = run.State.RunSpec;
         var revision = Require(run.Store.ReadRevision(run.RunId, run.InitialId));
         var runId = Guid.NewGuid();
-        var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind,
-            new Dictionary<Guid, AgentCommandCardCatalog.Card>
+        var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentRunCatalogCard>
             {
                 [Commander] = new() { Name = "A" },
                 [Cut] = new() { Name = "B" },
