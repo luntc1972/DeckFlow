@@ -32,4 +32,21 @@ public sealed class AgentWorkbenchCompositionTests
         Assert.Same(firstScope.ServiceProvider.GetRequiredService<IAgentCliRunner>(),
             secondScope.ServiceProvider.GetRequiredService<IAgentCliRunner>());
     }
+
+    /// <summary>Keeps read state, the cache, coordination, and failure history within their scope.</summary>
+    [Fact]
+    public void AddAgentWorkbench_ReadServices_UsesScopedLifetimes()
+    {
+        var services = new ServiceCollection();
+        services.AddAgentWorkbench();
+
+        foreach (var serviceType in new[]
+        {
+            typeof(AgentRunReadCache), typeof(AgentWorkbenchReadStatus),
+            typeof(AgentWorkbenchCoordinator), typeof(AgentCliFailureJournal)
+        })
+        {
+            Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, service => service.ServiceType == serviceType).Lifetime);
+        }
+    }
 }

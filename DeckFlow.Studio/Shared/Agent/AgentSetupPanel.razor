@@ -10,9 +10,14 @@
     <ul>
         @foreach (var problem in Result.Problems)
         {
-            <li>@problem.FixStep</li>
+            <li>@(problem.RunRootCause ?? problem.FixStep)</li>
         }
     </ul>
+    @if (Result.Problems.Any(problem => problem.IsRunRootProblem))
+    {
+        <p>@AgentSetupProblem.RunRootInstruction</p>
+        <p>Restart Studio after changing MTG_DATA_DIR. Studio reads it from its own process environment, so Re-check alone cannot see the change.</p>
+    }
     <p>Setup guide: @AgentSetupResult.SetupGuide</p>
     <button type="button" class="btn btn-secondary" @onclick="OnRecheck">Re-check</button>
 </section>

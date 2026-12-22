@@ -17,9 +17,9 @@ internal sealed class AgentRunService(
     AgentWorkbenchReadStatus readStatus) : IAgentRunService
 {
     internal const string StatusKind = "status";
-    private const string SettingsKind = "settings";
-    private const string SummaryKind = "summary";
-    private const string HistoryKind = "history";
+    internal const string SettingsKind = "settings";
+    internal const string SummaryKind = "summary";
+    internal const string HistoryKind = "history";
     private const string StoredSettingsFailure =
         "Studio read the run status but could not read the run's stored settings, so nothing was guessed.";
 
@@ -57,10 +57,10 @@ internal sealed class AgentRunService(
             var stored = reader.ReadRun(runId);
             cancellationToken.ThrowIfCancellationRequested();
             var spec = stored.Value?.RunSpec;
-            var readAt = stored.ReadAt;
+            var settingsReadAt = stored.ReadAt;
             var fresh = stored.Status == AgentRunReadStatus.Ok && spec is not null;
 
-            if (!fresh && !cache.TryGet(runId, SettingsKind, out spec, out readAt))
+            if (!fresh && !cache.TryGet(runId, SettingsKind, out spec, out settingsReadAt))
             {
                 journal.Record(new(StoredSettingsFailure, "none", operationId,
                 [
@@ -75,16 +75,16 @@ internal sealed class AgentRunService(
 
             if (spec is not null && AgentStatusEnvelopeReader.ReadStatus(envelope, spec.Pool.Mode, spec.Authorization.KnowledgeSource) is { } status)
             {
-                cache.Remember(runId, StatusKind, status, readAt);
+                cache.Remember(runId, StatusKind, status, stored.ReadAt);
                 readStatus.ClearStale(runId, StatusKind);
                 if (fresh)
                 {
-                    cache.Remember(runId, SettingsKind, spec, readAt);
+                    cache.Remember(runId, SettingsKind, spec, settingsReadAt);
                     readStatus.ClearStale(runId, SettingsKind);
                 }
                 else
                 {
-                    readStatus.MarkStale(runId, SettingsKind, readAt);
+                    readStatus.MarkStale(runId, SettingsKind, settingsReadAt);
                 }
 
                 return AgentWorkbenchResult<AgentRunStatus>.Succeeded(operationId, status, "Loaded run status.", status.Status, schemaVersion);
@@ -129,19 +129,21 @@ internal sealed class AgentRunService(
         cancellationToken.ThrowIfCancellationRequested();
         var listing = reader.ListRuns();
         cancellationToken.ThrowIfCancellationRequested();
-        foreach (var skipped in listing.Skipped)
-        {
-            logger.LogInformation("Skipped run folder {RunFolder}: {Reason}", skipped.FolderName, skipped.Reason);
-        }
-
         if (listing.Status != AgentRunReadStatus.Ok)
         {
+            logger.LogWarning("Run listing failed with read status {ReadStatus} (correlation {CorrelationId}).",
+                listing.Status, operationId);
             return Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>.ExecutionFailure(
                 operationId, AgentWorkbenchMessages.RunFolderUnreadable));
         }
 
         var readAt = DateTimeOffset.UtcNow;
         var summaries = listing.Runs.ToDictionary(run => run.RunId);
+        foreach (var skipped in listing.Skipped)
+        {
+            logger.LogInformation("Skipped run folder {RunFolder}: {Reason}", skipped.FolderName, skipped.Reason);
+        }
+
         foreach (var run in listing.Runs)
         {
             cache.Remember(run.RunId, SummaryKind, run, readAt);
@@ -191,8 +193,10 @@ internal sealed class AgentRunService(
         cancellationToken.ThrowIfCancellationRequested();
         var read = reader.ReadRevisionDetail(runId, revisionId);
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(MapRevisionRead(runId, $"revision:{revisionId:D}", read, AgentErrorCode.RevisionNotFound));
+        return Task.FromResult(MapRevisionRead(runId, RevisionKind(revisionId), read, AgentErrorCode.RevisionNotFound));
     }
+
+    internal static string RevisionKind(Guid revisionId) => $"revision:{revisionId:D}";
 
     private AgentWorkbenchResult<T> MapRevisionRead<T>(Guid runId, string kind, AgentRunRead<T> read, AgentErrorCode missingCode)
     {
@@ -210,6 +214,8 @@ internal sealed class AgentRunService(
             return AgentWorkbenchResult<T>.Succeeded(operationId, cached, "Showing the last readable run revisions.");
         }
 
+        logger.LogWarning("Run {RunId} {ReadKind} read failed with read status {ReadStatus} (correlation {CorrelationId}).",
+            runId, kind, read.Status, operationId);
         return read.Status switch
         {
             AgentRunReadStatus.NotFound => AgentWorkbenchResult<T>.Rejected(operationId,

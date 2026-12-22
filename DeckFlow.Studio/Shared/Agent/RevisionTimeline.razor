@@ -1,14 +1,14 @@
 @using DeckFlow.Studio.Models.Agent
 
-@if (Revisions.Count == 0)
+@if (!ReadFailed && Revisions.Count == 0)
 {
     <p>No revisions to display.</p>
 }
-else if (Analyze)
+else if (!ReadFailed && Analyze)
 {
     @Lineage(null, new HashSet<string>())
 }
-else
+else if (!ReadFailed)
 {
     <div class="revision-history-list">
         <ul class="list-unstyled mb-2">
@@ -28,6 +28,8 @@ else
 @code {
     /// <summary>The revisions in this run.</summary>
     [Parameter] public IReadOnlyList<AgentRevisionEntry> Revisions { get; init; } = [];
+    /// <summary>Whether the history read failed.</summary>
+    [Parameter] public bool ReadFailed { get; init; }
     /// <summary>Whether to display Analyze lineage.</summary>
     [Parameter] public bool Analyze { get; init; }
     /// <summary>The current revision identifier.</summary>

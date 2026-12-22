@@ -17,6 +17,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
 {
     private const string Root = @"C:\fake-runs";
     private static readonly DateTimeOffset ReadAt = AgentRunServiceTests.RunStartedAt;
+    private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>Registers standard Studio page services.</summary>
     public AgentWorkbenchSetupPanelTests()
@@ -69,6 +70,30 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.Equal(2, setup.Calls);
     }
 
+    /// <summary>Shows two root causes with one shared action and explains when Studio must restart.</summary>
+    [Fact]
+    public void AgentSetupPanel_MultipleRunRootProblems_ShowsSharedInstructionOnce()
+    {
+        var result = FakeAgentSetupCheck.Ready(Root) with
+        {
+            Problems =
+            [
+                AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootInvalid, "The MTG_DATA_DIR path is a file."),
+                AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.UnsupportedVolume, "The MTG_DATA_DIR path is not on a local NTFS drive.")
+            ]
+        };
+
+        var panel = Render<AgentSetupPanel>(parameters => parameters.Add(p => p.Result, result));
+
+        Assert.Collection(panel.FindAll("li"),
+            item => Assert.Equal("The MTG_DATA_DIR path is a file.", item.TextContent),
+            item => Assert.Equal("The MTG_DATA_DIR path is not on a local NTFS drive.", item.TextContent));
+        Assert.Single(panel.FindAll("p"), p => p.TextContent.Contains(@"%LOCALAPPDATA%\DeckFlow", StringComparison.Ordinal));
+        Assert.Contains("Restart Studio", panel.Markup);
+        Assert.Contains("process environment", panel.Markup);
+        Assert.DoesNotContain(Root, panel.Find("ul").TextContent);
+    }
+
     /// <summary>Loads the library on the existing page after setup is fixed.</summary>
     [Fact]
     public void AgentWorkbench_RecheckAfterFix_LoadsLibraryWithoutReload()
@@ -79,7 +104,8 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
 
         page.Find("button.btn-secondary").Click();
 
-        page.WaitForAssertion(() => Assert.Equal("Run library", page.Find("#run-library-heading").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("Sample Tune run",
+            page.Find(".run-library a[href='agent-workbench?run=sample-tune']").TextContent));
         Assert.Empty(page.FindComponents<AgentSetupPanel>());
         Assert.Equal(2, setup.Calls);
     }
@@ -94,6 +120,108 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");
         page.WaitForAssertion(() => Assert.Equal("Sample Tune run", page.Find("h1").TextContent));
         AssertRoot(page, Root);
+    }
+
+    /// <summary>Returns to the library when status fails and only a different read is stale.</summary>
+    [Fact]
+    public async Task AgentWorkbench_StatusFailsWithOnlyHistoryStale_DropsRunView()
+    {
+        Services.AddPreviewAgentWorkbench();
+        var run = new FakeAgentServices(AgentMode.Tune);
+        var service = ArrangeRuns(run);
+        service.Reject(run.RunId, 2, Reject("Status failed."));
+        Navigate(run.RunId);
+        var page = Render<AgentWorkbench>();
+        Services.GetRequiredService<AgentWorkbenchReadStatus>().MarkStale(run.RunId, "history", ReadAt);
+
+        using var command = Reserve(run.RunId);
+        await page.InvokeAsync(command.Dispose).WaitAsync(TestTimeout);
+        await page.Instance.CompletionRefresh.WaitAsync(TestTimeout);
+
+        Assert.Null(Services.GetRequiredService<AgentWorkbenchCoordinator>().GetSnapshot(run.RunId.ToString()));
+    }
+
+    /// <summary>Shows a failed listing and clears its alert after a successful listing.</summary>
+    [Fact]
+    public void AgentWorkbench_ListingFails_ShowsAlertUntilSuccessfulListing()
+    {
+        Services.AddPreviewAgentWorkbench();
+        var service = ArrangeRuns();
+        const string message = "Studio could not list the runs.";
+        service.ListFailure = message;
+        Services.GetRequiredService<AgentWorkbenchReadStatus>().SetSkipped(2);
+
+        var page = Render<AgentWorkbench>();
+
+        Assert.Equal(message, page.Find("[role='alert']").TextContent.Trim());
+        Assert.DoesNotContain("No runs found.", page.Markup);
+        Assert.DoesNotContain("were skipped", page.Markup);
+        Assert.Contains(page.FindAll("button"), button => button.TextContent.Trim() == "New run");
+
+        service.ListFailure = null;
+        var retry = Render<AgentWorkbench>();
+        Assert.Empty(retry.FindAll("[role='alert']"));
+        Assert.Contains("No runs found.", retry.Markup);
+    }
+
+    /// <summary>Shows each failed revision read once, keeps the deck, and scopes the alert to the loaded run.</summary>
+    [Theory]
+    [InlineData("History failed.")]
+    [InlineData("Detail failed.")]
+    public void AgentWorkbench_RevisionReadsFail_ShowsDistinctAlertsAndKeepsRun(string detailFailure)
+    {
+        Services.AddPreviewAgentWorkbench();
+        var run = new FakeAgentServices(AgentMode.Tune);
+        var other = new FakeAgentServices(AgentMode.Tune);
+        var service = ArrangeRuns(run, other);
+        const string historyFailure = "History failed.";
+        service.StatusDeck = [new() { CardId = Guid.NewGuid(), Name = "Island", Quantity = 3, Zone = AgentZone.MainDeck }];
+        service.HistoryFailure = (run.RunId, historyFailure);
+        service.DetailFailure = (run.RunId, detailFailure);
+        Navigate(run.RunId);
+
+        var page = Render<AgentWorkbench>();
+
+        Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent);
+        Assert.Contains("Island", page.Find("#workbench-deck").TextContent);
+        Assert.Equal(new[] { historyFailure, detailFailure }.Distinct(),
+            page.FindAll("[role='alert']").Select(alert => alert.TextContent.Trim()));
+        page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+        Assert.DoesNotContain("No revisions to display.", page.Markup);
+
+        Navigate(other.RunId);
+        page.WaitForAssertion(() => Assert.Equal(other.RunId.ToString(), page.Find("h1").TextContent));
+        Assert.Empty(page.FindAll("[role='alert']"));
+
+        service.HistoryFailure = null;
+        service.DetailFailure = null;
+        Navigate(run.RunId);
+        page.WaitForAssertion(() => Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent));
+        Assert.Empty(page.FindAll("[role='alert']"));
+    }
+
+    /// <summary>Retains the newer revision failure when a previous read of the same run completes late.</summary>
+    [Fact]
+    public async Task LoadAsync_EarlierRevisionReadFailsLate_KeepsNewerRevisionFailure()
+    {
+        Services.AddPreviewAgentWorkbench();
+        var run = new FakeAgentServices(AgentMode.Tune);
+        var service = ArrangeRuns(run);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var key = run.RunId.ToString();
+        var gate = new StatusGate();
+        service.HistoryGate = gate;
+        service.HistoryFailure = (run.RunId, "Earlier history failure.");
+
+        var earlier = coordinator.LoadAsync(key);
+        await gate.Entered.Task.WaitAsync(TestTimeout);
+        service.HistoryGate = null;
+        service.HistoryFailure = (run.RunId, "Newer history failure.");
+        Assert.NotNull(await coordinator.LoadAsync(key).WaitAsync(TestTimeout));
+
+        gate.Release.SetResult();
+        await earlier.WaitAsync(TestTimeout);
+        Assert.Equal("Newer history failure.", coordinator.GetRevisionFailures(key).History);
     }
 
     /// <summary>Keeps the correlated status failure after loading the library.</summary>
@@ -229,13 +357,108 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.Contains($"Still running: propose (started {ReadAt.ToLocalTime():HH:mm:ss}). Studio will show the result from the run status when it ends.",
             page.Markup);
 
-        await page.InvokeAsync(reservation.Dispose);
+        await page.InvokeAsync(reservation.Dispose).WaitAsync(TestTimeout);
 
         page.WaitForAssertion(() =>
         {
             Assert.Equal(2, service.Count(run.RunId));
             Assert.DoesNotContain("Still running:", page.Markup);
         });
+    }
+
+    /// <summary>Allows the next completion to refresh after an earlier refresh throws.</summary>
+    [Fact]
+    public async Task AgentWorkbench_CompletionRefreshThrows_NextCompletionRerunsStatus()
+    {
+        Services.AddPreviewAgentWorkbench();
+        var run = new FakeAgentServices(AgentMode.Tune);
+        var service = ArrangeRuns(run);
+        service.Throw(run.RunId, 2);
+        Navigate(run.RunId);
+        var page = Render<AgentWorkbench>();
+
+        using var first = Reserve(run.RunId);
+        await page.InvokeAsync(first.Dispose).WaitAsync(TestTimeout);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => page.Instance.CompletionRefresh.WaitAsync(TestTimeout));
+        using var second = Reserve(run.RunId);
+        await page.InvokeAsync(second.Dispose).WaitAsync(TestTimeout);
+
+        Assert.Equal(3, service.Count(run.RunId));
+        await page.Instance.CompletionRefresh.WaitAsync(TestTimeout);
+    }
+
+    /// <summary>Stops reading status after the component is disposed or a load leaves no run to observe.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AgentWorkbench_CompletionAfterDisposalOrFailedLoad_SkipsStatusRead(bool failLoad)
+    {
+        Services.AddPreviewAgentWorkbench();
+        var run = new FakeAgentServices(AgentMode.Tune);
+        var service = ArrangeRuns(run);
+        if (failLoad)
+        {
+            service.Reject(run.RunId, 1, Reject("Status failed."));
+        }
+
+        Navigate(run.RunId);
+        var page = Render<AgentWorkbench>();
+        using var command = Reserve(run.RunId);
+        if (failLoad)
+        {
+            Assert.NotNull(page.Find("#run-library-heading"));
+            await page.InvokeAsync(command.Dispose).WaitAsync(TestTimeout);
+        }
+        else
+        {
+            await DisposeComponentsAsync();
+            command.Dispose();
+        }
+
+        Assert.Equal(1, service.Count(run.RunId));
+    }
+
+    /// <summary>Ignores a completion already queued on the dispatcher when disposal takes place.</summary>
+    [Fact]
+    public async Task AgentWorkbench_QueuedCompletionAfterDisposal_SkipsStatusRead()
+    {
+        Services.AddPreviewAgentWorkbench();
+        var run = new FakeAgentServices(AgentMode.Tune);
+        var service = ArrangeRuns(run);
+        Navigate(run.RunId);
+        var page = Render<AgentWorkbench>();
+        using var command = Reserve(run.RunId);
+        using var dispatched = new ManualResetEventSlim();
+
+        await page.InvokeAsync(async () =>
+        {
+            var release = Task.Run(() =>
+            {
+                command.Dispose();
+                dispatched.Set();
+            });
+            Assert.True(dispatched.Wait(TestTimeout));
+            Assert.Equal(1, service.Count(run.RunId));
+            await DisposeComponentsAsync();
+            await release.WaitAsync(TestTimeout);
+        }).WaitAsync(TestTimeout);
+
+        await Renderer.Dispatcher.InvokeAsync(() => Assert.Equal(1, service.Count(run.RunId))).WaitAsync(TestTimeout);
+    }
+
+    /// <summary>Passes the skipped folder count from the coordinator into the library.</summary>
+    [Fact]
+    public void AgentWorkbench_ListingSkipsFolders_PassesCountToLibrary()
+    {
+        Services.AddPreviewAgentWorkbench();
+        ArrangeRuns();
+        Services.GetRequiredService<AgentWorkbenchReadStatus>().SetSkipped(2);
+
+        var page = Render<AgentWorkbench>();
+
+        Assert.Equal(2, page.FindComponent<RunLibrary>().Instance.SkippedCount);
+        Assert.Contains("2 run folders could not be read and were skipped.", page.Markup);
     }
 
     /// <summary>Discards a successful refresh after navigation to another run.</summary>
@@ -285,16 +508,16 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.Equal(runA.RunId.ToString(), page.Find("h1").TextContent);
         try
         {
-            await page.InvokeAsync(reservation.Dispose);
+            await page.InvokeAsync(reservation.Dispose).WaitAsync(TestTimeout);
             Assert.Equal(2, service.Count(runA.RunId));
             var refresh = page.Instance.CompletionRefresh;
             Assert.False(refresh.IsCompleted);
 
-            await page.InvokeAsync(() => Navigate(runB.RunId));
+            await page.InvokeAsync(() => Navigate(runB.RunId)).WaitAsync(TestTimeout);
             page.WaitForAssertion(() => AssertRunB(page, runB.RunId, failureB));
 
             gate.Release.SetResult();
-            await refresh;
+            await refresh.WaitAsync(TestTimeout);
             page.Render();
             AssertRunB(page, runB.RunId, failureB);
             Assert.DoesNotContain("Run A failed.", page.Markup);
@@ -324,19 +547,19 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         try
         {
             Assert.Equal(1, service.Count(run.RunId));
-            await page.InvokeAsync(reservation.Dispose);
+            await page.InvokeAsync(reservation.Dispose).WaitAsync(TestTimeout);
             Assert.Equal(1, service.Count(run.RunId));
             gate.Release.SetResult();
-            await refreshGate.Entered.Task;
+            await refreshGate.Entered.Task.WaitAsync(TestTimeout);
             if (!failFirst)
             {
                 page.WaitForAssertion(() => Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent));
             }
 
             var refresh = Task.CompletedTask;
-            await page.InvokeAsync(() => { refresh = page.Instance.CompletionRefresh; });
+            await page.InvokeAsync(() => { refresh = page.Instance.CompletionRefresh; }).WaitAsync(TestTimeout);
             refreshGate.Release.SetResult();
-            await refresh;
+            await refresh.WaitAsync(TestTimeout);
             page.WaitForAssertion(() => Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent));
             Assert.Empty(page.FindComponents<AgentCliFailureNotice>());
             Assert.DoesNotContain("Still running:", page.Markup);
@@ -413,12 +636,20 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         private readonly Dictionary<Guid, int> _calls = [];
         private readonly Dictionary<(Guid Run, int Call), StatusGate> _gates = [];
         private readonly Dictionary<(Guid Run, int Call), AgentCliFailure> _failures = [];
+        private readonly HashSet<(Guid Run, int Call)> _throws = [];
 
         internal int ListCalls { get; private set; }
+        internal string? ListFailure { get; set; }
+        internal (Guid Run, string Message)? HistoryFailure { get; set; }
+        internal (Guid Run, string Message)? DetailFailure { get; set; }
+        internal IReadOnlyList<AgentRunDeckEntry>? StatusDeck { get; set; }
+        internal StatusGate? HistoryGate { get; set; }
 
         internal int Count(Guid runId) => _calls.GetValueOrDefault(runId);
 
         internal void Reject(Guid runId, int call, AgentCliFailure failure) => _failures.Add((runId, call), failure);
+
+        internal void Throw(Guid runId, int call) => _throws.Add((runId, call));
 
         internal StatusGate Hold(Guid runId, int call)
         {
@@ -430,6 +661,11 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         public async Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId, CancellationToken cancellationToken)
         {
             var call = _calls[runId] = Count(runId) + 1;
+            if (_throws.Contains((runId, call)))
+            {
+                throw new InvalidOperationException("Status read failed.");
+            }
+
             var result = _failures.TryGetValue((runId, call), out var failure)
                 ? new AgentWorkbenchResult<AgentRunStatus>
                 {
@@ -442,26 +678,46 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             if (_gates.TryGetValue((runId, call), out var gate))
             {
                 gate.Entered.SetResult();
-                await gate.Release.Task.WaitAsync(cancellationToken);
+                await gate.Release.Task.WaitAsync(TestTimeout, cancellationToken);
             }
 
-            return result;
+            return result.Value is { } status && StatusDeck is { } deck
+                ? result with { Value = status with { Decklist = deck } }
+                : result;
         }
 
         public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>> ListRunsAsync(
             AgentRunListFilter filter, CancellationToken cancellationToken)
         {
             ListCalls++;
+            if (ListFailure is { } message)
+            {
+                return Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>.ExecutionFailure(Guid.NewGuid(), message));
+            }
+
             return Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>.Succeeded(Guid.NewGuid(), [], "Listed runs."));
         }
 
-        public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(
-            Guid runId, CancellationToken cancellationToken) =>
-            _runs[runId].GetRevisionHistoryAsync(runId, cancellationToken);
+        public async Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(
+            Guid runId, CancellationToken cancellationToken)
+        {
+            var result = HistoryFailure is { } history && history.Run == runId
+                ? AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>.ExecutionFailure(Guid.NewGuid(), history.Message)
+                : await _runs[runId].GetRevisionHistoryAsync(runId, cancellationToken);
+            if (HistoryGate is { } gate)
+            {
+                gate.Entered.SetResult();
+                await gate.Release.Task.WaitAsync(TestTimeout, cancellationToken);
+            }
+
+            return result;
+        }
 
         public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(
             Guid runId, Guid revisionId, CancellationToken cancellationToken) =>
-            _runs[runId].GetRevisionAsync(runId, revisionId, cancellationToken);
+            DetailFailure is { } detail && detail.Run == runId
+                ? Task.FromResult(AgentWorkbenchResult<AgentRunRevisionDetail>.ExecutionFailure(Guid.NewGuid(), detail.Message))
+                : _runs[runId].GetRevisionAsync(runId, revisionId, cancellationToken);
 
         public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(
             AgentDraftRunSpecRequest request, CancellationToken cancellationToken) =>

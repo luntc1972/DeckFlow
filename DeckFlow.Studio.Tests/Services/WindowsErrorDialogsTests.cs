@@ -52,6 +52,7 @@ public sealed class WindowsErrorDialogsTests
     }
 
     /// <summary>Verifies an invalid executable fails to start without blocking the caller.</summary>
+    /// <remarks><see cref="Suppress_WindowsWithExistingFlags_AddsCriticalErrorFlagIdempotently"/> verifies the flag itself.</remarks>
     [Fact]
     public async Task Suppress_InvalidExecutable_StartFailsWithoutBlocking()
     {

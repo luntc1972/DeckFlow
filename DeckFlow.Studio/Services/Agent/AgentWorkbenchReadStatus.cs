@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.ObjectModel;
 
 namespace DeckFlow.Studio.Services.Agent;
 
@@ -11,11 +10,9 @@ public sealed class AgentWorkbenchReadStatus
     /// <summary>The number of folders omitted from the last successful listing.</summary>
     public int SkippedRunFolders { get; private set; }
 
-    /// <summary>The earliest read time among the stale reads for each affected run.</summary>
-    public IReadOnlyDictionary<Guid, DateTimeOffset> StaleRuns =>
-        new ReadOnlyDictionary<Guid, DateTimeOffset>(_staleReads.ToArray()
-            .GroupBy(read => read.Key.RunId)
-            .ToDictionary(run => run.Key, run => run.Min(read => read.Value)));
+    /// <summary>Returns the time of the last successful read of this kind if it is stale.</summary>
+    internal DateTimeOffset? GetStaleSince(Guid runId, string kind) =>
+        _staleReads.TryGetValue((runId, kind), out var readAt) ? readAt : null;
 
     internal void MarkStale(Guid runId, string kind, DateTimeOffset readAt) => _staleReads[(runId, kind)] = readAt;
 

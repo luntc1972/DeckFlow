@@ -76,6 +76,7 @@ public sealed class AgentSetupCheckTests : IDisposable
         Assert.False(result.IsReady);
         var problem = Assert.Single(result.Problems);
         Assert.Equal(AgentSetupProblemKind.RunRootNotSet, problem.Kind);
+        Assert.StartsWith("MTG_DATA_DIR is not set.", problem.FixStep);
         AssertDataFolderExample(problem.FixStep);
         Assert.Equal("not set", result.RunRootDisplay);
         Assert.Equal("not checked (no run root)", result.VolumeLabel);
@@ -97,6 +98,7 @@ public sealed class AgentSetupCheckTests : IDisposable
         Assert.False(result.IsReady);
         var problem = Assert.Single(result.Problems);
         Assert.Equal(AgentSetupProblemKind.RunRootInvalid, problem.Kind);
+        Assert.StartsWith("MTG_DATA_DIR is not a usable Windows folder path.", problem.FixStep);
         AssertDataFolderExample(problem.FixStep);
         Assert.Equal(configuredRoot, result.RunRootDisplay);
         Assert.Equal("not checked (run root not usable)", result.VolumeLabel);
@@ -125,7 +127,40 @@ public sealed class AgentSetupCheckTests : IDisposable
         Assert.False(result.IsReady);
         var problem = Assert.Single(result.Problems);
         Assert.Equal(AgentSetupProblemKind.RunRootInsideGitWorktree, problem.Kind);
+        Assert.StartsWith("The MTG_DATA_DIR folder is inside a Git worktree.", problem.FixStep);
         AssertDataFolderExample(problem.FixStep);
+    }
+
+    /// <summary>Rejects a file or missing directory after link inspection and still checks the volume.</summary>
+    [Theory]
+    [InlineData(FileAttributes.Normal, "is a file")]
+    [InlineData(null, "does not exist")]
+    public void Check_RunRootIsFileOrMissing_ReportsInvalidAndChecksVolume(FileAttributes? attributes, string cause)
+    {
+        var root = Path.Combine(_directory.FullName, "unusable");
+        _host.Variables[IAgentHostEnvironment.RunRootVariable] = root;
+        var inspectedLinks = false;
+        var check = CreateCheck(path =>
+        {
+            Assert.Equal(root, path);
+            inspectedLinks = true;
+            return false;
+        }, path =>
+        {
+            Assert.True(inspectedLinks);
+            Assert.Equal(root, path);
+            return attributes;
+        });
+
+        var result = check.Check();
+
+        Assert.False(result.IsReady);
+        var problem = Assert.Single(result.Problems);
+        Assert.Equal(AgentSetupProblemKind.RunRootInvalid, problem.Kind);
+        Assert.Contains(cause, problem.FixStep);
+        Assert.Equal(AgentRunRootVolume.LocalFixedNtfs, result.Volume);
+        Assert.Equal(1, _probe.Calls);
+        Assert.False(Directory.Exists(root));
     }
 
     /// <summary>Reports a link or junction in an ancestor of the run root.</summary>
@@ -195,6 +230,7 @@ public sealed class AgentSetupCheckTests : IDisposable
         Assert.False(result.IsReady);
         var problem = Assert.Single(result.Problems);
         Assert.Equal(AgentSetupProblemKind.UnsupportedVolume, problem.Kind);
+        Assert.StartsWith("The MTG_DATA_DIR path is not on a local NTFS drive.", problem.FixStep);
         AssertDataFolderExample(problem.FixStep);
         Assert.Equal(volume, result.Volume);
         Assert.Equal(label, result.VolumeLabel);
@@ -304,7 +340,7 @@ public sealed class AgentSetupCheckTests : IDisposable
     /// <inheritdoc />
     public void Dispose() => _directory.Delete(recursive: true);
 
-    private AgentSetupCheck CreateCheck(Func<string, bool>? inspectRoot = null)
+    private AgentSetupCheck CreateCheck(Func<string, bool>? inspectRoot = null, Func<string, FileAttributes?>? rootAttributes = null)
     {
         var options = new OptionsMonitor<AgentWorkbenchOptions>(
             new OptionsFactory<AgentWorkbenchOptions>([], []),
@@ -312,9 +348,10 @@ public sealed class AgentSetupCheckTests : IDisposable
             new OptionsCache<AgentWorkbenchOptions>());
         var locator = new AgentCliLocator(options, _host);
         var timeProvider = new FakeSuppressionTimeProvider(CheckedAt);
-        return inspectRoot is null
+        return inspectRoot is null && rootAttributes is null
             ? new AgentSetupCheck(_host, _probe, locator, timeProvider)
-            : new AgentSetupCheck(_host, _probe, locator, timeProvider, inspectRoot);
+            : new AgentSetupCheck(_host, _probe, locator, timeProvider,
+                inspectRoot ?? AgentRunRootRules.HasReparsePointComponent, rootAttributes);
     }
 
     private IServiceCollection CreateWorkbenchServices(IConfiguration configuration)

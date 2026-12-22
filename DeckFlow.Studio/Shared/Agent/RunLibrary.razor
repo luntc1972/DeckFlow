@@ -3,7 +3,11 @@
 
 <section aria-labelledby="run-library-heading">
     <h2 id="run-library-heading">Run library</h2>
-    @if (SkippedCount == 1)
+    @if (Failure is not null)
+    {
+        <p role="alert">@Failure</p>
+    }
+    else if (SkippedCount == 1)
     {
         <p>1 run folder could not be read and was skipped. The Studio log lists why.</p>
     }
@@ -34,11 +38,11 @@
             }
         </select>
     </label>
-    @if (VisibleRuns.Length == 0)
+    @if (Failure is null && VisibleRuns.Length == 0)
     {
         <p>@(Runs.Count == 0 ? "No runs found." : "No runs match these filters.")</p>
     }
-    else
+    else if (Failure is null)
     {
         <ul class="run-library">
             @foreach (var run in VisibleRuns)
@@ -69,6 +73,9 @@
 
     /// <summary>Gets or sets the number of run folders skipped during listing.</summary>
     [Parameter] public int SkippedCount { get; set; }
+
+    /// <summary>The failure sentence from the last listing, when present.</summary>
+    [Parameter] public string? Failure { get; set; }
 
     private string _mode = "";
     private string _status = "";

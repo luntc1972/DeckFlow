@@ -107,6 +107,8 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
             File.WriteAllText(Path.Combine(_root, "agent-runs"), string.Empty);
         }
 
+        var logs = new CapturingLoggerProvider();
+        Services.AddLogging(logging => logging.AddProvider(logs));
         Services.AddStoreBackedAgentWorkbench(useRelativeRoot ? "relative-root" : _root);
         Assert.Equal(expectedStatus, Services.GetRequiredService<AgentRunStoreReader>().ListRuns().Status);
 
@@ -114,6 +116,8 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
 
         Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
         Assert.Equal(AgentWorkbenchMessages.RunFolderUnreadable, result.Message);
+        var warning = Assert.Single(logs.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Equal($"Run listing failed with read status {expectedStatus} (correlation {result.OperationId}).", warning.Message);
     }
 
     /// <summary>Checks that a skipped folder is logged without failing the listing.</summary>
@@ -278,10 +282,10 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
         Assert.Equal("The agent request timed out.", result.Message);
         Assert.Equal(result.Message, Journal.Find(result.OperationId)?.Sentence);
-        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.StatusKind));
 
         Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
-        Assert.False(ReadStatus.StaleRuns.ContainsKey(runId));
+        Assert.Null(ReadStatus.GetStaleSince(runId, AgentRunService.StatusKind));
     }
 
     /// <summary>Leaves scoped read state intact when the caller cancels or the CLI reports an active command.</summary>
@@ -316,7 +320,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.True(cache.TryGet<AgentRunStatus>(runId, "status", out var cached, out var readAt));
         Assert.Same(initial.Value, cached);
         Assert.Equal(RunStartedAt, readAt);
-        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.StatusKind));
     }
 
     /// <summary>Reports missing, corrupt, and unsupported stored settings without defaulting either setting.</summary>
@@ -383,7 +387,33 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         var status = Assert.IsType<AgentRunStatus>(result.Value);
         Assert.Equal(AgentPoolMode.AllLegal, status.Pool);
         Assert.Equal(AgentProvider.ProductionCategories, status.KnowledgeSource);
-        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.SettingsKind));
+    }
+
+    /// <summary>Uses separate read times for fresh status and cached settings.</summary>
+    [Fact]
+    public async Task GetStatusAsync_SettingsFallbackThenStatusFailure_UsesLatestStatusReadTime()
+    {
+        var clock = new ManualAgentTimeProvider();
+        Services.AddSingleton<TimeProvider>(clock);
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var reply = CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId));
+        runner.Enqueue(reply);
+        runner.Enqueue(reply);
+        runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+
+        var firstRead = clock.GetUtcNow();
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        File.WriteAllText(StatePath(_root, runId), "garbage");
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var secondRead = clock.GetUtcNow();
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, (await RunService.GetStatusAsync(runId)).Outcome);
+
+        Assert.Equal(firstRead, ReadStatus.GetStaleSince(runId, AgentRunService.SettingsKind));
+        Assert.Equal(secondRead, ReadStatus.GetStaleSince(runId, AgentRunService.StatusKind));
     }
 
     /// <summary>Keeps cached runs in the listing with the time of the original read, even after filtering.</summary>
@@ -403,7 +433,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
 
         Assert.Equal(runId, Assert.Single(second.Value!).RunId);
         Assert.Empty(filtered.Value!);
-        Assert.InRange(ReadStatus.StaleRuns[runId], started, finished);
+        Assert.InRange(ReadStatus.GetStaleSince(runId, AgentRunService.SummaryKind)!.Value, started, finished);
         Assert.Equal(0, ReadStatus.SkippedRunFolders);
     }
 
@@ -420,15 +450,15 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         var state = File.ReadAllBytes(path);
         File.WriteAllText(path, "garbage");
         Assert.Equal(runId, Assert.Single((await RunService.ListRunsAsync(new())).Value!).RunId);
-        Assert.Equal(firstReadAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(firstReadAt, ReadStatus.GetStaleSince(runId, AgentRunService.SummaryKind));
         File.WriteAllBytes(path, state);
 
         runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
         Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
-        Assert.Equal(firstReadAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(firstReadAt, ReadStatus.GetStaleSince(runId, AgentRunService.SummaryKind));
 
         Assert.Equal(runId, Assert.Single((await RunService.ListRunsAsync(new())).Value!).RunId);
-        Assert.Empty(ReadStatus.StaleRuns);
+        Assert.Null(ReadStatus.GetStaleSince(runId, AgentRunService.SummaryKind));
     }
 
     /// <summary>Counts unreadable folders before filtering and preserves the count if listing fails.</summary>
@@ -443,7 +473,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
 
         Assert.Empty(result.Value!);
         Assert.Equal(1, ReadStatus.SkippedRunFolders);
-        Assert.Empty(ReadStatus.StaleRuns);
+        Assert.Null(ReadStatus.GetStaleSince(runId, AgentRunService.SummaryKind));
 
         var runs = Path.Combine(_root, "agent-runs");
         Directory.Move(runs, Path.Combine(_root, "moved-runs"));
@@ -474,7 +504,8 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Equal(AgentWorkbenchOutcome.Succeeded, staleDetail.Outcome);
         Assert.Same(history.Value, staleHistory.Value);
         Assert.Same(detail.Value, staleDetail.Value);
-        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.HistoryKind));
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.RevisionKind(revisionId)));
         Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, (await RunService.GetRevisionAsync(runId, Guid.NewGuid())).Outcome);
     }
 
@@ -490,14 +521,14 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         var state = File.ReadAllBytes(path);
         File.WriteAllText(path, "garbage");
         Assert.Same(first.Value, (await RunService.GetRevisionHistoryAsync(runId)).Value);
-        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.HistoryKind));
         File.WriteAllBytes(path, state);
 
         Assert.Equal(runId, Assert.Single((await RunService.ListRunsAsync(new())).Value!).RunId);
-        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.HistoryKind));
 
         Assert.Equal(revisionId, Assert.Single((await RunService.GetRevisionHistoryAsync(runId)).Value!).RevisionId);
-        Assert.Empty(ReadStatus.StaleRuns);
+        Assert.Null(ReadStatus.GetStaleSince(runId, AgentRunService.HistoryKind));
     }
 
     /// <summary>Clears the recovered revision's mark and retains the mark for a different revision.</summary>
@@ -513,16 +544,18 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         File.WriteAllText(path, "garbage");
         Assert.Same(first.Value, (await RunService.GetRevisionAsync(runId, revisionId)).Value);
         var later = RunStartedAt.AddMinutes(1);
-        ReadStatus.MarkStale(runId, $"revision:{Guid.NewGuid():D}", later);
-        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        var otherRevision = AgentRunService.RevisionKind(Guid.NewGuid());
+        ReadStatus.MarkStale(runId, otherRevision, later);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.RevisionKind(revisionId)));
         File.WriteAllBytes(path, state);
 
         var recovered = await RunService.GetRevisionAsync(runId, revisionId);
         Assert.Equal(revisionId, recovered.Value!.Lineage.RevisionId);
-        Assert.Equal(later, ReadStatus.StaleRuns[runId]);
+        Assert.Null(ReadStatus.GetStaleSince(runId, AgentRunService.RevisionKind(revisionId)));
+        Assert.Equal(later, ReadStatus.GetStaleSince(runId, otherRevision));
     }
 
-    /// <summary>Reports the earliest stale read and advances when that mark is cleared.</summary>
+    /// <summary>Reports each stale read independently and clears only the requested mark.</summary>
     [Fact]
     public void StaleRuns_TwoReadKindsWithDifferentTimes_ReturnsEarliestRemainingTime()
     {
@@ -532,10 +565,11 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         status.MarkStale(runId, "status", RunStartedAt);
         status.MarkStale(runId, "history", later);
 
-        Assert.Equal(RunStartedAt, Assert.Single(status.StaleRuns).Value);
+        Assert.Equal(RunStartedAt, status.GetStaleSince(runId, "status"));
 
         status.ClearStale(runId, "status");
-        Assert.Equal(later, Assert.Single(status.StaleRuns).Value);
+        Assert.Null(status.GetStaleSince(runId, "status"));
+        Assert.Equal(later, status.GetStaleSince(runId, "history"));
     }
 
     /// <summary>Rejects missing history and missing revisions with their distinct codes.</summary>
@@ -569,6 +603,41 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, detail.Outcome);
         Assert.Contains("different DeckFlow build wrote this run", history.Message);
         Assert.Contains("different DeckFlow build wrote this run", detail.Message);
+    }
+
+    /// <summary>Reads must ignore cached history and detail after deletion or a format change.</summary>
+    [Theory]
+    [InlineData(false, AgentWorkbenchOutcome.Rejected)]
+    [InlineData(true, AgentWorkbenchOutcome.ExecutionFailure)]
+    public async Task GetRevisionAsync_NonTransientFailureWithCache_ReturnsFailure(bool unsupported, AgentWorkbenchOutcome outcome)
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var logs = new CapturingLoggerProvider();
+        Services.AddLogging(logging => logging.AddProvider(logs));
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        Assert.NotNull((await RunService.GetRevisionHistoryAsync(runId)).Value);
+        Assert.NotNull((await RunService.GetRevisionAsync(runId, revisionId)).Value);
+        var path = StatePath(_root, runId);
+        if (unsupported)
+        {
+            WriteUnsupportedState(path);
+        }
+        else
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+
+        var history = await RunService.GetRevisionHistoryAsync(runId);
+        var detail = await RunService.GetRevisionAsync(runId, revisionId);
+
+        Assert.Equal(outcome, history.Outcome);
+        Assert.Null(history.Value);
+        Assert.Equal(outcome, detail.Outcome);
+        Assert.Null(detail.Value);
+        var readStatus = unsupported ? AgentRunReadStatus.UnsupportedFormat : AgentRunReadStatus.NotFound;
+        Assert.Collection(logs.Logger.Entries.Where(entry => entry.Level == LogLevel.Warning),
+            entry => Assert.Equal($"Run {runId} history read failed with read status {readStatus} (correlation {history.OperationId}).", entry.Message),
+            entry => Assert.Equal($"Run {runId} revision:{revisionId:D} read failed with read status {readStatus} (correlation {detail.OperationId}).", entry.Message));
     }
 
     private FakeAgentCliRunner RegisterRunner(CapturingLoggerProvider? loggerProvider = null)

@@ -59,11 +59,32 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
 
         Assert.Equal(key, listed.RunId);
         Assert.Equal(RunStartedAt, Coordinator.GetStaleSince(key));
-        Assert.Equal(RunStartedAt, listed.StaleSince);
+        Assert.Null(listed.StaleSince);
         Assert.Same(snapshot, Coordinator.GetSnapshot(key));
 
         _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
         Assert.NotNull(await Coordinator.LoadAsync(key));
+        Assert.Null(Coordinator.GetStaleSince(key));
+    }
+
+    /// <summary>Ignores the library mark and marks from revisions that are no longer current.</summary>
+    [Fact]
+    public async Task GetStaleSince_CurrentRevisionChanges_IgnoresSummaryAndPreviousRevision()
+    {
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var key = runId.ToString();
+        var readStatus = Services.GetRequiredService<AgentWorkbenchReadStatus>();
+        readStatus.MarkStale(runId, "summary", RunStartedAt);
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+        Assert.NotNull(await Coordinator.LoadAsync(key));
+        Assert.Null(Coordinator.GetStaleSince(key));
+
+        readStatus.MarkStale(runId, $"revision:{revisionId:D}", RunStartedAt);
+        Assert.Equal(RunStartedAt, Coordinator.GetStaleSince(key));
+
+        var nextRevision = Guid.NewGuid();
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, nextRevision)));
+        Assert.Equal(nextRevision.ToString(), (await Coordinator.LoadAsync(key))!.CurrentRevisionId);
         Assert.Null(Coordinator.GetStaleSince(key));
     }
 
@@ -135,6 +156,27 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
         Assert.Same(failure, Coordinator.GetLoadFailure(fake.RunId.ToString()));
     }
 
+    /// <summary>Keeps the newer failure when an earlier load for the same run fails late.</summary>
+    [Fact]
+    public async Task LoadAsync_EarlierLoadForSameRunFailsLate_KeepsNewerFailure()
+    {
+        var runId = Guid.NewGuid();
+        var key = runId.ToString();
+        var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(pending.Task);
+        _runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+
+        var earlier = Coordinator.LoadAsync(key);
+        Assert.Null(await Coordinator.LoadAsync(key));
+        var newer = Assert.IsType<AgentCliFailure>(Coordinator.GetLoadFailure(key));
+
+        pending.SetResult(CliResult(AgentCliCompletion.Exited, 4, StatusReply(runId, Guid.NewGuid(), ok: false,
+            error: """{"code":"StateMissing","message":"Missing run"}""")));
+        Assert.Null(await earlier.WaitAsync(TimeSpan.FromSeconds(15)));
+        Assert.Same(newer, Coordinator.GetLoadFailure(key));
+        Assert.Same(newer, Coordinator.LastLoadFailure);
+    }
+
     /// <summary>Surfaces stale summary times and skipped folder counts on the library path.</summary>
     [Fact]
     public async Task ListRunsAsync_StaleAndUnseenUnreadableRuns_SurfacesStaleTimeAndSkippedCount()
@@ -149,7 +191,7 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
 
         Assert.Equal(cached.ToString(), summary.RunId);
         Assert.NotNull(summary.StaleSince);
-        Assert.Equal(summary.StaleSince, Coordinator.GetStaleSince(summary.RunId));
+        Assert.Null(Coordinator.GetStaleSince(summary.RunId));
         Assert.Equal(1, Coordinator.SkippedRunFolders);
     }
 

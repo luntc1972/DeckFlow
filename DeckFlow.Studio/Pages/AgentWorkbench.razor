@@ -42,6 +42,7 @@ else if (_snapshot is { } snapshot)
     var deckProposal = historyView || selectedDeckRevision is not null ? null : SelectedProposal(snapshot);
     var proposal = _agentView == AgentView.Proposal ? deckProposal : null;
     var export = _agentView == AgentView.Export ? ExportRevision(snapshot) : null;
+    var revisionFailures = Coordinator.GetRevisionFailures(snapshot.Run.RunId);
     <RunHeader Snapshot="snapshot" OnOpenLibrary="OpenLibrary">
         <Actions>
             @if (Coordinator.IsVisible(snapshot, AgentWorkbenchOperation.Finish))
@@ -61,6 +62,14 @@ else if (_snapshot is { } snapshot)
     @if (Coordinator.GetLoadFailure(snapshot.Run.RunId) is { } failure)
     {
         <AgentCliFailureNotice Failure="failure" />
+    }
+    @if (revisionFailures.History is { } historyFailure)
+    {
+        <p role="alert">@historyFailure</p>
+    }
+    @if (revisionFailures.Detail is { } detailFailure && detailFailure != revisionFailures.History)
+    {
+        <p role="alert">@detailFailure</p>
     }
     @foreach (var command in Coordinator.GetRunningCommands(snapshot.Run.RunId))
     {
@@ -102,7 +111,7 @@ else if (_snapshot is { } snapshot)
                     <RunActivity Entries="snapshot.Activity" />
                     break;
                 case AgentView.History:
-                <RevisionTimeline Revisions="snapshot.Revisions" Analyze="IsAnalyze" Current="@snapshot.CurrentRevisionId"
+                <RevisionTimeline Revisions="snapshot.Revisions" ReadFailed="@(revisionFailures.History is not null)" Analyze="IsAnalyze" Current="@snapshot.CurrentRevisionId"
                                   Selected="@(_historicalRevision ?? snapshot.CurrentRevisionId)" OnSelect="SelectRevisionAsync"
                                   Rollback="Availability(snapshot, AgentWorkbenchOperation.Rollback, _historicalRevision)"
                                   RollbackReason="@(!snapshot.IsPreview && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
@@ -245,7 +254,7 @@ else
     else
     {
         <AgentRunRootLine RunRoot="@(_setup!.RunRootDisplay)" />
-        <RunLibrary Runs="_library" IsPreview="Coordinator.IsPreviewLibrary" OnNewRun="ShowSetup" SkippedCount="Coordinator.SkippedRunFolders" />
+        <RunLibrary Runs="_library" IsPreview="Coordinator.IsPreviewLibrary" OnNewRun="ShowSetup" SkippedCount="Coordinator.SkippedRunFolders" Failure="@Coordinator.ListingFailure" />
     }
 }
 </div>

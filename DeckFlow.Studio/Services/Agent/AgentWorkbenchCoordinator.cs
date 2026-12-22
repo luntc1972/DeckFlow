@@ -27,7 +27,7 @@ public sealed class AgentWorkbenchCoordinator(
     private readonly Dictionary<string, RunView> _runs = [];
     private readonly ConcurrentDictionary<(string, AgentWorkbenchOperation), Lazy<Task<string>>> _pending = new();
 
-    private readonly Dictionary<string, (long Load, AgentCliFailure? Failure)> _loadFailures = [];
+    private readonly Dictionary<string, (long Load, AgentCliFailure? Failure, string? HistoryFailure, string? DetailFailure)> _loadFailures = [];
     private long _latestLoad;
 
     private sealed class EmptySubscription : IDisposable
@@ -67,13 +67,42 @@ public sealed class AgentWorkbenchCoordinator(
         }
     }
 
+    /// <summary>Returns the history and revision detail failure sentences for the specified run.</summary>
+    internal (string? History, string? Detail) GetRevisionFailures(string runId)
+    {
+        var key = Guid.TryParse(runId, out var id) ? id.ToString() : runId;
+        lock (_loadFailures)
+        {
+            var load = _loadFailures.GetValueOrDefault(key);
+            return (load.HistoryFailure, load.DetailFailure);
+        }
+    }
+
+    /// <summary>The failure sentence from the last library listing, if it failed.</summary>
+    internal string? ListingFailure { get; private set; }
+
     /// <summary>The number of folders omitted from the last successful listing.</summary>
     public int SkippedRunFolders => readStatus.SkippedRunFolders;
 
     /// <summary>Returns the last successful read time when the run is marked stale.</summary>
     /// <param name="runId">The identifier of the run to look up.</param>
-    public DateTimeOffset? GetStaleSince(string runId) =>
-        Guid.TryParse(runId, out var id) && readStatus.StaleRuns.TryGetValue(id, out var since) ? since : null;
+    public DateTimeOffset? GetStaleSince(string runId)
+    {
+        if (!Guid.TryParse(runId, out var id) || GetSnapshot(runId) is not { } snapshot)
+        {
+            return null;
+        }
+
+        DateTimeOffset?[] marks =
+        [
+            readStatus.GetStaleSince(id, AgentRunService.StatusKind),
+            readStatus.GetStaleSince(id, AgentRunService.SettingsKind),
+            readStatus.GetStaleSince(id, AgentRunService.HistoryKind),
+            Guid.TryParse(snapshot.CurrentRevisionId, out var revisionId)
+                ? readStatus.GetStaleSince(id, AgentRunService.RevisionKind(revisionId)) : null
+        ];
+        return marks.Min();
+    }
 
     /// <summary>Returns commands currently running for the specified run.</summary>
     /// <param name="runId">The identifier of the run to look up.</param>
@@ -94,18 +123,19 @@ public sealed class AgentWorkbenchCoordinator(
     {
         var result = await runs.ListRunsAsync(new(), cancellationToken);
         IsPreviewLibrary = result.Outcome == AgentWorkbenchOutcome.NotConnected;
+        ListingFailure = result.Outcome is AgentWorkbenchOutcome.Succeeded or AgentWorkbenchOutcome.NotConnected
+            ? null : result.Message;
         if (IsPreviewLibrary)
         {
             return PreviewAgentWorkbenchData.CreateRuns();
         }
 
-        var staleRuns = readStatus.StaleRuns;
         var library = result.Value?.Select(run => new RunSummary(run.RunId.ToString(),
             run.DisplayName ?? run.RunId.ToString(), run.CommanderNames ?? [], run.Mode,
             RevisionLabel(run.CurrentRevisionId, KnownRevisionLabel(GetSnapshot(run.RunId.ToString()), run.CurrentRevisionId)),
             AgentDisplayText.Format(run.State), run.LastActivity)
         {
-            StaleSince = staleRuns.TryGetValue(run.RunId, out var since) ? since : null
+            StaleSince = readStatus.GetStaleSince(run.RunId, AgentRunService.SummaryKind)
         }).ToArray() ?? [];
         foreach (var run in library)
         {
@@ -125,13 +155,7 @@ public sealed class AgentWorkbenchCoordinator(
     {
         var parsed = Guid.TryParse(runId, out var id);
         var key = parsed ? id.ToString() : runId;
-        long load;
-        lock (_loadFailures)
-        {
-            load = ++_latestLoad;
-            _loadFailures[key] = (load, null);
-            LastLoadFailure = null;
-        }
+        var load = BeginLoad(key);
 
         if (refresh && !_runs.ContainsKey(runId))
         {
@@ -153,7 +177,7 @@ public sealed class AgentWorkbenchCoordinator(
             {
                 if (_loadFailures[key].Load == load)
                 {
-                    _loadFailures[key] = (load, failure);
+                    _loadFailures[key] = (load, failure, null, null);
                 }
 
                 if (_latestLoad == load)
@@ -187,7 +211,18 @@ public sealed class AgentWorkbenchCoordinator(
             return null;
         }
 
-        return await LoadStatusAsync(key, status, cancellationToken, refresh);
+        return await LoadStatusAsync(key, status, cancellationToken, refresh, load);
+    }
+
+    private long BeginLoad(string runId)
+    {
+        lock (_loadFailures)
+        {
+            var load = ++_latestLoad;
+            _loadFailures[runId] = (load, null, null, null);
+            LastLoadFailure = null;
+            return load;
+        }
     }
 
     private AgentWorkbenchSnapshot? LoadPreview(string runId)
@@ -207,7 +242,7 @@ public sealed class AgentWorkbenchCoordinator(
     public AgentWorkbenchSnapshot? GetSnapshot(string runId) =>
         _runs.GetValueOrDefault(Guid.TryParse(runId, out var id) ? id.ToString() : runId)?.Snapshot;
 
-    private async Task<AgentWorkbenchSnapshot?> LoadStatusAsync(string runId, AgentRunStatus status, CancellationToken token, bool refresh)
+    private async Task<AgentWorkbenchSnapshot?> LoadStatusAsync(string runId, AgentRunStatus status, CancellationToken token, bool refresh, long load)
     {
         var history = await runs.GetRevisionHistoryAsync(status.RunId, token);
         var detail = await runs.GetRevisionAsync(status.RunId, status.Status.CurrentRevisionId, token);
@@ -268,7 +303,15 @@ public sealed class AgentWorkbenchCoordinator(
         };
 
         snapshot = MapStatusSummary(snapshot, status.Status);
-        _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value);
+        lock (_loadFailures)
+        {
+            if (_loadFailures[runId].Load == load)
+            {
+                _loadFailures[runId] = (load, null, history.Value is null ? history.Message : null,
+                    detail.Value is null ? detail.Message : null);
+                _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value);
+            }
+        }
         return snapshot;
     }
 
@@ -454,7 +497,8 @@ public sealed class AgentWorkbenchCoordinator(
         if (result.Outcome == AgentWorkbenchOutcome.Succeeded && result.Value is { } status)
         {
             SelectedRunId = status.RunId;
-            await LoadStatusAsync(status.RunId.ToString(), status, cancellationToken, refresh: false);
+            var runId = status.RunId.ToString();
+            await LoadStatusAsync(runId, status, cancellationToken, refresh: false, BeginLoad(runId));
         }
 
         return result.Message;

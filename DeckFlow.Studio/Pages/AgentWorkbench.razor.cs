@@ -116,8 +116,20 @@ public sealed partial class AgentWorkbench
         _historicalRevision = null;
 
         var completion = SubscribeToRunCompletion(runId, cancellationToken);
-        var snapshot = string.IsNullOrEmpty(runId) ? null : await Coordinator.LoadAsync(runId, cancellationToken);
-        IReadOnlyList<AgentRunSummary> library = snapshot is null ? await Coordinator.ListRunsAsync(cancellationToken) : [];
+        AgentWorkbenchSnapshot? snapshot;
+        IReadOnlyList<AgentRunSummary> library;
+        try
+        {
+            snapshot = string.IsNullOrEmpty(runId) ? null : await Coordinator.LoadAsync(runId, cancellationToken);
+            library = snapshot is null ? await Coordinator.ListRunsAsync(cancellationToken) : [];
+        }
+        finally
+        {
+            if (completion is not null && _runCompletion == completion)
+            {
+                completion.Busy = false;
+            }
+        }
 
         if (version == _loadVersion && !cancellationToken.IsCancellationRequested && _requestedRunId == runId)
         {
@@ -133,7 +145,6 @@ public sealed partial class AgentWorkbench
             _loading = false;
             if (completion is not null)
             {
-                completion.Busy = false;
                 if (completion.Pending)
                 {
                     StateHasChanged();
@@ -184,22 +195,31 @@ public sealed partial class AgentWorkbench
     {
         var version = _loadVersion;
         completion.Busy = true;
-        do
+        try
         {
-            completion.Pending = false;
-            var snapshot = await Coordinator.LoadAsync(completion.RunId, completion.Token);
-            if (version != _loadVersion || completion.Token.IsCancellationRequested ||
-                _requestedRunId != completion.RunId || _runCompletion != completion)
+            do
             {
-                return;
+                completion.Pending = false;
+                var snapshot = await Coordinator.LoadAsync(completion.RunId, completion.Token);
+                if (version != _loadVersion || completion.Token.IsCancellationRequested ||
+                    _requestedRunId != completion.RunId || _runCompletion != completion)
+                {
+                    return;
+                }
+
+                SetLoadedSnapshot(snapshot);
+                StateHasChanged();
             }
-
-            SetLoadedSnapshot(snapshot);
-            StateHasChanged();
+            while (completion.Pending);
         }
-        while (completion.Pending);
+        finally
+        {
+            if (_runCompletion == completion)
+            {
+                completion.Busy = false;
+            }
+        }
 
-        completion.Busy = false;
         if (_snapshot is null)
         {
             if (Session.LastRunId == completion.RunId)

@@ -9,19 +9,20 @@ internal sealed class AgentSetupCheck(
     AgentCliLocator locator,
     TimeProvider timeProvider) : IAgentSetupCheck
 {
-    private const string ChooseRunRoot = @"Set MTG_DATA_DIR to an existing folder on a local NTFS drive outside any Git worktree, such as %LOCALAPPDATA%\DeckFlow. The run store adds agent-runs under it. Use the same value for launch.sh.";
-
     private readonly Func<string, bool> _hasReparsePointComponent = AgentRunRootRules.HasReparsePointComponent;
+    private readonly Func<string, FileAttributes?> _getRootAttributes = GetRootAttributes;
 
     internal AgentSetupCheck(
         IAgentHostEnvironment host,
         IAgentRunRootProbe probe,
         AgentCliLocator locator,
         TimeProvider timeProvider,
-        Func<string, bool> hasReparsePointComponent)
+        Func<string, bool> hasReparsePointComponent,
+        Func<string, FileAttributes?>? getRootAttributes)
         : this(host, probe, locator, timeProvider)
     {
         _hasReparsePointComponent = hasReparsePointComponent;
+        _getRootAttributes = getRootAttributes ?? GetRootAttributes;
     }
 
     /// <inheritdoc />
@@ -46,6 +47,18 @@ internal sealed class AgentSetupCheck(
         return new AgentSetupResult(problems.AsReadOnly(), runRootDisplay, volumeLabel, volume, cli, timeProvider.GetUtcNow());
     }
 
+    private static FileAttributes? GetRootAttributes(string path)
+    {
+        try
+        {
+            return File.GetAttributes(path);
+        }
+        catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
     private (string Display, string VolumeLabel, AgentRunRootVolume? Volume) CheckRunRoot(
         string? configuredRoot,
         List<AgentSetupProblem> problems)
@@ -53,41 +66,51 @@ internal sealed class AgentSetupCheck(
         const string unusableRootVolumeLabel = "not checked (run root not usable)";
         if (string.IsNullOrWhiteSpace(configuredRoot))
         {
-            problems.Add(new(AgentSetupProblemKind.RunRootNotSet, ChooseRunRoot));
+            problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootNotSet, "MTG_DATA_DIR is not set."));
             return ("not set", "not checked (no run root)", null);
         }
 
         var normalizedRoot = AgentRunRootRules.Normalize(configuredRoot);
         if (normalizedRoot is null)
         {
-            problems.Add(new(AgentSetupProblemKind.RunRootInvalid, ChooseRunRoot));
+            problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootInvalid, "MTG_DATA_DIR is not a usable Windows folder path."));
             return (configuredRoot, unusableRootVolumeLabel, null);
         }
 
         if (AgentRunRootRules.HasGitAncestor(normalizedRoot))
         {
-            problems.Add(new(AgentSetupProblemKind.RunRootInsideGitWorktree, ChooseRunRoot));
+            problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootInsideGitWorktree, "The MTG_DATA_DIR folder is inside a Git worktree."));
         }
 
         try
         {
             if (_hasReparsePointComponent(normalizedRoot))
             {
-                problems.Add(new(AgentSetupProblemKind.RunRootLinked,
-                    "A folder in the MTG_DATA_DIR path is a link or junction. Set MTG_DATA_DIR to a plain folder with no links or junctions in its path."));
+                problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootLinked,
+                    "A folder in the MTG_DATA_DIR path is a link or junction."));
+            }
+
+            var attributes = _getRootAttributes(normalizedRoot);
+            if (attributes is null)
+            {
+                problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootInvalid, "The MTG_DATA_DIR path does not exist."));
+            }
+            else if ((attributes.Value & FileAttributes.Directory) == 0)
+            {
+                problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootInvalid, "The MTG_DATA_DIR path is a file."));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            problems.Add(new(AgentSetupProblemKind.RunRootInvalid,
-                $"The run root could not be inspected. {ChooseRunRoot}"));
+            problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootInvalid,
+                "The run root could not be inspected."));
             return (normalizedRoot, unusableRootVolumeLabel, null);
         }
 
         var volume = probe.GetVolume(normalizedRoot);
         if (!AgentRunRootRules.IsAcceptedVolume(volume) || volume != AgentRunRootVolume.LocalFixedNtfs)
         {
-            problems.Add(new(AgentSetupProblemKind.UnsupportedVolume, ChooseRunRoot));
+            problems.Add(AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.UnsupportedVolume, "The MTG_DATA_DIR path is not on a local NTFS drive."));
         }
 
         var volumeLabel = volume switch
