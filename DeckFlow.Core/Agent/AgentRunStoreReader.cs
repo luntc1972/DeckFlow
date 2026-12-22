@@ -105,7 +105,7 @@ public sealed class AgentRunStoreReader
             return new() { Status = read.Status, ReadAt = read.ReadAt, Detail = read.Detail };
         }
 
-        var (names, detail) = ReadNames(state, runDirectory!);
+        var (names, detail) = ReadNames(state, runDirectory!, catalogNames => catalogNames);
         return new()
         {
             Status = names is null ? AgentRunReadStatus.Unreadable : AgentRunReadStatus.Ok,
@@ -137,13 +137,13 @@ public sealed class AgentRunStoreReader
             var revision = LoadRequestedRevision(directory, state, revisionId);
             if (revision is null)
             {
-                return null;
+                return (null, null);
             }
 
             var lineage = SelectedLineage(state, id => id == revisionId
                 ? revision
                 : LoadRevision(directory, state, id));
-            var names = ReadNames(state, directory, tolerateBlobFailure: false).Names;
+            var (names, detail) = ReadNames(state, directory, catalogNames => catalogNames);
             var decklist = revision.Entries.Select(card => new AgentRunDeckEntry
             {
                 CardId = card.CardId,
@@ -155,7 +155,7 @@ public sealed class AgentRunStoreReader
 
             var finishHash = LastDecision(state, revisionId, AgentOperation.Finish)?.EvidenceHashes.FirstOrDefault();
             var applyHash = LastDecision(state, revisionId, AgentOperation.Apply)?.EvidenceHashes.FirstOrDefault();
-            return new AgentRunRevisionDetail
+            return (new AgentRunRevisionDetail
             {
                 Lineage = DescribeRevision(state, revision, lineage),
                 Decklist = decklist,
@@ -164,7 +164,7 @@ public sealed class AgentRunStoreReader
                     : applyHash is not null
                         ? LoadRevisionArtifact<AgentRevisionPreview>(directory, applyHash).Evaluation
                         : null
-            };
+            }, detail);
         });
 
     /// <summary>Reads stored proposals and their decision status in candidate creation order.</summary>
@@ -224,7 +224,11 @@ public sealed class AgentRunStoreReader
         };
     }
 
-    private AgentRunRead<T> ReadCaptured<T>(Guid runId, Func<AgentRunState, string, T?> project) where T : class
+    private AgentRunRead<T> ReadCaptured<T>(Guid runId, Func<AgentRunState, string, T?> project) where T : class =>
+        ReadCaptured<T>(runId, (state, directory) => (project(state, directory), null));
+
+    private AgentRunRead<T> ReadCaptured<T>(Guid runId, Func<AgentRunState, string, (T? Value, string? Detail)> project)
+        where T : class
     {
         var read = CaptureRun(runId, out var directory);
         if (read.Value is not { } state)
@@ -234,12 +238,13 @@ public sealed class AgentRunStoreReader
 
         try
         {
-            var value = project(state, directory!);
+            var (value, detail) = project(state, directory!);
             return new()
             {
                 Status = value is null ? AgentRunReadStatus.NotFound : AgentRunReadStatus.Ok,
                 Value = value,
-                ReadAt = read.ReadAt
+                ReadAt = read.ReadAt,
+                Detail = detail
             };
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -412,18 +417,18 @@ public sealed class AgentRunStoreReader
         }
     }
 
-    private (IReadOnlyDictionary<Guid, string>? Names, string? Detail) ReadNames(AgentRunState state, string runDirectory,
-        bool tolerateBlobFailure = true)
+    private (T? Value, string? Detail) ReadNames<T>(AgentRunState state, string runDirectory,
+        Func<IReadOnlyDictionary<Guid, string>, T?> project) where T : class
     {
         try
         {
             var catalog = AgentRunCardCatalog.Merge(state, hash => ReadCatalogBlob(runDirectory, hash));
             return catalog is null
                 ? (null, "catalog extension invalid")
-                : (catalog.ToDictionary(entry => entry.Key, entry => entry.Value?.Name ?? throw new JsonException()), null);
+                : (project(catalog.ToDictionary(entry => entry.Key, entry => entry.Value?.Name ?? throw new JsonException())), null);
         }
-        // Why: Corrupt catalog content can also throw InvalidOperationException or NullReferenceException, and the run must stay listed.
-        catch (Exception exception) when (tolerateBlobFailure && exception is not OutOfMemoryException)
+        // Catalog content and name projection can fail independently of the run or revision.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return (null, exception.GetType().Name);
         }
@@ -470,13 +475,13 @@ public sealed class AgentRunStoreReader
             }
 
             var readAt = _timeProvider.GetUtcNow();
-            var names = ReadNames(state, runDirectory!).Names;
-            var commanderNames = names is not null && state.RunSpec.Commanders is { Count: > 0 } commanders
-                ? commanders.OrderBy(commander => commander.Slot)
-                    .Where(commander => names.ContainsKey(commander.CardId))
-                    .Select(commander => names[commander.CardId])
-                    .ToArray()
-                : null;
+            var (commanderNames, _) = ReadNames(state, runDirectory!, names =>
+                state.RunSpec.Commanders is { Count: > 0 } commanders
+                    ? commanders.OrderBy(commander => commander.Slot)
+                        .Where(commander => names.ContainsKey(commander.CardId))
+                        .Select(commander => names[commander.CardId])
+                        .ToArray()
+                    : null);
 
             runs.Add(new AgentRunSummary
             {

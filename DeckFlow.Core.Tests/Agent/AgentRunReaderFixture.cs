@@ -94,6 +94,8 @@ internal sealed class AgentRunReaderFixture : IDisposable
     internal AgentRevisionPreview Preview(IReadOnlyList<AgentCardQuantity>? adds = null, IReadOnlyList<AgentCardQuantity>? removes = null) =>
         Value(_workflow.Preview(RunId, new AgentRevisionChangeSet { BaseRevisionId = State.CurrentRevisionId, Adds = adds ?? [], Removes = removes ?? [] }));
 
+    internal void AdvanceClock() => _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
+
     internal AgentRevisionPreview Evaluate(AgentRevisionPreview preview, decimal before, decimal after) =>
         Value(_workflow.Evaluate(RunId, preview.Id, Evidence(preview.Baseline.Revision, before),
             Evidence(preview.Candidate.Revision, after)));

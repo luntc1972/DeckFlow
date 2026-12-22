@@ -89,6 +89,41 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(new[] { "First commander", "Second commander" }, Assert.Single(listing.Runs).CommanderNames);
     }
 
+    /// <summary>Keeps a run with a null commander listed when its catalog can be read.</summary>
+    [Fact]
+    public void ListRuns_NullCommanderEntry_ListsRunWithoutCommanderNames()
+    {
+        var blob = CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [RunId] = new() { Name = "Commander" } });
+        CreateAuthorizedRun(commanders: [new() { CardId = RunId, Slot = 1 }], blobs: [blob]);
+        var path = Path.Combine(RunDirectory, "state.json");
+        var envelope = JsonNode.Parse(File.ReadAllBytes(path))!;
+        var payload = envelope["payload"]!;
+        payload["runSpec"]!["commanders"]!.AsArray()[0] = null;
+        envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
+        File.WriteAllText(path, envelope.ToJsonString());
+        var reader = CreateReader();
+        Assert.Equal(AgentRunReadStatus.Ok, reader.ReadCardNames(RunId).Status);
+
+        var listing = reader.ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Empty(listing.Skipped);
+        Assert.Null(Assert.Single(listing.Runs).CommanderNames);
+    }
+
+    /// <summary>Reports invalid catalog content even when its blob hash matches.</summary>
+    [Fact]
+    public void ReadCardNames_CorruptCatalogContent_ReturnsUnreadable()
+    {
+        var blob = JsonSerializer.SerializeToElement(new { kind = AgentRunCardCatalog.BlobKind, cards = (object?)null });
+        CreateAuthorizedRun(blobs: [blob]);
+
+        var read = CreateReader().ReadCardNames(RunId);
+
+        Assert.Equal(AgentRunReadStatus.Unreadable, read.Status);
+        Assert.Null(read.Value);
+    }
+
     /// <summary>Keeps the run listed when its catalog blob cannot be read.</summary>
     [Fact]
     public void ListRuns_RunWithMissingCatalog_LeavesCommanderNamesNull()
@@ -397,6 +432,27 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(5, attempts);
     }
 
+    /// <summary>Retries corrupt content exceptions before reporting an unreadable run.</summary>
+    [Theory]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(NullReferenceException))]
+    public void ReadRun_CorruptContentException_ReturnsUnreadableAfterFiveAttempts(Type exceptionType)
+    {
+        CreateAuthorizedRun();
+        var attempts = 0;
+        var reader = CreateReader(_ =>
+        {
+            attempts++;
+            throw (Exception)Activator.CreateInstance(exceptionType)!;
+        });
+
+        var read = reader.ReadRun(RunId);
+
+        Assert.Equal(AgentRunReadStatus.Unreadable, read.Status);
+        Assert.Equal(exceptionType.Name, read.Detail);
+        Assert.Equal(5, attempts);
+    }
+
     /// <summary>Checks the directory once without attempting to open a state file for an absent run.</summary>
     [Fact]
     public void ReadRun_MissingRunDirectory_ReturnsNotFoundAfterOneAttempt()
@@ -511,6 +567,29 @@ public sealed class AgentRunStoreReaderTests : IDisposable
             Assert.Equal(Now, first.ReadAt);
             AgentReadAssert.SameCanonicalJson(first, read());
         }
+    }
+
+    /// <summary>Returns the decklist and diagnostic when a catalog extension has the wrong kind.</summary>
+    [Fact]
+    public void ReadRevisionDetail_InvalidCatalogExtension_ReturnsDecklistWithReason()
+    {
+        var card = AgentRunReaderFixture.Card(AgentRunReaderFixture.First);
+        var catalog = CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [card.CardId] = new() { Name = "Known" } });
+        var store = CreateAuthorizedRun(blobs: [catalog], entries: [card]);
+        var revisionId = Assert.IsType<AgentRunState>(store.Open(RunId.ToString("D")).Value).CurrentRevisionId;
+        var reader = CreateReader();
+        Assert.Null(reader.ReadRevisionDetail(RunId, revisionId).Detail);
+        Assert.Null(store.AppendCatalogExtension(RunId.ToString("D"), revisionId,
+            JsonSerializer.SerializeToElement(new { kind = "invalid" })).Error);
+
+        var read = reader.ReadRevisionDetail(RunId, revisionId);
+
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        Assert.Equal("catalog extension invalid", read.Detail);
+        var entry = Assert.Single(read.Value!.Decklist);
+        Assert.Equal(card.CardId, entry.CardId);
+        Assert.Null(entry.Name);
+        Assert.Equal(AgentRunReadStatus.Unreadable, reader.ReadCardNames(RunId).Status);
     }
 
     /// <summary>A catalog commit after capture changes the next detail read only.</summary>

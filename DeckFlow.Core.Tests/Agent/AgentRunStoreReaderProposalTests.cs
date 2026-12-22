@@ -38,6 +38,28 @@ public sealed class AgentRunStoreReaderProposalTests
         Assert.Null(stored.Decision);
     }
 
+    /// <summary>Orders proposals by creation time before comparing preview identifiers.</summary>
+    [Fact]
+    public void ReadProposals_DifferentCreationTimes_OrdersByCreatedAt()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First), Card(Second)));
+        var changes = new[] { First, Second }.Select(id => new AgentRevisionChangeSet
+        {
+            BaseRevisionId = run.Initial.RevisionId,
+            Removes = [Card(id)]
+        }).OrderByDescending(change => AgentRunStore.RevisionContentHash(change), StringComparer.Ordinal).ToArray();
+
+        var first = run.Preview(removes: changes[0].Removes);
+        run.AdvanceClock();
+        var second = run.Preview(removes: changes[1].Removes);
+        Assert.True(first.Candidate.Revision.CreatedAt < second.Candidate.Revision.CreatedAt);
+        Assert.True(StringComparer.Ordinal.Compare(first.Id, second.Id) > 0);
+
+        var proposals = Ok(run.CreateReader().ReadProposals(run.RunGuid));
+
+        Assert.Equal(new[] { first.Id, second.Id }, proposals.Select(proposal => proposal.PreviewId).ToArray());
+    }
+
     /// <summary>Applying a preview supersedes its undecided competitor.</summary>
     [Fact]
     public void ReadProposals_AfterApply_MarksAppliedAndSupersedesCompetitor()
@@ -273,6 +295,36 @@ public sealed class AgentRunStoreReaderProposalTests
             new() { CardId = AgentRunReaderFixture.Commander, Name = "Fixture Commander", Quantity = 1, Zone = AgentZone.CommandZone }
         }, detail.Decklist.ToArray());
         Assert.Null(Ok(reader.ReadRevisionDetail(run.RunGuid, run.Initial.RevisionId)).Evaluation);
+    }
+
+    /// <summary>Preserves the applied decklist and evaluation when the catalog blob is missing.</summary>
+    [Fact]
+    public void ReadRevisionDetail_UnreadableCatalogBlob_ReturnsDecklistWithReason()
+    {
+        using var run = new AgentRunReaderFixture(Deck(102, Card(First), Card(Second), Card(Third)));
+        var initialState = run.State;
+        var catalogHash = Assert.Single(initialState.BlobHashes.Except(initialState.RevisionHashes.Values));
+        var preview = run.Preview(removes: [Card(Third), Card(Land)]);
+        var applied = run.Apply(preview);
+        var applyHash = Assert.Single(applied.Decisions.Last(decision => decision.Operation == AgentOperation.Apply).EvidenceHashes);
+        var expected = AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(run.RunDirectory, applyHash).Evaluation;
+        Assert.NotNull(expected);
+        File.Delete(AgentRunStore.BlobPath(run.RunDirectory, catalogHash));
+        var reader = run.CreateReader();
+
+        var read = reader.ReadRevisionDetail(run.RunGuid, applied.CurrentRevisionId);
+
+        Assert.Equal("StoreException", read.Detail);
+        var detail = Ok(read);
+        SameCanonicalJson(expected, detail.Evaluation);
+        SameCanonicalJson(new AgentRunDeckEntry[]
+        {
+            new() { CardId = Land, Quantity = 97, Zone = AgentZone.MainDeck },
+            new() { CardId = First, Quantity = 1, Zone = AgentZone.MainDeck },
+            new() { CardId = Second, Quantity = 1, Zone = AgentZone.MainDeck },
+            new() { CardId = AgentRunReaderFixture.Commander, Quantity = 1, Zone = AgentZone.CommandZone }
+        }, detail.Decklist.ToArray());
+        Assert.Equal(AgentRunReadStatus.Unreadable, reader.ReadCardNames(run.RunGuid).Status);
     }
 
     /// <summary>A finish decision's evaluation takes precedence over the applied preview.</summary>
