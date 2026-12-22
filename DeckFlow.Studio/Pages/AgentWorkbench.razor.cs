@@ -1,6 +1,7 @@
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Models.Agent;
+using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -33,6 +34,19 @@ public sealed partial class AgentWorkbench
     private string? _operationMessage;
     private string? _requestedRunId;
     private int _loadVersion;
+    private AgentSetupResult? _setup;
+    private RunCompletionSubscription? _runCompletion;
+
+    internal Task CompletionRefresh { get; private set; } = Task.CompletedTask;
+
+    private sealed class RunCompletionSubscription(string runId, CancellationToken token)
+    {
+        public string RunId { get; } = runId;
+        public CancellationToken Token { get; } = token;
+        public IDisposable? Registration { get; set; }
+        public bool Busy { get; set; } = true;
+        public bool Pending { get; set; }
+    }
     private string? _historicalRevision;
     private AgentView _exportReturnView = AgentView.Chat;
     private AgentView _comparisonReturnView = AgentView.Chat;
@@ -50,7 +64,37 @@ public sealed partial class AgentWorkbench
     public string? RunId { get; set; }
 
     /// <inheritdoc />
-    protected override async Task OnParametersSetAsync()
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _setup = SetupCheck.Check();
+    }
+
+    /// <inheritdoc />
+    protected override Task OnParametersSetAsync()
+    {
+        if (_setup is not { IsReady: true })
+        {
+            _loading = false;
+            return Task.CompletedTask;
+        }
+
+        return LoadAsync();
+    }
+
+    private Task RecheckSetupAsync()
+    {
+        _setup = SetupCheck.Check();
+        if (!_setup.IsReady)
+        {
+            return Task.CompletedTask;
+        }
+
+        _loadVersion = 0;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
     {
         if (RunId is null && Session.LastRunId is { } lastRunId)
         {
@@ -71,10 +115,11 @@ public sealed partial class AgentWorkbench
         _operationMessage = null;
         _historicalRevision = null;
 
+        var completion = SubscribeToRunCompletion(runId, cancellationToken);
         var snapshot = string.IsNullOrEmpty(runId) ? null : await Coordinator.LoadAsync(runId, cancellationToken);
         IReadOnlyList<AgentRunSummary> library = snapshot is null ? await Coordinator.ListRunsAsync(cancellationToken) : [];
 
-        if (version == _loadVersion && !cancellationToken.IsCancellationRequested)
+        if (version == _loadVersion && !cancellationToken.IsCancellationRequested && _requestedRunId == runId)
         {
             SetLoadedSnapshot(snapshot);
             _historicalRevision = null;
@@ -86,7 +131,98 @@ public sealed partial class AgentWorkbench
 
             _library = library;
             _loading = false;
+            if (completion is not null)
+            {
+                completion.Busy = false;
+                if (completion.Pending)
+                {
+                    StateHasChanged();
+                    CompletionRefresh = RefreshOnCompletionAsync(completion);
+                    await CompletionRefresh;
+                }
+                else if (snapshot is null)
+                {
+                    DisposeRunCompletion();
+                }
+            }
         }
+    }
+
+    private RunCompletionSubscription? SubscribeToRunCompletion(string? runId, CancellationToken token)
+    {
+        DisposeRunCompletion();
+        if (string.IsNullOrEmpty(runId))
+        {
+            return null;
+        }
+
+        var completion = new RunCompletionSubscription(runId, token);
+        _runCompletion = completion;
+        completion.Registration = Coordinator.SubscribeRunningCommandEnded(runId, () =>
+        {
+            _ = InvokeAsync(() =>
+            {
+                if (completion.Token.IsCancellationRequested || _runCompletion != completion)
+                {
+                    return Task.CompletedTask;
+                }
+
+                if (completion.Busy)
+                {
+                    completion.Pending = true;
+                    return Task.CompletedTask;
+                }
+
+                CompletionRefresh = RefreshOnCompletionAsync(completion);
+                return CompletionRefresh;
+            });
+        });
+        return completion;
+    }
+
+    private async Task RefreshOnCompletionAsync(RunCompletionSubscription completion)
+    {
+        var version = _loadVersion;
+        completion.Busy = true;
+        do
+        {
+            completion.Pending = false;
+            var snapshot = await Coordinator.LoadAsync(completion.RunId, completion.Token);
+            if (version != _loadVersion || completion.Token.IsCancellationRequested ||
+                _requestedRunId != completion.RunId || _runCompletion != completion)
+            {
+                return;
+            }
+
+            SetLoadedSnapshot(snapshot);
+            StateHasChanged();
+        }
+        while (completion.Pending);
+
+        completion.Busy = false;
+        if (_snapshot is null)
+        {
+            if (Session.LastRunId == completion.RunId)
+            {
+                Session.LastRunId = null;
+            }
+
+            DisposeRunCompletion();
+        }
+    }
+
+    private void DisposeRunCompletion()
+    {
+        var completion = _runCompletion;
+        _runCompletion = null;
+        completion?.Registration?.Dispose();
+    }
+
+    /// <inheritdoc />
+    public override void Dispose()
+    {
+        DisposeRunCompletion();
+        base.Dispose();
     }
 
     private void SetLoadedSnapshot(AgentWorkbenchSnapshot? snapshot)

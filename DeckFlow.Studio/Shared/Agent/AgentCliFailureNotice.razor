@@ -1,0 +1,21 @@
+@using DeckFlow.Studio.Services.Agent
+
+<div role="alert">
+    <p>@Failure.Sentence</p>
+    <p>Error code: @Failure.CliErrorCode · Correlation id: @Failure.CorrelationId</p>
+    <details>
+        <summary>Technical details</summary>
+        <dl>
+            @foreach (var detail in Failure.Details)
+            {
+                <dt>@detail.Label</dt>
+                <dd>@detail.Value</dd>
+            }
+        </dl>
+    </details>
+</div>
+
+@code {
+    /// <summary>Gets or sets the CLI failure shown to the owner.</summary>
+    [Parameter] public AgentCliFailure Failure { get; set; } = default!;
+}

@@ -3,6 +3,14 @@
 
 <section aria-labelledby="run-library-heading">
     <h2 id="run-library-heading">Run library</h2>
+    @if (SkippedCount == 1)
+    {
+        <p>1 run folder could not be read and was skipped. The Studio log lists why.</p>
+    }
+    else if (SkippedCount > 0)
+    {
+        <p>@SkippedCount run folders could not be read and were skipped. The Studio log lists why.</p>
+    }
     @if (IsPreview)
     {
         <p>Preview runs · Sample data</p>
@@ -39,6 +47,10 @@
                     <a href="@($"agent-workbench?run={Uri.EscapeDataString(run.RunId)}")">@run.DisplayName</a>
                     <span>@string.Join(", ", run.Commanders) · @AgentDisplayText.Format(run.Mode) · @run.CurrentRevisionLabel · @run.State</span>
                     <time datetime="@run.LastActivity.ToString("O")">@(run.LastActivityLabel ?? run.LastActivity.ToString("u"))</time>
+                    @if (run.StaleSince is { } staleSince)
+                    {
+                        <span>(last read @staleSince.ToLocalTime().ToString("HH:mm:ss"); the latest read failed)</span>
+                    }
                 </li>
             }
         </ul>
@@ -54,6 +66,9 @@
 
     /// <summary>Gets or sets the callback that opens run setup.</summary>
     [Parameter] public EventCallback OnNewRun { get; set; }
+
+    /// <summary>Gets or sets the number of run folders skipped during listing.</summary>
+    [Parameter] public int SkippedCount { get; set; }
 
     private string _mode = "";
     private string _status = "";

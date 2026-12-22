@@ -102,7 +102,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         reopened.WaitForAssertion(() =>
         {
             Assert.NotNull(reopened.Find(".run-library"));
-            Assert.Contains("The selected run is unavailable.", reopened.Markup);
+            var alert = reopened.Find("[role='alert']");
+            Assert.Equal("Status missing", alert.QuerySelector("p")!.TextContent);
+            Assert.Contains("Error code: none ·", alert.TextContent);
+            Assert.DoesNotContain("The selected run is unavailable.", reopened.Markup);
             Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId);
             Assert.EndsWith($"/agent-workbench?run={runId}", Assert.Single(destinations));
         });

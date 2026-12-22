@@ -7,6 +7,7 @@
 @inject AgentWorkbenchCoordinator Coordinator
 @inject AgentWorkbenchSessionState Session
 @inject NavigationManager Navigation
+@inject IAgentSetupCheck SetupCheck
 
 <PageTitle>Agent Workbench</PageTitle>
 
@@ -16,7 +17,11 @@
     <h1 class="studio-page-title">Agent Workbench</h1>
 }
 
-@if (_loading)
+@if (_setup is { IsReady: false } setup)
+{
+    <AgentSetupPanel Result="setup" OnRecheck="RecheckSetupAsync" />
+}
+else if (_loading)
 {
     <p role="status">Loading workbench…</p>
 }
@@ -48,6 +53,19 @@ else if (_snapshot is { } snapshot)
             }
         </Actions>
     </RunHeader>
+    <AgentRunRootLine RunRoot="@(_setup!.RunRootDisplay)" />
+    @if (Coordinator.GetStaleSince(snapshot.Run.RunId) is { } staleSince)
+    {
+        <p>(last read @staleSince.ToLocalTime().ToString("HH:mm:ss"); the latest read failed)</p>
+    }
+    @if (Coordinator.GetLoadFailure(snapshot.Run.RunId) is { } failure)
+    {
+        <AgentCliFailureNotice Failure="failure" />
+    }
+    @foreach (var command in Coordinator.GetRunningCommands(snapshot.Run.RunId))
+    {
+        <p role="status">Still running: @command.Command (started @command.StartedAt.ToLocalTime().ToString("HH:mm:ss")). Studio will show the result from the run status when it ends.</p>
+    }
     <RunHealthSummary Snapshot="snapshot" @key="snapshot.Run.RunId" />
 
     <div class="workspace">
@@ -206,7 +224,14 @@ else
 {
     @if (!string.IsNullOrEmpty(RunId))
     {
-        <p role="status">The selected run is unavailable.</p>
+        @if (Coordinator.GetLoadFailure(RunId) is { } failure)
+        {
+            <AgentCliFailureNotice Failure="failure" />
+        }
+        else
+        {
+            <p role="status">The selected run is unavailable.</p>
+        }
     }
     @if (Session.Draft is { } draft)
     {
@@ -219,7 +244,8 @@ else
     }
     else
     {
-        <RunLibrary Runs="_library" IsPreview="Coordinator.IsPreviewLibrary" OnNewRun="ShowSetup" />
+        <AgentRunRootLine RunRoot="@(_setup!.RunRootDisplay)" />
+        <RunLibrary Runs="_library" IsPreview="Coordinator.IsPreviewLibrary" OnNewRun="ShowSetup" SkippedCount="Coordinator.SkippedRunFolders" />
     }
 }
 </div>

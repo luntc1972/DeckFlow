@@ -13,7 +13,9 @@ internal static class AgentWorkbenchTestServices
 {
     /// <summary>Registers the Workbench with the sample-data run service.</summary>
     public static IServiceCollection AddPreviewAgentWorkbench(this IServiceCollection services) =>
-        services.AddAgentWorkbench().AddScoped<IAgentRunService, NotConnectedAgentRunService>();
+        services.AddAgentWorkbench()
+            .AddScoped<IAgentRunService, NotConnectedAgentRunService>()
+            .AddSingleton<IAgentSetupCheck>(new FakeAgentSetupCheck(FakeAgentSetupCheck.Ready(@"C:\fake-runs")));
 
     /// <summary>Registers the Workbench with the real run service and a test-provided run root.</summary>
     /// <param name="services">The test service collection.</param>
@@ -42,7 +44,8 @@ internal static class AgentWorkbenchTestServices
             {
                 Variables = { [IAgentHostEnvironment.RunRootVariable] = runRoot }
             })
-            .AddSingleton<IAgentRunRootProbe, LocalRunRootProbe>();
+            .AddSingleton<IAgentRunRootProbe, LocalRunRootProbe>()
+            .AddSingleton<IAgentSetupCheck>(new FakeAgentSetupCheck(FakeAgentSetupCheck.Ready(runRoot)));
     }
 
     private sealed class LocalRunRootProbe : IAgentRunRootProbe

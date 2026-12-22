@@ -1,0 +1,26 @@
+@using DeckFlow.Studio.Services.Agent
+
+<section aria-labelledby="agent-setup-heading">
+    <h2 id="agent-setup-heading">Agent setup</h2>
+    <p>Run root: <code>@Result.RunRootDisplay</code></p>
+    <p>Detected volume: @Result.VolumeLabel</p>
+    <p>@AgentSetupResult.SupportedTopology</p>
+    <p>CLI path: <code>@Result.Cli.Path</code> (@(Result.Cli.Source == AgentCliPathSource.Default
+        ? "default location next to Studio" : "AgentWorkbench:CliPath setting"))</p>
+    <ul>
+        @foreach (var problem in Result.Problems)
+        {
+            <li>@problem.FixStep</li>
+        }
+    </ul>
+    <p>Setup guide: @AgentSetupResult.SetupGuide</p>
+    <button type="button" class="btn btn-secondary" @onclick="OnRecheck">Re-check</button>
+</section>
+
+@code {
+    /// <summary>Gets or sets the setup check result.</summary>
+    [Parameter] public AgentSetupResult Result { get; set; } = default!;
+
+    /// <summary>Gets or sets the callback that checks setup again.</summary>
+    [Parameter] public EventCallback OnRecheck { get; set; }
+}
