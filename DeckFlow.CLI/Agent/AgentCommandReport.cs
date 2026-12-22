@@ -25,7 +25,7 @@ internal static class AgentCommandReport
             : ReadDecision<AgentRevisionPreview>(store, state, AgentOperation.Apply, state.CurrentRevisionId)?.Evaluation;
         return new
         {
-            State = state.Finalization is not null ? "Finalized" : BudgetError(state, now, BudgetGate.Status)?.ToString() ?? "Active",
+            State = AgentRunBudgetRule.GetRunState(state, now).ToString(),
             state.CurrentRevisionId,
             SelectedRevisionId = state.Finalization?.SelectedRevisionId,
             Budget = Cost(state, now, includeExhaustedCounters: true),
@@ -115,38 +115,6 @@ internal static class AgentCommandReport
                     .Select(goal => goal.Reason)).ToArray(),
             Untrusted = new { Decklist = MoxfieldTextExporter.ToText(entries, includeCommanderSection: true) }
         };
-    }
-
-    internal enum BudgetGate
-    {
-        AnyCounter,
-        Preview,
-        Import,
-        Apply,
-        Status
-    }
-
-    internal static AgentErrorCode? BudgetError(AgentRunState state, DateTimeOffset now, BudgetGate gate)
-    {
-        var seal = state.RunSpec.Authorization.Budget;
-        if (now >= seal.Deadline)
-        {
-            return AgentErrorCode.DeadlineExpired;
-        }
-
-        var used = state.GetChargedCost();
-        var proposalsSpent = used.Proposals >= seal.Limits.Proposals;
-        var revisionsSpent = used.AcceptedRevisions >= seal.Limits.AcceptedRevisions;
-        var exhausted = gate switch
-        {
-            // Why: The store checks Proposal capacity only after a preview cache miss.
-            BudgetGate.Preview => false,
-            BudgetGate.Import => proposalsSpent,
-            BudgetGate.Apply => revisionsSpent,
-            BudgetGate.Status => proposalsSpent && revisionsSpent,
-            _ => proposalsSpent || revisionsSpent || used.Observations >= seal.Limits.Observations
-        };
-        return exhausted ? AgentErrorCode.BudgetExhausted : null;
     }
 
     private static object Cost(AgentRunState state, DateTimeOffset now, bool includeExhaustedCounters = false)

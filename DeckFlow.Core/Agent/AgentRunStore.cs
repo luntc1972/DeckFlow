@@ -728,8 +728,8 @@ public sealed partial class AgentRunStore
             return AgentRunStoreResult<T>.Failure(AgentErrorCode.PathTraversal);
         }
 
-        var root = NormalizeRunRoot(_runRoot);
-        if (root is null || _rootProbe.GetVolume(root) is not (AgentRunRootVolume.LocalFixedNtfs or AgentRunRootVolume.LocalLinux))
+        var root = AgentRunRootRules.Normalize(_runRoot);
+        if (root is null || !AgentRunRootRules.IsAcceptedVolume(_rootProbe.GetVolume(root)))
         {
             return AgentRunStoreResult<T>.Failure(AgentErrorCode.RunRootRejected);
         }
@@ -760,13 +760,7 @@ public sealed partial class AgentRunStore
 
     internal static string ResolveRunsDirectory(string normalizedRoot)
     {
-        var volumeRoot = Path.GetPathRoot(normalizedRoot)!;
-        var checkedRoot = volumeRoot;
-        foreach (var component in normalizedRoot[volumeRoot.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            checkedRoot = ChildPath(checkedRoot, component);
-        }
-
+        var checkedRoot = AgentRunRootRules.WalkRootComponents(normalizedRoot);
         return ChildPath(checkedRoot, "agent-runs", storeDirectory: true);
     }
 

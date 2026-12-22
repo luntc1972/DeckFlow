@@ -8,6 +8,7 @@ public sealed class AgentRunStoreReader
 {
     private readonly string? _runRoot;
     private readonly IAgentRunRootProbe _rootProbe;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>Creates a reader for the configured agent run root.</summary>
     /// <param name="runRoot">The configured root directory.</param>
@@ -20,13 +21,14 @@ public sealed class AgentRunStoreReader
 
         _runRoot = runRoot;
         _rootProbe = rootProbe;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>Lists summaries of committed runs and reports folders that could not be read as runs.</summary>
     public AgentRunListing ListRuns()
     {
-        var root = AgentRunStore.NormalizeRunRoot(_runRoot);
-        if (root is null || _rootProbe.GetVolume(root) is not (AgentRunRootVolume.LocalFixedNtfs or AgentRunRootVolume.LocalLinux))
+        var root = AgentRunRootRules.Normalize(_runRoot);
+        if (root is null || !AgentRunRootRules.IsAcceptedVolume(_rootProbe.GetVolume(root)))
         {
             return new AgentRunListing { Status = AgentRunReadStatus.RunRootRejected };
         }
@@ -82,7 +84,7 @@ public sealed class AgentRunStoreReader
         };
     }
 
-    private static string? ReadRun(string root, string folderName, List<AgentRunSummary> runs)
+    private string? ReadRun(string root, string folderName, List<AgentRunSummary> runs)
     {
         if (!Guid.TryParseExact(folderName, "D", out var id) || id == Guid.Empty)
         {
@@ -107,7 +109,7 @@ public sealed class AgentRunStoreReader
                 RunId = state.RunId,
                 Mode = state.RunSpec.Mode,
                 Pool = state.RunSpec.Pool.Mode,
-                State = state.Finalization is null ? AgentWorkbenchRunState.Active : AgentWorkbenchRunState.Finalized,
+                State = AgentRunBudgetRule.GetRunState(state, _timeProvider.GetUtcNow()),
                 CurrentRevisionId = state.CurrentRevisionId,
                 LastActivity = state.UpdatedAt,
             });

@@ -41,6 +41,19 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Null(summary.CommanderNames);
     }
 
+    /// <summary>Uses the reader's clock to report a run past its sealed deadline.</summary>
+    [Fact]
+    public void ListRuns_DeadlinePassed_ReportsDeadlineExpired()
+    {
+        CreateAuthorizedRun();
+        _clock.UtcNow = Now.AddMinutes(6);
+
+        var listing = CreateReader().ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Equal(AgentWorkbenchRunState.DeadlineExpired, Assert.Single(listing.Runs).State);
+    }
+
     /// <summary>Returns an empty listing without creating the runs directory.</summary>
     [Fact]
     public void ListRuns_MissingRunsDirectory_ReturnsEmptyOk()
@@ -258,6 +271,8 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        public DateTimeOffset UtcNow { get; set; } = Now;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 }

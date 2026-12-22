@@ -143,7 +143,7 @@ internal sealed class AgentCommandSession(
                 AgentErrorCode.ImportNotAuthorized);
         }
 
-        CheckBudget(state, AgentCommandReport.BudgetGate.Import);
+        CheckBudget(state, AgentRunBudgetGate.Import);
         using var services = BuildServices();
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, state);
@@ -244,7 +244,7 @@ internal sealed class AgentCommandSession(
         }
 
         request.BaseRevisionId = changes.BaseRevisionId;
-        CheckBudget(request.State!, AgentCommandReport.BudgetGate.Preview);
+        CheckBudget(request.State!, AgentRunBudgetGate.Preview);
         using var services = BuildServices();
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, request.State!);
@@ -352,7 +352,7 @@ internal sealed class AgentCommandSession(
         }
 
         SetPreviewId(request, previewId);
-        CheckBudget(request.State!, AgentCommandReport.BudgetGate.Apply);
+        CheckBudget(request.State!, AgentRunBudgetGate.Apply);
         using var services = BuildServices();
         var state = AgentCommandException.Require(CreateWorkflow(services, request).Apply(request.RunId!, previewId));
         request.State = state;
@@ -631,16 +631,7 @@ internal sealed class AgentCommandSession(
             return null;
         }
 
-        for (var directory = new DirectoryInfo(Path.GetFullPath(_dataDir)); directory is not null; directory = directory.Parent)
-        {
-            var marker = Path.Combine(directory.FullName, ".git");
-            if (Directory.Exists(marker) || File.Exists(marker))
-            {
-                return null;
-            }
-        }
-
-        return _dataDir;
+        return AgentRunRootRules.HasGitAncestor(_dataDir) ? null : _dataDir;
     }
 
     private AgentRevisionWorkflow CreateWorkflow(IServiceProvider services, Request request, AgentCommandCardCatalog? catalog = null)
@@ -702,9 +693,9 @@ internal sealed class AgentCommandSession(
         }
     }
 
-    private void CheckBudget(AgentRunState state, AgentCommandReport.BudgetGate gate = AgentCommandReport.BudgetGate.AnyCounter)
+    private void CheckBudget(AgentRunState state, AgentRunBudgetGate gate = AgentRunBudgetGate.AnyCounter)
     {
-        var error = AgentCommandReport.BudgetError(state, clock.GetUtcNow(), gate);
+        var error = AgentRunBudgetRule.GetBudgetError(state, clock.GetUtcNow(), gate);
         if (error is { } code)
         {
             throw new AgentCommandException(code.ToString(), code);
