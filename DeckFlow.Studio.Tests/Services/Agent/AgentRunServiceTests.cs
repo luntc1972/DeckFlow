@@ -1,3 +1,4 @@
+using System.Text;
 using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
@@ -6,14 +7,15 @@ using DeckFlow.Studio.Services;
 using DeckFlow.Studio.Services.Agent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using AgentRunSummary = DeckFlow.Studio.Models.Agent.AgentRunSummary;
 
 namespace DeckFlow.Studio.Tests.Services.Agent;
 
 /// <summary>Exercises the registered run service against an isolated run store.</summary>
 public sealed class AgentRunServiceTests : BunitContext, IDisposable
 {
-    private static readonly DateTimeOffset RunStartedAt = new(2026, 12, 11, 16, 0, 0, TimeSpan.Zero);
-    private static readonly TimeProvider RunClock = new FakeSuppressionTimeProvider(RunStartedAt);
+    internal static readonly DateTimeOffset RunStartedAt = new(2026, 12, 11, 16, 0, 0, TimeSpan.Zero);
+    internal static readonly TimeProvider RunClock = new FakeSuppressionTimeProvider(RunStartedAt);
     private readonly string _root = Directory.CreateTempSubdirectory("deckflow-studio-runs-").FullName;
 
     /// <summary>Registers the fixed clock for each test context.</summary>
@@ -53,9 +55,12 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
 
     /// <summary>Checks that no member triggers the coordinator's sample-data fallback.</summary>
     [Fact]
-    public async Task Members_NeverReturnNotConnected()
+    public async Task Members_StoreBackedService_NeverReturnNotConnected()
     {
         Services.AddStoreBackedAgentWorkbench(_root);
+        var runner = new FakeAgentCliRunner();
+        runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+        Services.AddSingleton<IAgentCliRunner>(runner);
         var service = RunService;
         var runId = Guid.NewGuid();
 
@@ -164,6 +169,432 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Equal(context.OperationId, result.OperationId);
     }
 
+    /// <summary>Rejects an empty run ID before starting a CLI call.</summary>
+    [Fact]
+    public async Task GetStatusAsync_EmptyRunId_ReturnsMalformedInput()
+    {
+        var runner = RegisterRunner();
+
+        var result = await RunService.GetStatusAsync(Guid.Empty);
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Empty(runner.Invocations);
+    }
+
+    /// <summary>Combines CLI data with the settings sealed into the stored run.</summary>
+    [Fact]
+    public async Task GetStatusAsync_SuccessfulEnvelopeAndStoredRun_ReturnsCombinedStatus()
+    {
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune, AgentPoolMode.AllLegal);
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+
+        var result = await RunService.GetStatusAsync(runId);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
+        Assert.Equal(1, result.SchemaVersion);
+        var status = Assert.IsType<AgentRunStatus>(result.Value);
+        Assert.Equal(AgentWorkbenchRunState.Finalized, status.Status.State);
+        Assert.Equal(revisionId, status.DecklistRevisionId);
+        Assert.Equal("Island", Assert.Single(status.Decklist).Name);
+        Assert.Equal(AgentPoolMode.AllLegal, status.Pool);
+        Assert.Equal(AgentProvider.ProductionCategories, status.KnowledgeSource);
+        var invocation = Assert.Single(runner.Invocations);
+        Assert.Equal(new[] { "agent", "status", runId.ToString("D") }, invocation.Arguments);
+        Assert.Equal(result.OperationId, invocation.OperationId);
+    }
+
+    /// <summary>Surfaces the Studio rejection and the status block without exposing the CLI path in the message.</summary>
+    [Fact]
+    public async Task GetStatusAsync_StateMissingWithStatus_ReturnsSanitizedJournaledRejection()
+    {
+        var loggerProvider = new CapturingLoggerProvider();
+        var runner = RegisterRunner(loggerProvider);
+        var runId = Guid.NewGuid();
+        var revisionId = Guid.NewGuid();
+        const string error = """{"code":"StateMissing","message":"Missing C:\\private\\state.json"}""";
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 4, StatusReply(runId, revisionId, ok: false, error: error)));
+
+        var result = await RunService.GetStatusAsync(runId);
+
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
+        Assert.Equal(AgentErrorCode.StateMissing, result.ErrorCode);
+        Assert.Equal("The saved agent run state is missing.", result.Message);
+        Assert.Equal(1, result.SchemaVersion);
+        Assert.Equal(revisionId, result.Status?.CurrentRevisionId);
+        var failure = Assert.IsType<AgentCliFailure>(Journal.Find(result.OperationId));
+        Assert.Equal("StateMissing", failure.CliErrorCode);
+        Assert.DoesNotContain("private", string.Join(" ", failure.Details.Select(detail => detail.Value)));
+        Assert.Single(loggerProvider.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    /// <summary>Reports both the received schema and the CLI that supplied it.</summary>
+    [Fact]
+    public async Task GetStatusAsync_UnsupportedEnvelopeSchema_ReturnsExecutionFailureWithCliPath()
+    {
+        var runner = RegisterRunner();
+        var runId = Guid.NewGuid();
+        var reply = CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, Guid.NewGuid(), schemaVersion: 2));
+        runner.Enqueue(reply);
+
+        var result = await RunService.GetStatusAsync(runId);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Contains("expected envelope schema version 1 and received 2", result.Message);
+        Assert.Contains(reply.CliPath, result.Message);
+    }
+
+    /// <summary>Reports a success envelope with invalid status data as a journaled failure.</summary>
+    [Fact]
+    public async Task GetStatusAsync_InvalidStatusData_ReturnsExecutionFailureWithDiagnostic()
+    {
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var reply = StatusReply(runId, revisionId).Replace("Tune", "Invalid", StringComparison.Ordinal);
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, reply));
+
+        var result = await RunService.GetStatusAsync(runId);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Equal("Studio could not read the run status.", result.Message);
+        Assert.Equal(revisionId, result.Status?.CurrentRevisionId);
+        Assert.Equal(result.Message, Journal.Find(result.OperationId)?.Sentence);
+    }
+
+    /// <summary>Returns the CLI timeout and records the first successful read time as stale.</summary>
+    [Fact]
+    public async Task GetStatusAsync_FailsAfterEarlierSuccess_MarksRunStaleWithFirstReadTime()
+    {
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var success = CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId));
+        runner.Enqueue(success);
+        runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+        runner.Enqueue(success);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        var result = await RunService.GetStatusAsync(runId);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Equal("The agent request timed out.", result.Message);
+        Assert.Equal(result.Message, Journal.Find(result.OperationId)?.Sentence);
+        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        Assert.False(ReadStatus.StaleRuns.ContainsKey(runId));
+    }
+
+    /// <summary>Leaves scoped read state intact when the caller cancels or the CLI reports an active command.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(nameof(AgentCliCompletion.StillRunning))]
+    [InlineData(nameof(AgentCliCompletion.AlreadyRunning))]
+    public async Task GetStatusAsync_CancelledOrCommandRunning_PreservesCacheAndStaleness(string? completion)
+    {
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+        var initial = await RunService.GetStatusAsync(runId);
+        var cache = Services.GetRequiredService<AgentRunReadCache>();
+        ReadStatus.MarkStale(runId, "status", RunStartedAt);
+
+        if (completion is { } state)
+        {
+            runner.Enqueue(CliResult(Enum.Parse<AgentCliCompletion>(state)));
+            Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, (await RunService.GetStatusAsync(runId)).Outcome);
+        }
+        else
+        {
+            using var cancellation = new CancellationTokenSource();
+            var pending = new TaskCompletionSource<AgentCliRunResult>();
+            runner.Enqueue(pending.Task);
+            var read = RunService.GetStatusAsync(runId, cancellation.Token);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+        }
+
+        Assert.True(cache.TryGet<AgentRunStatus>(runId, "status", out var cached, out var readAt));
+        Assert.Same(initial.Value, cached);
+        Assert.Equal(RunStartedAt, readAt);
+        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+    }
+
+    /// <summary>Reports missing, corrupt, and unsupported stored settings without defaulting either setting.</summary>
+    [Theory]
+    [InlineData(AgentRunReadStatus.NotFound)]
+    [InlineData(AgentRunReadStatus.Unreadable)]
+    [InlineData(AgentRunReadStatus.UnsupportedFormat)]
+    public async Task GetStatusAsync_CliSucceedsAndStoredRunUnreadableWithNoCache_ReturnsExecutionFailureWithJournaledDiagnostic(
+        AgentRunReadStatus readStatus)
+    {
+        var loggerProvider = new CapturingLoggerProvider();
+        var runner = RegisterRunner(loggerProvider);
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var path = StatePath(_root, runId);
+        switch (readStatus)
+        {
+            case AgentRunReadStatus.NotFound:
+                Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+                break;
+            case AgentRunReadStatus.Unreadable:
+                File.WriteAllText(path, "garbage");
+                break;
+            case AgentRunReadStatus.UnsupportedFormat:
+                WriteUnsupportedState(path);
+                break;
+        }
+        var stored = Services.GetRequiredService<AgentRunStoreReader>().ReadRun(runId);
+        Assert.Equal(readStatus, stored.Status);
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+
+        var result = await RunService.GetStatusAsync(runId);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Null(result.Value);
+        Assert.Equal("Studio read the run status but could not read the run's stored settings, so nothing was guessed.", result.Message);
+        Assert.Equal(1, result.SchemaVersion);
+        Assert.Equal(revisionId, result.Status?.CurrentRevisionId);
+        var failure = Assert.IsType<AgentCliFailure>(Journal.Find(result.OperationId));
+        Assert.Equal(result.Message, failure.Sentence);
+        Assert.Equal("none", failure.CliErrorCode);
+        Assert.Equal(new AgentCliFailureDetail[]
+        {
+            new("Command", "status"), new("Stored run read", readStatus.ToString()), new("Reason", stored.Detail ?? string.Empty)
+        }, failure.Details);
+        var warning = Assert.Single(loggerProvider.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains(readStatus.ToString(), warning.Message);
+    }
+
+    /// <summary>Uses cached stored settings while retaining the original read time.</summary>
+    [Fact]
+    public async Task GetStatusAsync_CliSucceedsAndStoredRunUnreadableWithCache_ReturnsStatusMarkedStale()
+    {
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune, AgentPoolMode.AllLegal);
+        var reply = CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId));
+        runner.Enqueue(reply);
+        runner.Enqueue(reply);
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        File.WriteAllText(StatePath(_root, runId), "garbage");
+
+        var result = await RunService.GetStatusAsync(runId);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
+        var status = Assert.IsType<AgentRunStatus>(result.Value);
+        Assert.Equal(AgentPoolMode.AllLegal, status.Pool);
+        Assert.Equal(AgentProvider.ProductionCategories, status.KnowledgeSource);
+        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+    }
+
+    /// <summary>Keeps cached runs in the listing with the time of the original read, even after filtering.</summary>
+    [Fact]
+    public async Task ListRunsAsync_PreviouslyListedRunBecomesUnreadable_ReturnsStaleSummary()
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var runId = CreateRun(AgentMode.Tune);
+        var started = DateTimeOffset.UtcNow;
+        var first = await RunService.ListRunsAsync(new() { Mode = AgentMode.Trim });
+        var finished = DateTimeOffset.UtcNow;
+        Assert.Empty(first.Value!);
+        File.WriteAllText(StatePath(_root, runId), "garbage");
+
+        var second = await RunService.ListRunsAsync(new() { Mode = AgentMode.Tune });
+        var filtered = await RunService.ListRunsAsync(new() { Mode = AgentMode.Trim });
+
+        Assert.Equal(runId, Assert.Single(second.Value!).RunId);
+        Assert.Empty(filtered.Value!);
+        Assert.InRange(ReadStatus.StaleRuns[runId], started, finished);
+        Assert.Equal(0, ReadStatus.SkippedRunFolders);
+    }
+
+    /// <summary>Retains a summary mark after a status read and clears it after a readable listing.</summary>
+    [Fact]
+    public async Task ListRunsAsync_SummaryIsStaleAfterSuccessfulStatus_ClearsSummaryMark()
+    {
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        Assert.Equal(runId, Assert.Single((await RunService.ListRunsAsync(new())).Value!).RunId);
+        var cache = Services.GetRequiredService<AgentRunReadCache>();
+        Assert.True(cache.TryGet<DeckFlow.Core.Agent.Workbench.AgentRunSummary>(runId, "summary", out _, out var firstReadAt));
+        var path = StatePath(_root, runId);
+        var state = File.ReadAllBytes(path);
+        File.WriteAllText(path, "garbage");
+        Assert.Equal(runId, Assert.Single((await RunService.ListRunsAsync(new())).Value!).RunId);
+        Assert.Equal(firstReadAt, ReadStatus.StaleRuns[runId]);
+        File.WriteAllBytes(path, state);
+
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        Assert.Equal(firstReadAt, ReadStatus.StaleRuns[runId]);
+
+        Assert.Equal(runId, Assert.Single((await RunService.ListRunsAsync(new())).Value!).RunId);
+        Assert.Empty(ReadStatus.StaleRuns);
+    }
+
+    /// <summary>Counts unreadable folders before filtering and preserves the count if listing fails.</summary>
+    [Fact]
+    public async Task ListRunsAsync_UnseenUnreadableRun_CountsSkippedFolderBeforeFiltering()
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var runId = CreateRun(AgentMode.Tune);
+        File.WriteAllText(StatePath(_root, runId), "garbage");
+
+        var result = await RunService.ListRunsAsync(new() { Mode = AgentMode.Trim });
+
+        Assert.Empty(result.Value!);
+        Assert.Equal(1, ReadStatus.SkippedRunFolders);
+        Assert.Empty(ReadStatus.StaleRuns);
+
+        var runs = Path.Combine(_root, "agent-runs");
+        Directory.Move(runs, Path.Combine(_root, "moved-runs"));
+        File.WriteAllText(runs, string.Empty);
+        var failed = await RunService.ListRunsAsync(new());
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, failed.Outcome);
+        Assert.Equal(1, ReadStatus.SkippedRunFolders);
+    }
+
+    /// <summary>Returns committed history and detail and falls back to each cached value after corruption.</summary>
+    [Fact]
+    public async Task GetRevisionAsync_UnreadableAfterSuccessfulReads_ReturnsCachedDetailAndHistory()
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var history = await RunService.GetRevisionHistoryAsync(runId);
+        var detail = await RunService.GetRevisionAsync(runId, revisionId);
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, history.Outcome);
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, detail.Outcome);
+        Assert.Equal(revisionId, Assert.Single(history.Value!).RevisionId);
+        Assert.Equal(revisionId, detail.Value!.Lineage.RevisionId);
+        File.WriteAllText(StatePath(_root, runId), "garbage");
+
+        var staleHistory = await RunService.GetRevisionHistoryAsync(runId);
+        var staleDetail = await RunService.GetRevisionAsync(runId, revisionId);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, staleHistory.Outcome);
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, staleDetail.Outcome);
+        Assert.Same(history.Value, staleHistory.Value);
+        Assert.Same(detail.Value, staleDetail.Value);
+        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, (await RunService.GetRevisionAsync(runId, Guid.NewGuid())).Outcome);
+    }
+
+    /// <summary>Retains a history mark after a listing and clears it after a readable history read.</summary>
+    [Fact]
+    public async Task GetRevisionHistoryAsync_HistoryIsStaleAfterSuccessfulListing_ClearsHistoryMark()
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var first = await RunService.GetRevisionHistoryAsync(runId);
+        Assert.Equal(revisionId, Assert.Single(first.Value!).RevisionId);
+        var path = StatePath(_root, runId);
+        var state = File.ReadAllBytes(path);
+        File.WriteAllText(path, "garbage");
+        Assert.Same(first.Value, (await RunService.GetRevisionHistoryAsync(runId)).Value);
+        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        File.WriteAllBytes(path, state);
+
+        Assert.Equal(runId, Assert.Single((await RunService.ListRunsAsync(new())).Value!).RunId);
+        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+
+        Assert.Equal(revisionId, Assert.Single((await RunService.GetRevisionHistoryAsync(runId)).Value!).RevisionId);
+        Assert.Empty(ReadStatus.StaleRuns);
+    }
+
+    /// <summary>Clears the recovered revision's mark and retains the mark for a different revision.</summary>
+    [Fact]
+    public async Task GetRevisionAsync_RevisionRecovers_ClearsOnlyItsOwnMark()
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var first = await RunService.GetRevisionAsync(runId, revisionId);
+        Assert.Equal(revisionId, first.Value!.Lineage.RevisionId);
+        var path = StatePath(_root, runId);
+        var state = File.ReadAllBytes(path);
+        File.WriteAllText(path, "garbage");
+        Assert.Same(first.Value, (await RunService.GetRevisionAsync(runId, revisionId)).Value);
+        var later = RunStartedAt.AddMinutes(1);
+        ReadStatus.MarkStale(runId, $"revision:{Guid.NewGuid():D}", later);
+        Assert.Equal(RunStartedAt, ReadStatus.StaleRuns[runId]);
+        File.WriteAllBytes(path, state);
+
+        var recovered = await RunService.GetRevisionAsync(runId, revisionId);
+        Assert.Equal(revisionId, recovered.Value!.Lineage.RevisionId);
+        Assert.Equal(later, ReadStatus.StaleRuns[runId]);
+    }
+
+    /// <summary>Reports the earliest stale read and advances when that mark is cleared.</summary>
+    [Fact]
+    public void StaleRuns_TwoReadKindsWithDifferentTimes_ReturnsEarliestRemainingTime()
+    {
+        var runId = Guid.NewGuid();
+        var status = new AgentWorkbenchReadStatus();
+        var later = RunStartedAt.AddMinutes(1);
+        status.MarkStale(runId, "status", RunStartedAt);
+        status.MarkStale(runId, "history", later);
+
+        Assert.Equal(RunStartedAt, Assert.Single(status.StaleRuns).Value);
+
+        status.ClearStale(runId, "status");
+        Assert.Equal(later, Assert.Single(status.StaleRuns).Value);
+    }
+
+    /// <summary>Rejects missing history and missing revisions with their distinct codes.</summary>
+    [Fact]
+    public async Task GetRevisionHistoryAsync_MissingRun_ReturnsStateMissingAndMissingRevisionIsRejected()
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var runId = CreateRun(AgentMode.Tune);
+
+        var history = await RunService.GetRevisionHistoryAsync(Guid.NewGuid());
+        var detail = await RunService.GetRevisionAsync(runId, Guid.NewGuid());
+
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, history.Outcome);
+        Assert.Equal(AgentErrorCode.StateMissing, history.ErrorCode);
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, detail.Outcome);
+        Assert.Equal(AgentErrorCode.RevisionNotFound, detail.ErrorCode);
+    }
+
+    /// <summary>Reports version incompatibility for both revision reader methods.</summary>
+    [Fact]
+    public async Task GetRevisionAsync_UnsupportedStoredFormat_ReturnsExecutionFailureForHistoryAndDetail()
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        WriteUnsupportedState(StatePath(_root, runId));
+
+        var history = await RunService.GetRevisionHistoryAsync(runId);
+        var detail = await RunService.GetRevisionAsync(runId, revisionId);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, history.Outcome);
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, detail.Outcome);
+        Assert.Contains("different DeckFlow build wrote this run", history.Message);
+        Assert.Contains("different DeckFlow build wrote this run", detail.Message);
+    }
+
+    private FakeAgentCliRunner RegisterRunner(CapturingLoggerProvider? loggerProvider = null)
+    {
+        Services.AddStoreBackedAgentWorkbench(_root);
+        if (loggerProvider is not null)
+        {
+            Services.AddLogging(logging => logging.AddProvider(loggerProvider));
+        }
+
+        var runner = new FakeAgentCliRunner();
+        Services.AddSingleton<IAgentCliRunner>(runner);
+        return runner;
+    }
+
+    private AgentCliFailureJournal Journal => Services.GetRequiredService<AgentCliFailureJournal>();
+
+    private AgentWorkbenchReadStatus ReadStatus => Services.GetRequiredService<AgentWorkbenchReadStatus>();
+
+    private static void WriteUnsupportedState(string path)
+    {
+        const string payload = """{"schemaVersion":2}""";
+        var hash = AgentHash.Sha256(Encoding.UTF8.GetBytes(payload));
+        File.WriteAllText(path, $$"""{"sha256":"{{hash}}","payload":{{payload}}}""");
+    }
+
     void IDisposable.Dispose()
     {
         try
@@ -178,10 +609,13 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
 
     private IAgentRunService RunService => Services.GetRequiredService<IAgentRunService>();
 
-    private Guid CreateRun(AgentMode mode)
+    private Guid CreateRun(AgentMode mode) => WriteRun(_root, Services, mode).RunId;
+
+    internal static (Guid RunId, Guid RevisionId) WriteRun(
+        string root, IServiceProvider services, AgentMode mode, AgentPoolMode poolMode = AgentPoolMode.OriginalOnly)
     {
-        var store = new AgentRunStore(_root, Services.GetRequiredService<IAgentRunRootProbe>(),
-            RunClock, retryCount: 0);
+        var store = new AgentRunStore(root, services.GetRequiredService<IAgentRunRootProbe>(), RunClock, retryCount: 0);
+        var pool = new AgentPoolSeal { Mode = poolMode, ExplicitUserApproval = poolMode != AgentPoolMode.OriginalOnly };
         var runId = Guid.NewGuid();
         var initial = new AgentDeckRevision
         {
@@ -195,12 +629,15 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
             RunId = runId,
             Mode = mode,
             InitialDeckHash = initial.DeckHash,
+            Pool = pool,
             Authorization = new AgentRunAuthorization
             {
                 AuthorizedBy = AgentAuthority.User,
                 RunFamilyId = runId,
                 Mode = mode,
                 InputHash = initial.DeckHash,
+                Pool = pool,
+                KnowledgeSource = AgentProvider.ProductionCategories,
                 Budget = new AgentBudgetSeal
                 {
                     Limits = new AgentBudget { Observations = 1, Proposals = 1, AcceptedRevisions = 1, Duration = TimeSpan.FromMinutes(5) },
@@ -210,8 +647,49 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
             },
         };
         Assert.Null(store.Create(spec, initial).Error);
-        return runId;
+        return (runId, initial.RevisionId);
     }
+
+    internal static string StatePath(string root, Guid runId) =>
+        Path.Combine(root, "agent-runs", runId.ToString("D"), "state.json");
+
+    internal static AgentCliRunResult CliResult(AgentCliCompletion completion, int? exitCode = null, string stdout = "") =>
+        new(Guid.Empty, completion, exitCode, Encoding.UTF8.GetBytes(stdout), false, string.Empty, TimeSpan.Zero,
+            @"C:\DeckFlow\deckflow.exe", null, null);
+
+    internal static string StatusReply(Guid runId, Guid revisionId, bool ok = true, int schemaVersion = 1, string error = "null") =>
+        $$"""
+        {
+          "schemaVersion": {{schemaVersion}},
+          "command": "status",
+          "ok": {{(ok ? "true" : "false")}},
+          "runId": "{{runId}}",
+          "data": {
+            "mode": "Tune",
+            "goals": [],
+            "decklistRevisionId": "{{revisionId}}",
+            "decklist": [{"cardId": "30000000-0000-0000-0000-000000000001", "name": "Island", "quantity": 3, "zone": "MainDeck"}],
+            "goldfish": {"isValid": false, "rejection": null}
+          },
+          "status": {
+            "state": "Finalized",
+            "currentRevisionId": "{{revisionId}}",
+            "selectedRevisionId": null,
+            "budget": {
+              "limits": {"observations": 1, "proposals": 1, "acceptedRevisions": 1, "duration": "00:05:00"},
+              "used": {"observations": 0, "proposals": 0, "acceptedRevisions": 0, "duration": "00:00:00"},
+              "remaining": {"observations": 1, "proposals": 1, "acceptedRevisions": 1, "duration": "00:05:00"},
+              "exhaustedCounters": []
+            },
+            "deadline": "2026-12-11T16:05:00+00:00",
+            "enabledFlags": [],
+            "evidence": {"cachedObservations": 0, "observationHealth": []},
+            "unmetRequirements": [],
+            "unverifiedGates": null
+          },
+          "error": {{error}}
+        }
+        """;
 
     private static AgentDraftRunSpecRequest DraftRequest() => new()
     {

@@ -11,15 +11,33 @@ namespace DeckFlow.Studio.Services.Agent;
 /// <param name="observations">Provides evidence about deck revisions.</param>
 /// <param name="proposals">Executes proposal and revision actions.</param>
 /// <param name="policy">Reports the configured autonomy level and enforcement.</param>
+/// <param name="failures">Finds the diagnostic recorded for a failed CLI call.</param>
+/// <param name="readStatus">Reports stale runs and skipped folders.</param>
+/// <param name="inFlight">Tracks commands running for each run.</param>
 public sealed class AgentWorkbenchCoordinator(
     IAgentRunService runs,
     IAgentObservationService observations,
     IAgentProposalService proposals,
-    IAgentExecutionPolicy policy)
+    IAgentExecutionPolicy policy,
+    AgentCliFailureJournal failures,
+    AgentWorkbenchReadStatus readStatus,
+    AgentCliInFlightRegistry inFlight)
 {
     private readonly Dictionary<string, RunSummary> _library = [];
     private readonly Dictionary<string, RunView> _runs = [];
     private readonly ConcurrentDictionary<(string, AgentWorkbenchOperation), Lazy<Task<string>>> _pending = new();
+
+    private readonly Dictionary<string, (long Load, AgentCliFailure? Failure)> _loadFailures = [];
+    private long _latestLoad;
+
+    private sealed class EmptySubscription : IDisposable
+    {
+        internal static readonly EmptySubscription Instance = new();
+
+        public void Dispose()
+        {
+        }
+    }
 
     private sealed record RunView(
         AgentWorkbenchSnapshot Snapshot,
@@ -35,6 +53,39 @@ public sealed class AgentWorkbenchCoordinator(
     /// <summary>The identifier of the run selected after initialization.</summary>
     public Guid? SelectedRunId { get; private set; }
 
+    /// <summary>The failure of the most recently started load, if that load failed.</summary>
+    public AgentCliFailure? LastLoadFailure { get; private set; }
+
+    /// <summary>Returns the failure of the most recent load started for the specified run.</summary>
+    /// <param name="runId">The identifier of the run to look up.</param>
+    public AgentCliFailure? GetLoadFailure(string runId)
+    {
+        var key = Guid.TryParse(runId, out var id) ? id.ToString() : runId;
+        lock (_loadFailures)
+        {
+            return _loadFailures.GetValueOrDefault(key).Failure;
+        }
+    }
+
+    /// <summary>The number of folders omitted from the last successful listing.</summary>
+    public int SkippedRunFolders => readStatus.SkippedRunFolders;
+
+    /// <summary>Returns the last successful read time when the run is marked stale.</summary>
+    /// <param name="runId">The identifier of the run to look up.</param>
+    public DateTimeOffset? GetStaleSince(string runId) =>
+        Guid.TryParse(runId, out var id) && readStatus.StaleRuns.TryGetValue(id, out var since) ? since : null;
+
+    /// <summary>Returns commands currently running for the specified run.</summary>
+    /// <param name="runId">The identifier of the run to look up.</param>
+    public IReadOnlyList<AgentCliInFlightCall> GetRunningCommands(string runId) =>
+        Guid.TryParse(runId, out var id) ? inFlight.Running(id) : [];
+
+    /// <summary>Subscribes to command completion for the specified run until disposed.</summary>
+    /// <param name="runId">The identifier of the run to observe.</param>
+    /// <param name="onEnded">The callback invoked after a command ends.</param>
+    public IDisposable SubscribeRunningCommandEnded(string runId, Action onEnded) =>
+        Guid.TryParse(runId, out var id) ? inFlight.SubscribeCompleted(id, _ => onEnded()) : EmptySubscription.Instance;
+
     private string AutonomyLabel => policy.IsEnforced ? AgentDisplayText.Format(policy.Level) : $"{AgentDisplayText.Format(policy.Level)} (not enforced)";
 
     /// <summary>Loads the run library, using sample runs when the service is disconnected.</summary>
@@ -48,10 +99,14 @@ public sealed class AgentWorkbenchCoordinator(
             return PreviewAgentWorkbenchData.CreateRuns();
         }
 
+        var staleRuns = readStatus.StaleRuns;
         var library = result.Value?.Select(run => new RunSummary(run.RunId.ToString(),
             run.DisplayName ?? run.RunId.ToString(), run.CommanderNames ?? [], run.Mode,
             RevisionLabel(run.CurrentRevisionId, KnownRevisionLabel(GetSnapshot(run.RunId.ToString()), run.CurrentRevisionId)),
-            AgentDisplayText.Format(run.State), run.LastActivity)).ToArray() ?? [];
+            AgentDisplayText.Format(run.State), run.LastActivity)
+        {
+            StaleSince = staleRuns.TryGetValue(run.RunId, out var since) ? since : null
+        }).ToArray() ?? [];
         foreach (var run in library)
         {
             _library[run.RunId] = run;
@@ -68,19 +123,54 @@ public sealed class AgentWorkbenchCoordinator(
 
     private async Task<AgentWorkbenchSnapshot?> LoadAsync(string runId, CancellationToken cancellationToken, bool refresh)
     {
+        var parsed = Guid.TryParse(runId, out var id);
+        var key = parsed ? id.ToString() : runId;
+        long load;
+        lock (_loadFailures)
+        {
+            load = ++_latestLoad;
+            _loadFailures[key] = (load, null);
+            LastLoadFailure = null;
+        }
+
         if (refresh && !_runs.ContainsKey(runId))
         {
             return null;
         }
 
-        if (!Guid.TryParse(runId, out var id) || id == Guid.Empty)
+        if (!parsed || id == Guid.Empty)
         {
             await ListRunsAsync(cancellationToken);
             return IsPreviewLibrary ? LoadPreview(runId) : null;
         }
 
-        var key = id.ToString();
         var result = await runs.GetStatusAsync(id, cancellationToken);
+        if (result.Outcome is not (AgentWorkbenchOutcome.Succeeded or AgentWorkbenchOutcome.NotConnected))
+        {
+            var failure = failures.Find(result.OperationId) ??
+                new(result.Message, result.ErrorCode?.ToString() ?? "none", result.OperationId, []);
+            lock (_loadFailures)
+            {
+                if (_loadFailures[key].Load == load)
+                {
+                    _loadFailures[key] = (load, failure);
+                }
+
+                if (_latestLoad == load)
+                {
+                    LastLoadFailure = failure;
+                }
+            }
+
+            if (readStatus.IsStale(id, AgentRunService.StatusKind) && _runs.TryGetValue(key, out var previous))
+            {
+                return previous.Snapshot;
+            }
+
+            _runs.Remove(key);
+            return null;
+        }
+
         if (refresh && !_runs.ContainsKey(key))
         {
             return null;

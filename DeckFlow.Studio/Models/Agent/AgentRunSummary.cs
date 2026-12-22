@@ -21,4 +21,7 @@ public sealed record AgentRunSummary(
 {
     /// <summary>Optional display text for the last activity timestamp.</summary>
     public string? LastActivityLabel { get; init; }
+
+    /// <summary>The time of the last successful read when the latest read failed.</summary>
+    public DateTimeOffset? StaleSince { get; init; }
 }

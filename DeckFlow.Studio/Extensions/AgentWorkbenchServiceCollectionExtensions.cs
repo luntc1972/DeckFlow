@@ -26,6 +26,8 @@ public static class AgentWorkbenchServiceCollectionExtensions
         services.AddSingleton<IAgentCliRunner, AgentCliRunner>();
         services.AddSingleton<AgentCliFailureLog>();
         services.AddScoped<AgentCliFailureJournal>();
+        services.AddScoped<AgentRunReadCache>();
+        services.AddScoped<AgentWorkbenchReadStatus>();
         services.AddSingleton(static provider => new AgentRunStoreReader(
             provider.GetRequiredService<IAgentHostEnvironment>().GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable),
             provider.GetRequiredService<IAgentRunRootProbe>(),
