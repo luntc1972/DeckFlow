@@ -284,9 +284,9 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                     IReadOnlyList<ContentVideo> pendingVideos;
                     try
                     {
-                        pendingVideos = await _videoStore
-                            .ListVideosPendingDistillAsync(source.Id, cancellationToken)
-                            .ConfigureAwait(false);
+                        pendingVideos = redistill && requestedKeys is not null
+                            ? await ListExplicitRedistillCandidatesAsync(source, requestedKeys, cancellationToken).ConfigureAwait(false)
+                            : await _videoStore.ListVideosPendingDistillAsync(source.Id, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
@@ -1425,6 +1425,26 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         }
 
         return valid;
+    }
+
+    private async Task<IReadOnlyList<ContentVideo>> ListExplicitRedistillCandidatesAsync(
+        ContentSource source,
+        IReadOnlySet<string> requestedKeys,
+        CancellationToken cancellationToken)
+    {
+        // The pending query excludes distilled rows. Explicit re-distill keeps its source and transcript eligibility rules.
+        var candidates = new List<ContentVideo>();
+        foreach (var key in requestedKeys)
+        {
+            var video = await _videoStore.GetVideoByNaturalKeyAsync(source.SourceType, key, cancellationToken).ConfigureAwait(false);
+            if (video is not null && video.SourceId == source.Id && IsTerminalSuccess(video.TranscriptStatus)
+                && await _videoStore.GetLatestTranscriptAsync(video.Id, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                candidates.Add(video);
+            }
+        }
+
+        return candidates;
     }
 
     private static string GetContentNaturalKey(ContentVideo video)

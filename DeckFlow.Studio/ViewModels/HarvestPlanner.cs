@@ -79,6 +79,10 @@ public static class HarvestPlanner
             .Select(g => g.First())
             .ToList();
 
+    /// <summary>Returns whether a video has distill output that requires confirmation to overwrite.</summary>
+    public static bool IsAlreadyDistilled(VideoViewModel video)
+        => video.Status is VideoStatus.Distilled or VideoStatus.Approved or VideoStatus.Published;
+
     /// <summary>
     /// Resolves a channel URL + name for each selected video and groups them by channel so each
     /// channel gets exactly one EnsureYoutubeSource + Harvest call. A video carries its own ChannelId

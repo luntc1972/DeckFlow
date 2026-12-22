@@ -22,7 +22,8 @@ public sealed class ContentKbOrchestratorDistillTests
     private static ContentKbOrchestrator CreateOrchestrator(
         IContentVideoStore videoStore,
         ILlmDistillationService? distiller = null,
-        string? artifactRoot = null)
+        string? artifactRoot = null,
+        IContentSiteIndexStore? indexStore = null)
     {
         var sourceStore = new FakeContentSourceStore(
         [
@@ -41,7 +42,7 @@ public sealed class ContentKbOrchestratorDistillTests
         return new ContentKbOrchestrator(
             sourceStore,
             videoStore,
-            new FakeContentSiteIndexStore(),
+            indexStore ?? new FakeContentSiteIndexStore(),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),
@@ -149,6 +150,45 @@ public sealed class ContentKbOrchestratorDistillTests
         Assert.True(result.Success);
         // Why: WouldRun=1 proves the skip was bypassed and the video was counted for re-distillation.
         Assert.Equal(1, result.WouldRun);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DistillAsync_ApprovedOrPublishedVideo_ResetsApprovalOnExplicitRedistill(bool published)
+    {
+        var videoStore = new DistillTestVideoStore();
+        videoStore.AddPending(SourceId, VideoId, YoutubeVideoId, Transcript);
+        var artifactRoot = Directory.CreateTempSubdirectory("deckflow-redistill-");
+        var dbPath = Path.Combine(artifactRoot.FullName, "content-kb.db");
+        var indexStore = new ContentSiteIndexStore(dbPath);
+        try
+        {
+            var orchestrator = CreateOrchestrator(videoStore, artifactRoot: artifactRoot.FullName, indexStore: indexStore);
+            var original = await orchestrator.DistillAsync(limit: 1, dryRun: false, isSubscriptionProvider: true);
+            Assert.Equal(NaturalKey, Assert.Single(original.DistilledVideos).NaturalKeyValue);
+            Assert.Equal(1, await indexStore.SetApprovalStatusAsync(ContentSourceType.Youtube, NaturalKey, "approved"));
+
+            var exportedUtc = DateTimeOffset.Parse("2026-06-16T00:00:00Z");
+            if (published)
+            {
+                Assert.Equal(1, await indexStore.MarkExportedAsync([(ContentSourceType.Youtube, NaturalKey)], exportedUtc));
+            }
+
+            var updated = await orchestrator.DistillAsync(
+                limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [NaturalKey]);
+
+            Assert.Equal(NaturalKey, Assert.Single(updated.DistilledVideos).NaturalKeyValue);
+            var row = Assert.IsType<ContentSiteIndexRow>(await indexStore.GetByNaturalKeyAsync(ContentSourceType.Youtube, NaturalKey));
+            Assert.Equal("pending", row.ApprovalStatus);
+            Assert.Equal<DateTimeOffset?>(published ? exportedUtc : null, row.PushedToProdUtc);
+            Assert.Equal(published, row.IsVisible);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearPool(new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}"));
+            artifactRoot.Delete(recursive: true);
+        }
     }
 }
 
@@ -263,7 +303,9 @@ internal sealed class DistillTestVideoStore : IContentVideoStore
         string keyType,
         string key,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+        => Task.FromResult(keyType == ContentSourceType.Youtube
+            ? _pendingBySource.Values.SelectMany(videos => videos).SingleOrDefault(video => video.YoutubeVideoId == key)
+            : null);
 
     public Task<ContentVideo?> GetVideoByYoutubeIdAsync(long sourceId, string youtubeVideoId, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();

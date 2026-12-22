@@ -640,6 +640,47 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
         }
 
+        [Theory]
+        [InlineData(false, "Approved")]
+        [InlineData(true, "Published")]
+        public async Task Distill_AlreadyDistilledSelection_RequiresBothConfirmations(bool published, string badge)
+        {
+            const string videoId = "existing-video";
+            var index = new MapSiteIndexStore();
+            index.Rows[videoId] = MakeIndexRow(videoId, "approved", published ? DateTimeOffset.UnixEpoch : null, published);
+            var distill = new RecordingDistillOrchestrator();
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid(videoId, "Existing video") }, new MapBlockedStore(), index, distill: distill);
+
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Existing video']").Change(true));
+
+            var runButton = () => cut.FindAll("button")
+                .Single(button => button.TextContent.Contains("Run Distill", StringComparison.Ordinal));
+            Assert.Contains(badge, cut.Markup);
+            Assert.Contains("have already been distilled", cut.Markup);
+            Assert.False(cut.Find("#redistillCheck1").HasAttribute("checked"));
+            Assert.Empty(cut.FindAll("#redistillCheck2"));
+            Assert.True(runButton().HasAttribute("disabled"));
+            Assert.Empty(distill.DistillCalls);
+
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck1").Change(true));
+            Assert.False(cut.Find("#redistillCheck2").HasAttribute("checked"));
+            Assert.True(runButton().HasAttribute("disabled"));
+            Assert.Empty(distill.DistillCalls);
+
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck2").Change(true));
+            Assert.False(runButton().HasAttribute("disabled"));
+            await cut.InvokeAsync(() => runButton().Click());
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal(new[] { videoId }, Assert.Single(distill.DistillCalls));
+                Assert.True(distill.LastLiveRedistill);
+            }, UiTimeout);
+        }
+
         [Fact]
         public async Task PendingDistill_FilteredVideo_IsReadyAndRunsWithoutRedistillConfirm()
         {
@@ -3284,6 +3325,9 @@ namespace DeckFlow.Studio.Tests
             /// <summary>Whether any non-dry-run DistillAsync call was made.</summary>
             public bool LiveDistillCalled => DistillCalls.Count > 0;
 
+            /// <summary>Whether the most recent live distill call requested re-distillation.</summary>
+            public bool LastLiveRedistill { get; private set; }
+
             /// <inheritdoc />
             public Task<RedistillItemResult> RedistillItemAsync(
                 string keyType,
@@ -3304,6 +3348,7 @@ namespace DeckFlow.Studio.Tests
             {
                 if (!dryRun)
                 {
+                    LastLiveRedistill = redistill;
                     DistillCalls.Add(videoIds);
                     // Mimic real behavior: a distilled video is no longer pending-distill, so a
                     // subsequent ListPendingDistillAsync drops it. Lets tests observe the post-op
