@@ -14,10 +14,10 @@ namespace DeckFlow.Studio.Tests;
 /// <summary>Checks desktop Workbench presentation through its rendered components.</summary>
 public sealed class AgentWorkbenchPolishTests : BunitContext
 {
-    /// <summary>Registers the Studio preview services.</summary>
+    /// <summary>Registers the sample-data run service for the Workbench.</summary>
     public AgentWorkbenchPolishTests()
     {
-        Services.AddAgentWorkbench();
+        Services.AddPreviewAgentWorkbench();
     }
 
     /// <summary>T1 fails on the scaffold because the Tune page renders raw enum identifiers.</summary>

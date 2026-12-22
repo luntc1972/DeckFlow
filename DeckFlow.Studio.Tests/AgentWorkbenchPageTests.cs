@@ -17,10 +17,10 @@ namespace DeckFlow.Studio.Tests;
 /// <summary>Exercises the preview workbench through its Studio entry points.</summary>
 public sealed class AgentWorkbenchPageTests : BunitContext
 {
-    /// <summary>Registers the same preview services used by the Studio host.</summary>
+    /// <summary>Registers the sample-data run service for the Workbench.</summary>
     public AgentWorkbenchPageTests()
     {
-        Services.AddAgentWorkbench();
+        Services.AddPreviewAgentWorkbench();
         Services.AddScoped<NavRailState>();
     }
 

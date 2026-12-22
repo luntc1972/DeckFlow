@@ -1,19 +1,30 @@
+using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Services.Agent;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DeckFlow.Studio.Extensions;
 
 /// <summary>Registers the Studio Agent Workbench services.</summary>
 public static class AgentWorkbenchServiceCollectionExtensions
 {
-    /// <summary>Adds the scoped Workbench coordinator and disconnected adapters.</summary>
+    /// <summary>Adds the scoped Workbench coordinator, store-backed run service, and remaining disconnected adapters.</summary>
     /// <param name="services">The Studio service collection.</param>
     /// <returns>The service collection for chaining registrations.</returns>
     public static IServiceCollection AddAgentWorkbench(this IServiceCollection services)
     {
-        // Why: Replace these registrations with the real adapters described in design 6.1/6.2 and ADR 0012.
-        services.AddScoped<IAgentRunService, NotConnectedAgentRunService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IAgentHostEnvironment, SystemAgentHostEnvironment>();
+        services.TryAddSingleton<IAgentRunRootProbe, DriveInfoAgentRunRootProbe>();
+        services.AddLogging();
+        services.AddSingleton(static provider => new AgentRunStoreReader(
+            provider.GetRequiredService<IAgentHostEnvironment>().GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable),
+            provider.GetRequiredService<IAgentRunRootProbe>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddScoped<IAgentRunService, AgentRunService>();
+
+        // Why: The remaining adapters are not connected yet. See design 6.1/6.2 and ADR 0012.
         services.AddScoped<IAgentObservationService, NotConnectedAgentObservationService>();
         services.AddScoped<IAgentProposalService, NotConnectedAgentProposalService>();
         services.AddScoped<IAgentConversationService, NotConnectedAgentConversationService>();
