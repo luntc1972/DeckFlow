@@ -699,7 +699,8 @@ public sealed partial class AgentRunStore
             : null;
     }
 
-    internal static AgentDeckRevision? LoadRevision(string runDirectory, AgentRunState state, Guid revisionId)
+    internal static AgentDeckRevision? LoadRevision(string runDirectory, AgentRunState state, Guid revisionId,
+        Func<string, byte[]>? readBytes = null)
     {
         if (!state.RevisionHashes.TryGetValue(revisionId, out var hash))
         {
@@ -711,7 +712,7 @@ public sealed partial class AgentRunStore
             throw new StoreException(AgentErrorCode.RevisionNotFound);
         }
 
-        var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash)
+        var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash, readBytes)
             ?? throw new StoreException(AgentErrorCode.StateCorrupt);
         var revision = JsonSerializer.Deserialize<AgentDeckRevision>(bytes, JsonOptions);
         return revision is not null && revision.RevisionId == revisionId && IsValidRevision(revision)
@@ -929,7 +930,8 @@ public sealed partial class AgentRunStore
         return ReadCommittedState(runDirectory, runId);
     }
 
-    internal static AgentRunState? ReadCommittedState(string runDirectory, Guid runId, bool verifyReferences = true)
+    internal static AgentRunState? ReadCommittedState(string runDirectory, Guid runId, bool verifyReferences = true,
+        Func<string, byte[]>? readBytes = null)
     {
         var statePath = ChildPath(runDirectory, StateFileName);
         if (GetAttributes(statePath) is null)
@@ -937,7 +939,7 @@ public sealed partial class AgentRunStore
             return null;
         }
 
-        using var document = JsonDocument.Parse(ReadSharedBytes(statePath));
+        using var document = JsonDocument.Parse((readBytes ?? ReadSharedBytes)(statePath));
         var envelope = document.RootElement;
         if (envelope.ValueKind != JsonValueKind.Object
             || !envelope.TryGetProperty("sha256", out var hash)
@@ -949,6 +951,13 @@ public sealed partial class AgentRunStore
             throw new StoreException(AgentErrorCode.StateCorrupt);
         }
 
+        if (HasUnsupportedSchema(payload)
+            || (payload.TryGetProperty("runSpec", out var runSpec)
+                && runSpec.ValueKind == JsonValueKind.Object && HasUnsupportedSchema(runSpec)))
+        {
+            throw new StoreException(AgentErrorCode.StateCorrupt) { UnsupportedSchema = true };
+        }
+
         var state = payload.Deserialize<AgentRunState>(JsonOptions);
         if (!IsValidState(state, runId))
         {
@@ -957,7 +966,7 @@ public sealed partial class AgentRunStore
 
         if (verifyReferences)
         {
-            VerifyReferences(runDirectory, state.BlobHashes);
+            VerifyReferences(runDirectory, state.BlobHashes, readBytes);
         }
 
         return state;
@@ -1040,11 +1049,17 @@ public sealed partial class AgentRunStore
         return hash;
     }
 
-    private static void VerifyReferences(string runDirectory, IReadOnlyList<string> hashes)
+    private static bool HasUnsupportedSchema(JsonElement payload) =>
+        payload.TryGetProperty("schemaVersion", out var version)
+        && version.ValueKind == JsonValueKind.Number
+        && (!version.TryGetDecimal(out var number) || number != 1);
+
+    private static void VerifyReferences(string runDirectory, IReadOnlyList<string> hashes,
+        Func<string, byte[]>? readBytes = null)
     {
         foreach (var hash in hashes)
         {
-            if (ReadVerifiedBlob(BlobPath(runDirectory, hash), hash) is null)
+            if (ReadVerifiedBlob(BlobPath(runDirectory, hash), hash, readBytes) is null)
             {
                 throw new StoreException(AgentErrorCode.StateCorrupt);
             }
@@ -1063,14 +1078,14 @@ public sealed partial class AgentRunStore
         return bytes.ToArray();
     }
 
-    internal static byte[]? ReadVerifiedBlob(string path, string hash)
+    internal static byte[]? ReadVerifiedBlob(string path, string hash, Func<string, byte[]>? readBytes = null)
     {
         if (GetAttributes(path) is null)
         {
             return null;
         }
 
-        var bytes = ReadSharedBytes(path);
+        var bytes = (readBytes ?? ReadSharedBytes)(path);
         if (!string.Equals(hash, AgentHash.Sha256(bytes), StringComparison.Ordinal))
         {
             throw new StoreException(AgentErrorCode.StateCorrupt);
@@ -1194,5 +1209,6 @@ public sealed partial class AgentRunStore
     internal sealed class StoreException(AgentErrorCode error) : Exception
     {
         public AgentErrorCode Error { get; } = error;
+        internal bool UnsupportedSchema { get; init; }
     }
 }

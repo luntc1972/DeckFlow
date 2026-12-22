@@ -363,13 +363,232 @@ public sealed class AgentRunStoreReaderTests : IDisposable
     /// <summary>Removes the isolated test directory.</summary>
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    /// <summary>Retries two sharing violations before successfully reading the committed state.</summary>
+    [Fact]
+    public void ReadRun_TwoTransientSharingViolations_ReturnsOkAfterThreeAttempts()
+    {
+        CreateAuthorizedRun();
+        var attempts = 0;
+        var reader = CreateReader(path => ++attempts <= 2
+            ? throw new IOException("Sharing violation.", unchecked((int)0x80070020))
+            : AgentRunStore.ReadSharedBytes(path));
+
+        Assert.Equal(AgentRunReadStatus.Ok, reader.ReadRun(RunId).Status);
+        Assert.Equal(3, attempts);
+    }
+
+    /// <summary>Reports the failure type and timestamp after exhausting the default retry budget.</summary>
+    [Fact]
+    public void ReadRun_PersistentFailure_ReturnsUnreadableAfterFiveAttempts()
+    {
+        CreateAuthorizedRun();
+        var attempts = 0;
+        var reader = CreateReader(_ =>
+        {
+            attempts++;
+            throw new IOException("Sharing violation.", unchecked((int)0x80070020));
+        });
+
+        var read = reader.ReadRun(RunId);
+
+        Assert.Equal(AgentRunReadStatus.Unreadable, read.Status);
+        Assert.Equal(Now, read.ReadAt);
+        Assert.Equal(nameof(IOException), read.Detail);
+        Assert.Equal(5, attempts);
+    }
+
+    /// <summary>Checks the directory once without attempting to open a state file for an absent run.</summary>
+    [Fact]
+    public void ReadRun_MissingRunDirectory_ReturnsNotFoundAfterOneAttempt()
+    {
+        CreateAuthorizedRun(OtherRunId);
+        var attempts = 0;
+        var rootChecks = _probe.Calls;
+        var reader = CreateReader(path =>
+        {
+            attempts++;
+            return AgentRunStore.ReadSharedBytes(path);
+        });
+
+        Assert.Equal(AgentRunReadStatus.NotFound, reader.ReadRun(RunId).Status);
+        Assert.Equal(rootChecks + 1, _probe.Calls);
+        Assert.Equal(0, attempts);
+    }
+
+    /// <summary>Reports a newer state schema and gives a format-specific reason when listing runs.</summary>
+    [Fact]
+    public void ReadRun_SchemaVersionTwo_ReturnsUnsupportedFormat()
+    {
+        WriteNewerSchema(runSpec: false);
+        var attempts = 0;
+        var reader = CreateReader(path =>
+        {
+            attempts++;
+            return AgentRunStore.ReadSharedBytes(path);
+        });
+
+        Assert.Equal(AgentRunReadStatus.UnsupportedFormat, reader.ReadRun(RunId).Status);
+        Assert.Equal(1, attempts);
+
+        var listing = reader.ListRuns();
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Empty(listing.Runs);
+        Assert.Contains("different DeckFlow build wrote", Assert.Single(listing.Skipped).Reason);
+        Assert.Equal(2, attempts);
+    }
+
+    /// <summary>Reports a newer nested run-spec schema without retrying.</summary>
+    [Fact]
+    public void ReadRun_RunSpecSchemaVersionTwo_ReturnsUnsupportedFormat()
+    {
+        WriteNewerSchema(runSpec: true);
+        var attempts = 0;
+        var reader = CreateReader(path =>
+        {
+            attempts++;
+            return AgentRunStore.ReadSharedBytes(path);
+        });
+
+        Assert.Equal(AgentRunReadStatus.UnsupportedFormat, reader.ReadRun(RunId).Status);
+        Assert.Equal(1, attempts);
+    }
+
+    /// <summary>Exercises every reader member with an exclusive run lock while preserving every file.</summary>
+    [Fact]
+    public void ReadAll_PopulatedRunWithRunLockHeld_ReturnsOkAndLeavesFilesUnchanged()
+    {
+        using var run = new AgentRunReaderFixture(AgentRunReaderFixture.Deck(101,
+            AgentRunReaderFixture.Card(AgentRunReaderFixture.First),
+            AgentRunReaderFixture.Card(AgentRunReaderFixture.Second)));
+        var rejected = run.Preview(removes: [AgentRunReaderFixture.Card(AgentRunReaderFixture.Second)]);
+        run.Reject(rejected.Id, "Keep this card.");
+        var applied = run.Preview(removes: [AgentRunReaderFixture.Card(AgentRunReaderFixture.First)]);
+        var current = run.Apply(applied).CurrentRevisionId;
+        var store = new AgentRunStore(run.Root, _probe, _clock);
+        Assert.Null(store.AppendCatalogExtension(run.RunId, current,
+            CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [RunId] = new() { Name = "Extension" } })).Error);
+
+        var tempPath = Path.Combine(run.RunDirectory, $"state.json.tmp-{Guid.NewGuid():D}");
+        File.WriteAllText(tempPath, "interrupted write");
+        var before = Snapshot();
+        var reader = new AgentRunStoreReader(run.Root, _probe, _clock, AgentRunStore.ReadSharedBytes, retryDelay: TimeSpan.Zero);
+        var id = run.RunGuid;
+        using (File.Open(Path.Combine(run.RunDirectory, "run.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var listing = reader.ListRuns();
+            Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+            Assert.Equal(id, Assert.Single(listing.Runs).RunId);
+            AgentReadAssert.SameCanonicalJson(listing, reader.ListRuns());
+            AssertRepeat(() => reader.ReadRun(id));
+            AssertRepeat(() => reader.ReadCardNames(id));
+            AssertRepeat(() => reader.ReadRevision(id, current));
+            AssertRepeat(() => reader.ReadRevisionHistory(id));
+            AssertRepeat(() => reader.ReadRevisionDetail(id, current));
+            AssertRepeat(() => reader.ReadProposals(id));
+            AssertRepeat(() => reader.ReadProposal(id, applied.Id));
+        }
+
+        var after = Snapshot();
+        Assert.Equal(before.Keys.Order(StringComparer.Ordinal), after.Keys.Order(StringComparer.Ordinal));
+        foreach (var (path, file) in before)
+        {
+            Assert.Equal(file.Bytes, after[path].Bytes);
+            Assert.Equal(file.LastWriteTimeUtc, after[path].LastWriteTimeUtc);
+        }
+
+        Assert.True(File.Exists(tempPath));
+
+        Dictionary<string, (byte[] Bytes, DateTime LastWriteTimeUtc)> Snapshot() =>
+            Directory.EnumerateFiles(run.Root, "*", SearchOption.AllDirectories).ToDictionary(
+                path => Path.GetRelativePath(run.Root, path),
+                path => (File.ReadAllBytes(path), File.GetLastWriteTimeUtc(path)),
+                StringComparer.Ordinal);
+
+        static void AssertRepeat<T>(Func<AgentRunRead<T>> read) where T : class
+        {
+            var first = read();
+            Assert.Equal(AgentRunReadStatus.Ok, first.Status);
+            Assert.Equal(Now, first.ReadAt);
+            AgentReadAssert.SameCanonicalJson(first, read());
+        }
+    }
+
+    /// <summary>A catalog commit after capture changes the next detail read only.</summary>
+    [Fact]
+    public void ReadRevisionDetail_CatalogExtensionCommittedAfterStateRead_UsesNamesFromCapturedState()
+    {
+        var card = AgentRunReaderFixture.Card(AgentRunReaderFixture.First);
+        var store = CreateAuthorizedRun(
+            blobs: [CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [RunId] = new() { Name = "Initial" } })],
+            entries: [card]);
+        var revisionId = Assert.IsType<AgentRunState>(store.Open(RunId.ToString("D")).Value).CurrentRevisionId;
+        var attempts = 0;
+        var reader = CreateReader(path =>
+        {
+            var bytes = AgentRunStore.ReadSharedBytes(path);
+            if (Path.GetFileName(path) == "state.json" && ++attempts == 1)
+            {
+                Assert.Null(store.AppendCatalogExtension(RunId.ToString("D"), revisionId,
+                    CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [card.CardId] = new() { Name = "Added" } })).Error);
+            }
+
+            return bytes;
+        });
+
+        var first = reader.ReadRevisionDetail(RunId, revisionId);
+        Assert.Equal(AgentRunReadStatus.Ok, first.Status);
+        Assert.Null(Assert.Single(first.Value!.Decklist).Name);
+        Assert.Equal(1, attempts);
+
+        var second = reader.ReadRevisionDetail(RunId, revisionId);
+        Assert.Equal(AgentRunReadStatus.Ok, second.Status);
+        Assert.Equal("Added", Assert.Single(second.Value!.Decklist).Name);
+        Assert.Equal(2, attempts);
+    }
+
+    /// <summary>Listing catalog-backed runs reads each state file once.</summary>
+    [Fact]
+    public void ListRuns_RunWithCatalog_ReadsEachStateFileOnce()
+    {
+        var catalog = CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard> { [RunId] = new() { Name = "Commander" } });
+        CreateAuthorizedRun(blobs: [catalog]);
+        CreateAuthorizedRun(OtherRunId, blobs: [catalog]);
+        var attempts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var reader = CreateReader(path =>
+        {
+            attempts[path] = attempts.GetValueOrDefault(path) + 1;
+            return AgentRunStore.ReadSharedBytes(path);
+        });
+
+        var listing = reader.ListRuns();
+
+        Assert.Equal(AgentRunReadStatus.Ok, listing.Status);
+        Assert.Equal(2, listing.Runs.Count);
+        Assert.Equal(1, attempts[Path.Combine(RunDirectory, "state.json")]);
+        Assert.Equal(1, attempts[Path.Combine(RunsDirectory, OtherRunId.ToString("D"), "state.json")]);
+    }
+
+    private void WriteNewerSchema(bool runSpec)
+    {
+        CreateAuthorizedRun();
+        var path = Path.Combine(RunDirectory, "state.json");
+        var envelope = JsonNode.Parse(File.ReadAllBytes(path))!;
+        var payload = envelope["payload"]!;
+        (runSpec ? payload["runSpec"]! : payload)["schemaVersion"] = 2;
+        envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
+        File.WriteAllText(path, envelope.ToJsonString());
+    }
+
+    private AgentRunStoreReader CreateReader(Func<string, byte[]> readBytes) =>
+        new(_root, _probe, _clock, readBytes, retryDelay: TimeSpan.Zero);
+
     private AgentRunStoreReader CreateReader() => new(_root, _probe, _clock);
 
     private static JsonElement CatalogBlob(IReadOnlyDictionary<Guid, AgentRunCatalogCard> cards) =>
         JsonSerializer.SerializeToElement(new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, cards), AgentRunStore.JsonOptions);
 
     private AgentRunStore CreateAuthorizedRun(Guid? runId = null, IReadOnlyList<AgentCommanderSlot>? commanders = null,
-        IReadOnlyList<JsonElement>? blobs = null)
+        IReadOnlyList<JsonElement>? blobs = null, IReadOnlyList<AgentCardQuantity>? entries = null)
     {
         var id = runId ?? RunId;
         var store = new AgentRunStore(_root, _probe, _clock, retryCount: 0, retryDelay: TimeSpan.Zero);
@@ -379,6 +598,7 @@ public sealed class AgentRunStoreReaderTests : IDisposable
             DeckHash = Guid.NewGuid().ToString("D"),
             IntentRevisionId = Guid.NewGuid(),
             CreatedAt = Now,
+            Entries = entries ?? [],
         };
         var spec = new AgentRunSpec
         {

@@ -8,24 +8,45 @@ namespace DeckFlow.Core.Agent;
 public sealed class AgentRunStoreReader
 {
     private const int CatalogCacheLimit = 4096;
+    private const string UnsupportedFormatDetail = "A different DeckFlow build wrote this run.";
 
     private readonly ConcurrentDictionary<string, JsonElement> _catalogBlobs = new(StringComparer.Ordinal);
     private readonly string? _runRoot;
     private readonly IAgentRunRootProbe _rootProbe;
     private readonly TimeProvider _timeProvider;
+    private readonly Func<string, byte[]> _readBytes;
+    private readonly int _retryCount;
+    private readonly TimeSpan _retryDelay;
 
     /// <summary>Creates a reader for the configured agent run root.</summary>
     /// <param name="runRoot">The configured root directory.</param>
     /// <param name="rootProbe">Classifies the root volume.</param>
     /// <param name="timeProvider">The time provider supplied by the caller.</param>
-    public AgentRunStoreReader(string? runRoot, IAgentRunRootProbe rootProbe, TimeProvider timeProvider)
+    /// <param name="retryCount">The number of retries after the first read attempt.</param>
+    /// <param name="retryDelay">The time between retries.</param>
+    public AgentRunStoreReader(string? runRoot, IAgentRunRootProbe rootProbe, TimeProvider timeProvider,
+        int retryCount = 4, TimeSpan? retryDelay = null)
+        : this(runRoot, rootProbe, timeProvider, AgentRunStore.ReadSharedBytes, retryCount, retryDelay)
+    {
+    }
+
+    internal AgentRunStoreReader(string? runRoot, IAgentRunRootProbe rootProbe, TimeProvider timeProvider,
+        Func<string, byte[]> readBytes, int retryCount = 4, TimeSpan? retryDelay = null)
     {
         ArgumentNullException.ThrowIfNull(rootProbe);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(readBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(retryCount);
+        var delay = retryDelay ?? TimeSpan.FromMilliseconds(40);
+        ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero, nameof(retryDelay));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(delay, TimeSpan.FromMilliseconds(int.MaxValue), nameof(retryDelay));
 
         _runRoot = runRoot;
         _rootProbe = rootProbe;
         _timeProvider = timeProvider;
+        _readBytes = readBytes;
+        _retryCount = retryCount;
+        _retryDelay = delay;
     }
 
     /// <summary>Lists summaries of committed runs and reports folders that could not be read as runs.</summary>
@@ -103,7 +124,7 @@ public sealed class AgentRunStoreReader
         ReadCaptured<IReadOnlyList<AgentRunRevisionLineageEntry>>(runId, (state, directory) =>
         {
             var revisions = state.RevisionHashes.Keys.ToDictionary(id => id,
-                id => AgentRunStore.LoadRevision(directory, state, id)!);
+                id => LoadRevision(directory, state, id)!);
             var lineage = SelectedLineage(state, id => revisions.GetValueOrDefault(id));
             return revisions.Values.OrderBy(revision => revision.CreatedAt).ThenBy(revision => revision.RevisionId)
                 .Select(revision => DescribeRevision(state, revision, lineage)).ToArray();
@@ -121,8 +142,8 @@ public sealed class AgentRunStoreReader
 
             var lineage = SelectedLineage(state, id => id == revisionId
                 ? revision
-                : AgentRunStore.LoadRevision(directory, state, id));
-            var names = ReadNames(state, directory).Names;
+                : LoadRevision(directory, state, id));
+            var names = ReadNames(state, directory, tolerateBlobFailure: false).Names;
             var decklist = revision.Entries.Select(card => new AgentRunDeckEntry
             {
                 CardId = card.CardId,
@@ -139,9 +160,9 @@ public sealed class AgentRunStoreReader
                 Lineage = DescribeRevision(state, revision, lineage),
                 Decklist = decklist,
                 Evaluation = finishHash is not null
-                    ? AgentRunStore.LoadRevisionArtifact<AgentEvaluationResult>(directory, finishHash)
+                    ? LoadRevisionArtifact<AgentEvaluationResult>(directory, finishHash)
                     : applyHash is not null
-                        ? AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(directory, applyHash).Evaluation
+                        ? LoadRevisionArtifact<AgentRevisionPreview>(directory, applyHash).Evaluation
                         : null
             };
         });
@@ -151,7 +172,7 @@ public sealed class AgentRunStoreReader
         ReadCaptured<IReadOnlyList<AgentStoredProposal>>(runId, (state, directory) =>
             state.RevisionPreviews.Select(entry =>
             {
-                var preview = AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(directory, entry.Value);
+                var preview = LoadRevisionArtifact<AgentRevisionPreview>(directory, entry.Value);
                 if (preview.Changes is null || preview.Baseline is null || preview.Candidate?.Revision is null || preview.Evaluation is null)
                 {
                     throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt);
@@ -227,11 +248,22 @@ public sealed class AgentRunStoreReader
         }
     }
 
-    private static AgentDeckRevision? LoadRequestedRevision(string directory, AgentRunState state, Guid revisionId)
+    private AgentDeckRevision? LoadRevision(string directory, AgentRunState state, Guid revisionId) =>
+        Retry(() => AgentRunStore.LoadRevision(directory, state, revisionId, _readBytes));
+
+    private T LoadRevisionArtifact<T>(string directory, string hash) where T : class =>
+        Retry(() => JsonSerializer.Deserialize<T>(ReadBlobBytes(directory, hash), AgentRunStore.JsonOptions)
+            ?? throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt));
+
+    private byte[] ReadBlobBytes(string directory, string hash) =>
+        AgentRunStore.ReadVerifiedBlob(AgentRunStore.BlobPath(directory, hash), hash, _readBytes)
+        ?? throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt);
+
+    private AgentDeckRevision? LoadRequestedRevision(string directory, AgentRunState state, Guid revisionId)
     {
         try
         {
-            return AgentRunStore.LoadRevision(directory, state, revisionId);
+            return LoadRevision(directory, state, revisionId);
         }
         catch (AgentRunStore.StoreException exception) when (exception.Error == AgentErrorCode.RevisionNotFound)
         {
@@ -324,21 +356,64 @@ public sealed class AgentRunStoreReader
                 ? new() { Status = AgentRunReadStatus.Unreadable, ReadAt = readAt, Detail = "state.json missing" }
                 : new() { Status = AgentRunReadStatus.Ok, Value = state, ReadAt = readAt };
         }
+        catch (AgentRunStore.StoreException exception) when (exception.UnsupportedSchema)
+        {
+            return new() { Status = AgentRunReadStatus.UnsupportedFormat, ReadAt = readAt, Detail = UnsupportedFormatDetail };
+        }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return new() { Status = AgentRunReadStatus.Unreadable, ReadAt = readAt, Detail = exception.GetType().Name };
         }
     }
 
-    private static AgentRunState? CaptureState(string root, Guid runId, out string? runDirectory)
+    private AgentRunState? CaptureState(string root, Guid runId, out string? runDirectory)
     {
         var directory = AgentRunStore.ResolveRunDirectory(root, runId);
         runDirectory = AgentRunStore.GetAttributes(directory) is null ? null : directory;
         // Why: A second state read could see a catalog extension committed in between, mixing two commits.
-        return runDirectory is null ? null : AgentRunStore.ReadCommittedState(runDirectory, runId, verifyReferences: false);
+        if (runDirectory is null)
+        {
+            return null;
+        }
+
+        var state = Retry(
+            () => AgentRunStore.ReadCommittedState(directory, runId, verifyReferences: false, readBytes: _readBytes),
+            retryMissing: () => AgentRunStore.GetAttributes(directory) is not null);
+        if (state is null && AgentRunStore.GetAttributes(directory) is null)
+        {
+            runDirectory = null;
+        }
+
+        return state;
     }
 
-    private (IReadOnlyDictionary<Guid, string>? Names, string? Detail) ReadNames(AgentRunState state, string runDirectory)
+    private T Retry<T>(Func<T> read, Func<bool>? retryMissing = null)
+    {
+        // Why: D-10 and research spike S1 found FileNotFound and 0x80070020 during File.Replace, while committed content is never torn.
+        for (var remaining = _retryCount; ; remaining--)
+        {
+            try
+            {
+                var value = read();
+                if (value is not null || remaining == 0 || retryMissing?.Invoke() != true)
+                {
+                    return value;
+                }
+            }
+            catch (Exception exception) when (remaining > 0 && exception is
+                (IOException or UnauthorizedAccessException or JsonException or InvalidOperationException
+                or NullReferenceException or AgentRunStore.StoreException
+                { Error: AgentErrorCode.StateCorrupt, UnsupportedSchema: false }))
+            {
+                // Retry the same read against the captured state when reading a blob.
+            }
+
+            Thread.Sleep(_retryDelay);
+        }
+    }
+
+    private (IReadOnlyDictionary<Guid, string>? Names, string? Detail) ReadNames(AgentRunState state, string runDirectory,
+        bool tolerateBlobFailure = true)
     {
         try
         {
@@ -348,7 +423,7 @@ public sealed class AgentRunStoreReader
                 : (catalog.ToDictionary(entry => entry.Key, entry => entry.Value?.Name ?? throw new JsonException()), null);
         }
         // Why: Corrupt catalog content can also throw InvalidOperationException or NullReferenceException, and the run must stay listed.
-        catch (Exception exception) when (exception is not OutOfMemoryException)
+        catch (Exception exception) when (tolerateBlobFailure && exception is not OutOfMemoryException)
         {
             return (null, exception.GetType().Name);
         }
@@ -356,17 +431,15 @@ public sealed class AgentRunStoreReader
 
     private JsonElement ReadCatalogBlob(string runDirectory, string hash)
     {
-        var blob = _catalogBlobs.GetOrAdd(hash, _ =>
+        var blob = _catalogBlobs.GetOrAdd(hash, _ => Retry(() =>
         {
-            var bytes = AgentRunStore.ReadVerifiedBlob(AgentRunStore.BlobPath(runDirectory, hash), hash)
-                ?? throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt);
-            using var document = JsonDocument.Parse(bytes);
+            using var document = JsonDocument.Parse(ReadBlobBytes(runDirectory, hash));
             var element = document.RootElement;
             return element.ValueKind == JsonValueKind.Object && element.TryGetProperty("kind", out var kind)
                 && kind.ValueKind == JsonValueKind.String && kind.GetString() == AgentRunCardCatalog.BlobKind
                 ? element.Clone()
                 : default;
-        });
+        }));
 
         if (_catalogBlobs.Count > CatalogCacheLimit)
         {
@@ -416,6 +489,10 @@ public sealed class AgentRunStoreReader
                 LastActivity = state.UpdatedAt,
             });
             return null;
+        }
+        catch (AgentRunStore.StoreException exception) when (exception.UnsupportedSchema)
+        {
+            return UnsupportedFormatDetail;
         }
         // Why: Corrupt content can throw exceptions outside the store's own, and one bad folder must not hide the rest.
         catch (Exception exception) when (exception is not OutOfMemoryException)
