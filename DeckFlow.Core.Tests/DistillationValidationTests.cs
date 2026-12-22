@@ -191,6 +191,35 @@ public sealed class DistillationValidationTests
         Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
     }
 
+    [Theory]
+    [InlineData("Mr.")]
+    [InlineData("dR.")]
+    public void TruncateSummary_TitleBeforeCapitalizedName_UsesEarlierSentenceEnd(string title)
+    {
+        const string expected = "Keep this sentence.";
+        var summary = expected + $" Then {title} Negative " + string.Join(" ", Enumerable.Repeat("word", 400));
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Fact]
+    public void TruncateSummary_TitleAtFourHundredthWord_UsesEarlierSentenceEnd()
+    {
+        const string expected = "Keep this sentence.";
+        var summary = expected + " " + string.Join(" ", Enumerable.Repeat("word", 396)) + " Mr. Negative";
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Fact]
+    public void TruncateSummary_TitlesAtWordLimitWithoutSentenceEnd_OmitsTrailingTitles()
+    {
+        var expected = string.Join(" ", Enumerable.Repeat("word", 398));
+        var summary = expected + " Dr. Mr. Negative";
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
     [Fact]
     public void TruncateSummary_FourHundredthWordEndsSentence_KeepsFourHundredWords()
     {

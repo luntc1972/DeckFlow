@@ -34,6 +34,12 @@ internal static class DistillationValidation
     internal const string DistillStatusFailed = "failed";
     internal const string DistillStatusFiltered = "filtered";
 
+    // Why: Titles and abbreviations can precede capitalized words inside a sentence.
+    private static readonly HashSet<string> SummaryTitleAbbreviations = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Mr.", "Mrs.", "Ms.", "Dr.", "St.", "Jr.", "Sr.", "Prof.", "vs.", "Mt.", "Lt.", "Sgt.", "Gen.", "Col.", "Capt."
+    };
+
     internal static string? NormalizeReason(string? reason, int maxLength = int.MaxValue)
     {
         if (reason is null)
@@ -133,10 +139,17 @@ internal static class DistillationValidation
 
         var remaining = summary.AsSpan();
         var lastSentenceEnd = 0;
+        var fallbackWordCount = 0;
         for (var index = 0; index < SummaryMaxWords; index++)
         {
             remaining = remaining.TrimStart()[words[index].Length..];
             var word = words[index].AsSpan().TrimEnd("\"'’”)]".AsSpan());
+            if (!word.IsEmpty && word[^1] == '.' && SummaryTitleAbbreviations.Contains(word.TrimStart("\"'‘“([".AsSpan()).ToString()))
+            {
+                continue;
+            }
+
+            fallbackWordCount = index + 1;
             if (word.IsEmpty || word[^1] is not ('.' or '!' or '?'))
             {
                 continue;
@@ -153,7 +166,7 @@ internal static class DistillationValidation
 
         return lastSentenceEnd > 0
             ? summary[..lastSentenceEnd]
-            : string.Join(" ", words.Take(SummaryMaxWords));
+            : string.Join(" ", words.Take(fallbackWordCount));
     }
 
     internal static IReadOnlyList<PrincipleItem> SanitizePrinciples(IReadOnlyList<PrincipleItem?>? principles)
