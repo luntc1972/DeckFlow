@@ -163,6 +163,29 @@ public sealed class AgentSetupCheckTests : IDisposable
         Assert.False(Directory.Exists(root));
     }
 
+    /// <summary>Reports missing roots and files using the real filesystem attribute reader.</summary>
+    [Theory]
+    [InlineData("missing", false, "does not exist")]
+    [InlineData("missing/child", false, "does not exist")]
+    [InlineData("file", true, "is a file")]
+    public void Check_RealRunRootIsMissingOrFile_ReportsMatchingInvalidCause(string relativePath, bool createFile, string cause)
+    {
+        var root = Path.Combine(_directory.FullName, relativePath);
+        if (createFile)
+        {
+            File.WriteAllText(root, "Not a directory.");
+        }
+
+        _host.Variables[IAgentHostEnvironment.RunRootVariable] = root;
+
+        var result = CreateCheck().Check();
+
+        Assert.False(result.IsReady);
+        var problem = Assert.Single(result.Problems);
+        Assert.Equal(AgentSetupProblemKind.RunRootInvalid, problem.Kind);
+        Assert.Contains(cause, problem.FixStep);
+    }
+
     /// <summary>Reports a link or junction in an ancestor of the run root.</summary>
     [Fact]
     public void Check_RunRootBelowJunction_ReportsRunRootLinked()

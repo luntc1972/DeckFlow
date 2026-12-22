@@ -416,6 +416,29 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Equal(secondRead, ReadStatus.GetStaleSince(runId, AgentRunService.StatusKind));
     }
 
+    /// <summary>Clears the cached settings mark once the stored settings can be read again.</summary>
+    [Fact]
+    public async Task GetStatusAsync_StoredSettingsBecomeReadable_ClearsSettingsStaleMark()
+    {
+        var runner = RegisterRunner();
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune, AgentPoolMode.AllLegal);
+        var reply = CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId));
+        runner.Enqueue(reply);
+        runner.Enqueue(reply);
+        runner.Enqueue(reply);
+        var statePath = StatePath(_root, runId);
+        var state = File.ReadAllBytes(statePath);
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        File.WriteAllText(statePath, "garbage");
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+        Assert.Equal(RunStartedAt, ReadStatus.GetStaleSince(runId, AgentRunService.SettingsKind));
+
+        File.WriteAllBytes(statePath, state);
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, (await RunService.GetStatusAsync(runId)).Outcome);
+
+        Assert.Null(ReadStatus.GetStaleSince(runId, AgentRunService.SettingsKind));
+    }
+
     /// <summary>Keeps cached runs in the listing with the time of the original read, even after filtering.</summary>
     [Fact]
     public async Task ListRunsAsync_PreviouslyListedRunBecomesUnreadable_ReturnsStaleSummary()

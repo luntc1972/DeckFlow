@@ -7,8 +7,10 @@ using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.Tests.Services.Agent;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using LibraryRun = DeckFlow.Studio.Models.Agent.AgentRunSummary;
+using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
 
 namespace DeckFlow.Studio.Tests;
 
@@ -92,6 +94,20 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.Contains("Restart Studio", panel.Markup);
         Assert.Contains("process environment", panel.Markup);
         Assert.DoesNotContain(Root, panel.Find("ul").TextContent);
+    }
+
+    /// <summary>Explains the required restart for a linked run root.</summary>
+    [Fact]
+    public void AgentSetupPanel_RunRootLinkedAlone_ShowsRestartInstruction()
+    {
+        var result = FakeAgentSetupCheck.Ready(Root) with
+        {
+            Problems = [AgentSetupProblem.ForRunRoot(AgentSetupProblemKind.RunRootLinked, "The run root is linked.")]
+        };
+
+        var panel = Render<AgentSetupPanel>(parameters => parameters.Add(p => p.Result, result));
+
+        Assert.Contains("Restart Studio", panel.Markup);
     }
 
     /// <summary>Loads the library on the existing page after setup is fixed.</summary>
@@ -222,6 +238,111 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         gate.Release.SetResult();
         await earlier.WaitAsync(TestTimeout);
         Assert.Equal("Newer history failure.", coordinator.GetRevisionFailures(key).History);
+    }
+
+    /// <summary>Keeps the history alert when reopening a cached run after a status timeout.</summary>
+    [Fact]
+    public void AgentWorkbench_ReopenAfterUnreadableHistoryAndStatusTimeout_KeepsHistoryAlert()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: true);
+            runner.Enqueue(status);
+            runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+            Navigate(runId);
+            var page = Render<AgentWorkbench>();
+            page.Find("button.run-library-link").Click();
+            page.WaitForAssertion(() => Assert.NotNull(page.Find("#run-library-heading")));
+
+            Navigate(runId);
+            page.WaitForAssertion(() => Assert.Contains("the latest read failed", page.Markup));
+            page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+
+            AssertUnreadableHistory(page);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Keeps the history alert visible while finishing the run refreshes its status.</summary>
+    [Fact]
+    public async Task AgentWorkbench_FinishStatusReadInFlight_KeepsHistoryAlert()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: true);
+            var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            runner.Enqueue(status);
+            runner.Enqueue(pending.Task.WaitAsync(TestTimeout));
+            Navigate(runId);
+            var page = Render<AgentWorkbench>();
+            page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+            AssertUnreadableHistory(page);
+
+            var finish = page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run");
+            Assert.False(finish.HasAttribute("disabled"));
+            var click = finish.ClickAsync(new MouseEventArgs());
+            try
+            {
+                page.WaitForAssertion(() => Assert.True(
+                    page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run").HasAttribute("disabled")));
+                Assert.Equal(2, runner.Invocations.Count);
+                AssertUnreadableHistory(page);
+            }
+            finally
+            {
+                pending.SetResult(status);
+                await click.WaitAsync(TestTimeout);
+            }
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Keeps the newer deck after an older completion refresh returns.</summary>
+    [Fact]
+    public async Task AgentWorkbench_OlderCompletionRefreshEndsAfterFinish_KeepsNewerDeck()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: false);
+            var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            runner.Enqueue(status);
+            runner.Enqueue(pending.Task.WaitAsync(TestTimeout));
+            runner.Enqueue(WithCard(status, "New Card"));
+            Navigate(runId);
+            var page = Render<AgentWorkbench>();
+            using var command = Reserve(runId);
+            try
+            {
+                await page.InvokeAsync(command.Dispose).WaitAsync(TestTimeout);
+                Assert.Equal(2, runner.Invocations.Count);
+                var finish = page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run");
+                Assert.False(finish.HasAttribute("disabled"));
+                await finish.ClickAsync(new MouseEventArgs()).WaitAsync(TestTimeout);
+                Assert.Contains("New Card", page.Find("#workbench-deck").TextContent);
+            }
+            finally
+            {
+                pending.SetResult(WithCard(status, "Old Card"));
+                await page.Instance.CompletionRefresh.WaitAsync(TestTimeout);
+            }
+
+            var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+            Assert.Equal("New Card", Assert.Single(coordinator.GetSnapshot(runId.ToString())!.Deck).Name);
+            Assert.Contains("New Card", page.Find("#workbench-deck").TextContent);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     /// <summary>Keeps the correlated status failure after loading the library.</summary>
@@ -573,6 +694,42 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
     }
 
     private static string StaleNote => $"(last read {ReadAt.ToLocalTime():HH:mm:ss}; the latest read failed)";
+
+    private (FakeAgentCliRunner Runner, Guid RunId, AgentCliRunResult Status) ArrangeStoredRun(
+        DirectoryInfo root, bool unreadableHistory)
+    {
+        var runner = new FakeAgentCliRunner();
+        Services.AddSingleton(RunClock);
+        Services.AddStoreBackedAgentWorkbench(root.FullName);
+        Services.AddSingleton<IAgentCliRunner>(runner);
+        var (runId, revisionId) = WriteRun(root.FullName, Services, AgentMode.Tune);
+        if (unreadableHistory)
+        {
+            var statePath = StatePath(root.FullName, runId);
+            foreach (var path in Directory.EnumerateFiles(Path.GetDirectoryName(statePath)!, "*", SearchOption.AllDirectories))
+            {
+                if (path != statePath)
+                {
+                    File.WriteAllText(path, "garbage");
+                }
+            }
+        }
+
+        return (runner, runId, CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+    }
+
+    private static AgentCliRunResult WithCard(AgentCliRunResult status, string name)
+    {
+        var reply = System.Text.Encoding.UTF8.GetString(status.Stdout);
+        return CliResult(AgentCliCompletion.Exited, 0, reply.Replace("Island", name, StringComparison.Ordinal));
+    }
+
+    private static void AssertUnreadableHistory(IRenderedComponent<AgentWorkbench> page)
+    {
+        Assert.Contains(page.FindAll("[role='alert']"), alert =>
+            alert.TextContent.Trim() == AgentWorkbenchMessages.RunFolderUnreadable);
+        Assert.DoesNotContain("No revisions to display.", page.Markup);
+    }
 
     private void ArrangePreview(FakeAgentSetupCheck setup)
     {

@@ -177,6 +177,60 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
         Assert.Same(newer, Coordinator.LastLoadFailure);
     }
 
+    /// <summary>Stores the older successful read and preserves the newer CLI failure.</summary>
+    [Fact]
+    public async Task LoadAsync_OlderSuccessEndsAfterNewerFailure_StoresSuccessfulDeckAndKeepsFailure()
+    {
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var key = runId.ToString();
+        var reply = StatusReply(runId, revisionId);
+        var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, reply));
+        _runner.Enqueue(pending.Task.WaitAsync(TimeSpan.FromSeconds(15)));
+        _runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+        var initial = await Coordinator.LoadAsync(key);
+        Assert.NotNull(initial);
+
+        var older = Coordinator.LoadAsync(key);
+        Assert.Same(initial, await Coordinator.LoadAsync(key));
+        var failure = Assert.IsType<AgentCliFailure>(Coordinator.GetLoadFailure(key));
+        pending.SetResult(CliResult(AgentCliCompletion.Exited, 0,
+            reply.Replace("Island", "Updated Island", StringComparison.Ordinal)));
+        var completed = await older.WaitAsync(TimeSpan.FromSeconds(15));
+
+        Assert.NotNull(completed);
+        Assert.Same(completed, Coordinator.GetSnapshot(key));
+        Assert.Equal("Updated Island", Assert.Single(completed.Deck).Name);
+        Assert.Same(failure, Coordinator.GetLoadFailure(key));
+        Assert.Same(failure, Coordinator.LastLoadFailure);
+    }
+
+    /// <summary>Returns either mark on its own and the earlier mark when both exist.</summary>
+    [Theory]
+    [InlineData(1, null, 1)]
+    [InlineData(null, 1, 1)]
+    [InlineData(2, 1, 1)]
+    public async Task GetStaleSince_SettingsOrHistoryIsStale_ReturnsEarliestMark(
+        int? settingsMinutes, int? historyMinutes, int expectedMinutes)
+    {
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var key = runId.ToString();
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+        Assert.NotNull(await Coordinator.LoadAsync(key));
+        var readStatus = Services.GetRequiredService<AgentWorkbenchReadStatus>();
+        if (settingsMinutes is int settings)
+        {
+            readStatus.MarkStale(runId, AgentRunService.SettingsKind, RunStartedAt.AddMinutes(settings));
+        }
+
+        if (historyMinutes is int history)
+        {
+            readStatus.MarkStale(runId, AgentRunService.HistoryKind, RunStartedAt.AddMinutes(history));
+        }
+
+        Assert.Equal(RunStartedAt.AddMinutes(expectedMinutes), Coordinator.GetStaleSince(key));
+    }
+
     /// <summary>Surfaces stale summary times and skipped folder counts on the library path.</summary>
     [Fact]
     public async Task ListRunsAsync_StaleAndUnseenUnreadableRuns_SurfacesStaleTimeAndSkippedCount()

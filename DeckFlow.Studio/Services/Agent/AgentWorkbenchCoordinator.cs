@@ -27,7 +27,7 @@ public sealed class AgentWorkbenchCoordinator(
     private readonly Dictionary<string, RunView> _runs = [];
     private readonly ConcurrentDictionary<(string, AgentWorkbenchOperation), Lazy<Task<string>>> _pending = new();
 
-    private readonly Dictionary<string, (long Load, AgentCliFailure? Failure, string? HistoryFailure, string? DetailFailure)> _loadFailures = [];
+    private readonly Dictionary<string, (long Load, AgentCliFailure? Failure)> _loadFailures = [];
     private long _latestLoad;
 
     private sealed class EmptySubscription : IDisposable
@@ -45,7 +45,10 @@ public sealed class AgentWorkbenchCoordinator(
         AgentProposalPreview? Proposal = null,
         AgentRevisionChangeSet? Changes = null,
         IReadOnlyList<AgentRunDeckEntry>? ProposalDeck = null,
-        IReadOnlyList<AgentRunRevisionLineageEntry>? RevisionHistory = null);
+        IReadOnlyList<AgentRunRevisionLineageEntry>? RevisionHistory = null,
+        long Load = 0,
+        string? HistoryFailure = null,
+        string? DetailFailure = null);
 
     /// <summary>Whether the run library is showing sample runs.</summary>
     public bool IsPreviewLibrary { get; private set; }
@@ -71,11 +74,8 @@ public sealed class AgentWorkbenchCoordinator(
     internal (string? History, string? Detail) GetRevisionFailures(string runId)
     {
         var key = Guid.TryParse(runId, out var id) ? id.ToString() : runId;
-        lock (_loadFailures)
-        {
-            var load = _loadFailures.GetValueOrDefault(key);
-            return (load.HistoryFailure, load.DetailFailure);
-        }
+        var view = _runs.GetValueOrDefault(key);
+        return (view?.HistoryFailure, view?.DetailFailure);
     }
 
     /// <summary>The failure sentence from the last library listing, if it failed.</summary>
@@ -177,7 +177,7 @@ public sealed class AgentWorkbenchCoordinator(
             {
                 if (_loadFailures[key].Load == load)
                 {
-                    _loadFailures[key] = (load, failure, null, null);
+                    _loadFailures[key] = (load, failure);
                 }
 
                 if (_latestLoad == load)
@@ -219,7 +219,7 @@ public sealed class AgentWorkbenchCoordinator(
         lock (_loadFailures)
         {
             var load = ++_latestLoad;
-            _loadFailures[runId] = (load, null, null, null);
+            _loadFailures[runId] = (load, null);
             LastLoadFailure = null;
             return load;
         }
@@ -307,10 +307,16 @@ public sealed class AgentWorkbenchCoordinator(
         {
             if (_loadFailures[runId].Load == load)
             {
-                _loadFailures[runId] = (load, null, history.Value is null ? history.Message : null,
-                    detail.Value is null ? detail.Message : null);
-                _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value);
+                _loadFailures[runId] = (load, null);
             }
+
+            if (_runs.TryGetValue(runId, out var stored) && stored.Load > load)
+            {
+                return stored.Snapshot;
+            }
+
+            _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value,
+                load, history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null);
         }
         return snapshot;
     }
