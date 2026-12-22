@@ -38,7 +38,7 @@ internal sealed class SystemAgentCliProcessStarter : IAgentCliProcessStarter
             {
                 process.Kill(entireProcessTree: true);
             }
-            catch (InvalidOperationException) when (process.HasExited)
+            catch (InvalidOperationException)
             {
             }
         }
