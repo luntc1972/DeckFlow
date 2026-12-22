@@ -1,0 +1,248 @@
+using System.Text.Json;
+using Dapper;
+using DeckFlow.Core.Content;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Orchestration;
+using DeckFlow.Core.Storage;
+using Microsoft.Data.Sqlite;
+
+namespace DeckFlow.Core.Tests;
+
+/// <summary>Exercises targeted publication against real SQLite stores and artifact files.</summary>
+public sealed class RedistillPublicationTests : IDisposable
+{
+    private const string Key = "published";
+    private const string Url = "https://www.youtube.com/watch?v=published";
+    private const string Slug = "youtube";
+    private static readonly DateTimeOffset ExportedUtc = DateTimeOffset.Parse("2026-06-16T00:00:00Z");
+    private readonly string _root = Directory.CreateTempSubdirectory("deckflow-redistill-").FullName;
+
+    private string DatabasePath => Path.Combine(_root, "content.db");
+    private string ArtifactRoot => Path.Combine(_root, "artifacts");
+    private string ArtifactPath => Path.Combine(ArtifactRoot, Slug, $"{Key}.md");
+    private string PromptPath => Path.Combine(ArtifactRoot, Slug, $"{Key}.prompt.md");
+
+    /// <summary>Verifies that each failed publication step preserves the complete previous revision.</summary>
+    [Theory]
+    [InlineData("index")]
+    [InlineData("children")]
+    [InlineData("status")]
+    [InlineData("artifact")]
+    [InlineData("prompt")]
+    [InlineData("commit")]
+    [InlineData("commit-without-prompt")]
+    public async Task DistillAsync_PublicationStepFails_RestoresPreviousRevision(string step)
+    {
+        var (orchestrator, _) = await SeedAsync();
+        var trigger = step switch
+        {
+            "index" => "BEFORE INSERT ON content_site_index",
+            "children" => "BEFORE INSERT ON content_clips",
+            "status" => "BEFORE UPDATE OF status ON content_distill_status",
+            _ => null,
+        };
+        if (trigger is not null)
+        {
+            await ExecuteAsync($"""
+                CREATE TRIGGER fail_publication {trigger}
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated publication failure');
+                END;
+                """);
+        }
+
+        // Why: A directory at either destination blocks replacement on both platforms.
+        if (step is "artifact" or "prompt")
+        {
+            var blockedPath = step == "artifact" ? ArtifactPath : PromptPath;
+            File.Delete(blockedPath);
+            Directory.CreateDirectory(blockedPath);
+        }
+
+        // Why: A deferred constraint fails only after both staged files have been installed.
+        if (step == "commit-without-prompt")
+        {
+            File.Delete(PromptPath);
+        }
+
+        if (step is "commit" or "commit-without-prompt")
+        {
+            await ExecuteAsync("""
+                CREATE TABLE fail_commit (
+                    id INTEGER PRIMARY KEY,
+                    parent_id INTEGER REFERENCES fail_commit(id) DEFERRABLE INITIALLY DEFERRED);
+                CREATE TRIGGER defer_publication_failure AFTER UPDATE OF status ON content_distill_status
+                BEGIN
+                    INSERT INTO fail_commit (id, parent_id) VALUES (1, 2);
+                END;
+                """);
+        }
+
+        var before = await ReadSnapshotAsync();
+        var result = await orchestrator.DistillAsync(
+            limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [Key]);
+
+        Assert.True(result.Success);
+        Assert.Equal(1, result.DistillFailed);
+        Assert.Equal(0, result.VideosDistilled);
+        Assert.Equal(Key, Assert.Single(result.FailedVideoIds));
+        await AssertSnapshotAsync(before);
+    }
+
+    /// <summary>Verifies cancellation after earlier database writes rolls back the publication.</summary>
+    [Fact]
+    public async Task DistillAsync_PublicationCancelled_RestoresPreviousRevision()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var database = RelationalDatabaseConnection.FromSqlitePath(DatabasePath);
+        var videos = new ContentVideoStore(database, suppressionStore: null, connectionFactoryOverride: async token =>
+        {
+            var connection = (SqliteConnection)await database.OpenConnectionAsync(token);
+            connection.CreateFunction("cancel_publication", () =>
+            {
+                cancellation.Cancel();
+                return 0;
+            });
+            return connection;
+        });
+        var (orchestrator, _) = await SeedAsync(videos);
+        await ExecuteAsync("""
+            CREATE TRIGGER cancel_publication AFTER UPDATE OF status ON content_distill_status
+            BEGIN
+                SELECT cancel_publication();
+            END;
+            """);
+
+        var before = await ReadSnapshotAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => orchestrator.DistillAsync(
+            limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [Key],
+            cancellationToken: cancellation.Token));
+
+        Assert.True(cancellation.IsCancellationRequested);
+        await AssertSnapshotAsync(before);
+    }
+
+    /// <summary>Verifies successful publication writes the new revision without leaving stages.</summary>
+    [Fact]
+    public async Task DistillAsync_PublicationSucceeds_ReplacesRevisionAndRemovesStages()
+    {
+        var (orchestrator, index) = await SeedAsync();
+        var before = await ReadSnapshotAsync();
+
+        var result = await orchestrator.DistillAsync(
+            limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [Key]);
+
+        Assert.True(result.Success);
+        Assert.Equal(0, result.DistillFailed);
+        Assert.Equal(1, result.VideosDistilled);
+        var row = Assert.IsType<ContentSiteIndexRow>(await index.GetByNaturalKeyAsync(ContentSourceType.Youtube, Key));
+        Assert.Equal("pending", row.ApprovalStatus);
+        Assert.Equal(ExportedUtc, row.PushedToProdUtc);
+        Assert.True(row.IsVisible);
+        Assert.Equal(ContentSiteIndexContentSignature.ComputeBodySha256(await File.ReadAllTextAsync(ArtifactPath)), row.BodySha256);
+        var after = await ReadSnapshotAsync();
+        Assert.NotEqual(before.Database, after.Database);
+        Assert.False(before.Artifact!.SequenceEqual(after.Artifact!));
+        Assert.False(before.Prompt!.SequenceEqual(after.Prompt!));
+        Assert.Equal(before.Files, after.Files);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        using var connection = OpenableConnection();
+        SqliteConnection.ClearPool(connection);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private async Task<(ContentKbOrchestrator Orchestrator, ContentSiteIndexStore Index)> SeedAsync(
+        ContentVideoStore? videos = null)
+    {
+        videos ??= new ContentVideoStore(DatabasePath);
+        var sources = new ContentSourceStore(DatabasePath);
+        var index = new ContentSiteIndexStore(DatabasePath);
+        var sourceId = await sources.InsertSourceAsync(Slug, Slug, ContentSourceType.Youtube, "https://www.youtube.com/@test");
+        await sources.SetEnabledAsync(sourceId, true);
+        var videoId = await videos.InsertVideoAsync(sourceId, Key, null, "Test item", Url,
+            publishedUtc: null, transcriptStatus: TranscriptStatus.Captions);
+        await videos.InsertTranscriptAsync(videoId, TranscriptStatus.Captions, "A transcript for a Commander deck discussion.");
+        await videos.InsertSummaryAsync(videoId, "Old summary");
+        await videos.InsertClipAsync(videoId, 12, "Old clip", 0);
+        await videos.InsertTagAsync(videoId, ContentTagDimension.Bracket, "Optimized");
+        await videos.SetDistillStatusAsync(videoId, "distilled");
+
+        const string oldArtifact = "Old artifact
+";
+        ContentArtifactWriter.WriteFile(ArtifactRoot, Slug, Key, oldArtifact);
+        ContentArtifactWriter.WritePromptFile(ArtifactRoot, Slug, Key, "Old prompt
+");
+        await index.UpsertRowAsync(new ContentSiteIndexRow
+        {
+            Id = 0,
+            Source = Slug,
+            Title = "Old title",
+            VideoUrl = Url,
+            ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath(Slug, Key),
+            IndexedUtc = ExportedUtc,
+            YoutubeVideoId = Key,
+            ArchetypeTags = [],
+            BracketTags = ["Optimized"],
+            CardCategoryTags = [],
+            BodySha256 = ContentSiteIndexContentSignature.ComputeBodySha256(oldArtifact),
+            IsEvergreen = true,
+        });
+        Assert.Equal(1, await index.SetApprovalStatusAsync(ContentSourceType.Youtube, Key, "approved"));
+        Assert.Equal(1, await index.MarkExportedAsync([(ContentSourceType.Youtube, Key)], ExportedUtc));
+
+        return (new ContentKbOrchestrator(
+            sources, videos, index, new ThrowingBlockedVideoStore(), new FakeContentHarvestRunStore(),
+            new FakeLlmSpendLedger(), new ThrowingWhisperSpendLedger(), new ConfigurableDistillationService(clipCount: 3),
+            new ThrowingYouTubeChannelVideoLister(), new ThrowingTranscriptSource(), new ThrowingFfmpegAudioChunker(),
+            () => ExportedUtc.AddDays(1), new ContentKbOrchestratorOptions { ArtifactRoot = ArtifactRoot }), index);
+    }
+
+    private SqliteConnection OpenableConnection()
+        => (SqliteConnection)RelationalDatabaseConnection.FromSqlitePath(DatabasePath).CreateConnection();
+
+    private async Task ExecuteAsync(string sql)
+    {
+        await using var connection = OpenableConnection();
+        await connection.ExecuteAsync(sql);
+    }
+
+    private async Task<PublicationSnapshot> ReadSnapshotAsync()
+    {
+        await using var connection = OpenableConnection();
+        using var rows = await connection.QueryMultipleAsync("""
+            SELECT * FROM content_site_index ORDER BY id;
+            SELECT * FROM content_videos ORDER BY id;
+            SELECT * FROM content_summaries ORDER BY id;
+            SELECT * FROM content_clips ORDER BY id;
+            SELECT * FROM content_tags ORDER BY id;
+            SELECT * FROM content_distill_status ORDER BY video_id;
+            """);
+        var tables = new List<IDictionary<string, object>[]>();
+        for (var i = 0; i < 6; i++)
+        {
+            tables.Add((await rows.ReadAsync()).Cast<IDictionary<string, object>>().ToArray());
+        }
+
+        return new PublicationSnapshot(
+            JsonSerializer.Serialize(tables),
+            File.Exists(ArtifactPath) ? await File.ReadAllBytesAsync(ArtifactPath) : null,
+            File.Exists(PromptPath) ? await File.ReadAllBytesAsync(PromptPath) : null,
+            Directory.GetFiles(ArtifactRoot, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    private async Task AssertSnapshotAsync(PublicationSnapshot before)
+    {
+        var after = await ReadSnapshotAsync();
+        Assert.Equal(before.Database, after.Database);
+        Assert.Equal(before.Artifact, after.Artifact);
+        Assert.Equal(before.Prompt, after.Prompt);
+        Assert.Equal(before.Files, after.Files);
+    }
+
+    private sealed record PublicationSnapshot(string Database, byte[]? Artifact, byte[]? Prompt, string[] Files);
+}

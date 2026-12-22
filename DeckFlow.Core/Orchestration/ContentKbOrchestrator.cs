@@ -1303,23 +1303,20 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 summary.Summary,
                 clips.Clips.Select(clip => (clip.TimestampSeconds, clip.Excerpt)).ToArray(),
                 principles);
-            // Why: Honor cancellation before publication starts, then finish replacing all parts of the revision.
-            if (explicitRedistill)
+            // Why: First distills and scheduled runs keep writing files before the index and status.
+            if (!targeted)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                cancellationToken = CancellationToken.None;
+                ContentArtifactWriter.WriteFile(_artifactRoot, source.SourceSlug, naturalKey, artifactText);
             }
-
-            ContentArtifactWriter.WriteFile(_artifactRoot, source.SourceSlug, naturalKey, artifactText);
 
             // Bake the paste-ready AI prompt into a sibling {id}.prompt.md at distill time so the
             // Studio review queue and the public copy button serve the exact shipped prompt without
-            // re-framing. Reconstruct the body from the just-written artifact text (same SplitHeader
+            // re-framing. Reconstruct the body from the generated artifact text (same SplitHeader
             // path as the serve-time fallback) so a baked prompt is byte-identical to a reconstructed
             // one for the same notes.
             var (_, promptBody) = ContentArtifactParser.SplitHeader(artifactText);
             var promptText = ContentKbPromptWrapper.Wrap(video.Title, source.DisplayName, video.VideoUrl, promptBody);
-            if (!string.IsNullOrWhiteSpace(promptText))
+            if (!targeted && !string.IsNullOrWhiteSpace(promptText))
             {
                 ContentArtifactWriter.WritePromptFile(_artifactRoot, source.SourceSlug, naturalKey, promptText);
             }
@@ -1328,25 +1325,23 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             // SplitHeader body the render guard will recompute, so the two sides are provably
             // comparable (SYNC-01/SYNC-03).
             var bodySha256 = ContentSiteIndexContentSignature.ComputeBodySha256(artifactText);
-            await _indexStore.UpsertContentColumnsOnlyAsync(
-                new ContentSiteIndexRow
-                {
-                    Id = 0,
-                    Source = source.DisplayName,
-                    Title = video.Title,
-                    VideoUrl = video.VideoUrl,
-                    ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath(source.SourceSlug, naturalKey),
-                    PublishedUtc = video.PublishedUtc,
-                    IndexedUtc = generatedUtc,
-                    ArchetypeTags = archetypeTags,
-                    BracketTags = bracketTags,
-                    CardCategoryTags = cardCategoryTags,
-                    YoutubeVideoId = video.YoutubeVideoId,
-                    RssGuid = video.RssGuid,
-                    BodySha256 = bodySha256,
-                },
-                cancellationToken).ConfigureAwait(false);
-            // Why: Keep the old database output through validation and publication failures.
+            var indexRow = new ContentSiteIndexRow
+            {
+                Id = 0,
+                Source = source.DisplayName,
+                Title = video.Title,
+                VideoUrl = video.VideoUrl,
+                ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath(source.SourceSlug, naturalKey),
+                PublishedUtc = video.PublishedUtc,
+                IndexedUtc = generatedUtc,
+                ArchetypeTags = archetypeTags,
+                BracketTags = bracketTags,
+                CardCategoryTags = cardCategoryTags,
+                YoutubeVideoId = video.YoutubeVideoId,
+                RssGuid = video.RssGuid,
+                BodySha256 = bodySha256,
+            };
+            // Why: The targeted path must keep the old revision until the whole publication succeeds.
             if (targeted)
             {
                 var tags = new Dictionary<string, IReadOnlyList<string>>
@@ -1357,10 +1352,21 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 };
                 // Why: Match the scheduled path's zero sentinel for unknown timestamps.
                 var storedClips = clips.Clips.Select((clip, order) => (clip.TimestampSeconds ?? 0, clip.Excerpt, order)).ToArray();
-                await _videoStore.ReplaceDistillOutputAsync(video.Id, combined.Summary, storedClips, tags, cancellationToken).ConfigureAwait(false);
+                await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+                await _videoStore.PublishRedistillAsync(video.Id, indexRow, combined.Summary, storedClips, tags,
+                    commit => ContentArtifactWriter.PublishRevisionAsync(_artifactRoot, source.SourceSlug,
+                        naturalKey, artifactText, promptText, commit, ReportRollbackFailure, cancellationToken),
+                    ReportRollbackFailure, cancellationToken).ConfigureAwait(false);
+
+                void ReportRollbackFailure(Exception exception, string step)
+                    => _logger.LogError(exception, "re-distill rollback or cleanup failed for video {VideoId} at {Step}", video.Id, step);
+            }
+            else
+            {
+                await _indexStore.UpsertContentColumnsOnlyAsync(indexRow, cancellationToken).ConfigureAwait(false);
+                await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusDistilled, cancellationToken).ConfigureAwait(false);
             }
 
-            await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusDistilled, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("distilled {VideoId}", naturalKey);
             progress?.Report($"distilled {naturalKey} ({sw.Elapsed.TotalSeconds:F1}s)");
             // Why: carry the natural key (YouTube OR podcast) + clip count so the Studio host (Plan 03)

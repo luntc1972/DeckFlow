@@ -157,8 +157,6 @@ public sealed class ContentKbOrchestratorDistillTests
     [InlineData(true)]
     public async Task DistillAsync_ApprovedOrPublishedVideo_ResetsApprovalOnExplicitRedistill(bool published)
     {
-        var videoStore = new DistillTestVideoStore();
-        videoStore.AddPending(SourceId, VideoId, YoutubeVideoId, Transcript);
         // Why: the fake's default clips all sit at 0s, which clip validation rejects.
         var distiller = new FakeLlmDistillationService { ClipsResult = new ClipsResult([new ClipItem(10, "first"), new ClipItem(20, "second"), new ClipItem(30, "third")], new TokenUsage(200, 20)) };
         var artifactRoot = Directory.CreateTempSubdirectory("deckflow-redistill-");
@@ -166,6 +164,15 @@ public sealed class ContentKbOrchestratorDistillTests
         var indexStore = new ContentSiteIndexStore(dbPath);
         try
         {
+            // Why: Targeted publication commits the index and video output on the same database connection.
+            var sourceStore = new ContentSourceStore(dbPath);
+            var sourceId = await sourceStore.InsertSourceAsync("test-source", "Test Source", ContentSourceType.Youtube, "https://www.youtube.com/@test");
+            Assert.Equal(SourceId, sourceId);
+            await sourceStore.SetEnabledAsync(sourceId, true);
+            var videoStore = new ContentVideoStore(dbPath);
+            var videoId = await videoStore.InsertVideoAsync(sourceId, YoutubeVideoId, null, "Test video",
+                $"https://www.youtube.com/watch?v={YoutubeVideoId}", publishedUtc: null, transcriptStatus: TranscriptStatus.Captions);
+            await videoStore.InsertTranscriptAsync(videoId, TranscriptStatus.Captions, Transcript);
             var orchestrator = CreateOrchestrator(videoStore, distiller, artifactRoot.FullName, indexStore);
             var original = await orchestrator.DistillAsync(limit: 1, dryRun: false, isSubscriptionProvider: true);
             Assert.Equal(NaturalKey, Assert.Single(original.DistilledVideos).NaturalKeyValue);
@@ -206,6 +213,18 @@ public sealed class ContentKbOrchestratorDistillTests
 /// </summary>
 internal sealed class DistillTestVideoStore : IContentVideoStore
 {
+    /// <inheritdoc />
+    public Task PublishRedistillAsync(
+        long videoId,
+        ContentSiteIndexRow indexRow,
+        string body,
+        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
+        Func<Func<Task>, Task> publishFilesAndCommit,
+        Action<Exception, string> reportRollbackFailure,
+        CancellationToken cancellationToken)
+        => throw new NotSupportedException();
+
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     private readonly Dictionary<long, List<ContentVideo>> _pendingBySource = [];
     private readonly Dictionary<long, ContentTranscriptBody> _transcriptsByVideoId = [];

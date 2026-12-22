@@ -171,6 +171,106 @@ public static class ContentArtifactWriter
         return outputPath;
     }
 
+    internal static async Task PublishRevisionAsync(
+        string artifactRoot,
+        string sourceSlug,
+        string videoId,
+        string artifactText,
+        string? promptText,
+        Func<Task> commit,
+        Action<Exception, string> reportRollbackFailure,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(artifactRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(artifactText);
+
+        var (safeSourceSlug, artifactName) = BuildArtifactSegments(sourceSlug, videoId);
+        var (_, promptName) = BuildPromptSegments(sourceSlug, videoId);
+        var directory = Path.GetFullPath(Path.Combine(artifactRoot, safeSourceSlug));
+        var artifactPath = Path.Combine(directory, artifactName);
+        var promptPath = Path.Combine(directory, promptName);
+        var stagedFiles = new List<(string Path, string Stage)>();
+        var installedFiles = new List<(string Path, string Stage, byte[]? PreviousBytes)>();
+        try
+        {
+            Directory.CreateDirectory(directory);
+            Stage(artifactPath, artifactText);
+            if (!string.IsNullOrWhiteSpace(promptText))
+            {
+                Stage(promptPath, promptText);
+            }
+
+            foreach (var (path, stage) in stagedFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                byte[]? previousBytes;
+                try
+                {
+                    previousBytes = File.ReadAllBytes(path);
+                }
+                catch (FileNotFoundException)
+                {
+                    previousBytes = null;
+                }
+
+                // Why: Sibling rename avoids exposing a partially written document.
+                File.Move(stage, path, overwrite: true);
+                installedFiles.Add((path, stage, previousBytes));
+            }
+
+            await commit().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Why: Undo successful installs in reverse order, even when the request was cancelled.
+            for (var i = installedFiles.Count - 1; i >= 0; i--)
+            {
+                var (path, stage, previousBytes) = installedFiles[i];
+                try
+                {
+                    if (previousBytes is null)
+                    {
+                        File.Delete(path);
+                    }
+                    else
+                    {
+                        File.WriteAllBytes(stage, previousBytes);
+                        File.Move(stage, path, overwrite: true);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    reportRollbackFailure(exception, $"restore {Path.GetFileName(path)}");
+                }
+            }
+
+            throw;
+        }
+        finally
+        {
+            foreach (var (_, stage) in stagedFiles)
+            {
+                try
+                {
+                    File.Delete(stage);
+                }
+                catch (Exception exception)
+                {
+                    reportRollbackFailure(exception, $"delete {Path.GetFileName(stage)}");
+                }
+            }
+        }
+
+        void Stage(string path, string text)
+        {
+            // Why: Unique non-Markdown siblings avoid collisions with stale stages and artifact scans.
+            cancellationToken.ThrowIfCancellationRequested();
+            var stage = Path.Combine(directory, $".redistill-{Guid.NewGuid():N}.tmp");
+            stagedFiles.Add((path, stage));
+            File.WriteAllText(stage, text);
+        }
+    }
+
     // Why: WriteFile and ComputeRelativeArtifactPath must agree on the on-disk layout or the
     // site index points at files that were never written — derive the segments in one place.
     private static (string SourceSlug, string FileName) BuildArtifactSegments(string sourceSlug, string videoId)
