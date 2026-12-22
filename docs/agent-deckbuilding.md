@@ -43,11 +43,11 @@ Studio resolves the CLI as follows:
 - Releases built by `scripts/publish-studio.ps1` or `scripts/publish-studio.sh` put `DeckFlow.CLI.exe` next to `DeckFlow.Studio.exe`, where Studio looks by default.
 - To use another CLI, set `AgentWorkbench:CliPath` (environment variable `AgentWorkbench__CliPath`) to the absolute path of an existing file. `scripts/run-studio.sh` sets it to the checkout build.
 
-The setup panel shows the run root, detected volume, supported setup, CLI path and its source, and any problems with setup instructions. Use **Re-check** to run the checks again without restarting Studio. Restart Studio after changing `MTG_DATA_DIR` so it picks up the new environment value.
+The setup panel shows the run root, detected volume, supported setup, CLI path and its source, and any problems with setup instructions. Use **Re-check** to run the checks again without restarting Studio. Restart Studio after changing `MTG_DATA_DIR` or `AgentWorkbench__CliPath` so it picks up the new environment value.
 
 The message “The agent CLI and Studio do not match” appears when the CLI reports an envelope schema version other than the one Studio expects, or when Studio gets no usable JSON envelope because the output is empty, is not JSON, or lacks a schema version. In the second case the received version is shown as `none`. Check that the CLI path in the message points to the intended file, and rebuild or republish Studio and the CLI from compatible builds.
 
-Studio never reads the API key file or the private directory. It starts the CLI with only `MTG_DATA_DIR`, `SystemRoot`, and `windir` in its environment and passes no proxy variables.
+Studio never reads the API key file or the private directory. It starts the CLI with only `MTG_DATA_DIR`, `SystemRoot`, `TEMP`, `TMP`, and `windir` in its environment and passes no proxy variables.
 
 ### Native Linux run storage
 

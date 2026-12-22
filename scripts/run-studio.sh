@@ -42,7 +42,7 @@ fi
 if [[ -z "${STUDIO_DATA_DIR:-}" ]]; then
   if command -v cmd.exe >/dev/null && command -v wslpath >/dev/null &&
     LOCAL_APP_DATA="$(cmd.exe /d /c 'echo %LOCALAPPDATA%' | tr -d '\r')" &&
-    [[ -n "$LOCAL_APP_DATA" ]] && LOCAL_APP_DATA="$(wslpath -u "$LOCAL_APP_DATA")"; then
+    [[ -n "$LOCAL_APP_DATA" && "$LOCAL_APP_DATA" != "%LOCALAPPDATA%" ]] && LOCAL_APP_DATA="$(wslpath -u "$LOCAL_APP_DATA")"; then
     STUDIO_DATA_DIR="$LOCAL_APP_DATA/DeckFlow"
   else
     # Linux-hosted Studio is unsupported for Workbench. The setup panel reports that.

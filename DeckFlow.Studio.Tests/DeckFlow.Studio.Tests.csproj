@@ -36,6 +36,8 @@
   <ItemGroup>
     <ProjectReference Include="..\DeckFlow.Studio\DeckFlow.Studio.csproj" />
     <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
+    <!-- Build the CLI apphost for the process test without copying its assembly or content into the test output. -->
+    <ProjectReference Include="..\DeckFlow.CLI\DeckFlow.CLI.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
 </Project>

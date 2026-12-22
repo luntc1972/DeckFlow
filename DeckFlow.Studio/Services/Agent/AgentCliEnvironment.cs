@@ -2,15 +2,16 @@ namespace DeckFlow.Studio.Services.Agent;
 
 /// <summary>Builds the environment Studio supplies to the CLI child process.</summary>
 /// <remarks>
-/// SystemRoot and windir are retained for Windows name resolution when the child environment
-/// is cleared. Lead spike S5 will verify this on the target host.
-/// Proxy settings are excluded by owner decision D-21.
+/// SystemRoot and windir are retained for Windows name resolution when the child environment is cleared.
+/// TEMP and TMP carry folder paths without secrets. Without them, the published CLI can fail to extract
+/// its bundle and the Debug CLI can fail to create System.CommandLine sentinel files under the Windows directory.
+/// API-key, session, and proxy variables stay out of the child environment (D-21).
 /// </remarks>
 internal static class AgentCliEnvironment
 {
     /// <summary>Gets the environment variable names allowed in the child process.</summary>
     public static IReadOnlyList<string> AllowedNames { get; } =
-        Array.AsReadOnly(new[] { IAgentHostEnvironment.RunRootVariable, "SystemRoot", "windir" });
+        Array.AsReadOnly(new[] { IAgentHostEnvironment.RunRootVariable, "SystemRoot", "TEMP", "TMP", "windir" });
 
     /// <summary>Sets the run root and copies the non-empty allow-listed Windows settings.</summary>
     /// <param name="runRoot">The run root supplied to the CLI.</param>

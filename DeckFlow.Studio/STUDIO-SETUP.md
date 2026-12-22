@@ -190,6 +190,8 @@ artifacts/studio-release/
   DeckFlow.Studio.exe              (~116 MB, self-contained win-x64 bundle)
   DeckFlow.CLI.exe                 (self-contained win-x64 bundle)
   Data/                            (CLI data, including oracle-tags/latest.json)
+  Knowledge/                       (CLI data)
+  oracle-tags/                     (Studio's own copy)
   wwwroot/                         (~1.6 MB: _framework/blazor.server.js, CSS, etc.)
   appsettings.json                 (Logging config + Kestrel port pin)
   DeckFlow.Studio.staticwebassets.endpoints.json

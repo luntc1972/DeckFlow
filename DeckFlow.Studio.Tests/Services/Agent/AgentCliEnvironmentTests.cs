@@ -32,12 +32,12 @@ public sealed class AgentCliEnvironmentTests
 
     /// <summary>Sets the requested run root and copies only non-empty allow-listed Windows variables in order.</summary>
     [Theory]
-    [InlineData("MTG_DATA_DIR", "root", "windows")]
-    [InlineData("mtg_data_dir", "", "windows")]
-    [InlineData("Mtg_Data_Dir", "root", "")]
-    [InlineData("MTG_DATA_DIR", null, null)]
+    [InlineData("MTG_DATA_DIR", "root", "windows", "temp-path", "tmp-path")]
+    [InlineData("mtg_data_dir", "", "windows", "", "tmp-path")]
+    [InlineData("Mtg_Data_Dir", "root", "", "temp-path", "")]
+    [InlineData("MTG_DATA_DIR", null, null, null, null)]
     public void Build_AllowedVariables_UsesRunRootAndSortsNonEmptyValues(
-        string parentRunRootName, string? systemRoot, string? windowsDirectory)
+        string parentRunRootName, string? systemRoot, string? windowsDirectory, string? temp, string? tmp)
     {
         var host = new FakeAgentHostEnvironment();
         host.Variables[parentRunRootName] = "parent-root";
@@ -48,6 +48,14 @@ public sealed class AgentCliEnvironmentTests
         if (windowsDirectory is not null)
         {
             host.Variables["WINDIR"] = windowsDirectory;
+        }
+        if (temp is not null)
+        {
+            host.Variables["TEMP"] = temp;
+        }
+        if (tmp is not null)
+        {
+            host.Variables["TMP"] = tmp;
         }
 
         var environment = AgentCliEnvironment.Build("run-root", host);
@@ -60,6 +68,14 @@ public sealed class AgentCliEnvironmentTests
         {
             expected.Add(new("SystemRoot", systemRoot));
         }
+        if (!string.IsNullOrEmpty(temp))
+        {
+            expected.Add(new("TEMP", temp));
+        }
+        if (!string.IsNullOrEmpty(tmp))
+        {
+            expected.Add(new("TMP", tmp));
+        }
         if (!string.IsNullOrEmpty(windowsDirectory))
         {
             expected.Add(new("windir", windowsDirectory));
@@ -69,6 +85,16 @@ public sealed class AgentCliEnvironmentTests
         Assert.Same(StringComparer.OrdinalIgnoreCase, sortedEnvironment.Comparer);
         Assert.Equal(expected, environment.ToArray());
         Assert.All(environment.Keys, name => Assert.Contains(name, AgentCliEnvironment.AllowedNames));
+    }
+
+    /// <summary>Requires the exact ordered list of environment variables Studio may pass to the CLI.</summary>
+    [Fact]
+    public void AllowedNames_WhenRead_MatchesExactAllowListInOrder()
+    {
+        // Why: Every added name is a security decision (D-21).
+        Assert.Equal<string>(
+            new[] { "MTG_DATA_DIR", "SystemRoot", "TEMP", "TMP", "windir" },
+            AgentCliEnvironment.AllowedNames);
     }
 
     /// <summary>Rejects empty and whitespace-only run roots.</summary>
