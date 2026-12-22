@@ -36,7 +36,7 @@ public sealed class DistillationValidationTests
     public void SanitizeClips_NegativeTimestampAndSixteenValidClips_KeepsFirstFifteenValidClips()
     {
         var validClips = Enumerable.Range(1, 16).Select(index => new ClipItem(index * 10, $"Clip {index}")).ToArray();
-        ClipItem[] clips = [new(-1, "drop"), ..validClips];
+        ClipItem[] clips = [new(-1, "drop"), .. validClips];
 
         var sanitized = DistillationValidation.SanitizeClips(clips);
 
