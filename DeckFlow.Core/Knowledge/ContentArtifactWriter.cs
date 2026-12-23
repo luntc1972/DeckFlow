@@ -189,103 +189,15 @@ public static class ContentArtifactWriter
         var directory = Path.GetFullPath(Path.Combine(artifactRoot, safeSourceSlug));
         var artifactPath = Path.Combine(directory, artifactName);
         var promptPath = Path.Combine(directory, promptName);
-        var stagedFiles = new List<(string Path, string Stage)>();
-        var installedFiles = new List<(string Path, byte[]? PreviousBytes)>();
-        try
+        var files = new List<(string Path, string Text)> { (artifactPath, artifactText) };
+        if (!string.IsNullOrWhiteSpace(promptText))
         {
-            Directory.CreateDirectory(directory);
-            Stage(artifactPath, artifactText);
-            if (!string.IsNullOrWhiteSpace(promptText))
-            {
-                Stage(promptPath, promptText);
-            }
-
-            foreach (var (path, stage) in stagedFiles)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                byte[]? previousBytes;
-                try
-                {
-                    previousBytes = File.ReadAllBytes(path);
-                }
-                catch (FileNotFoundException)
-                {
-                    previousBytes = null;
-                }
-
-                // Why: Sibling rename avoids exposing a partially written document.
-                File.Move(stage, path, overwrite: true);
-                installedFiles.Add((path, previousBytes));
-            }
-
-            await commit().ConfigureAwait(false);
-        }
-        catch
-        {
-            // Why: Undo successful installs in reverse order, even when the request was cancelled.
-            for (var i = installedFiles.Count - 1; i >= 0; i--)
-            {
-                var (path, previousBytes) = installedFiles[i];
-                var step = $"restore {Path.GetFileName(path)}";
-                try
-                {
-                    if (previousBytes is null)
-                    {
-                        File.Delete(path);
-                    }
-                    else
-                    {
-                        // Why: Stage cleanup must leave the previous bytes available if the restore move fails.
-                        var backup = $"{path}.redistill-{Guid.NewGuid():N}.bak";
-                        step = $"write rollback backup {backup}";
-                        File.WriteAllBytes(backup, previousBytes);
-                        step = $"restore {Path.GetFileName(path)} from {backup}";
-                        File.Move(backup, path, overwrite: true);
-                    }
-                }
-                catch (Exception exception)
-                {
-                    ReportFailure(exception, step);
-                }
-            }
-
-            throw;
-        }
-        finally
-        {
-            foreach (var (_, stage) in stagedFiles)
-            {
-                try
-                {
-                    File.Delete(stage);
-                }
-                catch (Exception exception)
-                {
-                    ReportFailure(exception, $"delete {Path.GetFileName(stage)}");
-                }
-            }
+            files.Add((promptPath, promptText));
         }
 
-        void ReportFailure(Exception exception, string step)
-        {
-            try
-            {
-                reportRollbackFailure(exception, step);
-            }
-            catch (Exception)
-            {
-                // Why: A reporting failure must never replace the publication exception.
-            }
-        }
-
-        void Stage(string path, string text)
-        {
-            // Why: Unique non-Markdown siblings avoid collisions with stale stages and artifact scans.
-            cancellationToken.ThrowIfCancellationRequested();
-            var stage = Path.Combine(directory, $".redistill-{Guid.NewGuid():N}.tmp");
-            stagedFiles.Add((path, stage));
-            File.WriteAllText(stage, text);
-        }
+        Directory.CreateDirectory(directory);
+        await new StagedFilePublication(files, commit, reportRollbackFailure)
+            .PublishAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // Why: WriteFile and ComputeRelativeArtifactPath must agree on the on-disk layout or the
