@@ -29,14 +29,8 @@ public sealed record AdminHarvestViewModel
     /// <summary>Gets recent rebuild outcomes for display on the harvest admin page.</summary>
     public IReadOnlyList<BoardRoleSummaryBuildRecord> RecentBoardRoleSummaryBuilds { get; init; } = [];
 
-    /// <summary>Gets the latest non-rejected rebuild when it falls outside the recent window.</summary>
-    public BoardRoleSummaryBuildRecord? OlderNonRejectedBoardRoleSummaryBuild { get; init; }
-
     /// <summary>Gets the latest rebuild if it failed, ignoring refused attempts.</summary>
-    public BoardRoleSummaryBuildRecord? LastFailedBoardRoleSummaryRebuild =>
-        (RecentBoardRoleSummaryBuilds.FirstOrDefault(build => build.Status != BoardRoleSummaryBuildStatus.Rejected)
-            ?? OlderNonRejectedBoardRoleSummaryBuild)
-            is { Status: BoardRoleSummaryBuildStatus.Failed } failed ? failed : null;
+    public BoardRoleSummaryBuildRecord? LastFailedBoardRoleSummaryRebuild { get; init; }
 
     /// <summary>Default number of harvested commander rows shown per page.</summary>
     public const int DefaultDeckPageSize = 25;

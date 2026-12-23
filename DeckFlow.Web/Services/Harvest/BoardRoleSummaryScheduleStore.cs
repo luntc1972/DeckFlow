@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Dapper;
 using DeckFlow.Core.Storage;
 using Microsoft.Extensions.Options;
@@ -77,24 +78,28 @@ public sealed class BoardRoleSummaryScheduleStore : IBoardRoleSummaryScheduleSto
             await using var connection = await _connection.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             var createSql = _connection.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
             await connection.ExecuteAsync(new CommandDefinition(createSql, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            if (_options.UtcHour is < 0 or > 23)
-            {
-                const string existingRowSql = "SELECT id FROM board_role_summary_schedule WHERE id = 1";
-                if (await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
-                        existingRowSql, cancellationToken: cancellationToken)).ConfigureAwait(false) is null)
-                {
-                    throw new InvalidOperationException("Harvest__BoardRoleSummary__UtcHour must be in the range 0-23.");
-                }
-            }
-            else
-            {
-                await connection.ExecuteAsync(new CommandDefinition(SeedSql,
-                    new { enabled = _options.Enabled, utcHour = _options.UtcHour, now = DateTimeOffset.UtcNow },
-                    cancellationToken: cancellationToken)).ConfigureAwait(false);
-            }
+            await SeedInitialScheduleAsync(connection, cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
         finally { _schemaGate.Release(); }
+    }
+
+    private async Task SeedInitialScheduleAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        if (_options.UtcHour is >= 0 and <= 23)
+        {
+            await connection.ExecuteAsync(new CommandDefinition(SeedSql,
+                new { enabled = _options.Enabled, utcHour = _options.UtcHour, now = DateTimeOffset.UtcNow },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return;
+        }
+
+        const string existingRowSql = "SELECT id FROM board_role_summary_schedule WHERE id = 1";
+        if (await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
+                existingRowSql, cancellationToken: cancellationToken)).ConfigureAwait(false) is null)
+        {
+            throw new InvalidOperationException("Harvest__BoardRoleSummary__UtcHour must be in the range 0-23.");
+        }
     }
 
     /// <inheritdoc />

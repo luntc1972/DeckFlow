@@ -24,6 +24,7 @@ public sealed class AdminHarvestController : Controller
 {
     private const string BannerKey = "AdminHarvestBanner";
     private const string BannerToneKey = "AdminHarvestBannerTone";
+    private const int RebuildHistoryWindowSize = 10;
     private const string StatusCacheKey = "admin.harvest.status.v1";
     internal const int MaxCommanderExportRows = 25000;
 
@@ -135,34 +136,10 @@ public sealed class AdminHarvestController : Controller
         IReadOnlyList<BoardRoleSummaryBuildRecord> builds = [];
         BoardRoleSummaryScheduleSnapshot? boardRoleSchedule = null;
         DateTime? lastSuccessfulRebuildUtc = null;
-        BoardRoleSummaryBuildRecord? olderNonRejectedBuild = null;
+        BoardRoleSummaryBuildRecord? lastFailedRebuild = null;
         if (supportsRebuild)
         {
-            try
-            {
-                builds = await _boardRoleSummary!.GetRecentBuildsAsync(10, cancellationToken).ConfigureAwait(false);
-                lastSuccessfulRebuildUtc = builds.FirstOrDefault(build => build.Status == BoardRoleSummaryBuildStatus.Succeeded)?.EndedUtc;
-                if (lastSuccessfulRebuildUtc is null && builds.Count == 10)
-                {
-                    lastSuccessfulRebuildUtc = await _boardRoleSummary!.GetLatestSucceededEndUtcAsync(cancellationToken).ConfigureAwait(false);
-                }
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                _logger.LogWarning(exception, "Harvest.Maintenance.RebuildHistoryUnavailable");
-            }
-
-            if (builds.Count == 10 && builds.All(build => build.Status == BoardRoleSummaryBuildStatus.Rejected))
-            {
-                try
-                {
-                    olderNonRejectedBuild = await _boardRoleSummary!.GetLatestNonRejectedBuildAsync(cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-                {
-                    _logger.LogWarning(exception, "Harvest.Maintenance.RebuildHistoryUnavailable");
-                }
-            }
+            (builds, lastSuccessfulRebuildUtc, lastFailedRebuild) = await LoadRebuildHistoryAsync(cancellationToken).ConfigureAwait(false);
 
             try
             {
@@ -192,10 +169,48 @@ public sealed class AdminHarvestController : Controller
             RecentBoardRoleSummaryBuilds = builds,
             BoardRoleSummarySchedule = boardRoleSchedule,
             LastSuccessfulBoardRoleSummaryRebuildUtc = lastSuccessfulRebuildUtc,
-            OlderNonRejectedBoardRoleSummaryBuild = olderNonRejectedBuild,
+            LastFailedBoardRoleSummaryRebuild = lastFailedRebuild,
         };
 
         return View(viewModel);
+    }
+
+    private async Task<(IReadOnlyList<BoardRoleSummaryBuildRecord> Builds, DateTime? LastSuccessfulRebuildUtc,
+        BoardRoleSummaryBuildRecord? LastFailedRebuild)> LoadRebuildHistoryAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<BoardRoleSummaryBuildRecord> builds = [];
+        DateTime? lastSuccessfulRebuildUtc = null;
+        BoardRoleSummaryBuildRecord? olderNonRejectedBuild = null;
+        try
+        {
+            builds = await _boardRoleSummary!.GetRecentBuildsAsync(RebuildHistoryWindowSize, cancellationToken).ConfigureAwait(false);
+            lastSuccessfulRebuildUtc = builds.FirstOrDefault(build => build.Status == BoardRoleSummaryBuildStatus.Succeeded)?.EndedUtc;
+            if (lastSuccessfulRebuildUtc is null && builds.Count == RebuildHistoryWindowSize)
+            {
+                lastSuccessfulRebuildUtc = await _boardRoleSummary!.GetLatestSucceededEndUtcAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(exception, "Harvest.Maintenance.RebuildHistoryUnavailable");
+        }
+
+        if (builds.Count == RebuildHistoryWindowSize && builds.All(build => build.Status == BoardRoleSummaryBuildStatus.Rejected))
+        {
+            try
+            {
+                olderNonRejectedBuild = await _boardRoleSummary!.GetLatestNonRejectedBuildAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "Harvest.Maintenance.RebuildHistoryUnavailable");
+            }
+        }
+
+        var latestRebuild = builds.FirstOrDefault(build => build.Status != BoardRoleSummaryBuildStatus.Rejected)
+            ?? olderNonRejectedBuild;
+        return (builds, lastSuccessfulRebuildUtc,
+            latestRebuild is { Status: BoardRoleSummaryBuildStatus.Failed } ? latestRebuild : null);
     }
 
     /// <summary>Starts the retention drain after the purge step has completed.</summary>
@@ -269,8 +284,7 @@ public sealed class AdminHarvestController : Controller
         const HarvestMaintenanceOperation operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary;
         if (_boardRoleSummary?.IsSupported != true)
         {
-            SetBanner("Board-role summary rebuild requires PostgreSQL.", isError: true);
-            return RedirectToAction(nameof(Index));
+            return BoardRoleSummaryRequiresPostgres();
         }
 
         return confirmed
@@ -287,8 +301,7 @@ public sealed class AdminHarvestController : Controller
         if (sameOriginFailure is not null) return sameOriginFailure;
         if (_boardRoleSummary?.IsSupported != true)
         {
-            SetBanner("Board-role summary rebuild requires PostgreSQL.", isError: true);
-            return RedirectToAction(nameof(Index));
+            return BoardRoleSummaryRequiresPostgres();
         }
         if (!ModelState.IsValid || utcHour is not (>= 0 and <= 23))
         {
@@ -397,6 +410,12 @@ public sealed class AdminHarvestController : Controller
     private IActionResult RefuseHarvestDuringRebuild()
     {
         SetBanner("A board-role summary rebuild is active. No harvest run was queued.", isError: true);
+        return RedirectToAction(nameof(Index));
+    }
+
+    private IActionResult BoardRoleSummaryRequiresPostgres()
+    {
+        SetBanner("Board-role summary rebuild requires PostgreSQL.", isError: true);
         return RedirectToAction(nameof(Index));
     }
 

@@ -22,18 +22,7 @@ public sealed class BoardRoleSummaryScheduleServiceTests
             FailFirstRead = failFirstRead,
         };
         var startedSlot = new TaskCompletionSource<DateTime>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var service = new BoardRoleSummaryScheduleService(
-            Options.Create(new BoardRoleSummaryScheduleOptions()),
-            store,
-            new FakeCategoryKnowledgeStore { IsSupported = true },
-            (slot, _) =>
-            {
-                startedSlot.SetResult(slot);
-                return Task.FromResult(HarvestMaintenanceStartResult.Started);
-            },
-            () => HarvestMaintenanceStatus.Idle,
-            NullLogger<BoardRoleSummaryScheduleService>.Instance,
-            clock);
+        using var service = CreateService(store, clock, slot => startedSlot.SetResult(slot));
 
         await service.StartAsync(default);
         try
@@ -61,18 +50,7 @@ public sealed class BoardRoleSummaryScheduleServiceTests
         var clock = new FakeTimeProvider(enabledAt);
         var store = new FakeBoardRoleSummaryScheduleStore(enabledAt, enabled: false, utcHour: 3);
         var starts = new List<DateTime>();
-        using var service = new BoardRoleSummaryScheduleService(
-            Options.Create(new BoardRoleSummaryScheduleOptions()),
-            store,
-            new FakeCategoryKnowledgeStore { IsSupported = true },
-            (slot, _) =>
-            {
-                starts.Add(slot);
-                return Task.FromResult(HarvestMaintenanceStartResult.Started);
-            },
-            () => HarvestMaintenanceStatus.Idle,
-            NullLogger<BoardRoleSummaryScheduleService>.Instance,
-            clock);
+        using var service = CreateService(store, clock, slot => starts.Add(slot));
 
         await store.SaveAsync(true, 3, enabledAt);
         clock.Advance(TimeSpan.FromMinutes(minutesUntilTick));
@@ -84,4 +62,19 @@ public sealed class BoardRoleSummaryScheduleServiceTests
         await service.TickAsync(default);
         Assert.Equal(nextSlot, Assert.Single(starts));
     }
+
+    private static BoardRoleSummaryScheduleService CreateService(
+        FakeBoardRoleSummaryScheduleStore store, TimeProvider clock, Action<DateTime> start)
+        => new(
+            Options.Create(new BoardRoleSummaryScheduleOptions()),
+            store,
+            new FakeCategoryKnowledgeStore { IsSupported = true },
+            (slot, _) =>
+            {
+                start(slot);
+                return Task.FromResult(HarvestMaintenanceStartResult.Started);
+            },
+            () => HarvestMaintenanceStatus.Idle,
+            NullLogger<BoardRoleSummaryScheduleService>.Instance,
+            clock);
 }

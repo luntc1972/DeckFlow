@@ -287,7 +287,7 @@ else
     else
     {
         var schedule = Model.BoardRoleSummarySchedule;
-        var nextSlot = schedule?.GetSlots(Model.MaintenanceAsOfUtc.UtcDateTime).NextSlotUtc;
+        var nextSlot = schedule?.GetNextSlotUtc(Model.MaintenanceAsOfUtc.UtcDateTime);
         <dl class="admin-meta">
             <dt>Schedule status</dt>
             <dd>@(schedule is null ? "Unavailable" : schedule.Enabled ? "On" : "Off")</dd>

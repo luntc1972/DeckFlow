@@ -7,6 +7,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.Admin;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
+using DeckFlow.Web.Tests.Services;
 using DeckFlow.Web.Tests.TestDoubles;
 using AngleSharp.Html.Parser;
 using Microsoft.AspNetCore.Http;
@@ -1583,7 +1584,7 @@ public sealed class AdminHarvestControllerTests
             scheduleCache ?? new StubHarvestScheduleCache(),
             updateScheduleStore ?? new StubHarvestUpdateScheduleStore(),
             updateScheduleCache ?? new StubHarvestUpdateScheduleCache(),
-            boardRoleScheduleStore ?? new StubBoardRoleSummaryScheduleStore(),
+            boardRoleScheduleStore ?? new FakeBoardRoleSummaryScheduleStore(DateTimeOffset.UnixEpoch, enabled: false, utcHour: 3),
             throttleStore ?? new StubHarvestThrottleStore(),
             new StubHarvestStatsAggregator(),
             importer ?? new StubArchidektDeckImporter(),
@@ -1604,7 +1605,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task SaveBoardRoleSummarySchedule_Valid_SavesAndConfirms()
     {
-        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var scheduleStore = new FakeBoardRoleSummaryScheduleStore(DateTimeOffset.UnixEpoch, enabled: false, utcHour: 3);
         var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = true },
             boardRoleScheduleStore: scheduleStore);
 
@@ -1621,7 +1622,7 @@ public sealed class AdminHarvestControllerTests
     [InlineData(null)]
     public async Task SaveBoardRoleSummarySchedule_InvalidHour_ShowsErrorWithoutWrite(int? utcHour)
     {
-        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var scheduleStore = new FakeBoardRoleSummaryScheduleStore(DateTimeOffset.UnixEpoch, enabled: false, utcHour: 3);
         var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = true },
             boardRoleScheduleStore: scheduleStore);
 
@@ -1635,7 +1636,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task SaveBoardRoleSummarySchedule_CrossOrigin_RefusesWithoutWrite()
     {
-        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var scheduleStore = new FakeBoardRoleSummaryScheduleStore(DateTimeOffset.UnixEpoch, enabled: false, utcHour: 3);
         var controller = Build(Preview(), crossOrigin: true, rebuild: new FakeCategoryKnowledgeStore { IsSupported = true },
             boardRoleScheduleStore: scheduleStore);
 
@@ -1648,7 +1649,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task SaveBoardRoleSummarySchedule_Unsupported_RefusesWithoutWrite()
     {
-        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var scheduleStore = new FakeBoardRoleSummaryScheduleStore(DateTimeOffset.UnixEpoch, enabled: false, utcHour: 3);
         var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore(), boardRoleScheduleStore: scheduleStore);
 
         AssertRedirect(await controller.SaveBoardRoleSummarySchedule(true, 3, default));
@@ -1678,7 +1679,7 @@ public sealed class AdminHarvestControllerTests
             LatestSucceededEndUtc = olderSuccess,
         };
         var controller = Build(Preview(), rebuild: rebuild,
-            boardRoleScheduleStore: new StubBoardRoleSummaryScheduleStore { Snapshot = snapshot });
+            boardRoleScheduleStore: new FakeBoardRoleSummaryScheduleStore(snapshot));
 
         var model = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
 
@@ -1692,7 +1693,7 @@ public sealed class AdminHarvestControllerTests
     public async Task Index_BoardRoleSummarySchedule_ReadFailureRendersUnavailable()
     {
         var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = true, RecentBuilds = [] },
-            boardRoleScheduleStore: new StubBoardRoleSummaryScheduleStore { FailReads = true });
+            boardRoleScheduleStore: new FakeBoardRoleSummaryScheduleStore(DateTimeOffset.UnixEpoch, enabled: false, utcHour: 3) { FailFirstRead = true });
 
         var model = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
         Assert.True(model.SupportsBoardRoleSummaryRebuild);
@@ -1707,19 +1708,23 @@ public sealed class AdminHarvestControllerTests
 
     [Theory]
     [InlineData(BoardRoleSummaryBuildStatus.Rejected, true)]
+    [InlineData(BoardRoleSummaryBuildStatus.Failed, true)]
     [InlineData(BoardRoleSummaryBuildStatus.Succeeded, false)]
     public async Task Index_BoardRoleSummarySchedule_ReportsErrorFromLastActualRebuild(
         BoardRoleSummaryBuildStatus newestStatus, bool showsError)
     {
-        var model = CreateHarvestViewModel([], false) with
+        var rebuild = new FakeCategoryKnowledgeStore
         {
-            SupportsBoardRoleSummaryRebuild = true,
-            RecentBoardRoleSummaryBuilds =
+            IsSupported = true,
+            RecentBuilds =
             [
-                new() { Status = newestStatus },
-                new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Rebuild error" },
+                new() { Status = newestStatus, ErrorText = newestStatus == BoardRoleSummaryBuildStatus.Failed ? "Rebuild error" : "Wrong row" },
+                new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = newestStatus == BoardRoleSummaryBuildStatus.Failed ? "Wrong row" : "Rebuild error" },
             ],
         };
+
+        var controller = Build(Preview(), rebuild: rebuild);
+        var model = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
 
         var document = await new HtmlParser().ParseDocumentAsync(await RenderPartialViewAsync("Index", model));
         var card = document.QuerySelector("#board-role-rebuild-schedule")!;
@@ -1776,6 +1781,7 @@ public sealed class AdminHarvestControllerTests
         bool supported, bool enabled, string status, string nextRun)
     {
         var now = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var failedBuild = new BoardRoleSummaryBuildRecord { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Rebuild error", EndedUtc = now.UtcDateTime };
         var model = CreateHarvestViewModel([], false) with
         {
             MaintenanceAsOfUtc = now,
@@ -1784,8 +1790,9 @@ public sealed class AdminHarvestControllerTests
             LastSuccessfulBoardRoleSummaryRebuildUtc = now.UtcDateTime.AddHours(-1),
             RecentBoardRoleSummaryBuilds =
             [
-                new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Rebuild error", EndedUtc = now.UtcDateTime }
+                failedBuild
             ],
+            LastFailedBoardRoleSummaryRebuild = failedBuild,
         };
         var document = await new HtmlParser().ParseDocumentAsync(await RenderPartialViewAsync("Index", model));
         var card = document.QuerySelector("#board-role-rebuild-schedule")!;
@@ -2222,26 +2229,6 @@ public sealed class AdminHarvestControllerTests
             return Task.CompletedTask;
         }
         public void ForcePausedSnapshot() { /* Why: these tests never drive a rate-limit trip. */ }
-    }
-
-    private sealed class StubBoardRoleSummaryScheduleStore : IBoardRoleSummaryScheduleStore
-    {
-        public List<(bool Enabled, int UtcHour)> Saves { get; } = [];
-
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public BoardRoleSummaryScheduleSnapshot Snapshot { get; init; } = new(false, 3, null, DateTimeOffset.UnixEpoch);
-
-        public bool FailReads { get; init; }
-
-        public Task<BoardRoleSummaryScheduleSnapshot> GetAsync(CancellationToken cancellationToken = default)
-            => FailReads ? throw new InvalidOperationException("Schedule unavailable.") : Task.FromResult(Snapshot);
-
-        public Task SaveAsync(bool enabled, int utcHour, DateTimeOffset now, CancellationToken cancellationToken = default)
-        {
-            Saves.Add((enabled, utcHour));
-            return Task.CompletedTask;
-        }
     }
 
     private sealed class StubHarvestUpdateScheduleStore : IHarvestUpdateScheduleStore

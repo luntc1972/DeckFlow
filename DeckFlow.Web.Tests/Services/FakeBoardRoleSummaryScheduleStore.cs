@@ -2,9 +2,16 @@ using DeckFlow.Web.Services.Harvest;
 
 namespace DeckFlow.Web.Tests.Services;
 
-internal sealed class FakeBoardRoleSummaryScheduleStore(DateTimeOffset now, bool enabled, int utcHour) : IBoardRoleSummaryScheduleStore
+internal sealed class FakeBoardRoleSummaryScheduleStore(BoardRoleSummaryScheduleSnapshot initialSnapshot) : IBoardRoleSummaryScheduleStore
 {
-    private BoardRoleSummaryScheduleSnapshot _snapshot = new(enabled, utcHour, null, now);
+    private BoardRoleSummaryScheduleSnapshot _snapshot = initialSnapshot;
+
+    public FakeBoardRoleSummaryScheduleStore(DateTimeOffset now, bool enabled, int utcHour)
+        : this(new BoardRoleSummaryScheduleSnapshot(enabled, utcHour, null, now))
+    {
+    }
+
+    public List<(bool Enabled, int UtcHour)> Saves { get; } = [];
 
     public bool FailFirstRead { get; init; }
 
@@ -25,6 +32,7 @@ internal sealed class FakeBoardRoleSummaryScheduleStore(DateTimeOffset now, bool
 
     public Task SaveAsync(bool enabled, int utcHour, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        Saves.Add((enabled, utcHour));
         _snapshot = new(enabled, utcHour, now, now);
         return Task.CompletedTask;
     }

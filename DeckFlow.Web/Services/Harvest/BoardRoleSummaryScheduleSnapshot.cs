@@ -11,19 +11,28 @@ public sealed record BoardRoleSummaryScheduleSnapshot(
     DateTimeOffset? EffectiveFromUtc,
     DateTimeOffset UpdatedUtc)
 {
-    /// <summary>Returns the latest eligible elapsed slot and the next scheduled UTC slot.</summary>
-    public (DateTime? DueSlotUtc, DateTime? NextSlotUtc) GetSlots(DateTime nowUtc)
+    /// <summary>Returns the latest eligible elapsed UTC slot.</summary>
+    public DateTime? GetDueSlotUtc(DateTime nowUtc)
     {
-        if (!Enabled) return (null, null);
+        if (!Enabled) return null;
 
         var effectiveUtc = EffectiveFromUtc?.UtcDateTime;
         var slot = nowUtc.Date.AddHours(UtcHour);
         if (slot > nowUtc) slot = slot.AddDays(-1);
 
+        return slot <= effectiveUtc ? null : slot;
+    }
+
+    /// <summary>Returns the next scheduled UTC slot.</summary>
+    public DateTime? GetNextSlotUtc(DateTime nowUtc)
+    {
+        if (!Enabled) return null;
+
+        var effectiveUtc = EffectiveFromUtc?.UtcDateTime;
         var nextBoundary = effectiveUtc is { } effective && effective > nowUtc ? effective : nowUtc;
         var nextSlot = nextBoundary.Date.AddHours(UtcHour);
         if (nextSlot <= nextBoundary) nextSlot = nextSlot.AddDays(1);
 
-        return (slot <= effectiveUtc ? null : slot, nextSlot);
+        return nextSlot;
     }
 }

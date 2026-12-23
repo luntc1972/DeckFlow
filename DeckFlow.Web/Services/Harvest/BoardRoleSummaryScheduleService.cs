@@ -82,7 +82,7 @@ public sealed class BoardRoleSummaryScheduleService : BackgroundService
 
         var schedule = await _scheduleStore.GetAsync(cancellationToken).ConfigureAwait(false);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        if (schedule.GetSlots(now).DueSlotUtc is not { } slot) return;
+        if (schedule.GetDueSlotUtc(now) is not { } slot) return;
         if (_retrySlotUtc == slot && now < _retryAfterUtc) return;
 
         if (await _rebuild.GetLatestSucceededEndUtcAsync(cancellationToken).ConfigureAwait(false) >= slot)
