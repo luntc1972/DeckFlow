@@ -656,7 +656,7 @@ public sealed class BoardRoleSummaryPostgresTests
     private static async Task<BoardCategoryRole> ReadDrawAsync(CategoryKnowledgeRepository repository)
     {
         var roles = await repository.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard",
-            CategoryLookupOptions.CutLabMeaningful with { MinimumDistinctDecks = 1, MinimumRoleShare = 0 });
+            BoardRoleDefaults.Options with { MinimumDistinctDecks = 1, MinimumRoleShare = 0 });
         return Assert.Single(roles["Sol Ring"]);
     }
 

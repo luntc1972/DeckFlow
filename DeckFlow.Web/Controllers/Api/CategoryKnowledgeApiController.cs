@@ -213,7 +213,7 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
         }
 
         var body = request!;
-        var defaults = CategoryLookupOptions.CutLabMeaningful;
+        var defaults = BoardRoleDefaults.Options;
         var options = defaults with
         {
             MinimumDistinctDecks = body.MinimumDistinctDecks ?? defaults.MinimumDistinctDecks,

@@ -12,13 +12,13 @@ public sealed record CategoryLookupOptions(double MinimumObservationShare, int M
     public const int CutLabMaximumCategoriesPerCard = 3;
 
     /// <summary>Minimum distinct deck count for an inferred board role.</summary>
-    public int MinimumDistinctDecks { get; init; } = 5;
+    public int MinimumDistinctDecks { get; init; } = BoardRoleDefaults.MinimumDistinctDecks;
 
     /// <summary>Minimum share of board appearances for an inferred role.</summary>
-    public double MinimumRoleShare { get; init; } = 0.15;
+    public double MinimumRoleShare { get; init; } = BoardRoleDefaults.MinimumRoleShare;
 
     /// <summary>Maximum inferred roles returned per card on a board.</summary>
-    public int MaximumRolesPerCard { get; init; } = 3;
+    public int MaximumRolesPerCard { get; init; } = BoardRoleDefaults.MaximumRolesPerCard;
 
     /// <summary>Cut Lab's noise-reduction limits for crowd-sourced category tags.</summary>
     public static CategoryLookupOptions CutLabMeaningful { get; } = new(CutLabMinimumObservationShare, CutLabMaximumCategoriesPerCard);
