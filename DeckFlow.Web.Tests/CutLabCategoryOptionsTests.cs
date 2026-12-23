@@ -15,16 +15,7 @@ public sealed class CutLabCategoryOptionsTests
     [InlineData("BoardRole", CutLabCategoryLookupMode.BoardRole)]
     public void Mode_BindsFromCutLabCategoryLookup(string? mode, CutLabCategoryLookupMode expected)
     {
-        var values = new Dictionary<string, string?>();
-        if (mode is not null)
-        {
-            values.Add("CutLab:CategoryLookup:Mode", mode);
-        }
-
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        var services = new ServiceCollection();
-        CutLabCategoryOptions.AddTo(services, configuration);
-        using var provider = services.BuildServiceProvider();
+        using var provider = BuildProvider("CutLab:CategoryLookup:Mode", mode);
 
         Assert.Equal(expected, provider.GetRequiredService<IOptions<CutLabCategoryOptions>>().Value.Mode);
     }
@@ -36,7 +27,7 @@ public sealed class CutLabCategoryOptionsTests
     [InlineData("1", 1.0)]
     public void MinimumRoleShare_ValidOrMissingValue_BindsUsingInvariantCulture(string? value, double expected)
     {
-        using var provider = BuildProviderWithMinimumRoleShare(value);
+        using var provider = BuildProvider("CutLab:CategoryLookup:MinimumRoleShare", value);
         var originalCulture = CultureInfo.CurrentCulture;
         try
         {
@@ -56,7 +47,7 @@ public sealed class CutLabCategoryOptionsTests
     [InlineData("NaN")]
     public void MinimumRoleShare_InvalidValue_ThrowsOptionsValidationException(string value)
     {
-        using var provider = BuildProviderWithMinimumRoleShare(value);
+        using var provider = BuildProvider("CutLab:CategoryLookup:MinimumRoleShare", value);
 
         var exception = Assert.Throws<OptionsValidationException>(
             () => provider.GetRequiredService<IOptions<CutLabCategoryOptions>>().Value);
@@ -64,12 +55,12 @@ public sealed class CutLabCategoryOptionsTests
         Assert.Equal("'CutLab:CategoryLookup:MinimumRoleShare' must be a number from 0 to 1.", exception.Message);
     }
 
-    private static ServiceProvider BuildProviderWithMinimumRoleShare(string? value)
+    private static ServiceProvider BuildProvider(string key, string? value)
     {
         var values = new Dictionary<string, string?>();
         if (value is not null)
         {
-            values.Add("CutLab:CategoryLookup:MinimumRoleShare", value);
+            values.Add(key, value);
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();

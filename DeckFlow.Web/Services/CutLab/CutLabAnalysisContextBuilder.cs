@@ -172,8 +172,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     private readonly ICategoryKnowledgeReader? _categoryKnowledge;
     private readonly ILogger<CutLabAnalysisContextBuilder> _logger;
     private readonly ICommanderStapleProvider _commanderStapleProvider;
-    private readonly CutLabCategoryLookupMode _categoryLookupMode;
-    private readonly double _minimumRoleShare;
+    private readonly CutLabCategoryOptions _categoryOptions;
 
     // Why (B-1, round-1 review): names a swallowed transient failure left unattempted for a given
     // pool key, tracked only for the lifetime of this instance. Safe as instance state because
@@ -222,9 +221,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         _oracleTagRoles = oracleTagRoles;
         _featureFlags = featureFlags;
         _simMode = simMode;
-        var lookupOptions = categoryOptions?.Value ?? new CutLabCategoryOptions();
-        _categoryLookupMode = lookupOptions.Mode;
-        _minimumRoleShare = lookupOptions.MinimumRoleShare;
+        _categoryOptions = categoryOptions?.Value ?? new CutLabCategoryOptions();
     }
 
     /// <inheritdoc />
@@ -954,11 +951,11 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
 
         try
         {
-            if (_categoryLookupMode == CutLabCategoryLookupMode.BoardRole)
+            if (_categoryOptions.Mode == CutLabCategoryLookupMode.BoardRole)
             {
                 // Why: Cut Lab sets its own share so the API route keeps its default.
                 var boardRoles = await _categoryKnowledge.GetBoardRolesForNamesAsync(
-                    cardNames, "mainboard", CategoryLookupOptions.CutLabMeaningful with { MinimumRoleShare = _minimumRoleShare },
+                    cardNames, "mainboard", CategoryLookupOptions.CutLabMeaningful with { MinimumRoleShare = _categoryOptions.MinimumRoleShare },
                     cancellationToken).ConfigureAwait(false);
                 // Why: the role lookup returns lowercase keys, so restore display casing before canonicalizing.
                 var displayCategories = boardRoles.ToDictionary(

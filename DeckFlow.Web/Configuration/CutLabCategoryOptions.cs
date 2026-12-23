@@ -24,7 +24,10 @@ public sealed class CutLabCategoryOptions
     /// <summary>Gets the lookup mode. The default preserves existing Cut Lab behavior.</summary>
     public CutLabCategoryLookupMode Mode { get; init; } = CutLabCategoryLookupMode.Legacy;
 
-    /// <summary>Gets the minimum fraction of mainboard decks holding the card that must carry a role.</summary>
+    /// <summary>
+    /// Gets the minimum fraction of mainboard decks holding the card that must carry a role.
+    /// The minimum-deck and maximum-role limits come from the shared CategoryLookupOptions defaults.
+    /// </summary>
     public double MinimumRoleShare { get; init; } = 0.12;
 
     internal static void AddTo(IServiceCollection services, IConfiguration configuration)
@@ -45,21 +48,23 @@ public sealed class CutLabCategoryOptions
             !string.Equals(mode, nameof(CutLabCategoryLookupMode.Legacy), StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(mode, nameof(CutLabCategoryLookupMode.BoardRole), StringComparison.OrdinalIgnoreCase))
         {
-            throw new OptionsValidationException(
-                Options.DefaultName,
-                typeof(CutLabCategoryOptions),
-                [$"'{SectionName}:{nameof(Mode)}' must be Legacy or BoardRole."]);
+            throw InvalidOption(nameof(Mode), "must be Legacy or BoardRole.");
         }
 
         var rawShare = section[nameof(MinimumRoleShare)];
         if (rawShare is not null &&
             (!double.TryParse(rawShare, NumberStyles.Float, CultureInfo.InvariantCulture, out var share) ||
-             !double.IsFinite(share) || share < 0 || share > 1))
+             share is not (>= 0 and <= 1)))
         {
-            throw new OptionsValidationException(
-                Options.DefaultName,
-                typeof(CutLabCategoryOptions),
-                [$"'{SectionName}:{nameof(MinimumRoleShare)}' must be a number from 0 to 1."]);
+            throw InvalidOption(nameof(MinimumRoleShare), "must be a number from 0 to 1.");
         }
+    }
+
+    private static OptionsValidationException InvalidOption(string key, string requirement)
+    {
+        return new OptionsValidationException(
+            Options.DefaultName,
+            typeof(CutLabCategoryOptions),
+            [$"'{SectionName}:{key}' {requirement}"]);
     }
 }

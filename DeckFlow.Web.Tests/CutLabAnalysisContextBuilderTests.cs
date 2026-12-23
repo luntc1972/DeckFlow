@@ -383,39 +383,61 @@ public sealed class CutLabAnalysisContextBuilderTests
         Assert.Contains(CutLabRoleKeys.Engines, context.RolesByCardName["Untagged Enchantment"]);
     }
 
-    [Theory]
-    [InlineData(CutLabCategoryLookupMode.BoardRole, null, 0.12)]
-    [InlineData(CutLabCategoryLookupMode.BoardRole, 0.2, 0.2)]
-    [InlineData(CutLabCategoryLookupMode.Legacy, 0.2, null)]
-    public async Task BuildAsync_CategoryLookupMode_PassesExpectedOptions(
-        CutLabCategoryLookupMode mode, double? configuredShare, double? expectedBoardRoleShare)
+    [Fact]
+    public async Task BuildAsync_BoardRoleModeWithConfiguredShare_PassesShareToBoardRoleLookup()
     {
         const string name = "Test Card";
         const string typeLine = "Artifact";
         var resolver = new CountingResolver([Spell(name, typeLine)]);
         var categoryStore = new ThrowingCategoryKnowledgeStore(new InvalidOperationException("db down"));
-        var options = configuredShare is double share
-            ? new CutLabCategoryOptions { Mode = mode, MinimumRoleShare = share }
-            : new CutLabCategoryOptions { Mode = mode };
+        var options = new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole, MinimumRoleShare = 0.2 };
         var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
             categoryOptions: Options.Create(options));
 
         await builder.BuildAsync([PoolCard(name, typeLine)], "Focused", []);
 
-        if (expectedBoardRoleShare is double expectedShare)
-        {
-            var lookupOptions = Assert.IsType<CategoryLookupOptions>(Assert.Single(categoryStore.BoardRoleLookupOptions));
-            Assert.Equal(expectedShare, lookupOptions.MinimumRoleShare);
-            Assert.Equal(5, lookupOptions.MinimumDistinctDecks);
-            Assert.Equal(3, lookupOptions.MaximumRolesPerCard);
-            Assert.Empty(categoryStore.CategoryLookupOptionsReceived);
-        }
-        else
-        {
-            Assert.Same(CategoryLookupOptions.CutLabMeaningful, Assert.Single(categoryStore.CategoryLookupOptionsReceived));
-            Assert.Empty(categoryStore.BoardRoleLookupOptions);
-        }
+        var lookupOptions = Assert.IsType<CategoryLookupOptions>(Assert.Single(categoryStore.BoardRoleLookupOptions));
+        Assert.Equal(0.2, lookupOptions.MinimumRoleShare);
+        Assert.Equal(5, lookupOptions.MinimumDistinctDecks);
+        Assert.Equal(3, lookupOptions.MaximumRolesPerCard);
+        Assert.Empty(categoryStore.CategoryLookupOptionsReceived);
+    }
+
+    [Fact]
+    public async Task BuildAsync_BoardRoleModeWithDefaultShare_PassesTwelvePercent()
+    {
+        const string name = "Test Card";
+        const string typeLine = "Artifact";
+        var resolver = new CountingResolver([Spell(name, typeLine)]);
+        var categoryStore = new ThrowingCategoryKnowledgeStore(new InvalidOperationException("db down"));
+        var options = new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole };
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(options));
+
+        await builder.BuildAsync([PoolCard(name, typeLine)], "Focused", []);
+
+        var lookupOptions = Assert.IsType<CategoryLookupOptions>(Assert.Single(categoryStore.BoardRoleLookupOptions));
+        Assert.Equal(0.12, lookupOptions.MinimumRoleShare);
+    }
+
+    [Fact]
+    public async Task BuildAsync_LegacyModeWithConfiguredShare_PassesCutLabMeaningfulUnchanged()
+    {
+        const string name = "Test Card";
+        const string typeLine = "Artifact";
+        var resolver = new CountingResolver([Spell(name, typeLine)]);
+        var categoryStore = new ThrowingCategoryKnowledgeStore(new InvalidOperationException("db down"));
+        var options = new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.Legacy, MinimumRoleShare = 0.2 };
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(options));
+
+        await builder.BuildAsync([PoolCard(name, typeLine)], "Focused", []);
+
+        Assert.Same(CategoryLookupOptions.CutLabMeaningful, Assert.Single(categoryStore.CategoryLookupOptionsReceived));
+        Assert.Empty(categoryStore.BoardRoleLookupOptions);
     }
 
     [Theory]
