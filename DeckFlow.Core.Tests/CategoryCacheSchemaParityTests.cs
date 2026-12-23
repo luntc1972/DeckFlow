@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
@@ -131,6 +132,54 @@ public sealed class CategoryCacheSchemaParityTests : IDisposable
         Assert.Equal("2024-01-01T00:00:00.0000000Z", await QuerySingleStringAsync(connection, "SELECT harvested_utc FROM sources WHERE id = 4;"));
         Assert.Equal(((long?)2, 0), await restarted.BackfillSourceHarvestedUtcBatchAsync(0, 10, default));
         Assert.Equal(((long?)null, 0), await restarted.BackfillSourceHarvestedUtcBatchAsync(2, 10, default));
+    }
+
+    /// <summary>Characterizes whether the SQLite backfill selects the newest instant across timestamp formats.</summary>
+    [Theory]
+    [InlineData("2025-01-01T10:00:00.0000000+00:00", "2025-01-01 11:00:00")]
+    [InlineData("2025-01-01T10:00:00.0000000+00:00", "2025-01-01 11:00:00.25")]
+    [InlineData("2025-01-01 10:00:00.25", "2025-01-01T11:00:00.0000000+00:00")]
+    [InlineData("2025-01-01 10:00:00", "2025-01-01 10:00:00.25")]
+    [InlineData("2025-01-01T10:00:00Z", "2025-01-01T10:00:00.2500000Z")]
+    [InlineData("2025-01-01T10:00:00Z", "2025-01-01T10:00:00.2500000")]
+    [InlineData("2025-01-01 10:00:00", "2025-01-01T11:00:00Z")]
+    public async Task BackfillSourceHarvestedUtcBatchAsync_OnSqlite_ChoosesNewestMixedFormatInstant(
+        string olderTimestamp, string newerTimestamp)
+    {
+        var repository = CreateRepository();
+        await repository.EnsureSchemaAsync();
+        await using var connection = await OpenConnectionAsync();
+        await using var insert = connection.CreateCommand();
+        insert.CommandText = """
+            INSERT INTO sources (id, source) VALUES
+                (1, 'observations-only'), (2, 'totals-only'),
+                (3, 'observation-latest'), (4, 'total-latest');
+            INSERT INTO card_category_observations (source_id, card_id, card_name, category, count, last_seen_utc) VALUES
+                (1, 7, 'Sol Ring', 'Ramp', 1, @older), (1, 7, 'Sol Ring', 'Artifact', 1, @newer),
+                (3, 7, 'Sol Ring', 'Ramp', 1, @newer), (4, 7, 'Sol Ring', 'Ramp', 1, @older);
+            INSERT INTO card_deck_totals (source_id, card_id, deck_count, last_seen_utc) VALUES
+                (2, 7, 1, @older), (2, 8, 1, @newer),
+                (3, 7, 1, @older), (4, 7, 1, @newer);
+            """;
+        insert.Parameters.AddWithValue("@older", olderTimestamp);
+        insert.Parameters.AddWithValue("@newer", newerTimestamp);
+        await insert.ExecuteNonQueryAsync();
+
+        Assert.Equal(((long?)4, 4), await repository.BackfillSourceHarvestedUtcBatchAsync(0, 10, default));
+
+        await using var select = connection.CreateCommand();
+        select.CommandText = "SELECT source, harvested_utc FROM sources ORDER BY id;";
+        await using var reader = await select.ExecuteReaderAsync();
+        var actual = new List<(string Source, DateTimeOffset HarvestedUtc)>();
+        while (await reader.ReadAsync())
+        {
+            actual.Add((reader.GetString(0), DateTimeOffset.Parse(
+                reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal)));
+        }
+
+        var expected = DateTimeOffset.Parse(newerTimestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+        Assert.Equal(4, actual.Count);
+        Assert.All(actual, row => Assert.Equal((row.Source, expected), row));
     }
 
     [Fact]

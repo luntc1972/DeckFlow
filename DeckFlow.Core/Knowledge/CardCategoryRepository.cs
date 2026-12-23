@@ -1545,7 +1545,14 @@ internal sealed partial class CardCategoryRepository
             return (null, 0);
         }
 
-        var timestamp = _connectionInfo.IsPostgres ? "CAST(last_seen_utc AS TIMESTAMPTZ)" : "last_seen_utc";
+        // Why: Fixed-width UTC text lets SQLite compare legacy timestamps at full precision.
+        var timestamp = _connectionInfo.IsPostgres
+            ? "CAST(last_seen_utc AS TIMESTAMPTZ)"
+            : """
+              substr(replace(replace(replace(last_seen_utc, ' ', 'T'), '+00:00', ''), 'Z', '')
+                     || CASE WHEN instr(last_seen_utc, '.') = 0 THEN '.0000000' ELSE '0000000' END,
+                     1, 27) || 'Z'
+              """;
         // Recheck NULL in the update so a concurrent writer's timestamp wins.
         var updated = await connection.ExecuteAsync(new CommandDefinition(
             $"""
