@@ -198,6 +198,9 @@ public sealed class DistillationValidationTests
     [InlineData("“the")]
     [InlineData("(the")]
     [InlineData("[(the")]
+    [InlineData("*the")]
+    [InlineData("{the")]
+    [InlineData("—the")]
     public void TruncateSummary_AbbreviationBeforeLowercaseWordWithOpeningPunctuation_UsesEarlierSentenceEnd(string nextWord)
     {
         const string expected = "Keep this sentence.";
@@ -262,10 +265,33 @@ public sealed class DistillationValidationTests
     {
         var expected = string.Join("  ", Enumerable.Repeat("word", 400)) + ".";
 
-        var truncated = DistillationValidation.TruncateSummary(expected + " lowercase");
+        var truncated = DistillationValidation.TruncateSummary(expected + " Capitalized");
 
         Assert.Equal(expected, truncated);
         Assert.Equal(400, DistillationValidation.CountWords(truncated));
+    }
+
+    [Theory]
+    [InlineData("word.")]
+    [InlineData("e.g.")]
+    public void TruncateSummary_FourHundredthWordBeforeLowercase_UsesEarlierSentenceEnd(string lastWord)
+    {
+        const string expected = "Keep this sentence.";
+        var middle = string.Join(" ", Enumerable.Repeat("Word", 396));
+        var summary = $"{expected} {middle} {lastWord} lowercase";
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
+    }
+
+    [Theory]
+    [InlineData("1st.")]
+    [InlineData("21st.")]
+    public void TruncateSummary_OrdinalBeforeCapitalizedWord_EndsSentence(string ordinal)
+    {
+        var expected = $"Earlier sentence. She won {ordinal}";
+        var summary = expected + " Then " + string.Join(" ", Enumerable.Repeat("word", 400));
+
+        Assert.Equal(expected, DistillationValidation.TruncateSummary(summary));
     }
 
     [Theory]

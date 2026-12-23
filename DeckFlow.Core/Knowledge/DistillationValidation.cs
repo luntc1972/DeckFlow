@@ -150,7 +150,7 @@ internal static class DistillationValidation
 
             // Why: A lowercase next word can signal an abbreviation within a sentence.
             if (word[^1] == '.' &&
-                (IsSummaryTitle(word) || (index + 1 < SummaryMaxWords && StartsWithLowercase(words[index + 1]))))
+                (IsSummaryTitle(word) || StartsWithLowercase(words[index + 1])))
             {
                 continue;
             }
@@ -171,13 +171,19 @@ internal static class DistillationValidation
             start--;
         }
 
-        return SummaryTitleAbbreviations.Contains(word[start..].ToString());
+        return (start == 0 || !char.IsDigit(word[start - 1])) &&
+            SummaryTitleAbbreviations.Contains(word[start..].ToString());
     }
 
     private static bool StartsWithLowercase(string word)
     {
-        var trimmed = word.AsSpan().TrimStart("\"'‘“([".AsSpan());
-        return !trimmed.IsEmpty && char.IsLower(trimmed[0]);
+        var start = 0;
+        while (start < word.Length && !char.IsLetterOrDigit(word[start]))
+        {
+            start++;
+        }
+
+        return start < word.Length && char.IsLower(word[start]);
     }
 
     internal static IReadOnlyList<PrincipleItem> SanitizePrinciples(IReadOnlyList<PrincipleItem?>? principles)
