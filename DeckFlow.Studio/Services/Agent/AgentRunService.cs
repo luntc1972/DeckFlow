@@ -1,3 +1,4 @@
+using System.Text;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,7 @@ internal sealed class AgentRunService(
     AgentRunReadCache cache,
     AgentWorkbenchReadStatus readStatus,
     TimeProvider timeProvider,
-    Func<AgentCliTempFolder>? createDraftFolder = null) : IAgentRunService
+    Func<AgentCliTempFolder>? createTempFolder = null) : IAgentRunService
 {
     internal const string StatusKind = "status";
     internal const string SettingsKind = "settings";
@@ -39,7 +40,7 @@ internal sealed class AgentRunService(
         AgentCliTempFolder createdFolder;
         try
         {
-            createdFolder = createDraftFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createDraftFolder();
+            createdFolder = createTempFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createTempFolder();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -103,9 +104,88 @@ internal sealed class AgentRunService(
     }
 
     /// <inheritdoc />
-    public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
-        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentRunStatus>.ExecutionFailure(context.OperationId, AgentWorkbenchMessages.NotAvailableYet));
+    public async Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
+    {
+        var operationId = context.OperationId;
+        var failureKind = AgentRunInitializationKind.NotCreated;
+        try
+        {
+            if (request.Validate() is { } problem)
+            {
+                return RecordFailure(AgentWorkbenchOutcome.MalformedInput, problem);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            using var folder = createTempFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createTempFolder();
+            var spec = AgentWorkbenchSpecJson.SerializeSpec(request.Spec with { RunId = null });
+            var budget = AgentWorkbenchSpecJson.SerializeBudget(request.Budget);
+            var specPath = await folder.WriteAllTextAsync("run-spec.json", Encoding.UTF8.GetString(spec), cancellationToken);
+            var budgetPath = await folder.WriteAllTextAsync("budget.json", Encoding.UTF8.GetString(budget), cancellationToken);
+            var invocation = AgentCliCommands.Init(specPath, budgetPath, operationId, limits);
+
+            failureKind = AgentRunInitializationKind.Unknown;
+            AgentCliRunResult run;
+            try
+            {
+                run = await runner.RunAsync(invocation, cancellationToken);
+            }
+            catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+            {
+                failureKind = AgentRunInitializationKind.NotCreated;
+                return RecordFailure(AgentWorkbenchOutcome.Cancelled, "Initialization was cancelled before the CLI started.", exception);
+            }
+
+            var parse = AgentCliEnvelopeParser.Parse(run, invocation);
+            var (kind, runId, errorReplyReceived) = ClassifyInitialization(run.Completion, parse);
+            if (kind == AgentRunInitializationKind.Created)
+            {
+                return new(kind, runId, AgentWorkbenchOutcome.Succeeded, "Initialized a run.", operationId, false);
+            }
+
+            var mapped = AgentCliOutcomeMapper.Map(parse, run.ExitCode);
+            var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
+            var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
+            journal.Record(failure);
+            failureLog.Log(invocation, run, failure, runRoot);
+            return new(kind, runId, mapped.Outcome, Message(kind, failure.Sentence), operationId, errorReplyReceived);
+        }
+        catch (OperationCanceledException exception) when (failureKind == AgentRunInitializationKind.NotCreated &&
+                                                           cancellationToken.IsCancellationRequested)
+        {
+            return RecordFailure(AgentWorkbenchOutcome.Cancelled, "Initialization was cancelled before the CLI started.", exception);
+        }
+        catch (Exception exception)
+        {
+            var sentence = failureKind == AgentRunInitializationKind.NotCreated
+                ? "Studio could not prepare the initialization inputs."
+                : "Studio could not complete the initialization call.";
+            return RecordFailure(AgentWorkbenchOutcome.ExecutionFailure, sentence, exception);
+        }
+
+        AgentRunInitializationResult RecordFailure(AgentWorkbenchOutcome outcome, string sentence, Exception? exception = null)
+        {
+            journal.Record(new AgentCliFailure(sentence, "none", operationId,
+                exception is null ? [] : [new("Exception type", exception.GetType().Name)]));
+            return new(failureKind, null, outcome, Message(failureKind, sentence), operationId, false);
+        }
+
+        static string Message(AgentRunInitializationKind kind, string sentence) => kind == AgentRunInitializationKind.Unknown
+            ? $"Studio could not confirm whether a run was created. {sentence}"
+            : sentence;
+    }
+
+    private static (AgentRunInitializationKind Kind, Guid? RunId, bool ErrorReplyReceived) ClassifyInitialization(
+        AgentCliCompletion completion, AgentCliEnvelopeParseResult parse) => (completion, parse.Problem, parse.Envelope) switch
+        {
+            (AgentCliCompletion.FailedToStart, _, _) => (AgentRunInitializationKind.NotCreated, null, false),
+            (AgentCliCompletion.Exited, AgentCliEnvelopeProblem.None, { Ok: true, RunId: { } runId }) when runId != Guid.Empty
+                => (AgentRunInitializationKind.Created, runId, false),
+            (AgentCliCompletion.Exited, AgentCliEnvelopeProblem.None, { Ok: false } reply)
+                when !string.IsNullOrWhiteSpace(reply.ErrorCode)
+                => (reply.RunId is null ? AgentRunInitializationKind.NotCreated : AgentRunInitializationKind.Unknown, null, true),
+            _ => (AgentRunInitializationKind.Unknown, null, false)
+        };
 
     /// <inheritdoc />
     public async Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId, CancellationToken cancellationToken = default)

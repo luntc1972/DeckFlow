@@ -925,7 +925,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             AgentDraftRunSpecRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(
+        public Task<AgentRunInitializationResult> InitializeAsync(
             AgentInitializeRunRequest request, AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }

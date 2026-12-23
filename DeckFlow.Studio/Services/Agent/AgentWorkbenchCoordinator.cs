@@ -521,19 +521,11 @@ public sealed class AgentWorkbenchCoordinator(
             return import?.Message ?? "Import a deck before initializing.";
         }
 
-        if (request.Validate() is { } validation)
-        {
-            return validation;
-        }
-
         var result = await runs.InitializeAsync(request, OwnerContext(), cancellationToken);
-        if (result.Outcome == AgentWorkbenchOutcome.Succeeded && result.Value is { } status)
+        if (result.Kind == AgentRunInitializationKind.Created && result.RunId is { } runId)
         {
-            SelectedRunId = status.RunId;
-            var runId = status.RunId.ToString();
-            BeginLoad();
-            await ReadRunAsync(runId, status.RunId, cancellationToken,
-                () => LoadStatusAsync(runId, status, cancellationToken, refresh: false));
+            SelectedRunId = runId;
+            await LoadAsync(runId.ToString(), cancellationToken);
         }
 
         return result.Message;

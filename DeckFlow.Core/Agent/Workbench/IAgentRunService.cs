@@ -15,9 +15,9 @@ public interface IAgentRunService
     /// <summary>Runs owner-only <c>agent init</c> using the reviewed spec and budget limits (design C).</summary>
     /// <remarks>
     /// The adapter writes both input files for <c>agent init &lt;runSpecPath&gt; &lt;budgetPath&gt;</c>.
-    /// After success it calls <c>agent status</c> to populate the returned status, including the new RunId.
+    /// The result includes the new run ID when the CLI confirms creation.
     /// </remarks>
-    Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
+    Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default);
 
     /// <summary>Reads the current run through free <c>agent status</c> (design B and C).</summary>

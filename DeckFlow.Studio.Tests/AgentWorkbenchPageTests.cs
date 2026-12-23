@@ -1551,9 +1551,10 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         });
     }
 
-    public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
+    public Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        GetStatusAsync(RunId, cancellationToken);
+        Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.Created, RunId,
+            AgentWorkbenchOutcome.Succeeded, "Initialized a run.", context.OperationId, false));
 
     public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>> ListRunsAsync(AgentRunListFilter filter,
         CancellationToken cancellationToken = default) =>

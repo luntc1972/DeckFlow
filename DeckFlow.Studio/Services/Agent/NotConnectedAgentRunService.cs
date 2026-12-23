@@ -9,9 +9,10 @@ internal sealed class NotConnectedAgentRunService : IAgentRunService
         CancellationToken cancellationToken = default) =>
         Task.FromResult(AgentWorkbenchResult<AgentRunSpecDraft>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
 
-    public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
+    public Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentRunStatus>.NotConnected(context.OperationId, AgentWorkbenchMessages.NotConnected));
+        Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.NotCreated, null,
+            AgentWorkbenchOutcome.NotConnected, AgentWorkbenchMessages.NotConnected, context.OperationId, false));
 
     public Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId, CancellationToken cancellationToken = default) =>
         Task.FromResult(AgentWorkbenchResult<AgentRunStatus>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));

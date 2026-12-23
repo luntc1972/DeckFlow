@@ -21,6 +21,10 @@ internal static class AgentCliFailures
         {
             (AgentCliCompletion.FailedToStart, _) => run.StartProblem ?? "Studio could not start the DeckFlow CLI.",
             (AgentCliCompletion.TimedOut, _) => "The agent request timed out.",
+            (AgentCliCompletion.StillRunning, _) when invocation.ExpectedCommand == "init"
+                => "Studio is still initializing a run.",
+            (AgentCliCompletion.AlreadyRunning, _) when invocation.ExpectedCommand == "init"
+                => "Studio is already initializing a run.",
             (AgentCliCompletion.StillRunning, _) => "The agent operation is still running.",
             (AgentCliCompletion.AlreadyRunning, _) => "An agent operation is already running for this run.",
             (_, AgentCliEnvelopeProblem.MissingSchemaVersion or AgentCliEnvelopeProblem.UnsupportedSchemaVersion or
