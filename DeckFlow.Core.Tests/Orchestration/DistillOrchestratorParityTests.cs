@@ -52,6 +52,7 @@ public sealed class DistillOrchestratorParityTests
             sourceStore,
             videoStore,
             indexStore,
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),

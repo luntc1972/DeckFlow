@@ -51,6 +51,7 @@ public sealed class CommandRunnerCorpusResetTests
             new ThrowingContentSourceStore(),
             videoStore,
             siteIndexStore,
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),

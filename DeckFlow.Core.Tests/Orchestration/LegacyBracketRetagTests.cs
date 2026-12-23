@@ -565,6 +565,7 @@ public sealed class LegacyBracketRetagTests : IDisposable
             _sources,
             _videos,
             _index,
+            new ContentRevisionPublisher(_videos, _index),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),

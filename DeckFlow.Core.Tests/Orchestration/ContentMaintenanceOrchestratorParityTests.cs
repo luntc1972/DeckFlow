@@ -87,6 +87,7 @@ public sealed class ContentMaintenanceOrchestratorParityTests
             new ThrowingContentSourceStore(),
             videoStore,
             siteIndexStore,
+            new ThrowingContentRevisionPublisher(),
             blockedStore,
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),

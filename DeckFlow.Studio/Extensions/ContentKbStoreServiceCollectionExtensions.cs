@@ -22,13 +22,16 @@ public static class ContentKbStoreServiceCollectionExtensions
             databasePath,
             provider.GetRequiredService<ICreatorSuppressionStore>(),
             identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
-        services.AddSingleton<IContentVideoStore>(provider => new ContentVideoStore(
+        services.AddSingleton<ContentVideoStore>(provider => new ContentVideoStore(
             databasePath,
             provider.GetRequiredService<ICreatorSuppressionStore>()));
-        services.AddSingleton<IContentSiteIndexStore>(provider => new ContentSiteIndexStore(
+        services.AddSingleton<ContentSiteIndexStore>(provider => new ContentSiteIndexStore(
             databasePath,
             provider.GetRequiredService<ICreatorSuppressionStore>(),
             identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
+        services.AddSingleton<IContentVideoStore>(provider => provider.GetRequiredService<ContentVideoStore>());
+        services.AddSingleton<IContentSiteIndexStore>(provider => provider.GetRequiredService<ContentSiteIndexStore>());
+        services.AddSingleton<IContentRevisionPublisher, ContentRevisionPublisher>();
         services.AddSingleton<ICreatorIdentityResolver, CreatorIdentityResolver>();
         return services;
     }

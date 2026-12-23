@@ -285,6 +285,7 @@ public sealed class BlockedVideoStoreTests : IDisposable
             new ThrowingContentSourceStore(),
             videoStore,
             siteIndexStore,
+            new ThrowingContentRevisionPublisher(),
             blockedStore,
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),
