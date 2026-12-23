@@ -1030,6 +1030,10 @@ public sealed class RunDistillAsyncTests : IDisposable
             return Task.FromResult(Next(SummaryQueue, DefaultSummary));
         }
 
+        /// <inheritdoc />
+        public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+
         public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
         {
             Calls.Add("clips:" + transcript);

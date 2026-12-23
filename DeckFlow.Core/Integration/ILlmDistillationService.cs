@@ -40,8 +40,7 @@ public interface ILlmDistillationService
     /// <param name="transcript">Transcript text to distill.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The extracted principles and token usage.</returns>
-    Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
-        => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+    Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Extracts the summary, principles, key clips, and candidate tags from a transcript.

@@ -233,6 +233,10 @@ internal sealed class ThrowingLlmDistillationService : ILlmDistillationService
     public Task<ClassificationResult> ClassifyAsync(string transcript, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ClassifyAsync)} must not be called by the current path");
 
+    /// <inheritdoc />
+    public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+        => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+
     public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ExtractClipsAsync)} must not be called by the current path");
 

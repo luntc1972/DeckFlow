@@ -269,6 +269,10 @@ internal sealed class FakeLlmDistillationService : ILlmDistillationService
     public Task<ClassificationResult> ClassifyAsync(string transcript, CancellationToken cancellationToken = default)
         => Task.FromResult(new ClassificationResult("keep", "test"));
 
+    /// <inheritdoc />
+    public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+        => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+
     public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
         => Task.FromResult(ClipsResult);
 

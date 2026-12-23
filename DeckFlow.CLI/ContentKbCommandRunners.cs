@@ -548,6 +548,10 @@ internal static class ContentKbCommandRunners
         public Task<ClassificationResult> ClassifyAsync(string transcript, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ClassifyAsync)} must not be called by this CLI path");
 
+        /// <inheritdoc />
+        public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ExtractPrinciplesAsync)} must not be called by this CLI path");
+
         public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ExtractClipsAsync)} must not be called by this CLI path");
 

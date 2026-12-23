@@ -284,6 +284,10 @@ internal sealed class ConfigErrorLlmDistillationService : ILlmDistillationServic
     public Task<ClassificationResult> ClassifyAsync(string transcript, CancellationToken cancellationToken = default)
         => throw new LlmCliConfigurationException(_message);
 
+    /// <inheritdoc />
+    public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+        => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+
     public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
         => throw new LlmCliConfigurationException(_message);
 

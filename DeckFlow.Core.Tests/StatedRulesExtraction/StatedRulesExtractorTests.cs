@@ -272,6 +272,10 @@ public sealed class StatedRulesExtractorTests
         public Task<SummaryResult> SummarizeAsync(string transcript, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        /// <inheritdoc />
+        public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+
         public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
