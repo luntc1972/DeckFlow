@@ -22,6 +22,7 @@ namespace DeckFlow.Web.Controllers.Admin;
 [Route("Admin/Harvest")]
 public sealed class AdminHarvestController : Controller
 {
+    private const string OpenPanelKey = "AdminHarvestOpenPanel";
     private const string BannerKey = "AdminHarvestBanner";
     private const string BannerToneKey = "AdminHarvestBannerTone";
     private const int RebuildHistoryWindowSize = 10;
@@ -159,6 +160,7 @@ public sealed class AdminHarvestController : Controller
             UpdateSchedule = _updateScheduleCache.Snapshot(),
             RatePerMinute = throttle.MaxRequestsPerMinute,
             RateLimitedUtc = throttle.RateLimitedUtc,
+            OpenPanel = TempData[OpenPanelKey] as string,
             LastBanner = TempData[BannerKey] as string,
             LastBannerIsInfo = string.Equals(TempData[BannerToneKey] as string, "info", StringComparison.Ordinal),
             LastBannerIsError = string.Equals(TempData[BannerToneKey] as string, "danger", StringComparison.Ordinal),
@@ -220,6 +222,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
         if (!confirmed) return RefuseMaintenance(HarvestMaintenanceOperation.Drain, "not_confirmed", "Tick the confirmation box to start Retention drain.");
         return await StartMaintenance(HarvestMaintenanceOperation.Drain).ConfigureAwait(false);
     }
@@ -231,6 +234,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
         return confirmed
             ? await StartMaintenance(HarvestMaintenanceOperation.Purge).ConfigureAwait(false)
             : RefuseMaintenance(HarvestMaintenanceOperation.Purge, "not_confirmed", "Tick the confirmation box to start Purge.");
@@ -243,6 +247,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
         if (!confirmed) return RefuseMaintenance(HarvestMaintenanceOperation.Refetch, "not_confirmed", "Tick the confirmation box to start Refetch.");
         return await StartMaintenance(HarvestMaintenanceOperation.Refetch).ConfigureAwait(false);
     }
@@ -254,6 +259,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
         return confirmed
             ? await StartMaintenance(HarvestMaintenanceOperation.Backfill).ConfigureAwait(false)
             : RefuseMaintenance(HarvestMaintenanceOperation.Backfill, "not_confirmed", "Tick the confirmation box to start Marker backfill.");
@@ -266,6 +272,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
 
         const HarvestMaintenanceOperation operation = HarvestMaintenanceOperation.BackfillSourceHarvestedUtc;
         return confirmed
@@ -280,6 +287,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
 
         const HarvestMaintenanceOperation operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary;
         if (_boardRoleSummary?.IsSupported != true)
@@ -299,6 +307,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.BoardRolePanel);
         if (_boardRoleSummary?.IsSupported != true)
         {
             return BoardRoleSummaryRequiresPostgres();
@@ -321,6 +330,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
         var operation = _maintenanceRunner.GetStatus().Operation;
         var requested = _maintenanceRunner.RequestStop();
         if (requested)
@@ -338,6 +348,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.MaintenancePanel);
         var stopwatch = Stopwatch.StartNew();
         var (preview, timedOut) = await ReadMaintenancePreviewAsync(cancellationToken).ConfigureAwait(false);
         stopwatch.Stop();
@@ -655,6 +666,7 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        RecordPanel(AdminHarvestViewModel.ImportPanel);
         if (string.IsNullOrWhiteSpace(url))
         {
             SetBanner("URL is required.", isError: true);
@@ -842,6 +854,7 @@ public sealed class AdminHarvestController : Controller
         {
             return sameOriginFailure;
         }
+        RecordPanel(AdminHarvestViewModel.RatePanel);
 
         if (!AdminHarvestViewModel.AllowedRatesPerMinute.Contains(ratePerMinute))
         {
@@ -932,6 +945,8 @@ public sealed class AdminHarvestController : Controller
                 StatusCodes.Status403Forbidden,
                 new { Message = "This endpoint only accepts same-origin browser requests." });
     }
+
+    private void RecordPanel(string panel) => TempData[OpenPanelKey] = panel;
 
     /// <summary>
     /// Stores the banner message and tone so an earlier unread tone never recolors a new message.

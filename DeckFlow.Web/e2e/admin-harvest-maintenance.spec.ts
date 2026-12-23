@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { acquireAdminLockForTest, releaseAdminLockForTest } from './support/admin-lock';
+import { openDisclosure } from './support/disclosure';
 
 type LockHandle = Awaited<ReturnType<typeof acquireAdminLockForTest>>;
 
@@ -67,8 +68,9 @@ test('Marker backfill shows starting, running and completed feedback with one re
   const maintenance = page.locator('#harvest-maintenance');
   const backfill = maintenance.locator('form[data-maintenance-operation="backfill"]');
   const button = backfill.getByRole('button');
-  const status = maintenance.locator('#harvest-maintenance-status');
+  const status = page.locator('#harvest-maintenance-status');
 
+  await openDisclosure(page, 'harvest-maintenance');
   await backfill.getByRole('checkbox', { name: 'Confirm Marker backfill' }).check();
   // Playwright cannot read the old document while a form-POST navigation is pending.
   await page.evaluate(() => {
@@ -89,12 +91,14 @@ test('Marker backfill shows starting, running and completed feedback with one re
   expect(submittedState.text).toBe('Starting Marker backfill…');
   await page.evaluate(() => sessionStorage.removeItem('maintenance-submit-state'));
   await expect(status.locator('[data-maintenance-headline]')).toHaveText('Marker backfill running.');
+  await expect(maintenance).toHaveJSProperty('open', true);
   await expect(status).toHaveAttribute('data-maintenance-state', 'completed', { timeout: 20_000 });
   await expect(status.locator('[data-maintenance-headline]')).toHaveText('Marker backfill: Done.', { timeout: 20_000 });
   await expect.poll(() => reloadCount).toBe(1);
   // Observe beyond one polling interval to catch an unintended second reload.
   await page.waitForTimeout(6000);
   expect(reloadCount).toBe(1);
+  await openDisclosure(page, 'harvest-maintenance');
   await expect(button).toBeEnabled();
 });
 
@@ -121,6 +125,7 @@ test('Preview shows counting feedback and the counts timestamp', async ({ page }
       }));
     }, { once: true });
   });
+  await openDisclosure(page, 'harvest-maintenance');
   await button.click();
   const submittedState = JSON.parse(await page.evaluate(() => sessionStorage.getItem('maintenance-submit-state')) ?? 'null');
   expect(submittedState.disabled).toBe(true);
@@ -128,4 +133,5 @@ test('Preview shows counting feedback and the counts timestamp', async ({ page }
   await page.evaluate(() => sessionStorage.removeItem('maintenance-submit-state'));
   await expect(page.locator('.admin-banner').filter({ hasText: 'Retention excess:' }))
     .toHaveText(/\(counts as of \d{2}:\d{2}:\d{2} UTC\)\.$/);
+  await expect(maintenance).toHaveJSProperty('open', true);
 });

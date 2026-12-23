@@ -390,6 +390,7 @@ foreach (var command in new Command[]
     listBlockedCommand,
     NonDeckCardListsCommand.Create(),
     NonDeckCardFactPurgeCommand.Create(),
+    CardIdentityCollisionRepairCommand.Create(),
     LegacyBracketRetagCommand.Create(),
     corpusResetCommand,
     distillCommand,

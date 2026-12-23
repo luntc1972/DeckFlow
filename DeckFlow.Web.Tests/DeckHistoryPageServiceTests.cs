@@ -75,6 +75,53 @@ public sealed class DeckHistoryPageServiceTests
         Assert.False(string.IsNullOrWhiteSpace(result.PromptText));
     }
 
+    /// <summary>Checks both load sources and compares Load and Update with identical uploaded input.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ProcessAsync_SavedHistoryWithStaleDeck_AppendsOnlyOnUpdate(bool loadHistory, bool upload)
+    {
+        var service = loadHistory
+            ? CreateService(new InvalidOperationException("Unexpected deck loader call."))
+            : CreateService(FullDeckEntries());
+        var history = BuildHistoryJson(
+            Version(1, "2026-07-01T00:00:00Z", ["Atraxa, Praetors' Voice"], [Card("Sol Ring", 1)]),
+            Version(2, "2026-07-08T00:00:00Z", ["Atraxa, Praetors' Voice"], [Card("Sol Ring", 1), Card("Arcane Signet", 1)]));
+
+        var result = await service.ProcessAsync(new DeckHistoryRequest
+        {
+            LoadHistory = loadHistory,
+            HistoryJson = upload ? "The upload replaces this value." : history,
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "updated deck",
+            TargetAiPlatform = "ChatGPT",
+        }, uploadedHistoryJson: upload ? history : null);
+
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal(!loadHistory, result.Appended);
+        Assert.NotNull(result.File);
+        Assert.Equal(loadHistory ? 2 : 3, result.File.Versions.Count);
+        Assert.NotNull(result.PairDiff);
+        Assert.False(string.IsNullOrWhiteSpace(result.PromptText));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_LoadHistoryWithoutHistory_ReturnsChooseFileError()
+    {
+        var service = CreateService(new InvalidOperationException("Unexpected deck loader call."));
+
+        var result = await service.ProcessAsync(new DeckHistoryRequest
+        {
+            LoadHistory = true,
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "updated deck",
+        }, uploadedHistoryJson: null);
+
+        Assert.Equal("Choose a history .json file first.", result.ErrorMessage);
+        Assert.False(result.Appended);
+    }
+
     [Fact]
     public async Task ProcessAsync_HistoryAndDeckAtTwoVersions_BuildsPrompt()
     {

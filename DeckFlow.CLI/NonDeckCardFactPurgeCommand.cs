@@ -1,10 +1,8 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
-using System.Data.Common;
 using System.Diagnostics;
 using System.Text.Json;
 using DeckFlow.Core.Knowledge;
-using DeckFlow.Core.Storage;
 using Microsoft.Data.Sqlite;
 using Npgsql;
 
@@ -12,8 +10,6 @@ namespace DeckFlow.CLI;
 
 internal static class NonDeckCardFactPurgeCommand
 {
-    private const string ConnectionStringVariable = "DECKFLOW_DATABASE_CONNECTION_STRING";
-    private const string ProviderVariable = "DECKFLOW_DATABASE_PROVIDER";
     private static readonly JsonSerializerOptions ReportJson = new() { WriteIndented = true };
 
     /// <summary>Creates the offline purge command. Tests can supply isolated environment and output streams.</summary>
@@ -30,7 +26,7 @@ internal static class NonDeckCardFactPurgeCommand
         var expected = new Option<FileInfo?>("--expect-report", "Reviewed dry-run JSON report (required for apply).");
         var report = new Option<FileInfo?>("--report", "Output report file (default: timestamped JSON in the current directory).");
         var db = new Option<FileInfo?>("--db", "Path to an existing SQLite database.");
-        var postgres = new Option<string?>("--connection-string", $"Postgres connection string. Prefer {ConnectionStringVariable}.");
+        var postgres = new Option<string?>("--connection-string", $"Postgres connection string. Prefer {OfflineMaintenanceTarget.ConnectionStringVariable}.");
         var allowOthers = new Option<bool>("--allow-other-connections", "Proceed despite other Postgres sessions that may be clients.");
         var lists = new Option<DirectoryInfo?>("--lists-dir", "Directory containing both lists (default: shipped Knowledge/Data).");
 
@@ -67,67 +63,10 @@ internal static class NonDeckCardFactPurgeCommand
             return Fail(error, apply ? "--apply requires --expect-report." : "--expect-report requires --apply.");
         }
 
-        var environmentConnectionString = readEnvironment(ConnectionStringVariable);
-        var hasEnvironment = !string.IsNullOrWhiteSpace(environmentConnectionString);
-        if (hasEnvironment && postgresOption is not null)
+        var target = OfflineMaintenanceTarget.Resolve(sqliteFile, postgresOption, readEnvironment, output, error);
+        if (target is null)
         {
-            return Fail(error, $"--connection-string cannot be combined with {ConnectionStringVariable}.");
-        }
-
-        var postgresConnectionString = hasEnvironment ? environmentConnectionString : postgresOption;
-        if (sqliteFile is not null && !string.IsNullOrWhiteSpace(postgresConnectionString))
-        {
-            return Fail(error, $"--db cannot be combined with --connection-string or {ConnectionStringVariable}.");
-        }
-
-        if (sqliteFile is null && string.IsNullOrWhiteSpace(postgresConnectionString))
-        {
-            return Fail(error, $"Specify --db, --connection-string, or {ConnectionStringVariable}.");
-        }
-
-        var providerText = readEnvironment(ProviderVariable);
-        if (hasEnvironment && (!Enum.TryParse<RelationalDatabaseProvider>(providerText, ignoreCase: true, out var provider)
-            || provider != RelationalDatabaseProvider.Postgres))
-        {
-            return Fail(error, $"Set {ProviderVariable}=Postgres to use {ConnectionStringVariable} for this command.");
-        }
-
-        RelationalDatabaseConnection target;
-        if (sqliteFile is not null)
-        {
-            target = new RelationalDatabaseConnection(RelationalDatabaseProvider.Sqlite,
-                new SqliteConnectionStringBuilder
-                {
-                    DataSource = sqliteFile.FullName,
-                    Mode = SqliteOpenMode.ReadWrite,
-                    Pooling = false
-                }.ConnectionString);
-            output.WriteLine($"Target: SQLite, database={sqliteFile.FullName}.");
-        }
-        else
-        {
-            NpgsqlConnectionStringBuilder builder;
-            try
-            {
-                builder = new NpgsqlConnectionStringBuilder(PostgresConnectionStringNormalizer.Normalize(postgresConnectionString!));
-            }
-            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
-            {
-                return Fail(error, "Invalid Postgres connection string.");
-            }
-
-            if (string.IsNullOrWhiteSpace(builder.Host))
-            {
-                return Fail(error, "The Postgres connection string must specify a host.");
-            }
-
-            if (string.IsNullOrEmpty(builder.Database))
-            {
-                builder.Database = builder.Username ?? readEnvironment("PGUSER") ?? Environment.UserName;
-            }
-
-            target = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, builder.ConnectionString);
-            output.WriteLine($"Target: Postgres, host={builder.Host}, database={builder.Database}.");
+            return 1;
         }
 
         var reportPath = reportFile?.FullName ?? Path.GetFullPath(
@@ -172,17 +111,10 @@ internal static class NonDeckCardFactPurgeCommand
 
             var lists = NonDeckCardLists.Load(listsDir?.FullName);
             await using var connection = await target.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            if (target.IsPostgres)
+            if (!await OfflineMaintenanceTarget.CheckOtherWritersAsync(
+                    target.IsPostgres, connection, allowOthers, output, error, cancellationToken).ConfigureAwait(false))
             {
-                var hasBlockers = await ListPostgresSessionsAsync(connection, output, cancellationToken).ConfigureAwait(false);
-                if (hasBlockers && !allowOthers)
-                {
-                    return Fail(error, "Other Postgres sessions may be writers. Stop them or pass --allow-other-connections after reviewing the list.");
-                }
-            }
-            else
-            {
-                output.WriteLine("The runbook requires no other writer to be connected to SQLite.");
+                return 1;
             }
 
             NonDeckCardFactPurgeReport report;
@@ -252,42 +184,6 @@ internal static class NonDeckCardFactPurgeCommand
             }
         }
     }
-
-    private static async Task<bool> ListPostgresSessionsAsync(
-        DbConnection connection, TextWriter output, CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT pid, usename, application_name, pg_catalog.host(client_addr), backend_type, state
-            FROM pg_catalog.pg_stat_activity
-            WHERE datname = pg_catalog.current_database() AND pid <> pg_catalog.pg_backend_pid()
-            ORDER BY pid;
-            """;
-
-        output.WriteLine("Other Postgres sessions on this database:");
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var rowCount = 0;
-        var hasBlockers = false;
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            rowCount++;
-            var backendType = reader.IsDBNull(4) ? null : reader.GetString(4);
-            hasBlockers |= backendType is null or "client backend";
-            output.WriteLine($"  pid={reader.GetInt32(0)} usename={ReadSessionText(reader, 1)} "
-                + $"application_name={ReadSessionText(reader, 2)} client_addr={ReadSessionText(reader, 3)} "
-                + $"backend_type={backendType ?? "<null>"} state={ReadSessionText(reader, 5)}");
-        }
-
-        if (rowCount == 0)
-        {
-            output.WriteLine("  None");
-        }
-
-        return hasBlockers;
-    }
-
-    private static string ReadSessionText(DbDataReader reader, int index) =>
-        reader.IsDBNull(index) ? "<null>" : reader.GetString(index).Replace("\r", "\\r").Replace("\n", "\\n");
 
     private static void PrintSummary(TextWriter output, NonDeckCardFactPurgeReport report, bool apply)
     {

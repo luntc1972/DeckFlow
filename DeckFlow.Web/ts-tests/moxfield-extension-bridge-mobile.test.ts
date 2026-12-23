@@ -34,6 +34,35 @@ afterEach(() => {
 });
 
 describe('moxfield extension bridge — mobile browser guard', () => {
+  it('allows a bridge-bypass submitter and still intercepts an unmarked submitter', () => {
+    vi.useFakeTimers();
+    Object.defineProperty(window.navigator, 'userAgentData', {
+      configurable: true,
+      value: { mobile: true },
+    });
+
+    const form = document.querySelector<HTMLFormElement>('form[data-cache-key="deck-convert"]')!;
+    const bypass = document.createElement('button');
+    bypass.setAttribute('data-extension-bridge-bypass', 'true');
+    const regular = document.createElement('button');
+    form.append(bypass, regular);
+
+    const submit = (submitter: HTMLButtonElement) =>
+      form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter }));
+
+    try {
+      expect(submit(bypass)).toBe(true);
+      expect(form.querySelector('[role="alert"]')).toBeNull();
+      expect(submit(regular)).toBe(false);
+      expect(form.querySelector('[role="alert"]')?.textContent).toContain('desktop DeckFlow Bridge extension');
+    } finally {
+      form.querySelector('[role="alert"]')?.remove();
+      bypass.remove();
+      regular.remove();
+      vi.runOnlyPendingTimers();
+    }
+  });
+
   it('renders guidance beside the URL and hides the busy overlay instead of attempting the extension handshake on a mobile browser', () => {
     vi.useFakeTimers();
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});

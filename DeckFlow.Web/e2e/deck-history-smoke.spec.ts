@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -63,6 +63,18 @@ test.afterEach(async ({ page }) => {
   }
 });
 
+async function expectAddVersionCallout(page: Page) {
+  const addVersionCallout = page.locator('.history-add-version');
+  const startOver = addVersionCallout.getByRole('button', { name: 'Start over', exact: true });
+  await expect(addVersionCallout).toBeVisible();
+  await expect(page.locator('details.cutlab-intake')).toHaveJSProperty('open', false);
+  await expect(addVersionCallout).toContainText('Moxfield');
+  await expect(addVersionCallout).toContainText('Archidekt');
+  await expect(addVersionCallout.getByRole('link', { name: 'Add a new version' })).toBeVisible();
+  await expect(startOver).toBeVisible();
+  return startOver;
+}
+
 test('/deck-history renders the form when the flag is ON', async ({ page }) => {
   const response = await page.goto('/deck-history');
   expect(response?.ok(), '/deck-history should return 200 with flag ON').toBeTruthy();
@@ -101,9 +113,7 @@ test('creates history, intercepts download, appends a second version, and captur
 
   await expect(page.locator('.history-timeline')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.success-banner')).toContainText('Started a new history — version 1 saved.');
-  await expect(page.locator('.success-banner')).toContainText(
-    'To add the next version: update your deck, import it above, and press Update history again — your history carries forward on this page.',
-  );
+  await expectAddVersionCallout(page);
   await expect(page.locator('.warning-banner')).toContainText(
     'Deck has 34 cards — Commander decks run 100. Snapshot saved anyway.',
   );
@@ -160,14 +170,13 @@ test('creates history, intercepts download, appends a second version, and captur
   await page.locator('input[type="file"][name="historyFile"]').setInputFiles(uploadJsonPath);
   await page.locator('#deck-history-deck-text').fill(DECK_V2);
   await page.locator('#deck-history-deck-name').fill('Zur Logbook');
+  await page.locator('#deck-history-label').fill('Version two');
   await page.locator('#deck-history-notes').fill('Swapped Brainstorm for Mystic Remora.');
   await page.getByRole('button', { name: 'Update history' }).click();
 
   await expect(page.locator('.history-timeline tbody tr')).toHaveCount(2, { timeout: 30_000 });
   await expect(page.locator('.success-banner')).toContainText('Version 2 added.');
-  await expect(page.locator('.success-banner')).toContainText(
-    'To add the next version: update your deck, import it above, and press Update history again — your history carries forward on this page.',
-  );
+  await expectAddVersionCallout(page);
   await expect(page.locator('.history-diff')).toBeVisible();
   await expect(promptPanel).not.toContainText(
     'Add a second version to generate the evolution prompt.',
@@ -200,6 +209,18 @@ test('creates history, intercepts download, appends a second version, and captur
   const finalDownloadResponse = await finalDownloadResponsePromise;
   expect(finalDownloadResponse.ok(), 'final download response should succeed').toBeTruthy();
   await (await finalDownloadPromise).saveAs(finalHistoryJsonPath);
+
+  const startOver = await expectAddVersionCallout(page);
+  const historyJson = page.locator('.deck-history-form input[type="hidden"][name="HistoryJson"]');
+  await expect(historyJson).toHaveValue(/.+/);
+  await startOver.click();
+  await expect(page).toHaveURL('/deck-history');
+  await expect(page.locator('#results')).toHaveCount(0);
+  await expect(historyJson).toHaveValue('');
+  await expect(page.locator('#deck-history-deck-name')).toHaveValue('');
+  await expect(page.locator('#deck-history-label')).toHaveValue('');
+  await expect(page.locator('#deck-history-notes')).toHaveValue('');
+  await expect(page.locator('#deck-history-deck-text')).toHaveValue('');
 
   for (const theme of themes) {
     await page.context().clearCookies();

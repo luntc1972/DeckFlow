@@ -9,6 +9,12 @@ namespace DeckFlow.Web.Models;
 /// </summary>
 public sealed class DeckHistoryRequest
 {
+    /// <summary>Indicates that the submitted form should display saved history without importing a deck.</summary>
+    public bool LoadHistory { get; set; }
+
+    /// <summary>True when submitted by the Compare button.</summary>
+    public bool CompareVersions { get; set; }
+
     /// <summary>Selects whether the deck is supplied via a public URL or pasted export text.</summary>
     public DeckInputSource DeckInputSource { get; set; } = DeckInputSource.PublicUrl;
 

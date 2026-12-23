@@ -10,6 +10,25 @@ namespace DeckFlow.Core.Tests.Knowledge;
 
 public sealed class BoardCategoryRoleLookupTests
 {
+    /// <summary>Pins the default board-role thresholds and the options that carry them.</summary>
+    [Fact]
+    public void BoardRoleDefaults_AreUsedByLookupOptions()
+    {
+        Assert.Equal(5, BoardRoleDefaults.MinimumDistinctDecks);
+        Assert.Equal(0.15, BoardRoleDefaults.MinimumRoleShare);
+        Assert.Equal(3, BoardRoleDefaults.MaximumRolesPerCard);
+
+        foreach (var options in new[] { BoardRoleDefaults.Options, new CategoryLookupOptions(0.25, 2) })
+        {
+            Assert.Equal(5, options.MinimumDistinctDecks);
+            Assert.Equal(0.15, options.MinimumRoleShare);
+            Assert.Equal(3, options.MaximumRolesPerCard);
+        }
+
+        Assert.Equal(CategoryLookupOptions.CutLabMeaningful.MinimumObservationShare, BoardRoleDefaults.Options.MinimumObservationShare);
+        Assert.Equal(CategoryLookupOptions.CutLabMeaningful.MaximumCategoriesPerCard, BoardRoleDefaults.Options.MaximumCategoriesPerCard);
+    }
+
     [Fact]
     public Task Sqlite_BoardRolesUseDistinctDecksAndThresholds()
         => WithSqliteAsync(ReadAndVerifyLookupFixtureAsync);
@@ -122,7 +141,7 @@ public sealed class BoardCategoryRoleLookupTests
     {
         var repository = new CategoryKnowledgeRepository(info);
         await repository.EnsureSchemaAsync();
-        var options = CategoryLookupOptions.CutLabMeaningful with { MinimumDistinctDecks = 1 };
+        var options = BoardRoleDefaults.Options with { MinimumDistinctDecks = 1 };
         DeckEntry[] tagged =
         [
             new() { Name = "Sol Ring", NormalizedName = "sol ring", Board = "mainboard", Quantity = 4, CategoryLabels = ["Draw", "Card Draw"] }
@@ -219,7 +238,7 @@ public sealed class BoardCategoryRoleLookupTests
             Assert.Equal(build.RangesTotal, build.RangesDone);
         }
 
-        var defaults = CategoryLookupOptions.CutLabMeaningful;
+        var defaults = BoardRoleDefaults.Options;
         var loose = defaults with { MinimumDistinctDecks = 1, MinimumRoleShare = 0, MaximumRolesPerCard = 20 };
         var main = await ReadAsync(" MAINBOARD ", defaults);
         var extended = await ReadAsync("mainboard", defaults with { MaximumRolesPerCard = 20 });

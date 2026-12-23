@@ -165,3 +165,17 @@ test('with tool.cut-lab.enabled OFF, /cut-lab returns 404 and the Home tile is a
   await page.goto('/');
   await expect(page.locator('.hub-card[href$="/cut-lab"]')).toHaveCount(0);
 });
+
+test('results toolbar Start over clears the Cut Lab form cache', async ({ page }) => {
+  await importPool(page, oversizedPool, { landing: 'none' });
+
+  await expect(page.locator('details.cutlab-intake')).toHaveJSProperty('open', false);
+  await page.locator('.deck-history-results .toolbar')
+    .getByRole('button', { name: 'Start over', exact: true })
+    .click();
+
+  await expect(page).toHaveURL('/cut-lab');
+  await expect(page.getByRole('heading', { name: 'No pool imported yet' })).toBeVisible();
+  expect(await page.evaluate(() => window.sessionStorage.getItem('decksync-form-state-cut-lab'))).toBeNull();
+  await expect(page.locator('#cut-lab-deck-text')).toHaveValue('');
+});

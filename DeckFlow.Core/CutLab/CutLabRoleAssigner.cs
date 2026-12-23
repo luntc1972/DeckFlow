@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Manabase;
 
@@ -12,7 +13,7 @@ namespace DeckFlow.Core.CutLab;
 /// taxonomy. Multi-role membership is allowed; cutting a card reduces every role count it
 /// currently fills.
 /// </summary>
-public static class CutLabRoleAssigner
+public static partial class CutLabRoleAssigner
 {
     private static readonly string[] RoleKeys =
     [
@@ -148,10 +149,12 @@ public static class CutLabRoleAssigner
         bool isMass = DeckStatClassifier.IsBoardWipeCard(oracle) || (!isLand && HasWipeCategoryTag(categories));
         // Why: Casual drops pure counterspells from oracle roles; a crowd interaction tag
         // restores a land face only when its own oracle text actually counters a spell.
+        // Why: Keep the legacy predicate so no card loses its role. The effect matcher only adds roles.
         if (!isMass
             && ((!isLand && IsTargetedRemovalOracle(oracle))
                 || (!isLand && HasTargetedInteractionCategoryTag(categories))
                 || (!isLand && PlanRoleClassifier.CountersASpell(oracle))
+                || (!isLand && HasTargetedRemovalEffect(oracle))
                 || (isLand && PlanRoleClassifier.CountersASpell(oracle)
                     && PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Interaction))
                 || (isLand && (oracleRoles.HasFlag(PlanRole.Interaction)
@@ -250,6 +253,7 @@ public static class CutLabRoleAssigner
         return false;
     }
 
+    // Why: Channel abilities feed the simulation's final roles and were not re-measured with the effect matcher.
     private static bool IsChannelLandRemoval(CardFact fact, bool simFinalRoles) =>
         simFinalRoles && CutLabChannelLand.GetAbility(fact) is { } channel
         && (IsTargetedRemovalOracle(channel.Oracle) || HasTargetedDamageClause(channel.Oracle));
@@ -293,8 +297,164 @@ public static class CutLabRoleAssigner
         return hasNonSelfTarget && oracle.Contains("exile that", StringComparison.OrdinalIgnoreCase);
     }
 
+    private enum RemovalEffectKind
+    {
+        DestroyOrGainControl,
+        Bounce,
+        Damage,
+        Exile,
+        LinkedTheft,
+        ToughnessReduction
+    }
+
+    private static bool HasTargetedRemovalEffect(string oracle)
+    {
+        if (!oracle.Contains("target ", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        foreach (string clause in oracle.Split(['.', '\r', '\n', ';']))
+        {
+            // Anything before the colon is an activation cost.
+            string effect = clause[(clause.LastIndexOf(':') + 1)..];
+            foreach (Match verb in RemovalEffectPattern().Matches(effect))
+            {
+                GroupCollection groups = verb.Groups;
+                if (groups["trigger"].Success)
+                {
+                    continue;
+                }
+
+                RemovalEffectKind kind = groups["bounce"].Success ? RemovalEffectKind.Bounce
+                    : groups["damage"].Success ? RemovalEffectKind.Damage
+                    : groups["exile"].Success ? RemovalEffectKind.Exile
+                    : groups["untap"].Success ? RemovalEffectKind.LinkedTheft
+                    : RemovalEffectKind.DestroyOrGainControl;
+                if (HasAffectedPermanent(effect, verb.Index + verb.Length, kind))
+                {
+                    return true;
+                }
+            }
+
+            if (!effect.Contains("/-", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (Match start in EffectStartPattern().Matches(effect))
+            {
+                if (HasAffectedPermanent(effect, start.Index + start.Length, RemovalEffectKind.ToughnessReduction))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasAffectedPermanent(string effect, int start, RemovalEffectKind kind)
+    {
+        bool hasEligibleTarget = false;
+        Match target = TargetPattern().Match(effect, start);
+        // A fixed limit prevents rescanning arbitrarily long comma-separated target lists.
+        for (int targets = 0; targets < 8 && target.Success; targets++)
+        {
+            string description = target.Groups["description"].Value;
+            hasEligibleTarget |= !target.Groups["self"].Success
+                && !target.Groups["zone"].Success
+                && (kind switch
+                {
+                    RemovalEffectKind.Damage => CreatureRecipientPattern().IsMatch(description),
+                    RemovalEffectKind.Bounce => !NonPermanentBounceTargetPattern().IsMatch(description),
+                    RemovalEffectKind.Exile => SpellTargetPattern().IsMatch(description) || !NonPermanentPattern().IsMatch(description),
+                    _ => !NonPermanentPattern().IsMatch(description)
+                });
+
+            int end = target.Index + target.Length;
+            Match next = NextTargetPattern().Match(effect, end);
+            if (!next.Success && kind == RemovalEffectKind.Damage)
+            {
+                next = NextDamageRecipientPattern().Match(effect, end);
+            }
+
+            if (!next.Success)
+            {
+                return hasEligibleTarget
+                    && (kind switch
+                    {
+                        RemovalEffectKind.Bounce => HandDestinationPattern().IsMatch(effect, end),
+                        RemovalEffectKind.ToughnessReduction => ToughnessReductionPattern().IsMatch(effect, end),
+                        RemovalEffectKind.LinkedTheft => LinkedTheftPattern().IsMatch(effect, end),
+                        _ => true
+                    });
+            }
+
+            target = TargetPattern().Match(effect, next.Index + next.Length);
+        }
+
+        return false;
+    }
+
+    private const RegexOptions OracleRegexOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private const string EffectStart = @"(?:^|[,•—])\s*(?:(?:and|then) )?(?:you (?:may )?)?";
+    private const string TargetCount = @"(?:one|two|three|four|five|X)";
+    private const string TargetLead = @"(?:each of )?(?:(?:up to )?" + TargetCount + @" |any number of )?(?:other |another )?";
+    private const string DamageRecipientLead = @"(?:to |divided as you choose among (?:" + TargetCount
+        + @", (?:" + TargetCount + @", )*or )?)" + TargetLead;
+    private const string DamageAmount = @"(?:(?!\b(?:damage|deals?)\b)[^,;:]){0,80}\bdamage";
+
+    [GeneratedRegex(@"(?<trigger>\b(?:when|whenever)\b[^,]*)|" + EffectStart
+        + @"(?:destroy |(?<exile>exile )|(?<bounce>return )|gain control of |(?<untap>untap ))"
+        + TargetLead + @"(?=target )|\b(?:deals|(?:have it|each) deal) (?<damage>" + DamageAmount
+        + @"(?: equal to (?:(?!\bdeals?\b)[^,;:]){1,120}?)? " + DamageRecipientLead + @")(?=target )", OracleRegexOptions)]
+    private static partial Regex RemovalEffectPattern();
+
+    [GeneratedRegex(EffectStart + TargetLead + @"(?=target )", OracleRegexOptions)]
+    private static partial Regex EffectStartPattern();
+
+    // Read only the target description and its qualifiers. Later effects and destinations stay outside it.
+    private const string TargetWord = @"(?!(?:an|a|another|you|your|they|to|from|in|on|with|without|for|until|if|unless|that|when|where|gets?|gains?|loses?|deals?|is|has|becomes|then|target)\b|defending player controls\b|and\b(?!/)|or (?:another )?target\b)[\w/'’-]+";
+
+    [GeneratedRegex(@"\Gtarget (?<description>" + TargetWord + @"(?:(?: |, (?!target ))" + TargetWord + @")*)"
+        + @"(?: with " + TargetWord + @"(?: " + TargetWord + @")*)?"
+        + @"(?: (?<self>you control)\b| you don't control\b| (?:(?:an|a) opponent|that player|defending player) controls\b)?"
+        + @"(?: (?:from|in) (?<zone>(?:(?:your|their|a|any|that player's|an opponent's|its owner's) )?(?:graveyard|hand|library|exile))\b)?", OracleRegexOptions)]
+    private static partial Regex TargetPattern();
+
+    [GeneratedRegex(@"\G(?:, ?(?:and |or )?| +(?:and|or) )" + TargetLead + @"(?=target )", OracleRegexOptions)]
+    private static partial Regex NextTargetPattern();
+
+    [GeneratedRegex(@"^spells?$", OracleRegexOptions)]
+    private static partial Regex SpellTargetPattern();
+
+    [GeneratedRegex(@"\bspells?\b|" + NonPermanentBounceTarget, OracleRegexOptions)]
+    private static partial Regex NonPermanentPattern();
+
+    // Returning a spell to hand is existing stack interaction.
+    private const string NonPermanentBounceTarget = @"\b(?:player|opponent|card|ability|emblem)s?\b";
+
+    [GeneratedRegex(NonPermanentBounceTarget, OracleRegexOptions)]
+    private static partial Regex NonPermanentBounceTargetPattern();
+
+    [GeneratedRegex(@"\G(?:, (?:and )?| and )" + DamageAmount + @" " + DamageRecipientLead + @"(?=target )", OracleRegexOptions)]
+    private static partial Regex NextDamageRecipientPattern();
+
+    [GeneratedRegex(@"\bcreatures?\b(?!['’]| (?:cards?|spells?)\b)", OracleRegexOptions)]
+    private static partial Regex CreatureRecipientPattern();
+
+    [GeneratedRegex(@"\G *to [^,]+?\bhands?\b", OracleRegexOptions)]
+    private static partial Regex HandDestinationPattern();
+
+    [GeneratedRegex(@"\G *gets? -(?:[0-9]+|X)/-(?:[1-9][0-9]*|X)\b", OracleRegexOptions)]
+    private static partial Regex ToughnessReductionPattern();
+
+    [GeneratedRegex(@"\G and (?:you may )?gain control of it\b", OracleRegexOptions)]
+    private static partial Regex LinkedTheftPattern();
+
     private static bool HasTargetedDamageClause(string oracle) =>
-        // Why: Damage identifies Channel land removal here while nonland damage keeps its existing roles.
+        // Why: This helper serves Channel lands only. The effect matcher handles nonland damage.
         oracle.Split('.').Any(clause =>
             !clause.Contains("graveyard", StringComparison.OrdinalIgnoreCase)
             && !clause.Contains("you control", StringComparison.OrdinalIgnoreCase)

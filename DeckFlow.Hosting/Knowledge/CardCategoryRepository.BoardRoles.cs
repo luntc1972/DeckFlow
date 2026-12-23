@@ -43,7 +43,7 @@ internal sealed partial class CardCategoryRepository
     {
         ArgumentNullException.ThrowIfNull(cardNames);
         ArgumentException.ThrowIfNullOrWhiteSpace(board);
-        options ??= CategoryLookupOptions.CutLabMeaningful;
+        options ??= BoardRoleDefaults.Options;
         options.ValidateBoardRoles();
 
         var requestedNames = cardNames.Where(name => !string.IsNullOrWhiteSpace(name))

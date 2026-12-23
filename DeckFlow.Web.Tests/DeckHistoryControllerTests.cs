@@ -1,5 +1,6 @@
 using System.Text;
 using DeckFlow.Core.History;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -96,6 +97,27 @@ public sealed class DeckHistoryControllerTests
         Assert.Equal("Explain how this deck evolved.", model.PromptText);
         Assert.Equal(BuildHistoryJson(), model.HistoryJson);
         Assert.Equal("Started a new history — version 1 saved.", model.SuccessMessage);
+    }
+
+    [Fact]
+    public async Task Process_LoadHistory_ForwardsSelectionAndPreservesDeckInput()
+    {
+        var service = new FakeDeckHistoryPageService();
+        var controller = CreateController(service);
+        var request = new DeckHistoryRequest
+        {
+            LoadHistory = true,
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "1 Sol Ring",
+        };
+
+        var result = await controller.Process(null, request);
+
+        var view = Assert.IsType<ViewResult>(result);
+        var model = Assert.IsType<DeckHistoryViewModel>(view.Model);
+        Assert.Same(request, service.LastRequest);
+        Assert.Same(service.LastRequest, model.Request);
+        Assert.Equal("1 Sol Ring", model.Request.DeckText);
     }
 
     [Fact]

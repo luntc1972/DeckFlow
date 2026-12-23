@@ -53,7 +53,8 @@
 
 @using (Html.BeginIntakeCard(new IntakeCardOptions(
     Model.HasResult,
-    string.IsNullOrWhiteSpace(Model.Request.DeckName) ? "Deck history ready" : Model.Request.DeckName)))
+    string.IsNullOrWhiteSpace(Model.Request.DeckName) ? "Deck history ready" : Model.Request.DeckName,
+    ChangeLabel: "Add a new version")))
 {
 <form method="post" action="@Url.Content("~/deck-history")" enctype="multipart/form-data" class="result-panel deck-history-form"
       data-cache-key="deck-history"
@@ -66,6 +67,13 @@
     <div class="field">
         <label for="history-file">History file (optional)</label>
         <input id="history-file" type="file" name="historyFile" accept=".json,application/json" />
+        <div>
+            <button type="submit" class="clear-cache-button" name="@nameof(DeckHistoryRequest.LoadHistory)" value="true" formnovalidate data-extension-bridge-bypass="true"
+                    data-busy-title="Loading history"
+                    data-busy-message="Reading the history file and rebuilding the comparison."
+                    data-busy-progress="Reading history|Comparing versions|Building the prompt">Load history</button>
+        </div>
+        <small class="manabase-help">Choose a file and press <strong>Load history</strong> to view or copy it, or import a deck below and press <strong>Update history</strong> to add a version.</small>
         <small class="manabase-help">First visit? Skip this — import your deck below and download your new history file.</small>
         @if (string.IsNullOrWhiteSpace(Model.HistoryJson))
         {
@@ -108,7 +116,7 @@
     @await Html.PartialAsync("_AiSelector", Model.Request.TargetAiPlatform)
 
     <div class="toolbar">
-        <button type="submit" class="run-button">Update history</button>
+        <button type="submit" class="run-button" data-default-action>Update history</button>
         <a href="@Url.Content("~/deck-history")" class="clear-cache-button" role="button" data-clear-cache data-no-busy>Start over</a>
     </div>
 </form>
@@ -116,7 +124,7 @@
 
 @if (Model.HasResult)
 {
-    <section class="deck-history-results" data-scroll-on-load id="results" tabindex="-1" aria-label="Results">
+    <section class="deck-history-results" @(!Model.Request.CompareVersions ? "data-scroll-on-load" : null) id="results" tabindex="-1" aria-label="Results">
         @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
         {
             <div class="success-banner" role="status">
@@ -125,7 +133,6 @@
                 {
                     <span class="history-fresh-start-caveat">Already had a history file for this deck? It was not loaded, so this is a new file starting at version 1. Press Start over, upload your saved <code>.json</code>, then import the deck again.</span>
                 }
-                <span class="history-success-hint">To add the next version: update your deck, import it above, and press Update history again — your history carries forward on this page.</span>
             </div>
         }
 
@@ -140,6 +147,12 @@
                 </ul>
             </div>
         }
+
+        <aside class="result-panel history-add-version">
+            <p>Import your updated deck from a Moxfield or Archidekt URL, or paste a decklist, then select Update history.</p>
+            <a href="#deck-history-input-source" class="run-button" data-open-intake>Add a new version</a>
+            <a href="@Url.Content("~/deck-history")" class="clear-cache-button" role="button" data-clear-cache data-clear-cache-for="deck-history" data-no-busy>Start over</a>
+        </aside>
 
         <section class="result-panel">
             <h2>Timeline</h2>
@@ -158,8 +171,24 @@
                     <tbody>
                         @foreach (var row in Model.TimelineRows)
                         {
+                            var hasDecklist = !string.IsNullOrWhiteSpace(row.DecklistText);
+                            var copyTargetId = $"deck-history-decklist-{row.Id}";
                             <tr>
-                                <td>@row.Id</td>
+                                <td>
+                                    <div class="history-timeline__version">
+                                        @row.Id
+                                        @if (hasDecklist)
+                                        {
+                                            <button type="button" class="copy-button" data-copy-target="@copyTargetId"
+                                                    aria-label="Copy decklist for version @row.Id">Copy decklist</button>
+                                        }
+                                    </div>
+                                    @if (hasDecklist)
+                                    {
+                                        @* Why: The existing handler reads the textarea value without focusing it. *@
+                                        <textarea id="@copyTargetId" readonly hidden>@row.DecklistText</textarea>
+                                    }
+                                </td>
                                 <td>@row.Date.ToString("yyyy-MM-dd")</td>
                                 <td class="history-timeline__label-col">@row.Label</td>
                                 <td>
@@ -196,7 +225,7 @@
             </div>
         </section>
 
-        <section class="result-panel">
+        <section class="result-panel" @(Model.Request.CompareVersions ? "data-scroll-on-load" : null) tabindex="-1" aria-label="Compare versions">
             <h2>Compare versions</h2>
             <form id="deck-history-compare-form" class="deck-history-compare-form" method="post" action="@Url.Content("~/deck-history")">
                 @Html.AntiForgeryToken()
@@ -209,7 +238,7 @@
                         <span class="history-compare-controls__arrow" aria-hidden="true">→</span>
                         @{ await RenderVersionSelect("history-newer-version", "NewerVersionId", "Newer version", Model.PairNewerId); }
                         <div class="history-compare-controls__submit">
-                            <button type="submit" class="run-button" data-no-busy>Compare</button>
+                            <button type="submit" class="run-button" name="@nameof(DeckHistoryRequest.CompareVersions)" value="true" data-no-busy>Compare</button>
                         </div>
                     </div>
                 }

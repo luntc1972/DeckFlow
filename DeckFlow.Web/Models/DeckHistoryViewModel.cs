@@ -21,6 +21,9 @@ public sealed record TimelineRow
     /// <summary>Total commander plus mainboard card count shown in the timeline.</summary>
     public int CardCount { get; init; }
 
+    /// <summary>Plain deck text for copying this version to the clipboard.</summary>
+    public string DecklistText { get; init; } = string.Empty;
+
     /// <summary>Number of cards added versus the prior version.</summary>
     public int AddsCount { get; init; }
 
@@ -108,6 +111,7 @@ public sealed record DeckHistoryViewModel
                     Label = version.Label,
                     Notes = version.Notes,
                     CardCount = (version.Commander?.Count ?? 0) + (version.Cards?.Sum(card => card.Qty) ?? 0),
+                    DecklistText = FormatDecklist(version),
                     AddsCount = addsCount,
                     CutsCount = cutsCount,
                 };
@@ -130,6 +134,22 @@ public sealed record DeckHistoryViewModel
             HasResult = file is not null,
             StartedNewHistory = result.StartedNewHistory,
         };
+    }
+
+    /// <summary>Formats the snapshot for pasting into a deck text input.</summary>
+    private static string FormatDecklist(DeckSnapshot version)
+    {
+        // Why: MoxfieldTextExporter sorts cards by name, but the timeline preserves snapshot order.
+        var lines = new List<string>();
+        if (version.Commander is { Count: > 0 } commanders)
+        {
+            lines.Add("Commander:");
+            lines.AddRange(commanders.Select(name => $"1 {name}"));
+            lines.Add(string.Empty);
+        }
+
+        lines.AddRange((version.Cards ?? []).Select(card => FormattableString.Invariant($"{card.Qty} {card.Name}")));
+        return string.Join('\n', lines);
     }
 
     private static string? BuildSuccessMessage(DeckHistoryProcessResult result, DeckHistoryFile? file)

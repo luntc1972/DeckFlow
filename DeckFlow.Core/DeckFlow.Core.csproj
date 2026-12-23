@@ -21,7 +21,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Commander/commander-ruleset.json" LogicalName="DeckFlow.Core.Commander.Ruleset.json" />
-    <None Update="Knowledge/Data/non-deck-card-names.txt;Knowledge/Data/non-deck-card-real-collisions.txt"
+    <None Update="Knowledge/Data/non-deck-card-names.txt;Knowledge/Data/non-deck-card-real-collisions.txt;Knowledge/Data/card-identity-collisions.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

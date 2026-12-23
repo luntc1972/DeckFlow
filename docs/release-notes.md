@@ -10,6 +10,11 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 - **Agent CLI:** The `bracket` observation assesses a stored deck revision and reports the Commander ruleset ID, bracket floor, target tier, constraint reasons, and ban findings. The observation is partial when combo data is unavailable.
 - **Cut Lab:** After a card quantity change, the lands summary now shows the same cEDH land target as the page. Conditional rituals such as Songs of the Damned, Rain of Filth and Culling the Weak previously lowered only the summary target by up to half a land each.
+- **Card identity collision repair:** The CLI previews affected live decks, re-queues eligible decks for a fresh harvest and reports the outcome for each re-queued deck. See the [repair runbook](ops/card-identity-collision-repair.md).
+- **Deck History:** **Start over** now also appears beside **Add a new version** in the results, so you can clear a loaded history while the intake form is collapsed. It clears the saved Deck name, Label, Notes and deck text.
+- **Cut Lab:** **Start over** in the results toolbar now clears the saved intake form. Previously the pasted deck came back on the fresh page.
+- **Cut Lab:** Cards that deal damage to a target creature or take control of a target permanent now count as Targeted interaction when no community tag covers them. So do removal effects whose text mentions your own permanents, such as Reaper King and Ram Through. No card loses the role.
+- **Category knowledge (SQLite):** The harvest-date backfill now picks the newest timestamp when a source's rows mix old and new timestamp formats.
 
 ### 2026.12.11 — Mana Base rituals and Category Knowledge rebuilds (2026-12-22)
 
