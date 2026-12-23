@@ -19,6 +19,8 @@ namespace DeckFlow.Core.Agent;
 /// and any card. A battlefield tutor that specifies tapped placement is partially modeled.
 /// Variable X, if, unless, instead, choose, for each, and a non-tap-only activation cost make
 /// the entire card unmodeled.
+/// The goldfish does not grant rituals whose text states a required additional cost to cast
+/// (excluding optional <c>you may</c> costs), because it does not pay additional costs.
 /// </remarks>
 public static class AgentGoldfishEffectParser
 {

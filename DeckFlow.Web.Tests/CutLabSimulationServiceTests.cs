@@ -173,7 +173,7 @@ public sealed class CutLabSimulationServiceTests
         double expected = cedhIntent
             ? KarstenManabase.CedhLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana,
-                new CedhLandContext(null, 0, Enabled: true), deck.OneShots.Count, ritualLandCredit: true)
+                new CedhLandContext(null, 0, Enabled: true), deck.UnconditionalOneShotCount, ritualLandCredit: true)
             : KarstenManabase.SingletonLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana);
 
