@@ -611,10 +611,10 @@ public sealed class AdminHarvestControllerTests
         var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, new(2026, 9, 23, 6, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 10, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 11, 45, 0, TimeSpan.Zero), new(2026, 9, 23, 12, 0, 0, TimeSpan.Zero), new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false));
         var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true, new(15, false, DateTimeOffset.UtcNow), new(4, false, DateTimeOffset.UtcNow), stats));
 
-        Assert.Contains("Last scheduled bulk run: 2026-09-23 06:00 UTC", html, StringComparison.Ordinal);
-        Assert.Contains("Next scheduled bulk run: 2026-09-23 10:00 UTC", html, StringComparison.Ordinal);
-        Assert.Contains("Last scheduled update run: 2026-09-23 11:45 UTC", html, StringComparison.Ordinal);
-        Assert.Contains("Next scheduled update run: 2026-09-23 12:00 UTC", html, StringComparison.Ordinal);
+        Assert.Equal("2026-09-23 06:00 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-bulk-schedule dd")[1].TextContent.Trim());
+        Assert.Equal("2026-09-23 10:00 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-bulk-schedule dd")[2].TextContent.Trim());
+        Assert.Equal("2026-09-23 11:45 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-update-schedule dd")[1].TextContent.Trim());
+        Assert.Equal("2026-09-23 12:00 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-update-schedule dd")[2].TextContent.Trim());
         Assert.DoesNotContain("Last successful run:", html, StringComparison.Ordinal);
     }
 
@@ -660,7 +660,7 @@ public sealed class AdminHarvestControllerTests
         var update = kind == HarvestRunKind.Update ? new HarvestUpdateScheduleSnapshot(enabled ? 15 : null, paused, DateTimeOffset.UtcNow) : new HarvestUpdateScheduleSnapshot(15, false, DateTimeOffset.UtcNow);
         var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true, update, bulk, stats));
 
-        Assert.Contains($"Next scheduled {kind.ToString().ToLowerInvariant()} run: {expected}", html, StringComparison.Ordinal);
+        Assert.Equal(expected, new HtmlParser().ParseDocument(html).QuerySelectorAll($"#harvest-{kind.ToString().ToLowerInvariant()}-schedule dd")[2].TextContent.Trim());
     }
 
     private static HarvestRunRow CreateHarvestRun(string? errorMessage = null, DateTimeOffset? startedUtc = null)
@@ -1352,14 +1352,17 @@ public sealed class AdminHarvestControllerTests
     }
 
     [Theory]
-    [InlineData(null, false, "Current interval: Off", "Paused: No", "Pause")]
-    [InlineData(30, true, "Current interval: Every 30 minutes", "Paused: Yes", "Resume")]
+    [InlineData(null, false, "Off", "Unavailable", "Pause")]
+    [InlineData(30, true, "Paused", "Unavailable", "Resume")]
     public async Task HarvestIndex_UpdateScheduleCard_RendersSnapshotState(int? interval, bool paused, string current, string pause, string button)
     {
         var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false, new(interval, paused, DateTimeOffset.MinValue)));
         var start = html.IndexOf("id=\"harvest-update-schedule\"", StringComparison.Ordinal);
         var card = html[start..(html.IndexOf("</section>", start, StringComparison.Ordinal) + "</section>".Length)];
-        Assert.Contains(current, card, StringComparison.Ordinal); Assert.Contains(pause, card, StringComparison.Ordinal); Assert.Contains($">{button}</button>", card, StringComparison.Ordinal);
+        var facts = new HtmlParser().ParseDocument(card).QuerySelectorAll("dd");
+        Assert.Equal(current, facts[0].TextContent.Trim());
+        Assert.Equal(pause, facts[1].TextContent.Trim());
+        Assert.Contains($">{button}</button>", card, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2458,6 +2461,369 @@ public sealed class AdminHarvestControllerTests
 
     private static HarvestUpdateScheduleSnapshot DefaultUpdateSchedule
         => new(null, Paused: false, DateTimeOffset.MinValue);
+
+    /// <summary>Verifies schedule state precedence and unavailable or never-run facts.</summary>
+    [Theory]
+    [InlineData(false, false, false, "Off", "Off")]
+    [InlineData(false, false, true, "Off", "Off")]
+    [InlineData(false, true, true, "Paused", "Paused")]
+    [InlineData(false, true, false, "On", "Unavailable")]
+    [InlineData(true, false, false, "Off", "Off")]
+    [InlineData(true, true, true, "Paused", "Paused")]
+    [InlineData(true, true, false, "On", "Pending")]
+    public async Task Disclosure_ScheduleFacts_RespectLiveState(bool stats, bool enabled, bool paused, string state, string next)
+    {
+        var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), stats,
+            new(enabled ? 15 : null, paused, DateTimeOffset.UnixEpoch),
+            new(enabled ? 4 : null, paused, DateTimeOffset.UnixEpoch));
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        foreach (var kind in new[] { "bulk", "update" })
+        {
+            var facts = document.QuerySelectorAll($"#harvest-{kind}-schedule dd");
+            Assert.Equal(state == "On" ? kind == "bulk" ? "On, every 4 hours" : "On, every 15 minutes" : state, facts[0].TextContent.Trim());
+            Assert.Equal(stats ? "Never" : "Unavailable", facts[1].TextContent.Trim());
+            Assert.Equal(next, facts[2].TextContent.Trim());
+        }
+    }
+
+    /// <summary>Verifies the Overview order and sole four-tile health strip.</summary>
+    [Fact]
+    public async Task Disclosure_Overview_RendersContractOrder()
+    {
+        var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true));
+        var document = new HtmlParser().ParseDocument(html);
+        var stack = document.QuerySelector("#harvest-panel-overview .admin-stack")!;
+        var children = stack.Children;
+        Assert.Single(document.QuerySelectorAll(".admin-stat-grid"));
+        Assert.Equal(4, document.QuerySelectorAll(".admin-stat-grid .admin-stat-tile").Length);
+        Assert.NotNull(children[1].QuerySelector("#harvest-status-live"));
+        Assert.Equal(3, children[2].Children.Length);
+        Assert.Equal("harvest-maintenance-status", children[3].Id);
+        Assert.NotNull(children[4].QuerySelector("#harvest-run-log-heading"));
+        Assert.Equal(new[] { "harvest-rate-card", "harvest-totals", "harvest-maintenance", "board-role-rebuild-schedule", "harvest-import-panel" }, children[5].Children.Select(element => element.Id));
+    }
+
+    /// <summary>Verifies SaveRate ConsumesPanelAndBannerAcrossRequests.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(999)]
+    public async Task Disclosure_SaveRate_ConsumesPanelAndBannerAcrossRequests(int rate)
+    {
+        var controller = Build(NewStore(0));
+        var provider = new StatefulPanelTempDataProvider();
+        controller.TempData = new TempDataDictionary(controller.HttpContext, provider);
+        await controller.SaveRate(rate, CancellationToken.None);
+        controller.TempData.Save();
+        controller.TempData = new TempDataDictionary(controller.HttpContext, provider);
+        var first = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
+        Assert.Equal(AdminHarvestViewModel.RatePanel, first.OpenPanel);
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", first));
+        Assert.True(document.QuerySelector("#harvest-rate-card")!.HasAttribute("open"));
+        Assert.Equal(first.LastBanner, document.QuerySelector("[data-harvest-action-banner]")!.TextContent);
+        Assert.False(string.IsNullOrEmpty(first.LastBanner));
+        controller.TempData.Save();
+        controller.TempData = new TempDataDictionary(controller.HttpContext, provider);
+        var second = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
+        Assert.Null(second.OpenPanel);
+        Assert.Null(second.LastBanner);
+        Assert.Empty(new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", second)).QuerySelectorAll("details[open]"));
+    }
+
+    /// <summary>Verifies PanelValue OpensOnlyMatchingPanel.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("unknown")]
+    [InlineData(AdminHarvestViewModel.RatePanel)]
+    [InlineData(AdminHarvestViewModel.MaintenancePanel)]
+    [InlineData(AdminHarvestViewModel.BoardRolePanel)]
+    [InlineData(AdminHarvestViewModel.ImportPanel)]
+    public async Task Disclosure_PanelValue_OpensOnlyMatchingPanel(string? panel)
+    {
+        var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { OpenPanel = panel, RatePerMinute = 20 };
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        Assert.Equal(5, document.QuerySelectorAll("#harvest-panel-overview details").Length);
+        var open = document.QuerySelectorAll("details[open]").Select(element => element.Id).ToArray();
+        Assert.Equal(panel is null or "unknown" ? Array.Empty<string>() : new[] { panel }, open);
+        Assert.Equal("DETAILS", document.QuerySelector("#harvest-rate-card")!.TagName);
+        Assert.Contains("Archidekt rate", document.QuerySelector("#harvest-rate-card summary")!.TextContent);
+        Assert.Contains("20 per minute", document.QuerySelector("#harvest-rate-card summary")!.TextContent);
+    }
+
+    /// <summary>Verifies MaintenanceState AppliesLoadRule.</summary>
+    [Theory]
+    [InlineData("starting", true)]
+    [InlineData("running", true)]
+    [InlineData("stalled", true)]
+    [InlineData("stop-requested", true)]
+    [InlineData("failed", true)]
+    [InlineData("idle", false)]
+    [InlineData("completed", false)]
+    [InlineData("stopped", false)]
+    [InlineData("interrupted", false)]
+    [InlineData("refused", false)]
+    public async Task Disclosure_MaintenanceState_AppliesLoadRule(string state, bool open)
+    {
+        var now = MaintenanceStatusFixtures.CanonicalNow(state);
+        var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = MaintenanceStatusFixtures.For(state, now), MaintenanceAsOfUtc = now };
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        Assert.Equal(open, document.QuerySelector("#harvest-maintenance")!.HasAttribute("open"));
+        Assert.Null(document.QuerySelector("details #harvest-status-live"));
+        Assert.Null(document.QuerySelector("details #harvest-maintenance-status"));
+        Assert.NotNull(document.QuerySelector("#harvest-maintenance-status"));
+    }
+
+    /// <summary>Verifies BoardRoleFailure AppliesLoadRule.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Disclosure_BoardRoleFailure_AppliesLoadRule(bool failed)
+    {
+        var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with
+        {
+            LastFailedBoardRoleSummaryRebuild = failed ? new BoardRoleSummaryBuildRecord { Status = BoardRoleSummaryBuildStatus.Failed } : null,
+        };
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        Assert.Equal(failed, document.QuerySelector("#board-role-rebuild-schedule")!.HasAttribute("open"));
+    }
+
+    /// <summary>Verifies Cancel IsSiblingOfLiveStatus.</summary>
+    [Fact]
+    public async Task Disclosure_Cancel_IsSiblingOfLiveStatus()
+    {
+        var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { ActiveRun = CreateHarvestRun() with { State = HarvestRunState.Running } };
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var live = document.QuerySelector("#harvest-status-live")!;
+        Assert.NotNull(live.ParentElement!.QuerySelector("form[action*=Cancel]"));
+        Assert.Null(live.QuerySelector("form"));
+        Assert.Null(document.QuerySelector("details #harvest-status-live"));
+    }
+
+    /// <summary>Verifies Totals RendersAvailableValuesOrUnavailable.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Disclosure_Totals_RendersAvailableValuesOrUnavailable(bool includesStats)
+    {
+        var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), includesStats);
+        if (model.Stats is { } stats)
+        {
+            model = model with
+            {
+                Stats = stats with
+                {
+                    TotalDecks30d = 17,
+                    SkipReasonCounts = new Dictionary<string, int>(StringComparer.Ordinal)
+                    {
+                        ["wrong_size"] = 2,
+                        ["fetch_failure"] = 1,
+                    },
+                },
+            };
+        }
+
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var totals = document.QuerySelector("#harvest-totals")!;
+        Assert.False(totals.HasAttribute("open"));
+        Assert.Equal("Totals and skipped decks", totals.QuerySelector("summary")!.FirstElementChild!.TextContent);
+        Assert.Equal(includesStats ? "17 decks in 30 days, 3 skipped" : "Unavailable", totals.QuerySelector("summary")!.LastElementChild!.TextContent);
+        if (includesStats)
+        {
+            Assert.Contains($"Decks processed in last 30 days: {model.Stats!.TotalDecks30d}", totals.TextContent);
+            Assert.Contains($"Total observations: {model.Stats.TotalObservations}", totals.TextContent);
+            Assert.NotNull(totals.QuerySelector("#harvest-skip-reasons"));
+            Assert.Collection(totals.QuerySelectorAll("#harvest-skip-reasons .admin-badge"),
+                chip => Assert.Equal("fetch_failure: 1", Assert.Single(chip.ChildNodes).TextContent),
+                chip => Assert.Equal("wrong_size: 2", Assert.Single(chip.ChildNodes).TextContent));
+        }
+        else
+        {
+            Assert.Contains("Totals unavailable.", totals.TextContent);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, null, false, "Requires PostgreSQL")]
+    [InlineData(true, null, false, "Unavailable")]
+    [InlineData(true, false, false, "Off")]
+    [InlineData(true, true, false, "On, 03:00 UTC")]
+    [InlineData(true, true, true, "On, 03:00 UTC, last rebuild failed")]
+    public async Task Disclosure_BoardRoleRebuild_ShowsScheduleSummary(
+        bool supported, bool? enabled, bool lastRebuildFailed, string expectedSummary)
+    {
+        var model = CreateHarvestViewModel([], false) with
+        {
+            SupportsBoardRoleSummaryRebuild = supported,
+            BoardRoleSummarySchedule = enabled.HasValue ? new(enabled.Value, 3, null, DateTimeOffset.UnixEpoch) : null,
+            LastFailedBoardRoleSummaryRebuild = lastRebuildFailed
+                ? new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Rebuild error" }
+                : null,
+        };
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var summary = document.QuerySelector("#board-role-rebuild-schedule summary")!;
+
+        Assert.Equal(expectedSummary, summary.LastElementChild!.TextContent);
+        Assert.Null(summary.QuerySelector("dd"));
+        Assert.DoesNotContain("Rebuild error", summary.TextContent);
+    }
+
+    [Theory]
+    [InlineData("idle", "Idle")]
+    [InlineData("running", "Running")]
+    [InlineData("stop-requested", "Stop requested")]
+    [InlineData("failed", "Failed")]
+    public async Task Disclosure_Maintenance_ShowsStateLabel(string state, string expectedLabel)
+    {
+        var now = MaintenanceStatusFixtures.CanonicalNow(state);
+        var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with
+        {
+            Maintenance = MaintenanceStatusFixtures.For(state, now),
+            MaintenanceAsOfUtc = now,
+        };
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+
+        Assert.Equal(expectedLabel, document.QuerySelector("#harvest-maintenance summary [data-maintenance-summary]")!.TextContent);
+    }
+
+    [Fact]
+    public async Task Disclosure_MaintenanceBanner_RendersLabelBeforeHeadlineAndDetails()
+    {
+        var model = CreateHarvestViewModel([], false);
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var banner = document.QuerySelector("#harvest-maintenance-status")!;
+
+        Assert.Collection(banner.Children,
+            label => Assert.Equal("Harvest maintenance", label.TextContent),
+            headline => Assert.True(headline.HasAttribute("data-maintenance-headline")),
+            details => Assert.True(details.HasAttribute("data-maintenance-details")));
+    }
+
+    [Fact]
+    public async Task Disclosure_Overview_RendersFiveSummaryTitles()
+    {
+        var model = CreateHarvestViewModel([], false);
+        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var summaries = document.QuerySelectorAll("#harvest-panel-overview .admin-harvest__options > details > summary");
+
+        Assert.Equal(5, summaries.Length);
+        Assert.All(summaries, summary => Assert.True(summary.ClassList.Contains("admin-card__title")
+            || summary.QuerySelector(".admin-card__title, h1, h2, h3, h4, h5, h6") is not null));
+    }
+
+    private static async Task<IActionResult> InvokePanelAction(AdminHarvestController controller, string action, bool confirmed = false, string url = "", int hour = 3)
+    {
+        object? result = action switch
+        {
+            "SaveRate" => controller.SaveRate(20, CancellationToken.None),
+            "SubmitUrl" => controller.SubmitUrl(url, CancellationToken.None),
+            "SaveBoardRoleSummarySchedule" => controller.SaveBoardRoleSummarySchedule(true, hour, CancellationToken.None),
+            "MaintenanceStop" => controller.MaintenanceStop(),
+            "MaintenancePreview" => controller.MaintenancePreview(CancellationToken.None),
+            _ => typeof(AdminHarvestController).GetMethod(action)!.Invoke(controller, new object[] { confirmed }),
+        };
+        return result is Task<IActionResult> task ? await task : Assert.IsAssignableFrom<IActionResult>(result);
+    }
+
+    /// <summary>Verifies MaintenanceActions RecordPanelOnSuccessAndRefusal.</summary>
+    [Theory]
+    [InlineData("MaintenanceDrain")]
+    [InlineData("MaintenancePurge")]
+    [InlineData("MaintenanceRefetch")]
+    [InlineData("MaintenanceBackfill")]
+    [InlineData("MaintenanceBackfillSourceHarvestedUtc")]
+    [InlineData("MaintenanceRebuildBoardRoleSummary")]
+    [InlineData("MaintenanceStop")]
+    [InlineData("MaintenancePreview")]
+    public async Task Disclosure_MaintenanceActions_RecordPanelOnSuccessAndRefusal(string action)
+    {
+        foreach (var confirmed in new[] { false, true })
+        {
+            foreach (var scenario in new[] { "idle", "running", "postgres-required", "preview-unavailable" })
+            {
+                var runner = new StubHarvestMaintenanceRunner();
+                if (scenario == "running")
+                {
+                    runner.Status = MaintenanceStatusFixtures.For("running", MaintenanceStatusFixtures.CanonicalNow("running"));
+                    runner.TryStartResult = HarvestMaintenanceStartResult.AlreadyActive;
+                }
+                var controller = Build(scenario == "preview-unavailable" ? Preview(null) : Preview(), maintenanceRunner: runner,
+                    rebuild: new FakeCategoryKnowledgeStore { IsSupported = scenario != "postgres-required" });
+                await InvokePanelAction(controller, action, confirmed);
+                Assert.Equal(AdminHarvestViewModel.MaintenancePanel, controller.TempData["AdminHarvestOpenPanel"]);
+            }
+        }
+    }
+
+    /// <summary>Verifies BoardRolePost RecordsPanel.</summary>
+    [Theory]
+    [InlineData(true, 3)]
+    [InlineData(true, 24)]
+    [InlineData(false, 3)]
+    public async Task Disclosure_BoardRolePost_RecordsPanel(bool supported, int hour)
+    {
+        var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = supported });
+        await InvokePanelAction(controller, "SaveBoardRoleSummarySchedule", hour: hour);
+        Assert.Equal(AdminHarvestViewModel.BoardRolePanel, controller.TempData["AdminHarvestOpenPanel"]);
+    }
+
+    /// <summary>Verifies SubmitUrl RecordsPanel.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("https://example.com/decks/123")]
+    [InlineData("https://archidekt.com/decks/123")]
+    public async Task Disclosure_SubmitUrl_RecordsPanel(string url)
+    {
+        var controller = Build(NewStore(0));
+        await InvokePanelAction(controller, "SubmitUrl", url: url);
+        Assert.Equal(AdminHarvestViewModel.ImportPanel, controller.TempData["AdminHarvestOpenPanel"]);
+    }
+
+    /// <summary>Verifies CrossOrigin RecordsNeitherPanelNorBanner.</summary>
+    [Theory]
+    [InlineData("SaveRate")]
+    [InlineData("SubmitUrl")]
+    [InlineData("SaveBoardRoleSummarySchedule")]
+    [InlineData("MaintenanceDrain")]
+    [InlineData("MaintenancePurge")]
+    [InlineData("MaintenanceRefetch")]
+    [InlineData("MaintenanceBackfill")]
+    [InlineData("MaintenanceBackfillSourceHarvestedUtc")]
+    [InlineData("MaintenanceRebuildBoardRoleSummary")]
+    [InlineData("MaintenanceStop")]
+    [InlineData("MaintenancePreview")]
+    public async Task Disclosure_CrossOrigin_RecordsNeitherPanelNorBanner(string action)
+    {
+        var controller = Build(NewStore(0), crossOrigin: true);
+        AssertForbidden(await InvokePanelAction(controller, action, true, "https://archidekt.com/decks/123"));
+        Assert.Empty(controller.TempData);
+    }
+
+    /// <summary>Verifies OutsideActions RecordNoPanel.</summary>
+    [Fact]
+    public async Task Disclosure_OutsideActions_RecordNoPanel()
+    {
+        var controller = Build(NewStore(0));
+        await controller.RunNow("bulk", 900, CancellationToken.None);
+        Assert.False(controller.TempData.ContainsKey("AdminHarvestOpenPanel"));
+        await controller.Cancel(Guid.NewGuid(), CancellationToken.None);
+        await controller.SaveSchedule(4, CancellationToken.None);
+        await controller.PauseSchedule(true, CancellationToken.None);
+        await controller.SaveUpdateSchedule(15, CancellationToken.None);
+        await controller.PauseUpdateSchedule(true, CancellationToken.None);
+        await controller.ResumeSchedules(CancellationToken.None);
+        Assert.False(controller.TempData.ContainsKey("AdminHarvestOpenPanel"));
+    }
+
+    private sealed class StatefulPanelTempDataProvider : ITempDataProvider
+    {
+        private IDictionary<string, object> _values = new Dictionary<string, object>();
+        /// <inheritdoc />
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>(_values);
+        /// <inheritdoc />
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values)
+        {
+            _values = new Dictionary<string, object>(values);
+        }
+    }
 
     private sealed class StubTempDataProvider : ITempDataProvider
     {

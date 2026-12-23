@@ -11,6 +11,21 @@ namespace DeckFlow.Web.Models.Admin;
 /// </summary>
 public sealed record AdminHarvestViewModel
 {
+    /// <summary>The element id of the Rate disclosure.</summary>
+    public const string RatePanel = "harvest-rate-card";
+
+    /// <summary>The element id of the Maintenance disclosure.</summary>
+    public const string MaintenancePanel = "harvest-maintenance";
+
+    /// <summary>The element id of the BoardRole disclosure.</summary>
+    public const string BoardRolePanel = "board-role-rebuild-schedule";
+
+    /// <summary>The element id of the Import disclosure.</summary>
+    public const string ImportPanel = "harvest-import-panel";
+
+    /// <summary>Gets the disclosure to open after a form submission.</summary>
+    public string? OpenPanel { get; init; }
+
     /// <summary>Gets the time used to describe maintenance progress.</summary>
     public DateTimeOffset MaintenanceAsOfUtc { get; init; }
 

@@ -105,3 +105,51 @@ describe('maintenance feedback', () => {
   });
 
 });
+
+describe('maintenance disclosure', () => {
+  const startDisclosure = async (value: ReturnType<typeof payload>, open = false) => {
+    fetchStub.mockResolvedValue(respond(value));
+    document.body.innerHTML = `<details id="harvest-maintenance" ${open ? 'open' : ''}><summary><span data-maintenance-summary>Idle</span></summary></details><div id="harvest-maintenance-status" data-maintenance-active="false" data-maintenance-state="idle"><strong>Harvest maintenance</strong><p data-maintenance-headline></p><ul data-maintenance-details></ul></div>`;
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    await vi.advanceTimersByTimeAsync(0);
+    return document.querySelector<HTMLDetailsElement>('#harvest-maintenance')!;
+  };
+
+  it('opens on the first running poll and updates the summary', async () => {
+    const disclosure = await startDisclosure(payload(true, 'Retention drain running.'));
+    expect(disclosure.open).toBe(true);
+    expect(disclosure.querySelector('[data-maintenance-summary]')!.textContent).toBe('Running');
+  });
+
+  it('keeps the banner label after a poll', async () => {
+    await startDisclosure(payload(true, 'Retention drain running.'));
+    const banner = document.querySelector('#harvest-maintenance-status')!;
+    expect(banner.firstElementChild!.textContent).toBe('Harvest maintenance');
+    expect(banner.querySelector('[data-maintenance-headline]')!.textContent).toBe('Retention drain running.');
+  });
+
+  it('opens on a failed inactive poll', async () => {
+    const disclosure = await startDisclosure({ ...payload(false, 'Retention drain failed.'), state: 'failed' });
+    expect(disclosure.open).toBe(true);
+  });
+
+  it('does not reopen after the operator closes it during consecutive running polls', async () => {
+    const disclosure = await startDisclosure(payload(true));
+    disclosure.open = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+    expect(disclosure.open).toBe(false);
+  });
+
+  it.each([false, true])('leaves completed disclosure open=%s unchanged', async open => {
+    const disclosure = await startDisclosure(payload(false), open);
+    expect(disclosure.open).toBe(open);
+  });
+
+  it('updates the banner when the disclosure is absent', async () => {
+    fetchStub.mockResolvedValue(respond(payload(true, 'Progress without disclosure')));
+    await start();
+    expect(document.querySelector('[data-maintenance-headline]')!.textContent).toBe('Progress without disclosure');
+    expect(document.querySelector('#harvest-maintenance')).toBeNull();
+  });
+});

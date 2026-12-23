@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { acquireAdminLockForTest, releaseAdminLockForTest } from './support/admin-lock';
+import { openDisclosure } from './support/disclosure';
 
 // This spec never submits run or schedule forms because a harvest would reach archidekt.com; @resume needs the gate's isolated, seeded data dir.
 type LockHandle = Awaited<ReturnType<typeof acquireAdminLockForTest>>;
@@ -57,6 +58,78 @@ test('admin harvest controls render update, schedule and rate cards', async ({ p
   }
 });
 
+test('admin harvest desktop Overview shows live status with rate and "Totals and skipped decks" closed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/Admin/Harvest');
+
+  await expect(page.locator('#harvest-rate-card')).toHaveJSProperty('open', false);
+  await expect(page.locator('#harvest-totals')).toHaveJSProperty('open', false);
+  await expect(page.locator('#harvest-status-live')).toBeVisible();
+  await expect(page.locator('#harvest-maintenance-status')).toBeVisible();
+});
+
+test('admin harvest desktop action cards and schedule controls each fit on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/Admin/Harvest');
+
+  const cardTops = await page.locator('.admin-harvest__actions > .admin-card:visible').evaluateAll((cards) =>
+    cards.map((card) => card.getBoundingClientRect().top),
+  );
+  expect(cardTops).toEqual([cardTops[0], cardTops[0], cardTops[0]]);
+
+  for (const id of ['harvest-bulk-schedule', 'harvest-update-schedule']) {
+    const controls = page.locator(`#${id} .admin-harvest__schedule-controls`).locator('select:visible, button:visible');
+    const bottoms = await controls.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().bottom),
+    );
+    expect(bottoms, id).toEqual([bottoms[0], bottoms[0], bottoms[0]]);
+  }
+});
+
+test('admin harvest desktop Run Log heading starts above 900px without the rate-limited banner', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/Admin/Harvest');
+  test.skip(await page.locator('#harvest-rate-limited-banner').count() > 0, 'The rate-limited banner adds height above the Run Log.');
+
+  const heading = page.getByRole('heading', { name: 'Run Log', exact: true });
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())!.y).toBeLessThan(900);
+});
+
+test('admin harvest mobile Overview stacks cards with no sideways scroll and 44px touch targets', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/Admin/Harvest');
+
+  const overview = page.locator('#harvest-panel-overview');
+  const disclosures = overview.locator('.admin-harvest__options > details');
+  const actions = overview.locator('.admin-harvest__actions > .admin-card');
+  await expect(disclosures).toHaveCount(5);
+  await expect(actions).toHaveCount(3);
+
+  for (const open of [false, true]) {
+    await overview.locator('details').evaluateAll((elements: HTMLDetailsElement[], open) => {
+      for (const element of elements) element.open = open;
+    }, open);
+
+    for (const cards of [actions, disclosures]) {
+      const bounds = await cards.evaluateAll((elements) => elements.map((element) => {
+        const { left, top, bottom } = element.getBoundingClientRect();
+        return { left, top, bottom };
+      }));
+      for (const [index, card] of bounds.entries()) {
+        expect(card.left).toBe(bounds[0].left);
+        if (index > 0) expect(card.top).toBeGreaterThanOrEqual(bounds[index - 1].bottom);
+      }
+    }
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBeTruthy();
+    const targets = await overview.locator('summary:visible, button:visible').evaluateAll((elements) =>
+      elements.map((element) => ({ label: element.textContent?.trim(), height: element.getBoundingClientRect().height })),
+    );
+    for (const { label, height } of targets) expect(height, label).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test('admin harvest rate card saves an allow-listed rate', async ({ page }) => {
   const response = await page.goto('/Admin/Harvest');
   expect(response?.ok()).toBeTruthy();
@@ -66,6 +139,7 @@ test('admin harvest rate card saves an allow-listed rate', async ({ page }) => {
   expect(selected).toBeDefined();
 
   const saveRate = async (value: string): Promise<void> => {
+    await openDisclosure(page, 'harvest-rate-card');
     await rate.selectOption(value);
     const [postResponse] = await Promise.all([
       page.waitForResponse((candidate) => candidate.request().method() === 'POST' && new URL(candidate.url()).pathname.toLowerCase() === '/admin/harvest/rate'),
@@ -77,6 +151,7 @@ test('admin harvest rate card saves an allow-listed rate', async ({ page }) => {
   try {
     await saveRate(selected!);
     await expect(page.locator('[data-harvest-action-banner]')).toHaveText(`Archidekt rate set to ${selected} requests per minute.`);
+    await expect(page.locator('#harvest-rate-card')).toHaveJSProperty('open', true);
     await expect(rate).toHaveValue(selected!);
     if (rateLimitedMode === '1') {
       await expect(page.locator('#harvest-rate-limited-banner')).toBeVisible();

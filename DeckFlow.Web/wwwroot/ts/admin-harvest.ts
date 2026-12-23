@@ -229,6 +229,7 @@
     if (maintenance) {
       type MaintenancePayload = { state: string; tone: string; headline: string; details: string[]; isActive: boolean };
       let wasActive = maintenance.dataset.maintenanceActive === 'true';
+      let neededAttention = wasActive || maintenance.dataset.maintenanceState === 'failed';
       const pollMaintenance = async (): Promise<void> => {
         if (!maintenance.isConnected || maintenance.hasAttribute('data-maintenance-reloading')) return;
         try {
@@ -239,6 +240,14 @@
             return await response.json() as MaintenancePayload;
           });
           if (!maintenance.isConnected) return;
+          const needsAttention = payload.isActive || payload.state === 'failed';
+          if (needsAttention && !neededAttention) {
+            const disclosure = document.querySelector<HTMLDetailsElement>('#harvest-maintenance');
+            if (disclosure) disclosure.open = true;
+          }
+          neededAttention = needsAttention;
+          const summary = document.querySelector<HTMLElement>('[data-maintenance-summary]');
+          if (summary) summary.textContent = payload.state.charAt(0).toUpperCase() + payload.state.slice(1).replace(/[-_]/g, ' ');
           const tone = ['success', 'info', 'warning', 'danger'].includes(payload.tone) ? payload.tone : 'info';
           maintenance.className = `admin-banner admin-banner--${tone}`;
           maintenance.dataset.maintenanceState = payload.state;
