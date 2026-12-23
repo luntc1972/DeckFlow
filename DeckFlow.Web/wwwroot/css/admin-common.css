@@ -599,25 +599,17 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-pagination [aria-current="page"] { font-weight: 600; }
 .admin-shell .admin-artifact { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-md); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-small); }
 
-#harvest-panel-overview .admin-stack { gap: var(--space-sm); container-type: inline-size; }
+#harvest-panel-overview .admin-stack { gap: var(--space-sm); }
 #harvest-panel-overview .admin-card, #harvest-panel-overview .admin-stat-tile { padding: var(--space-sm); }
-#harvest-panel-overview .admin-harvest__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: var(--space-sm); }
-/* Two 310px tracks and one 8px gap fit at 628px; three tracks need 946px. */
-@container (628px <= width < 946px) {
-  #harvest-panel-overview .admin-harvest__actions > .admin-card:last-child { grid-column: 1 / -1; }
-}
+#harvest-panel-overview .admin-harvest__actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-sm); }
+#harvest-panel-overview .admin-harvest__actions > .admin-card { flex: 1 1 310px; min-width: 0; }
 #harvest-panel-overview .admin-harvest__options { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: flex-start; }
 #harvest-panel-overview .admin-harvest__options > details { flex: 1 1 calc((100% - var(--space-sm)) / 2); min-width: 0; }
 #harvest-panel-overview .admin-harvest__options > details[open] { flex-basis: 100%; }
-#harvest-import-panel > summary,
-#harvest-panel-overview .admin-harvest__options summary { display: flex; text-align: left; overflow-wrap: anywhere; min-height: 44px; gap: var(--space-sm); cursor: pointer; }
-#harvest-import-panel > summary { justify-content: flex-start; }
+#harvest-panel-overview .admin-harvest__options summary { display: flex; justify-content: flex-start; text-align: left; overflow-wrap: anywhere; min-height: 44px; gap: var(--space-sm); cursor: pointer; }
 #harvest-panel-overview .admin-harvest__options :is(summary.admin-card__title, summary .admin-card__title) { font-size: var(--text-body); }
-#harvest-import-panel > summary::before,
 #harvest-panel-overview .admin-harvest__options summary::before { content: '▸'; }
-#harvest-import-panel[open] > summary::before,
 #harvest-panel-overview .admin-harvest__options details[open] > summary::before { content: '▾'; }
-#harvest-panel-overview .admin-harvest__options summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #harvest-panel-overview .admin-harvest__options summary span:last-child { margin-left: auto; color: var(--muted); }
 #harvest-skip-reasons { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 #harvest-skip-reasons .admin-badge { white-space: normal; overflow-wrap: anywhere; }
@@ -626,8 +618,9 @@ a:hover { text-decoration: underline; }
 #harvest-panel-overview #durationSecondsHint { margin-block-start: var(--space-xs); }
 #harvest-panel-overview #harvest-run-log-heading { margin: 0 0 var(--space-xs); }
 #harvest-panel-overview #harvest-run-log-empty { margin-block-start: 0; padding-block-start: 0; }
-#harvest-panel-overview .admin-harvest__schedule-controls { display: flex; align-items: end; gap: var(--space-xs); }
-#harvest-panel-overview .admin-harvest__schedule-controls form { display: flex; align-items: end; gap: var(--space-xs); min-width: 0; }
+#harvest-panel-overview .admin-harvest__schedule-controls,
+#harvest-panel-overview .admin-harvest__schedule-controls form { display: flex; align-items: end; gap: var(--space-xs); }
+#harvest-panel-overview .admin-harvest__schedule-controls form { min-width: 0; }
 #harvest-panel-overview .admin-harvest__schedule-controls .admin-field { margin-bottom: 0; min-width: 0; }
 #harvest-panel-overview .admin-harvest__schedule-controls .admin-button { padding: var(--space-xs); }
 #harvest-panel-overview .admin-harvest__live { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }

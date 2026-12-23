@@ -193,7 +193,8 @@
 }
 
 @media (max-width: 768px) {
-  #harvest-panel-overview .admin-harvest__actions, #harvest-panel-overview .admin-harvest__run-fields { grid-template-columns: minmax(0, 1fr); }
+  #harvest-panel-overview .admin-harvest__actions > .admin-card { flex-basis: 100%; }
+  #harvest-panel-overview .admin-harvest__run-fields { grid-template-columns: minmax(0, 1fr); }
   #harvest-panel-overview .admin-harvest__options > details { flex-basis: 100%; }
   #harvest-panel-overview .admin-harvest__schedule-controls, #harvest-panel-overview .admin-harvest__schedule-controls form, #harvest-panel-overview .admin-harvest__live { flex-direction: column; align-items: stretch; }
   #harvest-panel-overview .admin-harvest__schedule-controls form { width: 100%; }

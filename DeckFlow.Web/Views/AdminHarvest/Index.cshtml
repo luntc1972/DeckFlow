@@ -1,10 +1,14 @@
+@using DeckFlow.Web.Models.Admin
 @model DeckFlow.Web.Models.Admin.AdminHarvestViewModel
 @{
     ViewData["Title"] = "Harvest";
     ViewData["Lede"] = "Run and monitor deck-knowledge harvest jobs and view stats.";
     var activeState = Model.ActiveRun?.State.ToString() ?? "Idle";
-    static string NextRunLabel(DateTimeOffset? nextRun, bool enabled, bool paused)
-        => !enabled ? "Off" : paused ? "Paused" : nextRun?.ToString("yyyy-MM-dd HH:mm UTC") ?? "Pending";
+    static string ScheduleLabel(bool enabled, bool paused, string onLabel)
+        => !enabled ? "Off" : paused ? "Paused" : onLabel;
+    string NextRunLabel(DateTimeOffset? nextRun, bool enabled, bool paused)
+        => ScheduleLabel(enabled, paused, Model.Stats is null ? "Unavailable" : nextRun?.ToString("yyyy-MM-dd HH:mm UTC") ?? "Pending");
+    bool IsPanelOpen(string panel) => Model.OpenPanel == panel;
     var maintenanceText = DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Describe(Model.Maintenance, Model.MaintenanceAsOfUtc);
 }
 
@@ -126,11 +130,11 @@ else
     </div>
     <dl class="detail-grid">
         <dt>State</dt>
-        <dd>@(!Model.Schedule.IntervalHours.HasValue ? "Off" : Model.Schedule.Paused ? "Paused" : $"On, every {Model.Schedule.IntervalHours.Value} hours")</dd>
+        <dd>@ScheduleLabel(Model.Schedule.IntervalHours.HasValue, Model.Schedule.Paused, $"On, every {Model.Schedule.IntervalHours} hours")</dd>
         <dt>Last scheduled run</dt>
         <dd>@(Model.Stats is null ? "Unavailable" : Model.Stats.LastBulkScheduledSuccessUtc?.ToString("yyyy-MM-dd HH:mm UTC") ?? "Never")</dd>
         <dt>Next scheduled run</dt>
-        <dd>@(Model.Stats is null ? (!Model.Schedule.IntervalHours.HasValue ? "Off" : Model.Schedule.Paused ? "Paused" : "Unavailable") : NextRunLabel(Model.Stats.NextBulkScheduledUtc, Model.Schedule.IntervalHours.HasValue, Model.Schedule.Paused))</dd>
+        <dd>@NextRunLabel(Model.Stats?.NextBulkScheduledUtc, Model.Schedule.IntervalHours.HasValue, Model.Schedule.Paused)</dd>
     </dl>
     @if (Model.Stats is not null)
     {
@@ -164,11 +168,11 @@ else
     </div>
     <dl class="detail-grid">
         <dt>State</dt>
-        <dd>@(!Model.UpdateSchedule.IntervalMinutes.HasValue ? "Off" : Model.UpdateSchedule.Paused ? "Paused" : $"On, every {Model.UpdateSchedule.IntervalMinutes.Value} minutes")</dd>
+        <dd>@ScheduleLabel(Model.UpdateSchedule.IntervalMinutes.HasValue, Model.UpdateSchedule.Paused, $"On, every {Model.UpdateSchedule.IntervalMinutes} minutes")</dd>
         <dt>Last scheduled run</dt>
         <dd>@(Model.Stats is null ? "Unavailable" : Model.Stats.LastUpdateScheduledSuccessUtc?.ToString("yyyy-MM-dd HH:mm UTC") ?? "Never")</dd>
         <dt>Next scheduled run</dt>
-        <dd>@(Model.Stats is null ? (!Model.UpdateSchedule.IntervalMinutes.HasValue ? "Off" : Model.UpdateSchedule.Paused ? "Paused" : "Unavailable") : NextRunLabel(Model.Stats.NextUpdateScheduledUtc, Model.UpdateSchedule.IntervalMinutes.HasValue, Model.UpdateSchedule.Paused))</dd>
+        <dd>@NextRunLabel(Model.Stats?.NextUpdateScheduledUtc, Model.UpdateSchedule.IntervalMinutes.HasValue, Model.UpdateSchedule.Paused)</dd>
     </dl>
     <p class="admin-meta">Cadence is a research estimate; update harvesting samples recent changes.</p>
 </section>
@@ -188,7 +192,7 @@ else
     @await Html.PartialAsync("_HarvestRunLog", Model.Stats?.RecentRuns ?? Model.RecentRuns)
 </section>
 <div class="admin-harvest__options">
-<details class="admin-card" id="harvest-rate-card" open="@(Model.OpenPanel == DeckFlow.Web.Models.Admin.AdminHarvestViewModel.RatePanel)">
+<details class="admin-card" id="@AdminHarvestViewModel.RatePanel" open="@(IsPanelOpen(AdminHarvestViewModel.RatePanel))">
     <summary><span class="admin-card__title">Archidekt rate</span><span>@Model.RatePerMinute per minute</span></summary>
     <form method="post" asp-action="SaveRate" class="admin-action-form">
         @Html.AntiForgeryToken()
@@ -231,7 +235,7 @@ else
         <p>Totals unavailable.</p>
     }
 </details>
-<details id="harvest-maintenance" class="admin-card" open="@(maintenanceText.IsActive || maintenanceText.State == "failed" || Model.OpenPanel == DeckFlow.Web.Models.Admin.AdminHarvestViewModel.MaintenancePanel)">
+<details id="@AdminHarvestViewModel.MaintenancePanel" class="admin-card" open="@(maintenanceText.IsActive || maintenanceText.State == "failed" || IsPanelOpen(AdminHarvestViewModel.MaintenancePanel))">
     <summary><span class="admin-card__title">Harvest maintenance</span><span data-maintenance-summary>@(char.ToUpperInvariant(maintenanceText.State[0]) + maintenanceText.State[1..].Replace('-', ' ').Replace('_', ' '))</span></summary>
     <div class="admin-maintenance__preview">
         @if (Model.Maintenance.IsRunning)
@@ -297,7 +301,7 @@ else
         }
     }
 </details>
-<details id="board-role-rebuild-schedule" class="admin-card" open="@(Model.LastFailedBoardRoleSummaryRebuild is not null || Model.OpenPanel == DeckFlow.Web.Models.Admin.AdminHarvestViewModel.BoardRolePanel)">
+<details id="@AdminHarvestViewModel.BoardRolePanel" class="admin-card" open="@(Model.LastFailedBoardRoleSummaryRebuild is not null || IsPanelOpen(AdminHarvestViewModel.BoardRolePanel))">
     @{
         var schedule = Model.BoardRoleSummarySchedule;
         var scheduleSummary = schedule switch
@@ -352,7 +356,7 @@ else
     }
     </div>
 </details>
-<details id="harvest-import-panel" open="@(Model.OpenPanel == DeckFlow.Web.Models.Admin.AdminHarvestViewModel.ImportPanel)" class="admin-card">
+<details id="@AdminHarvestViewModel.ImportPanel" open="@(IsPanelOpen(AdminHarvestViewModel.ImportPanel))" class="admin-card">
     <summary class="admin-card__title">Import a single URL</summary>
     <form method="post" asp-action="SubmitUrl" class="admin-action-form">
         @Html.AntiForgeryToken()

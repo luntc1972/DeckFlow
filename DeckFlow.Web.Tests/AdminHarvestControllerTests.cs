@@ -9,6 +9,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Tests.Services;
 using DeckFlow.Web.Tests.TestDoubles;
+using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting;
@@ -41,6 +42,7 @@ namespace DeckFlow.Web.Tests;
 [Collection("ArchidektThrottleSerial")]
 public sealed class AdminHarvestControllerTests
 {
+    private const string OpenPanelKey = "AdminHarvestOpenPanel";
     [Fact]
     public async Task Commanders_ClampsHugePageToDeckTotalPages()
     {
@@ -609,13 +611,13 @@ public sealed class AdminHarvestControllerTests
     public async Task HarvestIndex_Stats_RendersPerKindLastAndNextRuns()
     {
         var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, new(2026, 9, 23, 6, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 10, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 11, 45, 0, TimeSpan.Zero), new(2026, 9, 23, 12, 0, 0, TimeSpan.Zero), new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false));
-        var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true, new(15, false, DateTimeOffset.UtcNow), new(4, false, DateTimeOffset.UtcNow), stats));
+        var document = await RenderIndexAsync(CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true, new(15, false, DateTimeOffset.UtcNow), new(4, false, DateTimeOffset.UtcNow), stats));
 
-        Assert.Equal("2026-09-23 06:00 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-bulk-schedule dd")[1].TextContent.Trim());
-        Assert.Equal("2026-09-23 10:00 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-bulk-schedule dd")[2].TextContent.Trim());
-        Assert.Equal("2026-09-23 11:45 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-update-schedule dd")[1].TextContent.Trim());
-        Assert.Equal("2026-09-23 12:00 UTC", new HtmlParser().ParseDocument(html).QuerySelectorAll("#harvest-update-schedule dd")[2].TextContent.Trim());
-        Assert.DoesNotContain("Last successful run:", html, StringComparison.Ordinal);
+        Assert.Equal("2026-09-23 06:00 UTC", document.QuerySelectorAll("#harvest-bulk-schedule dd")[1].TextContent.Trim());
+        Assert.Equal("2026-09-23 10:00 UTC", document.QuerySelectorAll("#harvest-bulk-schedule dd")[2].TextContent.Trim());
+        Assert.Equal("2026-09-23 11:45 UTC", document.QuerySelectorAll("#harvest-update-schedule dd")[1].TextContent.Trim());
+        Assert.Equal("2026-09-23 12:00 UTC", document.QuerySelectorAll("#harvest-update-schedule dd")[2].TextContent.Trim());
+        Assert.DoesNotContain("Last successful run:", document.DocumentElement.OuterHtml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2476,7 +2478,7 @@ public sealed class AdminHarvestControllerTests
         var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), stats,
             new(enabled ? 15 : null, paused, DateTimeOffset.UnixEpoch),
             new(enabled ? 4 : null, paused, DateTimeOffset.UnixEpoch));
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         foreach (var kind in new[] { "bulk", "update" })
         {
             var facts = document.QuerySelectorAll($"#harvest-{kind}-schedule dd");
@@ -2517,7 +2519,7 @@ public sealed class AdminHarvestControllerTests
         controller.TempData = new TempDataDictionary(controller.HttpContext, provider);
         var first = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
         Assert.Equal(AdminHarvestViewModel.RatePanel, first.OpenPanel);
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", first));
+        var document = await RenderIndexAsync(first);
         Assert.True(document.QuerySelector("#harvest-rate-card")!.HasAttribute("open"));
         Assert.Equal(first.LastBanner, document.QuerySelector("[data-harvest-action-banner]")!.TextContent);
         Assert.False(string.IsNullOrEmpty(first.LastBanner));
@@ -2526,7 +2528,7 @@ public sealed class AdminHarvestControllerTests
         var second = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
         Assert.Null(second.OpenPanel);
         Assert.Null(second.LastBanner);
-        Assert.Empty(new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", second)).QuerySelectorAll("details[open]"));
+        Assert.Empty((await RenderIndexAsync(second)).QuerySelectorAll("details[open]"));
     }
 
     /// <summary>Verifies PanelValue OpensOnlyMatchingPanel.</summary>
@@ -2540,7 +2542,7 @@ public sealed class AdminHarvestControllerTests
     public async Task Disclosure_PanelValue_OpensOnlyMatchingPanel(string? panel)
     {
         var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { OpenPanel = panel, RatePerMinute = 20 };
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         Assert.Equal(5, document.QuerySelectorAll("#harvest-panel-overview details").Length);
         var open = document.QuerySelectorAll("details[open]").Select(element => element.Id).ToArray();
         Assert.Equal(panel is null or "unknown" ? Array.Empty<string>() : new[] { panel }, open);
@@ -2565,7 +2567,7 @@ public sealed class AdminHarvestControllerTests
     {
         var now = MaintenanceStatusFixtures.CanonicalNow(state);
         var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = MaintenanceStatusFixtures.For(state, now), MaintenanceAsOfUtc = now };
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         Assert.Equal(open, document.QuerySelector("#harvest-maintenance")!.HasAttribute("open"));
         Assert.Null(document.QuerySelector("details #harvest-status-live"));
         Assert.Null(document.QuerySelector("details #harvest-maintenance-status"));
@@ -2582,7 +2584,7 @@ public sealed class AdminHarvestControllerTests
         {
             LastFailedBoardRoleSummaryRebuild = failed ? new BoardRoleSummaryBuildRecord { Status = BoardRoleSummaryBuildStatus.Failed } : null,
         };
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         Assert.Equal(failed, document.QuerySelector("#board-role-rebuild-schedule")!.HasAttribute("open"));
     }
 
@@ -2591,7 +2593,7 @@ public sealed class AdminHarvestControllerTests
     public async Task Disclosure_Cancel_IsSiblingOfLiveStatus()
     {
         var model = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { ActiveRun = CreateHarvestRun() with { State = HarvestRunState.Running } };
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         var live = document.QuerySelector("#harvest-status-live")!;
         Assert.NotNull(live.ParentElement!.QuerySelector("form[action*=Cancel]"));
         Assert.Null(live.QuerySelector("form"));
@@ -2621,7 +2623,7 @@ public sealed class AdminHarvestControllerTests
             };
         }
 
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         var totals = document.QuerySelector("#harvest-totals")!;
         Assert.False(totals.HasAttribute("open"));
         Assert.Equal("Totals and skipped decks", totals.QuerySelector("summary")!.FirstElementChild!.TextContent);
@@ -2658,7 +2660,7 @@ public sealed class AdminHarvestControllerTests
                 ? new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Rebuild error" }
                 : null,
         };
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         var summary = document.QuerySelector("#board-role-rebuild-schedule summary")!;
 
         Assert.Equal(expectedSummary, summary.LastElementChild!.TextContent);
@@ -2679,7 +2681,7 @@ public sealed class AdminHarvestControllerTests
             Maintenance = MaintenanceStatusFixtures.For(state, now),
             MaintenanceAsOfUtc = now,
         };
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
 
         Assert.Equal(expectedLabel, document.QuerySelector("#harvest-maintenance summary [data-maintenance-summary]")!.TextContent);
     }
@@ -2688,7 +2690,7 @@ public sealed class AdminHarvestControllerTests
     public async Task Disclosure_MaintenanceBanner_RendersLabelBeforeHeadlineAndDetails()
     {
         var model = CreateHarvestViewModel([], false);
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         var banner = document.QuerySelector("#harvest-maintenance-status")!;
 
         Assert.Collection(banner.Children,
@@ -2701,7 +2703,7 @@ public sealed class AdminHarvestControllerTests
     public async Task Disclosure_Overview_RendersFiveSummaryTitles()
     {
         var model = CreateHarvestViewModel([], false);
-        var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+        var document = await RenderIndexAsync(model);
         var summaries = document.QuerySelectorAll("#harvest-panel-overview .admin-harvest__options > details > summary");
 
         Assert.Equal(
@@ -2709,6 +2711,49 @@ public sealed class AdminHarvestControllerTests
             summaries.Select(summary => (summary.ClassList.Contains("admin-card__title")
                 ? summary
                 : summary.QuerySelector(".admin-card__title"))?.TextContent.Trim()));
+    }
+
+    private static async Task<IHtmlDocument> RenderIndexAsync(AdminHarvestViewModel model)
+        => new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
+
+    /// <summary>Verifies that every POST action has an explicit disclosure panel expectation.</summary>
+    [Fact]
+    public async Task Disclosure_PostActions_MatchPanelTable()
+    {
+        var panels = new Dictionary<string, string?>
+        {
+            [nameof(AdminHarvestController.MaintenanceDrain)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.MaintenancePurge)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.MaintenanceRefetch)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.MaintenanceBackfill)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.MaintenanceBackfillSourceHarvestedUtc)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.MaintenanceRebuildBoardRoleSummary)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.MaintenanceStop)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.MaintenancePreview)] = AdminHarvestViewModel.MaintenancePanel,
+            [nameof(AdminHarvestController.SaveBoardRoleSummarySchedule)] = AdminHarvestViewModel.BoardRolePanel,
+            [nameof(AdminHarvestController.SubmitUrl)] = AdminHarvestViewModel.ImportPanel,
+            [nameof(AdminHarvestController.SaveRate)] = AdminHarvestViewModel.RatePanel,
+            [nameof(AdminHarvestController.ExportCommanders)] = null,
+            [nameof(AdminHarvestController.RunNow)] = null,
+            [nameof(AdminHarvestController.Cancel)] = null,
+            [nameof(AdminHarvestController.SaveSchedule)] = null,
+            [nameof(AdminHarvestController.PauseSchedule)] = null,
+            [nameof(AdminHarvestController.ResumeSchedules)] = null,
+            [nameof(AdminHarvestController.SaveUpdateSchedule)] = null,
+            [nameof(AdminHarvestController.PauseUpdateSchedule)] = null,
+        };
+        var postActions = typeof(AdminHarvestController).GetMethods()
+            .Where(method => method.IsDefined(typeof(HttpPostAttribute), inherit: true))
+            .Select(method => method.Name);
+        Assert.Equal(postActions.OrderBy(name => name), panels.Keys.OrderBy(name => name));
+
+        foreach (var (action, panel) in panels.Where(entry => entry.Value is not null))
+        {
+            var controller = Build(Preview(), maintenanceRunner: new StubHarvestMaintenanceRunner(),
+                rebuild: new FakeCategoryKnowledgeStore());
+            await InvokePanelAction(controller, action);
+            Assert.Equal(panel, controller.TempData[OpenPanelKey]);
+        }
     }
 
     private static async Task<IActionResult> InvokePanelAction(AdminHarvestController controller, string action, bool confirmed = false, string url = "", int hour = 3)
@@ -2750,7 +2795,7 @@ public sealed class AdminHarvestControllerTests
                 var controller = Build(scenario == "preview-unavailable" ? Preview(null) : Preview(), maintenanceRunner: runner,
                     rebuild: new FakeCategoryKnowledgeStore { IsSupported = scenario != "postgres-required" });
                 await InvokePanelAction(controller, action, confirmed);
-                Assert.Equal(AdminHarvestViewModel.MaintenancePanel, controller.TempData["AdminHarvestOpenPanel"]);
+                Assert.Equal(AdminHarvestViewModel.MaintenancePanel, controller.TempData[OpenPanelKey]);
             }
         }
     }
@@ -2764,7 +2809,7 @@ public sealed class AdminHarvestControllerTests
     {
         var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = supported });
         await InvokePanelAction(controller, "SaveBoardRoleSummarySchedule", hour: hour);
-        Assert.Equal(AdminHarvestViewModel.BoardRolePanel, controller.TempData["AdminHarvestOpenPanel"]);
+        Assert.Equal(AdminHarvestViewModel.BoardRolePanel, controller.TempData[OpenPanelKey]);
     }
 
     /// <summary>Verifies SubmitUrl RecordsPanel.</summary>
@@ -2776,7 +2821,7 @@ public sealed class AdminHarvestControllerTests
     {
         var controller = Build(NewStore(0));
         await InvokePanelAction(controller, "SubmitUrl", url: url);
-        Assert.Equal(AdminHarvestViewModel.ImportPanel, controller.TempData["AdminHarvestOpenPanel"]);
+        Assert.Equal(AdminHarvestViewModel.ImportPanel, controller.TempData[OpenPanelKey]);
     }
 
     /// <summary>Verifies CrossOrigin RecordsNeitherPanelNorBanner.</summary>
@@ -2805,14 +2850,14 @@ public sealed class AdminHarvestControllerTests
     {
         var controller = Build(NewStore(0));
         await controller.RunNow("bulk", 900, CancellationToken.None);
-        Assert.False(controller.TempData.ContainsKey("AdminHarvestOpenPanel"));
+        Assert.False(controller.TempData.ContainsKey(OpenPanelKey));
         await controller.Cancel(Guid.NewGuid(), CancellationToken.None);
         await controller.SaveSchedule(4, CancellationToken.None);
         await controller.PauseSchedule(true, CancellationToken.None);
         await controller.SaveUpdateSchedule(15, CancellationToken.None);
         await controller.PauseUpdateSchedule(true, CancellationToken.None);
         await controller.ResumeSchedules(CancellationToken.None);
-        Assert.False(controller.TempData.ContainsKey("AdminHarvestOpenPanel"));
+        Assert.False(controller.TempData.ContainsKey(OpenPanelKey));
     }
 
     private sealed class StatefulPanelTempDataProvider : ITempDataProvider
