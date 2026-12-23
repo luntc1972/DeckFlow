@@ -5,9 +5,9 @@ namespace DeckFlow.Core.Agent;
 /// <param name="Name">Stored catalog name, if available.</param>
 /// <param name="CastIntent">Sealed cast intent.</param>
 /// <param name="Required">Whether the intent is required.</param>
-/// <param name="Roles">Sealed roles.</param>
+/// <param name="Roles">Bounded, untrusted roles in sealed order.</param>
 /// <param name="IntendedZone">Intended zone, if supplied.</param>
-/// <param name="IntendedUse">Intended use, if supplied.</param>
+/// <param name="IntendedUse">Bounded, untrusted owner text describing the intended use, if supplied.</param>
 /// <param name="Authority">Authority of the intent.</param>
 /// <param name="Confidence">Confidence of the intent, if supplied.</param>
 public sealed record AgentContextCardIntent(
@@ -15,8 +15,12 @@ public sealed record AgentContextCardIntent(
     string? Name,
     AgentCastIntent CastIntent,
     bool Required,
-    IReadOnlyList<string> Roles,
+    IReadOnlyList<AgentUntrustedText?> Roles,
     AgentZone? IntendedZone,
-    string? IntendedUse,
+    AgentUntrustedText? IntendedUse,
     AgentAuthority Authority,
-    decimal? Confidence);
+    decimal? Confidence)
+{
+    /// <summary>Gets the labelled owner-supplied name when verification is missing.</summary>
+    public AgentUntrustedText? NameText { get; init; }
+}

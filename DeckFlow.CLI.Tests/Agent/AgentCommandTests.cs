@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
@@ -25,8 +26,10 @@ using DeckFlow.Hosting.Http;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Analysis.Packets;
@@ -1748,7 +1751,15 @@ public sealed partial class AgentCommandTests
         var twoRevisions = tool is "compare" or "diff";
         var oversized = tool == "cutlab";
         using var run = new Fixture(complete: !twoRevisions && !oversized, knowledgeSource: AgentProvider.ProductionCategories,
-            requests: requests, fullDeck: cards);
+            requests: requests, fullDeck: cards, configureSpec: spec => tool is "analysis" or "manabase"
+                ? spec with
+                {
+                    ToolSettings = spec.ToolSettings with
+                    {
+                        FeatureFlags = DraftRunSpecTool.BuildDraftAnalysisFlags(FeatureFlagSeedDefaults.SeedDefaults)
+                    }
+                }
+                : spec);
         await run.InitAsync();
         var revision = run.InitialId;
         if (twoRevisions)
@@ -1773,6 +1784,29 @@ public sealed partial class AgentCommandTests
             && (error.ValueKind == JsonValueKind.Null || Text(error, "code") != nameof(AgentErrorCode.NestedRequestCap)), details);
         Assert.True(response.Code == AgentCommandExitCodes.Ok, details);
         Assert.All(requests, uri => Assert.True(DeckToolTransport.IsFixtureHost(uri.Host), uri.AbsoluteUri));
+
+        if (tool == "manabase")
+        {
+            Assert.DoesNotContain(requests, uri => DeckToolTransport.Provider(uri.Host) == AgentProvider.Spellbook);
+        }
+
+        if (tool == "analysis")
+        {
+            var evidence = response.Json.GetProperty("data");
+            Assert.Equal(nameof(AgentEvidenceCompleteness.Complete), Text(evidence, "completeness"));
+            var result = evidence.GetProperty("result");
+            var coverage = result.GetProperty("coverage");
+            Assert.Equal("complete", Text(coverage, "comboData"));
+            Assert.Equal("complete", Text(coverage, "cardResolution"));
+            Assert.Equal(100, coverage.GetProperty("resolvedCardCount").GetInt32());
+            Assert.Equal(100, coverage.GetProperty("requiredCardCount").GetInt32());
+            Assert.False(coverage.GetProperty("provisional").GetBoolean());
+            Assert.Empty(coverage.GetProperty("reasonCodes").EnumerateArray());
+            Assert.Equal(JsonValueKind.Number, result.GetProperty("powerBand").ValueKind);
+            Assert.Equal(JsonValueKind.Number, result.GetProperty("speedBand").ValueKind);
+            Assert.Equal(JsonValueKind.Number, result.GetProperty("controlBand").ValueKind);
+            Assert.Equal(JsonValueKind.Number, result.GetProperty("consistencyBand").ValueKind);
+        }
     }
 
     [Fact]
@@ -1853,6 +1887,41 @@ public sealed partial class AgentCommandTests
 
     private static readonly Guid FullDeckOversizedExtra = Guid.Parse("00000000-0000-0000-0000-000000000005");
 
+    private static AgentCommandRunSpec SealAnalysisScore(AgentCommandRunSpec spec) => spec with
+    {
+        ToolSettings = spec.ToolSettings with
+        {
+            FeatureFlags = new Dictionary<string, bool>(spec.ToolSettings.FeatureFlags)
+            {
+                [DeckAnalysisPacketService.MultiAxisScoreFlag] = true
+            }
+        }
+    };
+
+    [Fact]
+    public async Task Observe_AnalysisWithSealedScore_ProjectsBands()
+    {
+        var rationale = new DeckScoreRationale("Fixture signal");
+        var score = new DeckMultiAxisScore(4, 3, 2, 1, rationale, rationale, rationale, rationale, 3, "Fixture cross-check", true);
+        using var run = new Fixture(deckTools: new DeckToolFakes { AnalysisScore = score }, configureSpec: SealAnalysisScore);
+        await run.InitAsync();
+
+        var evidence = Assert.IsType<AgentEvidence<ObservedAnalysis>>(await run.ObserveDeckToolAsync("analysis"));
+        var analysis = Assert.IsType<ObservedAnalysis>(evidence.Result);
+        Assert.Equal(score.PowerBand, analysis.PowerBand);
+        Assert.Equal(score.SpeedBand, analysis.SpeedBand);
+        Assert.Equal(score.ControlBand, analysis.ControlBand);
+        Assert.Equal(score.ConsistencyBand, analysis.ConsistencyBand);
+        Assert.Equal(AgentEvidenceCompleteness.Complete, evidence.Completeness);
+        var coverage = Assert.IsType<ObservedAnalysisCoverage>(analysis.Coverage);
+        Assert.Equal("complete", coverage.ComboData);
+        Assert.Equal("complete", coverage.CardResolution);
+        Assert.Equal(2, coverage.ResolvedCardCount);
+        Assert.Equal(2, coverage.RequiredCardCount);
+        Assert.False(coverage.Provisional);
+        Assert.Empty(coverage.ReasonCodes);
+    }
+
     private static IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> FullDeckCards(bool oversized = false)
     {
         string[] places = ["Moonlit", "Cloudbank", "Mistveil", "Silverfin", "Tideglass", "Stormwatch", "Rimewater", "Windcrest", "Wavecrest", "Starlit", "Frostwake"];
@@ -1893,7 +1962,8 @@ public sealed partial class AgentCommandTests
     {
         var tools = new DeckToolFakes();
         using var run = new Fixture(deckTools: tools,
-            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null);
+            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null,
+            configureSpec: tool == "analysis" ? SealAnalysisScore : null);
         await run.InitAsync();
         var args = await DeckToolArgsAsync(run, tool);
         var evidence = await run.ObserveDeckToolAsync(tool);
@@ -1910,6 +1980,12 @@ public sealed partial class AgentCommandTests
         var declared = projection.GetProperties()
             .Select(property => JsonNamingPolicy.CamelCase.ConvertName(property.Name)).Order().ToArray();
         Assert.Equal(declared, result.EnumerateObject().Select(property => property.Name).Order().ToArray());
+        if (tool == "analysis")
+        {
+            var coverage = result.GetProperty("coverage");
+            Assert.Equal(new[] { "cardResolution", "comboData", "provisional", "reasonCodes", "requiredCardCount", "resolvedCardCount" },
+                coverage.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
+        }
         Assert.False(string.IsNullOrWhiteSpace(Text(output.GetProperty("fingerprint"), "localVersion")));
         Assert.Equal(2, run.State.GetChargedCost().Observations);
     }
@@ -1924,7 +2000,8 @@ public sealed partial class AgentCommandTests
     public async Task Command_ObserveRemainingTools_NoPromptPackets(string tool)
     {
         using var run = new Fixture(deckTools: new DeckToolFakes(),
-            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null);
+            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null,
+            configureSpec: tool == "analysis" ? SealAnalysisScore : null);
         await run.InitAsync();
         var args = await DeckToolArgsAsync(run, tool);
         var output = AssertOk(await run.InvokeAsync("", args), "observe");
@@ -1959,7 +2036,8 @@ public sealed partial class AgentCommandTests
     public async Task Observe_DeckToolWithMissingOrMismatchedRuleset_Rejects(string tool, string? sealedId)
     {
         using var run = new Fixture(deckTools: new DeckToolFakes(),
-            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null);
+            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null,
+            configureSpec: tool == "analysis" ? SealAnalysisScore : null);
         await run.InitAsync();
         var args = await DeckToolArgsAsync(run, tool);
         RewriteRulesetSeal(run.Root, run.RunId, sealedId);
@@ -1975,7 +2053,7 @@ public sealed partial class AgentCommandTests
     [InlineData("  ")]
     public async Task Observe_BlankRulesetSeal_RejectsAsMissing(string sealedId)
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes());
+        using var run = new Fixture(deckTools: new DeckToolFakes(), configureSpec: SealAnalysisScore);
         await run.InitAsync();
         RewriteRulesetSeal(run.Root, run.RunId, sealedId);
 
@@ -1990,7 +2068,7 @@ public sealed partial class AgentCommandTests
     [InlineData("  ")]
     public async Task Observe_MissingCurrentRulesetAndSeal_RejectsWithoutInvokingTool(string? currentId)
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes());
+        using var run = new Fixture(deckTools: new DeckToolFakes(), configureSpec: SealAnalysisScore);
         run.ReadCommanderRulesetId = () => currentId;
         await run.InitAsync();
         RewriteRulesetSeal(run.Root, run.RunId, null);
@@ -2006,7 +2084,7 @@ public sealed partial class AgentCommandTests
     [Fact]
     public async Task Observe_CurrentRulesetReaderThrows_RejectsWithoutInvokingTool()
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes());
+        using var run = new Fixture(deckTools: new DeckToolFakes(), configureSpec: SealAnalysisScore);
         run.ReadCommanderRulesetId = () => throw new InvalidOperationException("Fixture ruleset reader failed.");
         await run.InitAsync();
 
@@ -2021,7 +2099,7 @@ public sealed partial class AgentCommandTests
     [Fact]
     public async Task Observe_CachedAnalysisWithMismatchedRuleset_RejectsWithoutInvokingTool()
     {
-        using var run = new Fixture(deckTools: new DeckToolFakes());
+        using var run = new Fixture(deckTools: new DeckToolFakes(), configureSpec: SealAnalysisScore);
         var sealedId = AgentToolOptions.Ruleset.RulesetId;
         var currentId = sealedId;
         run.ReadCommanderRulesetId = () => currentId;
@@ -2089,7 +2167,7 @@ public sealed partial class AgentCommandTests
     {
         var tools = new DeckToolFakes();
         using var run = new Fixture(deckTools: tools, configureSpec: spec =>
-            spec with { ToolSettings = spec.ToolSettings with { Bracket = bracket } });
+            SealAnalysisScore(spec with { ToolSettings = spec.ToolSettings with { Bracket = bracket } }));
         await run.InitAsync();
 
         AssertOk(await run.InvokeAsync("", await DeckToolArgsAsync(run, "analysis")), "observe");
@@ -2759,6 +2837,11 @@ public sealed partial class AgentCommandTests
         internal IReadOnlyList<DeckEntry> CutLabEntries { get; private set; } = [];
         internal CutLabAnalysisOptions? CutLabOptions { get; private set; }
         internal DeckAnalysisRequest? AnalysisRequest { get; private set; }
+        private static readonly DeckScoreRationale AnalysisRationale = new(Sentinel);
+        internal DeckMultiAxisScore? AnalysisScore { get; init; } = new(
+            4, 3, 2, 1, AnalysisRationale, AnalysisRationale, AnalysisRationale, AnalysisRationale, 3, Sentinel, true);
+        internal AnalysisScoreInputCoverage? AnalysisScoreCoverage { get; init; } =
+            new(AnalysisComboDataCoverage.Complete, 2, 2);
         internal DeckComparisonRequest? ComparisonRequest { get; private set; }
 
         private static DeckEntry Island => new()
@@ -2881,7 +2964,10 @@ public sealed partial class AgentCommandTests
             Assert.Contains("combo-in-deck", request.SelectedAnalysisQuestions);
             return Task.FromResult(new DeckAnalysisPacketResult(Sentinel, Sentinel, Sentinel, Sentinel, Sentinel, Sentinel,
                 Sentinel, Sentinel, ImportWarning: Sentinel, ResolvedCommanderName: "Fixture Commander", DecklistText: Sentinel,
-                SetUpgradeCardText: new Dictionary<string, string> { ["Island"] = Sentinel }));
+                SetUpgradeCardText: new Dictionary<string, string> { ["Island"] = Sentinel }, Score: AnalysisScore)
+            {
+                ScoreInputCoverage = AnalysisScoreCoverage,
+            });
         }
 
         public Task<DeckComparisonResult> BuildAsync(DeckComparisonRequest request, CancellationToken cancellationToken = default)

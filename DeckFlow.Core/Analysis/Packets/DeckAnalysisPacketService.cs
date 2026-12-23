@@ -89,7 +89,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     /// (seeded FALSE); output is byte-identical when off. Gated on the EXPLICIT snapshot value (absent key,
     /// null cache, or store-read failure all resolve to off) — never via IsEnabled() default-on semantics.
     /// </summary>
-    internal const string MultiAxisScoreFlag = "analysis.multi-axis-score";
+    public const string MultiAxisScoreFlag = "analysis.multi-axis-score";
 
     /// <summary>
     /// Feature-flag key that, when enabled, computes a card-backed interaction audit from the current
@@ -649,6 +649,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         DeckAnalysisResponse? analysisResponse = null;
         SetUpgradeResponse? setUpgradeResponse = null;
         DeckMultiAxisScore? computedScore = null;
+        AnalysisScoreInputCoverage? scoreInputCoverage = null;
         InteractionAudit? interactionAudit = null;
         WinConMap? winConMap = null;
 
@@ -831,6 +832,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
                         comboDetectionAvailable,
                         assessment.Floor,
                         assessment.FloorReasons.Select(reason => reason.Code).ToArray());
+                    scoreInputCoverage = MeasureScoreInputCoverage(comboResult, deckEntries, cardReferenceBundle.OracleNameMap);
                     scoreBlockText = BuildScoreBlockText(computedScore);
                 }
 
@@ -959,7 +961,10 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
             SetUpgradeCardText: setUpgradeCardText,
             Score: computedScore,
             InteractionAudit: interactionAudit,
-            WinConMap: winConMap);
+            WinConMap: winConMap)
+        {
+            ScoreInputCoverage = scoreInputCoverage,
+        };
 
         // Phase 999.3 cache write (PASS-4 H1 FIX). Use the pre-Scryfall entries +
         // commanderName captured immediately after the ResolvePreScryfallCommanderState call.
@@ -1319,6 +1324,28 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         builder.AppendLine($"mana_curve: 0-1={stats.ManaCurve["0-1"]} 2={stats.ManaCurve["2"]} 3={stats.ManaCurve["3"]} 4={stats.ManaCurve["4"]} 5+={stats.ManaCurve["5+"]}");
         builder.Append($"role_counts: ramp={stats.Ramp} draw={stats.Draw} interaction={stats.Interaction} wipes={stats.Wipes} recursion={stats.Recursion} closing_power={stats.ClosingPower}");
         return builder.ToString();
+    }
+
+    /// <summary>Measures included-combo coverage and current-deck card resolution for scoring.</summary>
+    private static AnalysisScoreInputCoverage MeasureScoreInputCoverage(
+        CommanderSpellbookResult? comboResult,
+        IReadOnlyList<DeckEntry> deckEntries,
+        IReadOnlyDictionary<string, string> oracleNameMap)
+    {
+        var comboData = comboResult switch
+        {
+            null => AnalysisComboDataCoverage.Unavailable,
+            { IncludedComboScanComplete: false } => AnalysisComboDataCoverage.Incomplete,
+            { IncludedComboScanComplete: true } => AnalysisComboDataCoverage.Complete,
+            _ => AnalysisComboDataCoverage.Unknown,
+        };
+        // The name map is built from successful lookups. Use the deck entries for quantities
+        // because reference requests deduplicate by name and may include candidate cards.
+        var required = deckEntries.Sum(entry => (long)entry.Quantity);
+        var resolved = deckEntries.Where(entry => oracleNameMap.ContainsKey(entry.Name)).Sum(entry => (long)entry.Quantity);
+        return new AnalysisScoreInputCoverage(comboData,
+            resolved <= int.MaxValue ? (int)resolved : null,
+            required <= int.MaxValue ? (int)required : null);
     }
 
     /// <summary>True when a reference card belongs to the active deck (not a sideboard/maybeboard candidate).</summary>

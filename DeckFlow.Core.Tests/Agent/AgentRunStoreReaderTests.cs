@@ -54,8 +54,8 @@ public sealed class AgentRunStoreReaderTests : IDisposable
     {
         var cards = new Dictionary<Guid, AgentRunCatalogCard>
         {
-            [RunId] = new() { Name = "First card" },
-            [OtherRunId] = new() { Name = "Second card" },
+            [RunId] = new() { Name = "First card", NameVerified = true },
+            [OtherRunId] = new() { Name = "Second card", NameVerified = false },
         };
         CreateAuthorizedRun(blobs: [CatalogBlob(cards)]);
 

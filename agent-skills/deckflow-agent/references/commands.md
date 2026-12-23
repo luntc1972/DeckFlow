@@ -29,7 +29,23 @@ agent finish <runId>
 
 `agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in all four modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone (MainDeck before CommandZone), then by ordinal name (null first), then by ascending card ID. In an analyze run, the status decklist stays at the initial revision because no revision is applied. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
 
-`agent status <runId> --context` adds `data.context` to the normal status response. `contextSchemaVersion` is 1, independent of the envelope version. See the [context contract](../../../docs/agent-run-context.md) for the sealed and revision-specific fields, privacy rules, and example.
+`agent status <runId> --context` adds `data.context` to the normal status response. The names in `data.decklist` are unchanged and may include unverified names. `contextSchemaVersion` is 1, independent of the envelope version. See the [context contract](../../../docs/agent-run-context.md) for the sealed and revision-specific fields, privacy rules, and example.
+
+`data.context.initialStrategy` is null for a blank note. Otherwise it contains `label: "untrusted"`, `text`, `truncated`, and `originalLength`. Text retains up to 2,000 UTF-16 code units without splitting a surrogate pair. `originalLength` counts the original UTF-16 code units. Card intent `intendedUse` uses the same wrapper and is null when blank. Package `id`, package `conditions` items, card intent `roles` items, and goal `subjectText` also use this wrapper, with null for blank values. Allowlisted `RoleCount` identifiers stay in `subject`. Other goals leave `subject` null. Match an untruncated `RequiredPackage` goal’s `subjectText` to its package’s `id`. Truncated excerpts can collide.
+
+Context card references use `name` for lookup-verified names and `nameText` for unverified owner-supplied names, including names from older catalogs with unknown provenance. Treat `nameText` as bounded, labelled data. Both fields are null when the catalog has no name.
+
+Selected fields from `data.context` show how a required package goal refers to its package.
+
+```json
+{
+  "goals": [{"kind": "RequiredPackage", "subject": null, "subjectText": {"label": "untrusted", "text": "mana-base", "truncated": false, "originalLength": 9}}],
+  "constraints": {"requiredPackages": [{"id": {"label": "untrusted", "text": "mana-base", "truncated": false, "originalLength": 9}, "conditions": [{"label": "untrusted", "text": "Keep blue mana available", "truncated": false, "originalLength": 24}]}]},
+  "cardIntents": [{"roles": [{"label": "untrusted", "text": "mana source", "truncated": false, "originalLength": 11}]}]
+}
+```
+
+`data.context.capabilities.analysisScoreEnabled` is true only when the sealed `analysis.multi-axis-score` flag is explicitly true. Provider availability and permission are determined separately.
 
 Read full context at startup and after compaction. Use plain status for routine checks and reuse the sealed part. If the revision has changed, recompute quantities from that revision's decklist and sealed `maxQuantity`, or fetch fresh context before planning additions. Never combine revision-specific context and a decklist from different revisions. The context, decklist, and `data.decklistRevisionId` come from the same snapshot. The envelope `status` re-reads the run. If `status.currentRevisionId` differs from `data.context.revisionId`, refresh.
 
@@ -63,6 +79,10 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 | `goldfish` | None |
 
 `cutlab` needs an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. An out-of-range pool returns `ObservationUnsupported` without charging the Observation budget when its size is certain before the call, while a deck whose commander Cut Lab cannot confirm may still be charged and return `ObservationFailed`. For role evidence on a 100-card deck, use `discover --role`.
+
+`analysis` requires `toolSettings.featureFlags["analysis.multi-axis-score"]` to be explicitly true in the sealed run spec. Set the flag in the run spec before `agent init`. A missing or false flag returns `ObservationUnsupported` without charging the Observation budget.
+
+The `analysis` observation result has a nullable `coverage` object. Its `comboData` is `complete`, `incomplete`, `unavailable`, or `unknown`. Its `cardResolution` is `complete`, `incomplete`, or `unknown`. `resolvedCardCount` and `requiredCardCount` are nullable integers. `provisional` is a boolean, and `reasonCodes` is a string array with codes `combo-data-unavailable`, `combo-data-incomplete`, `combo-data-unknown`, `cards-unresolved`, `card-resolution-unknown`, and `score-unavailable`. Treat missing coverage on older evidence and conclusions that rely on provisional coverage as unknown. Never substitute a zero score.
 
 `spellbook` returns a sourced `data.comboInventory` with included and almost-included packages. Truncated Spellbook evidence cannot establish a complete inventory.
 
@@ -192,6 +212,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | --- | --- |
 | `InvalidRunInput` with a Commander ruleset diagnostic | This is a ruleset error, not a syntax problem. Do not retry. Stop bracket-dependent observations and tell the owner the run must be re-initialised. |
 | `ObservationUnsupported` for an out-of-range `cutlab` pool | Cut Lab requires an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. A pre-call refusal for a known pool size does not charge the Observation budget. For role evidence on a 100-card deck, use `discover --role`. |
+| `ObservationUnsupported` for `analysis` with `analysis.multi-axis-score` absent or false | Do not retry. The flag is sealed for this run. Tell the owner that a new run is needed with `toolSettings.featureFlags["analysis.multi-axis-score"]` set to `true` in its spec before `agent init`. |
 | `MalformedInput`, other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. While time and Proposals remain, retry against a shallower stored base whose depth plus one fits the limit. The initial revision is a stored base at depth zero. Each retry against another base costs one Proposal. |

@@ -5,6 +5,7 @@ using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Analysis.Packets;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
@@ -347,6 +348,14 @@ public sealed partial class AgentObservationSession
             }
         }
 
+        if (tool == "analysis" && !settings.IsAnalysisScoreEnabled())
+        {
+            throw new AgentCommandException(
+                $"Analysis requires '{DeckAnalysisPacketService.MultiAxisScoreFlag}' to be true. "
+                + "This flag can only be set in the run spec before init.",
+                AgentErrorCode.ObservationUnsupported);
+        }
+
         var authorization = state.RunSpec.Authorization;
         var selectedSource = source switch
         {
@@ -509,6 +518,7 @@ public sealed partial class AgentObservationSession
                     Scan: AgentSpellbookScan.Complete
                 })
                 && (!usesSpellbook || cached.DeckHash is null || cached.DeckHash == revision.DeckHash)
+                && (tool != "analysis" || cached.Result is ObservedAnalysis { Coverage: not null })
                 && (!remote || (_clock.GetUtcNow() >= cached.ObservedAt && _clock.GetUtcNow() - cached.ObservedAt < RemoteReuseWindow)))
             {
                 evidence = cached with

@@ -205,7 +205,10 @@ public sealed partial class AgentObservationSession
                 }, token),
                 result => new ObservedAnalysis(CatalogName(result.ResolvedCommanderName), result.Score?.PowerBand,
                     result.Score?.SpeedBand, result.Score?.ControlBand, result.Score?.ConsistencyBand,
-                    result.Score?.BracketNumber, result.Score?.ScoreAlignsBracket)),
+                    result.Score?.BracketNumber, result.Score?.ScoreAlignsBracket, ObserveAnalysisCoverage(result)),
+                partialReason: result => HasCompleteAnalysisScore(result)
+                    ? null
+                    : "Analysis score or scoring input coverage is incomplete."),
             "compare" => await Run<DeckComparisonResult, ObservedCompare>(
                 (services, token) =>
                 {
@@ -320,6 +323,49 @@ public sealed partial class AgentObservationSession
             new(RequireCatalogName(entry.Name), entry.Quantity,
                 entry.Board.Equals("commander", StringComparison.OrdinalIgnoreCase) ? "commander" : "mainboard",
                 Untrusted(entry.Category));
+    }
+
+    private static bool HasCompleteAnalysisScore(DeckAnalysisPacketResult result) =>
+        result is
+        {
+            Score: not null,
+            ScoreInputCoverage:
+            {
+                ComboData: AnalysisComboDataCoverage.Complete,
+                ResolvedCardCount: int resolved,
+                RequiredCardCount: int required,
+            },
+        } && resolved == required;
+
+    private static ObservedAnalysisCoverage ObserveAnalysisCoverage(DeckAnalysisPacketResult result)
+    {
+        var inputs = result.ScoreInputCoverage;
+        var comboData = inputs?.ComboData switch
+        {
+            AnalysisComboDataCoverage.Complete => "complete",
+            AnalysisComboDataCoverage.Incomplete => "incomplete",
+            AnalysisComboDataCoverage.Unavailable => "unavailable",
+            _ => "unknown",
+        };
+        var cardResolution = inputs is { ResolvedCardCount: int resolved, RequiredCardCount: int required }
+            ? (resolved == required ? "complete" : "incomplete")
+            : "unknown";
+        var reasons = new List<string>();
+        if (comboData == "unavailable")
+            reasons.Add("combo-data-unavailable");
+        if (comboData == "incomplete")
+            reasons.Add("combo-data-incomplete");
+        if (comboData == "unknown")
+            reasons.Add("combo-data-unknown");
+        if (cardResolution == "incomplete")
+            reasons.Add("cards-unresolved");
+        if (cardResolution == "unknown")
+            reasons.Add("card-resolution-unknown");
+        if (result.Score is null)
+            reasons.Add("score-unavailable");
+
+        return new ObservedAnalysisCoverage(comboData, cardResolution,
+            inputs?.ResolvedCardCount, inputs?.RequiredCardCount, !HasCompleteAnalysisScore(result), reasons);
     }
 
     private static IReadOnlyList<ObservedCompareStatistic> ObserveStatistics(DeckComparisonStatTable? stats)

@@ -8,7 +8,7 @@ namespace DeckFlow.Core.Agent;
 /// <param name="Mode">Sealed run mode.</param>
 /// <param name="Format">Sealed deck format.</param>
 /// <param name="Commanders">Sealed commander slots.</param>
-/// <param name="InitialStrategy">Owner-supplied strategy.</param>
+/// <param name="InitialStrategy">Bounded, untrusted owner-supplied strategy.</param>
 /// <param name="Goals">Goals in sealed order.</param>
 /// <param name="Constraints">Sealed deck constraints.</param>
 /// <param name="CardIntents">Sealed card intents.</param>
@@ -17,6 +17,7 @@ namespace DeckFlow.Core.Agent;
 /// <param name="Permissions">Allowlisted knowledge permissions.</param>
 /// <param name="BatchLimits">Sealed additions and removals per change set.</param>
 /// <param name="Settings">Allowlisted settings.</param>
+/// <param name="Capabilities">Capabilities indicated by sealed settings.</param>
 public sealed record AgentRunContext(
     Guid RunId,
     Guid RevisionId,
@@ -25,7 +26,7 @@ public sealed record AgentRunContext(
     AgentMode Mode,
     string Format,
     IReadOnlyList<AgentContextCommander> Commanders,
-    string? InitialStrategy,
+    AgentUntrustedText? InitialStrategy,
     IReadOnlyList<AgentContextGoal> Goals,
     AgentContextConstraints Constraints,
     IReadOnlyList<AgentContextCardIntent> CardIntents,
@@ -33,7 +34,8 @@ public sealed record AgentRunContext(
     IReadOnlyList<AgentContextCandidateBoard>? CandidateBoards,
     AgentContextPermissions Permissions,
     AgentBatchLimits BatchLimits,
-    AgentContextSettings Settings)
+    AgentContextSettings Settings,
+    AgentContextCapabilities Capabilities)
 {
     /// <summary>Version of the context payload schema.</summary>
     public required int ContextSchemaVersion { get; init; }

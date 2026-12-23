@@ -1,9 +1,11 @@
 using System.CommandLine;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Analysis.Packets;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;
 
@@ -12,6 +14,19 @@ namespace DeckFlow.CLI.AgentTools.Commands;
 /// <summary>Drafts a run spec from a deck without opening a run.</summary>
 internal static class DraftRunSpecTool
 {
+    internal static IReadOnlyDictionary<string, bool> BuildDraftAnalysisFlags(IReadOnlyDictionary<string, bool> seedDefaults)
+    {
+        var flags = seedDefaults.Where(flag => flag.Key.StartsWith("analysis.", StringComparison.Ordinal))
+            .ToDictionary(flag => flag.Key, flag => flag.Value, StringComparer.Ordinal);
+
+        // Why: Analysis observations need scores, and plan presence adds a role lookup that spends provider requests.
+        // Agent manabase runs use Casual mode, where the cEDH interaction lens is inactive. Disable it as a precaution.
+        flags[DeckAnalysisPacketService.MultiAxisScoreFlag] = true;
+        flags["analysis.manabase.plan-presence"] = false;
+        flags["analysis.manabase.cedh-interaction-lens"] = false;
+        return flags;
+    }
+
     internal static Command Create(AgentToolCommandContext context)
     {
         var command = new Command("draft-run-spec", "Draft an agent run spec from a deck source.");
@@ -51,7 +66,8 @@ internal static class DraftRunSpecTool
             services.GetRequiredService<IDeckEntryLoader>(),
             services.GetRequiredService<IScryfallRestClientFactory>(),
             services.GetRequiredService<ResiliencePipelineProvider<string>>());
-        var result = await service.DraftAsync(source, isUrl, cancellationToken);
+        var result = await service.DraftAsync(source, isUrl, BuildDraftAnalysisFlags(FeatureFlagSeedDefaults.SeedDefaults),
+            cancellationToken);
         if (result.Spec is not { } spec)
         {
             return new AgentToolOutcome(null, null, result.Warnings, result.Error);

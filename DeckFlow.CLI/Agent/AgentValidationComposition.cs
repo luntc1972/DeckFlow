@@ -153,6 +153,7 @@ internal static class AgentValidationComposition
                 cards.Add(id, new AgentRunCatalogCard
                 {
                     Name = verifiedCard?.Name ?? expectedName!,
+                    NameVerified = verifiedCard is not null,
                     CommanderFacts = requireAll || verifiedCard is null ? null : commanderFacts?.GetFacts(id),
                     Legality = facts
                 });

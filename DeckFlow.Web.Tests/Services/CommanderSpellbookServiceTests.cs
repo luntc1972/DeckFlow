@@ -200,6 +200,19 @@ public sealed class CommanderSpellbookServiceTests
         Assert.Equal(["Isochron Scepter", "Dramatic Reversal"], Assert.Single(result.TwoCardCombos).CardNames);
     }
 
+    [Theory]
+    [InlineData("""{"results":{"included":[]}}""", true)]
+    [InlineData("""{"next":null,"results":{"included":[]}}""", true)]
+    [InlineData("""{"next":"https://example.com/next","results":{"included":[]}}""", false)]
+    [InlineData("""{"next":"https://example.com/next","results":{}}""", false)]
+    public void ParseResponse_ReportsIncludedScanCompleteness(string json, bool expected)
+    {
+        var result = CommanderSpellbookService.ParseResponse(json, []);
+
+        Assert.NotNull(result);
+        Assert.Equal(expected, result.IncludedComboScanComplete);
+    }
+
     [Fact]
     public void ParseResponse_DefaultDetail_OmitsTotalsAndInventoryDetails()
     {

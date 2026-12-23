@@ -402,6 +402,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return null;
         }
 
+        var hasNext = false;
         // Why: Proof scans read one page and need paging information to know whether it is the last.
         if (scanFailures is not null && doc.RootElement.ValueKind == JsonValueKind.Object)
         {
@@ -412,7 +413,13 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             else if (next.ValueKind != JsonValueKind.Null)
             {
                 scanFailures.Add(SpellbookScanFailure.MoreResults);
+                hasNext = true;
             }
+        }
+        else if (scanFailures is null)
+        {
+            hasNext = doc.RootElement.TryGetProperty("next", out var next)
+                && next.ValueKind != JsonValueKind.Null;
         }
 
         var twoCardCombos = new List<TwoCardCombo>();
@@ -428,12 +435,13 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             scanFailures.Add(SpellbookScanFailure.MissingBucket);
         }
 
+        var includedScanComplete = true;
         var (included, includedTotal) = ParseCappedVariants<SpellbookCombo>(
             results, "included", MaxIncluded, includeAgentDetail, scanPastCap: true,
             (variant, includeDisplayDetails) => scanFailures is null
-                ? ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos)
+                ? ParseIncludedVariant(variant, includeDisplayDetails)
                 : ParseProofVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos,
-                    entryNames!, proofTargets!, scanFailures, candidates!), cancellationToken);
+                    entryNames!, proofTargets!, scanFailures, candidates!, ref includedScanComplete), cancellationToken);
         var malformedAlmost = false;
         var (almostIncluded, almostTotal) = ParseCappedVariants<SpellbookAlmostCombo>(
             results, "almostIncluded", MaxAlmostIncluded, includeAgentDetail,
@@ -469,8 +477,28 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 AlmostTotal = malformedAlmost && almostTotal == almostIncluded.Length ? null : almostTotal,
                 AlmostReturned = almostIncluded.Length,
             },
+            IncludedComboScanComplete = hasNext ? false
+                : results.ValueKind == JsonValueKind.Object
+                    && results.TryGetProperty("included", out var includedArray) && includedArray.ValueKind == JsonValueKind.Array
+                    ? includedScanComplete
+                    : null,
             TwoCardCombos = twoCardCombos,
         };
+
+        (bool Eligible, SpellbookCombo? Combo) ParseIncludedVariant(JsonElement variant, bool includeDisplayDetails)
+        {
+            try
+            {
+                return ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos,
+                    ref includedScanComplete);
+            }
+            catch (InvalidOperationException) when (!includeDisplayDetails)
+            {
+                includedScanComplete = false;
+                // Keep counting unclassifiable variants toward the agent's possible total.
+                return (true, null);
+            }
+        }
     }
 
     /// <summary>Gets whether proof-mode parsing skipped a malformed almost-included row.</summary>
@@ -537,17 +565,19 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     private static (bool Eligible, SpellbookCombo? Combo) ParseProofVariant(
         JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo> twoCardCombos,
         IReadOnlyDictionary<string, IReadOnlyList<string>> entryNames, IReadOnlyList<IReadOnlyList<string>> proofTargets,
-        HashSet<SpellbookScanFailure> failures, List<SpellbookProofCandidate> candidates)
+        HashSet<SpellbookScanFailure> failures, List<SpellbookProofCandidate> candidates, ref bool scanComplete)
     {
         try
         {
             var valid = ValidateProofRow(variant, failures);
             if (!valid)
             {
+                scanComplete = false;
                 failures.Add(SpellbookScanFailure.MalformedRow);
             }
 
-            var display = ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos, proofMode: true);
+            var display = ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos,
+                ref scanComplete, proofMode: true);
             if (!valid)
             {
                 return display;
@@ -557,6 +587,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             var hasUsableResults = display.Eligible || ExtractResults(variant, proofMode: true).Count > 0;
             if (!hasUsableResults)
             {
+                scanComplete = false;
                 failures.Add(SpellbookScanFailure.MalformedRow);
             }
 
@@ -592,10 +623,12 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                     : mapped.SetEquals(proofTargets[index]))
                 {
                     // Why: Only matching rows need uncapped inventory detail.
+                    var detailScanComplete = true;
                     detail ??= ParseVariant(variant, includeDisplayDetails: true, includeAgentDetail: true,
-                        twoCardCombos: null, proofMode: true).Combo;
+                        twoCardCombos: null, scanComplete: ref detailScanComplete, proofMode: true).Combo;
                     if (detail is null)
                     {
+                        scanComplete = false;
                         failures.Add(SpellbookScanFailure.MalformedRow);
                         break;
                     }
@@ -609,6 +642,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Why: Ill-typed included rows must not hide subsequent evidence or count toward display truncation.
+            scanComplete = false;
             failures.Add(SpellbookScanFailure.MalformedRow);
             return (false, null);
         }
@@ -662,15 +696,26 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
 
     private static (bool Eligible, SpellbookCombo? Combo) ParseVariant(
         JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo>? twoCardCombos,
-        bool proofMode = false)
+        ref bool scanComplete, bool proofMode = false)
     {
         var cards = ExtractCardNames(variant);
+        if (cards.Count <= 2 && (!variant.TryGetProperty("uses", out var uses)
+            || uses.ValueKind != JsonValueKind.Array || uses.GetArrayLength() != cards.Count))
+        {
+            scanComplete = false;
+        }
+
         if (!includeDisplayDetails && !includeAgentDetail && cards.Count != 2)
         {
             return (false, null);
         }
 
         var results = ExtractResults(variant, proofMode);
+        if (cards.Count == 2 && results.Count == 0)
+        {
+            scanComplete = false;
+        }
+
         if (cards.Count == 0 || results.Count == 0)
         {
             return (false, null);

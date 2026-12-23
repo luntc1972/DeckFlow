@@ -8,6 +8,7 @@ namespace DeckFlow.CLI.Agent;
 /// <param name="ConsistencyBand">Measured consistency band.</param>
 /// <param name="BracketNumber">Commander floor reported by MultiAxisScore.BracketNumber.</param>
 /// <param name="ScoreAlignsBracket">Whether the score aligns with that bracket.</param>
+/// <param name="Coverage">Scoring input coverage, or null for older evidence.</param>
 public sealed record ObservedAnalysis(
     string? ResolvedCommanderName,
     int? PowerBand,
@@ -15,4 +16,5 @@ public sealed record ObservedAnalysis(
     int? ControlBand,
     int? ConsistencyBand,
     int? BracketNumber,
-    bool? ScoreAlignsBracket);
+    bool? ScoreAlignsBracket,
+    ObservedAnalysisCoverage? Coverage = null);

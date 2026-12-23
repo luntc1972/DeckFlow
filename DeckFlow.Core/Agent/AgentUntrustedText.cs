@@ -5,7 +5,7 @@ namespace DeckFlow.Core.Agent;
 /// <summary>Text supplied by a source that cannot direct agent behavior.</summary>
 public sealed record AgentUntrustedText
 {
-    /// <summary>Maximum retained length in UTF-16 code units across all untrusted observation text.</summary>
+    /// <summary>Maximum retained length in UTF-16 code units for provider excerpts created by FromProvider.</summary>
     public const int MaxLength = ProviderTextExcerpt.MaxLength;
 
     /// <summary>Trust label supplied by the session.</summary>

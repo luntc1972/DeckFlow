@@ -18,6 +18,12 @@ public sealed record CommanderSpellbookResult(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CommanderSpellbookProof? Proof { get; init; }
 
+    /// <summary>
+    /// Whether the included array was fully scanned for two-card combos. False when a next page exists.
+    /// Null when there is no next page and no included array is available.
+    /// </summary>
+    internal bool? IncludedComboScanComplete { get; init; }
+
     /// <summary>Two-card combos selected from all included variants during parsing.</summary>
     internal IReadOnlyList<TwoCardCombo>? TwoCardCombos { get; init; }
 }
