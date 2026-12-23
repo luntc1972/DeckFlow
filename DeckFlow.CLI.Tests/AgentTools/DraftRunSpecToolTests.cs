@@ -4,14 +4,17 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Core.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using RestSharp;
@@ -154,6 +157,71 @@ public sealed class DraftRunSpecToolTests
 
         Assert.Equal(AgentPoolMode.OriginalOnly, await fixture.RunInitAsync(spec));
         Assert.Equal(draft, File.ReadAllBytes(fixture.DraftPath));
+    }
+
+    [Theory]
+    [InlineData(AgentMode.Analyze)]
+    [InlineData(AgentMode.Tune)]
+    [InlineData(AgentMode.Trim)]
+    public async Task Draft_AnalysisFlagsMatchSeedDefaultsWithOverridesAndSurviveInit(AgentMode mode)
+    {
+        using var fixture = new Fixture(Deck());
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+        var draft = fixture.Read();
+        var expected = FeatureFlagSeedDefaults.SeedDefaults
+            .Where(flag => flag.Key.StartsWith("analysis.", StringComparison.Ordinal))
+            .ToDictionary(flag => flag.Key, flag => flag.Value);
+        Assert.Contains("analysis.multi-axis-score", expected.Keys);
+        Assert.Contains("analysis.manabase.plan-presence", expected.Keys);
+        Assert.Contains("analysis.manabase.cedh-interaction-lens", expected.Keys);
+
+        expected["analysis.multi-axis-score"] = true;
+        expected["analysis.manabase.plan-presence"] = false;
+        expected["analysis.manabase.cedh-interaction-lens"] = false;
+
+        Assert.Equal(expected.OrderBy(flag => flag.Key), draft.ToolSettings.FeatureFlags.OrderBy(flag => flag.Key));
+        Assert.DoesNotContain(draft.ToolSettings.FeatureFlags.Keys,
+            key => key.StartsWith("service.", StringComparison.Ordinal) || key.StartsWith("tool.", StringComparison.Ordinal));
+
+        var spec = mode == AgentMode.Analyze ? draft : draft with
+        {
+            Mode = mode,
+            ToolSettings = draft.ToolSettings with { Parameters = new Dictionary<string, string>() },
+        };
+        File.WriteAllBytes(fixture.DraftPath, AgentCommandJson.SerializeDraft(spec));
+
+        var sealedSpec = await fixture.ReadSealedSpecAsync(spec);
+        Assert.Equal(mode, sealedSpec.Mode);
+        Assert.Equal(expected.OrderBy(flag => flag.Key), sealedSpec.ToolSettings.FeatureFlags.OrderBy(flag => flag.Key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DraftFlagsIncludeFutureAnalysisDefault(bool enabled)
+    {
+        var seeds = new Dictionary<string, bool>(FeatureFlagSeedDefaults.SeedDefaults)
+        {
+            ["analysis.future-default"] = enabled,
+        };
+
+        var flags = DraftRunSpecTool.BuildDraftAnalysisFlags(seeds);
+
+        Assert.Equal(enabled, flags["analysis.future-default"]);
+    }
+
+    [Fact]
+    public async Task Init_SpecWithoutFeatureFlagsSealsNoFlags()
+    {
+        using var fixture = new Fixture(Deck());
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+        var json = JsonNode.Parse(File.ReadAllText(fixture.DraftPath))!.AsObject();
+        Assert.True(json["toolSettings"]!.AsObject().Remove("featureFlags"));
+        File.WriteAllText(fixture.DraftPath, json.ToJsonString());
+
+        var sealedSpec = await fixture.ReadSealedSpecAsync(fixture.Read());
+
+        Assert.Empty(sealedSpec.ToolSettings.FeatureFlags);
     }
 
     /// <summary>Checks multiple printings merge into one identity and one quantity per zone.</summary>
@@ -447,7 +515,10 @@ public sealed class DraftRunSpecToolTests
 
         internal AgentCommandRunSpec Read() => AgentCommandJson.Parse<AgentCommandRunSpec>(AgentCommandJson.ReadFile(DraftPath));
 
-        internal async Task<AgentPoolMode> RunInitAsync(AgentCommandRunSpec spec)
+        internal async Task<AgentPoolMode> RunInitAsync(AgentCommandRunSpec spec) =>
+            (await ReadSealedSpecAsync(spec)).Authorization.Pool.Mode;
+
+        internal async Task<AgentRunSpec> ReadSealedSpecAsync(AgentCommandRunSpec spec)
         {
             var facts = new FixtureFacts(spec.CanonicalCards);
             using var stdout = new StringWriter();
@@ -464,7 +535,7 @@ public sealed class DraftRunSpecToolTests
             using var json = JsonDocument.Parse(stdout.ToString());
             var runId = json.RootElement.GetProperty("runId").GetString()!;
             var store = new AgentRunStore(Root, probe, TimeProvider.System);
-            return store.Open(runId).Value!.RunSpec.Authorization.Pool.Mode;
+            return store.Open(runId).Value!.RunSpec;
         }
 
         private string? GetEnvironment(string name) => name == "MTG_DATA_DIR" ? Root : null;

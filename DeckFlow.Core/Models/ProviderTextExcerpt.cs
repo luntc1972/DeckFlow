@@ -16,10 +16,15 @@ public readonly record struct ProviderTextExcerpt
     public int OriginalLength { get; init; }
 
     /// <summary>Bounds provider prose without splitting a surrogate pair.</summary>
-    public static ProviderTextExcerpt From(string text)
+    public static ProviderTextExcerpt From(string text) => FromWithLimit(text, MaxLength);
+
+    /// <summary>Bounds text to the given number of UTF-16 code units without splitting a surrogate pair.</summary>
+    public static ProviderTextExcerpt FromWithLimit(string text, int maxLength)
     {
-        var length = Math.Min(text.Length, MaxLength);
-        if (length < text.Length && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
+        ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
+        var length = Math.Min(text.Length, maxLength);
+        if (length > 0 && length < text.Length
+            && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
         {
             length--;
         }

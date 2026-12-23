@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DeckFlow.Core.Analysis;
 
 namespace DeckFlow.Core.Analysis.Packets;
@@ -22,4 +23,9 @@ public sealed record DeckAnalysisPacketResult(
     IReadOnlyDictionary<string, string>? SetUpgradeCardText = null,
     DeckMultiAxisScore? Score = null,
     InteractionAudit? InteractionAudit = null,
-    WinConMap? WinConMap = null);
+    WinConMap? WinConMap = null)
+{
+    /// <summary>Coverage of the inputs used to compute a fresh score.</summary>
+    [JsonIgnore]
+    public AnalysisScoreInputCoverage? ScoreInputCoverage { get; init; }
+}

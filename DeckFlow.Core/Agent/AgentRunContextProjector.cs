@@ -1,3 +1,5 @@
+using DeckFlow.Core.Models;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Projects a run snapshot into the allowlisted agent status context.</summary>
@@ -22,22 +24,20 @@ public static class AgentRunContextProjector
             spec.Mode, spec.Format,
             spec.Commanders.Select(slot => new AgentContextCommander(
                 slot.CardId, names.GetValueOrDefault(slot.CardId), slot.Slot)).ToArray(),
-            spec.InitialStrategy,
-            spec.Goals.Select((goal, index) => new AgentContextGoal(index, goal.Kind, goal.Subject, goal.Priority,
-                goal.Unit, goal.Direction, goal.IsHard, goal.Floor, goal.Ceiling, goal.MinimumImprovement,
-                goal.RegressionTolerance)).ToArray(),
+            OwnerText(spec.InitialStrategy),
+            spec.Goals.Select(ProjectGoal).ToArray(),
             new AgentContextConstraints(
                 constraints.LockedCards.Select(Quantity).ToArray(),
                 constraints.ProhibitedCards.Select(Card).ToArray(),
-                constraints.RequiredPackages.Select(package => new AgentContextPackage(package.Id,
-                    package.Cards.Select(Quantity).ToArray(), package.RequiredConditions,
+                constraints.RequiredPackages.Select(package => new AgentContextPackage(OwnerText(package.Id),
+                    package.Cards.Select(Quantity).ToArray(), package.RequiredConditions.Select(OwnerText).ToArray(),
                     package.RequiresSpellbookEvidence)).ToArray(),
                 constraints.LegalQuantityExceptions.Select(Quantity).ToArray(),
                 constraints.GameChangerCap,
                 constraints.RemovableRequiredIntentCards.Select(Card).ToArray()),
             spec.CardIntents.Select(intent => new AgentContextCardIntent(intent.CardId,
-                names.GetValueOrDefault(intent.CardId), intent.CastIntent, intent.Required, intent.Roles,
-                intent.IntendedZone, intent.IntendedUse, intent.Authority, intent.Confidence)).ToArray(),
+                names.GetValueOrDefault(intent.CardId), intent.CastIntent, intent.Required, intent.Roles.Select(OwnerText).ToArray(),
+                intent.IntendedZone, OwnerText(intent.IntendedUse), intent.Authority, intent.Confidence)).ToArray(),
             ProjectPool(spec, revision, names),
             spec.CandidateBoards?.Select(board => new AgentContextCandidateBoard(
                 board.Kind, board.CardIds.Select(Card).ToArray())).ToArray(),
@@ -46,7 +46,8 @@ public static class AgentRunContextProjector
                     permission.Provider, permission.AllowedData)).ToArray()),
             authorization.BatchLimits,
             new AgentContextSettings(settings.Bracket, settings.CommanderRulesetId,
-                settings.GameChangerCatalogEffectiveDate))
+                settings.GameChangerCatalogEffectiveDate),
+            new AgentContextCapabilities(settings.IsAnalysisScoreEnabled()))
         {
             ContextSchemaVersion = contextSchemaVersion
         };
@@ -56,6 +57,17 @@ public static class AgentRunContextProjector
         AgentContextCardQuantity Quantity(AgentCardQuantity card) =>
             new(card.CardId, names.GetValueOrDefault(card.CardId), card.Quantity, card.Zone);
     }
+
+    private static AgentContextGoal ProjectGoal(AgentGoal goal, int index)
+    {
+        var isRoleCount = goal.Kind == AgentGoalKind.RoleCount;
+        return new AgentContextGoal(index, goal.Kind, isRoleCount ? goal.Subject : null,
+            isRoleCount ? null : OwnerText(goal.Subject), goal.Priority, goal.Unit, goal.Direction,
+            goal.IsHard, goal.Floor, goal.Ceiling, goal.MinimumImprovement, goal.RegressionTolerance);
+    }
+
+    private static AgentUntrustedText? OwnerText(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? null : AgentUntrustedText.FromExcerpt(ProviderTextExcerpt.FromWithLimit(text, 2000));
 
     private static AgentContextPool ProjectPool(
         AgentRunSpec spec, AgentDeckRevision revision, IReadOnlyDictionary<Guid, string> names)

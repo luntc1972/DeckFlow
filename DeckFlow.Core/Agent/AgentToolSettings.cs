@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using System.Globalization;
+using DeckFlow.Core.Analysis.Packets;
 
 namespace DeckFlow.Core.Agent;
 
@@ -27,6 +28,10 @@ public sealed record AgentToolSettings
 
     /// <summary>Feature settings used by tools.</summary>
     public IReadOnlyDictionary<string, bool> FeatureFlags { get; init; } = new Dictionary<string, bool>();
+
+    /// <summary>Checks whether the sealed settings explicitly enable analysis scoring.</summary>
+    public bool IsAnalysisScoreEnabled() =>
+        FeatureFlags.TryGetValue(DeckAnalysisPacketService.MultiAxisScoreFlag, out var enabled) && enabled;
 
     /// <summary>Normalized tool parameter settings.</summary>
     public IReadOnlyDictionary<string, string> Parameters { get; init; } = new Dictionary<string, string>();

@@ -20,7 +20,23 @@ public sealed partial class AgentCommandTests
     [Fact]
     public async Task Status_Context_IsOptInAndDeterministic()
     {
-        using var run = new Fixture();
+        const string strategy = "Preserve mana for interaction.";
+        const string subject = "Keep pressure while holding up mana.";
+        const string packageId = "island";
+        using var run = new Fixture(
+            goals:
+            [
+                new() { Kind = AgentGoalKind.StrategicAssessment, Unit = AgentGoalUnit.None, Subject = subject },
+                new() { Kind = AgentGoalKind.RequiredPackage, Unit = AgentGoalUnit.None, Subject = packageId }
+            ],
+            configureSpec: spec => spec with
+            {
+                InitialStrategy = strategy,
+                Constraints = spec.Constraints with
+                {
+                    RequiredPackages = [new() { Id = packageId, Cards = [spec.InitialDeck.Single(card => card.CardId == Land)] }]
+                }
+            });
         await run.InitAsync();
 
         var plain = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
@@ -34,6 +50,23 @@ public sealed partial class AgentCommandTests
 
         var context = expanded.GetProperty("context");
         Assert.Equal(1, context.GetProperty("contextSchemaVersion").GetInt32());
+        Assert.Equal(expanded.GetProperty("decklistRevisionId").GetGuid(), context.GetProperty("revisionId").GetGuid());
+        var strategyText = context.GetProperty("initialStrategy");
+        Assert.Equal("untrusted", Text(strategyText, "label"));
+        Assert.Equal(strategy, Text(strategyText, "text"));
+        Assert.False(strategyText.GetProperty("truncated").GetBoolean());
+        Assert.Equal(strategy.Length, strategyText.GetProperty("originalLength").GetInt32());
+        var goals = context.GetProperty("goals");
+        Assert.Equal(2, goals.GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, goals[0].GetProperty("subject").ValueKind);
+        Assert.Equal(subject, Text(goals[0].GetProperty("subjectText"), "text"));
+        var package = Assert.Single(context.GetProperty("constraints").GetProperty("requiredPackages").EnumerateArray());
+        var id = package.GetProperty("id");
+        Assert.Equal("untrusted", Text(id, "label"));
+        Assert.Equal(packageId, Text(id, "text"));
+        Assert.Equal(JsonValueKind.Null, goals[1].GetProperty("subject").ValueKind);
+        Assert.Equal(id.GetRawText(), goals[1].GetProperty("subjectText").GetRawText());
+        Assert.False(context.GetProperty("capabilities").GetProperty("analysisScoreEnabled").GetBoolean());
         Assert.Equal(context.GetRawText(), (await ReadContextStatusAsync(run)).GetProperty("context").GetRawText());
     }
 
@@ -295,6 +328,7 @@ public sealed partial class AgentCommandTests
     public async Task Status_Context_MatchesDocumentationExample()
     {
         using var run = new Fixture();
+        const string packageId = "mana-base";
         var runId = Guid.Parse("10000000-0000-0000-0000-000000000001");
         const string deckHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         var revision = new AgentDeckRevision
@@ -328,6 +362,36 @@ public sealed partial class AgentCommandTests
                     IsHard = true,
                     Floor = 100,
                     Ceiling = 100
+                },
+                new()
+                {
+                    Kind = AgentGoalKind.RequiredPackage,
+                    Subject = packageId,
+                    Unit = AgentGoalUnit.None,
+                    Direction = AgentGoalDirection.Maintain
+                }
+            ],
+            Constraints = new()
+            {
+                RequiredPackages =
+                [
+                    new()
+                    {
+                        Id = packageId,
+                        Cards = [Card(Land)],
+                        RequiredConditions = ["Keep blue mana available"]
+                    }
+                ]
+            },
+            CardIntents =
+            [
+                new()
+                {
+                    CardId = Land,
+                    CastIntent = AgentCastIntent.Normal,
+                    Roles = ["mana source"],
+                    IntendedZone = AgentZone.MainDeck,
+                    Authority = AgentAuthority.User
                 }
             ],
             Pool = pool,

@@ -42,10 +42,12 @@ public sealed class AgentRunSpecDraftService
     /// <summary>Loads the deck, resolves canonical identities and builds the draft specification.</summary>
     /// <param name="source">The deck URL when <paramref name="isUrl"/> is true; otherwise pasted deck text.</param>
     /// <param name="isUrl">Whether <paramref name="source"/> is a deck URL.</param>
+    /// <param name="featureFlags">Feature flags to seal into the drafted tool settings.</param>
     /// <param name="cancellationToken">Cancels loading and Scryfall resolution.</param>
     public async Task<AgentRunSpecDraftResult> DraftAsync(
         string source,
         bool isUrl,
+        IReadOnlyDictionary<string, bool> featureFlags,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -128,6 +130,7 @@ public sealed class AgentRunSpecDraftService
             KnowledgeSource = AgentProvider.Local,
             ToolSettings = new()
             {
+                FeatureFlags = featureFlags,
                 Parameters = new Dictionary<string, string> { [AnalyzeMaxLineageDepth] = DefaultLineageDepth }
             },
             Commanders = commanders,

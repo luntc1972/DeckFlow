@@ -219,9 +219,11 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         }
 
         var twoCardCombos = new List<TwoCardCombo>();
+        var hasNext = doc.RootElement.TryGetProperty("next", out var next)
+            && next.ValueKind != JsonValueKind.Null;
+        var includedScanComplete = true;
         var (included, includedTotal) = ParseCappedVariants<SpellbookCombo>(
-            results, "included", MaxIncluded, includeAgentDetail, scanPastCap: true,
-            (variant, includeDisplayDetails) => ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos));
+            results, "included", MaxIncluded, includeAgentDetail, scanPastCap: true, ParseIncludedVariant);
         var (almostIncluded, almostTotal) = ParseCappedVariants<SpellbookAlmostCombo>(
             results, "almostIncluded", MaxAlmostIncluded, includeAgentDetail, scanPastCap: includeAgentDetail,
             (variant, includeDisplayDetails) => ParseAlmostVariant(variant, deckCardKeys, includeDisplayDetails, includeAgentDetail));
@@ -235,8 +237,27 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 AlmostTotal = almostTotal,
                 AlmostReturned = almostIncluded.Length,
             },
+            IncludedComboScanComplete = hasNext ? false
+                : results.TryGetProperty("included", out var includedArray) && includedArray.ValueKind == JsonValueKind.Array
+                    ? includedScanComplete
+                    : null,
             TwoCardCombos = twoCardCombos,
         };
+
+        (bool Eligible, SpellbookCombo? Combo) ParseIncludedVariant(JsonElement variant, bool includeDisplayDetails)
+        {
+            try
+            {
+                return ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos,
+                    ref includedScanComplete);
+            }
+            catch (InvalidOperationException) when (!includeDisplayDetails)
+            {
+                includedScanComplete = false;
+                // Keep counting unclassifiable variants toward the agent's possible total.
+                return (true, null);
+            }
+        }
     }
 
     private static (T[] Returned, int? Total) ParseCappedVariants<T>(
@@ -289,15 +310,27 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     }
 
     private static (bool Eligible, SpellbookCombo? Combo) ParseVariant(
-        JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo> twoCardCombos)
+        JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo> twoCardCombos,
+        ref bool scanComplete)
     {
         var cards = ExtractCardNames(variant);
+        if (cards.Count <= 2 && (!variant.TryGetProperty("uses", out var uses)
+            || uses.ValueKind != JsonValueKind.Array || uses.GetArrayLength() != cards.Count))
+        {
+            scanComplete = false;
+        }
+
         if (!includeDisplayDetails && !includeAgentDetail && cards.Count != 2)
         {
             return (false, null);
         }
 
         var results = ExtractResults(variant);
+        if (cards.Count == 2 && results.Count == 0)
+        {
+            scanComplete = false;
+        }
+
         if (cards.Count == 0 || results.Count == 0)
         {
             return (false, null);
