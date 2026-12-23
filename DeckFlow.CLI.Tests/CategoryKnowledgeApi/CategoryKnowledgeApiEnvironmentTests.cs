@@ -54,6 +54,41 @@ public sealed class CategoryKnowledgeApiEnvironmentTests
         Assert.Equal(FileSentinel, options.ApiKey);
     }
 
+    /// <summary>Accepts HTTPS and loopback HTTP base URLs from the environment.</summary>
+    [Theory]
+    [InlineData("http://localhost:5000")]
+    [InlineData("http://127.0.0.1:5000")]
+    [InlineData("http://[::1]:5000")]
+    [InlineData("https://deckflow.test")]
+    public void FromEnvironment_HttpsOrLoopbackHttp_AcceptsBaseUrl(string url)
+    {
+        var options = CategoryKnowledgeApiClientOptions.FromEnvironment(name => name switch
+        {
+            CategoryKnowledgeApiClientOptions.KeyEnvVar => "env-key",
+            CategoryKnowledgeApiClientOptions.UrlEnvVar => url,
+            _ => null
+        });
+
+        Assert.Equal(new Uri(url), options.BaseUrl);
+    }
+
+    /// <summary>Rejects remote HTTP without disclosing the configured host.</summary>
+    [Fact]
+    public void FromEnvironment_NonLoopbackHttp_ThrowsWithoutDisclosingUrl()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            CategoryKnowledgeApiClientOptions.FromEnvironment(name => name switch
+            {
+                CategoryKnowledgeApiClientOptions.KeyEnvVar => "env-key",
+                CategoryKnowledgeApiClientOptions.UrlEnvVar => "http://www.deckflow.gg",
+                _ => null
+            }));
+
+        Assert.Contains("DECKFLOW_AGENT_API_URL", error.Message);
+        Assert.Contains("requires https except for a loopback address", error.Message);
+        Assert.DoesNotContain("www.deckflow.gg", error.Message);
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("unreadable")]

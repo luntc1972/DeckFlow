@@ -26,7 +26,7 @@ public sealed class CategoryKnowledgeApiClientOptions
     /// Reads options from the environment. Messages name variables, never values.
     /// </summary>
     /// <param name="getEnv">Environment lookup, e.g. <see cref="Environment.GetEnvironmentVariable(string)"/>.</param>
-    /// <exception cref="InvalidOperationException">The key is unavailable or the URL is not an absolute http(s) URL.</exception>
+    /// <exception cref="InvalidOperationException">The key is unavailable or the URL is not an absolute HTTPS URL or loopback HTTP URL.</exception>
     public static CategoryKnowledgeApiClientOptions FromEnvironment(Func<string, string?> getEnv)
     {
         ArgumentNullException.ThrowIfNull(getEnv);
@@ -47,6 +47,11 @@ public sealed class CategoryKnowledgeApiClientOptions
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
         {
             throw new InvalidOperationException($"{UrlEnvVar} is not an absolute http(s) URL");
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
+        {
+            throw new InvalidOperationException($"{UrlEnvVar} requires https except for a loopback address");
         }
 
         return new CategoryKnowledgeApiClientOptions { BaseUrl = uri, ApiKey = key };

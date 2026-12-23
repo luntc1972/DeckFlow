@@ -137,7 +137,7 @@ Environment variables:
 
 - `MTG_DATA_DIR`: fallback existing data directory when `--data-dir` is omitted.
 - `DECKFLOW_AGENT_API_URL`: prod API base URL; defaults to `https://www.deckflow.gg`
-  when unset or blank. Must be an absolute HTTP or HTTPS URL; surrounding whitespace is trimmed.
+  when unset or blank. Must be an absolute HTTPS URL that does not redirect (plain HTTP only for a loopback address); surrounding whitespace is trimmed.
 - `DECKFLOW_AGENT_API_KEY_FILE`: path to a private UTF-8 file of at most 4096 bytes
   containing the site's configured key. For supervised runs, place it at
   `<private-dir>/agent-api.key` with mode `0600` and use the launcher. On WSL, keep

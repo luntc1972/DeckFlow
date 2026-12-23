@@ -33,4 +33,4 @@ OperationId is a correlation ID and an in-flight de-duplication key for the UI a
 - Verify exhaustion behavior per counter and deadline, including finish after exhaustion.
 - Verify reconnect and cancellation against an existing conversation job. Reloading must not start a second job.
 - Verify finish can select an ancestor while the current revision differs.
-- Verify zero external calls when a provider is not authorized.
+- Verify zero external calls when a provider is not authorized. The sealed permissions govern calls after init, and the owner's init may resolve cards at Scryfall and look up categories for the card names at the DeckFlow production API when the owner provides a key.

@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using DeckFlow.Core.Storage;
@@ -52,6 +53,13 @@ internal sealed partial class CategoryCacheSchema
     /// <param name="ensureRetentionFingerprint">Checks the queue column even when schema initialization is cached.</param>
     internal async Task EnsureSchemaAsync(CancellationToken cancellationToken = default, bool ensureRetentionFingerprint = false)
     {
+        // Why: A read-only snapshot must let queries validate the schema without trying to change it.
+        if (_connectionInfo.IsSqlite
+            && new SqliteConnectionStringBuilder(_connectionInfo.ConnectionString).Mode == SqliteOpenMode.ReadOnly)
+        {
+            return;
+        }
+
         var state = SchemaStates.GetOrAdd((_connectionInfo.Provider, _connectionInfo.ConnectionString), _ => new SchemaState());
         if (state.IsComplete && !ensureRetentionFingerprint)
         {

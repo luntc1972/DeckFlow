@@ -19,6 +19,8 @@ internal sealed class AgentWorkflowFixture : IDisposable
     private readonly FixedClock _clock = new();
     private readonly Probe _probe = new();
 
+    internal TimeProvider Clock => _clock;
+
     internal AgentWorkflowFixture(AgentRunInitRequest request, int proposals = 12, string? sealedRulesetId = null)
     {
         Spec = Assert.IsType<AgentRunSpec>(Initialize(request, proposals).Spec);

@@ -3,6 +3,7 @@ using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -43,11 +44,12 @@ internal sealed class AgentCommands : Command
         IAgentRunRootProbe? rootProbe,
         Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
         Func<ServiceProvider>? cardResolutionServices,
-        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory)
+        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory,
+        Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
     {
         var group = new AgentCommands(
             new AgentCommandSession(getEnvironment, stdin, clock ?? TimeProvider.System, rootProbe, observationFactory,
-                cardResolutionServices, goalEvidenceProducerFactory),
+                cardResolutionServices, goalEvidenceProducerFactory, apiRoleServices),
             stdout, stderr);
         group.Configure();
         return group;
