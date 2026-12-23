@@ -78,6 +78,13 @@ internal static class AgentCliEnvelopeParser
             return new(null, AgentCliEnvelopeProblem.WrongCommand, null);
         }
 
+        var ok = Property(root, "ok").ValueKind;
+        var expectsAssignedRunId = agent && command == "init" && invocation.ExpectsAssignedRunId;
+        if (expectsAssignedRunId && ok is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return new(null, AgentCliEnvelopeProblem.NotJson, null);
+        }
+
         var data = Property(root, "data");
         Guid? runId = null;
         if (agent)
@@ -100,7 +107,9 @@ internal static class AgentCliEnvelopeParser
                 runId = id;
             }
 
-            if (runId != invocation.RunId)
+            if (expectsAssignedRunId
+                ? ok == JsonValueKind.True && (runId is null || runId == Guid.Empty)
+                : runId != invocation.RunId)
             {
                 return new(null, AgentCliEnvelopeProblem.WrongRunId, null);
             }
@@ -112,7 +121,7 @@ internal static class AgentCliEnvelopeParser
             invocation.Family,
             version,
             command,
-            Property(root, "ok").ValueKind == JsonValueKind.True,
+            ok == JsonValueKind.True,
             runId,
             ReadString(Property(root, "previewId")),
             CloneValue(data),

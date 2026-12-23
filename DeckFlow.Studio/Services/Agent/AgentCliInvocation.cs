@@ -17,4 +17,8 @@ internal sealed record AgentCliInvocation(
     Guid? RunId,
     Guid OperationId,
     byte[]? Stdin,
-    TimeSpan? Timeout);
+    TimeSpan? Timeout)
+{
+    /// <summary>Whether init is expected to assign the run ID in its reply.</summary>
+    public bool ExpectsAssignedRunId { get; init; }
+}

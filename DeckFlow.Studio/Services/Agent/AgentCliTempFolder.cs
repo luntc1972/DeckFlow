@@ -35,12 +35,44 @@ internal sealed class AgentCliTempFolder : IDisposable
     internal string GetPath(string fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or ".." ||
+            fileName.IndexOfAny(['/', '\\', ':']) >= 0 ||
             fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
             throw new ArgumentException("Expected a temporary file name.", nameof(fileName));
         }
 
         return Path.Combine(_path, fileName);
+    }
+
+    /// <summary>Writes a new UTF-8 text file without a byte order mark and returns its absolute path.</summary>
+    internal async Task<string> WriteAllTextAsync(string fileName, string text, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        var path = GetPath(fileName);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Publish the complete file with a move that refuses to replace an existing file.
+        var stagedPath = Path.Combine(_path, Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            await File.WriteAllTextAsync(stagedPath, text, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(stagedPath, path);
+            return path;
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(stagedPath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Folder disposal retries cleanup if the file is still in use.
+            }
+
+            throw;
+        }
     }
 
     /// <inheritdoc />

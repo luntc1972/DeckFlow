@@ -42,6 +42,46 @@ public sealed class AgentCliRealProcessTests
         }
     }
 
+    /// <summary>Checks that malformed init input produces an error before a run is created.</summary>
+    [Fact]
+    public async Task RunAsync_RealCliInitWithMalformedSpec_ReturnsErrorWithoutCreatingRun()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var cliPath = FindCli();
+        Assert.True(File.Exists(cliPath), $"The CLI apphost is missing at {cliPath}. Build the CLI for the test configuration and framework.");
+
+        var runRoot = Directory.CreateTempSubdirectory("DeckFlowStudioCli-");
+        try
+        {
+            var specPath = Path.Combine(runRoot.FullName, "run spec.json");
+            var budgetPath = Path.Combine(runRoot.FullName, "run budget.json");
+            File.WriteAllText(specPath, "{");
+            File.WriteAllText(budgetPath, "{}");
+            await using var provider = BuildProvider(cliPath, runRoot.FullName);
+            var runner = provider.GetRequiredService<IAgentCliRunner>();
+            var invocation = AgentCliCommands.Init(specPath, budgetPath, Guid.NewGuid(), AgentCliLimits.Default);
+            var result = await runner.RunAsync(invocation);
+            var parsed = AgentCliEnvelopeParser.Parse(result, invocation);
+
+            Assert.True(result.ExitCode == 2,
+                $"Expected CLI exit code 2, got {result.ExitCode} ({result.Completion}). {result.StartProblem} {result.StderrTail}");
+            Assert.Equal(AgentCliEnvelopeProblem.None, parsed.Problem);
+            var envelope = Assert.IsType<AgentCliEnvelope>(parsed.Envelope);
+            Assert.False(envelope.Ok);
+            Assert.Equal("MalformedInput", envelope.ErrorCode);
+            Assert.Null(envelope.RunId);
+            Assert.False(Directory.Exists(Path.Combine(runRoot.FullName, "agent-runs")));
+        }
+        finally
+        {
+            runRoot.Delete(recursive: true);
+        }
+    }
+
     /// <summary>Checks the real CLI's early input error without loading a deck.</summary>
     [Fact]
     public async Task Draft_ExistingOutputFile_ReturnsInputError()
