@@ -14,15 +14,16 @@
         font-size: var(--fs-meta);
         font-weight: bold;
     }
+}
 
-    .wizard-navigation {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--sp-2);
-    }
+.wizard-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
 }
 
 section {
+    overflow-wrap: anywhere;
     margin-block: var(--sp-3);
     padding: var(--sp-3);
     border: 1px solid var(--studio-border);
@@ -38,12 +39,16 @@ label {
     margin-block: var(--sp-2);
 }
 
-textarea {
+.form-control,
+.form-select {
     display: block;
     inline-size: 100%;
+}
+
+textarea {
     min-block-size: 6rem;
 }
 
 dd {
-    overflow-wrap: anywhere;
+    margin-inline-start: 0;
 }

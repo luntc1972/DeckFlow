@@ -7,6 +7,7 @@ using DeckFlow.Studio.Pages;
 using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests;
@@ -17,6 +18,7 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     /// <summary>Registers the sample-data run service for the Workbench.</summary>
     public AgentWorkbenchPolishTests()
     {
+        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
         Services.AddPreviewAgentWorkbench();
     }
 

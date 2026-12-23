@@ -54,10 +54,11 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
 
     /// <summary>Checks that pool authority is deliberate and Trim has a sealed pool.</summary>
     [Fact]
-    public void WizardRequiresAllLegalApprovalAndLocksTrimPool()
+    public void Continue_AllLegalAndTrimModes_RequiresApprovalAndLocksTrimPool()
     {
-        var wizard = RenderWizard(_ => { });
-        wizard.Find("textarea").Input("1 Commander");
+        var wizard = RenderWizard(_ => { }, successful: true);
+        wizard.Find("input[type=url]").Input("https://archidekt.com/decks/123");
+        Button(wizard, "Draft deck").Click();
         Button(wizard, "Continue").Click();
         wizard.FindAll("select")[1].Change("AllLegal");
 
@@ -73,13 +74,14 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
 
     /// <summary>Checks that path-shaped pasted input is sent as decklist text.</summary>
     [Fact]
-    public void WizardKeepsPastedInputAsText()
+    public void DraftDeck_PathShapedPastedInput_SendsDecklistText()
     {
         AgentDraftRunSpecRequest? captured = null;
         var wizard = RenderWizard(request => captured = request);
         Assert.True(Button(wizard, "Continue").HasAttribute("disabled"));
 
         const string source = @"C:\decks\sample.txt";
+        wizard.Find("select").Change("DecklistText");
         wizard.Find("textarea").Input(source);
         Button(wizard, "Draft deck").Click();
 
@@ -90,8 +92,9 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
 
     /// <summary>Checks that the reviewed Trim request keeps the original pool and omits Analyze settings.</summary>
     [Fact]
-    public void WizardInitializesReviewedTrimPolicy()
+    public void InitializeRun_ReviewedTrim_UsesOriginalPoolAndOmitsLineageSettings()
     {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         var draft = new AgentRunDraftState();
         AgentInitializeRunRequest? initialized = null;
         var commanderId = Guid.Parse("b3694291-47f0-4644-8d9c-24587506ad3a");
@@ -120,7 +123,7 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
             })
             .Add(p => p.OnInitialize, (AgentInitializeRunRequest? request) => { initialized = request; }));
 
-        wizard.Find("textarea").Input("1 Commander");
+        wizard.Find("input[type=url]").Input("https://archidekt.com/decks/123");
         Button(wizard, "Draft deck").Click();
         Assert.Contains("Imported cards: 1", wizard.Markup);
 
@@ -129,7 +132,7 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Button(wizard, "Continue").Click();
         Button(wizard, "Continue").Click();
         Assert.DoesNotContain("Maximum lineage depth", wizard.Markup);
-        Button(wizard, "Initialize").Click();
+        Button(wizard, "Initialize run").Click();
 
         Assert.NotNull(initialized);
         Assert.Equal(AgentMode.Trim, initialized.Spec.Mode);
@@ -483,8 +486,9 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Assert.Contains("Provider timed out.", evidence.Markup);
     }
 
-    private IRenderedComponent<RunSetupWizard> RenderWizard(Action<AgentDraftRunSpecRequest> inspect)
+    private IRenderedComponent<RunSetupWizard> RenderWizard(Action<AgentDraftRunSpecRequest> inspect, bool successful = false)
     {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         var draft = new AgentRunDraftState();
         return Render<RunSetupWizard>(parameters => parameters
             .Add(p => p.Draft, draft)
@@ -493,7 +497,9 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
             .Add(p => p.OnDraft, (AgentDraftRunSpecRequest request) =>
             {
                 inspect(request);
-                draft.Import = AgentWorkbenchResult<AgentRunSpecDraft>.NotConnected(Guid.Empty, "Not connected.");
+                draft.Import = successful
+                    ? AgentRunSetupWizardTests.SuccessfulDraft()
+                    : AgentWorkbenchResult<AgentRunSpecDraft>.NotConnected(Guid.Empty, "Not connected.");
             }));
     }
 
