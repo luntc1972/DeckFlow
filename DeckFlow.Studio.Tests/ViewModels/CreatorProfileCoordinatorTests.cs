@@ -25,6 +25,27 @@ namespace DeckFlow.Studio.Tests.ViewModels;
 /// </summary>
 public sealed class CreatorProfileCoordinatorTests
 {
+    /// <summary>Verifies that profile runs preserve the lookup slug while sanitizing the upsert log.</summary>
+    [Fact]
+    public async Task RunAsync_SlugContainsControlCharacters_SanitizesLogAndPreservesRunSlug()
+    {
+        const string slug = "sam\r\n\u001Bple";
+        var sources = new FakeCreatorProfileSourceStore();
+        var logger = new FakeLogger<CreatorProfileCoordinator>();
+        var coordinator = Build(sources, buildDetailedAsync: (runSlug, platform, _) =>
+        {
+            Assert.Equal(slug, runSlug);
+            return Task.FromResult(NewBuildResult(runSlug, platform));
+        }, logger: logger);
+
+        await coordinator.RunAsync(new CreatorProfileInputModel { Slug = slug, Username = "user", Platform = "archidekt" });
+
+        Assert.Equal(slug, Assert.Single(sources.Upserts).Slug);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Equal("Upserting creator profile source for sample on archidekt with username user.", entry.Message);
+    }
+
     [Fact]
     public void Index_RendersEmptyForm()
     {

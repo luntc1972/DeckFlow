@@ -116,7 +116,7 @@ public sealed class CreatorWhitelistPoolBuilder
         {
             _logger.LogWarning(
                 "Creator whitelist validation saw upstream failures for creator {CreatorSlug}; returning accepted subset only.",
-                creatorSlug);
+                StudioRequestGuard.SanitizeForLog(creatorSlug));
         }
 
         return new CreatorWhitelistPoolBuildResult

@@ -57,12 +57,12 @@ public sealed class CreatorStyleCoordinator(
         }
         catch (OperationCanceledException)
         {
-            logger.LogWarning("Creator-style packet build canceled for creator {CreatorSlug}.", request.CreatorSlug);
+            logger.LogWarning("Creator-style packet build canceled for creator {CreatorSlug}.", StudioRequestGuard.SanitizeForLog(request.CreatorSlug));
             return (CreatorStylePacketResult.NoticeOnly("The request was canceled before a critique could be generated. Try again."), summaries);
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Creator-style packet build failed for creator {CreatorSlug}.", request.CreatorSlug);
+            logger.LogError(exception, "Creator-style packet build failed for creator {CreatorSlug}.", StudioRequestGuard.SanitizeForLog(request.CreatorSlug));
             return (CreatorStylePacketResult.NoticeOnly("Something went wrong building the critique packet. Try again in a few minutes."), summaries);
         }
     }

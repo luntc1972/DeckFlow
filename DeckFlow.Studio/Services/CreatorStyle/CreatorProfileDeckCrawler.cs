@@ -110,7 +110,7 @@ public sealed class CreatorProfileDeckCrawler
             if (!forceRefresh && isFresh && !cacheEntries.Any(entry =>
                     entry.Platform == account.Platform && ownedDeckIds.Contains(entry.DeckId) && !IsCurrentCacheFormat(entry)))
             {
-                _logger.LogDebug("Serving creator {CreatorSlug} account {AccountUsername} from warm cache.", creatorSlug, account.Username);
+                _logger.LogDebug("Serving creator {CreatorSlug} account {AccountUsername} from warm cache.", StudioRequestGuard.SanitizeForLog(creatorSlug), account.Username);
                 accountSamples = RebuildOwnedSamples(cacheEntries, account, ownedDeckIds, source);
             }
             else
@@ -247,7 +247,7 @@ public sealed class CreatorProfileDeckCrawler
             slug, deck.Platform, deck.DeckId, cancellationToken).ConfigureAwait(false);
         if (entry is null)
         {
-            _logger.LogWarning("Could not refresh manual deck {DeckId} for {CreatorSlug}: {Error}", deck.DeckId, slug, error);
+            _logger.LogWarning("Could not refresh manual deck {DeckId} for {CreatorSlug}: {Error}", deck.DeckId, StudioRequestGuard.SanitizeForLog(slug), error);
             return;
         }
 
@@ -316,7 +316,7 @@ public sealed class CreatorProfileDeckCrawler
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Could not import {Platform} deck {DeckId} for {CreatorSlug}.", platform, deckId, slug);
+            _logger.LogWarning(ex, "Could not import {Platform} deck {DeckId} for {CreatorSlug}.", platform, deckId, StudioRequestGuard.SanitizeForLog(slug));
             return (null, "The deck could not be imported. Check the URL and try again.");
         }
     }
@@ -400,7 +400,7 @@ public sealed class CreatorProfileDeckCrawler
             return true;
         }
 
-        _logger.LogWarning("Creator {CreatorSlug} has unsupported platform {Platform}; skipping account {AccountUsername}.", creatorSlug, account.Platform, account.Username);
+        _logger.LogWarning("Creator {CreatorSlug} has unsupported platform {Platform}; skipping account {AccountUsername}.", StudioRequestGuard.SanitizeForLog(creatorSlug), account.Platform, account.Username);
         return false;
     }
 
@@ -517,7 +517,7 @@ public sealed class CreatorProfileDeckCrawler
 
         if (listing.HasUpstreamFailure)
         {
-            _logger.LogWarning("Archidekt enumeration failed for {CreatorSlug}; leaving freshness stamp untouched.", creatorSlug);
+            _logger.LogWarning("Archidekt enumeration failed for {CreatorSlug}; leaving freshness stamp untouched.", StudioRequestGuard.SanitizeForLog(creatorSlug));
             return new AccountCrawlResult(RebuildOwnedSamples(cacheEntries, account, context.OwnedDeckIds, source), false, false);
         }
 
@@ -556,7 +556,7 @@ public sealed class CreatorProfileDeckCrawler
             if (cacheEntry.Size > StapleStripper.MaxDeckSize)
             {
                 context.Skipped.Add(OversizedDeck(account.Platform, account.Username, summary.Id, cacheEntry.DeckName, cacheEntry.Size));
-                _logger.LogDebug("Skipping oversized Archidekt deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.Id, creatorSlug, cacheEntry.Size);
+                _logger.LogDebug("Skipping oversized Archidekt deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.Id, StudioRequestGuard.SanitizeForLog(creatorSlug), cacheEntry.Size);
                 continue;
             }
 
@@ -610,7 +610,7 @@ public sealed class CreatorProfileDeckCrawler
 
         if (listing.HasUpstreamFailure)
         {
-            _logger.LogWarning("Moxfield enumeration failed for {CreatorSlug}; leaving freshness stamp untouched.", creatorSlug);
+            _logger.LogWarning("Moxfield enumeration failed for {CreatorSlug}; leaving freshness stamp untouched.", StudioRequestGuard.SanitizeForLog(creatorSlug));
             return new AccountCrawlResult(RebuildOwnedSamples(cacheEntries, account, ownedDeckIds, source), false, false);
         }
 
@@ -622,7 +622,7 @@ public sealed class CreatorProfileDeckCrawler
             // Why: Mirror the Archidekt size check to avoid a paced request and let a complete listing prune stale rows.
             if (summary.MainboardCount > StapleStripper.MaxDeckSize)
             {
-                _logger.LogDebug("Skipping oversized Moxfield deck {DeckId} for {CreatorSlug} with listing count {MainboardCount}.", summary.PublicId, creatorSlug, summary.MainboardCount);
+                _logger.LogDebug("Skipping oversized Moxfield deck {DeckId} for {CreatorSlug} with listing count {MainboardCount}.", summary.PublicId, StudioRequestGuard.SanitizeForLog(creatorSlug), summary.MainboardCount);
                 continue;
             }
 
@@ -641,14 +641,14 @@ public sealed class CreatorProfileDeckCrawler
             var imported = await ImportMoxfieldAsync(summary.PublicId, cancellationToken).ConfigureAwait(false);
             if (imported is null)
             {
-                _logger.LogWarning("Moxfield deck {DeckId} import timed out for {CreatorSlug}; stopping crawl and leaving freshness stamp untouched.", summary.PublicId, creatorSlug);
+                _logger.LogWarning("Moxfield deck {DeckId} import timed out for {CreatorSlug}; stopping crawl and leaving freshness stamp untouched.", summary.PublicId, StudioRequestGuard.SanitizeForLog(creatorSlug));
                 await FlushAttributionsAsync(context).ConfigureAwait(false);
                 var fallback = await ServeListedCacheAsync(source, account, ownedDeckIds, listing, cancellationToken).ConfigureAwait(false);
                 return new AccountCrawlResult(fallback, false, hasUncachedSample);
             }
             if (imported.Source == MoxfieldImportSource.CommanderSpellbookFallback)
             {
-                _logger.LogWarning("Moxfield deck {DeckId} for {CreatorSlug} came from the Spellbook fallback; stopping crawl and leaving freshness stamp untouched.", summary.PublicId, creatorSlug);
+                _logger.LogWarning("Moxfield deck {DeckId} for {CreatorSlug} came from the Spellbook fallback; stopping crawl and leaving freshness stamp untouched.", summary.PublicId, StudioRequestGuard.SanitizeForLog(creatorSlug));
                 await FlushAttributionsAsync(context).ConfigureAwait(false);
                 var fallback = await ServeListedCacheAsync(source, account, ownedDeckIds, listing, cancellationToken).ConfigureAwait(false);
                 return new AccountCrawlResult(fallback, false, hasUncachedSample);
@@ -662,7 +662,7 @@ public sealed class CreatorProfileDeckCrawler
             if (cacheEntry.Size > StapleStripper.MaxDeckSize)
             {
                 context.Skipped.Add(OversizedDeck(account.Platform, account.Username, summary.PublicId, cacheEntry.DeckName, cacheEntry.Size));
-                _logger.LogDebug("Skipping oversized Moxfield deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.PublicId, creatorSlug, cacheEntry.Size);
+                _logger.LogDebug("Skipping oversized Moxfield deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.PublicId, StudioRequestGuard.SanitizeForLog(creatorSlug), cacheEntry.Size);
                 continue;
             }
 
@@ -686,7 +686,7 @@ public sealed class CreatorProfileDeckCrawler
         await FlushAttributionsAsync(context).ConfigureAwait(false);
         if (listing.IsTruncated)
         {
-            _logger.LogWarning("Moxfield listing for {CreatorSlug} was truncated; preserving cache rows not returned by the listing.", creatorSlug);
+            _logger.LogWarning("Moxfield listing for {CreatorSlug} was truncated; preserving cache rows not returned by the listing.", StudioRequestGuard.SanitizeForLog(creatorSlug));
         }
         else
         {
@@ -732,7 +732,7 @@ public sealed class CreatorProfileDeckCrawler
         {
             _logger.LogWarning(
                 "Could not cache deck {DeckId} for creator {CreatorSlug} on {Platform} and account {AccountUsername}; the raw deck id is in use on another platform or the account was removed.",
-                entry.DeckId, entry.CreatorSlug, account.Platform, account.Username);
+                entry.DeckId, StudioRequestGuard.SanitizeForLog(entry.CreatorSlug), account.Platform, account.Username);
         }
 
         return cached;

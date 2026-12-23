@@ -586,6 +586,29 @@ public sealed class CreatorProfileDeckCrawlerTests
         Assert.Empty(moxfieldImporter.ImportedDeckIds);
     }
 
+    /// <summary>Verifies that the unsupported-platform warning sanitizes the creator slug.</summary>
+    [Fact]
+    public async Task CrawlAsync_UnsupportedPlatformWithControlCharactersInSlug_LogsSanitizedSlug()
+    {
+        const string slug = "sn\r\n\u001Bail";
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await harness.ProfileStore.UpsertAsync(new CreatorProfileSource
+        {
+            Slug = slug,
+            Platform = "deckstats",
+            ProfileUsername = "snail",
+            UpdatedUtc = now
+        });
+        var logger = new CapturingLogger<CreatorProfileDeckCrawler>();
+        var crawler = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, logger: logger);
+
+        Assert.Empty(await crawler.CrawlAsync(slug));
+
+        Assert.Contains(logger.Entries, entry => HasState(entry, "Platform", "deckstats") && HasState(entry, "CreatorSlug", "snail"));
+        Assert.DoesNotContain(logger.Entries, entry => HasState(entry, "CreatorSlug", slug));
+    }
+
     [Fact]
     public async Task CrawlAsync_UnsupportedPlatform_LogsWarningAndReturnsEmptyWithoutUpstreamCalls()
     {

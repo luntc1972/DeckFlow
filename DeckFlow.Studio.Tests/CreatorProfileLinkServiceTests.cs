@@ -145,6 +145,22 @@ public sealed class CreatorProfileLinkServiceTests
         Assert.Equal(cancelled ? Array.Empty<LogLevel>() : new[] { LogLevel.Warning }, logger.Levels);
     }
 
+    /// <summary>Verifies that an accounts lookup failure logs a sanitized slug.</summary>
+    [Fact]
+    public async Task GetAccountsAsync_StoreFailsWithControlCharactersInSlug_LogsSanitizedSlug()
+    {
+        const string slug = "sam\r\n\u001Bple";
+        var sources = new FakeCreatorProfileSourceStore { AccountReadException = new InvalidOperationException("unavailable") };
+        var logger = new FakeLogger<CreatorProfileLinkService>();
+        var service = new CreatorProfileLinkService(sources, new CreatorStyleTestStore(), logger);
+
+        Assert.Empty(await service.GetAccountsAsync(slug, CancellationToken.None));
+
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Could not load creator profile accounts for sample", warning.Message);
+    }
+
     /// <summary>Checks that a source lookup failure sanitizes the warning without changing the lookup.</summary>
     [Fact]
     public async Task GetSourceAsync_StoreFailsWithControlCharactersInSlug_LogsSanitizedSlug()

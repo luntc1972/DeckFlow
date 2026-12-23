@@ -704,12 +704,37 @@ public sealed class CreatorProfilePageTests : BunitContext
         });
     }
 
+    /// <summary>Verifies that a failed account change logs a sanitized query slug.</summary>
+    [Fact]
+    public async Task AddAccountAsync_SuppressionLookupFailsWithControlCharactersInQuerySlug_LogsSanitizedSlug()
+    {
+        const string slug = "sam\r\n\u001Bple";
+        var logger = new FakeLogger<CreatorProfile>();
+        Services.AddSingleton<ILogger<CreatorProfile>>(logger);
+        Services.AddSingleton(CreatorProfileCoordinatorTests.Build(suppressionStore: new FakeCreatorSuppressionStore
+        {
+            ReadException = new InvalidOperationException("unavailable")
+        }));
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/creator-profile?slug={Uri.EscapeDataString(slug)}");
+        var page = Render<CreatorProfile>();
+        var form = page.FindComponent<CreatorProfileForm>();
+
+        await form.InvokeAsync(() => form.Instance.OnAddAccount.InvokeAsync(("archidekt", "user")));
+
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Could not complete a creator profile account change for sample", warning.Message);
+    }
+
     /// <summary>Checks that curation reload logs a sanitized query slug when the store fails.</summary>
     [Fact]
     public void ReloadDecksAsync_StoreFailsWithControlCharactersInQuerySlug_LogsSanitizedSlug()
     {
         const string slug = "sam\r\n\u001Bple";
         _suppressionStore.ReadException = new InvalidOperationException("unavailable");
+        var suppressionGate = new FakeCreatorSuppressionGate(_suppressionStore);
+        Services.AddSingleton(new DeckFlow.Studio.ViewModels.CreatorManagementCoordinator(
+            _fixtures.Creators, _suppressionStore, TimeProvider.System, _fixtures.Resolver, suppressionGate));
         var logger = new FakeLogger<CreatorProfile>();
         Services.AddSingleton<ILogger<CreatorProfile>>(logger);
         Services.AddSingleton(CreatorProfileCoordinatorTests.Build());
@@ -718,6 +743,7 @@ public sealed class CreatorProfilePageTests : BunitContext
         Render<CreatorProfile>();
 
         Assert.Equal(slug, Assert.Single(_fixtures.Sources.Reads));
+        Assert.Equal(slug, Assert.Single(suppressionGate.Reads));
         var warning = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.Equal("Could not load creator deck curation for sample", warning.Message);
