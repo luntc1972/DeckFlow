@@ -28,6 +28,7 @@ The page shows every saved snapshot in the file, including when it was captured 
 
 - To add the current deck as the newest snapshot, import the deck and select **Update history**.
 - To inspect or copy a saved history, choose its JSON file and select **Load history**. The page shows the saved timeline without appending a snapshot.
+- To clear the loaded history, select **Start over** beside **Add a new version** in the results.
 - **Diff** compares any two saved versions so you can see which cards were added, removed, or had quantity changes between those points in time.
 
 If the latest saved snapshot has the same card list as the current deck, DeckFlow skips the duplicate.

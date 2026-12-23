@@ -33,9 +33,8 @@ const mountForm = (key: string, withClearControl = true): void => {
 };
 
 /** Stops jsdom from warning about the unimplemented navigation the anchor would trigger. */
-const swallowNavigation = (): void => {
-  document.querySelector('[data-clear-cache]')
-    ?.addEventListener('click', event => event.preventDefault());
+const swallowNavigation = (control = document.querySelector('[data-clear-cache]')): void => {
+  control?.addEventListener('click', event => event.preventDefault());
 };
 
 describe('restored-from-cache pill Reset', () => {
@@ -117,5 +116,28 @@ describe('clear control native anchor navigation', () => {
 
     window.dispatchEvent(new Event('pagehide'));
     expect(window.sessionStorage.getItem('decksync-form-state-native-nav')).toBeNull();
+  });
+
+  it('clears only the named form cache from a results link outside the form', async () => {
+    const cacheKey = 'external-native-nav';
+    const storageKey = `decksync-form-state-${cacheKey}`;
+    seedCache(cacheKey, { DeckName: ['Repro Deck'] });
+    seedCache('unrelated', { DeckName: ['Another Deck'] });
+    mountForm(cacheKey);
+    document.body.insertAdjacentHTML('beforeend',
+      `<a href="/deck-history" data-clear-cache data-clear-cache-for="${cacheKey}">Start over</a>`);
+
+    await bootstrap();
+
+    const resultsLink = document.querySelector<HTMLAnchorElement>('[data-clear-cache-for]')!;
+    swallowNavigation(resultsLink);
+    resultsLink.click();
+
+    expect(window.sessionStorage.getItem(storageKey)).toBeNull();
+    expect(window.sessionStorage.getItem(`${storageKey}:savedAt`)).toBeNull();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(window.sessionStorage.getItem(storageKey)).toBeNull();
+    expect(window.sessionStorage.getItem(`${storageKey}:savedAt`)).toBeNull();
+    expect(window.sessionStorage.getItem('decksync-form-state-unrelated')).not.toBeNull();
   });
 });

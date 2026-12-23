@@ -65,10 +65,14 @@ test.afterEach(async ({ page }) => {
 
 async function expectAddVersionCallout(page: Page) {
   const addVersionCallout = page.locator('.history-add-version');
+  const startOver = addVersionCallout.getByRole('button', { name: 'Start over', exact: true });
   await expect(addVersionCallout).toBeVisible();
+  await expect(page.locator('details.cutlab-intake')).toHaveJSProperty('open', false);
   await expect(addVersionCallout).toContainText('Moxfield');
   await expect(addVersionCallout).toContainText('Archidekt');
   await expect(addVersionCallout.getByRole('link', { name: 'Add a new version' })).toBeVisible();
+  await expect(startOver).toBeVisible();
+  return startOver;
 }
 
 test('/deck-history renders the form when the flag is ON', async ({ page }) => {
@@ -166,6 +170,7 @@ test('creates history, intercepts download, appends a second version, and captur
   await page.locator('input[type="file"][name="historyFile"]').setInputFiles(uploadJsonPath);
   await page.locator('#deck-history-deck-text').fill(DECK_V2);
   await page.locator('#deck-history-deck-name').fill('Zur Logbook');
+  await page.locator('#deck-history-label').fill('Version two');
   await page.locator('#deck-history-notes').fill('Swapped Brainstorm for Mystic Remora.');
   await page.getByRole('button', { name: 'Update history' }).click();
 
@@ -204,6 +209,18 @@ test('creates history, intercepts download, appends a second version, and captur
   const finalDownloadResponse = await finalDownloadResponsePromise;
   expect(finalDownloadResponse.ok(), 'final download response should succeed').toBeTruthy();
   await (await finalDownloadPromise).saveAs(finalHistoryJsonPath);
+
+  const startOver = await expectAddVersionCallout(page);
+  const historyJson = page.locator('.deck-history-form input[type="hidden"][name="HistoryJson"]');
+  await expect(historyJson).toHaveValue(/.+/);
+  await startOver.click();
+  await expect(page).toHaveURL('/deck-history');
+  await expect(page.locator('#results')).toHaveCount(0);
+  await expect(historyJson).toHaveValue('');
+  await expect(page.locator('#deck-history-deck-name')).toHaveValue('');
+  await expect(page.locator('#deck-history-label')).toHaveValue('');
+  await expect(page.locator('#deck-history-notes')).toHaveValue('');
+  await expect(page.locator('#deck-history-deck-text')).toHaveValue('');
 
   for (const theme of themes) {
     await page.context().clearCookies();

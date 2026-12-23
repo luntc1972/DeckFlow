@@ -1083,14 +1083,25 @@ const attachGenericPersistedForms = (): void => {
     window.addEventListener('pagehide', persist);
 
     const clearButton = form.querySelector<HTMLElement>('[data-clear-cache]');
-    clearButton?.addEventListener('click', () => {
-      if (clearFormByNavigating(form, clearButton, url => { window.location.href = url; })) {
-        return;
-      }
+    // Why: Out-of-form controls carry both attributes. deck-input-store's document-level
+    // handler uses data-clear-cache to clear the carried deck, and data-clear-cache-for
+    // names the form whose persisted state this handler clears.
+    const clearControls = [
+      ...(clearButton ? [clearButton] : []),
+      ...Array.from(document.querySelectorAll<HTMLElement>('[data-clear-cache][data-clear-cache-for]'))
+        .filter(control => control !== clearButton && control.dataset.clearCacheFor === form.dataset.cacheKey),
+    ];
 
-      form.reset();
-      clearPersistedFormState(form);
-      clearGenericFormUi(form);
+    clearControls.forEach(control => {
+      control.addEventListener('click', () => {
+        if (clearFormByNavigating(form, control, url => { window.location.href = url; })) {
+          return;
+        }
+
+        form.reset();
+        clearPersistedFormState(form);
+        clearGenericFormUi(form);
+      });
     });
   });
 
