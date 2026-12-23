@@ -58,19 +58,19 @@ test('admin harvest controls render update, schedule and rate cards', async ({ p
   }
 });
 
-test('admin harvest desktop Overview shows live status with rate and "Totals and skipped decks" closed', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/Admin/Harvest');
-
-  await expect(page.locator('#harvest-rate-card')).toHaveJSProperty('open', false);
-  await expect(page.locator('#harvest-totals')).toHaveJSProperty('open', false);
-  await expect(page.locator('#harvest-status-live')).toBeVisible();
-  await expect(page.locator('#harvest-maintenance-status')).toBeVisible();
-});
-
 test.describe('admin harvest responsive layout', () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium-desktop', 'Layout tests set their own viewport');
+  });
+
+  test('admin harvest desktop Overview shows live status with rate and "Totals and skipped decks" closed', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/Admin/Harvest');
+
+    await expect(page.locator('#harvest-rate-card')).toHaveJSProperty('open', false);
+    await expect(page.locator('#harvest-totals')).toHaveJSProperty('open', false);
+    await expect(page.locator('#harvest-status-live')).toBeVisible();
+    await expect(page.locator('#harvest-maintenance-status')).toBeVisible();
   });
 
   test('admin harvest desktop action cards and schedule controls each fit on one row', async ({ page }) => {

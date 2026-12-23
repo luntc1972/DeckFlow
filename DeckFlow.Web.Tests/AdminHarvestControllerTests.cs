@@ -43,6 +43,7 @@ namespace DeckFlow.Web.Tests;
 public sealed class AdminHarvestControllerTests
 {
     private const string OpenPanelKey = "AdminHarvestOpenPanel";
+
     [Fact]
     public async Task Commanders_ClampsHugePageToDeckTotalPages()
     {
@@ -2716,7 +2717,7 @@ public sealed class AdminHarvestControllerTests
     private static async Task<IHtmlDocument> RenderIndexAsync(AdminHarvestViewModel model)
         => new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
 
-    /// <summary>Verifies that every POST action has an explicit disclosure panel expectation.</summary>
+    /// <summary>Verifies that every POST action matches its disclosure panel expectation.</summary>
     [Fact]
     public async Task Disclosure_PostActions_MatchPanelTable()
     {
@@ -2747,12 +2748,19 @@ public sealed class AdminHarvestControllerTests
             .Select(method => method.Name);
         Assert.Equal(postActions.OrderBy(name => name), panels.Keys.OrderBy(name => name));
 
-        foreach (var (action, panel) in panels.Where(entry => entry.Value is not null))
+        foreach (var (action, panel) in panels)
         {
             var controller = Build(Preview(), maintenanceRunner: new StubHarvestMaintenanceRunner(),
                 rebuild: new FakeCategoryKnowledgeStore());
             await InvokePanelAction(controller, action);
-            Assert.Equal(panel, controller.TempData[OpenPanelKey]);
+            if (panel is null)
+            {
+                Assert.False(controller.TempData.ContainsKey(OpenPanelKey), $"{action} recorded a disclosure panel.");
+            }
+            else
+            {
+                Assert.Equal(panel, controller.TempData[OpenPanelKey]);
+            }
         }
     }
 
@@ -2765,6 +2773,14 @@ public sealed class AdminHarvestControllerTests
             "SaveBoardRoleSummarySchedule" => controller.SaveBoardRoleSummarySchedule(true, hour, CancellationToken.None),
             "MaintenanceStop" => controller.MaintenanceStop(),
             "MaintenancePreview" => controller.MaintenancePreview(CancellationToken.None),
+            nameof(AdminHarvestController.ExportCommanders) => controller.ExportCommanders(cancellationToken: CancellationToken.None),
+            nameof(AdminHarvestController.RunNow) => controller.RunNow("bulk", 60, CancellationToken.None),
+            nameof(AdminHarvestController.Cancel) => controller.Cancel(Guid.Empty, CancellationToken.None),
+            nameof(AdminHarvestController.SaveSchedule) => controller.SaveSchedule(4, CancellationToken.None),
+            nameof(AdminHarvestController.PauseSchedule) => controller.PauseSchedule(true, CancellationToken.None),
+            nameof(AdminHarvestController.ResumeSchedules) => controller.ResumeSchedules(CancellationToken.None),
+            nameof(AdminHarvestController.SaveUpdateSchedule) => controller.SaveUpdateSchedule(30, CancellationToken.None),
+            nameof(AdminHarvestController.PauseUpdateSchedule) => controller.PauseUpdateSchedule(true, CancellationToken.None),
             _ => typeof(AdminHarvestController).GetMethod(action)!.Invoke(controller, new object[] { confirmed }),
         };
         return result is Task<IActionResult> task ? await task : Assert.IsAssignableFrom<IActionResult>(result);
