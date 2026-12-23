@@ -607,6 +607,7 @@ a:hover { text-decoration: underline; }
   #harvest-panel-overview .admin-harvest__actions > .admin-card:last-child { grid-column: 1 / -1; }
 }
 #harvest-panel-overview .admin-harvest__options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); align-items: start; }
+#harvest-panel-overview .admin-harvest__options > details:last-child:nth-child(odd),
 #harvest-panel-overview .admin-harvest__options > details[open] { grid-column: 1 / -1; }
 #harvest-import-panel > summary,
 #harvest-panel-overview .admin-harvest__options summary { display: flex; text-align: left; overflow-wrap: anywhere; min-height: 44px; gap: var(--space-sm); cursor: pointer; }

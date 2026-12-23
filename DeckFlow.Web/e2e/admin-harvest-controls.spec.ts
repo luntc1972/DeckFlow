@@ -102,6 +102,25 @@ test('admin harvest tablet last action card fills the second row', async ({ page
   expect(Math.abs(third.right - second.right)).toBeLessThanOrEqual(1);
 });
 
+test('admin harvest desktop last disclosure fills the final options row', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/Admin/Harvest');
+
+  const disclosures = page.locator('#harvest-panel-overview .admin-harvest__options > details');
+  await expect(disclosures).toHaveCount(5);
+  await disclosures.evaluateAll((elements: HTMLDetailsElement[]) => {
+    for (const element of elements) element.open = false;
+  });
+
+  const [first, second, , fourth, last] = await disclosures.evaluateAll((elements) => elements.map((element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return { left, right, top, bottom };
+  }));
+  expect(Math.abs(last.left - first.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(last.right - second.right)).toBeLessThanOrEqual(1);
+  expect(last.top).toBeGreaterThanOrEqual(fourth.bottom);
+});
+
 test('admin harvest desktop Run Log heading starts above 900px without the rate-limited banner', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/Admin/Harvest');
