@@ -184,6 +184,19 @@ public sealed class CardIdentityCollisionRepairTests
     public Task RunAsync_TokenOnlyKey_RemovesFactsAndPreservesLiveRowMarker() =>
         WithDatabaseAsync(database => VerifyHarvestAsync(database, keepRealCard: false));
 
+    /// <summary>Outcome labels match the labels operators see in the runbook.</summary>
+    [Fact]
+    public void OutcomeClasses_Labels_MatchRunbookText()
+    {
+        Assert.Equal("pending", CardIdentityCollisionOutcomeClasses.Pending);
+        Assert.Equal("archived on 404", CardIdentityCollisionOutcomeClasses.ArchivedOn404);
+        Assert.Equal("failed", CardIdentityCollisionOutcomeClasses.Failed);
+        Assert.Equal("emptied for legality", CardIdentityCollisionOutcomeClasses.EmptiedForLegality);
+        Assert.Equal("repaired", CardIdentityCollisionOutcomeClasses.Repaired);
+        Assert.Equal("clear, rewrite unconfirmed", CardIdentityCollisionOutcomeClasses.ClearRewriteUnconfirmed);
+        Assert.Equal("not repaired", CardIdentityCollisionOutcomeClasses.NotRepaired);
+    }
+
     /// <summary>Outcome rules use the queue first and require proof of a successful rewrite.</summary>
     [Fact]
     public Task CheckOutcomeAsync_AllQueueAndRewriteStates_ClassifiesInRuleOrder() =>
@@ -377,8 +390,9 @@ public sealed class CardIdentityCollisionRepairTests
             ("fetch-failure", CardIdentityCollisionOutcomeClasses.Failed, DeckSkipReasons.FetchFailure),
             ("rewritten", CardIdentityCollisionOutcomeClasses.Repaired, null),
             ("still-matching", CardIdentityCollisionOutcomeClasses.NotRepaired, null),
-            ("empty-then-url", CardIdentityCollisionOutcomeClasses.NotRepaired, null),
-            ("newer-non-live-source", CardIdentityCollisionOutcomeClasses.NotRepaired, null)
+            ("newer-live-still-matching", CardIdentityCollisionOutcomeClasses.NotRepaired, null),
+            ("empty-then-url", CardIdentityCollisionOutcomeClasses.ClearRewriteUnconfirmed, null),
+            ("newer-non-live-source", CardIdentityCollisionOutcomeClasses.ClearRewriteUnconfirmed, null)
         };
         var caseIds = new List<long>();
         foreach (var test in cases)
@@ -394,10 +408,9 @@ public sealed class CardIdentityCollisionRepairTests
             var deckId = $"outcome-{test.Name}";
             var source = $"archidekt_live:{deckId}";
             var id = caseIds[index];
-            if (test.Name is "rewritten" or "pending-replaced" or "still-matching")
+            if (test.Name is "rewritten" or "pending-replaced")
             {
-                var name = test.Name == "still-matching" ? "Illusion" : "Illusion // Reality";
-                await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(database.Repository, source, [Entry(name)]);
+                await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(database.Repository, source, [Entry("Illusion // Reality")]);
             }
             else if (test.Name is "archived" or "wrong-size" or "wrong-format" or "no-commander" or "empty-then-url")
             {
@@ -412,6 +425,13 @@ public sealed class CardIdentityCollisionRepairTests
                     "INSERT INTO sources (source, deck_queue_id, harvested_utc) VALUES (@urlSource, @id, @harvestedUtc);",
                     new { urlSource = $"archidekt_url:{deckId}", id, harvestedUtc = apply.AppliedUtc.AddSeconds(1) });
             }
+            if (test.Name is "still-matching" or "newer-live-still-matching" or "empty-then-url" or "newer-non-live-source")
+            {
+                var harvestedUtc = apply.AppliedUtc.AddSeconds(test.Name == "newer-live-still-matching" ? 1 : -1);
+                await database.Connection.ExecuteAsync(
+                    "UPDATE sources SET harvested_utc = @harvestedUtc WHERE source = @source;",
+                    new { source, harvestedUtc });
+            }
             if (test.Name == "archived")
             {
                 await database.Connection.ExecuteAsync(
@@ -422,18 +442,22 @@ public sealed class CardIdentityCollisionRepairTests
             {
                 await database.Repository.MarkDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName, skip: true, skipReason: test.SkipReason);
             }
-            else if (test.Name is "rewritten" or "empty-then-url" or "still-matching" or "newer-non-live-source")
+            else if (test.Name is "rewritten" or "empty-then-url" or "still-matching" or "newer-live-still-matching" or "newer-non-live-source")
             {
                 await database.Repository.MarkUrlDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName);
             }
         }
 
-        var outcomes = await database.Repair.CheckOutcomeAsync(database.Connection, apply with { DeckQueueIds = caseIds });
-        Assert.Equal(cases.Select(test => test.Class), outcomes.Select(outcome => outcome.Classification));
+        const long missingQueueId = long.MaxValue;
+        var outcomes = await database.Repair.CheckOutcomeAsync(database.Connection,
+            apply with { DeckQueueIds = [.. caseIds, missingQueueId] });
+        Assert.Equal(cases.Select(test => test.Class).Append(CardIdentityCollisionOutcomeClasses.NotRepaired),
+            outcomes.Select(outcome => outcome.Classification));
 
         // Completed failures must stay out of subsequent applies even when their matching rows remain.
         var remaining = await database.ApplyAsync();
-        Assert.Equal(caseIds.Where((_, index) => cases[index].Name == "still-matching"), remaining.DeckQueueIds);
+        Assert.Equal(caseIds.Where((_, index) => cases[index].Name is "still-matching" or "newer-live-still-matching"),
+            remaining.DeckQueueIds);
     }
 
     private static DeckEntry Entry(string name, string board = "maybeboard", string category = "Ramp") =>

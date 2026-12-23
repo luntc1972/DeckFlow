@@ -20,6 +20,9 @@ public static class CardIdentityCollisionOutcomeClasses
     /// <summary>A post-apply harvest removed the collision.</summary>
     public const string Repaired = "repaired";
 
-    /// <summary>The available evidence does not show a repair.</summary>
+    /// <summary>A processed, unskipped deck has no matching row, but a post-apply live rewrite is unconfirmed.</summary>
+    public const string ClearRewriteUnconfirmed = "clear, rewrite unconfirmed";
+
+    /// <summary>A matching row is still stored or the queue row is missing.</summary>
     public const string NotRepaired = "not repaired";
 }

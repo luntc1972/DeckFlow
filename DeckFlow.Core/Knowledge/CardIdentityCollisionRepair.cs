@@ -187,6 +187,7 @@ public sealed class CardIdentityCollisionRepair
             { Skipped: 1 } => CardIdentityCollisionOutcomeClasses.Failed,
             { Processed: 1, Skipped: 0, HasMatch: false } when evidence.Any(row => HarvestedAfter(row.HarvestedUtc, appliedUtc))
                 => CardIdentityCollisionOutcomeClasses.Repaired,
+            { Processed: 1, Skipped: 0, HasMatch: false } => CardIdentityCollisionOutcomeClasses.ClearRewriteUnconfirmed,
             _ => CardIdentityCollisionOutcomeClasses.NotRepaired
         };
     }
