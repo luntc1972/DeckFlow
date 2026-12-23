@@ -230,10 +230,22 @@ public sealed class AgentCliEnvelopeParserTests
             ParseInit($$"""{"schemaVersion":1,"command":"status","ok":true,"runId":"{{RunId}}"}"""));
     }
 
+    [Theory]
+    [InlineData("status", true)]
+    [InlineData("init", false)]
+    public void Parse_OutsideAssignedRunIdRule_ReportsWrongRunId(string command, bool expectsAssignedRunId)
+    {
+        var replyRunId = Guid.NewGuid();
+        AssertProblem(AgentCliEnvelopeProblem.WrongRunId,
+            Parse($$"""{"schemaVersion":1,"command":"{{command}}","ok":true,"runId":"{{replyRunId}}"}""",
+                expectedCommand: command, expectsAssignedRunId: expectsAssignedRunId));
+    }
+
     private static AgentCliEnvelopeParseResult ParseInit(string json)
     {
         var operationId = Guid.NewGuid();
-        var invocation = AgentCliCommands.Init("spec.json", "budget.json", operationId, AgentCliLimits.Default);
+        var invocation = AgentCliCommands.Init(Path.GetFullPath("spec.json"), Path.GetFullPath("budget.json"),
+            operationId, AgentCliLimits.Default);
         var result = new AgentCliRunResult(
             operationId, AgentCliCompletion.Exited, 0, Encoding.UTF8.GetBytes(json), false, "",
             TimeSpan.Zero, "deckflow", RunningOperationId: null, StartProblem: null);
@@ -247,13 +259,17 @@ public sealed class AgentCliEnvelopeParserTests
         string expectedCommand = "status",
         AgentCliCompletion completion = AgentCliCompletion.Exited,
         bool truncated = false,
-        int exitCode = 0)
+        int exitCode = 0,
+        bool expectsAssignedRunId = false)
     {
         var operationId = Guid.NewGuid();
         var invocation = new AgentCliInvocation(
             [], AgentCliCallKind.ReadOnly, family, expectedCommand,
             family == AgentCliEnvelopeFamily.Agent ? Guid.Parse(RunId) : null,
-            operationId, Stdin: null, Timeout: null);
+            operationId, Stdin: null, Timeout: null)
+        {
+            ExpectsAssignedRunId = expectsAssignedRunId
+        };
         var result = new AgentCliRunResult(
             operationId, completion, exitCode, Encoding.UTF8.GetBytes(json), truncated, "",
             TimeSpan.Zero, "deckflow", RunningOperationId: null, StartProblem: null);

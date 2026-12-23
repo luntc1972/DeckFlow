@@ -11,7 +11,7 @@ public sealed record AgentDraftRunSpecRequest
     /// <summary>Gets the URL or inline decklist text.</summary>
     public required string Source { get; init; }
 
-    /// <summary>Validates the selected source and rejects passwords in deck URLs. Pass decklist text through standard input.</summary>
+    /// <summary>Validates the selected source and rejects password constructs in deck URLs and pasted decklist text. Pass decklist text through standard input.</summary>
     public string? Validate() => SourceKind switch
     {
         AgentDraftDeckSourceKind.Url when Source?.Any(char.IsControl) == true =>

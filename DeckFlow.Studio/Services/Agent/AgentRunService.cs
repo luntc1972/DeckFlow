@@ -157,10 +157,14 @@ internal sealed class AgentRunService(
         }
         catch (Exception exception)
         {
-            var sentence = failureKind == AgentRunInitializationKind.NotCreated
-                ? "Studio could not prepare the initialization inputs."
-                : "Studio could not complete the initialization call.";
-            return RecordFailure(AgentWorkbenchOutcome.ExecutionFailure, sentence, exception);
+            if (failureKind == AgentRunInitializationKind.NotCreated)
+            {
+                logger.LogWarning(exception, "Studio could not prepare the initialization inputs (correlation {CorrelationId}).",
+                    operationId);
+                return RecordFailure(AgentWorkbenchOutcome.ExecutionFailure, "Studio could not prepare the initialization inputs.", exception);
+            }
+
+            return RecordFailure(AgentWorkbenchOutcome.ExecutionFailure, "Studio could not complete the initialization call.", exception);
         }
 
         AgentRunInitializationResult RecordFailure(AgentWorkbenchOutcome outcome, string sentence, Exception? exception = null)

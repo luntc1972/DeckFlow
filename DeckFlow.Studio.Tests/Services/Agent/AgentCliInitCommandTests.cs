@@ -25,4 +25,50 @@ public sealed class AgentCliInitCommandTests
         Assert.Null(invocation.Timeout);
         Assert.True(invocation.ExpectsAssignedRunId);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Init_BlankSpecPath_ThrowsForSpecPath(string? specPath)
+    {
+        var exception = Assert.ThrowsAny<ArgumentException>(() =>
+            AgentCliCommands.Init(specPath!, Path.GetFullPath("budget.json"), Guid.NewGuid(), AgentCliLimits.Default));
+
+        Assert.Equal("specPath", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Init_BlankBudgetPath_ThrowsForBudgetPath(string? budgetPath)
+    {
+        var exception = Assert.ThrowsAny<ArgumentException>(() =>
+            AgentCliCommands.Init(Path.GetFullPath("spec.json"), budgetPath!, Guid.NewGuid(), AgentCliLimits.Default));
+
+        Assert.Equal("budgetPath", exception.ParamName);
+    }
+
+    [Fact]
+    public void Init_EmptyOperationId_ThrowsForOperationId()
+    {
+        Assert.Throws<ArgumentException>("operationId", () =>
+            AgentCliCommands.Init(Path.GetFullPath("spec.json"), Path.GetFullPath("budget.json"),
+                Guid.Empty, AgentCliLimits.Default));
+    }
+
+    [Fact]
+    public void Init_RelativeSpecPath_ThrowsForSpecPath()
+    {
+        Assert.Throws<ArgumentException>("specPath", () =>
+            AgentCliCommands.Init("spec.json", Path.GetFullPath("budget.json"), Guid.NewGuid(), AgentCliLimits.Default));
+    }
+
+    [Fact]
+    public void Init_RelativeBudgetPath_ThrowsForBudgetPath()
+    {
+        Assert.Throws<ArgumentException>("budgetPath", () =>
+            AgentCliCommands.Init(Path.GetFullPath("spec.json"), "budget.json", Guid.NewGuid(), AgentCliLimits.Default));
+    }
 }

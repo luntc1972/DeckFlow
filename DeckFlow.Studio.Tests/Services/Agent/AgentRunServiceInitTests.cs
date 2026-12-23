@@ -101,6 +101,8 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         string stdout, AgentRunInitializationKind kind, bool errorReplyReceived)
     {
         RegisterProcessRunner();
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(logging => logging.AddProvider(logs));
         QueueReply(stdout, exitCode: 4).Exit();
         var context = CreateContext();
 
@@ -110,6 +112,8 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         Assert.Null(result.RunId);
         Assert.Equal(errorReplyReceived, result.ErrorReplyReceived);
         AssertRecordedFailure(context, result);
+        Assert.Contains(logs.Logger.Entries, entry => entry.Level == LogLevel.Warning &&
+            entry.Message.Contains($"Agent CLI call {result.OperationId} init failed:", StringComparison.Ordinal));
         Assert.Single(_starter.Calls);
     }
 
@@ -189,6 +193,29 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         Assert.Empty(_starter.Calls);
     }
 
+    [Fact]
+    public async Task InitializeAsync_CancelledDuringFolderCreation_CancelsInputWriteBeforeStarting()
+    {
+        RegisterProcessRunner();
+        using var cancellation = new CancellationTokenSource();
+        using var folder = new AgentCliTempFolder(TimeProvider.System, NullLogger.Instance);
+        // An uncancelled write would fail on the existing input before reaching the budget write.
+        await folder.WriteAllTextAsync("run-spec.json", "existing", CancellationToken.None);
+        var service = ActivatorUtilities.CreateInstance<AgentRunService>(Services, (Func<AgentCliTempFolder>)(() =>
+        {
+            cancellation.Cancel();
+            return folder;
+        }));
+
+        var context = CreateContext();
+        var result = await service.InitializeAsync(InitializeRequest(), context, cancellation.Token);
+
+        Assert.Equal(AgentRunInitializationKind.NotCreated, result.Kind);
+        Assert.Equal(AgentWorkbenchOutcome.Cancelled, result.Outcome);
+        AssertExceptionType(context, result, nameof(OperationCanceledException));
+        Assert.Empty(_starter.Calls);
+    }
+
     /// <summary>Checks that an exception from the runner is uncertain unless caller cancellation prevented the start.</summary>
     [Theory]
     [InlineData(false, false, AgentRunInitializationKind.Unknown)]
@@ -218,6 +245,7 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         Assert.Null(result.RunId);
         Assert.False(result.ErrorReplyReceived);
         Assert.Equal(1, runner.Calls);
+        Assert.Equal(cancellation.Token, runner.Token);
         var failure = AssertExceptionType(context, result,
             cancellationException ? nameof(OperationCanceledException) : nameof(IOException));
         Assert.DoesNotContain("Observation failed.", failure.Sentence);
@@ -465,6 +493,43 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         Assert.Empty(_starter.Calls);
     }
 
+    [Fact]
+    public async Task InitializeAsync_InvalidReviewThroughCoordinator_RecordsMalformedInput()
+    {
+        RegisterProcessRunner();
+        Guid? operationId = null;
+        Services.AddSingleton<IAgentRunService>(new InitRunService((request, context, token) =>
+        {
+            operationId = context.OperationId;
+            var service = ActivatorUtilities.CreateInstance<AgentRunService>(Services);
+            return service.InitializeAsync(request, context, token);
+        }));
+
+        var message = await Coordinator.InitializeAsync(InvalidRequest(invalidRunId: true));
+
+        var correlationId = Assert.IsType<Guid>(operationId);
+        var failure = Assert.IsType<AgentCliFailure>(Journal.Find(correlationId));
+        Assert.Equal("Run ID must be nonempty.", failure.Sentence);
+        Assert.Equal(failure.Sentence, message);
+        Assert.Empty(_starter.Calls);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_UnknownResultWithRunId_DoesNotSelectOrLoadIt()
+    {
+        RegisterProcessRunner();
+        var runId = Guid.NewGuid();
+        const string feedback = "Creation could not be confirmed.";
+        Services.AddSingleton<IAgentRunService>(new InitRunService((_, context, _) =>
+            Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.Unknown, runId,
+                AgentWorkbenchOutcome.ExecutionFailure, feedback, context.OperationId, ErrorReplyReceived: false))));
+
+        var message = await Coordinator.InitializeAsync(InitializeRequest());
+
+        Assert.Equal(feedback, message);
+        Assert.Null(Coordinator.SelectedRunId);
+    }
+
     void IDisposable.Dispose()
     {
         try
@@ -531,13 +596,39 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         };
     }
 
+    private sealed class InitRunService(
+        Func<AgentInitializeRunRequest, AgentWorkbenchOperationContext, CancellationToken,
+            Task<AgentRunInitializationResult>> initialize) : IAgentRunService
+    {
+        public Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+            initialize(request, context, cancellationToken);
+
+        public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>> ListRunsAsync(AgentRunListFilter filter,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(
+            Guid runId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     private sealed class ThrowingRunner(Func<Exception> failure) : IAgentCliRunner
     {
         public int Calls { get; private set; }
+        public CancellationToken Token { get; private set; }
 
         public Task<AgentCliRunResult> RunAsync(AgentCliInvocation invocation, CancellationToken cancellationToken = default)
         {
             Calls++;
+            Token = cancellationToken;
             throw failure();
         }
     }

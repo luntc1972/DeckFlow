@@ -59,6 +59,7 @@ public sealed class AgentDraftRunSpecRequestTests
     [InlineData("1 Sol Ring\nhttps://bob:pw@archidekt.com/d", "Deck URL must not contain a password. Remove it and try again.")]
     [InlineData("1 Sol Ring", null)]
     [InlineData("1 Sol Ring\n1 Circle of Protection: Red", null)]
+    [InlineData("1 Circle of Protection: Red\n1 Sol Ring", null)]
     [InlineData("1 Sol Ring\nmail me @ home", null)]
     [InlineData("mail me @ home\n1 Circle of Protection: Red", null)]
     [InlineData("https://archidekt.com/decks/1/name", null)]
@@ -125,6 +126,7 @@ public sealed class AgentDraftRunSpecRequestTests
     /// <summary>Records intentional over-refusal when a colon precedes an at sign without a password.</summary>
     [Theory]
     [InlineData("1 Circle of Protection: Red\nmail me @ home")]
+    [InlineData("1 Circle of Protection: Red\nbob@example.com")]
     [InlineData("ftp://bob@archidekt.com/d")]
     public void Validate_DecklistTextWithColonBeforeAtSignButNoPassword_RejectsSource(string source)
     {

@@ -41,6 +41,16 @@ internal static class AgentCliCommands
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(specPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(budgetPath);
+        if (!Path.IsPathFullyQualified(specPath))
+        {
+            throw new ArgumentException("The init spec path must be absolute.", nameof(specPath));
+        }
+
+        if (!Path.IsPathFullyQualified(budgetPath))
+        {
+            throw new ArgumentException("The init budget path must be absolute.", nameof(budgetPath));
+        }
+
         if (operationId == Guid.Empty)
         {
             throw new ArgumentException("The operation ID must not be empty.", nameof(operationId));
