@@ -169,7 +169,7 @@
                     <dt>Deck source</dt><dd>@AgentDisplayText.Format(Draft.SourceKind) · @(Imported is null ? "Import not available" : "Imported")</dd>
                     <dt>Imported deck</dt><dd>@(Imported is { } reviewed ? string.Join(", ", reviewed.Commanders.Select(commander => Name(commander.CardId))) : "Not available")</dd>
                     <dt>Mode and pool</dt><dd>@AgentDisplayText.Format(Draft.Mode) · @(Draft.Pool is { } pool ? AgentDisplayText.Format(pool) : "Choose a candidate pool") @(Draft.ApproveAllLegal ? "· Explicitly approved" : "")</dd>
-                    <dt>Approved cards</dt><dd>@(Draft.Pool == AgentPoolMode.ApprovedList ? SelectedNames(Draft.ApprovedCards) : "Not applicable")</dd>
+                    <dt>Approved cards</dt><dd>@(Draft.Pool == AgentPoolMode.ApprovedList ? SelectedNames(ApprovedCandidates) : "Not applicable")</dd>
                     <dt>Protected cards</dt><dd>@SelectedNames(Draft.ProtectedCards)</dd>
                     <dt>Required packages</dt><dd>@(Imported is { Constraints.RequiredPackages.Count: > 0 } spec ? string.Join(", ", spec.Constraints.RequiredPackages.Select(package => package.Id)) : "None imported")</dd>
                     @if (Draft.PackageCards.Count > 0)
@@ -304,6 +304,8 @@
     private Guid[] CandidateCards => Imported?.CandidateBoards?.SelectMany(board => board.CardIds)
         .Where(id => Imported?.CanonicalCards.ContainsKey(id) == true).Distinct().ToArray() ?? [];
 
+    private IEnumerable<Guid> ApprovedCandidates => CandidateCards.Where(Draft.ApprovedCards.Contains);
+
     private bool HasProductionPermission => Draft.Permissions.Any(item => item.Provider == AgentProvider.ProductionCategories);
 
     private const string BusyHint = "Wait for the current request to finish.";
@@ -346,7 +348,7 @@
         2 when Draft.Pool is null => "Choose a candidate pool to continue.",
         2 when Draft.Pool == AgentPoolMode.AllLegal && !Draft.ApproveAllLegal =>
             "Approve the all-legal card pool to continue.",
-        2 when Draft.Pool == AgentPoolMode.ApprovedList && Draft.ApprovedCards.Count == 0 =>
+        2 when Draft.Pool == AgentPoolMode.ApprovedList && !ApprovedCandidates.Any() =>
             "Approve at least one candidate card to continue.",
         3 when Draft.GameChangerCap is < 0 => "Game Changer cap must be 0 or more.",
         3 when Draft.BracketFloor is < 1 or > 5 => "Bracket floor must be from 1 to 5.",
@@ -368,7 +370,11 @@
         ClearPoolApproval();
     }
 
-    private void ClearPoolApproval() => Draft.ApproveAllLegal = false;
+    private void ClearPoolApproval()
+    {
+        Draft.ApprovedCards.Clear();
+        Draft.ApproveAllLegal = false;
+    }
 
     private void ChangeSourceKind()
     {
@@ -382,7 +388,6 @@
         Draft.Import = null;
         Draft.ImportFailure = null;
         Draft.ProtectedCards.Clear();
-        Draft.ApprovedCards.Clear();
         ClearPoolApproval();
         Draft.PackageName = "";
         Draft.PackageCards.Clear();
@@ -404,6 +409,7 @@
         _busy = true;
         try
         {
+            ClearImport();
             await OnDraft.InvokeAsync(new() { SourceKind = Draft.SourceKind, Source = Draft.Source });
         }
         finally

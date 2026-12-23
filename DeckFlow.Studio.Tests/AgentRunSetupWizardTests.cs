@@ -1,6 +1,7 @@
 using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components.Web;
@@ -484,6 +485,291 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Assert.Single(JSInterop.Invocations[Focus]);
     }
 
+    [Fact]
+    public void Navigate_FocusJsException_StillChangesStep() =>
+        AssertNavigationWithFocusFailure(new Microsoft.JSInterop.JSException("Focus failed."));
+
+    [Fact]
+    public void Navigate_FocusInvalidOperation_StillChangesStep() =>
+        AssertNavigationWithFocusFailure(new InvalidOperationException("Focus is unavailable."));
+
+    private void AssertNavigationWithFocusFailure(Exception exception)
+    {
+        JSInterop.SetupVoid(Focus, _ => true).SetException(exception);
+        var wizard = OpenWizard();
+        DraftUrl(wizard);
+
+        Button(wizard, "Continue").Click();
+
+        Assert.Contains("Step 2 of 4", wizard.Markup);
+        Assert.Single(JSInterop.Invocations[Focus]);
+    }
+
+    [Fact]
+    public void Continue_RedraftedSourceWithoutPreviouslyApprovedCandidate_RequiresCandidateApproval()
+    {
+        var import = SuccessfulDraft();
+        var first = import.Value!;
+        var second = first with
+        {
+            Spec = first.Spec with
+            {
+                CandidateBoards = [first.Spec.CandidateBoards!.Single() with { CardIds = [UnapprovedCandidateId] }]
+            }
+        };
+        var drafts = new Queue<AgentWorkbenchResult<AgentRunSpecDraft>>(
+            [import, AgentWorkbenchResult<AgentRunSpecDraft>.Succeeded(Guid.NewGuid(), second, "Draft ready.")]);
+        var wizard = OpenWizard(import: drafts.Dequeue);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        wizard.Find("input[type=checkbox]").Change(true);
+
+        Button(wizard, "Back").Click();
+        Button(wizard, "Draft deck").Click();
+        Button(wizard, "Continue").Click();
+
+        var candidate = Assert.Single(wizard.FindAll("input[type=checkbox]"));
+        Assert.False(candidate.HasAttribute("checked"));
+        AssertHint(wizard, "Continue", "Approve at least one candidate card to continue.");
+    }
+
+    [Fact]
+    public void Continue_RedraftedSourceWithAllLegalApproval_RequiresAllLegalReapproval()
+    {
+        var wizard = OpenWizard();
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("AllLegal");
+        wizard.Find("input[type=checkbox]").Change(true);
+
+        Button(wizard, "Back").Click();
+        Button(wizard, "Draft deck").Click();
+        Button(wizard, "Continue").Click();
+
+        Assert.False(wizard.Find("input[type=checkbox]").HasAttribute("checked"));
+        AssertHint(wizard, "Continue", "Approve the all-legal card pool to continue.");
+    }
+
+    [Fact]
+    public void Continue_ApprovedIdMissingFromCandidates_RequiresAndReviewsOnlyPresentApproval()
+    {
+        var state = new AgentRunDraftState();
+        var wizard = OpenWizard(state: state);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        state.ApprovedCards.Add(Guid.NewGuid());
+        wizard.Render();
+
+        AssertHint(wizard, "Continue", "Approve at least one candidate card to continue.");
+
+        wizard.Find("input[type=checkbox]").Change(true);
+        Button(wizard, "Continue").Click();
+        Button(wizard, "Continue").Click();
+
+        var label = wizard.FindAll("dt").Single(term => term.TextContent.Trim() == "Approved cards");
+        var value = label.NextElementSibling;
+        Assert.NotNull(value);
+        Assert.Equal("dd", value.LocalName);
+        Assert.Equal("Candidate", value.TextContent.Trim());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Continue_ChangedPoolOrMode_RequiresCandidateReapproval(bool changeMode)
+    {
+        var state = new AgentRunDraftState();
+        var wizard = OpenWizard(state: state);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        wizard.Find("input[type=checkbox]").Change(true);
+
+        if (changeMode)
+        {
+            wizard.FindAll("select")[0].Change("Trim");
+            Assert.Empty(state.ApprovedCards);
+            wizard.FindAll("select")[0].Change("Tune");
+        }
+        else
+        {
+            wizard.FindAll("select")[1].Change("OriginalOnly");
+        }
+
+        wizard.FindAll("select")[1].Change("ApprovedList");
+
+        Assert.All(wizard.FindAll("input[type=checkbox]"), checkbox => Assert.False(checkbox.HasAttribute("checked")));
+        Assert.Empty(state.ApprovedCards);
+        AssertHint(wizard, "Continue", "Approve at least one candidate card to continue.");
+    }
+
+    [Fact]
+    public void ChangeSource_EditedDraftWithStoredFailure_ClearsImportEditsAndFailure()
+    {
+        var state = new AgentRunDraftState();
+        var wizard = OpenWizard(state: state);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        wizard.Find("input:not([type])").Input("Core package");
+        wizard.FindAll("input[type=checkbox]")[1].Change(true);
+        Button(wizard, "Back").Click();
+        Button(wizard, "Back").Click();
+        state.ImportFailure = new("Draft failed.", "draft_failed", Guid.NewGuid(), []);
+
+        wizard.Find("input[type=url]").Input(Url + "4");
+
+        Assert.Empty(state.ApprovedCards);
+        Assert.Empty(state.ProtectedCards);
+        Assert.Equal("", state.PackageName);
+        Assert.Empty(state.PackageCards);
+        Assert.Null(state.ImportFailure);
+    }
+
+    [Fact]
+    public void DraftOnEnter_DraftingUnavailable_PreservesImportAndCandidateApproval()
+    {
+        var state = new AgentRunDraftState();
+        var requests = new List<AgentDraftRunSpecRequest>();
+        var wizard = OpenWizard(requests.Add, state: state);
+        DraftUrl(wizard);
+        var import = state.Import;
+        Assert.NotNull(import);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Button(wizard, "Back").Click();
+        wizard.Render(parameters => parameters.Add(p => p.CanDraft, false));
+
+        wizard.Find("input[type=url]").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        Assert.Same(import, state.Import);
+        Assert.Equal(CandidateId, Assert.Single(state.ApprovedCards));
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public void DraftDeck_UnchangedSource_ClearsPreviousDraftBeforeOnDraft()
+    {
+        const string source = "1 Commander";
+        var state = new AgentRunDraftState();
+        var import = SuccessfulDraft();
+        var observed = CaptureDraftState();
+        var wizard = OpenWizard(_ => observed = CaptureDraftState(), state: state, import: () => import);
+        wizard.Find("select").Change("DecklistText");
+        wizard.Find("textarea").Input(source);
+        Button(wizard, "Draft deck").Click();
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        wizard.Find("input:not([type])").Input("Core package");
+        wizard.FindAll("input[type=checkbox]")[1].Change(true);
+        Button(wizard, "Back").Click();
+        Button(wizard, "Back").Click();
+        state.ImportFailure = new("Draft failed.", "draft_failed", Guid.NewGuid(), []);
+        state.ApproveAllLegal = true;
+        var previousVersion = state.SourceVersion;
+
+        Button(wizard, "Draft deck").Click();
+
+        Assert.Equal(0, observed.ApprovedCardsCount);
+        Assert.Equal(0, observed.ProtectedCardsCount);
+        Assert.Equal("", observed.PackageName);
+        Assert.Equal(0, observed.PackageCardsCount);
+        Assert.Null(observed.Import);
+        Assert.Null(observed.ImportFailure);
+        Assert.True(observed.SourceVersion > previousVersion);
+        Assert.False(observed.ApproveAllLegal);
+        Assert.Equal(source, observed.Source);
+        Assert.Equal(AgentDraftDeckSourceKind.DecklistText, observed.SourceKind);
+        Assert.Same(import, state.Import);
+
+        (int ApprovedCardsCount, int ProtectedCardsCount, string PackageName, int PackageCardsCount,
+            AgentWorkbenchResult<AgentRunSpecDraft>? Import, AgentCliFailure? ImportFailure,
+            int SourceVersion, bool ApproveAllLegal, string Source, AgentDraftDeckSourceKind SourceKind)
+            CaptureDraftState() => (state.ApprovedCards.Count, state.ProtectedCards.Count, state.PackageName,
+                state.PackageCards.Count, state.Import, state.ImportFailure, state.SourceVersion,
+                state.ApproveAllLegal, state.Source, state.SourceKind);
+    }
+
+    [Fact]
+    public void Continue_ChangedMode_RequiresAllLegalReapproval()
+    {
+        var state = new AgentRunDraftState();
+        var wizard = OpenWizard(state: state);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("AllLegal");
+        wizard.Find("input[type=checkbox]").Change(true);
+
+        wizard.FindAll("select")[0].Change("Trim");
+        Assert.False(state.ApproveAllLegal);
+        wizard.FindAll("select")[0].Change("Tune");
+        wizard.FindAll("select")[1].Change("AllLegal");
+
+        Assert.False(wizard.Find("input[type=checkbox]").HasAttribute("checked"));
+        AssertHint(wizard, "Continue", "Approve the all-legal card pool to continue.");
+    }
+
+    [Fact]
+    public void InitializeRun_ImportedAndEditedConstraints_PreservesImportedEntries()
+    {
+        var imported = SuccessfulDraft().Value!;
+        var commander = Assert.Single(imported.Spec.InitialDeck);
+        var lockedCard = new AgentCardQuantity { CardId = CandidateId, Zone = AgentZone.MainDeck, Quantity = 1 };
+        var importedGoal = new AgentGoal
+        {
+            Kind = AgentGoalKind.Bracket,
+            Unit = AgentGoalUnit.Count,
+            Direction = AgentGoalDirection.Increase,
+            Floor = 2m
+        };
+        var importedPackage = new AgentRequiredPackage { Id = "Imported package", Cards = [lockedCard] };
+        var import = AgentWorkbenchResult<AgentRunSpecDraft>.Succeeded(Guid.NewGuid(), imported with
+        {
+            Spec = imported.Spec with
+            {
+                InitialDeck = [commander, lockedCard],
+                Goals = [importedGoal],
+                Constraints = imported.Spec.Constraints with
+                {
+                    LockedCards = [lockedCard],
+                    RequiredPackages = [importedPackage]
+                }
+            }
+        }, "Draft ready.");
+        AgentInitializeRunRequest? request = null;
+        var wizard = OpenWizard(initialize: value => request = value, import: () => import);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("OriginalOnly");
+        Button(wizard, "Continue").Click();
+
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        wizard.Find("input:not([type])").Input("New package");
+        wizard.FindAll("input[type=checkbox]")[2].Change(true);
+        wizard.FindAll("input[type=checkbox]")[4].Change(true);
+        Button(wizard, "Continue").Click();
+        Button(wizard, "Initialize run").Click();
+
+        Assert.NotNull(request);
+        var spec = request.Spec;
+        Assert.Contains(importedGoal, spec.Goals);
+        Assert.Contains(spec.Goals, goal => goal.Kind == AgentGoalKind.Castability);
+        Assert.Contains(lockedCard, spec.Constraints.LockedCards);
+        Assert.Contains(commander, spec.Constraints.LockedCards);
+        Assert.Contains(importedPackage, spec.Constraints.RequiredPackages);
+        var newPackage = Assert.Single(spec.Constraints.RequiredPackages, package => package.Id == "New package");
+        Assert.Equal(commander, Assert.Single(newPackage.Cards));
+    }
+
     private IRenderedComponent<RunSetupWizard> OpenConstraints(Action<AgentInitializeRunRequest?>? initialize = null)
     {
         var wizard = OpenWizard(initialize: initialize);
@@ -551,9 +837,10 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         }, "Draft ready.");
 
     private IRenderedComponent<RunSetupWizard> OpenWizard(Action<AgentDraftRunSpecRequest>? inspect = null,
-        Action<AgentInitializeRunRequest?>? initialize = null)
+        Action<AgentInitializeRunRequest?>? initialize = null, AgentRunDraftState? state = null,
+        Func<AgentWorkbenchResult<AgentRunSpecDraft>>? import = null)
     {
-        var draft = new AgentRunDraftState();
+        var draft = state ?? new AgentRunDraftState();
         return Render<RunSetupWizard>(parameters => parameters
             .Add(p => p.Draft, draft)
             .Add(p => p.CanDraft, true)
@@ -561,7 +848,7 @@ public sealed class AgentRunSetupWizardTests : BunitContext
             .Add(p => p.OnDraft, (AgentDraftRunSpecRequest request) =>
             {
                 inspect?.Invoke(request);
-                draft.Import = SuccessfulDraft();
+                draft.Import = import?.Invoke() ?? SuccessfulDraft();
             })
             .Add(p => p.OnInitialize, (AgentInitializeRunRequest? request) => initialize?.Invoke(request)));
     }
