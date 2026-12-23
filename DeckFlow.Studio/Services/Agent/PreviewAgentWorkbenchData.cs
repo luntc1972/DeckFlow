@@ -1,5 +1,6 @@
 using DeckFlow.Core.Agent;
 using DeckFlow.Studio.Models.Agent;
+using AgentCardDetailState = DeckFlow.Core.Agent.Workbench.AgentCardDetailState;
 using AgentObservationTool = DeckFlow.Core.Agent.Workbench.AgentObservationTool;
 
 namespace DeckFlow.Studio.Services.Agent;
@@ -32,6 +33,8 @@ internal static class PreviewAgentWorkbenchData
         return replacement is null ? null : new()
         {
             RevisionId = revisionId,
+            CardDetailState = snapshot.CardDetailState,
+            CategoryDataAvailable = snapshot.CategoryDataAvailable,
             Status = AgentDisplayStatus.Provisional,
             Deck = snapshot.Deck.Select(card => card.Name == "Sample Creature B"
                 ? card with { Name = replacement } : card).ToArray(),
@@ -101,6 +104,7 @@ internal static class PreviewAgentWorkbenchData
             ])
         {
             CurrentRevisionId = currentRevisionId,
+            CardDetailState = AgentCardDetailState.Available,
             Activity =
             [
                 new()

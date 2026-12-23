@@ -2,6 +2,7 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using AgentCardDetailState = DeckFlow.Core.Agent.Workbench.AgentCardDetailState;
 
 namespace DeckFlow.Studio.Models.Agent;
 
@@ -16,6 +17,12 @@ public sealed record AgentRevisionExport
 
     /// <summary>The exact revision deck rows.</summary>
     public IReadOnlyList<AgentDeckCardRow> Deck { get; init; } = [];
+
+    /// <summary>The availability of card details recorded for the run.</summary>
+    public AgentCardDetailState CardDetailState { get; init; }
+
+    /// <summary>Whether the run stored category data.</summary>
+    public bool CategoryDataAvailable { get; init; }
 
     /// <summary>The unmet goals or requirements.</summary>
     public IReadOnlyList<string> UnmetGoals { get; init; } = [];
@@ -47,6 +54,8 @@ public sealed record AgentRevisionExport
     {
         RevisionId = snapshot.CurrentRevisionId ?? snapshot.Run.CurrentRevisionLabel,
         Deck = snapshot.Deck,
+        CardDetailState = snapshot.CardDetailState,
+        CategoryDataAvailable = snapshot.CategoryDataAvailable,
         Status = snapshot.CurrentRevisionStatus == AgentDisplayStatus.Fail
             ? AgentDisplayStatus.Fail : ExportStatus([.. snapshot.Gates, .. snapshot.UnverifiedGates]),
         UnmetGoals = snapshot.UnmetGoals?.Select(goal => goal.Reason).ToArray() ?? [],

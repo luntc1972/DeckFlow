@@ -36,6 +36,12 @@ public sealed record AgentWorkbenchSnapshot(
     /// <summary>The conversation turn state.</summary>
     public string? TurnState { get; init; }
 
+    /// <summary>Gets the card detail state for the revision.</summary>
+    public AgentCardDetailState CardDetailState { get; init; }
+
+    /// <summary>Gets whether category data was available when the run was initialized.</summary>
+    public bool CategoryDataAvailable { get; init; }
+
     /// <summary>Whether the deck rows belong to the current revision.</summary>
     public bool HasCurrentDeck { get; init; } = true;
 

@@ -592,6 +592,126 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(AgentRunReadStatus.Unreadable, reader.ReadCardNames(RunId).Status);
     }
 
+    /// <summary>Reads optional fields independently and preserves the distinction between marker states.</summary>
+    [Theory]
+    [InlineData(",\"cardDetails\":{\"categoryDataAvailable\":true}", "\"{G}\"", "[\"Ramp\",null,\" \",\"Draw\"]", AgentCardDetailState.Available, true, true)]
+    [InlineData(",\"cardDetails\":{\"categoryDataAvailable\":false}", "42", "[\"Ramp\",\"Draw\"]", AgentCardDetailState.Available, false, true)]
+    [InlineData(",\"cardDetails\":{\"categoryDataAvailable\":true}", "\"{G}\"", "{}", AgentCardDetailState.Available, true, false)]
+    [InlineData(",\"cardDetails\":{\"categoryDataAvailable\":true}", "\"{G}\"", "[\"Ramp\",42]", AgentCardDetailState.Available, true, false)]
+    [InlineData("", "\"{G}\"", "[]", AgentCardDetailState.NotStored, false, false)]
+    [InlineData(",\"cardDetails\":42", "\"{G}\"", "[]", AgentCardDetailState.Unreadable, false, false)]
+    [InlineData(",\"cardDetails\":{\"categoryDataAvailable\":\"true\"}", "\"{G}\"", "[]", AgentCardDetailState.Unreadable, false, false)]
+    public void ReadRevisionDetail_OptionalCatalogFieldsVary_ReturnsIndependentDetailsAndState(
+        string marker, string manaCost, string roles, AgentCardDetailState expected, bool categoriesAvailable, bool hasRoles)
+    {
+        var first = AgentRunReaderFixture.First;
+        var second = AgentRunReaderFixture.Second;
+        var third = AgentRunReaderFixture.Third;
+        var longLabel = new string('x', 4096);
+        var blob = JsonSerializer.Deserialize<JsonElement>($$$"""
+            {"kind":"{{{AgentRunCardCatalog.BlobKind}}}","cards":{
+                "{{{first}}}":{"name":"Same","typeLine":"Creature","manaCost":{{{manaCost}}},"roles":{{{roles}}},
+                   "categories":[null,"","{{{longLabel}}}"]},
+                "{{{second}}}":{"name":"Same","typeLine":"Land","manaCost":""},
+                "{{{third}}}":{"name":"Earlier"}}{{{marker}}}
+            }
+            """);
+        var store = CreateAuthorizedRun(blobs: [blob], entries:
+        [
+            AgentRunReaderFixture.Card(second),
+            AgentRunReaderFixture.Card(first, zone: AgentZone.CommandZone),
+            AgentRunReaderFixture.Card(first),
+            AgentRunReaderFixture.Card(third)
+        ]);
+        var revisionId = Assert.IsType<AgentRunState>(store.Open(RunId.ToString("D")).Value).CurrentRevisionId;
+        var reader = CreateReader();
+
+        var read = reader.ReadRevisionDetail(RunId, revisionId);
+        var repeat = reader.ReadRevisionDetail(RunId, revisionId);
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        var revision = Assert.IsType<AgentRunRevisionDetail>(read.Value);
+        Assert.Equal(expected, revision.CardDetailState);
+        Assert.Equal(categoriesAvailable, revision.CategoryDataAvailable);
+        var rows = revision.Decklist;
+        var repeatedRows = Assert.IsType<AgentRunRevisionDetail>(repeat.Value).Decklist;
+        var tiedIds = new[] { first, second }.Order().ToArray();
+        Assert.Equal(new[] { third, tiedIds[0], tiedIds[1], first }, rows.Select(row => row.CardId));
+        Assert.Equal(AgentZone.CommandZone, rows[^1].Zone);
+        Assert.Equal(rows.Select(row => (row.CardId, row.Zone)), repeatedRows.Select(row => (row.CardId, row.Zone)));
+
+        foreach (var row in rows.Where(row => row.CardId == first))
+        {
+            var available = expected == AgentCardDetailState.Available;
+            Assert.Equal("Same", row.Name);
+            Assert.Equal(available ? "Creature" : null, row.TypeLine);
+            Assert.Equal(available && manaCost != "42" ? "{G}" : null, row.ManaCost);
+            Assert.Equal(hasRoles ? new[] { "Ramp", "Draw" } : null, row.Roles);
+            Assert.Equal(available ? new[] { longLabel } : null, row.Categories);
+            Assert.Equal(row.Roles, repeatedRows.Single(item => item.CardId == first && item.Zone == row.Zone).Roles);
+        }
+    }
+
+    /// <summary>Retains the deck when the initial catalog cannot be read.</summary>
+    [Fact]
+    public void ReadRevisionDetail_UnreadableInitialCatalog_ReturnsBareDeck()
+    {
+        var card = AgentRunReaderFixture.Card(AgentRunReaderFixture.First, quantity: 3);
+        var blob = JsonSerializer.SerializeToElement(new { kind = AgentRunCardCatalog.BlobKind, cards = (object?)null });
+        var store = CreateAuthorizedRun(blobs: [blob], entries: [card]);
+        var revisionId = Assert.IsType<AgentRunState>(store.Open(RunId.ToString("D")).Value).CurrentRevisionId;
+
+        var read = CreateReader().ReadRevisionDetail(RunId, revisionId);
+
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        Assert.Equal(AgentCardDetailState.Unreadable, read.Value!.CardDetailState);
+        var row = Assert.Single(read.Value.Decklist);
+        Assert.Equal(card.CardId, row.CardId);
+        Assert.Equal(card.Quantity, row.Quantity);
+        Assert.Equal(card.Zone, row.Zone);
+        Assert.Null(row.Name);
+        Assert.Null(row.TypeLine);
+        Assert.Null(row.ManaCost);
+        Assert.Null(row.Roles);
+        Assert.Null(row.Categories);
+    }
+
+    /// <summary>Recovers valid extension fields independently of a damaged extension and the initial marker.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadRevisionDetail_BadExtensionPrecedesValidExtension_KeepsReadableDetails(bool hasMarker)
+    {
+        var first = AgentRunReaderFixture.Card(AgentRunReaderFixture.First);
+        var second = AgentRunReaderFixture.Card(AgentRunReaderFixture.Second);
+        var third = AgentRunReaderFixture.Card(AgentRunReaderFixture.Third);
+        var initial = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentRunCatalogCard> { [first.CardId] = new() { Name = "Initial", TypeLine = "Creature" } })
+        {
+            CardDetails = hasMarker ? new AgentRunCardDetails { CategoryDataAvailable = true } : null
+        };
+        var store = CreateAuthorizedRun(blobs: [JsonSerializer.SerializeToElement(initial, AgentRunStore.JsonOptions)],
+            entries: [first, second, third]);
+        var runId = RunId.ToString("D");
+        var revisionId = Assert.IsType<AgentRunState>(store.Open(runId).Value).CurrentRevisionId;
+        Assert.Null(store.AppendCatalogExtension(runId, revisionId, JsonSerializer.SerializeToElement(new { kind = "invalid" })).Error);
+        Assert.Null(store.AppendCatalogExtension(runId, revisionId, CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [third.CardId] = new() { Name = "Added", TypeLine = "Artifact", ManaCost = "{2}" }
+        })).Error);
+
+        var read = CreateReader().ReadRevisionDetail(RunId, revisionId);
+
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        Assert.Equal("catalog extension invalid", read.Detail);
+        Assert.Equal(hasMarker ? AgentCardDetailState.Available : AgentCardDetailState.NotStored, read.Value!.CardDetailState);
+        var rows = read.Value.Decklist.ToDictionary(row => row.CardId);
+        Assert.All(rows.Values, row => Assert.Null(row.Name));
+        Assert.Equal(hasMarker ? "Creature" : null, rows[first.CardId].TypeLine);
+        Assert.Null(rows[second.CardId].TypeLine);
+        Assert.Equal("Artifact", rows[third.CardId].TypeLine);
+        Assert.Equal("{2}", rows[third.CardId].ManaCost);
+    }
+
     /// <summary>A catalog commit after capture changes the next detail read only.</summary>
     [Fact]
     public void ReadRevisionDetail_CatalogExtensionCommittedAfterStateRead_UsesNamesFromCapturedState()

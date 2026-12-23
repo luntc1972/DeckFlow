@@ -143,13 +143,23 @@ public sealed class AgentRunStoreReader
             var lineage = SelectedLineage(state, id => id == revisionId
                 ? revision
                 : LoadRevision(directory, state, id));
-            var (names, detail) = ReadNames(state, directory, catalogNames => catalogNames);
-            var decklist = revision.Entries.Select(card => new AgentRunDeckEntry
+            var (catalog, detailState, categoryDataAvailable, detail) =
+                AgentRunCardCatalog.ReadForRevision(state, hash => ReadCatalogBlob(directory, hash));
+            var decklist = revision.Entries.Select(card =>
             {
-                CardId = card.CardId,
-                Name = names?.GetValueOrDefault(card.CardId),
-                Quantity = card.Quantity,
-                Zone = card.Zone
+                var stored = catalog.GetValueOrDefault(card.CardId);
+                var fields = detailState == AgentCardDetailState.Unreadable ? null : stored;
+                return new AgentRunDeckEntry
+                {
+                    CardId = card.CardId,
+                    Name = detail is null ? stored?.Name : null,
+                    Quantity = card.Quantity,
+                    Zone = card.Zone,
+                    TypeLine = fields?.TypeLine,
+                    ManaCost = fields?.ManaCost,
+                    Roles = fields?.Roles,
+                    Categories = fields?.Categories
+                };
             }).OrderBy(card => card.Zone).ThenBy(card => card.Name, StringComparer.Ordinal)
                 .ThenBy(card => card.CardId).ToArray();
 
@@ -159,6 +169,8 @@ public sealed class AgentRunStoreReader
             {
                 Lineage = DescribeRevision(state, revision, lineage),
                 Decklist = decklist,
+                CardDetailState = detailState,
+                CategoryDataAvailable = categoryDataAvailable,
                 Evaluation = finishHash is not null
                     ? LoadRevisionArtifact<AgentEvaluationResult>(directory, finishHash)
                     : applyHash is not null
