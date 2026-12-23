@@ -58,14 +58,6 @@ internal sealed class ThrowingContentVideoStore : IContentVideoStore
     public Task<long> InsertVideoAsync(long sourceId, string? youtubeVideoId, string? rssGuid, string title, string videoUrl, DateTimeOffset? publishedUtc, string transcriptStatus, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(InsertVideoAsync)} must not be called by the current path");
 
-    public Task ReplaceDistillOutputAsync(
-        long videoId,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(ReplaceDistillOutputAsync)} must not be called by the current path");
-
     public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(ListLegacyBracketTaggedItemsAsync)} must not be called by the current path");
 

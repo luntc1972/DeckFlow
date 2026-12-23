@@ -448,9 +448,10 @@ public sealed class LegacyBracketRetagTests : IDisposable
     }
 
     [Fact]
-    public async Task ReplaceDistillOutputAsync_CancelsAfterFirstInsert_RollsBackAllOutput()
+    public async Task PublishRedistillAsync_CancelsAfterFirstInsert_RollsBackAllOutput()
     {
-        var videoId = await InsertVideoAsync(await InsertSourceAsync(), "rollback", "Optimized", Distilled);
+        const string key = "rollback";
+        var videoId = await InsertVideoAsync(await InsertSourceAsync(), key, "Optimized", Distilled);
         using var cancellation = new CancellationTokenSource();
         var clips = new CancellingClipList(cancellation);
         var tags = new Dictionary<string, IReadOnlyList<string>>
@@ -458,8 +459,23 @@ public sealed class LegacyBracketRetagTests : IDisposable
             [ContentTagDimension.Bracket] = ["Unlimited"],
         };
 
+        await _index.EnsureSchemaAsync();
+        var indexRow = new ContentSiteIndexRow
+        {
+            Id = 0,
+            Source = "test-source",
+            Title = "Test video",
+            VideoUrl = $"https://www.youtube.com/watch?v={key}",
+            ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath("test-source", key),
+            IndexedUtc = DateTimeOffset.UtcNow,
+            YoutubeVideoId = key,
+            ArchetypeTags = [],
+            BracketTags = [],
+            CardCategoryTags = [],
+        };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _videos.ReplaceDistillOutputAsync(videoId, "Replacement summary", clips, tags, cancellation.Token));
+            _videos.PublishRedistillAsync(videoId, indexRow, "Replacement summary", clips, tags,
+                static commit => commit(), static (_, _) => { }, cancellation.Token));
 
         Assert.True(cancellation.IsCancellationRequested);
         await AssertOldOutputAsync(videoId, "Optimized");

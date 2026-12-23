@@ -111,7 +111,7 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
     }
 
     [Fact]
-    public async Task ReplaceDistillOutputAsync_NewOutput_ReplacesAllPreviousRows()
+    public async Task PublishRedistillAsync_NewOutput_ReplacesAllPreviousRows()
     {
         var sourceId = await InsertSourceAsync(ContentSourceType.Youtube);
         var videoId = await InsertVideoAsync(sourceId, "replace-video");
@@ -123,7 +123,7 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
             [ContentTagDimension.Archetype] = ["Aggro", "Control"]
         };
 
-        await _store.ReplaceDistillOutputAsync(videoId, "New summary", clips, tags);
+        await PublishRedistillAsync(videoId, "replace-video", clips, tags);
 
         await AssertDistillOutputAsync(
             videoId,
@@ -134,7 +134,7 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
     }
 
     [Fact]
-    public async Task ReplaceDistillOutputAsync_DuplicateTag_RestoresAllPreviousRows()
+    public async Task PublishRedistillAsync_DuplicateTag_RestoresAllPreviousRows()
     {
         var sourceId = await InsertSourceAsync(ContentSourceType.Youtube);
         var videoId = await InsertVideoAsync(sourceId, "rollback-video");
@@ -145,7 +145,7 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
         };
 
         var exception = await Assert.ThrowsAsync<SqliteException>(() =>
-            _store.ReplaceDistillOutputAsync(videoId, "New summary", [(24, "New clip", 0)], tags));
+            PublishRedistillAsync(videoId, "rollback-video", [(24, "New clip", 0)], tags));
 
         Assert.Equal(2067, exception.SqliteExtendedErrorCode);
         await AssertDistillOutputAsync(videoId, "Old summary", [(12, "Old clip", 0)], [(ContentTagDimension.Bracket, "Optimized")]);
@@ -169,7 +169,7 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
 
         var legacy = Assert.Single(await _store.ListLegacyBracketTaggedItemsAsync());
         var video = Assert.IsType<ContentVideo>(await _store.GetVideoByNaturalKeyAsync(legacy.KeyType, legacy.Key));
-        await _store.ReplaceDistillOutputAsync(video.Id, "New summary", [], new Dictionary<string, IReadOnlyList<string>>());
+        await PublishRedistillAsync(video.Id, legacy.Key, [], new Dictionary<string, IReadOnlyList<string>>());
 
         var after = await _store.ListVideosPendingDistillAsync(sourceId);
         Assert.Equal<ContentVideo>(before, after);
@@ -177,6 +177,30 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
 
     private Task<long> InsertSourceAsync(string sourceType)
         => _sourceStore.InsertSourceAsync(sourceType, sourceType, sourceType, $"https://example.test/{sourceType}");
+
+    private async Task PublishRedistillAsync(
+        long videoId,
+        string key,
+        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tags)
+    {
+        await new ContentSiteIndexStore(_dbPath).EnsureSchemaAsync();
+        var indexRow = new ContentSiteIndexRow
+        {
+            Id = 0,
+            Source = "test-source",
+            Title = "Test video",
+            VideoUrl = $"https://www.youtube.com/watch?v={key}",
+            ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath("test-source", key),
+            IndexedUtc = DateTimeOffset.UtcNow,
+            YoutubeVideoId = key,
+            ArchetypeTags = [],
+            BracketTags = [],
+            CardCategoryTags = [],
+        };
+        await _store.PublishRedistillAsync(videoId, indexRow, "New summary", clips, tags,
+            static commit => commit(), static (_, _) => { });
+    }
 
     private Task<long> InsertVideoAsync(
         long sourceId, string? youtubeId, string? rssGuid = null, string transcriptStatus = TranscriptStatus.Pending)

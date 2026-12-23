@@ -383,26 +383,6 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
-    public async Task ReplaceDistillOutputAsync(
-        long videoId,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        ArgumentNullException.ThrowIfNull(clips);
-        ArgumentNullException.ThrowIfNull(tagsByDimension);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await ReplaceDistillOutputAsync(connection, transaction, videoId, body, clips, tagsByDimension, cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <inheritdoc />
     public async Task PublishRedistillAsync(
         long videoId,
         ContentSiteIndexRow indexRow,

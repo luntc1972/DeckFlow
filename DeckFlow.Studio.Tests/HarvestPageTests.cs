@@ -3084,14 +3084,6 @@ namespace DeckFlow.Studio.Tests
                 throw new NotSupportedException();
             }
 
-            public Task ReplaceDistillOutputAsync(
-                long videoId,
-                string body,
-                IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-                IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-                CancellationToken cancellationToken = default)
-                => throw new NotSupportedException();
-
             public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
