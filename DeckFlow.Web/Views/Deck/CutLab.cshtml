@@ -276,7 +276,7 @@
         </div>
         <div class="toolbar">
             <button type="button" class="run-button" data-cut-lab-session-download>Download session</button>
-            <a href="@Url.Content("~/cut-lab")" class="clear-cache-button" role="button" data-clear-cache data-no-busy>Start over</a>
+            <a href="@Url.Content("~/cut-lab")" class="clear-cache-button" role="button" data-clear-cache data-clear-cache-for="cut-lab" data-no-busy>Start over</a>
         </div>
 
         @if (Model.Warnings.Count > 0)
