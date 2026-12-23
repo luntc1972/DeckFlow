@@ -56,6 +56,7 @@ public partial class Program
             {
                 configuration
                     .ReadFrom.Configuration(context.Configuration)
+                    .SuppressAspNetCoreRequestStartLogging()
                     .ReadFrom.Services(services)
                     .Enrich.FromLogContext();
 
@@ -93,6 +94,9 @@ public partial class Program
             await localIndexStore.EnsureSchemaAsync();
             await app.Services.GetRequiredService<ContentBodyHashBackfill>().RunAsync();
             Log.Information("Content KB body-hash backfill completed for the local content-kb.db store.");
+
+            // Why: the Blazor hub carries every change a page makes, so check requests before routing.
+            app.UseStudioRequestGuard();
 
             if (!app.Environment.IsDevelopment())
             {
