@@ -35,7 +35,7 @@ The CLI reclassifies each cached deck through `DeckFlow.Core/Manabase/` (the app
 
 DeckFlow commits a shipped commander-aware role-floor snapshot at `DeckFlow.Web/Data/role-floor-baseline/latest.json`. Obtain the Phase 2 research findings JSON, then run `dotnet run --project DeckFlow.CLI -- role-floor-baseline --findings <path> --generated YYYY-MM-DD` to write the minified web-app snapshot under `DeckFlow.Web/Data/role-floor-baseline/`.
 
-Options: `--out` defaults to `DeckFlow.Web/Data/role-floor-baseline`; `--generated` is required and must be `YYYY-MM-DD`; `--thresholds` defaults to `scripts/role-floor-baseline/drift-thresholds.json`. The command refuses to write when the drift check fails or when any adopted role row uses a non-`postgres` source.
+Options: `--out` defaults to `DeckFlow.Web/Data/role-floor-baseline`; `--generated` is required and must be `YYYY-MM-DD`; `--thresholds` defaults to `scripts/role-floor-baseline/drift-thresholds.json`. The command refuses to write when the drift check fails or when any adopted role row uses a non-`postgres` source. See the [role-floor baseline README](../scripts/role-floor-baseline/README.md) for drift thresholds.
 
 ### Oracle-tag role index
 

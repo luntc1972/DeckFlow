@@ -1,6 +1,6 @@
 {
   "minEstablishedN": 80,
-  "minPopulousN": 150,
+  "minPopulousN": 95,
   "maxSampleDropPct": 40,
   "moverThresholdFloors": 2,
   "minMoversForDirectionTest": 25,

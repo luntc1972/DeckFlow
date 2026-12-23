@@ -1,0 +1,9 @@
+{
+  "minEstablishedN": 875,
+  "minPopulousN": 875,
+  "maxSampleDropPct": 40,
+  "moverThresholdFloors": 2,
+  "minMoversForDirectionTest": 25,
+  "maxOneSidedPct": 90,
+  "maxAdoptedPairDropPct": 25
+}
