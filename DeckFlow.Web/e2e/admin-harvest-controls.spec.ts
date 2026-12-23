@@ -86,6 +86,22 @@ test('admin harvest desktop action cards and schedule controls each fit on one r
   }
 });
 
+test('admin harvest tablet last action card fills the second row', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto('/Admin/Harvest');
+
+  const actions = page.locator('#harvest-panel-overview .admin-harvest__actions > .admin-card:visible');
+  await expect(actions).toHaveCount(3);
+
+  const [first, second, third] = await actions.evaluateAll((cards) => cards.map((card) => {
+    const { top, bottom, right } = card.getBoundingClientRect();
+    return { top, bottom, right };
+  }));
+  expect(first.top).toBe(second.top);
+  expect(third.top).toBeGreaterThanOrEqual(second.bottom);
+  expect(Math.abs(third.right - second.right)).toBeLessThanOrEqual(1);
+});
+
 test('admin harvest desktop Run Log heading starts above 900px without the rate-limited banner', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/Admin/Harvest');
@@ -123,9 +139,12 @@ test('admin harvest mobile Overview stacks cards with no sideways scroll and 44p
     }
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBeTruthy();
-    const targets = await overview.locator('summary:visible, button:visible').evaluateAll((elements) =>
-      elements.map((element) => ({ label: element.textContent?.trim(), height: element.getBoundingClientRect().height })),
-    );
+    const targets = await overview.locator(
+      'summary:visible, button:visible, select:visible, input:not([type="checkbox"], [type="radio"], [type="hidden"]):visible',
+    ).evaluateAll((elements) => elements.map((element) => ({
+      label: element.id || element.getAttribute('name') || element.textContent?.trim() || element.tagName,
+      height: element.getBoundingClientRect().height,
+    })));
     for (const { label, height } of targets) expect(height, label).toBeGreaterThanOrEqual(44);
   }
 });

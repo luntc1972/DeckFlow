@@ -599,9 +599,13 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-pagination [aria-current="page"] { font-weight: 600; }
 .admin-shell .admin-artifact { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-md); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-small); }
 
-#harvest-panel-overview .admin-stack { gap: var(--space-sm); }
+#harvest-panel-overview .admin-stack { gap: var(--space-sm); container-type: inline-size; }
 #harvest-panel-overview .admin-card, #harvest-panel-overview .admin-stat-tile { padding: var(--space-sm); }
 #harvest-panel-overview .admin-harvest__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: var(--space-sm); }
+/* Two 310px tracks and one 8px gap fit at 628px; three tracks need 946px. */
+@container (628px <= width < 946px) {
+  #harvest-panel-overview .admin-harvest__actions > .admin-card:last-child { grid-column: 1 / -1; }
+}
 #harvest-panel-overview .admin-harvest__options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); align-items: start; }
 #harvest-panel-overview .admin-harvest__options > details[open] { grid-column: 1 / -1; }
 #harvest-import-panel > summary,

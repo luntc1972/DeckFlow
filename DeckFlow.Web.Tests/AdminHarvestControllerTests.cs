@@ -2704,9 +2704,11 @@ public sealed class AdminHarvestControllerTests
         var document = new HtmlParser().ParseDocument(await RenderPartialViewAsync("Index", model));
         var summaries = document.QuerySelectorAll("#harvest-panel-overview .admin-harvest__options > details > summary");
 
-        Assert.Equal(5, summaries.Length);
-        Assert.All(summaries, summary => Assert.True(summary.ClassList.Contains("admin-card__title")
-            || summary.QuerySelector(".admin-card__title, h1, h2, h3, h4, h5, h6") is not null));
+        Assert.Equal(
+            new[] { "Archidekt rate", "Totals and skipped decks", "Harvest maintenance", "Board-role rebuild schedule", "Import a single URL" },
+            summaries.Select(summary => (summary.ClassList.Contains("admin-card__title")
+                ? summary
+                : summary.QuerySelector(".admin-card__title"))?.TextContent.Trim()));
     }
 
     private static async Task<IActionResult> InvokePanelAction(AdminHarvestController controller, string action, bool confirmed = false, string url = "", int hour = 3)
