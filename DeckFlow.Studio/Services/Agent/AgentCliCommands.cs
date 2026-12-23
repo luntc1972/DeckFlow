@@ -1,3 +1,6 @@
+using System.Text;
+using DeckFlow.Core.Agent.Workbench;
+
 namespace DeckFlow.Studio.Services.Agent;
 
 /// <summary>Builds typed CLI invocations.</summary>
@@ -30,5 +33,37 @@ internal static class AgentCliCommands
             operationId,
             Stdin: null,
             Timeout: limits.ReadOnlyTimeout);
+    }
+
+    /// <summary>Builds a read-only draft invocation for a validated deck source.</summary>
+    public static AgentCliInvocation DraftRunSpec(
+        AgentDraftRunSpecRequest request, string outputPath, Guid operationId, AgentCliLimits limits)
+    {
+        if (request.Validate() is { } problem)
+        {
+            throw new ArgumentException(problem, nameof(request));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        if (!Path.IsPathFullyQualified(outputPath))
+        {
+            throw new ArgumentException("The draft output path must be absolute.", nameof(outputPath));
+        }
+
+        if (operationId == Guid.Empty)
+        {
+            throw new ArgumentException("The operation ID must not be empty.", nameof(operationId));
+        }
+
+        var isUrl = request.SourceKind == AgentDraftDeckSourceKind.Url;
+        return new AgentCliInvocation(
+            ["tool", "draft-run-spec", "--deck", isUrl ? request.Source : "-", "--output", outputPath, "--include-spec"],
+            AgentCliCallKind.ReadOnly,
+            AgentCliEnvelopeFamily.Tool,
+            "draft-run-spec",
+            RunId: null,
+            operationId,
+            Stdin: isUrl ? null : Encoding.UTF8.GetBytes(request.Source),
+            Timeout: limits.DraftTimeout);
     }
 }

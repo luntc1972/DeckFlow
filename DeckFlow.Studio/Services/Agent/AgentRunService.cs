@@ -14,7 +14,9 @@ internal sealed class AgentRunService(
     AgentCliFailureLog failureLog,
     AgentCliFailureJournal journal,
     AgentRunReadCache cache,
-    AgentWorkbenchReadStatus readStatus) : IAgentRunService
+    AgentWorkbenchReadStatus readStatus,
+    TimeProvider timeProvider,
+    Func<AgentCliTempFolder>? createDraftFolder = null) : IAgentRunService
 {
     internal const string StatusKind = "status";
     internal const string SettingsKind = "settings";
@@ -24,9 +26,82 @@ internal sealed class AgentRunService(
         "Studio read the run status but could not read the run's stored settings, so nothing was guessed.";
 
     /// <inheritdoc />
-    public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(Guid.NewGuid(), AgentWorkbenchMessages.NotAvailableYet));
+    public async Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var operationId = Guid.NewGuid();
+        if (request.Validate() is { } problem)
+        {
+            return AgentWorkbenchResult<AgentRunSpecDraft>.MalformedInput(operationId, problem);
+        }
+
+        AgentCliTempFolder createdFolder;
+        try
+        {
+            createdFolder = createDraftFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createDraftFolder();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            const string sentence = "Studio could not create a temporary folder for the run spec draft.";
+            journal.Record(new AgentCliFailure(sentence, "none", operationId, []));
+            logger.LogWarning("Studio could not create a temporary folder for the run spec draft (correlation {CorrelationId}).",
+                operationId);
+            return AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(operationId, sentence);
+        }
+
+        using var folder = createdFolder;
+        var invocation = AgentCliCommands.DraftRunSpec(request, folder.GetPath("run-spec.json"), operationId, limits);
+        var run = await runner.RunAsync(invocation, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var parse = AgentCliEnvelopeParser.Parse(run, invocation);
+        var mapped = run.Completion == AgentCliCompletion.TimedOut
+            ? new AgentCliMappedOutcome(AgentWorkbenchOutcome.TimedOut, null)
+            : AgentCliOutcomeMapper.Map(parse, run.ExitCode);
+        var schemaVersion = parse.Envelope?.SchemaVersion;
+        var unreadableDraft = false;
+        var missingSpec = false;
+        if (mapped.Outcome == AgentWorkbenchOutcome.Succeeded && parse.Envelope is { } envelope)
+        {
+            var draft = AgentDraftEnvelopeReader.Read(envelope, out missingSpec);
+            if (draft is not null)
+            {
+                return AgentWorkbenchResult<AgentRunSpecDraft>.Succeeded(
+                    operationId, draft, "Drafted a run spec.", schemaVersion: schemaVersion);
+            }
+
+            unreadableDraft = true;
+            mapped = new(AgentWorkbenchOutcome.ExecutionFailure, null);
+        }
+
+        var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
+        (invocation, run, parse) = RedactDraftCredentials(request, invocation, run, parse);
+        var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
+        if (unreadableDraft)
+        {
+            failure = failure with
+            {
+                Sentence = missingSpec
+                    ? $"The agent CLI reply has no data.spec. The CLI is probably older than this Studio. CLI: {run.CliPath}."
+                    : "The agent CLI reply did not contain a readable run spec."
+            };
+        }
+
+        journal.Record(failure);
+        failureLog.Log(invocation, run, failure, runRoot);
+        return mapped.Outcome switch
+        {
+            AgentWorkbenchOutcome.MalformedInput => AgentWorkbenchResult<AgentRunSpecDraft>.MalformedInput(
+                operationId, failure.Sentence, schemaVersion: schemaVersion),
+            AgentWorkbenchOutcome.Rejected => AgentWorkbenchResult<AgentRunSpecDraft>.Rejected(
+                operationId, failure.Sentence, mapped.ErrorCode, schemaVersion: schemaVersion),
+            AgentWorkbenchOutcome.TimedOut => AgentWorkbenchResult<AgentRunSpecDraft>.TimedOut(
+                operationId, failure.Sentence, schemaVersion: schemaVersion),
+            _ => AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(
+                operationId, failure.Sentence, schemaVersion: schemaVersion)
+        };
+    }
 
     /// <inheritdoc />
     public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
@@ -194,6 +269,60 @@ internal sealed class AgentRunService(
         var read = reader.ReadRevisionDetail(runId, revisionId);
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(MapRevisionRead(runId, RevisionKind(revisionId), read, AgentErrorCode.RevisionNotFound));
+    }
+
+    private static (AgentCliInvocation Invocation, AgentCliRunResult Run, AgentCliEnvelopeParseResult Parse)
+        RedactDraftCredentials(AgentDraftRunSpecRequest request, AgentCliInvocation invocation, AgentCliRunResult run,
+            AgentCliEnvelopeParseResult parse)
+    {
+        var source = request.Source;
+        if (request.SourceKind != AgentDraftDeckSourceKind.Url ||
+            !Uri.TryCreate(source, UriKind.Absolute, out var uri) || uri.UserInfo.Length == 0)
+        {
+            return (invocation, run, parse);
+        }
+
+        var userInfoEnd = source.IndexOf('@');
+        var rawUserInfo = source[(source.IndexOf(':') + 1)..userInfoEnd].TrimStart('/', '\\');
+        var escapedUserInfo = uri.UserInfo;
+        var decodedUserInfo = Uri.UnescapeDataString(escapedUserInfo);
+        string? Redact(string? text)
+        {
+            text = text?.Replace(rawUserInfo, "<redacted>", StringComparison.Ordinal);
+            if (escapedUserInfo != rawUserInfo)
+            {
+                text = text?.Replace(escapedUserInfo, "<redacted>", StringComparison.Ordinal);
+            }
+
+            return decodedUserInfo == escapedUserInfo || decodedUserInfo == rawUserInfo
+                ? text
+                : text?.Replace(decodedUserInfo, "<redacted>", StringComparison.Ordinal);
+        }
+
+        invocation = invocation with
+        {
+            Arguments = invocation.Arguments.Select(argument => argument == source
+                ? new UriBuilder(uri) { UserName = "", Password = "" }.Uri.AbsoluteUri
+                : argument).ToArray()
+        };
+        run = run with
+        {
+            StartProblem = Redact(run.StartProblem),
+            CliPath = Redact(run.CliPath)!,
+            StderrTail = Redact(run.StderrTail)!
+        };
+        parse = parse with
+        {
+            ReceivedSchemaVersion = Redact(parse.ReceivedSchemaVersion),
+            Envelope = parse.Envelope is { } failedEnvelope ? failedEnvelope with
+            {
+                ErrorCode = Redact(failedEnvelope.ErrorCode),
+                ErrorMessage = Redact(failedEnvelope.ErrorMessage),
+                Warnings = failedEnvelope.Warnings.Select(warning => Redact(warning)!).ToArray()
+            } : null
+        };
+
+        return (invocation, run, parse);
     }
 
     internal static string RevisionKind(Guid revisionId) => $"revision:{revisionId:D}";

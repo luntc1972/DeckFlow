@@ -19,6 +19,10 @@ internal sealed record AgentCliLimits
     /// <summary>Gets the timeout for read-only calls.</summary>
     public TimeSpan ReadOnlyTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Gets the timeout for drafting a run spec.</summary>
+    // A draft imports a deck and makes several Scryfall calls, so 30 seconds is too short.
+    public TimeSpan DraftTimeout { get; init; } = TimeSpan.FromSeconds(120);
+
     /// <summary>Gets the delay before reporting that the CLI is still running.</summary>
     public TimeSpan StillRunningNotice { get; init; } = TimeSpan.FromSeconds(60);
 

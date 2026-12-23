@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services.Agent;
 using Microsoft.Extensions.Configuration;
@@ -24,15 +25,7 @@ public sealed class AgentCliRealProcessTests
         var runRoot = Directory.CreateTempSubdirectory("DeckFlowStudioCli-");
         try
         {
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?> { ["AgentWorkbench:CliPath"] = cliPath })
-                .Build();
-            var services = new ServiceCollection();
-            services.AddSingleton<IConfiguration>(configuration);
-            services.AddAgentWorkbench();
-            services.AddSingleton<IAgentHostEnvironment>(new RunRootHostEnvironment(runRoot.FullName));
-            await using var provider = services.BuildServiceProvider();
-
+            await using var provider = BuildProvider(cliPath, runRoot.FullName);
             var runner = provider.GetRequiredService<IAgentCliRunner>();
             var invocation = AgentCliCommands.Status(Guid.NewGuid(), Guid.NewGuid(), AgentCliLimits.Default);
             var result = await runner.RunAsync(invocation);
@@ -47,6 +40,74 @@ public sealed class AgentCliRealProcessTests
         {
             runRoot.Delete(recursive: true);
         }
+    }
+
+    /// <summary>Checks the real CLI's early input error without loading a deck.</summary>
+    [Fact]
+    public async Task Draft_ExistingOutputFile_ReturnsInputError()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var cliPath = FindCli();
+        Assert.True(File.Exists(cliPath), $"The CLI apphost is missing at {cliPath}. Build the CLI for the test configuration and framework.");
+
+        var runRoot = Directory.CreateTempSubdirectory("DeckFlowStudioCli-");
+        try
+        {
+            var output = Path.Combine(runRoot.FullName, "draft.json");
+            File.WriteAllText(output, "existing");
+            await using var provider = BuildProvider(cliPath, runRoot.FullName);
+            var runner = provider.GetRequiredService<IAgentCliRunner>();
+            var invocation = AgentCliCommands.DraftRunSpec(new AgentDraftRunSpecRequest
+            {
+                SourceKind = AgentDraftDeckSourceKind.DecklistText,
+                Source = "1 Sol Ring"
+            }, output, Guid.NewGuid(), AgentCliLimits.Default);
+
+            var result = await runner.RunAsync(invocation);
+            var parsed = AgentCliEnvelopeParser.Parse(result, invocation);
+            var mapped = AgentCliOutcomeMapper.Map(parsed, result.ExitCode);
+
+            Assert.Equal(AgentCliEnvelopeProblem.None, parsed.Problem);
+            var envelope = Assert.IsType<AgentCliEnvelope>(parsed.Envelope);
+            Assert.Equal("input", envelope.ErrorCode);
+            Assert.Contains("Output file already exists", envelope.ErrorMessage);
+            Assert.Equal(AgentWorkbenchOutcome.MalformedInput, mapped.Outcome);
+            Assert.Equal("existing", File.ReadAllText(output));
+        }
+        finally
+        {
+            runRoot.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Checks that the draft command accepts only an absolute output path.</summary>
+    [Fact]
+    public void DraftRunSpec_RelativeOutputPath_ThrowsArgumentException()
+    {
+        var request = new AgentDraftRunSpecRequest
+        {
+            SourceKind = AgentDraftDeckSourceKind.Url,
+            Source = "https://example.com/decks/123"
+        };
+
+        Assert.Throws<ArgumentException>("outputPath",
+            () => AgentCliCommands.DraftRunSpec(request, "run-spec.json", Guid.NewGuid(), AgentCliLimits.Default));
+    }
+
+    private static ServiceProvider BuildProvider(string cliPath, string runRoot)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AgentWorkbench:CliPath"] = cliPath })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddAgentWorkbench();
+        services.AddSingleton<IAgentHostEnvironment>(new RunRootHostEnvironment(runRoot));
+        return services.BuildServiceProvider();
     }
 
     private static string FindCli()

@@ -60,6 +60,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Services.AddStoreBackedAgentWorkbench(_root);
         var runner = new FakeAgentCliRunner();
         runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+        runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
         Services.AddSingleton<IAgentCliRunner>(runner);
         var service = RunService;
         var runId = Guid.NewGuid();
@@ -144,19 +145,6 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
         var entry = Assert.Single(loggerProvider.Logger.Entries, entry => entry.Level == LogLevel.Information);
         Assert.Equal("Skipped run folder notes: not a run folder name", entry.Message);
-    }
-
-    /// <summary>Checks that drafting remains unavailable during the phase.</summary>
-    [Fact]
-    public async Task DraftRunSpecAsync_Always_ReturnsNotAvailableYet()
-    {
-        Services.AddStoreBackedAgentWorkbench(_root);
-
-        var result = await RunService.DraftRunSpecAsync(DraftRequest());
-
-        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
-        Assert.Equal(AgentWorkbenchMessages.NotAvailableYet, result.Message);
-        Assert.NotEqual(Guid.Empty, result.OperationId);
     }
 
     /// <summary>Checks that initialization remains unavailable and preserves the operation ID.</summary>

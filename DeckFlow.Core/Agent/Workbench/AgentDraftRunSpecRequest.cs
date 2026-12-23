@@ -12,6 +12,8 @@ public sealed record AgentDraftRunSpecRequest
     /// <summary>Validates the selected source. Pass decklist text through standard input.</summary>
     public string? Validate() => SourceKind switch
     {
+        AgentDraftDeckSourceKind.Url when Source?.Any(char.IsControl) == true =>
+            "Deck URL must not contain control characters.",
         _ when string.IsNullOrWhiteSpace(Source) => "Deck source is required.",
         AgentDraftDeckSourceKind.Url when Uri.TryCreate(Source, UriKind.Absolute, out var uri)
             && uri.Scheme is "https" or "http" => null,
