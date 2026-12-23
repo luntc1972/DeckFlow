@@ -43,7 +43,10 @@ public sealed class ContentKbOrchestratorDistillTests
             sourceStore,
             videoStore,
             indexStore ?? new FakeContentSiteIndexStore(),
-            new ThrowingContentRevisionPublisher(),
+            // Why: Tests on real stores exercise the real publication; fakes must never reach it.
+            videoStore is ContentVideoStore realVideoStore && indexStore is ContentSiteIndexStore realIndexStore
+                ? new ContentRevisionPublisher(realVideoStore, realIndexStore)
+                : new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),
