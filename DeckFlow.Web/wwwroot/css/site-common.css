@@ -4875,6 +4875,19 @@ details.cutlab-collapsible > div.cutlab-package-help > p.cutlab-package-help__he
   white-space: nowrap;
 }
 
+.history-timeline__version {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.history-timeline__version .copy-button {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+}
+
 .history-timeline__label-inline {
   display: none;
   margin-right: 0.35rem;
@@ -4911,9 +4924,15 @@ details.cutlab-collapsible > div.cutlab-package-help > p.cutlab-package-help__he
   margin-top: 1rem;
 }
 
-.history-success-hint {
-  display: block;
-  margin-top: 0.4rem;
+.history-add-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.history-add-version p {
+  margin: 0;
 }
 
 /* Why: both notices warn that history did NOT carry forward, so they share

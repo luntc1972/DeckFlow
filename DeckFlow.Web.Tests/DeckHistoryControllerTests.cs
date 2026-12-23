@@ -99,6 +99,27 @@ public sealed class DeckHistoryControllerTests
     }
 
     [Fact]
+    public async Task Process_LoadHistory_ForwardsSelectionAndPreservesDeckInput()
+    {
+        var service = new FakeDeckHistoryPageService();
+        var controller = CreateController(service);
+        var request = new DeckHistoryRequest
+        {
+            LoadHistory = true,
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "1 Sol Ring",
+        };
+
+        var result = await controller.Process(null, request);
+
+        var view = Assert.IsType<ViewResult>(result);
+        var model = Assert.IsType<DeckHistoryViewModel>(view.Model);
+        Assert.Same(request, service.LastRequest);
+        Assert.Same(service.LastRequest, model.Request);
+        Assert.Equal("1 Sol Ring", model.Request.DeckText);
+    }
+
+    [Fact]
     public void Download_ValidHistoryJson_ReturnsJsonFileAndHeader()
     {
         var controller = CreateController(new FakeDeckHistoryPageService());

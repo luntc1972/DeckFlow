@@ -11,7 +11,7 @@ public sealed class DeckHistoryMobileLayoutCssTests
     [Fact]
     public void DeckHistoryMobileLayout_ProvidesScopedPanelsTouchTargetsStackedResultsAndResponsiveTimeline()
     {
-        string content = ExtractMediaBlock(ReadSiteMobileCss());
+        string content = ExtractMediaBlock(ReadCss("site-mobile.css"));
 
         Assert.Matches(
             new Regex(
@@ -55,7 +55,17 @@ public sealed class DeckHistoryMobileLayoutCssTests
             content);
     }
 
-    private static string ReadSiteMobileCss()
+    [Fact]
+    public void DeckHistoryTimeline_KeepsVersionAndCopyButtonOnOneLine()
+    {
+        Assert.Matches(
+            new Regex(
+                @"\.history-timeline__version\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*white-space:\s*nowrap",
+                RegexOptions.Singleline),
+            ReadCss("site-common.css"));
+    }
+
+    private static string ReadCss(string fileName)
         => File.ReadAllText(Path.Combine(
             AppContext.BaseDirectory,
             "..",
@@ -65,7 +75,7 @@ public sealed class DeckHistoryMobileLayoutCssTests
             "DeckFlow.Web",
             "wwwroot",
             "css",
-            "site-mobile.css"));
+            fileName));
 
     private static string ExtractMediaBlock(string content)
     {

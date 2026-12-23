@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Core.History;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
+using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -31,7 +33,7 @@ namespace DeckFlow.Web.Tests;
 public sealed class DeckHistoryViewRenderTests
 {
     [Fact]
-    public async Task ResultView_RendersSuccessHintInsideBanner_AndPlacesDownloadPanelBetweenTimelineAndCompare()
+    public async Task ResultView_PlacesDownloadPanelBetweenTimelineAndCompare()
     {
         var model = new DeckHistoryViewModel
         {
@@ -94,20 +96,16 @@ public sealed class DeckHistoryViewRenderTests
         int compareStart = html.IndexOf("<h2>Compare versions</h2>", StringComparison.Ordinal);
 
         Assert.Contains("Version 2 added.", html, StringComparison.Ordinal);
-        Assert.Contains(
-            "To add the next version: update your deck, import it above, and press Update history again — your history carries forward on this page.",
-            successBannerHtml,
-            StringComparison.Ordinal);
+        Assert.DoesNotContain("Update history", successBannerHtml, StringComparison.Ordinal);
         Assert.Contains("class=\"warning-banner\"", html, StringComparison.Ordinal);
         Assert.Contains("Version ids were repaired (renumbered in date order).", html, StringComparison.Ordinal);
         Assert.DoesNotContain("history-warnings", html, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "<p class=\"history-empty-compare\">To add the next version: update your deck, import it above, and press Update history again — your history carries forward on this page.</p>",
-            html,
-            StringComparison.Ordinal);
         Assert.Equal(2, Regex.Matches(html, "name=\"HistoryJson\"", RegexOptions.CultureInvariant).Count);
         Assert.Contains("id=\"deck-history-compare-form\"", html, StringComparison.Ordinal);
         Assert.Contains("class=\"history-compare-controls\"", html, StringComparison.Ordinal);
+        Assert.Contains("""<button type="submit" class="run-button" name="CompareVersions" value="true" data-no-busy>Compare</button>""",
+            compareFormHtml, StringComparison.Ordinal);
+        Assert.Single<Match>(Regex.Matches(html, "name=\"CompareVersions\""));
         Assert.Contains("class=\"history-compare-controls__arrow\"", html, StringComparison.Ordinal);
         Assert.Contains("form=\"deck-history-compare-form\"", html, StringComparison.Ordinal);
         Assert.Contains("formaction=\"/deck-history/download\"", html, StringComparison.Ordinal);
@@ -272,10 +270,11 @@ public sealed class DeckHistoryViewRenderTests
         Assert.Contains("<div class=\"cutlab-intake cutlab-intake--empty\">", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<summary class=\"cutlab-intake-summary\">", html, StringComparison.Ordinal);
         Assert.DoesNotContain("data-cut-lab-intake-summary", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("history-add-version", html, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task ResultView_WithDeckName_RendersDeckNameAndEditIntakeSummary()
+    public async Task ResultView_WithDeckName_RendersDeckNameAndAddVersionIntakeSummary()
     {
         var model = new DeckHistoryViewModel
         {
@@ -288,7 +287,7 @@ public sealed class DeckHistoryViewRenderTests
         Assert.Contains("<details class=\"cutlab-intake\" data-cut-lab-intake-summary>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<details class=\"cutlab-intake\" data-cut-lab-intake-summary open", html, StringComparison.Ordinal);
         Assert.Contains("Zur Logbook", html, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"cutlab-intake-summary__change\">Edit</span>", html, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"cutlab-intake-summary__change\">Add a new version</span>", html, StringComparison.Ordinal);
         Assert.Contains("<section class=\"deck-history-results\" data-scroll-on-load id=\"results\" tabindex=\"-1\" aria-label=\"Results\">", html, StringComparison.Ordinal);
     }
 
@@ -342,6 +341,141 @@ public sealed class DeckHistoryViewRenderTests
         Assert.Contains("enctype=\"multipart/form-data\"", html, StringComparison.Ordinal);
         Assert.Equal(2, Regex.Matches(html, "name=\"HistoryJson\"", RegexOptions.CultureInvariant).Count);
     }
+
+    [Fact]
+    public async Task InputForm_RendersLoadHistoryBetweenFilePickerAndDeckImport()
+    {
+        string html = await RenderAsync(new DeckHistoryViewModel());
+        const string fileInput = "id=\"history-file\"";
+        const string deckImport = "id=\"deck-history-input-source\"";
+        var loadButton = Assert.Single<Match>(Regex.Matches(
+            html, @"<button\b[^>]*>Load history</button>"));
+
+        int fileInputIndex = html.IndexOf(fileInput, StringComparison.Ordinal);
+        int deckImportIndex = html.IndexOf(deckImport, StringComparison.Ordinal);
+        Assert.True(fileInputIndex >= 0, "history file input should render");
+        Assert.True(deckImportIndex >= 0, "deck input source should render");
+        Assert.InRange(loadButton.Index,
+            fileInputIndex + fileInput.Length,
+            deckImportIndex - loadButton.Length);
+        Assert.Contains("type=\"submit\"", loadButton.Value, StringComparison.Ordinal);
+        Assert.Contains("name=\"LoadHistory\"", loadButton.Value, StringComparison.Ordinal);
+        Assert.Contains("value=\"true\"", loadButton.Value, StringComparison.Ordinal);
+        Assert.Contains("formnovalidate", loadButton.Value, StringComparison.Ordinal);
+        Assert.Contains("data-extension-bridge-bypass=\"true\"", loadButton.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-no-busy", loadButton.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-default-action", loadButton.Value, StringComparison.Ordinal);
+        Assert.Contains("<button type=\"submit\" class=\"run-button\" data-default-action>Update history</button>", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, "Commander:\n1 Zndrsplt, Eye of Wisdom\n1 Okaun, Eye of Chaos\n\n3 Mountain\n1 Island")]
+    [InlineData(2, "2 Urza's Saga\n1 Fire // Ice")]
+    public void TimelineRow_FormatsDecklistInSnapshotOrder(int versionId, string expected)
+    {
+        var model = CreateDecklistHistory();
+        var row = Assert.Single(model.TimelineRows, row => row.Id == versionId);
+
+        Assert.Equal(expected, row.DecklistText);
+    }
+
+    [Fact]
+    public async Task Timeline_RendersCopyButtonAndDecklistForEachVersion()
+    {
+        var model = CreateDecklistHistory();
+        string html = await RenderAsync(model);
+
+        foreach (var row in model.TimelineRows)
+        {
+            string targetId = $"deck-history-decklist-{row.Id}";
+            var button = Assert.Single<Match>(Regex.Matches(html, $"<button\\b[^>]*data-copy-target=\"{targetId}\"[^>]*>Copy decklist</button>"));
+            Assert.Contains("class=\"copy-button\"", button.Value);
+            Assert.Contains($"aria-label=\"Copy decklist for version {row.Id}\"", button.Value);
+            Assert.Matches(
+                $@"<div class=""history-timeline__version"">\s*{row.Id}\s*{Regex.Escape(button.Value)}\s*</div>",
+                html);
+
+            var target = Assert.Single<Match>(Regex.Matches(html, $"<textarea\\b[^>]*id=\"{targetId}\"[^>]*>(.*?)</textarea>", RegexOptions.Singleline));
+            Assert.Contains("readonly", target.Value);
+            Assert.Contains("hidden", target.Value);
+            Assert.Equal(row.DecklistText, WebUtility.HtmlDecode(target.Groups[1].Value));
+        }
+    }
+
+    [Fact]
+    public async Task Timeline_OmitsCopyControlsForEmptyVersion()
+    {
+        var model = CreateHistoryModel(
+        [
+            new DeckSnapshot { Id = 1, Cards = [new SnapshotCard { Name = "Island", Qty = 1 }] },
+            new DeckSnapshot { Id = 2 },
+        ]);
+
+        string html = await RenderAsync(model);
+
+        var button = Assert.Single<Match>(Regex.Matches(html, @"<button\b[^>]*data-copy-target=""deck-history-decklist-[^""]+""[^>]*>"));
+        Assert.Contains("data-copy-target=\"deck-history-decklist-1\"", button.Value);
+        var target = Assert.Single<Match>(Regex.Matches(html, @"<textarea\b[^>]*id=""deck-history-decklist-[^""]+""[^>]*>"));
+        Assert.Contains("id=\"deck-history-decklist-1\"", target.Value);
+        Assert.Matches(@"<tr>\s*<td>\s*<div class=""history-timeline__version"">\s*2\s*</div>\s*</td>", html);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ResultView_RendersAddVersionCalloutAndLandsOnSubmittedPanel(bool loadHistory, bool compareVersions)
+    {
+        var model = CreateDecklistHistory() with
+        {
+            Request = new DeckHistoryRequest { LoadHistory = loadHistory, CompareVersions = compareVersions },
+        };
+
+        string html = NeutralizeAntiforgery(await RenderAsync(model));
+
+        var callout = Assert.Single<Match>(Regex.Matches(
+            html, """<aside class="result-panel history-add-version">[\s\S]*?</aside>"""));
+        Assert.InRange(callout.Index + callout.Length, 0, html.IndexOf("<h2>Timeline</h2>", StringComparison.Ordinal));
+        Assert.Contains("Moxfield or Archidekt URL, or paste a decklist, then select Update history", callout.Value, StringComparison.Ordinal);
+        Assert.Contains("""href="#deck-history-input-source" class="run-button" data-open-intake>Add a new version</a>""",
+            callout.Value, StringComparison.Ordinal);
+
+        var landing = Assert.Single<Match>(Regex.Matches(html, """<section\b[^>]*\bdata-scroll-on-load\b[^>]*>"""));
+        Assert.Single<Match>(Regex.Matches(html, "data-scroll-on-load"));
+        Assert.Contains("tabindex=\"-1\"", landing.Value, StringComparison.Ordinal);
+        Assert.Contains(compareVersions ? "aria-label=\"Compare versions\"" : "id=\"results\"",
+            landing.Value, StringComparison.Ordinal);
+    }
+
+    private static DeckHistoryViewModel CreateDecklistHistory()
+        => CreateHistoryModel(
+            [
+                new DeckSnapshot
+                {
+                    Id = 1,
+                    Commander = ["Zndrsplt, Eye of Wisdom", "Okaun, Eye of Chaos"],
+                    Cards =
+                    [
+                        new SnapshotCard { Name = "Mountain", Qty = 3 },
+                        new SnapshotCard { Name = "Island", Qty = 1 },
+                    ],
+                },
+                new DeckSnapshot
+                {
+                    Id = 2,
+                    Cards =
+                    [
+                        new SnapshotCard { Name = "Urza's Saga", Qty = 2 },
+                        new SnapshotCard { Name = "Fire // Ice", Qty = 1 },
+                    ],
+                },
+            ]);
+
+    private static DeckHistoryViewModel CreateHistoryModel(IReadOnlyList<DeckSnapshot> snapshots)
+        => DeckHistoryViewModel.From(new DeckHistoryRequest(), new DeckHistoryProcessResult
+        {
+            File = new DeckHistoryFile { Versions = snapshots },
+        });
 
     private static string NeutralizeAntiforgery(string html) => Regex.Replace(
         html,

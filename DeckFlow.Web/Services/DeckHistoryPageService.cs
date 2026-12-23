@@ -169,7 +169,8 @@ internal sealed class DeckHistoryPageService : IDeckHistoryPageService
             request.DeckSource);
 
         DeckSourceLoadResult? load = null;
-        if (!string.IsNullOrWhiteSpace(deckSource))
+        // Why: the form can restore stale deck fields. Keep them for rendering while using the history-only path.
+        if (!request.LoadHistory && !string.IsNullOrWhiteSpace(deckSource))
         {
             try
             {
@@ -201,7 +202,9 @@ internal sealed class DeckHistoryPageService : IDeckHistoryPageService
 
         if (load is null && file is null)
         {
-            return Error("Upload a history file, import a deck, or both.", warnings);
+            return Error(request.LoadHistory
+                ? "Choose a history .json file first."
+                : "Upload a history file, import a deck, or both.", warnings);
         }
 
         var appended = false;

@@ -2453,6 +2453,41 @@ const attachResolveFormMirror = (): void => {
     ?.addEventListener('submit', () => syncResolveFormMirror());
 };
 
+const registerIntakeLinks = (): void => {
+  document.querySelectorAll<HTMLAnchorElement>('a[data-open-intake]').forEach(link => {
+    link.addEventListener('click', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+
+      const input = document.getElementById(link.hash.slice(1));
+      const intake = input?.closest<HTMLDetailsElement>('details');
+      if (!input || !intake) {
+        return;
+      }
+
+      event.preventDefault();
+      intake.open = true;
+      const visibleControl = input.matches('.df-select + select.df-select__native')
+        ? input.previousElementSibling?.querySelector<HTMLElement>('.df-select__trigger') ?? input
+        : input;
+      visibleControl.scrollIntoView({ block: 'center' });
+      visibleControl.focus({ preventScroll: true });
+    });
+  });
+};
+
+const registerBridgeBypassSubmitters = (): void => {
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    const submitter = (event as SubmitEvent).submitter;
+    if (form instanceof HTMLFormElement && submitter?.hasAttribute('data-extension-bridge-bypass')) {
+      // The bridge consumes this one-shot flag in its bubbling submit listener.
+      form.dataset.extensionBridgeBypass = 'true';
+    }
+  }, true);
+};
+
 const bootstrapDeckSync = (): void => {
   if (deckSyncBootstrapped) {
     return;
@@ -2476,6 +2511,8 @@ const bootstrapDeckSync = (): void => {
   attachPromptComparisonWorkflow();
   attachPromptCedhWorkflow();
   wirePromptZipUpload();
+  registerIntakeLinks();
+  registerBridgeBypassSubmitters();
   window.attachMoxfieldExtensionImport?.();
   loadSetOptionsAsync();
   attachConvertForm();

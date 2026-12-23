@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -63,6 +63,14 @@ test.afterEach(async ({ page }) => {
   }
 });
 
+async function expectAddVersionCallout(page: Page) {
+  const addVersionCallout = page.locator('.history-add-version');
+  await expect(addVersionCallout).toBeVisible();
+  await expect(addVersionCallout).toContainText('Moxfield');
+  await expect(addVersionCallout).toContainText('Archidekt');
+  await expect(addVersionCallout.getByRole('link', { name: 'Add a new version' })).toBeVisible();
+}
+
 test('/deck-history renders the form when the flag is ON', async ({ page }) => {
   const response = await page.goto('/deck-history');
   expect(response?.ok(), '/deck-history should return 200 with flag ON').toBeTruthy();
@@ -101,9 +109,7 @@ test('creates history, intercepts download, appends a second version, and captur
 
   await expect(page.locator('.history-timeline')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.success-banner')).toContainText('Started a new history — version 1 saved.');
-  await expect(page.locator('.success-banner')).toContainText(
-    'To add the next version: update your deck, import it above, and press Update history again — your history carries forward on this page.',
-  );
+  await expectAddVersionCallout(page);
   await expect(page.locator('.warning-banner')).toContainText(
     'Deck has 34 cards — Commander decks run 100. Snapshot saved anyway.',
   );
@@ -165,9 +171,7 @@ test('creates history, intercepts download, appends a second version, and captur
 
   await expect(page.locator('.history-timeline tbody tr')).toHaveCount(2, { timeout: 30_000 });
   await expect(page.locator('.success-banner')).toContainText('Version 2 added.');
-  await expect(page.locator('.success-banner')).toContainText(
-    'To add the next version: update your deck, import it above, and press Update history again — your history carries forward on this page.',
-  );
+  await expectAddVersionCallout(page);
   await expect(page.locator('.history-diff')).toBeVisible();
   await expect(promptPanel).not.toContainText(
     'Add a second version to generate the evolution prompt.',

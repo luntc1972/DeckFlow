@@ -73,14 +73,14 @@ async function expectRestoredPasteText(page: Page): Promise<void> {
   await expect(card.locator('[data-sync-panel$="-deck-url"]')).toBeHidden();
 }
 
-async function expectCollapsedResult(page: Page, label: string): Promise<void> {
+async function expectCollapsedResult(page: Page, label: string, actionLabel = 'Edit'): Promise<void> {
   const card = page.locator('details.cutlab-intake');
   const summary = card.locator('.cutlab-intake-summary');
 
   await expect(card).toBeAttached();
   await expect(card).not.toHaveAttribute('open');
   await expect(summary).toContainText(label);
-  await expect(summary).toContainText('Edit');
+  await expect(summary).toContainText(actionLabel);
 
   const summaryBox = await summary.boundingBox();
   expect(summaryBox?.height).toBeGreaterThanOrEqual(44);
@@ -118,7 +118,7 @@ test('/deck-history result collapses intake and restores pasted deck when edited
   await page.getByRole('button', { name: 'Update history' }).click();
   await expect(page.locator('#results')).toBeVisible();
 
-  await expectCollapsedResult(page, HISTORY_LABEL);
+  await expectCollapsedResult(page, HISTORY_LABEL, 'Add a new version');
 });
 
 for (const path of ['/bracket', '/manabase']) {
