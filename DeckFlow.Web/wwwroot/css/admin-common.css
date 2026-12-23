@@ -606,9 +606,9 @@ a:hover { text-decoration: underline; }
 @container (628px <= width < 946px) {
   #harvest-panel-overview .admin-harvest__actions > .admin-card:last-child { grid-column: 1 / -1; }
 }
-#harvest-panel-overview .admin-harvest__options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); align-items: start; }
-#harvest-panel-overview .admin-harvest__options > details:last-child:nth-child(odd),
-#harvest-panel-overview .admin-harvest__options > details[open] { grid-column: 1 / -1; }
+#harvest-panel-overview .admin-harvest__options { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: flex-start; }
+#harvest-panel-overview .admin-harvest__options > details { flex: 1 1 calc((100% - var(--space-sm)) / 2); min-width: 0; }
+#harvest-panel-overview .admin-harvest__options > details[open] { flex-basis: 100%; }
 #harvest-import-panel > summary,
 #harvest-panel-overview .admin-harvest__options summary { display: flex; text-align: left; overflow-wrap: anywhere; min-height: 44px; gap: var(--space-sm); cursor: pointer; }
 #harvest-import-panel > summary { justify-content: flex-start; }

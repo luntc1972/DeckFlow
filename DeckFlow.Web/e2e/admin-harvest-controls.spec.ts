@@ -102,23 +102,71 @@ test('admin harvest tablet last action card fills the second row', async ({ page
   expect(Math.abs(third.right - second.right)).toBeLessThanOrEqual(1);
 });
 
-test('admin harvest desktop last disclosure fills the final options row', async ({ page }) => {
+test('admin harvest desktop options fill every row in all 32 disclosure states', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/Admin/Harvest');
 
   const disclosures = page.locator('#harvest-panel-overview .admin-harvest__options > details');
   await expect(disclosures).toHaveCount(5);
-  await disclosures.evaluateAll((elements: HTMLDetailsElement[]) => {
-    for (const element of elements) element.open = false;
-  });
+  for (let mask = 0; mask < 32; mask++) {
+    const { cards, contentLeft, contentRight, columnGap, rowGap, importTitleInset, hasHorizontalScroll } = await disclosures.evaluateAll(
+      (elements: HTMLDetailsElement[], state) => {
+        elements.forEach((element, index) => { element.open = Boolean(state & (1 << index)); });
 
-  const [first, second, , fourth, last] = await disclosures.evaluateAll((elements) => elements.map((element) => {
-    const { left, right, top, bottom } = element.getBoundingClientRect();
-    return { left, right, top, bottom };
-  }));
-  expect(Math.abs(last.left - first.left)).toBeLessThanOrEqual(1);
-  expect(Math.abs(last.right - second.right)).toBeLessThanOrEqual(1);
-  expect(last.top).toBeGreaterThanOrEqual(fourth.bottom);
+        const container = elements[0].parentElement!;
+        const bounds = container.getBoundingClientRect();
+        const style = getComputedStyle(container);
+        const cards = elements.map((element, index) => {
+          const { left, right, top, bottom, width } = element.getBoundingClientRect();
+          const summaryHeight = element.querySelector('summary')!.getBoundingClientRect().height;
+          return { number: index + 1, open: element.open, left, right, top, bottom, width, summaryHeight };
+        });
+        const importSummary = container.querySelector('#harvest-import-panel > summary')!;
+        const importTitle = document.createRange();
+        importTitle.selectNodeContents(importSummary.firstChild!);
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return {
+          cards,
+          contentLeft: bounds.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+          contentRight: bounds.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+          columnGap: parseFloat(style.columnGap),
+          rowGap: parseFloat(style.rowGap),
+          importTitleInset: importTitle.getBoundingClientRect().left - importSummary.getBoundingClientRect().left,
+          hasHorizontalScroll: scrollWidth > clientWidth,
+        };
+      },
+      mask,
+    );
+    const combination = cards.map((card) => card.open ? 'open' : 'closed').join(', ');
+    expect(hasHorizontalScroll, `Horizontal scroll. Disclosures 1–5: ${combination}`).toBe(false);
+    expect(importTitleInset, `Import title inset. Disclosures 1–5: ${combination}`).toBeLessThanOrEqual(40);
+    const rows = new Map<number, typeof cards>();
+    for (const card of cards) {
+      expect(card.summaryHeight, `Summary height for disclosure ${card.number}. Disclosures 1–5: ${combination}`).toBeGreaterThanOrEqual(44);
+      const row = rows.get(card.top) ?? [];
+      row.push(card);
+      rows.set(card.top, row);
+    }
+
+    let previousBottom: number | undefined;
+    for (const [top, row] of rows) {
+      const context = `Disclosures 1–5: ${combination}. Row: ${row.map((card) => card.number).join(', ')}`;
+      expect(row.length, context).toBeLessThanOrEqual(2);
+      if (row.length === 2) expect(Math.abs(row[0].width - row[1].width), context).toBeLessThanOrEqual(1);
+      if (row.some((card) => card.open)) expect(row, context).toHaveLength(1);
+      if (row.length === 1 && !row[0].open) expect(cards[row[0].number]?.open ?? true, context).toBe(true);
+      if (previousBottom !== undefined) expect(Math.abs(top - previousBottom - rowGap), context).toBeLessThanOrEqual(1);
+      for (const [index, card] of row.entries()) {
+        const expectedLeft = index === 0 ? contentLeft : row[index - 1].right + columnGap;
+        expect(Math.abs(card.left - expectedLeft), context).toBeLessThanOrEqual(1);
+      }
+      expect(Math.abs(row[row.length - 1].right - contentRight), context).toBeLessThanOrEqual(1);
+      previousBottom = Math.max(...row.map((card) => card.bottom));
+    }
+    if (mask === 0) {
+      expect([...rows.values()].map((row) => row.map((card) => card.number)), combination).toEqual([[1, 2], [3, 4], [5]]);
+    }
+  }
 });
 
 test('admin harvest desktop Run Log heading starts above 900px without the rate-limited banner', async ({ page }) => {
