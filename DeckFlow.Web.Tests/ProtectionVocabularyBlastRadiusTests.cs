@@ -72,6 +72,7 @@ public sealed class ProtectionVocabularyBlastRadiusTests
     private static readonly string[] ExpectedCutLabInteractionTargetedNames =
     [
         "Abrupt Decay",
+        "Aether Channeler",
         "An Offer You Can't Refuse",
         "Angel of the Ruins",
         "Anguished Unmaking",
@@ -113,7 +114,9 @@ public sealed class ProtectionVocabularyBlastRadiusTests
         "Ravenous Chupacabra",
         "Reflector Mage",
         "Revitalizing Repast // Old-Growth Grove",
+        "Savior of Ollenbock",
         "Skyclave Apparition",
+        "Stadium Headliner",
         "Strip Mine",
         "Swan Song",
         "Swords to Plowshares",
@@ -217,10 +220,10 @@ public sealed class ProtectionVocabularyBlastRadiusTests
             .ToArray();
 
         // Cut Lab targeted removal no longer inherits any-instant or protection signals (ll8).
-        Assert.Equal(54, afterNames.Length);
+        Assert.Equal(57, afterNames.Length);
         Assert.Equal(ExpectedCutLabInteractionTargetedNames, afterNames);
         Assert.Single(afterNames.Intersect(ExpectedInteractionTargetedWideningNames));
-        Assert.Equal(53, afterNames.Except(ExpectedInteractionTargetedWideningNames).Count());
+        Assert.Equal(56, afterNames.Except(ExpectedInteractionTargetedWideningNames).Count());
     }
 
     [Fact]

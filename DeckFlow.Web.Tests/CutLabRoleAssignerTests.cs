@@ -141,13 +141,179 @@ public sealed class CutLabRoleAssignerTests
     [Theory]
     [InlineData("Deadly Rollick", "If you control a commander, you may cast this spell without paying its mana cost.\nExile target creature.")]
     [InlineData("Get Lost", "Destroy target creature, enchantment, or planeswalker. Its controller creates two Map tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")")]
+    [InlineData("Reaper King", "Whenever another Scarecrow you control enters, destroy target permanent.")]
+    [InlineData("Aura Shards", "Whenever a creature you control enters, you may destroy target artifact or enchantment.")]
+    [InlineData("Mixed Control Destruction", "Destroy target creature you control and target creature an opponent controls.")]
+    [InlineData("Mixed Control Bounce", "Return target creature you control and target creature you don't control to their owners' hands.")]
+    [InlineData("Opposing Creature Toughness Reduction", "Whenever a creature you control attacks, target creature defending player controls gets -2/-2 until end of turn.")]
     public void AssignRoles_TargetedRemovalOracleInCasual_MapsToTargetedInteraction(string name, string oracle)
     {
-        CardFact fact = Fact(name, "Instant", oracle: oracle);
+        AssertTargetedNotMass(name, "Instant", oracle);
+    }
+
+    [Theory]
+    [InlineData("Mindbreak Trap", "Instant — Trap", "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this spell's mana cost.\nExile any number of target spells.")]
+    [InlineData("Kogla, the Titan Ape", "Legendary Creature — Ape", "When Kogla enters, it fights up to one target creature you don't control.\nWhenever Kogla attacks, destroy target artifact or enchantment defending player controls.\n{1}{G}: Return target Human you control to its owner's hand. Kogla gains indestructible until end of turn.")]
+    [InlineData("Ulamog, the Ceaseless Hunger", "Legendary Creature — Eldrazi", "When you cast this spell, exile two target permanents.\nIndestructible\nWhenever Ulamog attacks, defending player exiles the top twenty cards of their library.")]
+    [InlineData("Phelia, Exuberant Shepherd", "Legendary Creature — Dog", "Flash\nWhenever Phelia attacks, exile up to one other target nonland permanent. At the beginning of the next end step, return that card to the battlefield under its owner's control. If it entered under your control, put a +1/+1 counter on Phelia.")]
+    [InlineData("Solitude", "Creature — Elemental Incarnation", "Flash\nLifelink\nWhen this creature enters, exile up to one other target creature. That creature's controller gains life equal to its power.\nEvoke—Exile a white card from your hand.")]
+    [InlineData("Aven Interrupter", "Creature — Bird Rogue", "Flash\nFlying\nWhen this creature enters, exile target spell. It becomes plotted. (Its owner may cast it as a sorcery on a later turn without paying its mana cost.)\nSpells your opponents cast from graveyards or from exile cost {2} more to cast.")]
+    [InlineData("Sigil of Sleep", "Enchantment — Aura", "Enchant creature\nWhenever enchanted creature deals damage to a player, return target creature that player controls to its owner's hand.")]
+    [InlineData("Curtains' Call", "Instant", "Undaunted (This spell costs {1} less to cast for each opponent.)\nDestroy two target creatures.")]
+    [InlineData("Villainous Wealth", "Sorcery", "Target opponent exiles the top X cards of their library. You may cast any number of spells with mana value X or less from among them without paying their mana costs.")]
+    [InlineData("Praetor's Grasp", "Sorcery", "Search target opponent's library for a card and exile it face down. Then that player shuffles. You may play that card for as long as it remains exiled.")]
+    [InlineData("Heat Shimmer", "Sorcery", "Create a token that's a copy of target creature, except it has haste and \"At the beginning of the end step, exile this token.\"")]
+    [InlineData("Destroy Cost Player Effect", "Artifact", "Destroy target artifact: Target player draws a card.")]
+    [InlineData("Opponent Library Exile", "Sorcery", "Target opponent exiles the top card of their library")]
+    [InlineData("Own Library Exile", "Sorcery", "Exile target card from your library.")]
+    [InlineData("Opponent Hand Exile", "Sorcery", "Target opponent reveals their hand. Exile target card from that player's hand.")]
+    public void AssignRoles_LegacyTargetedRemovalWording_KeepsTargetedInteraction(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, roles);
+    }
+
+    [Theory]
+    [InlineData("Mindbreak Trap", "Exile any number of target spells")]
+    [InlineData("Kogla, the Titan Ape", "Destroy target artifact or enchantment defending player controls")]
+    [InlineData("Ulamog, the Ceaseless Hunger", "Exile two target permanents")]
+    [InlineData("Phelia, Exuberant Shepherd", "Exile up to one other target nonland permanent")]
+    [InlineData("Solitude", "Exile up to one other target creature")]
+    [InlineData("Aven Interrupter", "Exile target spell")]
+    [InlineData("Sigil of Sleep", "Return target creature that player controls to its owner's hand")]
+    [InlineData("Curtains' Call", "Destroy two target creatures")]
+    public void AssignRoles_TargetedRemovalEffectWithLegacyVeto_MapsToTargetedInteraction(string name, string effect)
+    {
+        // "You control" vetoes the legacy predicate without changing the affected target.
+        CardFact fact = Fact(name, "Instant", $"{effect} if you control a commander.");
 
         IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
 
-        Assert.Contains("interaction-targeted", roles);
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, roles);
+    }
+
+    [Fact]
+    public void AssignRoles_SettleTheWreckage_IsMassNotTargeted()
+    {
+        CardFact fact = Fact("Settle the Wreckage", "Instant", "Exile all attacking creatures target player controls.");
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.Contains(CutLabRoleKeys.InteractionMass, roles);
+        Assert.DoesNotContain(CutLabRoleKeys.InteractionTargeted, roles);
+    }
+
+    [Theory]
+    [InlineData("Tyrant's Familiar", "Creature — Dragon", "Flying, haste\nLieutenant — As long as you control your commander, this creature gets +2/+2 and has \"Whenever this creature attacks, it deals 7 damage to target creature defending player controls.\"")]
+    [InlineData("Hamato Ninpo", "Instant", "Hamato Ninpo deals 4 damage to target attacking or blocking creature.")]
+    [InlineData("Olivia Damage Only", "Legendary Creature — Vampire", "{1}{R}: Olivia Damage Only deals 1 damage to another target creature.")]
+    [InlineData("Plain Bolt Creature", "Instant", "Plain Bolt Creature deals 3 damage to target creature.")]
+    [InlineData("Creature Or Walker", "Sorcery", "Creature Or Walker deals 5 damage to target creature or planeswalker.")]
+    [InlineData("Ram Through", "Instant", "Target creature you control deals damage equal to its power to target creature you don't control.")]
+    [InlineData("Up To One Creature", "Instant", "X deals 2 damage to up to one target creature.")]
+    [InlineData("Up To Two Creatures", "Instant", "X deals 1 damage to each of up to two target creatures.")]
+    [InlineData("Divided Creature Damage", "Instant", "X deals 4 damage divided as you choose among any number of target creatures.")]
+    [InlineData("Color Restricted Damage", "Instant", "X deals 3 damage to target white or blue creature.")]
+    [InlineData("Compound Restricted Damage", "Instant", "X deals 2 damage to target nonartifact, nonblack creature.")]
+    [InlineData("Graveyard Scaled Damage", "Instant", "X deals damage to target creature equal to the number of instant and sorcery cards in your graveyard.")]
+    [InlineData("Optional Creature Damage", "Instant", "When this creature enters, you may have it deal 2 damage to target creature.")]
+    [InlineData("Each Creature Deals Damage", "Instant", "Up to two target creatures you control each deal damage equal to their power to another target creature.")]
+    [InlineData("Multiple Counts Divided Damage", "Instant", "X deals 4 damage divided as you choose among one, two, or three target creatures.")]
+    [InlineData("Damage To Each Of Two", "Instant", "X deals 2 damage to each of two target creatures.")]
+    [InlineData("Player And Creature Damage", "Instant", "X deals 1 damage to target player or planeswalker and 1 damage to target creature that player or that planeswalker's controller controls.")]
+    [InlineData("Creature Or Player", "Instant", "X deals 3 damage to target creature or player.")]
+    public void AssignRoles_TargetedCreatureDamageOracleInCasual_MapsToTargetedInteraction(string name, string typeLine, string oracle)
+    {
+        AssertTargetedNotMass(name, typeLine, oracle);
+    }
+
+    [Theory]
+    [InlineData("Memnarch", "Legendary Artifact Creature — Wizard", "{1}{U}{U}: Target permanent becomes an artifact in addition to its other types. (This effect lasts indefinitely.)\n{3}{U}: Gain control of target artifact. (This effect lasts indefinitely.)")]
+    [InlineData("Merieke Ri Berit", "Legendary Creature — Human", "Merieke Ri Berit doesn't untap during your untap step.\n{T}: Gain control of target creature for as long as you control Merieke Ri Berit. When Merieke Ri Berit leaves the battlefield or becomes untapped, destroy that creature. It can't be regenerated.")]
+    [InlineData("Olivia Theft Only", "Legendary Creature — Vampire", "{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Theft Only.")]
+    [InlineData("Plain Theft", "Sorcery", "Gain control of target permanent.")]
+    [InlineData("Opponent Creature Theft", "Sorcery", "Gain control of target creature an opponent controls.")]
+    [InlineData("Opponent Artifact Theft", "Sorcery", "Gain control of target artifact an opponent controls.")]
+    [InlineData("Noncontrolled Permanent Theft", "Sorcery", "Gain control of target permanent you don't control.")]
+    [InlineData("Modal Theft", "Sorcery", "• Gain control of target creature until end of turn.")]
+    [InlineData("Saga Theft", "Enchantment — Saga", "I — Gain control of target creature for as long as this Saga remains on the battlefield.")]
+    [InlineData("Duration First Theft", "Sorcery", "Until end of turn, gain control of target creature and it gains haste.")]
+    [InlineData("Landfall Theft", "Creature", "Landfall — Whenever a land you control enters, you may gain control of target creature for as long as you control this creature.")]
+    [InlineData("Kicked Theft", "Creature", "When this creature enters, if it was kicked, gain control of target artifact.")]
+    [InlineData("Untap And Steal", "Instant", "Untap target creature and gain control of it until end of turn. That creature gains haste until end of turn.")]
+    public void AssignRoles_TargetedPermanentTheftOracleInCasual_MapsToTargetedInteraction(string name, string typeLine, string oracle)
+    {
+        AssertTargetedNotMass(name, typeLine, oracle);
+    }
+
+    private static void AssertTargetedNotMass(string name, string typeLine, string oracle)
+    {
+        CardFact fact = Fact(name, typeLine, oracle);
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, roles);
+        Assert.DoesNotContain(CutLabRoleKeys.InteractionMass, roles);
+    }
+
+    [Theory]
+    [InlineData("Prevent Damage", "Instant", "Prevent the next 4 damage that would be dealt to target creature this turn.")]
+    [InlineData("Face Burn", "Instant", "Face Burn deals 4 damage to target opponent.")]
+    [InlineData("Player Burn", "Sorcery", "Player Burn deals 3 damage to target player or planeswalker.")]
+    [InlineData("Own Creature Damage", "Instant", "Own Creature Damage deals 4 damage to target creature you control.")]
+    [InlineData("Opponent May Steal", "Sorcery", "An opponent may gain control of target creature you control.")]
+    [InlineData("Spell Theft", "Instant", "Gain control of target spell. You may choose new targets for it.")]
+    [InlineData("Turn Theft", "Sorcery", "You control target player during that player's next turn.")]
+    [InlineData("Conditional Theft Clause", "Enchantment", "Whenever you gain control of a creature, draw a card.")]
+    [InlineData("Opponent Gains Control", "Sorcery", "Target opponent gains control of target creature you control.")]
+    [InlineData("Own Permanent Type List", "Instant", "Destroy target creature, enchantment, or planeswalker you control.")]
+    [InlineData("Own Permanent And Or", "Instant", "Exile X target artifacts and/or creatures you control.")]
+    [InlineData("Own Creature Destruction", "Instant", "Destroy target creature you control.")]
+    [InlineData("Own Creature Damage Wording", "Instant", "X deals 4 damage to target creature you control.")]
+    [InlineData("The Dominion Bracelet", "Artifact", "Exile The Dominion Bracelet: You control target opponent during their next turn.")]
+    [InlineData("Exile Cost Own Target", "Artifact", "Exile a card from your graveyard: Target creature you control gains haste.")]
+    [InlineData("Own Graveyard Exile", "Instant", "Exile target card from your graveyard")]
+    [InlineData("Any Target Damage", "Instant", "X deals 4 damage to any target.")]
+    [InlineData("Player Or Walker Damage", "Instant", "X deals 3 damage to target player or planeswalker.")]
+    [InlineData("Opponent Damage", "Instant", "X deals 4 damage to target opponent.")]
+    [InlineData("Attacking Creature Power Reduction", "Instant", "Target attacking creature gets -3/-0 until end of turn.")]
+    [InlineData("Opposing Creature Power Reduction", "Instant", "Whenever a creature you control attacks, target creature defending player controls gets -2/-0 until end of turn.")]
+    [InlineData("Variable Opposing Creature Power Reduction", "Instant", "Whenever a creature you control attacks, target creature defending player controls gets -X/-0 until end of turn.")]
+    [InlineData("Opposing Creature Toughness Increase", "Instant", "Whenever a creature you control attacks, target creature defending player controls gets -1/+1 until end of turn.")]
+    [InlineData("Own Creatures Bounce", "Instant", "Return two target creatures you control to their owner's hand.")]
+    [InlineData("Damage To Creature Controller", "Instant", "X deals 3 damage to target creature's controller.")]
+    [InlineData("Damage To Creature Owner", "Instant", "X deals 3 damage to target creature's owner.")]
+    [InlineData("Qualified Own Creature Destruction", "Instant", "Destroy target creature with power 3 or less you control.")]
+    [InlineData("Damage Trigger", "Instant", "Whenever a creature you control deals damage to target creature, draw a card.")]
+    [InlineData("Damage To Noncreature Permanent", "Instant", "X deals 4 damage to target noncreature, nonland permanent.")]
+    [InlineData("Untap And Steal Own Creature", "Instant", "Untap target creature you control and gain control of it.")]
+    public void AssignRoles_DamageOrControlWordingThatIsNotRemovalInCasual_DoesNotMapToTargetedInteraction(string name, string typeLine, string oracle)
+    {
+        CardFact fact = Fact(name, typeLine, oracle);
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.DoesNotContain(CutLabRoleKeys.InteractionTargeted, roles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AssignRoles_TriggeredLegendaryCreatureRemovalOracleInCasual_MapsToTargetedInteraction(bool isCommander)
+    {
+        CardFact fact = Fact(
+            "Reaper King",
+            "Legendary Artifact Creature — Scarecrow",
+            "Other Scarecrow creatures you control get +1/+1.\nWhenever another Scarecrow you control enters, destroy target permanent.") with
+        {
+            IsCommander = isCommander,
+        };
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, roles);
+        Assert.DoesNotContain(CutLabRoleKeys.InteractionMass, roles);
     }
 
     [Theory]

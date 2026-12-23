@@ -155,7 +155,7 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
         Assert.Equal(ManabaseMode.Casual, Mode);
         Assert.Equal(129, facts.Count);
         Assert.Equal(106, nonlands.Length);
-        Assert.Equal(30, other.Length);
+        Assert.Equal(29, other.Length);
         Assert.Equal<string>(
         [
             "Bloodchief Ascension",
@@ -175,7 +175,6 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
             "Leonin Elder",
             "Lurrus of the Dream-Den",
             "MacCready, Lamplight Mayor",
-            "March of Wretched Sorrow",
             "Martyr of Sands",
             "Ocelot Pride",
             "Orim's Chant",
