@@ -347,6 +347,7 @@ public sealed partial class CategoryKnowledgeRepository
 
     /// <summary>
     /// Retrieves deck totals for the card, optionally filtered by board.
+    /// Published PostgreSQL totals reflect the last completed board-role rebuild.
     /// </summary>
     public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
         => _cardCategory.GetCardDeckTotalsAsync(cardName, boardFilter, cancellationToken);

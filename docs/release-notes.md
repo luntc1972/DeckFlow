@@ -8,7 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
-- **Category knowledge API:** PostgreSQL card category deck counts now read from the last completed board-role rebuild when published counts are available. Cached category suggestions on the website use these same counts.
+- **Category knowledge API:** PostgreSQL card category deck counts now read from the last completed board-role rebuild when published counts are available. Cached category suggestions on the website use these same counts. PostgreSQL card deck totals also use the published summary when it contains rows for the card.
 - **Admin Harvest:** PostgreSQL operators can turn nightly board-role summary rebuilds on or off and choose the UTC hour. The saved schedule applies without a restart, and the card shows the last successful rebuild, the next scheduled run, and any error from the latest rebuild.
 - **Category suggestions:** Scryfall Tagger mode now looks up community tags in a bundled index built from Scryfall bulk data.
 

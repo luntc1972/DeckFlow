@@ -1,4 +1,5 @@
 using System.Data.Common;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Core.Knowledge;
 
@@ -64,6 +65,10 @@ public sealed partial class CategoryKnowledgeRepository
     internal Task<IReadOnlyDictionary<string, int>> GetLiveCategoryDeckCountsForTestsAsync(
         string cardName, CancellationToken cancellationToken = default)
         => _cardCategory.GetLiveCategoryDeckCountsForTestsAsync(cardName, cancellationToken);
+
+    internal Task<CardDeckTotals> GetLiveCardDeckTotalsForTestsAsync(
+        string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
+        => _cardCategory.GetLiveCardDeckTotalsForTestsAsync(cardName, boardFilter, cancellationToken);
 
     internal Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetLivePostgresBoardRolesForTestsAsync(
         IReadOnlyCollection<string> cardNames,
