@@ -384,6 +384,41 @@ public sealed class CutLabAnalysisContextBuilderTests
     }
 
     [Theory]
+    [InlineData(CutLabCategoryLookupMode.BoardRole, null, 0.12)]
+    [InlineData(CutLabCategoryLookupMode.BoardRole, 0.2, 0.2)]
+    [InlineData(CutLabCategoryLookupMode.Legacy, 0.2, null)]
+    public async Task BuildAsync_CategoryLookupMode_PassesExpectedOptions(
+        CutLabCategoryLookupMode mode, double? configuredShare, double? expectedBoardRoleShare)
+    {
+        const string name = "Test Card";
+        const string typeLine = "Artifact";
+        var resolver = new CountingResolver([Spell(name, typeLine)]);
+        var categoryStore = new ThrowingCategoryKnowledgeStore(new InvalidOperationException("db down"));
+        var options = configuredShare is double share
+            ? new CutLabCategoryOptions { Mode = mode, MinimumRoleShare = share }
+            : new CutLabCategoryOptions { Mode = mode };
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(options));
+
+        await builder.BuildAsync([PoolCard(name, typeLine)], "Focused", []);
+
+        if (expectedBoardRoleShare is double expectedShare)
+        {
+            var lookupOptions = Assert.IsType<CategoryLookupOptions>(Assert.Single(categoryStore.BoardRoleLookupOptions));
+            Assert.Equal(expectedShare, lookupOptions.MinimumRoleShare);
+            Assert.Equal(5, lookupOptions.MinimumDistinctDecks);
+            Assert.Equal(3, lookupOptions.MaximumRolesPerCard);
+            Assert.Empty(categoryStore.CategoryLookupOptionsReceived);
+        }
+        else
+        {
+            Assert.Same(CategoryLookupOptions.CutLabMeaningful, Assert.Single(categoryStore.CategoryLookupOptionsReceived));
+            Assert.Empty(categoryStore.BoardRoleLookupOptions);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task BuildAsync_BoardRoleModeUsesCommanderRemovalCategory(bool isCommander)
@@ -2179,6 +2214,9 @@ public sealed class CutLabAnalysisContextBuilderTests
 
     private sealed class ThrowingCategoryKnowledgeStore(Exception exception) : ICategoryKnowledgeStore
     {
+        public List<CategoryLookupOptions> CategoryLookupOptionsReceived { get; } = [];
+        public List<CategoryLookupOptions?> BoardRoleLookupOptions { get; } = [];
+
         public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
@@ -2210,7 +2248,10 @@ public sealed class CutLabAnalysisContextBuilderTests
             => throw new NotSupportedException();
 
         public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CategoryLookupOptions options, CancellationToken cancellationToken = default)
-            => GetCategoriesForNamesAsync(cardNames, cancellationToken);
+        {
+            CategoryLookupOptionsReceived.Add(options);
+            return GetCategoriesForNamesAsync(cardNames, cancellationToken);
+        }
 
         public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CancellationToken cancellationToken = default)
             => Task.FromException<IReadOnlyDictionary<string, IReadOnlyList<string>>>(exception);
@@ -2254,7 +2295,10 @@ public sealed class CutLabAnalysisContextBuilderTests
         public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
             IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
             CancellationToken cancellationToken = default)
-            => Task.FromException<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(exception);
+        {
+            BoardRoleLookupOptions.Add(options);
+            return Task.FromException<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(exception);
+        }
 
         public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();

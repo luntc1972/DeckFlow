@@ -129,7 +129,7 @@ psql -h '<postgres-host>' -p '<postgres-port>' -U '<postgres-user>' -d '<postgre
 
 Replace the connection placeholders with the restored copy's connection details. Run `psql` in the same client environment as the Python scripts. `\copy` writes `/tmp/category-role-hot-names.csv` to the client filesystem, where the comparison script reads it.
 
-- Review the mainboard rows for **Sol Ring**, **Swords to Plowshares**, **Rhystic Study**, **Skullclamp**, and **Hardened Scales**. Use the returned role, numerator, and denominator to verify the share. Empty rows for a fixture mean it has no qualifying role. The defaults are five distinct decks, 15% of board appearances, and at most three roles.
+- Review the mainboard rows for **Sol Ring**, **Swords to Plowshares**, **Rhystic Study**, **Skullclamp**, and **Hardened Scales**. Use the returned role, numerator, and denominator to verify the share. Empty rows for a fixture mean it has no qualifying role. The API route defaults are five distinct decks, 15% of board appearances, and at most three roles.
 - Pick a card with a qualifying row from the maybeboard results and record its normalized name. Use the exact same card for the mainboard and maybeboard requests below. If the restored dataset yields no qualifying maybeboard candidate, record the missing fixture and use the controlled SQLite and PostgreSQL board-isolation tests for that assertion.
 - Verify the hot batch size is 100. Record the plan, buffers, execution time, the following execution's wall time and returned row count. The scan that chooses the input list runs before timing starts.
 
@@ -205,5 +205,7 @@ Legacy and board-role lookups each covered 100% of the 6 fixtures and 100 hot ca
 ## Enable or roll back
 
 Set Web configuration `CutLab:CategoryLookup:Mode` to `BoardRole`, or set `CutLab__CategoryLookup__Mode=BoardRole` in the Web process environment, then restart the host. Load the same Cut Lab pool again and compare assigned roles and fallback behavior. Remove the setting or set it to `Legacy` and restart to return to the default.
+
+In `BoardRole` mode, Cut Lab keeps a role when at least `CutLab:CategoryLookup:MinimumRoleShare` of the mainboard decks holding the card carry that role. Set `CutLab__CategoryLookup__MinimumRoleShare` in the environment to a fraction from 0 to 1. The default is 0.12, and an invalid value stops the host at startup. The API route's default remains 0.15. On the 2026-12-23 local copy, compared with Legacy, 13 of 6,000 sampled cards changed Cut Lab role at 15%, and nine ended with no role. At 12%, 15 cards changed role, six ended with no role, and two previously role-less cards gained one.
 
 In `BoardRole` mode, Cut Lab looks up commanders using `mainboard` evidence like every other card in the working pool, and a commander falls back to heuristic roles only when it has no qualifying evidence. This lookup includes opted-in sideboard and maybeboard cards. The script’s `maybeboard` request checks API board isolation separately. The comparison script's fixture and hot-card lists do not cover the commander and heuristic fallback checks. With `BoardRole` enabled, use a separate name list and Cut Lab pool that include a designated commander with a qualifying board role and a card without one. Verify in Cut Lab that the commander shows its crowd role and the other card its heuristic role.

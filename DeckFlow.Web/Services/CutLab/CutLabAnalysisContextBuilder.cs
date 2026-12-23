@@ -173,6 +173,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     private readonly ILogger<CutLabAnalysisContextBuilder> _logger;
     private readonly ICommanderStapleProvider _commanderStapleProvider;
     private readonly CutLabCategoryLookupMode _categoryLookupMode;
+    private readonly double _minimumRoleShare;
 
     // Why (B-1, round-1 review): names a swallowed transient failure left unattempted for a given
     // pool key, tracked only for the lifetime of this instance. Safe as instance state because
@@ -221,7 +222,9 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         _oracleTagRoles = oracleTagRoles;
         _featureFlags = featureFlags;
         _simMode = simMode;
-        _categoryLookupMode = categoryOptions?.Value.Mode ?? CutLabCategoryLookupMode.Legacy;
+        var lookupOptions = categoryOptions?.Value ?? new CutLabCategoryOptions();
+        _categoryLookupMode = lookupOptions.Mode;
+        _minimumRoleShare = lookupOptions.MinimumRoleShare;
     }
 
     /// <inheritdoc />
@@ -953,8 +956,10 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         {
             if (_categoryLookupMode == CutLabCategoryLookupMode.BoardRole)
             {
+                // Why: Cut Lab sets its own share so the API route keeps its default.
                 var boardRoles = await _categoryKnowledge.GetBoardRolesForNamesAsync(
-                    cardNames, "mainboard", CategoryLookupOptions.CutLabMeaningful, cancellationToken).ConfigureAwait(false);
+                    cardNames, "mainboard", CategoryLookupOptions.CutLabMeaningful with { MinimumRoleShare = _minimumRoleShare },
+                    cancellationToken).ConfigureAwait(false);
                 // Why: the role lookup returns lowercase keys, so restore display casing before canonicalizing.
                 var displayCategories = boardRoles.ToDictionary(
                     pair => pair.Key,
