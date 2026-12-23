@@ -6,6 +6,10 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased
+
+- **Card identity collision repair:** The CLI previews affected live decks, re-queues eligible decks for a fresh harvest and reports the outcome for each re-queued deck. See the [repair runbook](ops/card-identity-collision-repair.md).
+
 ### 2026.12.11 — Mana Base rituals and Category Knowledge rebuilds (2026-12-22)
 
 - **Cut Lab:** Storm spells that drain or damage a player, such as Tendrils of Agony, count as Win conditions in Cut Lab.
