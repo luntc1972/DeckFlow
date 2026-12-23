@@ -4,6 +4,8 @@ Run from the repository root against the restored PostgreSQL copy on `127.0.0.1:
 
 ## Rebuild the PostgreSQL summary
 
+The rebuild also refreshes published card category deck counts.
+
 Run a board-role summary rebuild before collecting PostgreSQL measurements. In Web, open **Admin → Harvest**, confirm and select **Rebuild board-role summary**, then wait for **Succeeded** in the recent build history. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Measure initial publication only on a database where `board_role_summary_current` has no row. Rebuild again to measure replacement. A restored copy with a current generation can measure replacement only. There is no documented operational reset.
 
 The rebuild reads live and archived facts from the repeatable-read snapshot taken when it acquires the advisory lock. Subsequent harvest, archive, and restore commits appear in the next successful rebuild. For a restored copy, record whether the non-deck card fact purge was applied and whether the summary was rebuilt afterward. A failed or cancelled attempt leaves the previous generation available.

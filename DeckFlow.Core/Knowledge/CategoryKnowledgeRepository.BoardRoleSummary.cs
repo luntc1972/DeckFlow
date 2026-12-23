@@ -61,6 +61,10 @@ public sealed partial class CategoryKnowledgeRepository
         CancellationToken cancellationToken = default)
         => _cardCategory.GetRecentBoardRoleSummaryBuildsAsync(limit, cancellationToken);
 
+    internal Task<IReadOnlyDictionary<string, int>> GetLiveCategoryDeckCountsForTestsAsync(
+        string cardName, CancellationToken cancellationToken = default)
+        => _cardCategory.GetLiveCategoryDeckCountsForTestsAsync(cardName, cancellationToken);
+
     internal Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetLivePostgresBoardRolesForTestsAsync(
         IReadOnlyCollection<string> cardNames,
         string board,

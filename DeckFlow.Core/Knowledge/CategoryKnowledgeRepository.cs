@@ -88,6 +88,7 @@ public sealed partial class CategoryKnowledgeRepository
 
     /// <summary>
     /// Retrieves per-category deck counts for the specified card, keyed by canonical category label.
+    /// PostgreSQL uses counts from the last completed board-role rebuild when available and falls back to live counts otherwise.
     /// </summary>
     /// <param name="cardName">Card name to look up.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>

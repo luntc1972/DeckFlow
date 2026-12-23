@@ -366,6 +366,82 @@ public sealed class BoardRoleSummaryPostgresTests
             Assert.Equal(expected, physical);
         });
 
+    [CreatorSuppressionPostgresFact]
+    public Task CategoryDeckCounts_UsePublishedCountsUntilNextRebuild()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await connection.ExecuteAsync("""
+                INSERT INTO card_deck_totals (source_id, card_id, board, deck_count, last_seen_utc)
+                VALUES (1, 1, 'maybeboard', 1, '2026-12-12');
+                INSERT INTO card_category_observations
+                    (source_id, card_id, card_name, category, board, deck_count, count, last_seen_utc)
+                VALUES
+                    (1, 1, 'Sol Ring', 'card draw', 'mainboard', 1, 1, '2026-12-12'),
+                    (1, 1, 'Sol Ring', 'Draw', 'maybeboard', 1, 1, '2026-12-12'),
+                    (1, 1, 'Sol Ring', 'Removal', 'maybeboard', 1, 1, '2026-12-12'),
+                    (1, 1, 'Sol Ring', 'Artifact', 'mainboard', 1, 1, '2026-12-12'),
+                    (1, 1, 'Sol Ring', 'junk123', 'mainboard', 1, 1, '2026-12-12');
+                INSERT INTO card_category_deck_archive
+                    (card_id, canonical_category, board, included_deck_count, fallback_deck_count, included_label_rows)
+                VALUES (1, 'draw', 'mainboard', 2, 2, 2);
+                INSERT INTO card_deck_totals_archive (card_id, board, deck_count)
+                VALUES (1, 'mainboard', 2);
+                """);
+
+            await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+
+            var live = await repository.GetLiveCategoryDeckCountsForTestsAsync("Sol Ring");
+            var published = await repository.GetCategoryDeckCountsAsync("SOL RING");
+            Assert.Equal(live.OrderBy(row => row.Key), published.OrderBy(row => row.Key));
+            Assert.Equal(2, published.Count);
+            Assert.Equal(5, published["draw"]);
+            Assert.Equal(1, published["removal"]);
+
+            await SeedDeckAsync(connection, 3);
+            var updatedLive = await repository.GetLiveCategoryDeckCountsForTestsAsync("Sol Ring");
+            Assert.Equal(6, updatedLive["draw"]);
+            Assert.Equal(published.OrderBy(row => row.Key),
+                (await repository.GetCategoryDeckCountsAsync("Sol Ring")).OrderBy(row => row.Key));
+
+            await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+
+            var updatedPublished = await repository.GetCategoryDeckCountsAsync("Sol Ring");
+            Assert.Equal(updatedLive.OrderBy(row => row.Key), updatedPublished.OrderBy(row => row.Key));
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task CategoryDeckCounts_FallBackWhenPublishedRowsAreMissing()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            var withoutGeneration = await repository.GetCategoryDeckCountsAsync("Sol Ring");
+            Assert.Equal(new KeyValuePair<string, int>("draw", 2), Assert.Single(withoutGeneration));
+
+            await connection.ExecuteAsync("""
+                INSERT INTO cards (id, normalized_card_name, display_name)
+                VALUES (2, 'arcane signet', 'Arcane Signet');
+                INSERT INTO card_deck_totals (source_id, card_id, board, deck_count, last_seen_utc)
+                VALUES (1, 2, 'mainboard', 1, '2026-12-12');
+                INSERT INTO card_category_observations
+                    (source_id, card_id, card_name, category, board, deck_count, count, last_seen_utc)
+                VALUES (1, 2, 'Arcane Signet', 'Artifact', 'mainboard', 1, 1, '2026-12-12');
+                """);
+
+            await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+
+            Assert.Equal(0L, await connection.ExecuteScalarAsync<long>(
+                "SELECT COUNT(*) FROM board_role_summary_roles WHERE card_id = 2;"));
+
+            var live = await repository.GetLiveCategoryDeckCountsForTestsAsync("Arcane Signet");
+            var genericOnly = await repository.GetCategoryDeckCountsAsync("Arcane Signet");
+            Assert.Equal(new KeyValuePair<string, int>("artifact", 1), Assert.Single(genericOnly));
+            Assert.Equal(Assert.Single(live), Assert.Single(genericOnly));
+            Assert.Empty(await repository.GetCategoryDeckCountsAsync("Missing Card"));
+        });
+
     private static async Task<DbConnection> CreateFixtureAsync(RelationalDatabaseConnection info, CategoryKnowledgeRepository repository)
     {
         await repository.EnsureSchemaAsync();
