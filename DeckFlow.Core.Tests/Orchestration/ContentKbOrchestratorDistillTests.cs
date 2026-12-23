@@ -42,6 +42,7 @@ public sealed class ContentKbOrchestratorDistillTests
             sourceStore,
             videoStore,
             new FakeContentSiteIndexStore(),
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),
@@ -150,6 +151,7 @@ public sealed class ContentKbOrchestratorDistillTests
         // Why: WouldRun=1 proves the skip was bypassed and the video was counted for re-distillation.
         Assert.Equal(1, result.WouldRun);
     }
+
 }
 
 /// <summary>
@@ -158,6 +160,7 @@ public sealed class ContentKbOrchestratorDistillTests
 /// </summary>
 internal sealed class DistillTestVideoStore : IContentVideoStore
 {
+    /// <inheritdoc />
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     private readonly Dictionary<long, List<ContentVideo>> _pendingBySource = [];
     private readonly Dictionary<long, ContentTranscriptBody> _transcriptsByVideoId = [];
@@ -200,7 +203,11 @@ internal sealed class DistillTestVideoStore : IContentVideoStore
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task<IReadOnlyList<ContentVideo>> ListVideosPendingDistillAsync(long sourceId, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<ContentVideo>>(_pendingBySource.GetValueOrDefault(sourceId) ?? []);
+        // Why: Match the SQLite pending query so explicit re-distill must use its candidate lookup.
+        => Task.FromResult<IReadOnlyList<ContentVideo>>(
+            (_pendingBySource.GetValueOrDefault(sourceId) ?? [])
+            .Where(video => _distillStatusByVideoId.GetValueOrDefault(video.Id) != DistillationValidation.DistillStatusDistilled)
+            .ToArray());
 
     public Task<IReadOnlyList<PendingDistillProjection>> ListPendingDistillDisplayAsync(long sourceId, CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<PendingDistillProjection>>(
@@ -248,14 +255,6 @@ internal sealed class DistillTestVideoStore : IContentVideoStore
     public Task<long> InsertVideoAsync(long sourceId, string? youtubeVideoId, string? rssGuid, string title, string videoUrl, DateTimeOffset? publishedUtc, string transcriptStatus, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
 
-    public Task ReplaceDistillOutputAsync(
-        long videoId,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
-
     public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
 
@@ -263,7 +262,9 @@ internal sealed class DistillTestVideoStore : IContentVideoStore
         string keyType,
         string key,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+        => Task.FromResult(keyType == ContentSourceType.Youtube
+            ? _pendingBySource.Values.SelectMany(videos => videos).SingleOrDefault(video => video.YoutubeVideoId == key)
+            : null);
 
     public Task<ContentVideo?> GetVideoByYoutubeIdAsync(long sourceId, string youtubeVideoId, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();

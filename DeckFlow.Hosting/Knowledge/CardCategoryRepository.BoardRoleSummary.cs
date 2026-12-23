@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using DeckFlow.Core.Reporting;
 using Dapper;
 using Microsoft.Extensions.Logging;
 
@@ -9,6 +10,49 @@ internal sealed partial class CardCategoryRepository
 {
     internal const long BoardRoleSummaryAdvisoryLockKey = 0x44464C4F57524F4C; // DFLOWROL
     private const int BuildRecordCommandTimeoutSeconds = 15;
+
+    private static async Task<CardDeckTotals?> ReadPublishedCardDeckTotalsAsync(
+        DbConnection connection, string normalized, string? boardFilter, CancellationToken cancellationToken)
+    {
+        // Why: reading all published boards avoids a live scan when the requested board is absent.
+        var rows = (await connection.QueryAsync<BoardDeckTotalRow>(new CommandDefinition(
+            """
+            SELECT p.board, CAST(SUM(p.decks) AS bigint) AS total
+            FROM cards c
+            CROSS JOIN board_role_summary_current pointer
+            JOIN board_role_summary_presence p ON p.generation = pointer.generation AND p.card_id = c.id
+            WHERE c.normalized_card_name = @normalized
+            GROUP BY p.board;
+            """,
+            new { normalized },
+            cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList();
+
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var board = boardFilter is null ? null : NormalizeBoard(boardFilter);
+        return BuildCardDeckTotals(board is null ? rows : rows.Where(row => row.Board == board));
+    }
+
+    private static async Task<IReadOnlyDictionary<string, int>> ReadPublishedCategoryDeckCountsAsync(
+        DbConnection connection, string normalized, CancellationToken cancellationToken)
+    {
+        // Why: the published summary avoids grouping all live observations for heavily tagged cards.
+        return (await connection.QueryAsync<(string Category, long DeckCount)>(new CommandDefinition(
+                """
+                SELECT r.category, CAST(SUM(r.decks) AS bigint)
+                FROM cards c
+                CROSS JOIN board_role_summary_current pointer
+                JOIN board_role_summary_roles r ON r.generation = pointer.generation AND r.card_id = c.id
+                WHERE c.normalized_card_name = @normalized
+                GROUP BY r.category;
+                """,
+                new { normalized },
+                cancellationToken: cancellationToken)).ConfigureAwait(false))
+                .ToDictionary(row => row.Category, row => checked((int)row.DeckCount), StringComparer.Ordinal);
+    }
 
     internal async Task<BoardRoleSummaryBuildHandle?> BeginBoardRoleSummaryBuildAsync(CancellationToken cancellationToken = default)
     {
@@ -103,19 +147,21 @@ internal sealed partial class CardCategoryRepository
                 .ConfigureAwait(false)).ConfigureAwait(false)).ToArray();
             rangesTotal = bounds.Length;
             await ExecuteAsync("Create accumulator", rangeTimeout, CreateBoardRoleSummaryAccumulatorSql).ConfigureAwait(false);
+            await ExecuteAsync("Normalize labels", publishTimeout, NormalizeBoardRoleSummaryLabelsSql, BoardRoleEligibilityParameters)
+                .ConfigureAwait(false);
 
             var captured = await handle.Connection.QuerySingleAsync<string>(new CommandDefinition(
                 "SELECT current_setting('enable_nestloop');", transaction: handle.Transaction,
                 commandTimeout: rangeTimeout, cancellationToken: buildToken)).ConfigureAwait(false);
 
-            // Why: A small range took over 180 s with a nested loop over ix_obs_card_board and 1.6 s with nested loops disabled.
+            // Why: Disabling nested loops avoids a nested-loop presence match. The per-source lateral reads still run.
             await handle.Connection.ExecuteAsync(new CommandDefinition(
                 "SET LOCAL enable_nestloop = off;", transaction: handle.Transaction,
                 commandTimeout: rangeTimeout, cancellationToken: buildToken)).ConfigureAwait(false);
 
             for (var index = 0; index < bounds.Length; index++)
             {
-                var parameters = new DynamicParameters(BoardRoleEligibilityParameters);
+                var parameters = new DynamicParameters();
                 parameters.Add("lower", bounds[index]);
                 var hasUpperBound = index + 1 < bounds.Length;
                 if (hasUpperBound)
@@ -281,6 +327,15 @@ internal sealed partial class CardCategoryRepository
             """, cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
+    internal async Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBoardRoleSummaryBuildAsync(CancellationToken cancellationToken = default)
+    {
+        await EnsureBoardRoleSummarySchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<BoardRoleSummaryBuildRecord>(new CommandDefinition(
+            SelectBoardRoleSummaryBuildSql + " WHERE status <> 'Rejected' ORDER BY ended_utc DESC, build_id DESC LIMIT 1;",
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
     internal async Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBoardRoleSummaryBuildsAsync(
         int limit, CancellationToken cancellationToken = default)
     {
@@ -372,26 +427,50 @@ internal sealed partial class CardCategoryRepository
         ) ON COMMIT DROP;
         """;
 
+    private const string NormalizeBoardRoleSummaryLabelsSql = $"""
+        CREATE TEMP TABLE board_role_summary_labels ON COMMIT DROP AS
+        WITH role_observations AS MATERIALIZED (
+            SELECT DISTINCT category COLLATE "C" AS category FROM card_category_observations
+        )
+        {PostgresRoleLabelNormalizationSql}
+        SELECT category AS raw_category, canonical_category COLLATE "C" AS category,
+            DENSE_RANK() OVER (ORDER BY canonical_category COLLATE "C")::integer AS category_id
+        FROM canonical_labels;
+        ANALYZE pg_temp.board_role_summary_labels;
+        """;
+
     private static string BuildBoardRoleSummaryRangeSql(bool hasUpperBound)
     {
+        // Why: OFFSET 0 keeps each lateral fact read tied to the current source.
         var upperBound = hasUpperBound ? "AND deck_queue_id < @upper" : string.Empty;
         return $"""
             WITH linked_sources AS MATERIALIZED (
                 SELECT id, deck_queue_id FROM sources WHERE deck_queue_id >= @lower {upperBound}
-            ), linked_presence AS MATERIALIZED (
-                SELECT t.card_id, t.board, t.source_id, s.deck_queue_id
-                FROM linked_sources s JOIN card_deck_totals t ON t.source_id = s.id
-            ), role_observations AS MATERIALIZED (
-                SELECT p.card_id, p.board, p.deck_queue_id, o.category
-                FROM linked_presence p
-                JOIN card_category_observations o ON o.source_id = p.source_id AND o.card_id = p.card_id AND o.board = p.board
             )
-            {PostgresLiveRoleContributionsSql}
             INSERT INTO pg_temp.board_role_summary_accumulator (card_id, board, category, decks)
-            SELECT card_id, board, category, decks FROM live_role_contributions
+            SELECT o.card_id, o.board, MIN(l.category), COUNT(DISTINCT s.deck_queue_id)
+            FROM linked_sources s
+            CROSS JOIN LATERAL (
+                SELECT o.card_id, o.board, o.category
+                FROM card_category_observations o
+                WHERE o.source_id = s.id
+                    AND EXISTS (
+                        SELECT 1 FROM card_deck_totals t
+                        WHERE t.source_id = s.id AND t.card_id = o.card_id AND t.board = o.board
+                    )
+                OFFSET 0
+            ) o
+            JOIN pg_temp.board_role_summary_labels l ON l.raw_category = o.category
+            GROUP BY o.card_id, o.board, l.category_id
             UNION ALL
-            SELECT card_id, board, NULL, COUNT(DISTINCT deck_queue_id)
-            FROM linked_presence GROUP BY card_id, board;
+            SELECT t.card_id, t.board, NULL, COUNT(DISTINCT s.deck_queue_id)
+            FROM linked_sources s
+            CROSS JOIN LATERAL (
+                SELECT t.card_id, t.board FROM card_deck_totals t
+                WHERE t.source_id = s.id
+                OFFSET 0
+            ) t
+            GROUP BY t.card_id, t.board;
             """;
     }
 
@@ -406,11 +485,13 @@ internal sealed partial class CardCategoryRepository
         SELECT card_id, board, NULL, deck_count FROM card_deck_totals_archive WHERE deck_count > 0;
         """;
 
+    // Why: Store rows for each card together. Scattered rows made production lookups read about one page per row.
     private const string WriteBoardRoleSummaryRolesSql = """
         INSERT INTO board_role_summary_roles (generation, card_id, board, category, decks)
         SELECT @buildId, card_id, board, category, SUM(decks)::bigint
         FROM pg_temp.board_role_summary_accumulator WHERE category IS NOT NULL
-        GROUP BY card_id, board, category;
+        GROUP BY card_id, board, category
+        ORDER BY card_id, board, category;
         """;
 
     private const string WriteBoardRoleSummaryPresenceSql = """

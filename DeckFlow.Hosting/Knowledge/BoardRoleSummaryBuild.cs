@@ -5,17 +5,18 @@ namespace DeckFlow.Core.Knowledge;
 /// <summary>Controls work and time limits for a Postgres board-role summary rebuild.</summary>
 public sealed record BoardRoleSummaryBuildOptions
 {
+    // Why: Smaller ranges and longer timeouts fit the 0.1 CPU, 256 MB production database.
     /// <summary>Gets the server and client timeout, in seconds, for a deck-range command.</summary>
-    public int RangeTimeoutSeconds { get; init; } = 120;
+    public int RangeTimeoutSeconds { get; init; } = 300;
 
-    /// <summary>Gets the server and client timeout, in seconds, for archive and publish commands.</summary>
-    public int PublishTimeoutSeconds { get; init; } = 600;
+    /// <summary>Gets the server and client timeout, in seconds, for label normalization, archive, and publish commands.</summary>
+    public int PublishTimeoutSeconds { get; init; } = 1800;
 
     /// <summary>Gets the elapsed-time limit for the rebuild worker.</summary>
-    public TimeSpan BuildTimeout { get; init; } = TimeSpan.FromMinutes(15);
+    public TimeSpan BuildTimeout { get; init; } = TimeSpan.FromMinutes(60);
 
     /// <summary>Gets the target number of distinct linked decks per range.</summary>
-    public int DecksPerRange { get; init; } = 43_000;
+    public int DecksPerRange { get; init; } = 10_000;
 
     internal void Validate()
     {

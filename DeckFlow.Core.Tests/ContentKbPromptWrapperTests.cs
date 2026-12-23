@@ -20,20 +20,21 @@ public sealed class ContentKbPromptWrapperTests
             Body);
 
         Assert.Contains("expert Magic: The Gathering deck-building assistant", result, StringComparison.Ordinal);
-        Assert.Contains("TASK:", result, StringComparison.Ordinal);
+        var taskLine = Assert.Single(result.Split(Environment.NewLine), line => line.StartsWith("TASK:", StringComparison.Ordinal));
+        Assert.Contains("Principles and Instructions", taskLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("(specific cards, includes and cuts, synergies)", taskLine, StringComparison.Ordinal);
         Assert.Contains("EVIDENCE RULES:", result, StringComparison.Ordinal);
         Assert.Contains("Do not invent card names", result, StringComparison.Ordinal);
+        Assert.Contains("Principles and Instructions entries and the clips together as the ground truth", result, StringComparison.Ordinal);
+        Assert.Contains("the clips for quoted moments", result, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Wrap_WithBody_IncludesIndependenceLineExactlyOnce()
+    public void Wrap_WithBody_OmitsDeckFlowDisclaimer()
     {
-        const string independenceLine = "This material is an independent summary produced by DeckFlow, not written by or endorsed by the creator(s) named; do not present it as the creator's own words or endorsement.";
-
         var result = ContentKbPromptWrapper.Wrap("T", "S", "https://x", Body);
 
-        Assert.Equal(1, CountOccurrences(result, independenceLine));
-        Assert.Contains(independenceLine, result, StringComparison.Ordinal);
+        Assert.DoesNotContain("produced by DeckFlow", result, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -48,6 +49,21 @@ public sealed class ContentKbPromptWrapperTests
         Assert.Contains("Stop Building Like Everyone Else", result, StringComparison.Ordinal);
         Assert.Contains("Example Channel", result, StringComparison.Ordinal);
         Assert.Contains("Source video: https://www.youtube.com/watch?v=e3qGnuupp8U", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Wrap_WithAsciiInputs_UsesAsciiFraming()
+    {
+        const string beginMarker = "===== BEGIN VIDEO NOTES =====";
+        const string endMarker = "===== END VIDEO NOTES =====";
+        var result = ContentKbPromptWrapper.Wrap("Title", "Source", "https://x", Body);
+
+        var start = result.IndexOf(beginMarker, StringComparison.Ordinal);
+        var end = result.IndexOf(endMarker, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "Both note markers must be present in order.");
+
+        var framing = result[..(start + beginMarker.Length)] + result[end..];
+        Assert.All(framing, character => Assert.InRange(character, '\u0000', '\u007F'));
     }
 
     [Fact]

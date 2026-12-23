@@ -9,13 +9,14 @@ namespace DeckFlow.Core.Tests.Content;
 public sealed class ContentVideoStorePostgresTests
 {
     [CreatorSuppressionPostgresFact]
-    public async Task ReplaceDistillOutputAsync_NewOutput_ReplacesPreviousRows()
+    public async Task PublishRedistillAsync_NewOutput_ReplacesPreviousRows()
     {
         await WithIsolatedSchemaAsync(async database =>
         {
             var store = new ContentVideoStore(database);
             var sourceId = await InsertSourceAsync(database);
-            var videoId = await InsertVideoAsync(store, sourceId, "replace-video");
+            const string key = "replace-video";
+            var videoId = await InsertVideoAsync(store, sourceId, key);
             await store.InsertSummaryAsync(videoId, "Old summary");
             await store.InsertClipAsync(videoId, 12, "Old clip", 0);
             await store.InsertTagAsync(videoId, ContentTagDimension.Bracket, "Optimized");
@@ -27,7 +28,24 @@ public sealed class ContentVideoStorePostgresTests
                 [ContentTagDimension.Archetype] = ["Control"],
             };
 
-            await store.ReplaceDistillOutputAsync(videoId, "New summary", clips, tags);
+            var index = new ContentSiteIndexStore(database);
+            await index.EnsureSchemaAsync();
+            var indexRow = new ContentSiteIndexRow
+            {
+                Id = 0,
+                Source = "test-source",
+                Title = "Test video",
+                VideoUrl = $"https://www.youtube.com/watch?v={key}",
+                ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath("test-source", key),
+                IndexedUtc = DateTimeOffset.UtcNow,
+                YoutubeVideoId = key,
+                ArchetypeTags = [],
+                BracketTags = [],
+                CardCategoryTags = [],
+            };
+            var publisher = new ContentRevisionPublisher(store, index);
+            await publisher.PublishRedistillAsync(videoId, indexRow, "New summary", clips, tags,
+                static commit => commit(), static (_, _) => { });
 
             await using var connection = new NpgsqlConnection(database.ConnectionString);
             await connection.OpenAsync();

@@ -64,6 +64,7 @@ public sealed class ContentKbOrchestratorBodyHashTests
             sourceStore,
             videoStore,
             indexStore,
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),

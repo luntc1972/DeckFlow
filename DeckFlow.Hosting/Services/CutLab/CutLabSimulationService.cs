@@ -690,11 +690,17 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                     if (roleKeys is null)
                     {
                         missingRoles?.Add(spell.Name);
-                        return spell with { PlanRoles = PlanRole.None, IsInteractionSpell = false };
+                        return spell with { PlanRoles = PlanRole.None, IsInteractionSpell = false, IsFinisher = false };
                     }
 
-                    var (roles, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, fact.TypeLine, fact.IsInstantSpeed);
-                    return spell with { PlanRoles = roles, IsInteractionSpell = interaction };
+                    var (roles, interaction) = CutLabSimPlanRoleMapper.Map(
+                        roleKeys, fact.TypeLine, fact.IsInstantSpeed, out bool payoffMeritPreGate);
+                    return spell with
+                    {
+                        PlanRoles = roles,
+                        IsInteractionSpell = interaction,
+                        IsFinisher = payoffMeritPreGate,
+                    };
                 }).ToArray(),
             };
         }
@@ -712,7 +718,8 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                     }
 
                     // Without category or Spellbook sources, use the same heuristic fallback as ManabaseAnalysisService.
-                    PlanRole roles = PlanRoleClassifier.Classify(fact, [], false, mode, out bool interactionMeritPreGate);
+                    PlanRole roles = PlanRoleClassifier.Classify(
+                        fact, [], false, mode, out bool interactionMeritPreGate, out bool payoffMeritPreGate);
                     IReadOnlyList<string> tagRoles = spell.IsCommander ? [] : tagRolesByName?.GetValueOrDefault(name) ?? [];
                     bool isNonPermanentFront = CardTypeLine.IsNonPermanentFront(fact.TypeLine);
                     // Tag-derived draw advances the engine plan only on a permanent front.
@@ -731,7 +738,12 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                         }
                     }
 
-                    SpellRequirement classifiedSpell = spell with { PlanRoles = roles, IsInteractionSpell = interactionMeritPreGate };
+                    SpellRequirement classifiedSpell = spell with
+                    {
+                        PlanRoles = roles,
+                        IsInteractionSpell = interactionMeritPreGate,
+                        IsFinisher = payoffMeritPreGate,
+                    };
                     CutLabRoleOverride? roleOverride = overridesByName.GetValueOrDefault(name);
                     return roleOverride is null
                         ? classifiedSpell

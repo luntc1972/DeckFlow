@@ -186,6 +186,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
                 // reads Payoff/TutorCombo. keepShapes is already gated on showMulliganEval, so this
                 // extra I/O stays off whenever the opening-hand block is hidden.
                 classifyPlanRoles: options.ClassifyPlanRoles || showPlanPresence || showCedhInteractionLens || (keepShapes && options.Mode == ManabaseMode.Cedh),
+                ritualBurst: ritualBurst,
                 options.Mode,
                 options.CompanionDesignator,
                 options.SelectedCommander,
@@ -371,6 +372,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
                 restrictedLands: false,
                 commanderCastability: false,
                 classifyPlanRoles: false,
+                ritualBurst: false,
                 mode: ManabaseMode.Casual,
                 companionDesignator: null,
                 selectedCommander: null,
@@ -427,6 +429,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         bool restrictedLands,
         bool commanderCastability,
         bool classifyPlanRoles,
+        bool ritualBurst,
         ManabaseMode mode,
         string? companionDesignator,
         string? selectedCommander,
@@ -551,9 +554,12 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             checkLandUntapped: checkLandUntapped,
             restrictedLands: restrictedLands));
 
-        if (classifyPlanRoles)
+        bool needsFinishers = ManabaseAnalyzer.IsRitualBurstActive(ritualBurst, mode)
+            && deck.OneShots.Any(ritual => ritual.Condition == OneShotManaCondition.SacrificeLands);
+        if (classifyPlanRoles || needsFinishers)
         {
-            deck = await TagPlanRolesAsync(deck, facts, deckCards, mode, stageTracker, cancellationToken).ConfigureAwait(false);
+            deck = await TagPlanRolesAsync(deck, facts, deckCards, mode, stageTracker, cancellationToken,
+                finishersOnly: !classifyPlanRoles).ConfigureAwait(false);
         }
 
         string decklistText = string.Join(
@@ -592,7 +598,8 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         IReadOnlyList<DeckEntry> deckCards,
         ManabaseMode mode,
         ManabaseStageTracker stageTracker,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool finishersOnly)
     {
         // Source 2 (combo pieces), fetched once. Fail-open: a Spellbook outage leaves the set empty.
         var comboNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -642,6 +649,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         {
             PlanRole roles = PlanRole.None;
             bool interactionMeritPreGate = false;
+            bool payoffMeritPreGate = false;
             if (factByName.TryGetValue(spell.Name, out CardFact? fact))
             {
                 IReadOnlyList<string> categories = categoriesByName.TryGetValue(spell.Name, out IReadOnlyList<string>? hit)
@@ -652,10 +660,16 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
                     categories,
                     comboNames.Contains(spell.Name),
                     mode,
-                    out interactionMeritPreGate);
+                    out interactionMeritPreGate,
+                    out payoffMeritPreGate);
             }
 
-            tagged.Add(spell with { PlanRoles = roles, IsInteractionSpell = interactionMeritPreGate });
+            tagged.Add(spell with
+            {
+                PlanRoles = finishersOnly ? spell.PlanRoles : roles,
+                IsInteractionSpell = finishersOnly ? spell.IsInteractionSpell : interactionMeritPreGate,
+                IsFinisher = payoffMeritPreGate,
+            });
         }
 
         return deck with { Spells = tagged };

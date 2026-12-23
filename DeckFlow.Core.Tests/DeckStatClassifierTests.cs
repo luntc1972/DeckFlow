@@ -55,6 +55,10 @@ public sealed class DeckStatClassifierTests
     [InlineData("Sacrifice a creature: Draw cards equal to the sacrificed creature's power, then discard three cards.", true)]
     [InlineData("When Grothama leaves the battlefield, each player draws cards equal to the amount of damage dealt to Grothama this turn by sources they controlled.", true)]
     [InlineData("Investigate.", true)]
+    [InlineData("you recruit.", true)]
+    [InlineData("enters, recruit.", true)]
+    [InlineData("I — Recruit.", true)]
+    [InlineData("or less, recruit.", true)]
     [InlineData("Connive.", true)]
     [InlineData("Draw a card.", true)]
     [InlineData("When this enters, draw a card.", true)]
@@ -75,6 +79,9 @@ public sealed class DeckStatClassifierTests
     [InlineData("Target player draws that many cards.", false)]
     [InlineData("that player draws an additional card", false)]
     [InlineData("Each opponent draws that many cards.", false)]
+    [InlineData("Freedom Fighter Recruit's power is equal to the number of creatures you control.", false)]
+    [InlineData("draft a card from Recruit Instructor's spellbook", false)]
+    [InlineData("Partner with Blaring Recruiter", false)]
     public void IsDrawCard_FalseCases(string oracleText, bool expected)
     {
         Assert.Equal(expected, DeckStatClassifier.IsDrawCard(oracleText));
@@ -343,6 +350,23 @@ public sealed class DeckStatClassifierTests
     }
 
     // -----------------------------------------------------------------------
+    [Theory]
+    [InlineData("Storm (When you cast this spell, copy it for each spell cast before it this turn.)\nTarget player loses 2 life and you gain 2 life.", true)] // Tendrils of Agony
+    [InlineData("Grapeshot deals 1 damage to any target.\r\nStorm", true)]
+    [InlineData("Storm\nEach opponent loses 3 life.", true)]
+    [InlineData("Deal 2 damage to target opponent.\nStorm", true)]
+    [InlineData("Target player mills three cards.\nStorm", false)] // Brain Freeze
+    [InlineData("Create two 1/1 red Goblin creature tokens.\nStorm", false)] // Empty the Warrens
+    [InlineData("Target player loses 2 life", false)]
+    [InlineData("Put a storm counter on this permanent.\nTarget player loses 2 life.", false)]
+    [InlineData("Call the Storm deals 2 damage to target player.", false)]
+    [InlineData("Storm\nTarget opponent loses X life.", false)]
+    [InlineData("Storm\nDeal 2 damage to target creature.", false)]
+    public void IsStormFinisher_RequiresStormAndFixedPlayerDamageOrLifeLoss(string oracleText, bool expected)
+    {
+        Assert.Equal(expected, DeckStatClassifier.IsStormFinisher(oracleText));
+    }
+
     // IsClosingPowerCard
     // -----------------------------------------------------------------------
 

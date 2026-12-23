@@ -1,4 +1,5 @@
 using System.Data.Common;
+using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Core.Knowledge;
 
@@ -51,11 +52,23 @@ public sealed partial class CategoryKnowledgeRepository
     public Task<DateTime?> GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(CancellationToken cancellationToken = default)
         => _cardCategory.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(cancellationToken);
 
+    /// <summary>Returns the latest non-rejected rebuild record, if any.</summary>
+    public Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBoardRoleSummaryBuildAsync(CancellationToken cancellationToken = default)
+        => _cardCategory.GetLatestNonRejectedBoardRoleSummaryBuildAsync(cancellationToken);
+
     /// <summary>Returns up to the requested number of build records, newest end time first.</summary>
     public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBoardRoleSummaryBuildsAsync(
         int limit,
         CancellationToken cancellationToken = default)
         => _cardCategory.GetRecentBoardRoleSummaryBuildsAsync(limit, cancellationToken);
+
+    internal Task<IReadOnlyDictionary<string, int>> GetLiveCategoryDeckCountsForTestsAsync(
+        string cardName, CancellationToken cancellationToken = default)
+        => _cardCategory.GetLiveCategoryDeckCountsForTestsAsync(cardName, cancellationToken);
+
+    internal Task<CardDeckTotals> GetLiveCardDeckTotalsForTestsAsync(
+        string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
+        => _cardCategory.GetLiveCardDeckTotalsForTestsAsync(cardName, boardFilter, cancellationToken);
 
     internal Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetLivePostgresBoardRolesForTestsAsync(
         IReadOnlyCollection<string> cardNames,

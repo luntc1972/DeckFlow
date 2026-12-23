@@ -361,6 +361,7 @@ public sealed class CommandRunnerHarvestTests
             sourceStore ?? new FakeContentSourceStore(),
             videoStore,
             new ThrowingContentSiteIndexStore(),
+            new ThrowingContentRevisionPublisher(),
             blockedVideoStore ?? new FakeBlockedVideoStore([]),
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),
@@ -457,6 +458,7 @@ public sealed class CommandRunnerHarvestTests
 
     private sealed class FakeContentVideoStore : IContentVideoStore
     {
+        /// <inheritdoc />
         public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
         private long _nextId = 10;
 
@@ -498,14 +500,6 @@ public sealed class CommandRunnerHarvestTests
             });
             return Task.FromResult(id);
         }
-
-        public Task ReplaceDistillOutputAsync(
-            long videoId,
-            string body,
-            IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-            IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-            CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
             => throw new NotImplementedException();

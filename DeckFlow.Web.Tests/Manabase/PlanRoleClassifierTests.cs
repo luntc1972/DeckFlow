@@ -579,6 +579,22 @@ public sealed class PlanRoleClassifierTests
             PlanRoleClassifier.Classify(sorcery, new[] { "Win Condition" }, isComboPiece: true, ManabaseMode.Casual));
     }
 
+    [Theory]
+    [InlineData(false, false, PlanRole.None)]
+    [InlineData(true, false, PlanRole.Engine)]
+    [InlineData(false, true, PlanRole.TutorCombo)]
+    public void Classify_StormFinisher_PreservesRoles(bool hasCategory, bool isComboPiece, PlanRole expectedRoles)
+    {
+        string[] categories = hasCategory ? ["Card Draw"] : [];
+        CardFact tendrils = Fact("Sorcery", "Storm\nTarget player loses 2 life and you gain 2 life.", "Tendrils of Agony");
+
+        PlanRole roles = PlanRoleClassifier.Classify(
+            tendrils, categories, isComboPiece, ManabaseMode.Casual, out _, out bool finisher);
+
+        Assert.Equal(expectedRoles, roles);
+        Assert.True(finisher);
+    }
+
     [Fact]
     public void Classify_PermanentPayoff_IsKept()
     {

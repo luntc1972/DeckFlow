@@ -639,7 +639,7 @@
                 var allSelectedForDistill = GetAllSelectedForDistill();
                 // Why: pending rows previously filtered by the classifier are safe to distill again with no re-distill confirm.
                 var distillHarvested = allSelectedForDistill.Where(v => v.Status is VideoStatus.Harvested or VideoStatus.Filtered or VideoStatus.Failed).ToList();
-                var distillAlreadyDistilled = allSelectedForDistill.Where(v => v.Status == VideoStatus.Distilled).ToList();
+                var distillAlreadyDistilled = allSelectedForDistill.Where(HarvestPlanner.IsAlreadyDistilled).ToList();
                 var readyCount = distillHarvested.Count;
                 var alreadyDistilledCount = distillAlreadyDistilled.Count;
                 var redistillConfirmed = _redistillCheck1 && _redistillCheck2;
@@ -718,7 +718,7 @@
             {
                 <div class="alert alert-warning py-2 mb-3">
                     <span class="oi oi-warning me-1" aria-hidden="true"></span>
-                    Warning: @alreadyDistilledCount selected video@(alreadyDistilledCount == 1 ? "" : "s") have already been distilled. Re-distilling will overwrite existing summaries.
+                    Warning: @alreadyDistilledCount selected video@(alreadyDistilledCount == 1 ? "" : "s") have already been distilled. Successful re-distilling overwrites existing summaries and returns approved and published videos to pending approval.
                 </div>
 
                 <div class="mb-2">
@@ -930,6 +930,19 @@
                                 <dd class="col-sm-7">@_distillLiveResult.VideosFiltered</dd>
                                 <dt class="col-sm-5">Failed:</dt>
                                 <dd class="col-sm-7">@_distillLiveResult.DistillFailed</dd>
+                                @if (_distillLiveResult.KeptVideos.Count > 0)
+                                {
+                                    <dt class="col-sm-5">Kept existing:</dt>
+                                    <dd class="col-sm-7">
+                                        @_distillLiveResult.KeptVideos.Count
+                                        <ul class="mb-0">
+                                            @foreach (var video in _distillLiveResult.KeptVideos)
+                                            {
+                                                <li>@video.VideoId: @video.Reason</li>
+                                            }
+                                        </ul>
+                                    </dd>
+                                }
                                 <dt class="col-sm-5">Total time:</dt>
                                 <dd class="col-sm-7">@FormatElapsed(_distillTotalElapsed ?? TimeSpan.Zero)</dd>
                             </dl>
@@ -939,6 +952,14 @@
                                 <div class="alert alert-warning py-2 mt-2 mb-0">
                                     <span class="oi oi-warning me-1" aria-hidden="true"></span>
                                     Failed video IDs: @string.Join(", ", _distillLiveResult.FailedVideoIds)
+                                </div>
+                            }
+
+                            @if (_distillLiveResult.SkippedVideoIds.Count > 0)
+                            {
+                                <div class="alert alert-warning py-2 mt-2 mb-0">
+                                    <span class="oi oi-warning me-1" aria-hidden="true"></span>
+                                    Skipped video IDs: @string.Join(", ", _distillLiveResult.SkippedVideoIds)
                                 </div>
                             }
                         </div>

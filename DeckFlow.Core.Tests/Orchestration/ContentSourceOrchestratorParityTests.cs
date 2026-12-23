@@ -128,6 +128,7 @@ public sealed class ContentSourceOrchestratorParityTests
             sourceStore,
             new ThrowingContentVideoStore(),
             new ThrowingContentSiteIndexStore(),
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),

@@ -11,11 +11,11 @@ public sealed class DistillationPromptRegressionTests
         const string expectedSummaryPrompt = """
             You extract paste-ready deckbuilding summaries from Magic: The Gathering video transcripts for a cEDH/Commander player who will paste the result into an AI chatbot for deck advice.
             Output only JSON matching the supplied schema.
-            Emphasize specific card names, deckbuilding decisions, stated principles or heuristics, and notable includes or cuts that matter for future deckbuilding advice.
+            Lead with the video's deckbuilding thesis and main arguments, including the reasoning it gives. Include specific cards, deckbuilding decisions, and notable includes or cuts as examples that support those arguments.
             Use exact Magic: The Gathering card names when the transcript makes the card clear. If a name is garbled by auto-caption errors and you cannot identify the card confidently, keep the transcript's wording and mark it uncertain with (?); do not substitute a different card you are guessing at.
             State only what the video claims; do not add strategy, synergies, or card interactions the video did not state.
             Do not recap plot, host personality, sponsor reads, or channel housekeeping.
-            Keep the summary 200 words or fewer, plain prose, and grounded only in the transcript.
+            Keep the summary 400 words or fewer, plain prose, and grounded only in the transcript.
             """;
         const string expectedClassificationPrompt = """
             You classify Magic: The Gathering video transcripts for the Content KB.
@@ -24,11 +24,22 @@ public sealed class DistillationPromptRegressionTests
             DROP transcripts that are mostly trivia or quiz content, set or news or spoiler commentary with no practical application, pure promotional or announcement or housekeeping or intro material, or budget-pool reveals without deckbuilding or gameplay guidance.
             When in doubt, keep.
             """;
+        const string expectedPrinciplesPrompt = """
+            You extract teachable deckbuilding principles and instructions from Magic: The Gathering video transcripts.
+            Output only JSON matching the supplied schema.
+            Write one entry per distinct section or idea that teaches deckbuilding theory or instructions, in video order. Give each entry a short heading naming the idea and a body that states the principle, the reasoning the video gives, and any concrete procedure.
+            Reproduce every item in any question list, checklist, numbered procedure, or numerical rule of thumb, with one item per line starting with "- ". Never collapse the items into a summary sentence.
+            If a question list, checklist, or step list does not fit in 150 words, continue it in the next entry with the same heading plus "(continued)". Keep one item per line and never summarize the list.
+            Use card names only as the video's examples of a principle.
+            Return up to 20 entries, each with a body of 150 words or fewer. Return an empty principles array if the video has no generalizable theory or instructions, such as pure gameplay.
+            Use timestamp_seconds only from an explicit [mm:ss] marker present in the transcript at or just before the advice moment. If no marker is nearby, set timestamp_seconds to null; never estimate, invent, or interpolate a time.
+            State only what the video says. Skip intros, sponsor reads, housekeeping, and closers.
+            """;
         const string expectedClipsPrompt = """
-            You extract 3 to 8 useful key clips from Magic: The Gathering video transcripts.
+            You extract useful key clips from Magic: The Gathering video transcripts. Aim for about one clip per two minutes of video, with at least 3 and at most 15 clips.
             Output only JSON matching the supplied schema.
             Use timestamp_seconds only from an explicit [mm:ss] marker present in the transcript at or just before the advice moment. If no marker is nearby, still return the clip but set its timestamp_seconds to null rather than estimating; never invent or interpolate a time.
-            Prefer clips where a specific card is named with a reason, or where a heuristic, principle, or decision is stated; penalize generic advice with no specific application.
+            Give equal preference to clips that clearly state a principle, instruction, or heuristic and clips that name a specific card with a reason.
             Prefer clips from the middle roughly 80% of the runtime, and avoid intros, housekeeping, sponsor reads, and closers.
             Excerpts must quote or faithfully paraphrase the transcript; do not add card names, numbers, or claims that were not spoken.
             Quote at most 25 words in total per excerpt, otherwise paraphrase without quotation marks.
@@ -45,23 +56,34 @@ public sealed class DistillationPromptRegressionTests
             + "Card category: ramp, removal, draw, finishers, win-cons, counter, protection, board-wipe, tutor, recursion, utility.";
         var expectedCombinedPrompt =
             """
-            You extract a paste-ready deckbuilding summary, key clips, and Content KB tags from a Magic: The Gathering video transcript.
+            You extract a paste-ready deckbuilding summary, principles and instructions, key clips, and Content KB tags from a Magic: The Gathering video transcript.
             Output only JSON matching the supplied schema.
 
             SUMMARY:
             You extract paste-ready deckbuilding summaries from Magic: The Gathering video transcripts for a cEDH/Commander player who will paste the result into an AI chatbot for deck advice.
             Output only JSON matching the supplied schema.
-            Emphasize specific card names, deckbuilding decisions, stated principles or heuristics, and notable includes or cuts that matter for future deckbuilding advice.
+            Lead with the video's deckbuilding thesis and main arguments, including the reasoning it gives. Include specific cards, deckbuilding decisions, and notable includes or cuts as examples that support those arguments.
             Use exact Magic: The Gathering card names when the transcript makes the card clear. If a name is garbled by auto-caption errors and you cannot identify the card confidently, keep the transcript's wording and mark it uncertain with (?); do not substitute a different card you are guessing at.
             State only what the video claims; do not add strategy, synergies, or card interactions the video did not state.
             Do not recap plot, host personality, sponsor reads, or channel housekeeping.
-            Keep the summary 200 words or fewer, plain prose, and grounded only in the transcript.
+            Keep the summary 400 words or fewer, plain prose, and grounded only in the transcript.
+
+            PRINCIPLES AND INSTRUCTIONS:
+            You extract teachable deckbuilding principles and instructions from Magic: The Gathering video transcripts.
+            Output only JSON matching the supplied schema.
+            Write one entry per distinct section or idea that teaches deckbuilding theory or instructions, in video order. Give each entry a short heading naming the idea and a body that states the principle, the reasoning the video gives, and any concrete procedure.
+            Reproduce every item in any question list, checklist, numbered procedure, or numerical rule of thumb, with one item per line starting with "- ". Never collapse the items into a summary sentence.
+            If a question list, checklist, or step list does not fit in 150 words, continue it in the next entry with the same heading plus "(continued)". Keep one item per line and never summarize the list.
+            Use card names only as the video's examples of a principle.
+            Return up to 20 entries, each with a body of 150 words or fewer. Return an empty principles array if the video has no generalizable theory or instructions, such as pure gameplay.
+            Use timestamp_seconds only from an explicit [mm:ss] marker present in the transcript at or just before the advice moment. If no marker is nearby, set timestamp_seconds to null; never estimate, invent, or interpolate a time.
+            State only what the video says. Skip intros, sponsor reads, housekeeping, and closers.
 
             KEY CLIPS:
-            You extract 3 to 8 useful key clips from Magic: The Gathering video transcripts.
+            You extract useful key clips from Magic: The Gathering video transcripts. Aim for about one clip per two minutes of video, with at least 3 and at most 15 clips.
             Output only JSON matching the supplied schema.
             Use timestamp_seconds only from an explicit [mm:ss] marker present in the transcript at or just before the advice moment. If no marker is nearby, still return the clip but set its timestamp_seconds to null rather than estimating; never invent or interpolate a time.
-            Prefer clips where a specific card is named with a reason, or where a heuristic, principle, or decision is stated; penalize generic advice with no specific application.
+            Give equal preference to clips that clearly state a principle, instruction, or heuristic and clips that name a specific card with a reason.
             Prefer clips from the middle roughly 80% of the runtime, and avoid intros, housekeeping, sponsor reads, and closers.
             Excerpts must quote or faithfully paraphrase the transcript; do not add card names, numbers, or claims that were not spoken.
             Quote at most 25 words in total per excerpt, otherwise paraphrase without quotation marks.
@@ -72,6 +94,7 @@ public sealed class DistillationPromptRegressionTests
 
         Assert.Equal(expectedSummaryPrompt, DistillationSchemas.SummarySystemPrompt);
         Assert.Equal(expectedClassificationPrompt, DistillationSchemas.ClassificationSystemPrompt);
+        Assert.Equal(expectedPrinciplesPrompt, DistillationSchemas.PrinciplesSystemPrompt);
         Assert.Equal(expectedClipsPrompt, DistillationSchemas.ClipsSystemPrompt);
         Assert.Equal(expectedTagsPrompt, DistillationSchemas.TagsSystemPrompt);
         Assert.Equal(expectedCombinedPrompt, DistillationSchemas.CombinedSystemPrompt);
@@ -81,6 +104,14 @@ public sealed class DistillationPromptRegressionTests
         Assert.Contains("mulligan decisions", DistillationSchemas.ClassificationSystemPrompt, StringComparison.Ordinal);
         Assert.Contains("no specific card names are present", DistillationSchemas.ClassificationSystemPrompt, StringComparison.Ordinal);
         Assert.DoesNotContain("meta or format philosophy with no actionable deckbuilding advice", DistillationSchemas.ClassificationSystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CombinedPrompt_PrinciplesBlock_MatchesStandalonePrompt()
+    {
+        Assert.Contains(
+            "PRINCIPLES AND INSTRUCTIONS:\n" + DistillationSchemas.PrinciplesSystemPrompt + "\n\nKEY CLIPS:",
+            DistillationSchemas.CombinedSystemPrompt);
     }
 
     [Fact]
@@ -133,10 +164,28 @@ public sealed class DistillationPromptRegressionTests
                 "card_category":{"type":"array","items":{"type":"string"}}},
              "required":["archetype","bracket","card_category"]}
             """;
+        const string expectedPrinciplesSchema = """
+            {"type":"object","additionalProperties":false,
+             "properties":{"principles":{"type":"array","items":{
+                "type":"object","additionalProperties":false,
+                "properties":{
+                    "timestamp_seconds":{"type":["integer","null"]},
+                    "heading":{"type":"string"},
+                    "body":{"type":"string"}},
+                "required":["timestamp_seconds","heading","body"]}}},
+             "required":["principles"]}
+            """;
         const string expectedCombinedSchema = """
             {"type":"object","additionalProperties":false,
              "properties":{
                 "summary":{"type":"string"},
+                "principles":{"type":"array","items":{
+                    "type":"object","additionalProperties":false,
+                    "properties":{
+                        "timestamp_seconds":{"type":["integer","null"]},
+                        "heading":{"type":"string"},
+                        "body":{"type":"string"}},
+                    "required":["timestamp_seconds","heading","body"]}},
                 "clips":{"type":"array","items":{
                     "type":"object","additionalProperties":false,
                     "properties":{
@@ -146,12 +195,13 @@ public sealed class DistillationPromptRegressionTests
                 "archetype":{"type":"array","items":{"type":"string"}},
                 "bracket":{"type":"array","items":{"type":"string"}},
                 "card_category":{"type":"array","items":{"type":"string"}}},
-             "required":["summary","clips","archetype","bracket","card_category"]}
+             "required":["summary","principles","clips","archetype","bracket","card_category"]}
             """;
 
         Assert.Equal(expectedSummarySchema, DistillationSchemas.SummarySchema);
         Assert.Equal(expectedClipsSchema, DistillationSchemas.ClipsSchema);
         Assert.Equal(expectedTagsSchema, DistillationSchemas.TagsSchema);
+        Assert.Equal(expectedPrinciplesSchema, DistillationSchemas.PrinciplesSchema);
         Assert.Equal(expectedCombinedSchema, DistillationSchemas.CombinedSchema);
     }
 

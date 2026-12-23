@@ -15,7 +15,12 @@ public sealed class ContentArtifactSpecTests
     {
         Assert.StartsWith("---", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
         Assert.Contains("## Summary", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
+        Assert.Contains("## Principles and Instructions", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
         Assert.Contains("## Key Clips", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
+        Assert.Contains("400 words or fewer", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
+        Assert.Contains("3-15 total clips", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
+        Assert.DoesNotContain("200 words", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
+        Assert.DoesNotContain("3-8", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
         Assert.Contains("## Tags", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
         Assert.Contains("\n---\n", ContentArtifactSpec.ArtifactFileFormat, StringComparison.Ordinal);
     }

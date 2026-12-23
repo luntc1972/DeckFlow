@@ -94,7 +94,9 @@ public static class CastabilitySimulator
             (int Bit, int Count)[]? planPips = null,
             string? planName = null,
             (int Bit, int Count)[]? oneShotOwnPips = null,
-            int oneShotOwnCost = 0)
+            OneShotMana? ritual = null,
+            SpellRequirement? creature = null,
+            bool isFinisher = false)
         {
             Kind = kind;
             ColorMask = colorMask;
@@ -113,7 +115,9 @@ public static class CastabilitySimulator
             PlanPips = planPips;
             PlanName = planName;
             OneShotOwnPips = oneShotOwnPips;
-            OneShotOwnCost = oneShotOwnCost;
+            Ritual = ritual;
+            Creature = creature;
+            IsFinisher = isFinisher;
         }
 
         /// <summary>
@@ -145,7 +149,11 @@ public static class CastabilitySimulator
 
         public (int Bit, int Count)[]? OneShotOwnPips { get; }
 
-        public int OneShotOwnCost { get; }
+        public OneShotMana? Ritual { get; }
+
+        public SpellRequirement? Creature { get; }
+
+        public bool IsFinisher { get; }
 
         /// <summary>
         /// P4 gated-ramp: the ramp spell's OWN colored pip requirement (the pips needed to CAST it),
@@ -268,8 +276,8 @@ public static class CastabilitySimulator
     /// Ritual burst flag (snapshotted once by the caller). When false (default) one-shot mana cards are
     /// excluded from the simulated library and no burst logic runs — byte-identical to the pre-feature
     /// behavior. When true, instant/sorcery rituals already classified into <see cref="ManabaseDeck.OneShots"/>
-    /// may add their NET mana to the tracked spell's cast-attempt turn, gated by the board's ability to
-    /// pay each ritual's OWN cost from the pre-burst pool.
+    /// may add their net mana to the tracked spell's cast-attempt turn when their condition is met
+    /// and the pre-burst pool can pay the ritual's own cost.
     /// </param>
     /// <param name="colorlessSnow">
     /// When true, true colorless <c>{C}</c> pips and snow <c>{S}</c> pips are enforced as distinct
@@ -424,7 +432,8 @@ public static class CastabilitySimulator
 
             bool success = SimulateGame(
                 library, shuffled, active, handCount, turn, effectiveCost, pipReq, availableColors, byTurn3Colors, onlineLandMasks, gameScratch,
-                gateRampOnCastable, ritualBurst, trackEarlyCast, out bool manaShort, out bool colorShort, out int firstCastableTurn,
+                gateRampOnCastable, ritualBurst, (spell.Name, -1, spell.IsFinisher),
+                trackEarlyCast, out bool manaShort, out bool colorShort, out int firstCastableTurn,
                 out int firstEarlyCastableTurn,
                 out bool hadUntappedT1, out bool hadByTurn3Holdable);
 
@@ -725,6 +734,7 @@ public static class CastabilitySimulator
                 bool castable = SimulateGame(
                     library, shuffled, active, handCount, planTurn, planTurn, pips,
                     availableColors, null, onlineLandMasks, gameScratch, gateRampOnCastable, ritualBurst,
+                    (planCard.PlanName, planIdx, planCard.IsFinisher),
                     out _, out _, out int firstCastableTurn, out _, out _);
 
                 if (castable && firstCastableTurn <= planTurn)
@@ -752,6 +762,7 @@ public static class CastabilitySimulator
                         planTurn,
                         pips,
                         availableColors, null, onlineLandMasks, gameScratch, gateRampOnCastable, ritualBurst,
+                        (planCard.PlanName, planIdx, planCard.IsFinisher),
                         out _, out _, out int firstExplosiveTurn, out _, out _);
                     shapeExplosive = castableExplosive && firstExplosiveTurn <= CedhMulliganCalibration.TurnCapExplosive;
                 }
@@ -766,6 +777,7 @@ public static class CastabilitySimulator
                         planTurn,
                         pips,
                         availableColors, null, onlineLandMasks, gameScratch, gateRampOnCastable, ritualBurst,
+                        (planCard.PlanName, planIdx, planCard.IsFinisher),
                         out _, out _, out int firstEngineTurn, out _, out _);
                     shapeEngine = castableEngine && firstEngineTurn <= CedhMulliganCalibration.TurnCapEngine;
                 }
@@ -792,6 +804,7 @@ public static class CastabilitySimulator
                             Math.Max(1, commander.ManaValue),
                             PipArray(commander, colorlessSnow),
                             availableColors, null, onlineLandMasks, gameScratch, gateRampOnCastable, ritualBurst,
+                            (commander.Name, -1, false),
                             out _, out _, out int firstCommanderTurn, out _, out _);
                         if (castableCommander && firstCommanderTurn <= commanderTargetTurn)
                         {
@@ -980,6 +993,7 @@ public static class CastabilitySimulator
                         library, shuffled, active, handCount, turn, spellCard.PlanManaValue,
                         spellCard.PlanPips ?? Array.Empty<(int, int)>(),
                         availableColors, null, onlineLandMasks, gameScratch, gateRampOnCastable, ritualBurst,
+                        (spellCard.PlanName, candidateIdx, spellCard.IsFinisher),
                         out _, out _, out int firstCastableTurn, out _, out _);
                     if (castable && firstCastableTurn <= turn)
                     {
@@ -1151,6 +1165,19 @@ public static class CastabilitySimulator
                 .ToDictionary(g => g.Key, g => PipArray(g.First(), colorlessSnow), StringComparer.Ordinal)
             : null;
 
+        List<OneShotMana>? rituals = ritualBurst ? [.. deck.OneShots] : null;
+        bool needsCreatures = rituals?.Any(ritual => ritual.Condition is
+            OneShotManaCondition.SacrificeCreature or OneShotManaCondition.CreatureCardsInGraveyard) == true;
+        var creatureFillers = new List<(SpellRequirement Spell, int Copies)>();
+        var creatureSources = (needsCreatures
+                ? deck.Spells.Where(spell => spell.IsManaSource && IsRitualCreature(spell))
+                : Enumerable.Empty<SpellRequirement>())
+            .ToLookup(spell => spell.Name, StringComparer.Ordinal);
+        var variableCreatureSources = (needsCreatures
+                ? deck.VariableCostRitualCreatures
+                : Enumerable.Empty<SpellRequirement>())
+            .ToLookup(creature => creature.Name, StringComparer.Ordinal);
+
         // Source modeling distinguishes DEPLOYABLE ramp from ENABLER-CONDITIONAL granted sources:
         //  * Deployable ramp (rocks, dorks, MDFC backs, fast mana) and discounted lands (basic-fetch)
         //    enter at FULL value — one card, activation 1.0. They are cards you draw and play, and the
@@ -1163,7 +1190,8 @@ public static class CastabilitySimulator
         //    enabler fully is out of scope. Their whole part becomes full copies and any leftover fraction
         //    becomes ONE partial card carrying that fraction as its activation probability, so a 0.25
         //    source produces mana in ~25% of games (E[copies] = weight).
-        AddSourcesAsCards(deck, cards, rampCostByName, rampPipsByName, useManaQuantity, colorlessSnow, excludeSourceName);
+        AddSourcesAsCards(deck, cards, rampCostByName, rampPipsByName, useManaQuantity, colorlessSnow,
+            excludeSourceName, creatureSources, variableCreatureSources);
 
         // Plan-presence: place win-directed spells as IDENTIFIABLE (still mana-inert) filler so
         // SimulatePlanPresence can find them in a simulated hand and test their on-curve castability.
@@ -1177,17 +1205,36 @@ public static class CastabilitySimulator
                 break;
             }
 
-            if ((!includeCurveCoverageSpellCards
-                    && spell.PlanRoles == PlanRole.None
-                    && (!includeInteractionSpellCards || !spell.IsInteractionSpell))
-                || spell.IsManaSource)
+            if (spell.IsManaSource || spell.IsCommander)
             {
                 continue;
             }
 
-            if (spell.IsCommander)
+            bool isRitualCreature = needsCreatures && IsRitualCreature(spell);
+            bool tagSpell = includeCurveCoverageSpellCards || spell.PlanRoles != PlanRole.None
+                || (includeInteractionSpellCards && spell.IsInteractionSpell);
+            if (isRitualCreature)
+            {
+                int extraCopies = spell.Quantity - (tagSpell ? 1 : 0);
+                creatureFillers.Add((spell, extraCopies));
+            }
+
+            if (!tagSpell)
             {
                 continue;
+            }
+
+            // Curve and plan tracking already reserve a slot for this physical spell.
+            if (rituals is not null)
+            {
+                int ritualIndex = rituals.FindIndex(ritual => ritual.Condition != OneShotManaCondition.None
+                    && string.Equals(ritual.Name, spell.Name, StringComparison.Ordinal));
+                if (ritualIndex >= 0)
+                {
+                    cards.Add(BuildRitualCard(rituals[ritualIndex], spell));
+                    rituals.RemoveAt(ritualIndex);
+                    continue;
+                }
             }
 
             cards.Add(new LibraryCard(
@@ -1196,26 +1243,36 @@ public static class CastabilitySimulator
                 isInteractionSpell: spell.IsInteractionSpell,
                 planManaValue: Math.Max(1, spell.ManaValue),
                 planPips: PipArray(spell, colorlessSnow),
-                planName: spell.Name));
+                planName: spell.Name,
+                creature: isRitualCreature ? spell : null,
+                isFinisher: spell.IsFinisher));
         }
 
-        if (ritualBurst)
+        if (rituals is not null)
         {
-            foreach (OneShotMana oneShot in deck.OneShots)
+            foreach (OneShotMana oneShot in rituals)
             {
                 if (cards.Count >= librarySize)
                 {
                     break;
                 }
 
-                cards.Add(new LibraryCard(
-                    CardKind.OneShotMana,
-                    ColorsToMask(oneShot.ProducedColors),
-                    deployCost: 0,
-                    isLand: false,
-                    manaAmount: oneShot.NetMana,
-                    oneShotOwnPips: PipArray(oneShot.OwnPips, 0, 0, colorlessSnow),
-                    oneShotOwnCost: oneShot.OwnManaValue));
+                cards.Add(BuildRitualCard(oneShot));
+            }
+        }
+
+        foreach (var creatures in variableCreatureSources)
+        {
+            // Source cards already contribute to the census; only the remaining copies use filler slots.
+            int sourceCopies = cards.Count(card => card.Creature?.Name == creatures.Key);
+            creatureFillers.Add((creatures.First(), creatures.Sum(creature => creature.Quantity) - sourceCopies));
+        }
+
+        foreach ((SpellRequirement creature, int copies) in creatureFillers)
+        {
+            for (int copy = 0; copy < copies && cards.Count < librarySize; copy++)
+            {
+                cards.Add(new LibraryCard(CardKind.Filler, 0, 0, false, creature: creature));
             }
         }
 
@@ -1231,7 +1288,25 @@ public static class CastabilitySimulator
         }
 
         return cards;
+
+        LibraryCard BuildRitualCard(OneShotMana ritual, SpellRequirement? spell = null) => new(
+            CardKind.OneShotMana,
+            ColorsToMask(ritual.ProducedColors),
+            deployCost: 0,
+            isLand: false,
+            manaAmount: ritual.NetMana,
+            planRoles: spell?.PlanRoles ?? PlanRole.None,
+            isInteractionSpell: spell?.IsInteractionSpell == true,
+            planManaValue: spell is null ? 0 : Math.Max(1, spell.ManaValue),
+            planPips: spell is null ? null : PipArray(spell, colorlessSnow),
+            planName: spell?.Name,
+            oneShotOwnPips: PipArray(ritual.OwnPips, 0, 0, colorlessSnow),
+            ritual: ritual,
+            isFinisher: spell?.IsFinisher == true);
     }
+
+    private static bool IsRitualCreature(SpellRequirement spell) =>
+        !spell.IsCommander && spell.Kinds.HasFlag(SpellKinds.Creature);
 
     // P4 gated-ramp: extract a spell's colored pip requirement as (bit, count) pairs (colorless pips
     // excluded — only colored access gates a cast). Empty array means "colorless to cast".
@@ -1286,7 +1361,9 @@ public static class CastabilitySimulator
         IReadOnlyDictionary<string, (int Bit, int Count)[]>? rampPipsByName,
         bool useManaQuantity,
         bool colorlessSnow,
-        string? excludeSourceName)
+        string? excludeSourceName,
+        ILookup<string, SpellRequirement> creatureSources,
+        ILookup<string, SpellRequirement> variableCreatureSources)
     {
         // 70-03b self-exclusion: when scoring a land-ramp spell's OWN row, the single physical copy is
         // the spell being cast, so it must not ALSO be drawable as a ramp source in the same game. Skip
@@ -1322,6 +1399,10 @@ public static class CastabilitySimulator
             // single speculative unit).
             int amount = useManaQuantity && !source.IsConditional ? Math.Max(1, source.ManaAmount) : 1;
 
+            SpellRequirement? variableCreature = !source.IsConditional
+                ? variableCreatureSources[source.Name].FirstOrDefault()
+                : null;
+
             if (source.IsLand)
             {
                 CardKind kind = source.CountCondition != CountConditionKind.None
@@ -1341,7 +1422,8 @@ public static class CastabilitySimulator
                     countTypeMask: countTypeMask,
                     basicTypeMask: basicTypeMask,
                     rampPips: null,
-                    interactionManaValue: source.InteractionManaValue);
+                    interactionManaValue: source.InteractionManaValue,
+                    creature: variableCreature);
                 continue;
             }
 
@@ -1361,7 +1443,10 @@ public static class CastabilitySimulator
                 && rampPipsByName.TryGetValue(baseName, out (int Bit, int Count)[]? pips)
                 ? pips
                 : (rampPipsByName is not null ? Array.Empty<(int, int)>() : null);
-            AddWeighted(cards, CardKind.Ramp, mask, deployCost, source.Weight, source.IsConditional, amount, rampPips: rampPips);
+            SpellRequirement? creature = variableCreature
+                ?? (!source.IsConditional ? creatureSources[source.Name].FirstOrDefault() : null);
+            AddWeighted(cards, CardKind.Ramp, mask, deployCost, source.Weight, source.IsConditional, amount,
+                rampPips: rampPips, creature: creature);
         }
     }
 
@@ -1378,7 +1463,8 @@ public static class CastabilitySimulator
         int countThreshold = 0,
         int countTypeMask = 0,
         int basicTypeMask = 0,
-        int? interactionManaValue = null)
+        int? interactionManaValue = null,
+        SpellRequirement? creature = null)
     {
         bool isLand = kind is CardKind.UntappedLand or CardKind.TappedLand or CardKind.ConditionalCountLand;
         LibraryCard Build(double activationWeight = 1.0) => new(
@@ -1394,7 +1480,8 @@ public static class CastabilitySimulator
             basicTypeMask: basicTypeMask,
             rampPips: rampPips,
             isInteractionSpell: interactionManaValue.HasValue,
-            planManaValue: interactionManaValue.GetValueOrDefault());
+            planManaValue: interactionManaValue.GetValueOrDefault(),
+            creature: creature);
 
         if (!isConditional)
         {
@@ -1533,6 +1620,7 @@ public static class CastabilitySimulator
         GameScratch gameScratch,
         bool gateRampOnCastable,
         bool ritualBurst,
+        (string? Name, int Index, bool IsFinisher) target,
         out bool manaShort,
         out bool colorShort,
         out int firstCastableTurn,
@@ -1540,7 +1628,7 @@ public static class CastabilitySimulator
         out bool hadByTurn3Holdable)
         => SimulateGame(
             library, shuffled, active, handCount, turn, effectiveCost, pipReq, availableColors, byTurn3Colors, onlineLandMasks, gameScratch,
-            gateRampOnCastable, ritualBurst, trackEarlyCast: false, out manaShort, out colorShort, out firstCastableTurn,
+            gateRampOnCastable, ritualBurst, target, trackEarlyCast: false, out manaShort, out colorShort, out firstCastableTurn,
             out _, out hadUntappedT1, out hadByTurn3Holdable);
 
     private static bool SimulateGame(
@@ -1557,6 +1645,7 @@ public static class CastabilitySimulator
         GameScratch gameScratch,
         bool gateRampOnCastable,
         bool ritualBurst,
+        (string? Name, int Index, bool IsFinisher) target,
         bool trackEarlyCast,
         out bool manaShort,
         out bool colorShort,
@@ -1755,7 +1844,8 @@ public static class CastabilitySimulator
             // rituals cannot both spend the same single source. Flag-off skips this entirely (byte-identical).
             if (ritualBurst)
             {
-                ApplyRitualBurst(library, hand, availableColors, gameScratch);
+                ApplyRitualBurst(library, hand, shuffled.AsSpan(0, drawPtr), target,
+                    currentTurn, landsOnBoard.Count, availableColors, gameScratch);
             }
 
             if (TotalMana(availableColors) < effectiveCost)
@@ -2299,6 +2389,10 @@ public static class CastabilitySimulator
     private static void ApplyRitualBurst(
         IReadOnlyList<LibraryCard> library,
         List<int> hand,
+        ReadOnlySpan<int> drawn,
+        (string? Name, int Index, bool IsFinisher) target,
+        int currentTurn,
+        int landsInPlay,
         List<(int Mask, int Amount)> availableColors,
         GameScratch gameScratch)
     {
@@ -2307,10 +2401,39 @@ public static class CastabilitySimulator
         gate.Clear();
         bursts.Clear();
         bool gateInitialized = false;
-        for (int h = 0; h < hand.Count; h++)
+        int eligibleCreatures = -1;
+        int remainingCreatures = 0;
+        foreach (int index in hand)
         {
-            LibraryCard card = library[hand[h]];
-            if (card.Kind != CardKind.OneShotMana)
+            LibraryCard card = library[index];
+            if (card.Ritual is not OneShotMana ritual)
+            {
+                continue;
+            }
+
+            OneShotManaCondition condition = ritual.Condition;
+            if (condition != OneShotManaCondition.None
+                && (index == target.Index || (target.Index < 0 && ritual.Name == target.Name)))
+            {
+                continue;
+            }
+
+            if (eligibleCreatures < 0 && (condition is OneShotManaCondition.SacrificeCreature or OneShotManaCondition.CreatureCardsInGraveyard))
+            {
+                eligibleCreatures = CountRitualCreatures(library, drawn, currentTurn, target.Name, target.Index);
+                remainingCreatures = eligibleCreatures;
+            }
+
+            int netMana = condition switch
+            {
+                OneShotManaCondition.None => card.ManaAmount,
+                OneShotManaCondition.SacrificeCreature when remainingCreatures > 0 => card.ManaAmount,
+                // The sim has no graveyard. Half the eligible draws is a conservative estimate.
+                OneShotManaCondition.CreatureCardsInGraveyard => eligibleCreatures / 2 - ritual.OwnManaValue,
+                OneShotManaCondition.SacrificeLands when target.IsFinisher => landsInPlay - ritual.OwnManaValue,
+                _ => 0,
+            };
+            if (netMana <= 0)
             {
                 continue;
             }
@@ -2321,9 +2444,17 @@ public static class CastabilitySimulator
                 gate.AddRange(availableColors);
                 gateInitialized = true;
             }
-            if (TryConsumeOwnCost(gate, card.OneShotOwnPips ?? Array.Empty<(int, int)>(), card.OneShotOwnCost))
+            if (TryConsumeOwnCost(gate, card.OneShotOwnPips ?? Array.Empty<(int, int)>(), ritual.OwnManaValue))
             {
-                bursts.Add((card.ColorMask, card.ManaAmount));
+                bursts.Add((card.ColorMask, netMana));
+                if (condition == OneShotManaCondition.SacrificeCreature)
+                {
+                    remainingCreatures--;
+                }
+                else if (condition == OneShotManaCondition.SacrificeLands)
+                {
+                    landsInPlay = 0;
+                }
             }
         }
 
@@ -2331,6 +2462,35 @@ public static class CastabilitySimulator
         {
             availableColors.AddRange(bursts);
         }
+    }
+
+    private static int CountRitualCreatures(
+        IReadOnlyList<LibraryCard> library,
+        ReadOnlySpan<int> drawn,
+        int currentTurn,
+        string? targetName,
+        int targetIndex)
+    {
+        int count = 0;
+        foreach (int index in drawn)
+        {
+            SpellRequirement? creature = library[index].Creature;
+            if (creature is null || (creature.PrintedManaValue ?? creature.ManaValue) >= currentTurn || index == targetIndex)
+            {
+                continue;
+            }
+
+            // Plan and coverage targets have a known physical slot. For a per-spell target, skip one matching copy.
+            if (targetIndex < 0 && creature.Name == targetName)
+            {
+                targetName = null;
+                continue;
+            }
+
+            count++;
+        }
+
+        return count;
     }
 
     // Tests whether the pool can pay a ritual's own cost (colored pips + generic remainder); if so, DEPLETES

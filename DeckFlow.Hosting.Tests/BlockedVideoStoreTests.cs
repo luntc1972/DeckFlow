@@ -285,6 +285,7 @@ public sealed class BlockedVideoStoreTests : IDisposable
             new ThrowingContentSourceStore(),
             videoStore,
             siteIndexStore,
+            new ThrowingContentRevisionPublisher(),
             blockedStore,
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),
@@ -353,6 +354,7 @@ public sealed class BlockedVideoStoreTests : IDisposable
 
     private sealed class SpyContentVideoStore : IContentVideoStore
     {
+        /// <inheritdoc />
         public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
         private readonly List<string> _operations;
 
@@ -367,14 +369,6 @@ public sealed class BlockedVideoStoreTests : IDisposable
             => Task.CompletedTask;
 
         public Task<long> InsertVideoAsync(long sourceId, string? youtubeVideoId, string? rssGuid, string title, string videoUrl, DateTimeOffset? publishedUtc, string transcriptStatus, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task ReplaceDistillOutputAsync(
-            long videoId,
-            string body,
-            IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-            IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-            CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
         public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)

@@ -635,6 +635,39 @@ public sealed class CutLabRoleAssignerTests
     }
 
     [Fact]
+    public void AssignRoles_RecruitPermanent_HasDrawAndEngineRoles()
+    {
+        var fact = new CardFact
+        {
+            Name = "The Queen of Dale",
+            Quantity = 1,
+            TypeLine = "Legendary Creature — Human Noble",
+            ManaCost = "{1}{W}",
+            ManaValue = 2,
+            OracleText = "Whenever an opponent casts their first noncreature spell each turn, you recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+        };
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.Contains("draw", roles);
+        Assert.Contains("engines", roles);
+    }
+
+    [Fact]
+    public void AssignRoles_RecruitInstant_HasDrawWithoutEngine()
+    {
+        CardFact fact = Fact(
+            "Sound the Trumpets",
+            "Instant",
+            oracle: "Counter target spell. If that spell's mana value was 2 or less, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)");
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.DoesNotContain("engines", roles);
+        Assert.Contains("draw", roles);
+    }
+
+    [Fact]
     public void AssignRoles_RhysticStudy_CanHoldDrawAndEngineRoles()
     {
         CardFact fact = Fact(
@@ -696,6 +729,35 @@ public sealed class CutLabRoleAssignerTests
             ManabaseMode.Casual);
 
         Assert.Equal(["other"], roles);
+    }
+
+    [Fact]
+    public void AssignRoles_TendrilsOfAgony_HasWinconRole()
+    {
+        CardFact fact = Fact(
+            "Tendrils of Agony",
+            "Sorcery",
+            oracle: "Target player loses 2 life and you gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)") with
+        {
+            ManaCost = "{2}{B}{B}",
+            ManaValue = 4,
+        };
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.Contains("wincons", roles);
+    }
+
+    [Theory]
+    [InlineData("Brain Freeze", "Instant", "Target player mills three cards.")]
+    [InlineData("Empty the Warrens", "Sorcery", "Create two 1/1 red Goblin creature tokens.")]
+    public void AssignRoles_NonFinisherStormSpell_HasNoWinconRole(string name, string typeLine, string effect)
+    {
+        CardFact fact = Fact(name, typeLine, effect + "\nStorm");
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.DoesNotContain("wincons", roles);
     }
 
     [Fact]

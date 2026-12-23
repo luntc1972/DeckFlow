@@ -114,6 +114,7 @@ public static class ManabaseClassifier
 
         var sources = new List<ManaSource>();
         var spells = new List<SpellRequirement>();
+        var variableCostRitualCreatures = new List<SpellRequirement>();
         var reducers = new List<CostReducer>();
         var granters = new List<GranterScope>();
         var suggestions = new List<CostSuggestion>();
@@ -205,6 +206,7 @@ public static class ManabaseClassifier
             // it (now noted as auto-applied) and a user override still wins. Only the FREE category
             // (effective "0") auto-applies — evoke/suspend stay opt-in suggestions (a player may choose
             // not to evoke), and the greatest-power case is handled by intrinsicReduced above.
+            int spellCountBefore = spells.Count;
             bool freeAutoApplied = false;
             if (intrinsicReduced is not null)
             {
@@ -220,6 +222,18 @@ public static class ManabaseClassifier
             else
             {
                 AddSpellRequirement(spells, card, cost, isBoardScaledCost: isBoardScaledCost);
+            }
+
+            if (cost.HasVariableCost && spells.Count == spellCountBefore
+                && inNinetyNine && ClassifyKinds(card.TypeLine).HasFlag(SpellKinds.Creature))
+            {
+                variableCostRitualCreatures.Add(new SpellRequirement
+                {
+                    Name = card.Name,
+                    Quantity = card.Quantity,
+                    ManaValue = (int)Math.Round(card.ManaValue) + cost.VariableSymbolCount,
+                    Pips = cost.Pips,
+                });
             }
 
             // MQ-04: disclose what the analysis cannot fully model rather than silently absorbing it.
@@ -370,6 +384,7 @@ public static class ManabaseClassifier
             CommanderCount = commanderCount,
             Sources = adjustedSources,
             Spells = spells,
+            VariableCostRitualCreatures = variableCostRitualCreatures,
             AverageManaValue = Math.Round(avgMv, 2),
             MulliganAverageManaValue = Math.Round(nonlandCount > 0 ? mulliganMvSum / nonlandCount : 0, 2),
             RampAndDrawUnderThree = rampUnderThree,
@@ -830,13 +845,16 @@ public static class ManabaseClassifier
         // Colorless fixed-cost payoffs (Ugin, Wurmcoil) now become SpellRequirements too (empty
         // Pips); they show in the castability rows with a mana-only cast chance. Only mana
         // rocks/dorks are flagged IsManaSource so they are hidden from the rows but kept in pools.
+        int printedManaValue = Math.Max(0, (int)Math.Round(card.ManaValue));
         spells.Add(new SpellRequirement
         {
             Name = card.Name,
+            Quantity = card.Quantity,
             // True printed mana value (0-cost cards stay 0 for display). The min-1 cast-turn
             // floor is enforced downstream by EffectiveTurn and the simulator, not here. When the
             // cost is an applied intrinsic reduction, use the reduced value so the cast turn drops.
-            ManaValue = costOverridden ? cost.ManaValue : Math.Max(0, (int)Math.Round(card.ManaValue)),
+            ManaValue = costOverridden ? cost.ManaValue : printedManaValue,
+            PrintedManaValue = costOverridden ? printedManaValue : null,
             Pips = cost.Pips,
             TrueColorlessPips = cost.TrueColorlessPips,
             SnowPips = cost.SnowPips,
@@ -1108,6 +1126,18 @@ public static class ManabaseClassifier
     private static readonly Regex SacrificeClauseRegex =
         new(@"\bsacrifice\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex SacrificeCreatureRitualRegex =
+        new(@"^As an additional cost to cast this spell, sacrifice a creature\.\s+Add\s+((?:\{[WUBRGC]\}\s*)+)\.$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex GraveyardRitualRegex =
+        new(@"^Add\s+(\{[WUBRG]\})\s+for each creature card in your graveyard\.$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex LandSacrificeRitualRegex =
+        new(@"^Until end of turn, lands you control gain [""“]Sacrifice this land: Add\s+(\{[WUBRG]\})\.[”""]$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex FixedRitualWithScalingRiderRegex =
+        new(@"^Add\s+((?:\{[^}]+\}\s*)+), then add\s+(?:\{[^}]+\}\s*)+for each\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private static OneShotMana? DetectOneShotBurstMana(CardFact card)
     {
         string front = CardTypeLine.FrontFace(card.TypeLine);
@@ -1122,16 +1152,41 @@ public static class ManabaseClassifier
             return null;
         }
 
-        string normalizedText = OracleText.StripReminderText(text);
-
-        // Instant/sorcery rituals with any Sacrifice clause carry an additional cost or downside
-        // the sim cannot model, so exclude them conservatively per SPEC §3.1.
-        if (SacrificeClauseRegex.IsMatch(normalizedText))
+        string normalizedText = OracleText.StripReminderText(text).Trim();
+        OneShotManaCondition condition = OneShotManaCondition.None;
+        Match add = LandSacrificeRitualRegex.Match(normalizedText);
+        if (add.Success)
         {
-            return null;
+            condition = OneShotManaCondition.SacrificeLands;
+        }
+        else if (SacrificeClauseRegex.IsMatch(normalizedText))
+        {
+            add = SacrificeCreatureRitualRegex.Match(normalizedText);
+            if (!add.Success)
+            {
+                return null;
+            }
+
+            condition = OneShotManaCondition.SacrificeCreature;
+        }
+        else if (normalizedText.Contains("for each", StringComparison.OrdinalIgnoreCase))
+        {
+            add = GraveyardRitualRegex.Match(normalizedText);
+            if (add.Success)
+            {
+                condition = OneShotManaCondition.CreatureCardsInGraveyard;
+            }
+            else
+            {
+                // Preserve a fixed opening Add clause such as Rite of Flame's. The separate scaling rider is ignored.
+                add = FixedRitualWithScalingRiderRegex.Match(normalizedText);
+            }
+        }
+        else
+        {
+            add = AddClauseRegex.Match(normalizedText);
         }
 
-        Match add = AddClauseRegex.Match(normalizedText);
         if (!add.Success)
         {
             return null;
@@ -1144,8 +1199,9 @@ public static class ManabaseClassifier
             return null;
         }
 
-        // Net-positive only — a "ritual" that adds no more than it costs is not acceleration.
-        if (produced.ManaValue - own.ManaValue <= 0)
+        // Scaling rituals are checked for net-positive output on the cast-attempt turn.
+        if ((condition is OneShotManaCondition.None or OneShotManaCondition.SacrificeCreature)
+            && produced.ManaValue <= own.ManaValue)
         {
             return null;
         }
@@ -1163,6 +1219,7 @@ public static class ManabaseClassifier
             ProducedAmount = produced.ManaValue,
             OwnPips = own.Pips,
             OwnManaValue = own.ManaValue,
+            Condition = condition,
         };
     }
 
@@ -1815,7 +1872,7 @@ public static class ManabaseClassifier
         string oracle = card.OracleText ?? string.Empty;
         // Reminder-text removal can join fragments, so parenthesized text must bypass the cheap gates.
         return DeckStatClassifier.MatchesYouCardDraw(oracle)
-            || DeckStatClassifier.IsConniveCard(oracle)
+            || DeckStatClassifier.IsConniveOrRecruitCard(oracle)
             || ((oracle.Contains('(') || oracle.Contains("clue", StringComparison.OrdinalIgnoreCase)
                 || oracle.Contains("investigate", StringComparison.OrdinalIgnoreCase))
                 && TokenFamilyCatalog.MakesToken(oracle, TokenFamilyCatalog.Clue))

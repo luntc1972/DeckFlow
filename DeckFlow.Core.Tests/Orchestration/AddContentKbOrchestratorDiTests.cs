@@ -51,6 +51,7 @@ public sealed class AddContentKbOrchestratorDiTests
         services.AddSingleton<IContentSourceStore>(new FakeContentSourceStore([]));
         services.AddSingleton<IContentVideoStore>(new FakeContentVideoStore());
         services.AddSingleton<IContentSiteIndexStore>(new FakeContentSiteIndexStore());
+        services.AddSingleton<IContentRevisionPublisher>(new ThrowingContentRevisionPublisher());
         services.AddSingleton<IBlockedVideoStore>(new ThrowingBlockedVideoStore());
         services.AddSingleton<IContentHarvestRunStore>(new FakeContentHarvestRunStore());
         services.AddSingleton<ILlmSpendLedger>(new FakeLlmSpendLedger());

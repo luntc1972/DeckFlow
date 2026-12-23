@@ -1302,17 +1302,89 @@ public sealed class ManabaseAnalysisServiceTests
             checkLandUntapped: false,
             restrictedLands: false);
 
-        MethodInfo tagPlanRoles = typeof(ManabaseAnalysisService).GetMethod(
-            "TagPlanRolesAsync",
-            BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Task<ManabaseDeck> tagTask = (Task<ManabaseDeck>)tagPlanRoles.Invoke(
-            service,
-            new object[] { classified, facts, entries, ManabaseMode.Cedh, new ManabaseStageTracker(), CancellationToken.None })!;
-        ManabaseDeck tagged = await tagTask;
+        ManabaseDeck tagged = await TagPlanRolesAsync(
+            service, classified, facts, entries, ManabaseMode.Cedh, false);
         SpellRequirement counterspell = Assert.Single(tagged.Spells, spell => spell.Name == "Counterspell");
         Assert.False(counterspell.PlanRoles.HasFlag(PlanRole.Interaction));
         Assert.True(counterspell.IsInteractionSpell);
     }
+
+    private static Task<ManabaseDeck> TagPlanRolesAsync(
+        ManabaseAnalysisService service,
+        ManabaseDeck deck,
+        IReadOnlyList<CardFact> facts,
+        IReadOnlyList<DeckEntry> entries,
+        ManabaseMode mode,
+        bool finishersOnly)
+    {
+        MethodInfo tagPlanRoles = typeof(ManabaseAnalysisService).GetMethod(
+            "TagPlanRolesAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        return (Task<ManabaseDeck>)tagPlanRoles.Invoke(service,
+            [deck, facts, entries, mode, new ManabaseStageTracker(), CancellationToken.None, finishersOnly])!;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TagPlanRoles_PreservesSorceryFinisherMeritAndExcludesTutorsAndCommanders(bool finishersOnly)
+    {
+        var store = new FakeCategoryKnowledgeStore();
+        store.CategoriesByName["Tendrils of Agony"] = ["Win Condition"];
+        store.CategoriesByName["Demonic Tutor"] = ["Tutor"];
+        store.CategoriesByName["Commander"] = ["Win Condition"];
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader([]), new FakeResolver([]), new FakeFeatureFlagCache(), store);
+        CardFact[] facts =
+        [
+            new() { Name = "Tendrils of Agony", TypeLine = "Sorcery", ManaCost = "{2}{B}{B}", ManaValue = 4, Quantity = 1 },
+            new() { Name = "Demonic Tutor", TypeLine = "Sorcery", ManaCost = "{1}{B}", ManaValue = 2, Quantity = 1 },
+            new() { Name = "Commander", TypeLine = "Legendary Creature", ManaCost = "{4}{B}", ManaValue = 5, Quantity = 1, IsCommander = true },
+        ];
+        ManabaseDeck deck = ManabaseClassifier.Classify(facts);
+        ManabaseDeck tagged = await TagPlanRolesAsync(
+            service, deck, facts, Array.Empty<DeckEntry>(), ManabaseMode.Focused, finishersOnly);
+
+        SpellRequirement tendrils = Assert.Single(tagged.Spells, spell => spell.Name == "Tendrils of Agony");
+        Assert.True(tendrils.IsFinisher);
+        Assert.False(tendrils.PlanRoles.HasFlag(PlanRole.Payoff));
+        SpellRequirement tutor = Assert.Single(tagged.Spells, spell => spell.Name == "Demonic Tutor");
+        Assert.Equal(finishersOnly ? PlanRole.None : PlanRole.TutorCombo, tutor.PlanRoles);
+        Assert.False(tutor.IsFinisher);
+        Assert.False(Assert.Single(tagged.Spells, spell => spell.IsCommander).IsFinisher);
+    }
+
+    [Fact]
+    public async Task TagPlanRoles_RainOfFilthLiftsUntaggedTendrils()
+    {
+        var service = ManabaseAnalysisComposition.Create(new FakeLoader([]), new FakeResolver([]), new FakeFeatureFlagCache());
+        CardFact[] facts =
+        [
+            new() { Name = "Swamp", TypeLine = "Basic Land — Swamp", Quantity = 3, ProducedMana = ["B"] },
+            new()
+            {
+                Name = "Rain of Filth", TypeLine = "Instant", ManaCost = "{B}", ManaValue = 1, Quantity = 1,
+                OracleText = "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"",
+            },
+            new()
+            {
+                Name = "Tendrils of Agony", TypeLine = "Sorcery", ManaCost = "{2}{B}{B}", ManaValue = 4, Quantity = 1,
+                OracleText = "Storm\nTarget player loses 2 life and you gain 2 life.",
+            },
+        ];
+        ManabaseDeck deck = ManabaseClassifier.Classify(facts);
+        ManabaseDeck tagged = await TagPlanRolesAsync(
+            service, deck, facts, Array.Empty<DeckEntry>(), ManabaseMode.Focused, true);
+
+        SpellRequirement tendrils = Assert.Single(tagged.Spells, spell => spell.Name == "Tendrils of Agony");
+        Assert.True(tendrils.IsFinisher);
+        Assert.Equal(PlanRole.None, tendrils.PlanRoles);
+        Assert.Equal(OneShotManaCondition.SacrificeLands, Assert.Single(tagged.OneShots).Condition);
+        // Why: 12 cards gives the simulator a full opening hand to draw from.
+        Assert.Equal(0, CastabilitySimulator.Simulate(tagged, 12, tendrils, effectiveTurn: 4,
+            genericReduction: 0, trials: 100, ritualBurst: false).CastPercent);
+        Assert.True(CastabilitySimulator.Simulate(tagged, 12, tendrils, effectiveTurn: 4,
+            genericReduction: 0, trials: 100, ritualBurst: true).CastPercent > 0);
+    }
+
 
     [Fact]
     public async Task AnalyzeAsync_PlanPresenceFlagsOn_FetchesCategoriesInOneBatch()

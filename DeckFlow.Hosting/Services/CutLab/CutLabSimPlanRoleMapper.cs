@@ -12,19 +12,30 @@ internal static class CutLabSimPlanRoleMapper
     /// <summary>Returns front-face plan flags and instant-speed interaction eligibility.</summary>
     public static (PlanRole Roles, bool IsInteractionSpell) Map(IReadOnlyList<string> roleKeys, string? typeLine,
         bool isInstantSpeed)
+        => Map(roleKeys, typeLine, isInstantSpeed, out _);
+
+    /// <summary>Also reports payoff merit before the permanent gate.</summary>
+    public static (PlanRole Roles, bool IsInteractionSpell) Map(IReadOnlyList<string> roleKeys, string? typeLine,
+        bool isInstantSpeed, out bool payoffMeritPreGate)
     {
         bool permanent = !CardTypeLine.IsNonPermanentFront(typeLine);
         PlanRole roles = PlanRole.None;
         bool isInteractionSpell = false;
+        payoffMeritPreGate = false;
 
         foreach (string key in roleKeys)
         {
             switch (key)
             {
-                case CutLabRoleKeys.Payoffs when permanent:
-                    roles |= PlanRole.Payoff;
+                case CutLabRoleKeys.Payoffs:
+                    payoffMeritPreGate = true;
+                    if (permanent)
+                    {
+                        roles |= PlanRole.Payoff;
+                    }
                     break;
                 case CutLabRoleKeys.Wincons:
+                    payoffMeritPreGate = true;
                     roles |= PlanRole.TutorCombo;
                     if (permanent)
                     {

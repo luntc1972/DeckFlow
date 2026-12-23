@@ -101,6 +101,23 @@ public sealed class CliLlmDistillationService : ILlmDistillationService
     }
 
     /// <inheritdoc />
+    public async Task<PrinciplesResult> ExtractPrinciplesAsync(
+        string transcript,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(transcript);
+
+        var payload = await ExtractWithRetryAsync<PrinciplesPayload>(
+            BuildInstruction(DistillationSchemas.PrinciplesSystemPrompt, DistillationSchemas.PrinciplesSchema),
+            transcript,
+            cancellationToken).ConfigureAwait(false);
+
+        return new PrinciplesResult(
+            DistillationValidation.SanitizePrinciples(payload.Principles),
+            new TokenUsage(0, 0));
+    }
+
+    /// <inheritdoc />
     public async Task<CombinedExtractionResult> ExtractCombinedAsync(
         string transcript,
         CancellationToken cancellationToken = default)
@@ -122,7 +139,10 @@ public sealed class CliLlmDistillationService : ILlmDistillationService
             sanitizedTags.Archetype,
             sanitizedTags.Bracket,
             sanitizedTags.CardCategory,
-            new TokenUsage(0, 0));
+            new TokenUsage(0, 0))
+        {
+            Principles = DistillationValidation.SanitizePrinciples(payload.Principles),
+        };
     }
 
     /// <inheritdoc />

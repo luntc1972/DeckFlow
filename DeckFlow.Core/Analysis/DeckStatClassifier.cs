@@ -74,16 +74,26 @@ public static partial class DeckStatClassifier
 
     /// <summary>
     /// Returns <see langword="true"/> when the card has you-anchored literal card draw (any count),
-    /// or is clue/connive card-advantage (investigate/connive). Role-tally draw signal.
+    /// or grants card advantage through investigate, connive, or recruit. Role-tally draw signal.
     /// </summary>
-    /// <param name="oracleText">Raw oracle text; reminder text is stripped for the literal-draw check only.</param>
+    /// <param name="oracleText">Raw oracle text, including any reminder text.</param>
     public static bool IsDrawCard(string oracleText)
         => MatchesYouCardDraw(oracleText)
             || oracleText.Contains("investigate", StringComparison.OrdinalIgnoreCase)
-            || IsConniveCard(oracleText);
+            || IsConniveOrRecruitCard(oracleText);
 
-    internal static bool IsConniveCard(string oracleText)
+    internal static bool IsConniveOrRecruitCard(string oracleText)
+        => IsConniveCard(oracleText) || IsRecruitCard(oracleText);
+
+    private static bool IsConniveCard(string oracleText)
         => oracleText.Contains("connive", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRecruitCard(string oracleText)
+        => RecruitActionRegex().IsMatch(OracleText.StripReminderText(oracleText));
+
+    [GeneratedRegex(@"(?:\byou[ \t]+|(?:^|[.,—])[ \t]*)recruit[ \t]*(?:\.|\r?$)",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RecruitActionRegex();
 
     /// <summary>
     /// Returns <see langword="true"/> when the card is an interaction piece: an instant, or a
@@ -501,6 +511,19 @@ public static partial class DeckStatClassifier
             || typeLine.Contains("Craterhoof", StringComparison.OrdinalIgnoreCase)
             || oracleText.Contains("combat damage to a player", StringComparison.OrdinalIgnoreCase) && oracleText.Contains("draw", StringComparison.OrdinalIgnoreCase)
             || oracleText.Contains("whenever this creature attacks", StringComparison.OrdinalIgnoreCase) && oracleText.Contains("+X/+X", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns true when the front face has storm and drains life or deals damage to players.</summary>
+    public static bool IsStormFinisher(string frontOracleText)
+    {
+        string rulesText = OracleText.StripReminderText(frontOracleText);
+        return StormKeywordRegex().IsMatch(rulesText) && StormFinisherEffectRegex().IsMatch(rulesText);
+    }
+
+    [GeneratedRegex(@"^Storm[ \t\r]*$", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex StormKeywordRegex();
+
+    [GeneratedRegex(@"\b(?:target|each) (?:player|opponent) loses [0-9]+ life\b|\bdeals? [0-9]+ damage to (?:any target|(?:target|each) (?:player|opponent))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex StormFinisherEffectRegex();
 
     [GeneratedRegex(@"\bland cards?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LandCardRegex();

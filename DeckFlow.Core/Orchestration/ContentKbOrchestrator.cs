@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
@@ -18,6 +19,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     private readonly IContentSourceStore _sourceStore;
     private readonly IContentVideoStore _videoStore;
     private readonly IContentSiteIndexStore _indexStore;
+    private readonly IContentRevisionPublisher _revisionPublisher;
     private readonly IBlockedVideoStore _blockedVideoStore;
     private readonly IContentHarvestRunStore _runStore;
     private readonly ILlmSpendLedger _llmLedger;
@@ -36,6 +38,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     /// <param name="sourceStore">Content source store.</param>
     /// <param name="videoStore">Content video store.</param>
     /// <param name="indexStore">Content site-index store.</param>
+    /// <param name="revisionPublisher">Publisher for targeted revisions.</param>
     /// <param name="blockedVideoStore">Blocked-video store.</param>
     /// <param name="runStore">Harvest-run store.</param>
     /// <param name="llmLedger">LLM spend ledger.</param>
@@ -51,6 +54,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         IContentSourceStore sourceStore,
         IContentVideoStore videoStore,
         IContentSiteIndexStore indexStore,
+        IContentRevisionPublisher revisionPublisher,
         IBlockedVideoStore blockedVideoStore,
         IContentHarvestRunStore runStore,
         ILlmSpendLedger llmLedger,
@@ -66,6 +70,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         ArgumentNullException.ThrowIfNull(sourceStore);
         ArgumentNullException.ThrowIfNull(videoStore);
         ArgumentNullException.ThrowIfNull(indexStore);
+        ArgumentNullException.ThrowIfNull(revisionPublisher);
         ArgumentNullException.ThrowIfNull(blockedVideoStore);
         ArgumentNullException.ThrowIfNull(runStore);
         ArgumentNullException.ThrowIfNull(llmLedger);
@@ -80,6 +85,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         _sourceStore = sourceStore;
         _videoStore = videoStore;
         _indexStore = indexStore;
+        _revisionPublisher = revisionPublisher;
         _blockedVideoStore = blockedVideoStore;
         _runStore = runStore;
         _llmLedger = llmLedger;
@@ -262,6 +268,10 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             var requestedKeys = videoIds is { Count: > 0 }
                 ? new HashSet<string>(videoIds, StringComparer.Ordinal)
                 : null;
+            // Why: Only explicit re-distill reports requested IDs the source walk never attempted.
+            var unattemptedKeys = redistill && requestedKeys is not null
+                ? new HashSet<string>(requestedKeys, StringComparer.Ordinal)
+                : null;
             var maxVideosPerSource = requestedKeys?.Count ?? Math.Max(1, limit);
             var monthKey = _utcNow().UtcDateTime.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             var generatedUtc = _utcNow().ToUniversalTime();
@@ -284,9 +294,9 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                     IReadOnlyList<ContentVideo> pendingVideos;
                     try
                     {
-                        pendingVideos = await _videoStore
-                            .ListVideosPendingDistillAsync(source.Id, cancellationToken)
-                            .ConfigureAwait(false);
+                        pendingVideos = redistill && requestedKeys is not null
+                            ? await ListExplicitRedistillCandidatesAsync(source, requestedKeys, cancellationToken).ConfigureAwait(false)
+                            : await _videoStore.ListVideosPendingDistillAsync(source.Id, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
@@ -311,22 +321,15 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
                         var naturalKey = GetContentNaturalKey(video);
                         var status = await _videoStore.GetDistillStatusAsync(video.Id, cancellationToken).ConfigureAwait(false);
-                        if (string.Equals(status, DistillationValidation.DistillStatusDistilled, StringComparison.Ordinal))
+                        var alreadyDistilled = string.Equals(status, DistillationValidation.DistillStatusDistilled, StringComparison.Ordinal);
+                        // Why: Only an explicit request can replace already-distilled output.
+                        var replaceExisting = alreadyDistilled && redistill && requestedKeys?.Contains(naturalKey) == true;
+                        if (alreadyDistilled)
                         {
-                            // Why: redistill=true bypasses the already-distilled skip ONLY for videos
-                            // explicitly listed in requestedKeys; a distilled video outside the targeted
-                            // set is still skipped so a blanket re-distill cannot occur (T-45-15).
-                            if (redistill && requestedKeys is not null && requestedKeys.Contains(naturalKey))
+                            if (replaceExisting)
                             {
                                 _logger.LogInformation("re-distilling {VideoId} (redistill=true)", naturalKey);
                                 progress?.Report($"re-distilling {naturalKey}");
-                                if (!dryRun)
-                                {
-                                    // Why: clear prior child rows before re-distilling so no orphaned
-                                    // half-old/half-new rows remain (T-45-16). Status reset is implicit:
-                                    // DistillVideoAsync re-sets it to "distilled" on success.
-                                    await _videoStore.ClearDistillOutputAsync(video.Id, cancellationToken).ConfigureAwait(false);
-                                }
                             }
                             else
                             {
@@ -337,6 +340,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                         }
 
                         attemptedForSource++;
+                        unattemptedKeys?.Remove(naturalKey);
                         if (dryRun)
                         {
                             var transcript = await _videoStore.GetLatestTranscriptAsync(video.Id, cancellationToken).ConfigureAwait(false);
@@ -377,7 +381,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                             generatedUtc,
                             progress,
                             cancellationToken,
-                            isSubscriptionProvider).ConfigureAwait(false);
+                            isSubscriptionProvider,
+                            explicitRedistill: replaceExisting).ConfigureAwait(false);
 
                         counts.Add(outcome);
                         if (outcome.AbortedReason is not null)
@@ -406,6 +411,13 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 }
             }
 
+            var skippedVideoIds = unattemptedKeys?.OrderBy(key => key, StringComparer.Ordinal).ToArray() ?? [];
+            foreach (var key in skippedVideoIds)
+            {
+                _logger.LogWarning("skipped {VideoId}: re-distill was not attempted", key);
+                progress?.Report($"skipped {key}: re-distill was not attempted");
+            }
+
             if (dryRun)
             {
                 _logger.LogInformation(
@@ -419,6 +431,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                     Success = true,
                     WouldRun = counts.WouldRun,
                     ProjectedSpendUsd = counts.ProjectedSpendUsd,
+                    SkippedVideoIds = skippedVideoIds,
                     DryRun = true,
                 };
             }
@@ -442,6 +455,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 LlmCalls = counts.LlmCalls,
                 LlmSpendUsd = counts.LlmSpendUsd,
                 FailedVideoIds = counts.FailedVideoIds,
+                SkippedVideoIds = skippedVideoIds,
+                KeptVideos = counts.KeptVideos,
                 DistilledVideos = counts.DistilledVideos,
                 AbortedReason = abortedReason,
                 DryRun = false,
@@ -1131,8 +1146,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         IOrchestratorProgress? progress,
         CancellationToken cancellationToken,
         bool isSubscriptionProvider = false,
-        bool targeted = false)
+        bool targeted = false,
+        bool explicitRedistill = false)
     {
+        // Why: Explicit re-distill also delays replacing stored output until publication.
+        var stagedPublication = targeted || explicitRedistill;
         var naturalKey = GetContentNaturalKey(video);
         var sw = Stopwatch.StartNew();
         var llmCalls = 0;
@@ -1146,8 +1164,19 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
             var classification = await _distiller.ClassifyAsync(transcript.Body, cancellationToken).ConfigureAwait(false);
             var classifiedDrop = string.Equals(classification.Verdict, "drop", StringComparison.OrdinalIgnoreCase);
+            // Why: An explicit re-distill keeps the prior revision when the classifier drops it.
+            if (classifiedDrop && explicitRedistill)
+            {
+                _logger.LogInformation("re-distill kept existing output for {VideoId} reason={Reason}", naturalKey, classification.Reason);
+                progress?.Report($"kept existing output for {naturalKey}: classifier drop ({classification.Reason})");
+                var keptReason = string.IsNullOrWhiteSpace(classification.Reason)
+                    ? "classifier dropped the new distill"
+                    : Regex.Replace(classification.Reason.Trim(), @"\s+", " ");
+                return DistillVideoOutcome.KeptExisting(llmCalls, llmSpend, naturalKey, keptReason);
+            }
+
             // Why: A targeted refresh keeps the published item even when the classifier advises dropping it.
-            if (classifiedDrop && !targeted)
+            if (classifiedDrop && !stagedPublication)
             {
                 var (naturalKeyType, naturalKeyValue) = GetContentNaturalKeyInfo(video);
                 await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFiltered, classification.Reason, cancellationToken).ConfigureAwait(false);
@@ -1172,13 +1201,14 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             }
 
             // Why: Targeted distillation preserves the current output until its replacement is ready.
-            if (!targeted)
+            if (!stagedPublication)
             {
                 await _videoStore.ClearDistillOutputAsync(video.Id, cancellationToken).ConfigureAwait(false);
             }
 
             CombinedExtractionResult combined;
             IReadOnlyList<ClipItem> validClips;
+            IReadOnlyList<PrincipleItem> principles = [];
             var attempt = 0;
             do
             {
@@ -1210,6 +1240,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 llmSpend += combinedCost;
 
                 validClips = DistillationValidation.SanitizeClips(combined.Clips);
+                var extractedPrinciples = DistillationValidation.SanitizePrinciples(combined.Principles);
+                if (extractedPrinciples.Count > 0)
+                {
+                    principles = extractedPrinciples;
+                }
                 attempt++;
                 // Why: Allow one more extraction when too few clips survive without letting retries run up spend.
             }
@@ -1230,7 +1265,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             bracketTags = AddUnlimitedForCedh(bracketTags);
             var cardCategoryTags = FilterTags(ContentTagDimension.CardCategory, combined.CardCategory);
 
-            if (!targeted)
+            if (!stagedPublication)
             {
                 await _videoStore.InsertSummaryAsync(video.Id, combined.Summary, cancellationToken).ConfigureAwait(false);
                 var sortOrder = 0;
@@ -1276,17 +1311,22 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             var artifactText = ContentArtifactWriter.ToText(
                 metadata,
                 summary.Summary,
-                clips.Clips.Select(clip => (clip.TimestampSeconds, clip.Excerpt)).ToArray());
-            ContentArtifactWriter.WriteFile(_artifactRoot, source.SourceSlug, naturalKey, artifactText);
+                clips.Clips.Select(clip => (clip.TimestampSeconds, clip.Excerpt)).ToArray(),
+                principles);
+            // Why: First distills and scheduled runs keep writing files before the index and status.
+            if (!stagedPublication)
+            {
+                ContentArtifactWriter.WriteFile(_artifactRoot, source.SourceSlug, naturalKey, artifactText);
+            }
 
             // Bake the paste-ready AI prompt into a sibling {id}.prompt.md at distill time so the
             // Studio review queue and the public copy button serve the exact shipped prompt without
-            // re-framing. Reconstruct the body from the just-written artifact text (same SplitHeader
+            // re-framing. Reconstruct the body from the generated artifact text (same SplitHeader
             // path as the serve-time fallback) so a baked prompt is byte-identical to a reconstructed
             // one for the same notes.
             var (_, promptBody) = ContentArtifactParser.SplitHeader(artifactText);
             var promptText = ContentKbPromptWrapper.Wrap(video.Title, source.DisplayName, video.VideoUrl, promptBody);
-            if (!string.IsNullOrWhiteSpace(promptText))
+            if (!stagedPublication && !string.IsNullOrWhiteSpace(promptText))
             {
                 ContentArtifactWriter.WritePromptFile(_artifactRoot, source.SourceSlug, naturalKey, promptText);
             }
@@ -1295,39 +1335,33 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             // SplitHeader body the render guard will recompute, so the two sides are provably
             // comparable (SYNC-01/SYNC-03).
             var bodySha256 = ContentSiteIndexContentSignature.ComputeBodySha256(artifactText);
-            await _indexStore.UpsertContentColumnsOnlyAsync(
-                new ContentSiteIndexRow
-                {
-                    Id = 0,
-                    Source = source.DisplayName,
-                    Title = video.Title,
-                    VideoUrl = video.VideoUrl,
-                    ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath(source.SourceSlug, naturalKey),
-                    PublishedUtc = video.PublishedUtc,
-                    IndexedUtc = generatedUtc,
-                    ArchetypeTags = archetypeTags,
-                    BracketTags = bracketTags,
-                    CardCategoryTags = cardCategoryTags,
-                    YoutubeVideoId = video.YoutubeVideoId,
-                    RssGuid = video.RssGuid,
-                    BodySha256 = bodySha256,
-                },
-                cancellationToken).ConfigureAwait(false);
-            // Why: Keep the old database output through validation and publication failures.
-            if (targeted)
+            var indexRow = new ContentSiteIndexRow
             {
-                var tags = new Dictionary<string, IReadOnlyList<string>>
-                {
-                    [ContentTagDimension.Archetype] = archetypeTags,
-                    [ContentTagDimension.Bracket] = bracketTags,
-                    [ContentTagDimension.CardCategory] = cardCategoryTags,
-                };
-                // Why: Match the scheduled path's zero sentinel for unknown timestamps.
-                var storedClips = clips.Clips.Select((clip, order) => (clip.TimestampSeconds ?? 0, clip.Excerpt, order)).ToArray();
-                await _videoStore.ReplaceDistillOutputAsync(video.Id, combined.Summary, storedClips, tags, cancellationToken).ConfigureAwait(false);
+                Id = 0,
+                Source = source.DisplayName,
+                Title = video.Title,
+                VideoUrl = video.VideoUrl,
+                ArtifactPath = ContentArtifactWriter.ComputeRelativeArtifactPath(source.SourceSlug, naturalKey),
+                PublishedUtc = video.PublishedUtc,
+                IndexedUtc = generatedUtc,
+                ArchetypeTags = archetypeTags,
+                BracketTags = bracketTags,
+                CardCategoryTags = cardCategoryTags,
+                YoutubeVideoId = video.YoutubeVideoId,
+                RssGuid = video.RssGuid,
+                BodySha256 = bodySha256,
+            };
+            // Why: The targeted path must keep the old revision until the whole publication succeeds.
+            if (stagedPublication)
+            {
+                await PublishStagedDistillAsync(source, video, naturalKey, indexRow, combined, clips,
+                    archetypeTags, bracketTags, cardCategoryTags, artifactText, promptText, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await PublishScheduledDistillAsync(video, indexRow, cancellationToken).ConfigureAwait(false);
             }
 
-            await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusDistilled, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("distilled {VideoId}", naturalKey);
             progress?.Report($"distilled {naturalKey} ({sw.Elapsed.TotalSeconds:F1}s)");
             // Why: carry the natural key (YouTube OR podcast) + clip count so the Studio host (Plan 03)
@@ -1335,7 +1369,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             var (distilledKeyType, distilledKeyValue) = GetContentNaturalKeyInfo(video);
             return DistillVideoOutcome.Distilled(llmCalls, llmSpend, distilledKeyType, distilledKeyValue, clips.Clips.Count) with
             {
-                BracketTags = targeted ? bracketTags : null,
+                BracketTags = stagedPublication ? bracketTags : null,
                 ClassifierAdvisory = classifierAdvisory,
             };
         }
@@ -1355,7 +1389,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         {
             var reason = DistillationValidation.NormalizeReason(exception.Message, 300);
             // Why: A targeted failure keeps the previous status so a later preview can retry the item.
-            if (!targeted)
+            if (!stagedPublication)
             {
                 await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFailed, reason, cancellationToken).ConfigureAwait(false);
             }
@@ -1367,6 +1401,46 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 ClassifierAdvisory = classifierAdvisory,
             };
         }
+    }
+
+    private async Task PublishStagedDistillAsync(
+        ContentSource source,
+        ContentVideo video,
+        string naturalKey,
+        ContentSiteIndexRow indexRow,
+        CombinedExtractionResult combined,
+        ClipsResult clips,
+        IReadOnlyList<string> archetypeTags,
+        IReadOnlyList<string> bracketTags,
+        IReadOnlyList<string> cardCategoryTags,
+        string artifactText,
+        string? promptText,
+        CancellationToken cancellationToken = default)
+    {
+        var tags = new Dictionary<string, IReadOnlyList<string>>
+        {
+            [ContentTagDimension.Archetype] = archetypeTags,
+            [ContentTagDimension.Bracket] = bracketTags,
+            [ContentTagDimension.CardCategory] = cardCategoryTags,
+        };
+        // Why: Match the scheduled path's zero sentinel for unknown timestamps.
+        var storedClips = clips.Clips.Select((clip, order) => (clip.TimestampSeconds ?? 0, clip.Excerpt, order)).ToArray();
+        await _revisionPublisher.PublishRedistillAsync(video.Id, indexRow, combined.Summary, storedClips, tags,
+            commit => ContentArtifactWriter.PublishRevisionAsync(_artifactRoot, source.SourceSlug,
+                naturalKey, artifactText, promptText, commit, ReportRollbackFailure, cancellationToken),
+            ReportRollbackFailure, cancellationToken).ConfigureAwait(false);
+
+        void ReportRollbackFailure(Exception exception, string step)
+            => _logger.LogError(exception, "re-distill rollback or cleanup failed for video {VideoId} at {Step}", video.Id, step);
+    }
+
+    private async Task PublishScheduledDistillAsync(
+        ContentVideo video,
+        ContentSiteIndexRow indexRow,
+        CancellationToken cancellationToken = default)
+    {
+        await _indexStore.UpsertContentColumnsOnlyAsync(indexRow, cancellationToken).ConfigureAwait(false);
+        await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusDistilled, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<DistillVideoOutcome> MarkSkippedOverCapAsync(
@@ -1418,6 +1492,26 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         }
 
         return valid;
+    }
+
+    private async Task<IReadOnlyList<ContentVideo>> ListExplicitRedistillCandidatesAsync(
+        ContentSource source,
+        IReadOnlySet<string> requestedKeys,
+        CancellationToken cancellationToken)
+    {
+        // The pending query excludes distilled rows. Explicit re-distill keeps its source and transcript eligibility rules.
+        var candidates = new List<ContentVideo>();
+        foreach (var key in requestedKeys)
+        {
+            var video = await _videoStore.GetVideoByNaturalKeyAsync(source.SourceType, key, cancellationToken).ConfigureAwait(false);
+            if (video is not null && video.SourceId == source.Id && IsTerminalSuccess(video.TranscriptStatus)
+                && await _videoStore.GetLatestTranscriptAsync(video.Id, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                candidates.Add(video);
+            }
+        }
+
+        return candidates;
     }
 
     private static string GetContentNaturalKey(ContentVideo video)
@@ -1524,6 +1618,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
         public List<string> FailedVideoIds { get; } = [];
 
+        public List<KeptDistillVideoResult> KeptVideos { get; } = [];
+
         public List<DistilledVideoResult> DistilledVideos { get; } = [];
 
         public void Add(DistillVideoOutcome outcome)
@@ -1551,6 +1647,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 DistillFailed++;
                 FailedVideoIds.Add(outcome.FailedVideoId);
             }
+
+            if (outcome.KeptVideo is { } keptVideo)
+            {
+                KeptVideos.Add(keptVideo);
+            }
         }
     }
 
@@ -1568,6 +1669,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     {
         public string? FailureReason { get; init; }
 
+        public KeptDistillVideoResult? KeptVideo { get; init; }
+
         public IReadOnlyList<string>? BracketTags { get; init; }
 
         public ClassificationResult? ClassifierAdvisory { get; init; }
@@ -1580,6 +1683,12 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
         public static DistillVideoOutcome Filtered()
             => new(false, true, 0, 0m, FailedVideoId: null, AbortedReason: null);
+
+        public static DistillVideoOutcome KeptExisting(int llmCalls, decimal llmSpendUsd, string videoId, string reason)
+            => new(false, false, llmCalls, llmSpendUsd, FailedVideoId: null, AbortedReason: null)
+            {
+                KeptVideo = new KeptDistillVideoResult(videoId, reason),
+            };
 
         public static DistillVideoOutcome SkippedOverCap(int llmCalls, decimal llmSpendUsd, string abortedReason)
             => new(false, false, llmCalls, llmSpendUsd, FailedVideoId: null, abortedReason);

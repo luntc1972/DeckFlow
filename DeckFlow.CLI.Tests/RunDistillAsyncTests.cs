@@ -1,4 +1,5 @@
 using DeckFlow.CLI;
+using DeckFlow.ContentIngestion;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
@@ -84,6 +85,138 @@ public sealed class RunDistillAsyncTests : IDisposable
         Assert.Equal([new StatusUpdate(2, "distilled")], videoStore.StatusUpdates);
         var row = Assert.Single(LastRunIndexStore!.Rows);
         Assert.Equal("Video video-two", row.Title);
+    }
+
+    /// <summary>Checks the real CLI preview and its exit code without running a model.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RunDistillAsync_ExplicitVideoIds_ReportsSkippedRedistillIdsAndSetsExitCode(
+        bool redistill, bool includeUnknown)
+    {
+        Directory.CreateDirectory(_artifactRoot);
+        var db = new FileInfo(Path.Combine(_artifactRoot, "content-kb.db"));
+        var sourceStore = new ContentSourceStore(db.FullName);
+        var videoStore = new ContentVideoStore(db.FullName);
+        await sourceStore.EnsureSchemaAsync();
+        await videoStore.EnsureSchemaAsync();
+        var sourceId = await sourceStore.InsertSourceAsync("test-source", "Test source", ContentSourceType.Youtube, "https://example.test/channel");
+        await sourceStore.SetEnabledAsync(sourceId, true);
+
+        foreach (var key in new[] { "requested-pending", "requested-distilled", "unrequested-distilled" })
+        {
+            var videoId = await videoStore.InsertVideoAsync(
+                sourceId, key, null, key, $"https://example.test/{key}", null, TranscriptStatus.Captions);
+            await videoStore.InsertTranscriptAsync(videoId, TranscriptSource.Captions, "Test transcript");
+            if (key != "requested-pending")
+            {
+                await videoStore.SetDistillStatusAsync(videoId, DistillationValidation.DistillStatusDistilled);
+            }
+        }
+
+        const string providerVariable = LlmDistillationProviderFactory.EnvironmentVariableName;
+        var originalProvider = Environment.GetEnvironmentVariable(providerVariable);
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        try
+        {
+            Environment.SetEnvironmentVariable(providerVariable, "claude");
+            Console.SetOut(output);
+            Console.SetError(error);
+            var requestedIds = includeUnknown
+                ? "requested-pending,requested-distilled,unknown"
+                : "requested-pending,requested-distilled";
+            var exitCode = await ContentKbCommandRunners.RunDistillAsync(
+                db, limit: 1, dryRun: true, Log.Logger, CancellationToken.None,
+                ContentKbCommandRunners.ParseVideoIds(requestedIds),
+                artifactRoot: _artifactRoot, redistill: redistill);
+
+            Assert.Equal(includeUnknown ? 1 : 0, exitCode);
+            var preview = output.ToString();
+            if (includeUnknown)
+            {
+                Assert.Contains("skipped unknown:", preview);
+                Assert.Contains("Skipped re-distill video IDs: unknown", error.ToString());
+            }
+            else
+            {
+                Assert.DoesNotContain("Skipped re-distill video IDs:", error.ToString());
+            }
+
+            Assert.Contains("WOULD distill ($0, subscription) requested-pending", preview);
+            if (redistill)
+            {
+                Assert.Contains("re-distilling requested-distilled", preview);
+                Assert.Contains("WOULD distill ($0, subscription) requested-distilled", preview);
+            }
+            else
+            {
+                Assert.DoesNotContain("requested-distilled", preview);
+            }
+
+            Assert.DoesNotContain("unrequested-distilled", preview);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+            Environment.SetEnvironmentVariable(providerVariable, originalProvider);
+            ClearPool(db.FullName);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" , ,")]
+    public async Task RunDistillAsync_RedistillWithoutVideoIds_FailsBeforeOpeningDatabase(string? videoIds)
+    {
+        var db = new FileInfo(Path.Combine(_artifactRoot, "content-kb.db"));
+        var originalError = Console.Error;
+        using var error = new StringWriter();
+        try
+        {
+            Console.SetError(error);
+            var exitCode = await ContentKbCommandRunners.RunDistillAsync(
+                db, limit: 1, dryRun: false, Log.Logger, CancellationToken.None,
+                ContentKbCommandRunners.ParseVideoIds(videoIds), artifactRoot: _artifactRoot, redistill: true);
+
+            Assert.Equal(1, exitCode);
+            Assert.Contains("--redistill requires --video-ids with at least one video ID.", error.ToString());
+            Assert.False(File.Exists(db.FullName));
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+    }
+
+    [Fact]
+    public void WriteDistillResult_ClassifierDropsExplicitRedistill_PrintsKeptVideoAndReturnsZero()
+    {
+        var result = new DistillResult
+        {
+            Success = true,
+            KeptVideos = [new KeptDistillVideoResult("drop-video", "classifier dropped the new distill")],
+        };
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            Console.SetOut(output);
+
+            var exitCode = ContentKbCommandRunners.WriteDistillResult(result);
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal("Kept existing output for drop-video: classifier dropped the new distill" + output.NewLine,
+                output.ToString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
     }
 
     [Fact]
@@ -409,6 +542,7 @@ public sealed class RunDistillAsyncTests : IDisposable
             sourceStore ?? new FakeContentSourceStore([CreateSource(1, "source-one", isEnabled: true)]),
             videoStore,
             LastRunIndexStore,
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             LastRunStore,
             ledger ?? new FakeLlmSpendLedger(),
@@ -487,6 +621,7 @@ public sealed class RunDistillAsyncTests : IDisposable
 
     private sealed class FakeContentVideoStore : IContentVideoStore
     {
+        /// <inheritdoc />
         public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
         private readonly Dictionary<long, List<ContentVideo>> _pendingBySource = [];
         private readonly Dictionary<long, ContentTranscriptBody> _transcriptsByVideoId = [];
@@ -534,14 +669,6 @@ public sealed class RunDistillAsyncTests : IDisposable
             string videoUrl,
             DateTimeOffset? publishedUtc,
             string transcriptStatus,
-            CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task ReplaceDistillOutputAsync(
-            long videoId,
-            string body,
-            IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-            IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
             CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
@@ -919,6 +1046,10 @@ public sealed class RunDistillAsyncTests : IDisposable
             Operations.Add("summary:" + transcript);
             return Task.FromResult(Next(SummaryQueue, DefaultSummary));
         }
+
+        /// <inheritdoc />
+        public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
 
         public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
         {

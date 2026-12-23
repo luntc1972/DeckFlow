@@ -641,6 +641,105 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
+        public async Task Distill_ExplicitRedistillCompletes_ShowsKeptAndSkippedVideos()
+        {
+            const string keptId = "existing-video";
+            const string skippedId = "skipped-video";
+            var index = new MapSiteIndexStore();
+            index.Rows[keptId] = MakeIndexRow(keptId, "approved", null, false);
+            index.Rows[skippedId] = MakeIndexRow(skippedId, "approved", null, false);
+            var distill = new RecordingDistillOrchestrator
+            {
+                LiveResult = new DistillResult
+                {
+                    Success = true,
+                    KeptVideos = [new KeptDistillVideoResult(keptId, "classifier dropped the new distill")],
+                    SkippedVideoIds = [skippedId],
+                },
+            };
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid(keptId, "Existing video"), Vid(skippedId, "Skipped video") },
+                new MapBlockedStore(), index, distill: distill);
+
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Existing video']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Skipped video']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck1").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck2").Change(true));
+            await cut.InvokeAsync(() => cut.FindAll("button")
+                .Single(button => button.TextContent.Contains("Run Distill", StringComparison.Ordinal)).Click());
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.True(distill.LastLiveRedistill);
+                var card = cut.FindAll(".card.border-success")
+                    .Single(element => element.QuerySelector("h3")?.TextContent == "Distill complete");
+                var kept = card.QuerySelectorAll("dt")
+                    .Single(label => label.TextContent == "Kept existing:").NextElementSibling!;
+                Assert.StartsWith("1", kept.TextContent.Trim());
+                Assert.Equal("existing-video: classifier dropped the new distill",
+                    Assert.Single(kept.QuerySelectorAll("li")).TextContent);
+                Assert.Equal("Skipped video IDs: skipped-video",
+                    Assert.Single(card.QuerySelectorAll(".alert-warning")).TextContent.Trim());
+            }, UiTimeout);
+        }
+
+        /// <summary>Verifies that both confirmations are required again after a live run.</summary>
+        [Theory]
+        [InlineData(false, "Approved", true)]
+        [InlineData(true, "Published", true)]
+        [InlineData(true, "Published", false)]
+        public async Task Distill_AlreadyDistilledSelection_RequiresBothConfirmations(
+            bool published, string badge, bool success)
+        {
+            const string videoId = "existing-video";
+            var index = new MapSiteIndexStore();
+            index.Rows[videoId] = MakeIndexRow(videoId, "approved", published ? DateTimeOffset.UnixEpoch : null, published);
+            var distill = new RecordingDistillOrchestrator
+            {
+                LiveResult = new DistillResult { Success = success },
+            };
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid(videoId, "Existing video") }, new MapBlockedStore(), index, distill: distill);
+
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Existing video']").Change(true));
+
+            var runButton = () => cut.FindAll("button")
+                .Single(button => button.TextContent.Contains("Run Distill", StringComparison.Ordinal));
+            Assert.Contains(badge, cut.Markup);
+            Assert.Contains("have already been distilled", cut.Markup);
+            Assert.False(cut.Find("#redistillCheck1").HasAttribute("checked"));
+            Assert.Empty(cut.FindAll("#redistillCheck2"));
+            Assert.True(runButton().HasAttribute("disabled"));
+            Assert.Empty(distill.DistillCalls);
+
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck1").Change(true));
+            Assert.False(cut.Find("#redistillCheck2").HasAttribute("checked"));
+            Assert.True(runButton().HasAttribute("disabled"));
+            Assert.Empty(distill.DistillCalls);
+
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck2").Change(true));
+            Assert.False(runButton().HasAttribute("disabled"));
+            await cut.InvokeAsync(() => runButton().Click());
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal(new[] { videoId }, Assert.Single(distill.DistillCalls));
+                Assert.True(distill.LastLiveRedistill);
+                Assert.False(cut.Find("#redistillCheck1").HasAttribute("checked"));
+                Assert.Empty(cut.FindAll("#redistillCheck2"));
+                Assert.True(runButton().HasAttribute("disabled"));
+            }, UiTimeout);
+
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck1").Change(true));
+            Assert.False(cut.Find("#redistillCheck2").HasAttribute("checked"));
+            Assert.True(runButton().HasAttribute("disabled"));
+        }
+
+        [Fact]
         public async Task PendingDistill_FilteredVideo_IsReadyAndRunsWithoutRedistillConfirm()
         {
             var distill = new RecordingDistillOrchestrator
@@ -2999,6 +3098,7 @@ namespace DeckFlow.Studio.Tests
 
         private sealed class EmptyVideoStore : IContentVideoStore
         {
+            /// <inheritdoc />
             public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
             public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
             {
@@ -3017,14 +3117,6 @@ namespace DeckFlow.Studio.Tests
             {
                 throw new NotSupportedException();
             }
-
-            public Task ReplaceDistillOutputAsync(
-                long videoId,
-                string body,
-                IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-                IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-                CancellationToken cancellationToken = default)
-                => throw new NotSupportedException();
 
             public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
@@ -3284,6 +3376,9 @@ namespace DeckFlow.Studio.Tests
             /// <summary>Whether any non-dry-run DistillAsync call was made.</summary>
             public bool LiveDistillCalled => DistillCalls.Count > 0;
 
+            /// <summary>Whether the most recent live distill call requested re-distillation.</summary>
+            public bool LastLiveRedistill { get; private set; }
+
             /// <inheritdoc />
             public Task<RedistillItemResult> RedistillItemAsync(
                 string keyType,
@@ -3304,6 +3399,7 @@ namespace DeckFlow.Studio.Tests
             {
                 if (!dryRun)
                 {
+                    LastLiveRedistill = redistill;
                     DistillCalls.Add(videoIds);
                     // Mimic real behavior: a distilled video is no longer pending-distill, so a
                     // subsequent ListPendingDistillAsync drops it. Lets tests observe the post-op

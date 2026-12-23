@@ -17,6 +17,9 @@ public sealed record ParsedManaCost
     /// <summary>True if the cost contains X/Y/Z — the printed mana value is not the real cast turn.</summary>
     public bool HasVariableCost { get; init; }
 
+    /// <summary>Number of X, Y, and Z symbols in the printed cost.</summary>
+    public int VariableSymbolCount { get; init; }
+
     /// <summary>Count of true <c>{C}</c> pips in the printed cost. Additive; legacy <see cref="Pips"/> stays unchanged.</summary>
     public int TrueColorlessPips { get; init; }
 
@@ -39,13 +42,17 @@ public static class ManaCostParser
     {
         var pips = new Dictionary<ManaColor, int>();
         int manaValue = 0;
-        bool variable = false;
+        int variableSymbolCount = 0;
         int trueColorlessPips = 0;
         int snowPips = 0;
 
         if (string.IsNullOrWhiteSpace(manaCost))
         {
-            return new ParsedManaCost { ManaValue = 0, Pips = pips };
+            return new ParsedManaCost
+            {
+                ManaValue = 0,
+                Pips = pips,
+            };
         }
 
         foreach (Match match in Symbol.Matches(manaCost))
@@ -63,7 +70,7 @@ public static class ManaCostParser
 
             if (token is "X" or "Y" or "Z")
             {
-                variable = true;
+                variableSymbolCount++;
                 continue;
             }
 
@@ -95,7 +102,8 @@ public static class ManaCostParser
         {
             ManaValue = manaValue,
             Pips = pips,
-            HasVariableCost = variable,
+            HasVariableCost = variableSymbolCount > 0,
+            VariableSymbolCount = variableSymbolCount,
             TrueColorlessPips = trueColorlessPips,
             SnowPips = snowPips,
         };

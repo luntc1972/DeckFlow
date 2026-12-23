@@ -43,6 +43,7 @@ public interface ICategoryKnowledgeReader
     Task<IReadOnlyList<string>> GetCategoriesAsync(string cardName, CancellationToken cancellationToken = default);
     /// <summary>
     /// Returns cached per-category deck counts for a card, keyed by canonical category label.
+    /// PostgreSQL uses counts from the last completed board-role rebuild when available and falls back to live counts otherwise.
     /// </summary>
     /// <param name="cardName">Card name to query.</param>
     /// <param name="cancellationToken">Token used to cancel the query.</param>
@@ -74,6 +75,7 @@ public interface ICategoryKnowledgeReader
 
     /// <summary>
     /// Returns deck-level totals for a card, optionally narrowed to one board.
+    /// Published PostgreSQL totals reflect the last completed board-role rebuild.
     /// </summary>
     /// <param name="cardName">Card name to total.</param>
     /// <param name="boardFilter">Optional board name used to filter deck totals.</param>

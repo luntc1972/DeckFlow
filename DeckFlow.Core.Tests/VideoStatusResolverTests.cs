@@ -104,6 +104,7 @@ public sealed class VideoStatusResolverTests
     /// </summary>
     private sealed class FakeVideoStore : IContentVideoStore
     {
+        /// <inheritdoc />
         public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
         private readonly long _hitSourceId;
         private readonly string _hitYoutubeVideoId;
@@ -118,14 +119,6 @@ public sealed class VideoStatusResolverTests
             _hitYoutubeVideoId = hitYoutubeVideoId;
             _hitResult = hitResult;
         }
-
-        public Task ReplaceDistillOutputAsync(
-            long videoId,
-            string body,
-            IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-            IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
 
         public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
             => throw new NotSupportedException();

@@ -730,6 +730,73 @@ public sealed class CutLabSimulationServiceTests
         Assert.False(spell.IsInteractionSpell);
     }
 
+    [Theory]
+    [InlineData("wincons", "Sorcery", false, PlanRole.TutorCombo, true)]
+    [InlineData("tutor", "Sorcery", false, PlanRole.TutorCombo, false)]
+    [InlineData("wincons", "Legendary Creature", true, PlanRole.Payoff | PlanRole.TutorCombo, false)]
+    public void TagPlanRoles_FinalRolesUsePreGatePayoffForNonCommanderFinishers(
+        string role, string typeLine, bool commander, PlanRole expectedRoles, bool finisher)
+    {
+        CardFact fact = new()
+        {
+            Name = "Test card",
+            TypeLine = typeLine,
+            IsCommander = commander,
+            Quantity = 1,
+            ManaCost = "{2}",
+            ManaValue = 2,
+        };
+        ManabaseDeck deck = ManabaseClassifier.Classify([fact]);
+        CutLabSimRoles roles = new(new Dictionary<string, IReadOnlyList<string>>
+        {
+            [CutLabCardNames.Normalize(fact.Name)] = [role],
+        }, "test-roles", false);
+
+        SpellRequirement spell = Assert.Single(InvokeTagPlanRoles(deck, [fact], null, null, roles).Spells);
+
+        Assert.Equal(expectedRoles, spell.PlanRoles);
+        Assert.Equal(finisher, spell.IsFinisher);
+    }
+
+    [Fact]
+    public void TagPlanRoles_FinalRolesFromAssigner_MarkTendrilsOfAgonyAsFinisher()
+    {
+        CardFact fact = new()
+        {
+            Name = "Tendrils of Agony",
+            TypeLine = "Sorcery",
+            Quantity = 1,
+            ManaCost = "{2}{B}{B}",
+            ManaValue = 4,
+            OracleText = "Target player loses 2 life and you gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)",
+        };
+        ManabaseDeck deck = ManabaseClassifier.Classify([fact]);
+        CutLabSimRoles roles = new(new Dictionary<string, IReadOnlyList<string>>
+        {
+            [CutLabCardNames.Normalize(fact.Name)] = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual),
+        }, "test-roles", false);
+
+        SpellRequirement spell = Assert.Single(InvokeTagPlanRoles(deck, [fact], null, null, roles).Spells);
+
+        Assert.True(spell.IsFinisher);
+    }
+
+    [Fact]
+    public void TagPlanRoles_OverrideRemovesPayoff_ClearsFinisher()
+    {
+        CardFact fact = new() { Name = "Tendrils of Agony", TypeLine = "Sorcery", Quantity = 1, ManaCost = "{2}{B}{B}", ManaValue = 4 };
+        ManabaseDeck deck = ManabaseClassifier.Classify([fact]);
+        SpellRequirement marked = Assert.Single(InvokeTagPlanRoles(deck, [fact],
+            [new CutLabRoleOverride { Name = fact.Name, Added = ["payoffs"] }], null).Spells);
+
+        Assert.True(marked.IsFinisher);
+        Assert.False(marked.PlanRoles.HasFlag(PlanRole.Payoff));
+        SpellRequirement unmarked = CutLabRoleOverridePlanRoles.Apply(marked, fact, ManabaseMode.Cedh,
+            new CutLabRoleOverride { Name = fact.Name, Removed = ["payoffs"] }, []);
+
+        Assert.False(unmarked.IsFinisher);
+    }
+
     /// <summary>Checks that a flag toggle rebuilds the delta and both proposal snapshots.</summary>
     [Fact]
     public async Task ProposalDeltas_TagFlagToggle_RecomputesDeltas()
