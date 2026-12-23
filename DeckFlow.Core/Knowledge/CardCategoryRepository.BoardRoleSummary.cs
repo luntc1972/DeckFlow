@@ -147,19 +147,21 @@ internal sealed partial class CardCategoryRepository
                 .ConfigureAwait(false)).ConfigureAwait(false)).ToArray();
             rangesTotal = bounds.Length;
             await ExecuteAsync("Create accumulator", rangeTimeout, CreateBoardRoleSummaryAccumulatorSql).ConfigureAwait(false);
+            await ExecuteAsync("Normalize labels", publishTimeout, NormalizeBoardRoleSummaryLabelsSql, BoardRoleEligibilityParameters)
+                .ConfigureAwait(false);
 
             var captured = await handle.Connection.QuerySingleAsync<string>(new CommandDefinition(
                 "SELECT current_setting('enable_nestloop');", transaction: handle.Transaction,
                 commandTimeout: rangeTimeout, cancellationToken: buildToken)).ConfigureAwait(false);
 
-            // Why: A small range took over 180 s with a nested loop over ix_obs_card_board and 1.6 s with nested loops disabled.
+            // Why: Disabling nested loops avoids a nested-loop presence match. The per-source lateral reads still run.
             await handle.Connection.ExecuteAsync(new CommandDefinition(
                 "SET LOCAL enable_nestloop = off;", transaction: handle.Transaction,
                 commandTimeout: rangeTimeout, cancellationToken: buildToken)).ConfigureAwait(false);
 
             for (var index = 0; index < bounds.Length; index++)
             {
-                var parameters = new DynamicParameters(BoardRoleEligibilityParameters);
+                var parameters = new DynamicParameters();
                 parameters.Add("lower", bounds[index]);
                 var hasUpperBound = index + 1 < bounds.Length;
                 if (hasUpperBound)
@@ -425,26 +427,50 @@ internal sealed partial class CardCategoryRepository
         ) ON COMMIT DROP;
         """;
 
+    private const string NormalizeBoardRoleSummaryLabelsSql = $"""
+        CREATE TEMP TABLE board_role_summary_labels ON COMMIT DROP AS
+        WITH role_observations AS MATERIALIZED (
+            SELECT DISTINCT category COLLATE "C" AS category FROM card_category_observations
+        )
+        {PostgresRoleLabelNormalizationSql}
+        SELECT category AS raw_category, canonical_category COLLATE "C" AS category,
+            DENSE_RANK() OVER (ORDER BY canonical_category COLLATE "C")::integer AS category_id
+        FROM canonical_labels;
+        ANALYZE pg_temp.board_role_summary_labels;
+        """;
+
     private static string BuildBoardRoleSummaryRangeSql(bool hasUpperBound)
     {
+        // Why: OFFSET 0 keeps each lateral fact read tied to the current source.
         var upperBound = hasUpperBound ? "AND deck_queue_id < @upper" : string.Empty;
         return $"""
             WITH linked_sources AS MATERIALIZED (
                 SELECT id, deck_queue_id FROM sources WHERE deck_queue_id >= @lower {upperBound}
-            ), linked_presence AS MATERIALIZED (
-                SELECT t.card_id, t.board, t.source_id, s.deck_queue_id
-                FROM linked_sources s JOIN card_deck_totals t ON t.source_id = s.id
-            ), role_observations AS MATERIALIZED (
-                SELECT p.card_id, p.board, p.deck_queue_id, o.category
-                FROM linked_presence p
-                JOIN card_category_observations o ON o.source_id = p.source_id AND o.card_id = p.card_id AND o.board = p.board
             )
-            {PostgresLiveRoleContributionsSql}
             INSERT INTO pg_temp.board_role_summary_accumulator (card_id, board, category, decks)
-            SELECT card_id, board, category, decks FROM live_role_contributions
+            SELECT o.card_id, o.board, MIN(l.category), COUNT(DISTINCT s.deck_queue_id)
+            FROM linked_sources s
+            CROSS JOIN LATERAL (
+                SELECT o.card_id, o.board, o.category
+                FROM card_category_observations o
+                WHERE o.source_id = s.id
+                    AND EXISTS (
+                        SELECT 1 FROM card_deck_totals t
+                        WHERE t.source_id = s.id AND t.card_id = o.card_id AND t.board = o.board
+                    )
+                OFFSET 0
+            ) o
+            JOIN pg_temp.board_role_summary_labels l ON l.raw_category = o.category
+            GROUP BY o.card_id, o.board, l.category_id
             UNION ALL
-            SELECT card_id, board, NULL, COUNT(DISTINCT deck_queue_id)
-            FROM linked_presence GROUP BY card_id, board;
+            SELECT t.card_id, t.board, NULL, COUNT(DISTINCT s.deck_queue_id)
+            FROM linked_sources s
+            CROSS JOIN LATERAL (
+                SELECT t.card_id, t.board FROM card_deck_totals t
+                WHERE t.source_id = s.id
+                OFFSET 0
+            ) t
+            GROUP BY t.card_id, t.board;
             """;
     }
 

@@ -81,6 +81,31 @@ public sealed class BoardRoleSummaryPostgresTests
         });
 
     [CreatorSuppressionPostgresFact]
+    public Task FailedLabelNormalization_PreservesPreviousGenerationAndAllowsRebuild()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            var previous = await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+
+            await using var failedHandle = await ReserveAsync(repository);
+            var failed = await repository.RunBoardRoleSummaryBuildAsync(failedHandle, null, OneDeckPerRange, (progress, _) =>
+                progress.Phase == "Normalize labels"
+                    ? throw new InvalidOperationException("Injected label normalization heartbeat failure")
+                    : Task.CompletedTask);
+
+            var failureRecord = Assert.IsType<BoardRoleSummaryBuildRecord>(failed.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Failed, failureRecord.Status);
+            Assert.Equal("Injected label normalization heartbeat failure", failureRecord.ErrorText);
+            Assert.Contains(failureRecord, await repository.GetRecentBoardRoleSummaryBuildsAsync(10));
+            await AssertOnlyGenerationAsync(connection, previous);
+
+            var rebuilt = await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+            Assert.NotEqual(previous.BuildId, rebuilt.BuildId);
+            await AssertOnlyGenerationAsync(connection, rebuilt);
+        });
+
+    [CreatorSuppressionPostgresFact]
     public Task Rebuild_DisablesNestedLoopsForDeckRangesAndRestoresForArchive()
         => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
         {
@@ -143,6 +168,68 @@ public sealed class BoardRoleSummaryPostgresTests
         });
 
     [CreatorSuppressionPostgresFact]
+    public Task Rebuild_ReadsOnlyTheRangesOwnDeckRows()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            const int smallDeckRows = 3;
+            const int largeDeckRows = 3000;
+            const int maxRangeReads = 4 * smallDeckRows;
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await SeedDeckAsync(connection, 3);
+            await connection.ExecuteAsync("""
+                INSERT INTO cards (id, normalized_card_name, display_name)
+                SELECT id, 'card ' || id, 'Card ' || id
+                FROM generate_series(2, @smallDeckRows + 2 * @largeDeckRows - 2) AS generated(id);
+
+                WITH added_totals AS (
+                    INSERT INTO card_deck_totals (source_id, card_id, board, deck_count, last_seen_utc)
+                    SELECT CASE
+                        WHEN id <= @smallDeckRows THEN 2
+                        WHEN id < @smallDeckRows + @largeDeckRows THEN 1
+                        ELSE 3
+                    END, id, 'mainboard', 1, '2026-12-12'
+                    FROM cards WHERE id > 1
+                    RETURNING source_id, card_id, board, deck_count, last_seen_utc
+                )
+                INSERT INTO card_category_observations (source_id, card_id, card_name, category, board, deck_count, count, last_seen_utc)
+                SELECT t.source_id, t.card_id, c.display_name, 'Draw', t.board, t.deck_count, 1, t.last_seen_utc
+                FROM added_totals t JOIN cards c ON c.id = t.card_id;
+                """, new { smallDeckRows, largeDeckRows });
+
+            await using var handle = await ReserveAsync(repository);
+            // Why: Expose index access on small tables. Transaction-local tuple reads count heap visits from both scan types.
+            // Large decks on either side of source 2 expose unbounded scans in either index direction.
+            await handle.Connection.ExecuteAsync("SET LOCAL enable_seqscan = off;", transaction: handle.Transaction);
+            var rangeReads = new List<Dictionary<string, long>>();
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(
+                handle, null, OneDeckPerRange, async (progress, cancellationToken) =>
+                {
+                    if (progress.Phase == "Accumulate deck range" && progress.RangesDone is 1 or 2)
+                    {
+                        var reads = await handle.Connection.QueryAsync<(string TableName, long RowsRead)>(new CommandDefinition("""
+                            SELECT relname::text, COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0)
+                            FROM pg_stat_xact_user_tables
+                            WHERE schemaname = current_schema()
+                              AND relname IN ('card_deck_totals', 'card_category_observations');
+                            """, transaction: handle.Transaction, cancellationToken: cancellationToken));
+                        rangeReads.Add(reads.ToDictionary(row => row.TableName, row => row.RowsRead));
+                    }
+                });
+
+            var record = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, record.Status);
+            Assert.Equal(new BoardCategoryRole("draw", 3, 3), await ReadDrawAsync(repository));
+            Assert.Equal(2, rangeReads.Count);
+            Assert.All(new[] { "card_deck_totals", "card_category_observations" }, table =>
+            {
+                var rowsRead = rangeReads[1][table] - rangeReads[0][table];
+                Assert.True(rowsRead <= maxRangeReads,
+                    $"Deck 2 range read {rowsRead} rows from {table}, exceeding the limit of {maxRangeReads}.");
+            });
+        });
+
+    [CreatorSuppressionPostgresFact]
     public Task Publishing_KeepsOldLookupVisibleUntilCommit_AndSuccessSurvivesFailureResolution()
         => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
         {
@@ -175,17 +262,21 @@ public sealed class BoardRoleSummaryPostgresTests
             await AssertOnlyGenerationAsync(connection, current);
             Assert.Equal(new BoardCategoryRole("draw", 3, 3), await ReadDrawAsync(repository));
             Assert.Equal(new[] { 0, 1, 2 }, observed.Where(p => p.Phase == "Accumulate deck range").Select(p => p.RangesDone));
-            Assert.All(observed.Take(5), p => Assert.Equal(20, p.CommandTimeoutSeconds));
-            Assert.All(observed.Skip(5), p =>
+            Assert.All(observed.Take(6).Where(p => p.Phase != "Normalize labels"), p => Assert.Equal(20, p.CommandTimeoutSeconds));
+            Assert.Equal(40, observed[2].CommandTimeoutSeconds);
+            Assert.Equal((0, 3), (observed[2].RangesDone, observed[2].RangesTotal));
+            Assert.All(observed.Skip(6), p =>
             {
                 Assert.Equal(40, p.CommandTimeoutSeconds);
                 Assert.Equal((3, 3), (p.RangesDone, p.RangesTotal));
             });
             Assert.Equal(new[]
             {
+                "Discover deck ranges", "Create accumulator", "Normalize labels",
+                "Accumulate deck range", "Accumulate deck range", "Accumulate deck range",
                 "Accumulate archived roles", "Accumulate archived presence", "Write generation roles", "Write generation presence",
                 "Publish generation pointer", "Delete previous roles", "Delete previous presence", "Record successful build", "Commit generation"
-            }, observed.Skip(5).Select(p => p.Phase));
+            }, observed.Select(p => p.Phase));
 
             var resolved = await repository.ResolveBoardRoleSummaryBuildForTestsAsync(current with
             {
