@@ -1344,27 +1344,12 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             // Why: The targeted path must keep the old revision until the whole publication succeeds.
             if (stagedPublication)
             {
-                var tags = new Dictionary<string, IReadOnlyList<string>>
-                {
-                    [ContentTagDimension.Archetype] = archetypeTags,
-                    [ContentTagDimension.Bracket] = bracketTags,
-                    [ContentTagDimension.CardCategory] = cardCategoryTags,
-                };
-                // Why: Match the scheduled path's zero sentinel for unknown timestamps.
-                var storedClips = clips.Clips.Select((clip, order) => (clip.TimestampSeconds ?? 0, clip.Excerpt, order)).ToArray();
-                await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-                await _videoStore.PublishRedistillAsync(video.Id, indexRow, combined.Summary, storedClips, tags,
-                    commit => ContentArtifactWriter.PublishRevisionAsync(_artifactRoot, source.SourceSlug,
-                        naturalKey, artifactText, promptText, commit, ReportRollbackFailure, cancellationToken),
-                    ReportRollbackFailure, cancellationToken).ConfigureAwait(false);
-
-                void ReportRollbackFailure(Exception exception, string step)
-                    => _logger.LogError(exception, "re-distill rollback or cleanup failed for video {VideoId} at {Step}", video.Id, step);
+                await PublishStagedDistillAsync(source, video, naturalKey, indexRow, combined, clips,
+                    archetypeTags, bracketTags, cardCategoryTags, artifactText, promptText, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                await _indexStore.UpsertContentColumnsOnlyAsync(indexRow, cancellationToken).ConfigureAwait(false);
-                await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusDistilled, cancellationToken).ConfigureAwait(false);
+                await PublishScheduledDistillAsync(video, indexRow, cancellationToken).ConfigureAwait(false);
             }
 
             _logger.LogInformation("distilled {VideoId}", naturalKey);
@@ -1406,6 +1391,47 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 ClassifierAdvisory = classifierAdvisory,
             };
         }
+    }
+
+    private async Task PublishStagedDistillAsync(
+        ContentSource source,
+        ContentVideo video,
+        string naturalKey,
+        ContentSiteIndexRow indexRow,
+        CombinedExtractionResult combined,
+        ClipsResult clips,
+        IReadOnlyList<string> archetypeTags,
+        IReadOnlyList<string> bracketTags,
+        IReadOnlyList<string> cardCategoryTags,
+        string artifactText,
+        string? promptText,
+        CancellationToken cancellationToken = default)
+    {
+        var tags = new Dictionary<string, IReadOnlyList<string>>
+        {
+            [ContentTagDimension.Archetype] = archetypeTags,
+            [ContentTagDimension.Bracket] = bracketTags,
+            [ContentTagDimension.CardCategory] = cardCategoryTags,
+        };
+        // Why: Match the scheduled path's zero sentinel for unknown timestamps.
+        var storedClips = clips.Clips.Select((clip, order) => (clip.TimestampSeconds ?? 0, clip.Excerpt, order)).ToArray();
+        await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await _videoStore.PublishRedistillAsync(video.Id, indexRow, combined.Summary, storedClips, tags,
+            commit => ContentArtifactWriter.PublishRevisionAsync(_artifactRoot, source.SourceSlug,
+                naturalKey, artifactText, promptText, commit, ReportRollbackFailure, cancellationToken),
+            ReportRollbackFailure, cancellationToken).ConfigureAwait(false);
+
+        void ReportRollbackFailure(Exception exception, string step)
+            => _logger.LogError(exception, "re-distill rollback or cleanup failed for video {VideoId} at {Step}", video.Id, step);
+    }
+
+    private async Task PublishScheduledDistillAsync(
+        ContentVideo video,
+        ContentSiteIndexRow indexRow,
+        CancellationToken cancellationToken = default)
+    {
+        await _indexStore.UpsertContentColumnsOnlyAsync(indexRow, cancellationToken).ConfigureAwait(false);
+        await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusDistilled, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<DistillVideoOutcome> MarkSkippedOverCapAsync(
