@@ -594,9 +594,10 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 
     /// <summary>Keeps names and details from readable catalog parts when a duplicate card is damaged.</summary>
     [Theory]
-    [InlineData("""{"name":null}""")]
-    [InlineData("null")]
-    public void ReadRevisionDetail_DamagedDuplicateExtensionCard_KeepsAllNamesWithoutError(string damagedCard)
+    [InlineData("""{"name":null}""", false)]
+    [InlineData("null", false)]
+    [InlineData("""{"name":null}""", true)]
+    public void ReadRevisionDetail_DamagedDuplicateExtensionCard_KeepsAllNamesWithoutError(string damagedCard, bool duplicateEarlierExtension)
     {
         var first = AgentRunReaderFixture.Card(AgentRunReaderFixture.First);
         var second = AgentRunReaderFixture.Card(AgentRunReaderFixture.Second);
@@ -614,9 +615,10 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         {
             [second.CardId] = new() { Name = "Earlier", TypeLine = "Land" }
         })).Error);
+        var duplicateCardId = duplicateEarlierExtension ? second.CardId : first.CardId;
         using var damaged = JsonDocument.Parse($$$"""
             {"kind":"{{{AgentRunCardCatalog.BlobKind}}}","cards":{
-                "{{{first.CardId}}}":{{{damagedCard}}}
+                "{{{duplicateCardId}}}":{{{damagedCard}}}
             }}
             """);
         Assert.Null(store.AppendCatalogExtension(runId, revisionId, damaged.RootElement).Error);

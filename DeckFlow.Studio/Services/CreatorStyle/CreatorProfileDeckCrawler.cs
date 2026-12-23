@@ -110,7 +110,7 @@ public sealed class CreatorProfileDeckCrawler
             if (!forceRefresh && isFresh && !cacheEntries.Any(entry =>
                     entry.Platform == account.Platform && ownedDeckIds.Contains(entry.DeckId) && !IsCurrentCacheFormat(entry)))
             {
-                _logger.LogDebug("Serving creator {CreatorSlug} account {AccountUsername} from warm cache.", StudioRequestGuard.SanitizeForLog(creatorSlug), account.Username);
+                _logger.LogDebug("Serving creator {CreatorSlug} account {AccountUsername} from warm cache.", StudioRequestGuard.SanitizeForLog(creatorSlug), StudioRequestGuard.SanitizeForLog(account.Username));
                 accountSamples = RebuildOwnedSamples(cacheEntries, account, ownedDeckIds, source);
             }
             else
@@ -400,7 +400,7 @@ public sealed class CreatorProfileDeckCrawler
             return true;
         }
 
-        _logger.LogWarning("Creator {CreatorSlug} has unsupported platform {Platform}; skipping account {AccountUsername}.", StudioRequestGuard.SanitizeForLog(creatorSlug), account.Platform, account.Username);
+        _logger.LogWarning("Creator {CreatorSlug} has unsupported platform {Platform}; skipping account {AccountUsername}.", StudioRequestGuard.SanitizeForLog(creatorSlug), account.Platform, StudioRequestGuard.SanitizeForLog(account.Username));
         return false;
     }
 
@@ -732,7 +732,7 @@ public sealed class CreatorProfileDeckCrawler
         {
             _logger.LogWarning(
                 "Could not cache deck {DeckId} for creator {CreatorSlug} on {Platform} and account {AccountUsername}; the raw deck id is in use on another platform or the account was removed.",
-                entry.DeckId, StudioRequestGuard.SanitizeForLog(entry.CreatorSlug), account.Platform, account.Username);
+                entry.DeckId, StudioRequestGuard.SanitizeForLog(entry.CreatorSlug), account.Platform, StudioRequestGuard.SanitizeForLog(account.Username));
         }
 
         return cached;

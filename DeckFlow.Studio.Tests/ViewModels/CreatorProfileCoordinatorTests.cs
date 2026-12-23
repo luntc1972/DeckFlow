@@ -11,6 +11,7 @@ using DeckFlow.Studio.ViewModels;
 using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
+using DeckFlow.Web.Tests.TestDoubles;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -44,6 +45,22 @@ public sealed class CreatorProfileCoordinatorTests
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Information, entry.Level);
         Assert.Equal("Upserting creator profile source for sample on archidekt with username user.", entry.Message);
+    }
+
+    /// <summary>Verifies that the upsert log strips line breaks from the profile username.</summary>
+    [Fact]
+    public async Task RunAsync_UsernameContainsLineBreak_LogsSanitizedUsername()
+    {
+        const string username = "sample\r\nuser";
+        var sources = new FakeCreatorProfileSourceStore();
+        var logger = new CapturingLogger<CreatorProfileCoordinator>();
+        var coordinator = Build(sources, logger: logger);
+
+        await coordinator.RunAsync(new CreatorProfileInputModel { Slug = "sample", Username = username, Platform = "archidekt" });
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal("sampleuser", Assert.Single(entry, pair => pair.Key == "ProfileUsername").Value);
+        Assert.Equal(username, Assert.Single(sources.Upserts).ProfileUsername);
     }
 
     [Fact]

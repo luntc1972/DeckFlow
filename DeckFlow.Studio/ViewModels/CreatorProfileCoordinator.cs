@@ -234,7 +234,7 @@ public sealed class CreatorProfileCoordinator
                 "Upserting creator profile source for {CreatorSlug} on {Platform} with username {ProfileUsername}.",
                 StudioRequestGuard.SanitizeForLog(normalizedSlug),
                 normalizedPlatform,
-                trimmedUsername);
+                StudioRequestGuard.SanitizeForLog(trimmedUsername));
 
             await _sourceStore.UpsertAsync(upsertedSource, runToken).ConfigureAwait(false);
         }

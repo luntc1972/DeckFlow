@@ -112,7 +112,7 @@ public sealed class ArchidektOwnerClient : IArchidektOwnerClient
         {
             _logger.LogWarning(
                 "Archidekt owner resolve failed for {Username}: HTTP {StatusCode}.",
-                requestedUsername,
+                StudioRequestGuard.SanitizeForLog(requestedUsername),
                 (int)response.StatusCode);
             return null;
         }
@@ -146,7 +146,7 @@ public sealed class ArchidektOwnerClient : IArchidektOwnerClient
         }
         catch (JsonException exception)
         {
-            _logger.LogWarning(exception, "Archidekt owner resolve returned malformed JSON for {Username}.", requestedUsername);
+            _logger.LogWarning(exception, "Archidekt owner resolve returned malformed JSON for {Username}.", StudioRequestGuard.SanitizeForLog(requestedUsername));
             return null;
         }
     }
@@ -176,7 +176,7 @@ public sealed class ArchidektOwnerClient : IArchidektOwnerClient
             {
                 _logger.LogWarning(
                     "Archidekt owner deck list failed for {Username} page {Page}: HTTP {StatusCode}.",
-                    ownerUsername,
+                    StudioRequestGuard.SanitizeForLog(ownerUsername),
                     page,
                     (int)response.StatusCode);
                 return new ArchidektDeckListResult { Decks = decks, HasUpstreamFailure = true };
@@ -224,7 +224,7 @@ public sealed class ArchidektOwnerClient : IArchidektOwnerClient
             }
             catch (JsonException exception)
             {
-                _logger.LogWarning(exception, "Archidekt owner deck list returned malformed JSON for {Username} page {Page}.", ownerUsername, page);
+                _logger.LogWarning(exception, "Archidekt owner deck list returned malformed JSON for {Username} page {Page}.", StudioRequestGuard.SanitizeForLog(ownerUsername), page);
                 return new ArchidektDeckListResult { Decks = decks, HasUpstreamFailure = true };
             }
 
