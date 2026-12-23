@@ -176,7 +176,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         double target = cedhIntent
             ? KarstenManabase.CedhLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana,
-                GetLandContext(cedhIntent), deck.OneShots.Count, ritualLandCredit: true)
+                GetLandContext(cedhIntent), deck.UnconditionalOneShotCount, ritualLandCredit: true)
             : KarstenManabase.SingletonLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana);
         return (deck.Sources.Count(source => source.IsLand), target);

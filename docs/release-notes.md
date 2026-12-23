@@ -9,6 +9,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 ### Unreleased
 
 - **Agent CLI:** The `bracket` observation assesses a stored deck revision and reports the Commander ruleset ID, bracket floor, target tier, constraint reasons, and ban findings. The observation is partial when combo data is unavailable.
+- **Cut Lab:** Conditional rituals such as Songs of the Damned, Rain of Filth and Culling the Weak no longer lower the cEDH land target. Each previously lowered it by half a land.
 
 ### 2026.12.11 — Mana Base rituals and Category Knowledge rebuilds (2026-12-22)
 

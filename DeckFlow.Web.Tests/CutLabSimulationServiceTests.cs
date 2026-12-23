@@ -185,6 +185,30 @@ public sealed class CutLabSimulationServiceTests
     }
 
     [Theory]
+    [InlineData("Songs of the Damned", "Add {B} for each creature card in your graveyard.")]
+    [InlineData("Rain of Filth", "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"")]
+    [InlineData("Culling the Weak", "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.")]
+    public async Task GetLandCountsAsync_CedhRituals_OnlyUnconditionalRitualLowersTarget(
+        string conditionalRitual, string oracleText)
+    {
+        TestPool pool = BuildCedhPool();
+        var service = CreateService(new FakeResolver(
+        [
+            .. pool.Cards,
+            Spell(conditionalRitual, "Instant", manaCost: "{B}", oracleText: oracleText, cmc: 1),
+            Spell("Dark Ritual", "Instant", manaCost: "{B}", oracleText: "Add {B}{B}{B}.", cmc: 1),
+        ]));
+        CutLabPoolCard[] withoutRitual = pool.WorkingList.Where(card => card.Name != "Fast Interaction").ToArray();
+
+        var (_, baselineTarget) = await service.GetLandCountsAsync(pool.WorkingList, "cEDH");
+        var (_, conditionalTarget) = await service.GetLandCountsAsync([.. withoutRitual, PoolCard(conditionalRitual, "Instant")], "cEDH");
+        var (_, unconditionalTarget) = await service.GetLandCountsAsync([.. withoutRitual, PoolCard("Dark Ritual", "Instant")], "cEDH");
+
+        Assert.True(unconditionalTarget < baselineTarget);
+        Assert.Equal(baselineTarget, conditionalTarget);
+    }
+
+    [Theory]
     [InlineData("cEDH")]
     [InlineData("Casual")]
     public async Task GetLandCountsAsync_QuantityChanged_MatchesFullSnapshot(string playExperience)
