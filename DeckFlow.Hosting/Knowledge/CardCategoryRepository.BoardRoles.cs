@@ -175,7 +175,7 @@ internal sealed partial class CardCategoryRepository
     }
 
     // Eligibility below mirrors CategoryFilter on the stored label; only canonical keys collapse whitespace.
-    private const string PostgresLiveRoleContributionsSql = """
+    private const string PostgresRoleLabelNormalizationSql = """
         , trimmed_labels AS (
             SELECT *, btrim(category, @whitespace) COLLATE "C" AS trimmed
             FROM role_observations
@@ -183,7 +183,7 @@ internal sealed partial class CardCategoryRepository
             SELECT *, regexp_replace(translate(trimmed, @whitespace, @spaces), ' +', ' ', 'g') AS collapsed
             FROM trimmed_labels
         ), eligible_labels AS (
-            SELECT card_id, board, deck_queue_id, lower(collapsed COLLATE "C") AS category_key
+            SELECT *, lower(collapsed COLLATE "C") AS category_key
             FROM normalized_labels
             WHERE lower(category COLLATE "C") <> ALL(@genericLabels)
                 AND length(trimmed) BETWEEN @MinimumLabelLength AND @MaximumLabelLength
@@ -193,12 +193,19 @@ internal sealed partial class CardCategoryRepository
                 AND translate(trimmed, @JunkPunctuation, '') = trimmed
                 AND strpos(trimmed, @JunkEllipsis) = 0
                 AND right(trimmed, 1) <> '.'
-        ), live_role_contributions AS (
-            SELECT e.card_id, e.board, COALESCE(a.canonical_key, e.category_key) AS category,
-                COUNT(DISTINCT e.deck_queue_id) AS decks
+        ), canonical_labels AS (
+            SELECT e.*, COALESCE(a.canonical_key, e.category_key) AS canonical_category
             FROM eligible_labels e
             LEFT JOIN unnest(@aliasKeys, @aliasValues) AS a(alias_key, canonical_key) ON a.alias_key = e.category_key
-            GROUP BY e.card_id, e.board, COALESCE(a.canonical_key, e.category_key)
+        )
+        """;
+
+    private const string PostgresLiveRoleContributionsSql = $"""
+        {PostgresRoleLabelNormalizationSql}
+        , live_role_contributions AS (
+            SELECT card_id, board, canonical_category AS category, COUNT(DISTINCT deck_queue_id) AS decks
+            FROM canonical_labels
+            GROUP BY card_id, board, canonical_category
         )
         """;
 

@@ -5,6 +5,7 @@
 @using DeckFlow.Studio.Services.Agent
 @using DeckFlow.Studio.Shared.Agent
 @inject AgentWorkbenchCoordinator Coordinator
+@inject AgentCliFailureJournal FailureJournal
 @inject AgentWorkbenchSessionState Session
 @inject NavigationManager Navigation
 @inject IAgentSetupCheck SetupCheck
@@ -244,9 +245,11 @@ else
     }
     @if (Session.Draft is { } draft)
     {
+        <AgentRunRootLine RunRoot="@(_setup!.RunRootDisplay)" />
         <RunSetupWizard @key="draft.Fields" Draft="draft.Fields" InitialStep="draft.Step"
                         OnStepChanged="step => RememberWizardStep(draft.Fields, step)" OnCancel="CancelSetup"
                         OnDraft="DraftRunAsync" OnInitialize="InitializeRunAsync"
+                        HasKeyFile="HasKeyFile"
                         CanDraft="Coordinator.IsVisible(AgentWorkbenchOperation.DraftRunSpec)"
                         CanInitialize="Coordinator.IsVisible(AgentWorkbenchOperation.Initialize)" />
         <div role="status" aria-live="polite">@_operationMessage</div>

@@ -200,6 +200,10 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
 
         public Task<SummaryResult> SummarizeAsync(string transcript, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        /// <inheritdoc />
+        public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
+
         public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<TagsResult> InferTagsAsync(string transcript, CancellationToken cancellationToken = default) => throw new NotSupportedException();

@@ -14,4 +14,16 @@ public sealed record AgentRunDeckEntry
 
     /// <summary>Gets the deck zone.</summary>
     public AgentZone Zone { get; init; }
+
+    /// <summary>Gets the stored card type line.</summary>
+    public string? TypeLine { get; init; }
+
+    /// <summary>Gets the stored mana cost, which may be empty.</summary>
+    public string? ManaCost { get; init; }
+
+    /// <summary>Gets the stored role labels.</summary>
+    public IReadOnlyList<string>? Roles { get; init; }
+
+    /// <summary>Gets the stored category labels.</summary>
+    public IReadOnlyList<string>? Categories { get; init; }
 }

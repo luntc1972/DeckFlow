@@ -16,6 +16,8 @@ public sealed class ContentVideoStore : IContentVideoStore
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
 
+    internal RelationalDatabaseConnection ConnectionInfo => _connectionInfo;
+
     /// <summary>
     /// Creates a SQLite-backed store using the file at <paramref name="databasePath"/>.
     /// </summary>
@@ -374,50 +376,6 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
-    public async Task ReplaceDistillOutputAsync(
-        long videoId,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        ArgumentNullException.ThrowIfNull(clips);
-        ArgumentNullException.ThrowIfNull(tagsByDimension);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await connection.ExecuteAsync(new CommandDefinition(
-            ClearDistillOutputSql, new { videoId }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-            InsertSummarySql, new { videoId, body }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-
-        foreach (var (timestampS, excerpt, sortOrder) in clips)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(excerpt);
-            await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                InsertClipSql, new { videoId, timestampS, excerpt, sortOrder }, transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-
-        foreach (var (dimension, tags) in tagsByDimension)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(dimension);
-            foreach (var tagValue in tags)
-            {
-                ArgumentException.ThrowIfNullOrWhiteSpace(tagValue);
-                await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    InsertTagSql, new { videoId, dimension, tagValue }, transaction,
-                    cancellationToken: cancellationToken)).ConfigureAwait(false);
-            }
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <inheritdoc />
     public async Task<string?> GetDistillStatusAsync(long videoId, CancellationToken cancellationToken = default)
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
@@ -452,11 +410,17 @@ public sealed class ContentVideoStore : IContentVideoStore
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await connection.ExecuteAsync(new CommandDefinition(
-            _connectionInfo.IsPostgres ? PostgresSetDistillStatusSql : SqliteSetDistillStatusSql,
-            new { videoId, status, reason = DistillationValidation.NormalizeReason(reason), updatedUtc = DateTimeOffset.UtcNow },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        await connection.ExecuteAsync(CreateDistillStatusCommand(
+            _connectionInfo.IsPostgres, videoId, status, reason, transaction: null, cancellationToken)).ConfigureAwait(false);
     }
+
+    internal static CommandDefinition CreateDistillStatusCommand(
+        bool isPostgres, long videoId, string status, string? reason, DbTransaction? transaction, CancellationToken cancellationToken)
+        => new(
+            isPostgres ? PostgresSetDistillStatusSql : SqliteSetDistillStatusSql,
+            new { videoId, status, reason = DistillationValidation.NormalizeReason(reason), updatedUtc = DateTimeOffset.UtcNow },
+            transaction,
+            cancellationToken: cancellationToken);
 
     /// <inheritdoc />
     public async Task<int> CountTranscriptsByVideoAsync(long videoId, CancellationToken cancellationToken = default)
@@ -499,8 +463,8 @@ public sealed class ContentVideoStore : IContentVideoStore
         return clipCount + videoCount;
     }
 
-    private async Task<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken)
-        => await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+    private Task<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken)
+        => _connectionInfo.OpenConnectionAsync(cancellationToken);
 
     private static bool IsValidTranscriptStatus(string status)
         => status is TranscriptStatus.Pending
@@ -771,19 +735,19 @@ public sealed class ContentVideoStore : IContentVideoStore
          LIMIT 1;
         """;
 
-    private const string InsertSummarySql = """
+    internal const string InsertSummarySql = """
         INSERT INTO content_summaries (video_id, body)
         VALUES (@videoId, @body)
         RETURNING id;
         """;
 
-    private const string InsertClipSql = """
+    internal const string InsertClipSql = """
         INSERT INTO content_clips (video_id, timestamp_s, excerpt, sort_order)
         VALUES (@videoId, @timestampS, @excerpt, @sortOrder)
         RETURNING id;
         """;
 
-    private const string InsertTagSql = """
+    internal const string InsertTagSql = """
         INSERT INTO content_tags (video_id, dimension, tag_value)
         VALUES (@videoId, @dimension, @tagValue)
         RETURNING id;
@@ -813,7 +777,7 @@ public sealed class ContentVideoStore : IContentVideoStore
          WHERE video_id = @videoId;
         """;
 
-    private const string ClearDistillOutputSql = """
+    internal const string ClearDistillOutputSql = """
         DELETE FROM content_summaries
          WHERE video_id = @videoId;
         DELETE FROM content_clips

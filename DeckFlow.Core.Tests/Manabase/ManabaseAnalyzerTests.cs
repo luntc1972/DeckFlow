@@ -835,6 +835,17 @@ public sealed class ManabaseAnalyzerTests
         Assert.Equal(expectedCredit, lt.RitualLandCredit, 6);
         Assert.Equal(deck.OneShots.Count, lt.NetPositiveRitualCount);
         Assert.Equal(lt.FinalTarget - lt.BaseTarget, lt.CedhAdjustment, 6);
+
+        ManabaseDeck withConditional = deck with
+        {
+            OneShots = [.. deck.OneShots, MakeOneShot("Culling the Weak") with { Condition = OneShotManaCondition.SacrificeCreature }],
+        };
+        ManabaseReport conditionalReport = ManabaseAnalyzer.Analyze(
+            withConditional, ManabaseMode.Cedh, ritualBurst: true, ritualLandCredit: true, cedhContext: context);
+
+        Assert.Equal(report.TargetLands, conditionalReport.TargetLands);
+        Assert.Equal(lt.NetPositiveRitualCount, conditionalReport.LandTarget!.NetPositiveRitualCount);
+        Assert.Equal(lt.RitualLandCredit, conditionalReport.LandTarget.RitualLandCredit);
     }
 
     [Fact]

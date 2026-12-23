@@ -150,7 +150,7 @@ Environment variables:
 
 - `MTG_DATA_DIR`: fallback existing data directory when `--data-dir` is omitted.
 - `DECKFLOW_AGENT_API_URL`: prod API base URL; defaults to `https://www.deckflow.gg`
-  when unset or blank. Must be an absolute HTTP or HTTPS URL; surrounding whitespace is trimmed.
+  when unset or blank. Must be an absolute HTTPS URL that does not redirect (plain HTTP only for a loopback address); surrounding whitespace is trimmed.
 - `DECKFLOW_AGENT_API_KEY_FILE`: path to a private UTF-8 file of at most 4096 bytes
   containing the site's configured key. For supervised runs, place it at
   `<private-dir>/agent-api.key` with mode `0600` and use the launcher. On WSL, keep
@@ -252,6 +252,11 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   Rebuild the index when the tag timestamp, map revision or recomputed card roles differ.
   The commands exit 2 on missing required cache files or invalid input, including a missing, corrupt,
   incompatible or stale report index.
+
+## CLI: Content KB distill
+
+Use `distill --video-ids <ids> --redistill` to overwrite existing local notes and reset approval to pending. Studio Harvest also supports re-distilling approved and published videos after both confirmations.
+A failed re-distill keeps the previous notes, and the command exits non-zero when a requested ID is skipped because it cannot be re-distilled.
 
 ## CLI: Legacy bracket retagging
 

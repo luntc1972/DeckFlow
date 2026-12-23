@@ -28,6 +28,32 @@ It serves Studio at http://localhost:5281 and never opens a browser.
 Set `STUDIO_PORT` to change the port. The launcher refuses to start if the port is in use.
 Data defaults to `%LOCALAPPDATA%\DeckFlow` when WSL can resolve the Windows folder, and to `${XDG_DATA_HOME:-$HOME/.local/share}/DeckFlow` otherwise. Set `STUDIO_DATA_DIR` to override the directory. The launcher builds the checkout CLI and sets `AgentWorkbench__CliPath` to its executable. Workbench is supported when Studio runs on Windows.
 
+## Agent Workbench settings
+
+`AgentWorkbench:ApiKeyFile` is the optional path to the owner's API key file.
+Studio passes the path unchanged to `agent init` only and never opens the file.
+Without a local category database, `agent init` uses the key to get category data for card roles.
+Run initialization also works without this setting.
+
+Set it in Studio user secrets or use the `AgentWorkbench__ApiKeyFile` environment
+variable. Keep it out of `appsettings.json` because the repository is public.
+`scripts/run-studio.sh` forwards the environment variable unchanged. A Windows
+CLI needs a Windows path, for example `C:\Private\credentials.txt`.
+
+## Requests that Studio refuses
+
+Studio answers only at `localhost`, `127.0.0.1` and `[::1]`. Requests with a different Host receive HTTP 400:
+
+> Request refused: host not allowed. Open Studio at http://localhost or http://127.0.0.1.
+
+Studio can also start on other loopback addresses such as `127.0.0.2`, but it refuses every request sent to those addresses, so configure Studio to use `localhost`, `127.0.0.1` or `[::1]`.
+
+Requests with a different Origin, or requests that require an Origin and omit it, receive HTTP 403:
+
+> Request refused: origin not allowed. Open Studio directly and reload the page.
+
+Open Studio directly. Access through a proxy or a hosts-file name is unsupported because Studio checks only the Host and Origin it receives.
+
 ## Where Studio keeps its local data
 
 `Program.cs` → `ResolveStudioDataDirectory()`:
@@ -85,6 +111,8 @@ In Studio’s Harvest page, use **Skip** or **Block** on discovery or pending di
 - `content-source-add` registers a source; `--url` and `--name` are required. `--type` defaults to `youtube_channel`; `podcast_rss` can also be registered, but harvest processes YouTube sources only.
 - `harvest` fetches transcripts for enabled YouTube sources only. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
 - `distill` processes harvested transcripts into artifacts. No required options; `--limit` defaults to five per enabled source, `--dry-run` estimates spend without processing, and `--video-ids` selects specific pending entries instead of applying the limit.
+
+In Studio Harvest, select distilled, approved, or published videos and confirm both checkboxes on the Distill card. The CLI equivalent is `distill --video-ids <ids> --redistill`, which overwrites local notes and resets approval to pending.
 
 To update legacy Commander bracket tags, run `retag-legacy-bracket-content --db <path-to-content-kb.db> --report preview.json` against the Studio database. Review the JSON, then run the command with the same `--db` and `--apply --expect-report preview.json` to re-distill the reviewed items.
 

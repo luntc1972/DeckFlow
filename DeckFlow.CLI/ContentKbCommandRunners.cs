@@ -81,6 +81,7 @@ internal static class ContentKbCommandRunners
         }
     }
 
+    /// <summary>Runs Content KB distillation, with optional re-distillation of explicit video IDs.</summary>
     public static async Task<int> RunDistillAsync(
         FileInfo? db,
         int limit,
@@ -89,9 +90,16 @@ internal static class ContentKbCommandRunners
         CancellationToken ct,
         IReadOnlyList<string>? videoIds = null,
         string? artifactRoot = null,
-        Func<string, string?>? environmentVariableGetter = null)
+        Func<string, string?>? environmentVariableGetter = null,
+        bool redistill = false)
     {
         ArgumentNullException.ThrowIfNull(logger);
+
+        if (redistill && videoIds is not { Count: > 0 })
+        {
+            Console.Error.WriteLine("--redistill requires --video-ids with at least one video ID.");
+            return 1;
+        }
 
         try
         {
@@ -109,16 +117,11 @@ internal static class ContentKbCommandRunners
                 transcriptSource: new ThrowingTranscriptSource(),
                 chunker: new ThrowingFfmpegAudioChunker());
             var result = await orchestrator
-                .DistillAsync(limit, dryRun, isSubscriptionProvider, videoIds: videoIds, progress: new ConsoleOrchestratorProgress(), cancellationToken: ct)
+                .DistillAsync(limit, dryRun, isSubscriptionProvider, redistill: redistill, videoIds: videoIds,
+                    progress: new ConsoleOrchestratorProgress(), cancellationToken: ct)
                 .ConfigureAwait(false);
 
-            if (!result.Success)
-            {
-                Console.Error.WriteLine(result.AbortedReason);
-                return 1;
-            }
-
-            return 0;
+            return WriteDistillResult(result);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -126,6 +129,29 @@ internal static class ContentKbCommandRunners
             Console.Error.WriteLine(exception.Message);
             return 1;
         }
+    }
+
+    internal static int WriteDistillResult(DistillResult result)
+    {
+        foreach (var video in result.KeptVideos)
+        {
+            Console.WriteLine($"Kept existing output for {video.VideoId}: {video.Reason}");
+        }
+
+        if (!result.Success)
+        {
+            Console.Error.WriteLine(result.AbortedReason);
+            return 1;
+        }
+
+        // Why: A partial explicit selection must fail the command after eligible IDs finish.
+        if (result.SkippedVideoIds.Count > 0)
+        {
+            Console.Error.WriteLine($"Skipped re-distill video IDs: {string.Join(", ", result.SkippedVideoIds)}");
+            return 1;
+        }
+
+        return 0;
     }
 
     /// <summary>
@@ -532,6 +558,10 @@ internal static class ContentKbCommandRunners
 
         public Task<ClassificationResult> ClassifyAsync(string transcript, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ClassifyAsync)} must not be called by this CLI path");
+
+        /// <inheritdoc />
+        public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ExtractPrinciplesAsync)} must not be called by this CLI path");
 
         public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ExtractClipsAsync)} must not be called by this CLI path");

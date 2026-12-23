@@ -212,6 +212,7 @@ internal sealed partial class CardCategoryRepository
 
     /// <summary>
     /// Retrieves per-category deck counts for the specified card, keyed by canonical category label.
+    /// On PostgreSQL, published counts are as fresh as the last completed board-role rebuild.
     /// </summary>
     /// <param name="cardName">Card name to look up.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>
@@ -223,6 +224,34 @@ internal sealed partial class CardCategoryRepository
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
 
+        var normalized = CardNormalizer.Normalize(cardName);
+        if (_connectionInfo.IsPostgres)
+        {
+            var published = await ReadPublishedCategoryDeckCountsAsync(connection, normalized, cancellationToken);
+            if (published.Count > 0)
+            {
+                return published;
+            }
+        }
+
+        // Why: missing summary rows can mean there is no published build, the card is new, or its labels are all generic.
+        return await ReadLiveCategoryDeckCountsAsync(connection, normalized, cancellationToken);
+    }
+
+    internal async Task<IReadOnlyDictionary<string, int>> GetLiveCategoryDeckCountsForTestsAsync(
+        string cardName, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cardName);
+        await _schema.EnsureSchemaAsync(cancellationToken);
+
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        return await ReadLiveCategoryDeckCountsAsync(connection, CardNormalizer.Normalize(cardName), cancellationToken);
+    }
+
+    private async Task<IReadOnlyDictionary<string, int>> ReadLiveCategoryDeckCountsAsync(
+        DbConnection connection, string normalized, CancellationToken cancellationToken)
+    {
         var rows = (await connection.QueryAsync<CategoryDeckCountRow>(new CommandDefinition(
             """
             SELECT o.source_id AS SourceId, o.card_id AS CardId, o.board AS Board, o.category AS Category, SUM(o.deck_count) AS DeckCount, 0 AS IsArchive, 0 AS IncludedDeckCount, 0 AS FallbackDeckCount, 0 AS IncludedLabelRows
@@ -240,7 +269,7 @@ internal sealed partial class CardCategoryRepository
             FROM card_category_deck_archive a JOIN cards c ON c.id = a.card_id
             WHERE c.normalized_card_name = @normalized;
             """,
-            new { normalized = CardNormalizer.Normalize(cardName) },
+            new { normalized },
             cancellationToken: cancellationToken)).ConfigureAwait(false)).ToArray();
 
         if (CategoryCountsRead is { } afterRead) await afterRead();
@@ -1230,6 +1259,7 @@ internal sealed partial class CardCategoryRepository
 
     /// <summary>
     /// Retrieves deck totals for the card, optionally filtered by board.
+    /// Published PostgreSQL totals reflect the last completed board-role rebuild.
     /// </summary>
     internal async Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
     {
@@ -1239,6 +1269,34 @@ internal sealed partial class CardCategoryRepository
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
 
+        var normalized = CardNormalizer.Normalize(cardName);
+        if (_connectionInfo.IsPostgres)
+        {
+            var published = await ReadPublishedCardDeckTotalsAsync(connection, normalized, boardFilter, cancellationToken);
+            if (published is not null)
+            {
+                return published;
+            }
+        }
+
+        // Why: a new card or a database without a published generation still needs live totals.
+        return await ReadLiveCardDeckTotalsAsync(connection, normalized, boardFilter, cancellationToken);
+    }
+
+    internal async Task<CardDeckTotals> GetLiveCardDeckTotalsForTestsAsync(
+        string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cardName);
+        await _schema.EnsureSchemaAsync(cancellationToken);
+
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        return await ReadLiveCardDeckTotalsAsync(connection, CardNormalizer.Normalize(cardName), boardFilter, cancellationToken);
+    }
+
+    private static async Task<CardDeckTotals> ReadLiveCardDeckTotalsAsync(
+        DbConnection connection, string normalized, string? boardFilter, CancellationToken cancellationToken)
+    {
         var filterClause = boardFilter is null ? string.Empty : "AND t.board = @board";
         var rows = await connection.QueryAsync<BoardDeckTotalRow>(new CommandDefinition(
             $"""
@@ -1255,11 +1313,16 @@ internal sealed partial class CardCategoryRepository
             """,
             new
             {
-                normalized = CardNormalizer.Normalize(cardName),
+                normalized,
                 board = boardFilter is null ? null : NormalizeBoard(boardFilter)
             },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
 
+        return BuildCardDeckTotals(rows);
+    }
+
+    private static CardDeckTotals BuildCardDeckTotals(IEnumerable<BoardDeckTotalRow> rows)
+    {
         var boardCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {

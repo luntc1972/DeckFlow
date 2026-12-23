@@ -18,6 +18,8 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
 
+    internal RelationalDatabaseConnection ConnectionInfo => _connectionInfo;
+
     /// <summary>
     /// Creates a SQLite-backed site-index store using the file at <paramref name="databasePath"/>.
     /// </summary>
@@ -210,19 +212,32 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     /// <inheritdoc />
     public async Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
     {
+        var naturalKey = ValidateContentUpsert(row);
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+
+        var command = CreateContentUpsertCommand(row, naturalKey, transaction: null, cancellationToken);
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteAsync(command).ConfigureAwait(false);
+    }
+
+    // Why: A targeted publication uses the same validation and upsert inside the video store's transaction.
+    internal static CommandDefinition CreateContentUpsertCommand(
+        ContentSiteIndexRow row, DbTransaction transaction, CancellationToken cancellationToken)
+        => CreateContentUpsertCommand(row, ValidateContentUpsert(row), transaction, cancellationToken);
+
+    private static (string Type, string Value) ValidateContentUpsert(ContentSiteIndexRow row)
+    {
         ValidateRowForUpsert(row);
         var naturalKey = GetNaturalKey(row);
         ValidateArtifactPath(row.ArtifactPath);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        var parameters = BuildUpsertParameters(row, naturalKey);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await connection.ExecuteAsync(new CommandDefinition(
-            UpsertContentColumnsOnlySql,
-            parameters,
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return naturalKey;
     }
+
+    private static CommandDefinition CreateContentUpsertCommand(
+        ContentSiteIndexRow row, (string Type, string Value) naturalKey,
+        DbTransaction? transaction, CancellationToken cancellationToken)
+        => new(UpsertContentColumnsOnlySql, BuildUpsertParameters(row, naturalKey), transaction,
+            cancellationToken: cancellationToken);
 
     /// <inheritdoc />
     public async Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(

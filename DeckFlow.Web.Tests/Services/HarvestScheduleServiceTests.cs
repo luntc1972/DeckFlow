@@ -50,6 +50,7 @@ public sealed class HarvestScheduleServiceTests
         using var runner = new HarvestMaintenanceRunner(sqlite, runStore, NullLogger<HarvestMaintenanceRunner>.Instance);
         using var service = new BoardRoleSummaryScheduleService(
             Options.Create(new BoardRoleSummaryScheduleOptions { Enabled = true }),
+            new FakeBoardRoleSummaryScheduleStore(TimeProvider.System.GetUtcNow(), enabled: true, utcHour: 3),
             sqlite, runner, NullLogger<BoardRoleSummaryScheduleService>.Instance);
 
         await service.TickAsync(default);
@@ -70,6 +71,7 @@ public sealed class HarvestScheduleServiceTests
         var state = HarvestMaintenanceRunState.Running;
         using var service = new BoardRoleSummaryScheduleService(
             Options.Create(new BoardRoleSummaryScheduleOptions { Enabled = true, UtcHour = 3, RetryDelayMinutes = 15 }),
+            new FakeBoardRoleSummaryScheduleStore(clock.GetUtcNow(), enabled: true, utcHour: 3),
             new FakeCategoryKnowledgeStore { IsSupported = true },
             (slotUtc, _) =>
             {

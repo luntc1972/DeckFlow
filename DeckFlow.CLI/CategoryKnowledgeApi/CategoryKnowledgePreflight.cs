@@ -108,6 +108,7 @@ public sealed class CategoryKnowledgePreflight : IDisposable
 
     private string Describe(CategoryKnowledgeUnavailableReason reason, RestResponse response) => reason switch
     {
+        CategoryKnowledgeUnavailableReason.Redirected => CategoryKnowledgeApiTransport.DescribeRedirect(response),
         CategoryKnowledgeUnavailableReason.Unreachable => $"could not reach {_options.BaseUrl}",
         CategoryKnowledgeUnavailableReason.KeyRejectedOrDark =>
             $"{_options.BaseUrl} returned 404: check {CategoryKnowledgeApiClientOptions.KeyEnvVar} matches the site's value and that the site has it set",

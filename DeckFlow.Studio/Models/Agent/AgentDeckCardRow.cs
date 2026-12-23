@@ -19,4 +19,20 @@ public sealed record AgentDeckCardRow(
     string ManaCost,
     bool? IsProtected,
     bool? IsRequired,
-    bool IsChanged);
+    bool IsChanged)
+{
+    /// <summary>Gets the canonical card ID when known.</summary>
+    public Guid? CardId { get; init; }
+
+    /// <summary>Gets the stored card type line.</summary>
+    public string? TypeLine { get; init; }
+
+    /// <summary>Gets whether the stored mana cost is unknown.</summary>
+    public bool ManaCostUnknown { get; init; }
+
+    /// <summary>Gets the stored role labels.</summary>
+    public IReadOnlyList<string>? Roles { get; init; }
+
+    /// <summary>Gets the stored category labels.</summary>
+    public IReadOnlyList<string>? Categories { get; init; }
+}

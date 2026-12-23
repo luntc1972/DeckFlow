@@ -3,6 +3,7 @@ using DeckFlow.Web.Services.CutLab;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Normalization;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,8 @@ internal sealed class AgentCommandSession(
     IAgentRunRootProbe? rootProbe,
     Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
     Func<AgentObservationRequestBudget?, ServiceProvider>? cardResolutionServices,
-    Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null)
+    Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
+    Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
 {
     internal AgentCommandSession(
         Func<string, string?> getEnvironment,
@@ -27,10 +29,11 @@ internal sealed class AgentCommandSession(
         IAgentRunRootProbe? rootProbe,
         Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
         Func<ServiceProvider>? unbudgetedCardResolutionServices,
-        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null)
+        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
+        Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
         : this(getEnvironment, stdin, clock, rootProbe, observationFactory,
             unbudgetedCardResolutionServices is null ? null : _ => unbudgetedCardResolutionServices(),
-            goalEvidenceProducerFactory)
+            goalEvidenceProducerFactory, apiRoleServices)
     {
     }
 
@@ -98,7 +101,24 @@ internal sealed class AgentCommandSession(
             CreatedAt = now
         };
         using var resolverServices = BuildCardResolutionServices(spec, requestBudget: null);
-        var catalog = await AgentValidationComposition.ResolveCardCatalogAsync(resolverServices, input, cancellationToken);
+        var (catalog, verifiedCards) = await AgentValidationComposition.ResolveCardCatalogAsync(
+            resolverServices, input, cancellationToken);
+        var apiEnvironment = _isSupervised || (cardResolutionServices is not null && apiRoleServices is null)
+            ? null
+            : getEnvironment;
+        var (roles, categoryDataAvailable) = await new AgentCatalogRoleAssigner(
+            apiEnvironment, apiRoleServices, spec.ToolSettings.FeatureFlags, clock).AssignAsync(
+            resolverServices, catalog, verifiedCards, input, PrivateDataDir()!, cancellationToken, request.Warnings.Add);
+        if (roles is not null)
+        {
+            catalog = catalog with
+            {
+                Cards = catalog.Cards.ToDictionary(entry => entry.Key,
+                    entry => entry.Value with { Roles = roles[entry.Key] })
+            };
+        }
+
+        catalog = catalog with { CardDetails = new AgentRunCardDetails { CategoryDataAvailable = categoryDataAvailable } };
         cancellationToken.ThrowIfCancellationRequested();
         request.RunId = spec.RunId.ToString("D");
         request.State = AgentCommandException.Require(store.Create(spec, revision,
@@ -311,8 +331,32 @@ internal sealed class AgentCommandSession(
         try
         {
             using var resolverServices = BuildCardResolutionServices(state.RunSpec, budget);
-            extension = await AgentValidationComposition.ResolveCardCatalogAsync(resolverServices, missing, cancellationToken);
+            var (resolvedCatalog, verifiedCards) = await AgentValidationComposition.ResolveCardCatalogAsync(
+                resolverServices, missing, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+
+            if (budget.Exceeded || budget.BlockedRequest || resolvedCatalog.Cards.Count != missing.Length)
+            {
+                return MissingEvidence();
+            }
+
+            var roleInput = new AgentCommandRunSpec
+            {
+                SchemaVersion = state.RunSpec.SchemaVersion,
+                Mode = state.RunSpec.Mode,
+                Commanders = state.RunSpec.Commanders,
+                InitialDeck = [],
+                KnowledgeSource = AgentProvider.Local,
+                CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>()
+            };
+            var (roles, _) = await new AgentCatalogRoleAssigner(
+                apiEnvironment: null, apiRoleServices: null, state.RunSpec.ToolSettings.FeatureFlags, clock).AssignAsync(
+                resolverServices, resolvedCatalog, verifiedCards, roleInput, PrivateDataDir()!, cancellationToken);
+            extension = roles is null ? resolvedCatalog : resolvedCatalog with
+            {
+                Cards = resolvedCatalog.Cards.ToDictionary(entry => entry.Key,
+                    entry => entry.Value with { Roles = roles[entry.Key] })
+            };
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or InvalidOperationException or JsonException
             || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
@@ -320,10 +364,7 @@ internal sealed class AgentCommandSession(
             return MissingEvidence();
         }
 
-        if (budget.Exceeded || budget.BlockedRequest || extension.Cards.Count != missing.Length)
-        {
-            return MissingEvidence();
-        }
+        cancellationToken.ThrowIfCancellationRequested();
 
         var saved = store.AppendCatalogExtension(request.RunId!, state.CurrentRevisionId,
             JsonSerializer.SerializeToElement(extension, AgentCommandJson.Stored));

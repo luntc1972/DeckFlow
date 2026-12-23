@@ -5,6 +5,7 @@ using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 using AgentRunSummary = DeckFlow.Studio.Models.Agent.AgentRunSummary;
 
@@ -13,6 +14,11 @@ namespace DeckFlow.Studio.Pages;
 /// <summary>Displays the Studio Agent Workbench and its run library.</summary>
 public sealed partial class AgentWorkbench
 {
+    [Inject]
+    private IOptionsMonitor<AgentWorkbenchOptions> WorkbenchOptions { get; set; } = default!;
+
+    private bool HasKeyFile => !string.IsNullOrWhiteSpace(WorkbenchOptions.CurrentValue.ApiKeyFile);
+
     private enum AgentView
     {
         Proposal,
@@ -300,11 +306,13 @@ public sealed partial class AgentWorkbench
 
         var version = _loadVersion;
         var token = Cts.Token;
+        var sourceVersion = draft.SourceVersion;
         var result = await Coordinator.DraftRunSpecAsync(request, token);
-        if (version == _loadVersion && !token.IsCancellationRequested && Session.Draft?.Fields == draft)
+        if (version == _loadVersion && !token.IsCancellationRequested && Session.Draft?.Fields == draft
+            && sourceVersion == draft.SourceVersion && request.SourceKind == draft.SourceKind && request.Source == draft.Source)
         {
             draft.Import = result;
-            _operationMessage = result.Message;
+            draft.ImportFailure = result.OperationId == Guid.Empty ? null : FailureJournal.Find(result.OperationId);
         }
     }
 

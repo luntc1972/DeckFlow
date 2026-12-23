@@ -153,6 +153,27 @@ public sealed class AgentToolRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task RunStructuredAsync_ProdRedirectRecordedButToolReturned_ReportsRedirectGuidance()
+    {
+        const string guidance = "the base URL redirected to redirect.test. Set DECKFLOW_AGENT_API_URL to the final address";
+        var invocation = Invocation() with
+        {
+            Tool = "cutlab",
+            KnowledgeSource = AgentKnowledgeSource.Prod,
+            RequiresKnowledge = false
+        };
+
+        var result = await Runner().RunStructuredAsync(invocation, (services, token) =>
+        {
+            _health.RecordFailure($"categories-for-names: Redirected ({guidance})");
+            return Success(services, token);
+        }, CancellationToken.None);
+
+        Assert.False(result.Ok);
+        Assert.Equal(new AgentToolError("knowledge-unavailable", $"Redirected: {guidance}"), result.Error);
+    }
+
+    [Fact]
     public async Task RunAsync_ProdUnavailableExceptionFromTool_Exit3()
     {
         Assert.Equal(3, await RunAsync((_, _) => throw new CategoryKnowledgeUnavailableException(CategoryKnowledgeUnavailableReason.Unreachable, "offline"), AgentKnowledgeSource.Prod));

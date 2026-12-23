@@ -29,9 +29,9 @@ public interface IDistillOrchestrator
     /// <param name="isSubscriptionProvider">Whether the active LLM provider is subscription-backed instead of metered.</param>
     /// <param name="redistill">
     /// When <see langword="true"/>, bypasses the already-distilled skip for videos that are in the
-    /// targeted <paramref name="videoIds"/> set and clears their prior distill output before
-    /// re-distilling. Has no effect on videos not in <paramref name="videoIds"/>; distilled videos
-    /// outside the targeted set are still skipped. Defaults to <see langword="false"/>.
+    /// targeted <paramref name="videoIds"/> set and keeps their prior distill output until the
+    /// replacement is published. Has no effect on videos not in <paramref name="videoIds"/>;
+    /// distilled videos outside the targeted set are still skipped. Defaults to <see langword="false"/>.
     /// </param>
     /// <param name="videoIds">Optional targeted video identifiers that override broad source enumeration.</param>
     /// <param name="progress">Optional synchronous progress sink.</param>

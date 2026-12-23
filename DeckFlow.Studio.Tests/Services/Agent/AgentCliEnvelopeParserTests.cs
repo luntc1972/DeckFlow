@@ -174,19 +174,102 @@ public sealed class AgentCliEnvelopeParserTests
             AgentCliOutcomeMapper.Map(parsed, exitCode).Outcome);
     }
 
+    /// <summary>Accepts the run ID newly assigned by init.</summary>
+    [Fact]
+    public void Parse_InitSuccessWithAssignedRunId_ReturnsAssignedRunId()
+    {
+        var parsed = ParseInit($$"""{"schemaVersion":1,"command":"init","ok":true,"runId":"{{RunId}}"}""");
+
+        Assert.Equal(AgentCliEnvelopeProblem.None, parsed.Problem);
+        var envelope = Assert.IsType<AgentCliEnvelope>(parsed.Envelope);
+        Assert.True(envelope.Ok);
+        Assert.Equal(Guid.Parse(RunId), envelope.RunId);
+    }
+
+    /// <summary>Requires a nonempty GUID for a successful init.</summary>
+    [Theory]
+    [InlineData("""{"schemaVersion":1,"command":"init","ok":true}""")]
+    [InlineData("""{"schemaVersion":1,"command":"init","ok":true,"runId":"00000000-0000-0000-0000-000000000000"}""")]
+    public void Parse_InitSuccessWithoutNonemptyRunId_ReportsWrongRunId(string json)
+    {
+        AssertProblem(AgentCliEnvelopeProblem.WrongRunId, ParseInit(json));
+    }
+
+    /// <summary>Preserves the optional run ID on init errors.</summary>
+    [Theory]
+    [InlineData(RunId)]
+    [InlineData(null)]
+    public void Parse_InitErrorWithOptionalRunId_ReturnsErrorAndRunId(string? runId)
+    {
+        var runIdJson = runId is null ? "" : $""","runId":"{runId}" """;
+        var parsed = ParseInit($$"""
+            {"schemaVersion":1,"command":"init","ok":false,"error":{"code":"MalformedInput"}{{runIdJson}}}
+            """);
+
+        Assert.Equal(AgentCliEnvelopeProblem.None, parsed.Problem);
+        var envelope = Assert.IsType<AgentCliEnvelope>(parsed.Envelope);
+        Assert.False(envelope.Ok);
+        Assert.Equal("MalformedInput", envelope.ErrorCode);
+        Assert.Equal(runId is null ? (Guid?)null : Guid.Parse(runId), envelope.RunId);
+    }
+
+    /// <summary>Rejects init replies without a boolean ok property.</summary>
+    [Theory]
+    [InlineData("""{"schemaVersion":1,"command":"init"}""")]
+    [InlineData("""{"schemaVersion":1,"command":"init","ok":"false"}""")]
+    public void Parse_InitReplyWithoutBooleanOk_ReportsNotJson(string json)
+    {
+        AssertProblem(AgentCliEnvelopeProblem.NotJson, ParseInit(json));
+    }
+
+    /// <summary>Rejects a reply for any command other than init.</summary>
+    [Fact]
+    public void Parse_InitReplyForDifferentCommand_ReportsWrongCommand()
+    {
+        AssertProblem(AgentCliEnvelopeProblem.WrongCommand,
+            ParseInit($$"""{"schemaVersion":1,"command":"status","ok":true,"runId":"{{RunId}}"}"""));
+    }
+
+    [Theory]
+    [InlineData("status", true)]
+    [InlineData("init", false)]
+    public void Parse_OutsideAssignedRunIdRule_ReportsWrongRunId(string command, bool expectsAssignedRunId)
+    {
+        var replyRunId = Guid.NewGuid();
+        AssertProblem(AgentCliEnvelopeProblem.WrongRunId,
+            Parse($$"""{"schemaVersion":1,"command":"{{command}}","ok":true,"runId":"{{replyRunId}}"}""",
+                expectedCommand: command, expectsAssignedRunId: expectsAssignedRunId));
+    }
+
+    private static AgentCliEnvelopeParseResult ParseInit(string json)
+    {
+        var operationId = Guid.NewGuid();
+        var invocation = AgentCliCommands.Init(Path.GetFullPath("spec.json"), Path.GetFullPath("budget.json"),
+            operationId, AgentCliLimits.Default);
+        var result = new AgentCliRunResult(
+            operationId, AgentCliCompletion.Exited, 0, Encoding.UTF8.GetBytes(json), false, "",
+            TimeSpan.Zero, "deckflow", RunningOperationId: null, StartProblem: null);
+
+        return AgentCliEnvelopeParser.Parse(result, invocation);
+    }
+
     private static AgentCliEnvelopeParseResult Parse(
         string json,
         AgentCliEnvelopeFamily family = AgentCliEnvelopeFamily.Agent,
         string expectedCommand = "status",
         AgentCliCompletion completion = AgentCliCompletion.Exited,
         bool truncated = false,
-        int exitCode = 0)
+        int exitCode = 0,
+        bool expectsAssignedRunId = false)
     {
         var operationId = Guid.NewGuid();
         var invocation = new AgentCliInvocation(
             [], AgentCliCallKind.ReadOnly, family, expectedCommand,
             family == AgentCliEnvelopeFamily.Agent ? Guid.Parse(RunId) : null,
-            operationId, Stdin: null, Timeout: null);
+            operationId, Stdin: null, Timeout: null)
+        {
+            ExpectsAssignedRunId = expectsAssignedRunId
+        };
         var result = new AgentCliRunResult(
             operationId, completion, exitCode, Encoding.UTF8.GetBytes(json), truncated, "",
             TimeSpan.Zero, "deckflow", RunningOperationId: null, StartProblem: null);

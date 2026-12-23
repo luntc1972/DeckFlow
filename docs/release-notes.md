@@ -9,12 +9,22 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 ### Unreleased
 
 - **Agent CLI:** The `bracket` observation assesses a stored deck revision and reports the Commander ruleset ID, bracket floor, target tier, constraint reasons, and ban findings. The observation is partial when combo data is unavailable.
-- **Category suggestions:** Scryfall Tagger mode now looks up community tags in a bundled index built from Scryfall bulk data.
+- **Cut Lab:** After a card quantity change, the lands summary now shows the same cEDH land target as the page. Conditional rituals such as Songs of the Damned, Rain of Filth and Culling the Weak previously lowered only the summary target by up to half a land each.
 
+### 2026.12.11 — Mana Base rituals and Category Knowledge rebuilds (2026-12-22)
+
+- **Cut Lab:** Storm spells that drain or damage a player, such as Tendrils of Agony, count as Win conditions in Cut Lab.
+- **Board-role rebuilds:** Each batch reads only its own decks, and category labels are normalized once per rebuild. Smaller batches and longer timeouts help rebuilds finish on the production database.
+- **Category knowledge API:** PostgreSQL card category deck counts now read from the last completed board-role rebuild when published counts are available. Cached category suggestions on the website use these same counts. PostgreSQL card deck totals also use the published summary when it contains rows for the card.
+- **Admin Harvest:** PostgreSQL operators can turn nightly board-role summary rebuilds on or off and choose the UTC hour. The saved schedule applies without a restart, and the card shows the last successful rebuild, the next scheduled run, and any error from the latest rebuild.
+- **Category suggestions:** Scryfall Tagger mode now looks up community tags in a bundled index built from Scryfall bulk data.
 - **Category Suggestions:** Removed the EDHREC card-category fallback because EDHREC no longer supplies card category tags.
 - **Scryfall:** A 429 response without a usable `Retry-After` header now fails immediately. Scryfall blocks the client for 30 seconds after a 429, so the old 2-second retry could not succeed. A 429 with a `Retry-After` of 30 seconds or less still triggers up to two retries.
 - **EDHREC bracket script:** The bracket script (`scripts/edhrec-brackets/fetch.py`) reads EDHREC's new grouped average-deck JSON, where cards are grouped by type and the commander is listed separately. Cached cells with an empty deck from the old format are refetched.
 - **cEDH mana base:** The enabled hybrid land target now subtracts 5.5 lands from the singleton curve. In the December 2026 calibration on 3,768 tournament decks, 22.6% fell below the hybrid target, or 10.6% with ritual credit.
+- **Mana base rituals:** `analysis.manabase.ritual-burst-mana` (default OFF) now also covers Focused mode and rituals with a condition. Creature-sacrifice rituals such as Culling the Weak need a creature you have drawn and could already have cast. Songs of the Damned counts half of those creatures. Rain of Filth counts your lands, but only to cast a finisher that is not your commander. Creatures with X in their cost count at X = 1. Storm spells that drain or damage a player count as finishers here.
+- **Ritual land-target credit:** Only rituals without a condition lower the cEDH land target.
+- **Card draw:** Recruit counts as draw in Cut Lab and in the Mana Base Analyzer draw band. The land target still uses literal draw only.
 - **Studio Review:** Published and published-hidden entries are hidden by default. Clear **Hide published** to see them.
 - **Studio:** When the port is already in use, the startup log now tells you to set `Kestrel__Endpoints__Http__Url`. It previously suggested `ASPNETCORE_URLS`, which the packaged Studio endpoint overrides.
 

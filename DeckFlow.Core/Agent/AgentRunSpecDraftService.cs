@@ -182,7 +182,42 @@ public sealed class AgentRunSpecDraftService
             ids.Add(sourceName, canonicalIds[name]);
         }
 
+        foreach (var group in entries.Where(entry => ids.ContainsKey(CardNormalizer.Normalize(entry.Name)))
+            .GroupBy(entry => ids[CardNormalizer.Normalize(entry.Name)]))
+        {
+            var categories = group.SelectMany(ReadCategories)
+                .GroupBy(category => category, StringComparer.OrdinalIgnoreCase)
+                .Select(names => names.First()).ToArray();
+            if (categories.Length > 0)
+            {
+                cards[group.Key] = cards[group.Key] with { Categories = categories };
+            }
+        }
+
         return (ids, cards);
+    }
+
+    private static IEnumerable<string> ReadCategories(DeckEntry entry)
+    {
+        var hasLabels = entry.CategoryLabels is { Count: > 0 };
+        var labels = hasLabels ? entry.CategoryLabels! : entry.Category?.Split(',') ?? [];
+        // Moxfield supplies the board name as a fallback category for untagged entries.
+        if (labels.Count == 1
+            && (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
+            && string.Equals(labels[0], entry.Board, StringComparison.OrdinalIgnoreCase))
+        {
+            yield break;
+        }
+
+        foreach (var label in labels)
+        {
+            var category = hasLabels ? label : label.Trim();
+            if (!string.IsNullOrWhiteSpace(category) && category.Length <= 100 && !label.Any(char.IsControl))
+            {
+                yield return category;
+            }
+        }
     }
 
     private static string? PrintingKey(DeckEntry entry) =>

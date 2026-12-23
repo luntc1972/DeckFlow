@@ -187,8 +187,8 @@ public static class CutLabRoleAssigner
             assigned.Add(CutLabRoleKeys.Payoffs);
         }
 
-        // Why: AssignRoles identifies intrinsic closing power; the builder adds wincons for qualifying complete combos.
-        if (DeckStatClassifier.IsClosingPowerCard(typeLine, oracle))
+        // Why: AssignRoles counts standalone finishers, including storm spells. The builder adds qualifying complete combos.
+        if (DeckStatClassifier.IsClosingPowerCard(typeLine, oracle) || DeckStatClassifier.IsStormFinisher(oracle))
         {
             assigned.Add(CutLabRoleKeys.Wincons);
         }

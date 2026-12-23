@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
@@ -21,6 +23,260 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
         Services.AddSingleton(RunClock);
         Services.AddStoreBackedAgentWorkbench(_root);
         Services.AddSingleton<IAgentCliRunner>(_runner);
+    }
+
+    /// <summary>Joins stored details by card ID while preserving status rows, quantities, and zones.</summary>
+    [Fact]
+    public async Task LoadAsync_CurrentStatusDeckWithStoredDetails_JoinsByIdAndGroupsByFrontFace()
+    {
+        var store = new AgentRunStore(_root, Services.GetRequiredService<IAgentRunRootProbe>(), RunClock, retryCount: 0);
+        var (seedId, _) = WriteRun(_root, Services, AgentMode.Tune);
+        var seed = Assert.IsType<AgentRunState>(store.Open(seedId.ToString("D")).Value).RunSpec;
+        var runId = Guid.NewGuid();
+        var spec = seed with { RunId = runId, Authorization = seed.Authorization with { RunFamilyId = runId } };
+        var ids = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+        var revision = new AgentDeckRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            DeckHash = spec.InitialDeckHash,
+            IntentRevisionId = Guid.NewGuid(),
+            CreatedAt = RunStartedAt,
+            Entries = ids.Select(id => new AgentCardQuantity { CardId = id, Quantity = 1, Zone = AgentZone.MainDeck })
+                .Append(new() { CardId = ids[0], Quantity = 1, Zone = AgentZone.CommandZone }).ToArray()
+        };
+        var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [ids[0]] = new()
+            {
+                Name = "Same",
+                TypeLine = "Legendary Creature — Elf Druid",
+                ManaCost = "{G}",
+                Roles = ["Ramp"],
+                Categories = ["Elves"]
+            },
+            [ids[1]] = new() { Name = "Same", TypeLine = "Artifact // Creature", ManaCost = "" },
+            [ids[2]] = new() { Name = "Unknown type", TypeLine = "Unrecognized" },
+            [ids[3]] = new() { Name = "Blank type", TypeLine = " " },
+            [ids[4]] = new() { Name = "Missing type" }
+        })
+        {
+            CardDetails = new AgentRunCardDetails { CategoryDataAvailable = true }
+        };
+        var blob = JsonSerializer.SerializeToElement(catalog, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Null(store.Create(spec, revision, [blob]).Error);
+        var status = JsonNode.Parse(StatusReply(runId, revision.RevisionId))!;
+        status["data"]!["decklist"] = JsonSerializer.SerializeToNode(
+            revision.Entries.Select((entry, index) => new
+            {
+                cardId = entry.CardId,
+                name = index is 0 or 1 or 5 ? "Same" : catalog.Cards[entry.CardId].Name,
+                quantity = index + 1,
+                zone = entry.Zone.ToString()
+            }));
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, status.ToJsonString()));
+
+        var snapshot = await Coordinator.LoadAsync(runId.ToString("D"));
+
+        Assert.NotNull(snapshot);
+        Assert.True(snapshot.HasCurrentDeck);
+        Assert.Equal(AgentCardDetailState.Available, snapshot.CardDetailState);
+        Assert.True(snapshot.CategoryDataAvailable);
+        Assert.Equal(6, snapshot.Deck.Count);
+        Assert.Equal(Enumerable.Range(1, 6), snapshot.Deck.Select(row => row.Quantity));
+        var elfRows = snapshot.Deck.Where(row => row.CardId == ids[0]).ToArray();
+        Assert.Equal(new[] { AgentZone.MainDeck, AgentZone.CommandZone }, elfRows.Select(row => row.Zone));
+        Assert.All(elfRows, row =>
+        {
+            Assert.Equal("Same", row.Name);
+            Assert.Equal("Creature", row.TypeGroup);
+            Assert.Equal("Legendary Creature — Elf Druid", row.TypeLine);
+            Assert.Equal("{G}", row.ManaCost);
+            Assert.False(row.ManaCostUnknown);
+            Assert.Equal(new[] { "Ramp" }, row.Roles);
+            Assert.Equal(new[] { "Elves" }, row.Categories);
+        });
+        var transform = Assert.Single(snapshot.Deck, row => row.CardId == ids[1]);
+        Assert.Equal("Same", transform.Name);
+        Assert.Equal("Artifact", transform.TypeGroup);
+        Assert.Equal("Artifact // Creature", transform.TypeLine);
+        Assert.Equal("", transform.ManaCost);
+        Assert.False(transform.ManaCostUnknown);
+        var unknown = Assert.Single(snapshot.Deck, row => row.CardId == ids[2]);
+        Assert.Equal("Other", unknown.TypeGroup);
+        Assert.True(unknown.ManaCostUnknown);
+        Assert.Equal("", Assert.Single(snapshot.Deck, row => row.CardId == ids[3]).TypeGroup);
+        Assert.Equal("", Assert.Single(snapshot.Deck, row => row.CardId == ids[4]).TypeGroup);
+    }
+
+    /// <summary>Maps current and historical decks using their stored card details and preserves export text.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadRevisionExportAsync_RevisionsBeforeAndAfterCut_PreserveStoredDetailsAndText(bool hasMarker)
+    {
+        var store = new AgentRunStore(_root, Services.GetRequiredService<IAgentRunRootProbe>(), RunClock, retryCount: 0);
+        var (seedId, _) = WriteRun(_root, Services, AgentMode.Tune);
+        var seed = Assert.IsType<AgentRunState>(store.Open(seedId.ToString("D")).Value).RunSpec;
+        var runId = Guid.NewGuid();
+        var runKey = runId.ToString("D");
+        var budget = seed.Authorization.Budget;
+        var spec = seed with
+        {
+            RunId = runId,
+            Authorization = seed.Authorization with
+            {
+                RunFamilyId = runId,
+                Budget = budget with { Limits = budget.Limits with { AcceptedRevisions = 2 } }
+            }
+        };
+        var cut = new AgentCardQuantity { CardId = Guid.NewGuid(), Quantity = 1, Zone = AgentZone.MainDeck };
+        var kept = new AgentCardQuantity { CardId = Guid.NewGuid(), Quantity = 1, Zone = AgentZone.MainDeck };
+        var added = new AgentCardQuantity { CardId = Guid.NewGuid(), Quantity = 1, Zone = AgentZone.MainDeck };
+        var leader = added with { Zone = AgentZone.CommandZone };
+        var initial = new AgentDeckRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            DeckHash = spec.InitialDeckHash,
+            IntentRevisionId = Guid.NewGuid(),
+            CreatedAt = RunStartedAt,
+            Entries = [cut, kept]
+        };
+        var older = initial with
+        {
+            RevisionId = Guid.NewGuid(),
+            BaseRevisionId = initial.RevisionId,
+            DeckHash = Guid.NewGuid().ToString("D"),
+            Entries = [cut, kept, added, leader]
+        };
+        var current = older with
+        {
+            RevisionId = Guid.NewGuid(),
+            BaseRevisionId = older.RevisionId,
+            DeckHash = Guid.NewGuid().ToString("D"),
+            Entries = [kept, added, leader]
+        };
+        var initialCatalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [cut.CardId] = new() { Name = "Cut", TypeLine = "Artifact", ManaCost = "{2}" },
+            [kept.CardId] = new() { Name = "Kept", TypeLine = "Land", ManaCost = "" }
+        })
+        {
+            CardDetails = hasMarker ? new AgentRunCardDetails { CategoryDataAvailable = true } : null
+        };
+        var extension = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [added.CardId] = new()
+            {
+                Name = "Added",
+                TypeLine = "Legendary Creature",
+                ManaCost = "{G}",
+                Roles = ["Ramp", "Draw"],
+                Categories = ["Elves"]
+            }
+        });
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        Assert.Null(store.Create(spec, initial, [JsonSerializer.SerializeToElement(initialCatalog, json)]).Error);
+        Assert.Null(store.AppendCatalogExtension(runKey, initial.RevisionId, JsonSerializer.SerializeToElement(extension, json)).Error);
+        Assert.Null(store.Apply(runKey, initial.RevisionId, older).Error);
+        Assert.Null(store.Apply(runKey, older.RevisionId, current).Error);
+        var status = JsonNode.Parse(StatusReply(runId, current.RevisionId))!;
+        status["data"]!["decklist"] = JsonSerializer.SerializeToNode(current.Entries.Select(entry => new
+        {
+            cardId = entry.CardId,
+            name = entry.CardId == added.CardId ? "Added" : "Kept",
+            quantity = entry.Quantity,
+            zone = entry.Zone.ToString()
+        }));
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, status.ToJsonString()));
+
+        var snapshot = await Coordinator.LoadAsync(runKey);
+        Assert.NotNull(snapshot);
+        var currentExport = await Coordinator.LoadRevisionExportAsync(snapshot, current.RevisionId.ToString("D"), CancellationToken.None);
+        var olderExport = await Coordinator.LoadRevisionExportAsync(snapshot, older.RevisionId.ToString("D"), CancellationToken.None);
+        Assert.NotNull(currentExport);
+        Assert.NotNull(olderExport);
+
+        var expectedState = hasMarker ? AgentCardDetailState.Available : AgentCardDetailState.NotStored;
+        Assert.Equal(expectedState, snapshot.CardDetailState);
+        Assert.Equal(hasMarker, snapshot.CategoryDataAvailable);
+        Assert.Same(snapshot.Deck, currentExport.Deck);
+        foreach (var export in new[] { currentExport, olderExport })
+        {
+            Assert.Equal(expectedState, export.CardDetailState);
+            Assert.Equal(hasMarker, export.CategoryDataAvailable);
+            var addedRows = export.Deck.Where(row => row.CardId == added.CardId).ToArray();
+            Assert.Equal(2, addedRows.Length);
+            Assert.Contains(addedRows, row => row.Zone == AgentZone.CommandZone);
+            Assert.Contains(addedRows, row => row.Zone == AgentZone.MainDeck);
+            Assert.All(addedRows, row =>
+            {
+                Assert.Equal("Legendary Creature", row.TypeLine);
+                Assert.Equal("Creature", row.TypeGroup);
+                Assert.Equal("{G}", row.ManaCost);
+                Assert.Equal(new[] { "Ramp", "Draw" }, row.Roles);
+                Assert.Equal(new[] { "Elves" }, row.Categories);
+            });
+            var keptRow = Assert.Single(export.Deck, row => row.CardId == kept.CardId);
+            Assert.Equal(hasMarker ? "Land" : null, keptRow.TypeLine);
+            Assert.Equal(!hasMarker, keptRow.ManaCostUnknown);
+        }
+
+        Assert.DoesNotContain(currentExport.Deck, row => row.CardId == cut.CardId);
+        var cutRow = Assert.Single(olderExport.Deck, row => row.CardId == cut.CardId);
+        Assert.Equal(hasMarker ? "Artifact" : null, cutRow.TypeLine);
+        Assert.Equal(hasMarker ? "{2}" : "", cutRow.ManaCost);
+
+        Assert.Equal("Commander:\n1 Added\n\n1 Added\n1 Kept".Replace("\n", Environment.NewLine), currentExport.GetMoxfieldText());
+        Assert.Equal("Commander:\n1 Added\n\n1 Added\n1 Cut\n1 Kept".Replace("\n", Environment.NewLine), olderExport.GetMoxfieldText());
+    }
+
+    /// <summary>Preserves the sample deck rows and type groups when exporting a preview revision.</summary>
+    [Fact]
+    public async Task LoadRevisionExportAsync_PreviewRevision_PreservesSampleGroupsAndReportsAvailable()
+    {
+        var snapshot = PreviewAgentWorkbenchData.Find("sample-tune");
+        Assert.NotNull(snapshot);
+        var export = await Coordinator.LoadRevisionExportAsync(snapshot, "revision-01", CancellationToken.None);
+        Assert.NotNull(export);
+
+        Assert.Equal(AgentCardDetailState.Available, snapshot.CardDetailState);
+        Assert.Equal(AgentCardDetailState.Available, export.CardDetailState);
+        Assert.Equal(snapshot.CategoryDataAvailable, export.CategoryDataAvailable);
+        Assert.Collection(snapshot.Deck,
+            row => Assert.Equal(("Sample Commander A", "Creature"), (row.Name, row.TypeGroup)),
+            row => Assert.Equal(("Sample Creature A", "Creature"), (row.Name, row.TypeGroup)),
+            row => Assert.Equal(("Sample Creature B", "Creature"), (row.Name, row.TypeGroup)),
+            row => Assert.Equal(("Sample Land A", "Land"), (row.Name, row.TypeGroup)));
+        Assert.Collection(export.Deck,
+            row => Assert.Equal(snapshot.Deck[0], row),
+            row => Assert.Equal(snapshot.Deck[1], row),
+            row => Assert.Equal(snapshot.Deck[2] with { Name = "Sample Earlier Creature" }, row),
+            row => Assert.Equal(snapshot.Deck[3], row));
+    }
+
+    /// <summary>Keeps the current status deck visible when its revision cannot be read.</summary>
+    [Fact]
+    public async Task LoadAsync_CurrentRevisionMissing_KeepsStatusDeckWithoutDetails()
+    {
+        var (runId, _) = WriteRun(_root, Services, AgentMode.Tune);
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, Guid.NewGuid())));
+
+        var snapshot = await Coordinator.LoadAsync(runId.ToString("D"));
+
+        Assert.NotNull(snapshot);
+        Assert.True(snapshot.HasCurrentDeck);
+        Assert.Equal(AgentCardDetailState.Unreadable, snapshot.CardDetailState);
+        Assert.False(snapshot.CategoryDataAvailable);
+        var row = Assert.Single(snapshot.Deck);
+        Assert.Equal("Island", row.Name);
+        Assert.Equal(3, row.Quantity);
+        Assert.Equal(AgentZone.MainDeck, row.Zone);
+        Assert.Equal("", row.TypeGroup);
+        Assert.Null(row.TypeLine);
+        Assert.Equal("", row.ManaCost);
+        Assert.True(row.ManaCostUnknown);
+        Assert.Null(row.Roles);
+        Assert.Null(row.Categories);
     }
 
     /// <summary>Retains the existing snapshot and first read time when a later status call fails.</summary>

@@ -173,7 +173,7 @@ public sealed class CutLabSimulationServiceTests
         double expected = cedhIntent
             ? KarstenManabase.CedhLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana,
-                new CedhLandContext(null, 0, Enabled: true), deck.OneShots.Count, ritualLandCredit: true)
+                new CedhLandContext(null, 0, Enabled: true), deck.UnconditionalOneShotCount, ritualLandCredit: true)
             : KarstenManabase.SingletonLandTarget(
                 deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana);
 
@@ -182,6 +182,30 @@ public sealed class CutLabSimulationServiceTests
 
         Assert.Equal(expected, target);
         Assert.Equal(expected, snapshot.TargetLands);
+    }
+
+    [Theory]
+    [InlineData("Songs of the Damned", "Add {B} for each creature card in your graveyard.")]
+    [InlineData("Rain of Filth", "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"")]
+    [InlineData("Culling the Weak", "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.")]
+    public async Task GetLandCountsAsync_CedhRituals_OnlyUnconditionalRitualLowersTarget(
+        string conditionalRitual, string oracleText)
+    {
+        TestPool pool = BuildCedhPool();
+        var service = CreateService(new FakeResolver(
+        [
+            .. pool.Cards,
+            Spell(conditionalRitual, "Instant", manaCost: "{B}", oracleText: oracleText, cmc: 1),
+            Spell("Dark Ritual", "Instant", manaCost: "{B}", oracleText: "Add {B}{B}{B}.", cmc: 1),
+        ]));
+        CutLabPoolCard[] withoutRitual = pool.WorkingList.Where(card => card.Name != "Fast Interaction").ToArray();
+
+        var (_, baselineTarget) = await service.GetLandCountsAsync(pool.WorkingList, "cEDH");
+        var (_, conditionalTarget) = await service.GetLandCountsAsync([.. withoutRitual, PoolCard(conditionalRitual, "Instant")], "cEDH");
+        var (_, unconditionalTarget) = await service.GetLandCountsAsync([.. withoutRitual, PoolCard("Dark Ritual", "Instant")], "cEDH");
+
+        Assert.True(unconditionalTarget < baselineTarget);
+        Assert.Equal(baselineTarget, conditionalTarget);
     }
 
     [Theory]
@@ -728,6 +752,73 @@ public sealed class CutLabSimulationServiceTests
 
         Assert.Equal(PlanRole.None, spell.PlanRoles);
         Assert.False(spell.IsInteractionSpell);
+    }
+
+    [Theory]
+    [InlineData("wincons", "Sorcery", false, PlanRole.TutorCombo, true)]
+    [InlineData("tutor", "Sorcery", false, PlanRole.TutorCombo, false)]
+    [InlineData("wincons", "Legendary Creature", true, PlanRole.Payoff | PlanRole.TutorCombo, false)]
+    public void TagPlanRoles_FinalRolesUsePreGatePayoffForNonCommanderFinishers(
+        string role, string typeLine, bool commander, PlanRole expectedRoles, bool finisher)
+    {
+        CardFact fact = new()
+        {
+            Name = "Test card",
+            TypeLine = typeLine,
+            IsCommander = commander,
+            Quantity = 1,
+            ManaCost = "{2}",
+            ManaValue = 2,
+        };
+        ManabaseDeck deck = ManabaseClassifier.Classify([fact]);
+        CutLabSimRoles roles = new(new Dictionary<string, IReadOnlyList<string>>
+        {
+            [CutLabCardNames.Normalize(fact.Name)] = [role],
+        }, "test-roles", false);
+
+        SpellRequirement spell = Assert.Single(InvokeTagPlanRoles(deck, [fact], null, null, roles).Spells);
+
+        Assert.Equal(expectedRoles, spell.PlanRoles);
+        Assert.Equal(finisher, spell.IsFinisher);
+    }
+
+    [Fact]
+    public void TagPlanRoles_FinalRolesFromAssigner_MarkTendrilsOfAgonyAsFinisher()
+    {
+        CardFact fact = new()
+        {
+            Name = "Tendrils of Agony",
+            TypeLine = "Sorcery",
+            Quantity = 1,
+            ManaCost = "{2}{B}{B}",
+            ManaValue = 4,
+            OracleText = "Target player loses 2 life and you gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)",
+        };
+        ManabaseDeck deck = ManabaseClassifier.Classify([fact]);
+        CutLabSimRoles roles = new(new Dictionary<string, IReadOnlyList<string>>
+        {
+            [CutLabCardNames.Normalize(fact.Name)] = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual),
+        }, "test-roles", false);
+
+        SpellRequirement spell = Assert.Single(InvokeTagPlanRoles(deck, [fact], null, null, roles).Spells);
+
+        Assert.True(spell.IsFinisher);
+    }
+
+    [Fact]
+    public void TagPlanRoles_OverrideRemovesPayoff_ClearsFinisher()
+    {
+        CardFact fact = new() { Name = "Tendrils of Agony", TypeLine = "Sorcery", Quantity = 1, ManaCost = "{2}{B}{B}", ManaValue = 4 };
+        ManabaseDeck deck = ManabaseClassifier.Classify([fact]);
+        SpellRequirement marked = Assert.Single(InvokeTagPlanRoles(deck, [fact],
+            [new CutLabRoleOverride { Name = fact.Name, Added = ["payoffs"] }], null).Spells);
+
+        Assert.True(marked.IsFinisher);
+        Assert.False(marked.PlanRoles.HasFlag(PlanRole.Payoff));
+        SpellRequirement unmarked = CutLabRoleOverridePlanRoles.Apply(marked, fact, ManabaseMode.Cedh,
+            new CutLabRoleOverride { Name = fact.Name, Removed = ["payoffs"] }, []);
+
+        Assert.False(unmarked.IsFinisher);
     }
 
     /// <summary>Checks that a flag toggle rebuilds the delta and both proposal snapshots.</summary>

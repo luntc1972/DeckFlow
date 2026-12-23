@@ -55,6 +55,31 @@ public sealed class CategoryKnowledgePreflightTests
         Assert.True(health.HasFailed);
     }
 
+    /// <summary>Reports where the configured endpoint redirected and how to configure the final endpoint.</summary>
+    [Fact]
+    public async Task Preflight_Redirect_ReportsFinalAddressGuidance()
+    {
+        using var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.MovedPermanently);
+            response.Headers.Location = new Uri($"https://redirect.test/category-route?key={ApiKey}");
+            return response;
+        });
+        var health = new CategoryKnowledgeHealth();
+        using var preflight = CreatePreflight(handler, health);
+
+        var result = await preflight.RunAsync();
+
+        Assert.False(result.Ok);
+        Assert.Equal(CategoryKnowledgeUnavailableReason.Redirected, result.Reason);
+        Assert.Contains("base URL redirected to redirect.test", result.Message);
+        Assert.Contains("Set DECKFLOW_AGENT_API_URL to the final address", result.Message);
+        Assert.DoesNotContain("/category-route", result.Message);
+        Assert.DoesNotContain(ApiKey, result.Message);
+        Assert.Single(handler.Requests);
+        Assert.True(health.HasFailed);
+    }
+
     [Fact]
     public async Task Preflight_Unreachable_ReportsUnreachable()
     {

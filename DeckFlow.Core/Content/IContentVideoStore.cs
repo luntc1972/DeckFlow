@@ -194,21 +194,6 @@ public interface IContentVideoStore
         => throw new NotSupportedException("This content video store does not support clearing distill output.");
 
     /// <summary>
-    /// Replaces a video's summary, clips and tags in a single transaction.
-    /// </summary>
-    /// <param name="videoId">Identifier of the owning video.</param>
-    /// <param name="body">Replacement summary body.</param>
-    /// <param name="clips">Timestamped excerpts with their sort order.</param>
-    /// <param name="tagsByDimension">Replacement tag values by dimension.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task ReplaceDistillOutputAsync(
-        long videoId,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Gets the durable distill status for a video.
     /// </summary>
     /// <param name="videoId">Video identifier.</param>

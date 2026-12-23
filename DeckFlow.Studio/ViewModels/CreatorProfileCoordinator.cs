@@ -156,12 +156,12 @@ public sealed class CreatorProfileCoordinator
         }
         catch (OperationCanceledException exception)
         {
-            _logger.LogWarning(exception, "Creator suppression check was canceled for {CreatorSlug}.", normalizedSlug);
+            _logger.LogWarning(exception, "Creator suppression check was canceled for {CreatorSlug}.", StudioRequestGuard.SanitizeForLog(normalizedSlug));
             return BuildViewModel(normalizedInput, errorMessage: "Creator suppression check was canceled.");
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Creator suppression check failed for {CreatorSlug}.", normalizedSlug);
+            _logger.LogError(exception, "Creator suppression check failed for {CreatorSlug}.", StudioRequestGuard.SanitizeForLog(normalizedSlug));
             return BuildViewModel(normalizedInput, errorMessage: "Could not check creator suppression. Try again.");
         }
 
@@ -176,7 +176,7 @@ public sealed class CreatorProfileCoordinator
         }
         catch (OperationCanceledException exception)
         {
-            _logger.LogWarning(exception, "Creator profile run for {CreatorSlug} timed out or was canceled.", normalizedSlug);
+            _logger.LogWarning(exception, "Creator profile run for {CreatorSlug} timed out or was canceled.", StudioRequestGuard.SanitizeForLog(normalizedSlug));
             if (cancellationToken.IsCancellationRequested)
             {
                 return BuildViewModel(normalizedInput, errorMessage: "Creator crawl and measurement was canceled.");
@@ -188,7 +188,7 @@ public sealed class CreatorProfileCoordinator
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Failed to run creator profile pipeline for {CreatorSlug} on {Platform}.", normalizedSlug, normalizedPlatform);
+            _logger.LogError(exception, "Failed to run creator profile pipeline for {CreatorSlug} on {Platform}.", StudioRequestGuard.SanitizeForLog(normalizedSlug), normalizedPlatform);
             return BuildViewModel(
                 normalizedInput,
                 errorMessage: "Creator crawl and measurement failed. Check the logs and try again.");
@@ -232,9 +232,9 @@ public sealed class CreatorProfileCoordinator
 
             _logger.LogInformation(
                 "Upserting creator profile source for {CreatorSlug} on {Platform} with username {ProfileUsername}.",
-                normalizedSlug,
+                StudioRequestGuard.SanitizeForLog(normalizedSlug),
                 normalizedPlatform,
-                trimmedUsername);
+                StudioRequestGuard.SanitizeForLog(trimmedUsername));
 
             await _sourceStore.UpsertAsync(upsertedSource, runToken).ConfigureAwait(false);
         }

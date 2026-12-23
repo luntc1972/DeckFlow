@@ -79,15 +79,14 @@ public static class ManabaseAnalysisFlagKeys
     public const string SourceListFlagKey = "analysis.manabase.source-list"; // Why: display-only; never mutates prompt or packet artifacts.
 
     /// <summary>
-    /// Ritual-burst flag key: seeded OFF. Credits instant/sorcery rituals (Dark Ritual, Rite of Flame,
-    /// Cabal Ritual) as one-shot burst mana in the castability sim, cEDH mode only. Read fail-safe OFF;
-    /// off = byte-identical output.
+    /// Ritual-burst flag key: seeded OFF. Credits instant/sorcery rituals in the cEDH and Focused
+    /// castability sim when their conditions are met. Read fail-safe OFF.
     /// </summary>
     public const string RitualBurstFlagKey = "analysis.manabase.ritual-burst-mana";
 
     /// <summary>
     /// Ritual land-credit flag key: seeded OFF. Applies a cEDH-only strategic land-target credit
-    /// for net-positive rituals. Deliberately separate from ritual-burst-mana, which changes only
+    /// for unconditional net-positive rituals. Deliberately separate from ritual-burst-mana, which changes only
     /// the tactical castability sim.
     /// </summary>
     public const string RitualLandCreditFlagKey = "analysis.manabase.ritual-land-credit";

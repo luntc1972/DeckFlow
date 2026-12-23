@@ -138,7 +138,7 @@ public sealed partial class AgentCommandTests
         var envelope = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
         var evidence = envelope.GetProperty("status").GetProperty("evidence");
         var health = Assert.Single(PopulatedStatusArray(evidence, "observationHealth"));
-        AssertStatusKeys(health, "tool", "source", "status", "observedAt");
+        AssertStatusKeys(health, "tool", "source", "status", "observedAt", "reason");
         foreach (var field in health.EnumerateObject())
         {
             Assert.Equal(JsonValueKind.String, field.Value.ValueKind);

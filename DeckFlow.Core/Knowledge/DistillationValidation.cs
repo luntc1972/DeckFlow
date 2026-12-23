@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 
@@ -6,21 +7,25 @@ namespace DeckFlow.Core.Knowledge;
 
 /// <summary>
 /// Shared distillation output contracts and validators used by both the OpenAI and CLI-backed
-/// distillation services, so the 3-8-clip / 200-word / vocabulary rules are stated once.
+/// distillation services to share summary, clip, principle, and vocabulary limits.
 /// </summary>
 internal static class DistillationValidation
 {
     // Why: 60s is the conservative YouTube Shorts cutoff - long enough to exclude Shorts,
     // short enough to keep legitimate brief MTG videos.
     internal static readonly TimeSpan ShortVideoMaxDuration = TimeSpan.FromSeconds(60);
-    internal const int SummaryMaxOutputTokens = 400;
-    internal const int ClipsMaxOutputTokens = 1200;
+    internal const int SummaryMaxOutputTokens = 900;
+    internal const int PrinciplesMaxOutputTokens = 6000;
+    internal const int ClipsMaxOutputTokens = 2400;
     internal const int TagsMaxOutputTokens = 200;
-    internal const int CombinedMaxOutputTokens = SummaryMaxOutputTokens + ClipsMaxOutputTokens + TagsMaxOutputTokens;
-    internal const int SummaryMaxWords = 200;
+    internal const int CombinedMaxOutputTokens =
+        SummaryMaxOutputTokens + PrinciplesMaxOutputTokens + ClipsMaxOutputTokens + TagsMaxOutputTokens;
+    internal const int SummaryMaxWords = 400;
+    private const int MaxPrincipleCount = 20;
+    private const int MaxPrincipleBodyWords = 150;
     internal const int MaxQuotedWordsPerExcerpt = 25;
     internal const int MinClipCount = 3;
-    internal const int MaxClipCount = 8;
+    internal const int MaxClipCount = 15;
     internal const int MaxStatedRulesPerVideo = 40;
     internal const int MaxTranscriptInputTokens = 120_000;
     internal const int DistillationCallCount = 1;
@@ -28,6 +33,12 @@ internal static class DistillationValidation
     internal const string DistillStatusSkippedOverCap = "skipped_over_cap";
     internal const string DistillStatusFailed = "failed";
     internal const string DistillStatusFiltered = "filtered";
+
+    // Why: Titles and abbreviations can precede capitalized words inside a sentence.
+    private static readonly HashSet<string> SummaryTitleAbbreviations = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Mr.", "Mrs.", "Ms.", "Dr.", "St.", "Jr.", "Sr.", "Prof.", "vs.", "Mt.", "Lt.", "Sgt.", "Gen.", "Col.", "Capt."
+    };
 
     internal static string? NormalizeReason(string? reason, int maxLength = int.MaxValue)
     {
@@ -83,7 +94,7 @@ internal static class DistillationValidation
     {
         if (CountWords(summary) > SummaryMaxWords)
         {
-            throw new InvalidOperationException("Summary exceeded the 200-word limit.");
+            throw new InvalidOperationException($"Summary exceeded the {SummaryMaxWords}-word limit.");
         }
     }
 
@@ -91,7 +102,7 @@ internal static class DistillationValidation
     {
         if (clips.Count is < MinClipCount or > MaxClipCount)
         {
-            throw new InvalidOperationException("Clip extraction must return 3 to 8 clips.");
+            throw new InvalidOperationException($"Clip extraction must return {MinClipCount} to {MaxClipCount} clips.");
         }
 
         if (clips.Any(clip => clip.TimestampSeconds < 0))
@@ -121,9 +132,103 @@ internal static class DistillationValidation
     {
         summary ??= string.Empty;
         var words = GetWords(summary);
-        return words.Length <= SummaryMaxWords
-            ? summary
+        if (words.Length <= SummaryMaxWords)
+        {
+            return summary;
+        }
+
+        var remaining = summary.AsSpan();
+        var lastSentenceEnd = 0;
+        for (var index = 0; index < SummaryMaxWords; index++)
+        {
+            remaining = remaining.TrimStart()[words[index].Length..];
+            var word = words[index].AsSpan().TrimEnd("\"'’”)]".AsSpan());
+            if (word.IsEmpty || word[^1] is not ('.' or '!' or '?'))
+            {
+                continue;
+            }
+
+            // Why: A lowercase next word can signal an abbreviation within a sentence.
+            if (word[^1] == '.' &&
+                (IsSummaryTitle(word) || StartsWithLowercase(words[index + 1])))
+            {
+                continue;
+            }
+
+            lastSentenceEnd = summary.Length - remaining.Length;
+        }
+
+        return lastSentenceEnd > 0
+            ? summary[..lastSentenceEnd]
             : string.Join(" ", words.Take(SummaryMaxWords));
+    }
+
+    private static bool IsSummaryTitle(ReadOnlySpan<char> word)
+    {
+        var start = word.Length - 1;
+        while (start > 0 && char.IsLetter(word[start - 1]))
+        {
+            start--;
+        }
+
+        return (start == 0 || !char.IsDigit(word[start - 1])) &&
+            SummaryTitleAbbreviations.Contains(word[start..].ToString());
+    }
+
+    private static bool StartsWithLowercase(string word)
+    {
+        var start = 0;
+        while (start < word.Length && !char.IsLetterOrDigit(word[start]))
+        {
+            start++;
+        }
+
+        return start < word.Length && char.IsLower(word[start]);
+    }
+
+    internal static IReadOnlyList<PrincipleItem> SanitizePrinciples(IReadOnlyList<PrincipleItem?>? principles)
+    {
+        var sanitized = new List<PrincipleItem>();
+        foreach (var principle in principles ?? [])
+        {
+            if (principle is null || string.IsNullOrWhiteSpace(principle.Heading) || string.IsNullOrWhiteSpace(principle.Body))
+            {
+                continue;
+            }
+
+            sanitized.Add(new PrincipleItem(
+                principle.TimestampSeconds is >= 0 ? principle.TimestampSeconds : null,
+                principle.Heading.Trim(),
+                TruncatePrincipleBody(principle.Body)));
+            if (sanitized.Count == MaxPrincipleCount)
+            {
+                break;
+            }
+        }
+
+        return sanitized;
+    }
+
+    private static string TruncatePrincipleBody(string body)
+    {
+        body = Regex.Replace(body, @"(^|[\r\n])( *)#", @"$1$2\#");
+        var words = 0;
+        var lastWordEnd = 0;
+        foreach (var word in Regex.EnumerateMatches(body, @"\S+"))
+        {
+            if (++words > MaxPrincipleBodyWords)
+            {
+                var lineStart = body.AsSpan(0, word.Index).LastIndexOfAny('\r', '\n') + 1;
+                // Keep complete leading lines, unless the first nonblank line alone exceeds the limit.
+                return body.AsSpan(0, lineStart).Trim().IsEmpty
+                    ? body[..lastWordEnd]
+                    : body[..lineStart].TrimEnd();
+            }
+
+            lastWordEnd = word.Index + word.Length;
+        }
+
+        return body;
     }
 
     internal static IReadOnlyList<ClipItem> SanitizeClips(IReadOnlyList<ClipItem>? clips)
@@ -506,4 +611,7 @@ internal sealed record CombinedPayload(
     IReadOnlyList<ClipItem> Clips,
     IReadOnlyList<string> Archetype,
     IReadOnlyList<string> Bracket,
-    IReadOnlyList<string> CardCategory);
+    IReadOnlyList<string> CardCategory)
+{
+    public IReadOnlyList<PrincipleItem?>? Principles { get; init; }
+}

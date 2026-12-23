@@ -307,7 +307,7 @@ public sealed class CreatorStylePacketService : ICreatorStylePacketService
         {
             _logger.LogWarning(
                 "Creator-style grounding degraded for creator {CreatorSlug}; accepted {AcceptedCount} of {CandidateCount} post-whitelist candidates.",
-                request.CreatorSlug,
+                StudioRequestGuard.SanitizeForLog(request.CreatorSlug),
                 acceptedByOriginal.Count,
                 additionalCandidates.Count);
         }

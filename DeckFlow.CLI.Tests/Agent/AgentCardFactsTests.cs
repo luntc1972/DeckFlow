@@ -347,7 +347,7 @@ public sealed class AgentCardFactsTests : IDisposable
             .AddSingleton<IModularCardLegalityResolver>(new FrontFaceLegality())
             .BuildServiceProvider();
 
-        var snapshot = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
+        var (snapshot, _) = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
 
         var legality = Assert.IsType<ModularCardLegalityFacts>(snapshot.Cards[CardId].Legality);
         Assert.False(legality.IsBanned);
@@ -376,7 +376,7 @@ public sealed class AgentCardFactsTests : IDisposable
             .AddSingleton<IModularCardLegalityResolver>(new FrontFaceLegality())
             .BuildServiceProvider();
 
-        var snapshot = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
+        var (snapshot, _) = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
 
         Assert.Equal(2, transport.Requests);
         if (accepted)
@@ -404,7 +404,7 @@ public sealed class AgentCardFactsTests : IDisposable
         using var services = AgentToolHost.Build(options, budget, new Dictionary<string, bool>(), needsLocalKnowledge: false,
             configureServices: services => services.AddDeckFlowDeckModulesLegalityServices(lookupEnabled: true));
 
-        var snapshot = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
+        var (snapshot, _) = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
 
         Assert.False(budget.BlockedRequest);
         Assert.Equal(requestLimit == 1, budget.Exceeded);
@@ -420,6 +420,19 @@ public sealed class AgentCardFactsTests : IDisposable
         {
             Assert.Empty(snapshot.Cards);
         }
+    }
+
+    [Fact]
+    public void Serialize_OracleIdPresent_LeavesCardFactsAndEvidenceJsonUnchanged()
+    {
+        var facts = new AgentCardFacts { CardId = CardId, Name = "Fixture Card" };
+        var withOracleId = facts with { OracleId = "5a2c7328-f738-4cb1-863a-91a1d75c8757" };
+        var evidence = new AgentCardFactEvidence { CanonicalId = CardId, Facts = facts };
+
+        Assert.Equal(JsonSerializer.Serialize(facts, AgentCommandJson.Stored),
+            JsonSerializer.Serialize(withOracleId, AgentCommandJson.Stored));
+        Assert.Equal(JsonSerializer.Serialize(evidence, AgentCommandJson.Stored),
+            JsonSerializer.Serialize(evidence with { Facts = withOracleId }, AgentCommandJson.Stored));
     }
 
     private sealed class LegalityFallbackTransport(string fallbackName) : HttpMessageHandler

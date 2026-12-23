@@ -8,6 +8,7 @@ using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.Tests.Services.Agent;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using LibraryRun = DeckFlow.Studio.Models.Agent.AgentRunSummary;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
@@ -25,6 +26,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
     public AgentWorkbenchSetupPanelTests()
     {
         Services.AddScoped<NavRailState>();
+        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
     }
 
     /// <summary>Gates the Workbench and explains both CLI location sources.</summary>
@@ -925,7 +927,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             AgentDraftRunSpecRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(
+        public Task<AgentRunInitializationResult> InitializeAsync(
             AgentInitializeRunRequest request, AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }

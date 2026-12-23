@@ -18,7 +18,8 @@ namespace DeckFlow.CLI.AgentTools;
 
 internal static class AgentToolHost
 {
-    public static ServiceProvider Build(AgentToolHostOptions options) => Build(options, requestBudget: null);
+    public static ServiceProvider Build(AgentToolHostOptions options) =>
+        Build(options, requestBudget: null, needsLocalKnowledge: options.NeedsLocalKnowledge);
 
     internal static ServiceProvider Build(AgentToolHostOptions options, AgentObservationRequestBudget? requestBudget,
         IReadOnlyDictionary<string, bool>? sealedFlags = null, bool needsLocalKnowledge = true,
@@ -27,7 +28,8 @@ internal static class AgentToolHost
     {
         var dataDir = options.DataDir;
         var knowledgePath = Path.Combine(dataDir, "category-knowledge.db");
-        if (options.KnowledgeSource == AgentKnowledgeSource.Local && needsLocalKnowledge && !File.Exists(knowledgePath))
+        var localKnowledgeMissing = options.KnowledgeSource == AgentKnowledgeSource.Local && !File.Exists(knowledgePath);
+        if (needsLocalKnowledge && localKnowledgeMissing)
         {
             throw new CategoryKnowledgeUnavailableException(
                 CategoryKnowledgeUnavailableReason.Unreachable,
@@ -83,7 +85,7 @@ internal static class AgentToolHost
                     requestBudget.CreateCategoryHandler()));
             }
         }
-        else if (sealedFlags is not null)
+        else if (sealedFlags is not null || localKnowledgeMissing)
         {
             services.AddSingleton<ICategoryKnowledgeReader>(new AgentCommandKnowledgeReader(knowledgePath));
             services.AddSingleton<ICategoryObservationWriter, NoOpCategoryObservationWriter>();

@@ -247,6 +247,11 @@ button,
     }
 }
 
+/* The framework reconnect dialog always has a white background. */
+#components-reconnect-modal {
+    color: #212529;
+}
+
 /* Query the resolved palette to apply these overrides only when Dark is active. */
 @container style(--studio-palette: dark) {
     body {

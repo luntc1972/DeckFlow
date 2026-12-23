@@ -35,7 +35,8 @@ internal sealed class AgentCliRunner(
             return result with { StartProblem = "Set MTG_DATA_DIR to a valid absolute path." };
         }
 
-        var startInfo = AgentCliStartInfoFactory.Create(cli, invocation, AgentCliEnvironment.Build(runRoot, host));
+        var startInfo = AgentCliStartInfoFactory.Create(
+            cli, invocation, AgentCliEnvironment.Build(runRoot, host, invocation.ApiKeyFile));
         var mutating = invocation.Kind == AgentCliCallKind.Mutating;
         AgentCliInFlightReservation? reservation = null;
         if (mutating)
@@ -120,7 +121,7 @@ internal sealed class AgentCliRunner(
                 {
                     var parse = AgentCliEnvelopeParser.Parse(completed!, invocation);
                     AgentCliFailureLog.WriteWarning(logger, invocation, completed!.Completion, completed.ExitCode,
-                        AgentCliFailures.CliErrorCodeOf(parse), completed.StderrTail, runRoot);
+                        AgentCliFailures.CliErrorCodeOf(parse, invocation.ApiKeyFile), completed.StderrTail, runRoot);
                 }
                 catch (Exception)
                 {

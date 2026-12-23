@@ -564,7 +564,12 @@ public sealed partial class AgentObservationSession
                 else if (!result.Ok || result.Data is not TRaw payload)
                 {
                     affectsKnowledgeSource = result.Error?.Code == KnowledgeUnavailable;
-                    var reason = affectsKnowledgeSource && Enum.TryParse<CategoryKnowledgeUnavailableReason>(result.Error?.Message, out var knownReason)
+                    const string redirectPrefix = nameof(CategoryKnowledgeUnavailableReason.Redirected) + ": ";
+                    var message = result.Error?.Message;
+                    var redirectGuidance = affectsKnowledgeSource && message?.StartsWith(redirectPrefix, StringComparison.Ordinal) == true
+                        ? message[redirectPrefix.Length..] : null;
+                    var reasonName = redirectGuidance is null ? message : nameof(CategoryKnowledgeUnavailableReason.Redirected);
+                    var reason = affectsKnowledgeSource && Enum.TryParse<CategoryKnowledgeUnavailableReason>(reasonName, out var knownReason)
                         && Enum.IsDefined(knownReason) ? knownReason : (CategoryKnowledgeUnavailableReason?)null;
                     error = result.Error?.Code == "provider-timeout"
                         || reason is CategoryKnowledgeUnavailableReason.Timeout or CategoryKnowledgeUnavailableReason.CallerTimeout
@@ -572,6 +577,11 @@ public sealed partial class AgentObservationSession
                     var diagnostic = affectsKnowledgeSource
                         ? $"Category knowledge unavailable ({KnowledgeUnavailable}{(reason is null ? string.Empty : $": {reason}")})."
                         : error == AgentErrorCode.ObservationTimedOut ? "Provider timed out." : "Observation tool failed.";
+                    if (redirectGuidance is not null)
+                    {
+                        diagnostic += $" {redirectGuidance}";
+                    }
+
                     if (affectsKnowledgeSource && invocationSource == AgentKnowledgeSource.Prod && _apiKeyError is not null)
                     {
                         diagnostic += $" {_apiKeyError}.";
@@ -807,7 +817,7 @@ public sealed partial class AgentObservationSession
             error is null ? AgentReservationStatus.Succeeded : AgentReservationStatus.Failed, evidence, incident, cacheKey);
         return completed.Error is { } storageError
             ? Failure<T>(storageError)
-            : new AgentRunStoreResult<AgentEvidence<T>> { Value = evidence, Error = error };
+            : new AgentRunStoreResult<AgentEvidence<T>> { Value = evidence, Error = error, Diagnostic = error is null ? null : evidence.Diagnostic };
     }
 
     private async Task<AgentToolEnvelope> ExecuteAsync(

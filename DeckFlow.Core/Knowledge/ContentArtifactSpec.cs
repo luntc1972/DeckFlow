@@ -25,13 +25,20 @@ public static class ContentArtifactSpec
 
         ## Summary
 
-        [200 words or fewer. Plain prose, no sub-headers, paste-ready, and able to stand alone without the clips section.]
+        [400 words or fewer. Plain prose, no sub-headers, paste-ready, and able to stand alone without the clips section.]
+
+        ## Principles and Instructions
+
+        ### [Principle heading]
+
+        **[15:01]**
+        [Principle, reasoning, and instructions, with any list items on separate lines]
 
         ## Key Clips
 
         - **[02:14]** [timestamped excerpt - 1-3 sentences]
         - **[08:47]** [timestamped excerpt]
-        - **[41:22]** [3-8 total clips]
+        - **[41:22]** [3-15 total clips]
 
         ## Tags
 

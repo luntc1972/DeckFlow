@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Canonical Scryfall facts. Null fields indicate that the source did not provide the fact.</summary>
@@ -8,6 +10,10 @@ public sealed record AgentCardFacts
 
     /// <summary>Canonical card name.</summary>
     public required string Name { get; init; }
+
+    /// <summary>The Scryfall oracle identity for local role assignment.</summary>
+    [JsonIgnore]
+    public string? OracleId { get; init; }
 
     /// <summary>Printed mana symbols in Scryfall notation, including an empty string for no cost.</summary>
     public string? ManaCost { get; init; }

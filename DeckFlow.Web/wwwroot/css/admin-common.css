@@ -251,6 +251,22 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-maintenance__actions label { display: inline-flex; align-items: center; min-height: 44px; gap: var(--space-xs); }
 .admin-shell .admin-maintenance__actions input[type="checkbox"] { min-height: 0; }
 .admin-shell .admin-maintenance__hint { color: var(--muted, inherit); font-size: var(--text-label); }
+
+.admin-shell .admin-schedule,
+.admin-shell .admin-schedule .admin-action-form { display: grid; gap: var(--space-md); }
+.admin-shell .admin-schedule > p,
+.admin-shell .admin-schedule .detail-grid,
+.admin-shell .admin-schedule .admin-action-form,
+.admin-shell .admin-schedule .admin-maintenance__actions,
+.admin-shell .admin-schedule .admin-field { margin: 0; }
+.admin-shell .admin-schedule .detail-grid { grid-template-columns: fit-content(50%) minmax(0, 1fr); }
+.admin-shell .admin-schedule .detail-grid dd { margin: 0; overflow-wrap: anywhere; }
+.admin-shell .admin-schedule .detail-grid,
+.admin-shell .admin-schedule .admin-action-form label,
+.admin-shell .admin-schedule select,
+.admin-shell .admin-schedule .admin-button { font-size: var(--text-body); line-height: var(--text-body-leading); }
+.admin-shell .admin-schedule select { align-self: flex-start; min-width: var(--space-3xl); margin-bottom: 0; }
+.admin-shell .admin-schedule .admin-button { justify-self: start; }
 .admin-shell .admin-harvest__export-form { display: inline-block; margin-left: var(--space-sm); }
 
 @media (max-width: 640px) {
@@ -562,8 +578,10 @@ a:hover { text-decoration: underline; }
 /* Why: glyph gives warnings a non-color cue. */
 .admin-shell .admin-badge--alert::before { content: "⚠ "; }
 .admin-shell .admin-meta { color: var(--muted); font-size: var(--text-small); }
-/* Why anywhere, not break-word: tables without a scroll wrapper (Feedback emails) would push the page sideways at narrow desktop widths; the KB title and source opt into break-word inside their wrapper. */
+/* Why anywhere, not break-word: tables without a scroll wrapper (Feedback emails) would push the page sideways at narrow desktop widths. */
 .admin-shell .admin-table td { overflow-wrap: anywhere; }
+/* Why: a table in a horizontal scroll wrapper keeps whole words and scrolls instead. The anywhere value let auto table layout squeeze short columns to one character and split words between letters. */
+.admin-shell .admin-table-scroll .admin-table td { overflow-wrap: break-word; }
 .admin-shell .admin-button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; touch-action: manipulation; font-size: var(--text-label); }
 .admin-shell .admin-button--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .admin-shell .admin-button--primary:hover { filter: brightness(1.1); }

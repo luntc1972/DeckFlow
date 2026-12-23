@@ -195,6 +195,12 @@ public sealed record SpellRequirement
     /// <summary>Total mana value — the turn the spell is cast on curve.</summary>
     public required int ManaValue { get; init; }
 
+    /// <summary>The printed mana value when it differs from the modeled cast cost.</summary>
+    internal int? PrintedManaValue { get; init; }
+
+    /// <summary>Number of copies of this spell in the deck.</summary>
+    internal int Quantity { get; init; } = 1;
+
     /// <summary>Colored pip counts by color (omit colors with zero pips).</summary>
     public required IReadOnlyDictionary<ManaColor, int> Pips { get; init; }
 
@@ -239,6 +245,15 @@ public sealed record SpellRequirement
     /// existing construction and JSON round-trips are unaffected.
     /// </summary>
     public bool IsInteractionSpell { get; init; }
+
+    private bool _isFinisher;
+
+    /// <summary>True for a non-commander spell with pre-permanent-gate Payoff merit.</summary>
+    public bool IsFinisher
+    {
+        get => _isFinisher && !IsCommander;
+        init => _isFinisher = value;
+    }
 
     /// <summary>True when this requirement is the deck's commander (or a partner/background).</summary>
     public bool IsCommander { get; init; }
@@ -453,7 +468,7 @@ public sealed record CostReducer
 /// A one-shot burst-mana spell (instant/sorcery ritual): cast the same turn as a payoff, it adds
 /// <see cref="ProducedAmount"/> mana of <see cref="ProducedColors"/> for that turn only, then is
 /// consumed. Its own cost (<see cref="OwnPips"/> / <see cref="OwnManaValue"/>) must be payable from
-/// the board that turn. Net gain over its own cost is <see cref="NetMana"/> (&gt; 0 by construction).
+/// the board that turn. Scaling rituals determine their net gain from the board and drawn cards.
 /// </summary>
 public sealed record OneShotMana
 {
@@ -463,7 +478,7 @@ public sealed record OneShotMana
     /// <summary>Colors the ritual's "Add {…}" clause produces (may include Colorless).</summary>
     public required IReadOnlyList<ManaColor> ProducedColors { get; init; }
 
-    /// <summary>Total mana the "Add {…}" clause produces (e.g. Dark Ritual = 3).</summary>
+    /// <summary>Total mana produced for a fixed ritual, or mana per creature card or land for a scaling ritual.</summary>
     public required int ProducedAmount { get; init; }
 
     /// <summary>Hard colored pips of the ritual's own mana cost (for the sim's own-cost gate).</summary>
@@ -472,8 +487,11 @@ public sealed record OneShotMana
     /// <summary>Mana value of the ritual's own cost.</summary>
     public required int OwnManaValue { get; init; }
 
-    /// <summary>Net mana gained over the ritual's own cost (<see cref="ProducedAmount"/> − <see cref="OwnManaValue"/>).</summary>
+    /// <summary>Net mana gained for a fixed ritual (<see cref="ProducedAmount"/> − <see cref="OwnManaValue"/>).</summary>
     public int NetMana => ProducedAmount - OwnManaValue;
+
+    /// <summary>The additional cast-attempt condition for the burst.</summary>
+    public OneShotManaCondition Condition { get; init; }
 }
 
 /// <summary>
@@ -493,6 +511,9 @@ public sealed record ManabaseDeck
 
     /// <summary>Colored spells whose castability we want to check.</summary>
     public required IReadOnlyList<SpellRequirement> Spells { get; init; }
+
+    /// <summary>Variable-cost creatures modeled at X = 1 for the conditional ritual census.</summary>
+    internal IReadOnlyList<SpellRequirement> VariableCostRitualCreatures { get; init; } = [];
 
     /// <summary>Mean mana value of the non-land cards.</summary>
     public required double AverageManaValue { get; init; }
@@ -537,6 +558,9 @@ public sealed record ManabaseDeck
     /// <c>.planning/captures/manabase-ritual-burst-mana-spec.md</c>.
     /// </summary>
     public IReadOnlyList<OneShotMana> OneShots { get; init; } = Array.Empty<OneShotMana>();
+
+    /// <summary>Number of fixed, net-positive rituals eligible for land-target credit.</summary>
+    public int UnconditionalOneShotCount => OneShots.Count(ritual => ritual.Condition == OneShotManaCondition.None);
 
     /// <summary>
     /// Count of cheap non-land scry spell copies (mana value ≤ 2, real "scry N" oracle text after

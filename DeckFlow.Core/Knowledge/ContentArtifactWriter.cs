@@ -34,16 +34,18 @@ public static class ContentArtifactWriter
     }
 
     /// <summary>
-    /// Renders artifact text from metadata, summary text, and in-memory clip results.
+    /// Renders artifact text from metadata, summary text, clip results, and optional principles.
     /// </summary>
     /// <param name="metadata">Artifact front matter metadata.</param>
     /// <param name="summary">Standalone summary text.</param>
     /// <param name="clips">In-memory clip excerpts with nullable timestamps.</param>
-    /// <returns>Markdown artifact text matching the locked Content KB layout.</returns>
+    /// <param name="principles">Optional deck-building principles and instructions.</param>
+    /// <returns>Markdown artifact text matching the Content KB layout.</returns>
     public static string ToText(
         ContentArtifactMetadata metadata,
         string summary,
-        IReadOnlyList<(int? TimestampSeconds, string Excerpt)> clips)
+        IReadOnlyList<(int? TimestampSeconds, string Excerpt)> clips,
+        IReadOnlyList<PrincipleItem>? principles = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentException.ThrowIfNullOrWhiteSpace(summary);
@@ -71,6 +73,26 @@ public static class ContentArtifactWriter
         builder.AppendLine();
         builder.AppendLine(summary);
         builder.AppendLine();
+        if (principles is { Count: > 0 })
+        {
+            builder.AppendLine("## Principles and Instructions");
+            builder.AppendLine();
+            foreach (var principle in principles)
+            {
+                builder.Append("### ").AppendLine(DistillationValidation.NormalizeReason(principle.Heading));
+                builder.AppendLine();
+                if (principle.TimestampSeconds is { } timestampSeconds)
+                {
+                    builder.Append("**[")
+                        .Append(FormatClipTimestamp(timestampSeconds))
+                        .AppendLine("]**");
+                }
+
+                builder.AppendLine(principle.Body);
+                builder.AppendLine();
+            }
+        }
+
         builder.AppendLine("## Key Clips");
         builder.AppendLine();
 
@@ -147,6 +169,35 @@ public static class ContentArtifactWriter
         Directory.CreateDirectory(parent);
         File.WriteAllText(outputPath, promptText);
         return outputPath;
+    }
+
+    internal static async Task PublishRevisionAsync(
+        string artifactRoot,
+        string sourceSlug,
+        string videoId,
+        string artifactText,
+        string? promptText,
+        Func<Task> commit,
+        Action<Exception, string> reportRollbackFailure,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(artifactRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(artifactText);
+
+        var (safeSourceSlug, artifactName) = BuildArtifactSegments(sourceSlug, videoId);
+        var (_, promptName) = BuildPromptSegments(sourceSlug, videoId);
+        var directory = Path.GetFullPath(Path.Combine(artifactRoot, safeSourceSlug));
+        var artifactPath = Path.Combine(directory, artifactName);
+        var promptPath = Path.Combine(directory, promptName);
+        var files = new List<(string Path, string Text)> { (artifactPath, artifactText) };
+        if (!string.IsNullOrWhiteSpace(promptText))
+        {
+            files.Add((promptPath, promptText));
+        }
+
+        Directory.CreateDirectory(directory);
+        await new StagedFilePublication(files, commit, reportRollbackFailure)
+            .PublishAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // Why: WriteFile and ComputeRelativeArtifactPath must agree on the on-disk layout or the

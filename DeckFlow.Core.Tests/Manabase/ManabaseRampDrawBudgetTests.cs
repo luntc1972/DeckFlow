@@ -262,6 +262,24 @@ public sealed class ManabaseRampDrawBudgetTests
         Assert.Equal(1.0, deck.DrawPieceCount);
         Assert.Equal(0, deck.RampAndDrawUnderThree);
     }
+    [Fact]
+    public void Classify_Recruit_CountsTowardDrawBandButNotKarstenCredit()
+    {
+        var card = new CardFact
+        {
+            Name = "The Queen of Dale",
+            Quantity = 1,
+            ManaValue = 2,
+            TypeLine = "Legendary Creature — Human Noble",
+            OracleText = "Whenever an opponent casts their first noncreature spell each turn, you recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+        };
+
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[] { card }, isSingleton: true, rampCreditV2: true);
+
+        Assert.Equal(0, deck.RampAndDrawUnderThree);
+        Assert.Equal(1.0, deck.DrawPieceCount);
+    }
+
     [Theory]
     [InlineData("Connive.")]
     [InlineData("create your choice of a Clue token, a Food token, or a Treasure token")]

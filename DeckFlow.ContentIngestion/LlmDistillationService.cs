@@ -14,9 +14,6 @@ namespace DeckFlow.ContentIngestion;
 public sealed class LlmDistillationService : ILlmDistillationService
 {
     private const string Model = "gpt-4o-mini";
-    private const int SummaryMaxOutputTokens = 400;
-    private const int ClipsMaxOutputTokens = 1200;
-    private const int TagsMaxOutputTokens = 200;
     private const string OpenAiApiKeyEnvironmentKey = "OPENAI_API_KEY";
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -56,7 +53,7 @@ public sealed class LlmDistillationService : ILlmDistillationService
             DistillationSchemas.SummarySystemPrompt,
             "summary",
             DistillationSchemas.SummarySchema,
-            SummaryMaxOutputTokens,
+            DistillationValidation.SummaryMaxOutputTokens,
             cancellationToken).ConfigureAwait(false);
 
         return new SummaryResult(
@@ -76,11 +73,31 @@ public sealed class LlmDistillationService : ILlmDistillationService
             DistillationSchemas.ClipsSystemPrompt,
             "clips",
             DistillationSchemas.ClipsSchema,
-            ClipsMaxOutputTokens,
+            DistillationValidation.ClipsMaxOutputTokens,
             cancellationToken).ConfigureAwait(false);
 
         return new ClipsResult(
             DistillationValidation.SanitizeClips(extracted.Payload.Clips),
+            extracted.Usage);
+    }
+
+    /// <inheritdoc />
+    public async Task<PrinciplesResult> ExtractPrinciplesAsync(
+        string transcript,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(transcript);
+
+        var extracted = await ExtractJsonAsync<PrinciplesPayload>(
+            transcript,
+            DistillationSchemas.PrinciplesSystemPrompt,
+            "principles",
+            DistillationSchemas.PrinciplesSchema,
+            DistillationValidation.PrinciplesMaxOutputTokens,
+            cancellationToken).ConfigureAwait(false);
+
+        return new PrinciplesResult(
+            DistillationValidation.SanitizePrinciples(extracted.Payload.Principles),
             extracted.Usage);
     }
 
@@ -92,6 +109,7 @@ public sealed class LlmDistillationService : ILlmDistillationService
         ArgumentException.ThrowIfNullOrWhiteSpace(transcript);
 
         var summary = await SummarizeAsync(transcript, cancellationToken).ConfigureAwait(false);
+        var principles = await ExtractPrinciplesAsync(transcript, cancellationToken).ConfigureAwait(false);
         var clips = await ExtractClipsAsync(transcript, cancellationToken).ConfigureAwait(false);
         var tags = await InferTagsAsync(transcript, cancellationToken).ConfigureAwait(false);
 
@@ -102,8 +120,11 @@ public sealed class LlmDistillationService : ILlmDistillationService
             tags.Bracket,
             tags.CardCategory,
             new TokenUsage(
-                summary.Usage.InputTokens + clips.Usage.InputTokens + tags.Usage.InputTokens,
-                summary.Usage.OutputTokens + clips.Usage.OutputTokens + tags.Usage.OutputTokens));
+                summary.Usage.InputTokens + principles.Usage.InputTokens + clips.Usage.InputTokens + tags.Usage.InputTokens,
+                summary.Usage.OutputTokens + principles.Usage.OutputTokens + clips.Usage.OutputTokens + tags.Usage.OutputTokens))
+        {
+            Principles = principles.Principles,
+        };
     }
 
     /// <inheritdoc />
@@ -118,7 +139,7 @@ public sealed class LlmDistillationService : ILlmDistillationService
             DistillationSchemas.TagsSystemPrompt,
             "tags",
             DistillationSchemas.TagsSchema,
-            TagsMaxOutputTokens,
+            DistillationValidation.TagsMaxOutputTokens,
             cancellationToken).ConfigureAwait(false);
         var sanitized = DistillationValidation.SanitizeTags(extracted.Payload);
 

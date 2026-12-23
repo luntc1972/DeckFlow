@@ -21,8 +21,10 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.CircuitBreaker;
 using Polly.Registry;
+using System.CommandLine;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using DeckFlow.Core.Analysis.Comparison;
 using DeckFlow.Core.Analysis.Packets;
@@ -102,6 +104,115 @@ public sealed class AgentToolHostTests : IDisposable
         var exception = Assert.Throws<CategoryKnowledgeUnavailableException>(() => AgentToolHost.Build(Options(AgentKnowledgeSource.Local)));
         Assert.Equal(CategoryKnowledgeUnavailableReason.Unreachable, exception.Reason);
         Assert.Contains(Path.Combine(_directory, "category-knowledge.db"), exception.Message);
+    }
+
+    /// <summary>Checks that the one-argument factory honors the optional knowledge setting.</summary>
+    [Fact]
+    public void Build_OptionalLocalKnowledgeWithoutFile_BuildsWithoutCreatingFile()
+    {
+        var options = Options(AgentKnowledgeSource.Local) with { NeedsLocalKnowledge = false };
+
+        using var provider = AgentToolHost.Build(options);
+
+        Assert.IsType<NoOpCategoryObservationWriter>(provider.GetRequiredService<ICategoryObservationWriter>());
+        Assert.IsType<AgentCommandKnowledgeReader>(provider.GetRequiredService<ICategoryKnowledgeReader>());
+        Assert.Null(provider.GetService<ICategoryKnowledgeStore>());
+        Assert.False(File.Exists(Path.Combine(_directory, "category-knowledge.db")));
+    }
+
+    /// <summary>Checks that the sealed overload obeys its explicit knowledge requirement.</summary>
+    [Fact]
+    public void Build_SealedLocalKnowledgeRequiredWithOptionalProperty_ThrowsUnavailable()
+    {
+        var options = Options(AgentKnowledgeSource.Local) with { NeedsLocalKnowledge = false };
+
+        var exception = Assert.Throws<CategoryKnowledgeUnavailableException>(() => AgentToolHost.Build(
+            options, requestBudget: null, sealedFlags: new Dictionary<string, bool>(), needsLocalKnowledge: true));
+
+        Assert.Equal(CategoryKnowledgeUnavailableReason.Unreachable, exception.Reason);
+        Assert.Contains(Path.Combine(_directory, "category-knowledge.db"), exception.Message);
+    }
+
+    /// <summary>Checks that pasted decks reach their tool service with or without a knowledge file.</summary>
+    [Theory]
+    [InlineData("bracket", false)]
+    [InlineData("compare", false)]
+    [InlineData("diff", false)]
+    [InlineData("bracket", true)]
+    [InlineData("compare", true)]
+    [InlineData("diff", true)]
+    public async Task Tool_PastedDecksWithOptionalLocalKnowledge_ReachesToolService(string tool, bool existingKnowledge)
+    {
+        const string reachedService = "Reached the deck tool service.";
+        if (existingKnowledge)
+        {
+            await CreateKnowledgeAsync();
+        }
+
+        var deckFile = Path.Combine(_directory, "deck.txt");
+        await File.WriteAllTextAsync(deckFile, "1 Sol Ring");
+        using var stdin = new StringReader("1 Island");
+        using var stdout = new StringWriter();
+        var (serviceType, args) = tool switch
+        {
+            "bracket" => (typeof(IBracketClassificationService), new[] { "--deck", "-" }),
+            "compare" => (typeof(IDeckComparisonService),
+                new[] { "--deck-a", "-", "--deck-b", deckFile, "--bracket-a", "3", "--bracket-b", "3" }),
+            "diff" => (typeof(IDeckSyncService), new[] { "--moxfield", "-", "--archidekt", deckFile }),
+            _ => throw new ArgumentOutOfRangeException(nameof(tool)),
+        };
+        var root = new RootCommand
+        {
+            AgentToolCommands.Build(options => AgentToolHost.Build(options, requestBudget: null,
+                needsLocalKnowledge: options.NeedsLocalKnowledge, configureServices: services =>
+                    services.AddScoped(serviceType, _ => throw new AgentToolInputException(reachedService))),
+                (_, _) => Task.CompletedTask, _ => null, stdout, TextWriter.Null, stdin)
+        };
+
+        var exit = await AgentToolCommandLine.InvokeAsync(root,
+            ["tool", tool, "--knowledge-source", "local", "--data-dir", _directory, .. args]);
+
+        Assert.True(exit == AgentToolExitCodes.ToolError, $"Unexpected exit code {exit}. {stdout}");
+        using var json = JsonDocument.Parse(stdout.ToString());
+        var error = json.RootElement.GetProperty("error");
+        Assert.Equal("input", error.GetProperty("code").GetString());
+        Assert.Equal(reachedService, error.GetProperty("message").GetString());
+        Assert.Equal(existingKnowledge, File.Exists(Path.Combine(_directory, "category-knowledge.db")));
+    }
+
+    /// <summary>Checks the required-knowledge command's behavior for both local database states.</summary>
+    [Theory]
+    [InlineData(false, AgentToolExitCodes.KnowledgeUnavailable)]
+    [InlineData(true, AgentToolExitCodes.Ok)]
+    public async Task CommanderCategories_LocalKnowledgeFileState_ReturnsExpectedExitCode(bool existingKnowledge, int expectedExit)
+    {
+        if (existingKnowledge)
+        {
+            await CreateKnowledgeAsync();
+        }
+
+        using var stdout = new StringWriter();
+        var root = new RootCommand
+        {
+            AgentToolCommands.Build(options => AgentToolHost.Build(options, requestBudget: null,
+                needsLocalKnowledge: options.NeedsLocalKnowledge), (_, _) => Task.CompletedTask, _ => null,
+                stdout, TextWriter.Null, TextReader.Null)
+        };
+
+        var exit = await AgentToolCommandLine.InvokeAsync(root,
+            ["tool", "commander-categories", "--commander", "Atraxa", "--knowledge-source", "local", "--data-dir", _directory]);
+
+        Assert.True(exit == expectedExit, $"Expected exit code {expectedExit}, got {exit}. {stdout}");
+        var knowledgePath = Path.Combine(_directory, "category-knowledge.db");
+        Assert.Equal(existingKnowledge, File.Exists(knowledgePath));
+        using var json = JsonDocument.Parse(stdout.ToString());
+        Assert.Equal(existingKnowledge, json.RootElement.GetProperty("ok").GetBoolean());
+        if (!existingKnowledge)
+        {
+            var error = json.RootElement.GetProperty("error");
+            Assert.Equal("knowledge-unavailable", error.GetProperty("code").GetString());
+            Assert.Equal($"local category-knowledge.db not found at {knowledgePath}", error.GetProperty("message").GetString());
+        }
     }
 
     [Fact]

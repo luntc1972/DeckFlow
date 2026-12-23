@@ -51,9 +51,10 @@ public static class HarvestServiceCollectionExtensions
 
         services.AddHostedService<HarvestScheduleService>();
         services.AddOptions<BoardRoleSummaryScheduleOptions>()
-            .Validate(options => options.UtcHour is >= 0 and <= 23 && options.RetryDelayMinutes > 0,
-                "Board-role summary UTC hour must be 0–23 and retry delay must be positive.")
+            .Validate(options => options.RetryDelayMinutes > 0,
+                "Board-role summary retry delay must be positive.")
             .ValidateOnStart();
+        services.AddSingleton<IBoardRoleSummaryScheduleStore, BoardRoleSummaryScheduleStore>();
         services.AddHostedService<BoardRoleSummaryScheduleService>();
 
         return services;

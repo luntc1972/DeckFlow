@@ -63,6 +63,7 @@ public sealed class PublishPrivateRootExportTests
             var options = new ContentKbOrchestratorOptions { ArtifactRoot = root };
             var orchestrator = new ContentKbOrchestrator(
                 Unused<IContentSourceStore>(), Unused<IContentVideoStore>(), store,
+                Unused<IContentRevisionPublisher>(),
                 Unused<IBlockedVideoStore>(), Unused<IContentHarvestRunStore>(),
                 Unused<ILlmSpendLedger>(), Unused<IWhisperSpendLedger>(), Unused<ILlmDistillationService>(),
                 Unused<IYouTubeChannelVideoLister>(), Unused<ITranscriptSource>(), Unused<IFfmpegAudioChunker>(),
@@ -123,6 +124,7 @@ public sealed class PublishPrivateRootExportTests
             var options = new ContentKbOrchestratorOptions { ArtifactRoot = root };
             var orchestrator = new ContentKbOrchestrator(
                 Unused<IContentSourceStore>(), Unused<IContentVideoStore>(), store,
+                Unused<IContentRevisionPublisher>(),
                 Unused<IBlockedVideoStore>(), Unused<IContentHarvestRunStore>(),
                 Unused<ILlmSpendLedger>(), Unused<IWhisperSpendLedger>(), Unused<ILlmDistillationService>(),
                 Unused<IYouTubeChannelVideoLister>(), Unused<ITranscriptSource>(), Unused<IFfmpegAudioChunker>(),

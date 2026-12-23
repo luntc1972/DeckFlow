@@ -110,6 +110,73 @@ public sealed class AgentCliFailuresTests
         Assert.DoesNotContain("/home/jane/x", failure.Sentence);
     }
 
+    [Fact]
+    public void Create_SchemaVersionEchoesKeyFile_RedactsSentenceAndDetails()
+    {
+        var invocation = Invocation with { ApiKeyFile = "zebra-dir/home/key" };
+        var run = Run with
+        {
+            Stdout = Encoding.UTF8.GetBytes(
+                """{"schemaVersion":"zebra-dir/home/key /home/x","command":"status"}""")
+        };
+        var parse = AgentCliEnvelopeParser.Parse(run, invocation);
+
+        var failure = AgentCliFailures.Create(invocation, run, parse, Outcome, null);
+
+        Assert.Contains("""received "<redacted>.""", failure.Sentence);
+        Assert.Contains(new AgentCliFailureDetail("Schema version", "\"<redacted>"), failure.Details);
+        Assert.All(failure.Details, detail => Assert.DoesNotContain("zebra-dir", detail.Value));
+    }
+
+    [Fact]
+    public void Create_SchemaVersionTruncatesKeyFile_SuppressesFragment()
+    {
+        var invocation = Invocation with { ApiKeyFile = "zebra-dir/home/long-category-credentials.txt" };
+        var run = Run with
+        {
+            Stdout = Encoding.UTF8.GetBytes(
+                """{"schemaVersion":"zebra-dir/home/long-category-credentials.txt","command":"status"}""")
+        };
+        var parse = AgentCliEnvelopeParser.Parse(run, invocation);
+
+        var failure = AgentCliFailures.Create(invocation, run, parse, Outcome, null);
+
+        Assert.Contains("received <redacted>.", failure.Sentence);
+        Assert.Contains(new AgentCliFailureDetail("Schema version", "<redacted>"), failure.Details);
+    }
+
+    [Fact]
+    public void Create_StartProblemEchoesKeyFile_RedactsSentence()
+    {
+        const string keyFile = "zebra-creds.txt";
+        var invocation = Invocation with { ApiKeyFile = keyFile };
+        var run = Run with
+        {
+            Completion = AgentCliCompletion.FailedToStart,
+            StartProblem = $"Could not start with {keyFile}."
+        };
+        var parse = new AgentCliEnvelopeParseResult(null, AgentCliEnvelopeProblem.FailedToStart, null);
+
+        var failure = AgentCliFailures.Create(invocation, run, parse, Outcome, null);
+
+        Assert.Equal("Could not start with <redacted>.", failure.Sentence);
+        Assert.All(failure.Details, detail => Assert.DoesNotContain(keyFile, detail.Value));
+    }
+
+    [Fact]
+    public void CliErrorCodeOf_CodeEqualsTrimmedKeyFile_ReturnsNone()
+    {
+        var run = Run with
+        {
+            Stdout = Encoding.UTF8.GetBytes(
+                """{"schemaVersion":1,"command":"status","ok":false,"error":{"code":"zebra-creds"}}""")
+        };
+        var parse = AgentCliEnvelopeParser.Parse(run, Invocation);
+
+        Assert.Equal("zebra-creds", AgentCliFailures.CliErrorCodeOf(parse, null));
+        Assert.Equal("none", AgentCliFailures.CliErrorCodeOf(parse, " zebra-creds "));
+    }
+
     /// <summary>Verifies completion and protocol problems receive the corresponding Studio sentence.</summary>
     [Theory]
     [InlineData(nameof(AgentCliCompletion.FailedToStart), nameof(AgentCliEnvelopeProblem.FailedToStart), "The selected CLI could not start.")]
@@ -173,6 +240,38 @@ public sealed class AgentCliFailuresTests
 
         var entry = Assert.Single(provider.Logger.Entries);
         Assert.Contains(@"arguments status <path> --option=<path> <run root> <path> Bearer <redacted>, stderr", entry.Message);
+    }
+
+    [Fact]
+    public void WriteWarning_ArgumentEchoesKeyFile_RedactsArgument()
+    {
+        const string keyFile = @"zebra-dir\Users\creds.txt";
+        using var provider = new CapturingLoggerProvider();
+        var invocation = Invocation with
+        {
+            Arguments = ["status", "--file=zebra-dir/Users/creds.txt"],
+            ApiKeyFile = keyFile
+        };
+
+        AgentCliFailureLog.WriteWarning(provider.Logger, invocation, Run.Completion, Run.ExitCode, "none", "", null);
+
+        Assert.Contains("arguments status --file=<redacted>, stderr", Assert.Single(provider.Logger.Entries).Message);
+    }
+
+    [Fact]
+    public void WriteWarning_ExpectedCommandEchoesKeyFile_RedactsCommand()
+    {
+        const string keyFile = "zebra-dir/home/creds.txt";
+        using var provider = new CapturingLoggerProvider();
+        var invocation = Invocation with
+        {
+            ExpectedCommand = keyFile,
+            ApiKeyFile = keyFile
+        };
+
+        AgentCliFailureLog.WriteWarning(provider.Logger, invocation, Run.Completion, Run.ExitCode, "none", "", null);
+
+        Assert.Contains($"call {Invocation.OperationId} <redacted> failed", Assert.Single(provider.Logger.Entries).Message);
     }
 
     /// <summary>Verifies separated secret values and all later arguments are dropped.</summary>

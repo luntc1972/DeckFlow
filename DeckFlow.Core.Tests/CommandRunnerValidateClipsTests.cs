@@ -54,6 +54,7 @@ public sealed class CommandRunnerValidateClipsTests
             sourceStore,
             videoStore,
             indexStore,
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),

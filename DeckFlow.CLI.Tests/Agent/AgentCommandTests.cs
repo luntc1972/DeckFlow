@@ -1680,6 +1680,31 @@ public sealed partial class AgentCommandTests
     }
 
     [Fact]
+    public async Task Observe_CutLabCategoryRedirect_ReportsStoredGuidanceInErrorAndStatus()
+    {
+        using var run = new Fixture(knowledgeSource: AgentProvider.ProductionCategories, requests: new ConcurrentQueue<Uri>(),
+            fullDeck: FullDeckCards(oversized: true), categoryRedirect: new Uri("https://prefix-Fixture-Key.test/final?fixture-key"));
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+
+        AssertError(response, "observe", nameof(AgentErrorCode.ObservationFailed), AgentCommandExitCodes.Rejected);
+        Assert.Equal(JsonValueKind.Null, response.Json.GetProperty("data").ValueKind);
+        var stored = Assert.Single(run.State.ObservationHealth, entry => entry.Tool == "cutlab").Reason;
+        Assert.Contains("knowledge-unavailable: Redirected", stored);
+        Assert.Contains("prefix-[redacted].test", stored);
+        Assert.Contains("Set DECKFLOW_AGENT_API_URL to the final address", stored);
+        Assert.Equal(stored, Text(response.Json.GetProperty("error"), "message"));
+
+        var status = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
+        var health = Assert.Single(status.GetProperty("status").GetProperty("evidence")
+            .GetProperty("observationHealth").EnumerateArray(), entry => Text(entry, "tool") == "cutlab");
+        Assert.Equal(stored, Text(health, "reason"));
+        Assert.DoesNotContain("fixture-key", response.Json.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("fixture-key", status.GetRawText(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Observe_CutLabSpellbookErrorAndEdhrecSuppression_RecordsBothReasons()
     {
         using var run = new Fixture(knowledgeSource: AgentProvider.ProductionCategories,
@@ -2393,6 +2418,7 @@ public sealed partial class AgentCommandTests
         private readonly ConcurrentQueue<Uri>? _requests;
         private readonly AgentGoalEvidenceProducerFixture? _goalEvidenceProducer;
         private readonly HttpStatusCode _spellbookStatusCode;
+        private readonly Uri? _categoryRedirect;
         private readonly Func<HttpMessageHandler>? _candidateTransport;
         private readonly int _candidateRequestCap;
 
@@ -2405,12 +2431,14 @@ public sealed partial class AgentCommandTests
             int observations = 10, int acceptedRevisions = 6, HttpStatusCode spellbookStatusCode = HttpStatusCode.OK,
             Func<AgentCommandRunSpec, AgentCommandRunSpec>? configureSpec = null,
             Func<HttpMessageHandler>? candidateTransport = null, int candidateRequestCap = AgentCostTable.MaxNestedRequests,
-            string commanderTypeLine = "Legendary Creature — Human", bool verifyCommanderIdentity = true)
+            string commanderTypeLine = "Legendary Creature — Human", bool verifyCommanderIdentity = true,
+            Uri? categoryRedirect = null)
         {
             _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name),
                 resolveReplacement, commanderTypeLine, verifyCommanderIdentity);
             _deckTools = deckTools;
             _spellbookStatusCode = spellbookStatusCode;
+            _categoryRedirect = categoryRedirect;
             _requests = requests;
             Spec = new AgentCommandRunSpec
             {
@@ -2657,7 +2685,7 @@ public sealed partial class AgentCommandTests
                         return runner.RunStructuredAsync(invocation, invoke, token);
                     },
                     transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards,
-                        spellbookStatusCode: _spellbookStatusCode),
+                        spellbookStatusCode: _spellbookStatusCode, categoryRedirect: _categoryRedirect),
                     sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags);
 
                 static string? GetEnvironment(string name) => name switch
@@ -2696,7 +2724,7 @@ public sealed partial class AgentCommandTests
 
     private sealed class DeckToolTransport(ConcurrentQueue<Uri> requests,
         IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards, Task? rulesLandingPage = null,
-        HttpStatusCode spellbookStatusCode = HttpStatusCode.OK) : HttpMessageHandler
+        HttpStatusCode spellbookStatusCode = HttpStatusCode.OK, Uri? categoryRedirect = null) : HttpMessageHandler
     {
         internal const string CategoryHost = "observe-categories.example";
         private const string RulesText = """
@@ -2727,6 +2755,11 @@ public sealed partial class AgentCommandTests
         {
             var uri = request.RequestUri!;
             requests.Enqueue(uri);
+            if (uri.Host == CategoryHost && categoryRedirect is not null)
+            {
+                return new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = categoryRedirect } };
+            }
+
             switch (uri.Host, uri.AbsolutePath.Split('/').Last(segment => segment.Length > 0))
             {
                 case (CategoryHost, "card-categories"):

@@ -188,7 +188,7 @@ Catalog legality and color identity come from the card resolved by Scryfall ID. 
 
 ## Result and exit status
 
-The JSON envelope from `AgentCommands.cs` contains `schemaVersion` (currently 1), `command`, `ok`, `runId`, `revisionId`, `baseRevisionId`, `previewId`, `data`, `status`, and `error` (null or an object with `code` and `message`). Context IDs, data, and status may be null. Check the exit code and envelope. An `ok: true` result confirms command completion. Check the stored evaluation and stopping reason before reporting strategic success.
+The JSON envelope from `AgentCommands.cs` contains `schemaVersion` (currently 1), `command`, `ok`, `runId`, `revisionId`, `baseRevisionId`, `previewId`, `data`, `status`, `error` (null or an object with `code` and `message`), and `warnings` (an array of strings, present only when at least one warning was recorded). Context IDs, data, and status may be null. Check the exit code and envelope. An `ok: true` result confirms command completion. Check the stored evaluation and stopping reason before reporting strategic success.
 
 On a successful `finish`, `data.outcome` gives the `selectedRevisionId`, `isFinalized`, and selected `decklist` as card IDs, quantities, and zones. `appliedRevisions` lists each applied revision with its base revision ID, `adds`, `removes` with `comboImpact`, and any `rationale` as untrusted text. `isInSelectedLineage` is true for the selected revision and its ancestors and false for applied revisions on discarded branches. Use the flag when explaining which changes contributed to the final deck.
 

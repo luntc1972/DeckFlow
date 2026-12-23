@@ -1,0 +1,584 @@
+using Bunit;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Shared.Agent;
+using DeckFlow.Studio.ViewModels.Agent;
+using Microsoft.AspNetCore.Components.Web;
+
+namespace DeckFlow.Studio.Tests;
+
+/// <summary>Exercises the new-run wizard from deck source through request review.</summary>
+public sealed class AgentRunSetupWizardTests : BunitContext
+{
+    private const string Focus = "Blazor._internal.domWrapper.focus";
+    private const string Url = "https://archidekt.com/decks/123";
+    private static readonly Guid CommanderId = Guid.Parse("b3694291-47f0-4644-8d9c-24587506ad3a");
+    private static readonly Guid CandidateId = Guid.Parse("4b830bf7-ac68-4ebc-8f48-cba2b9c13269");
+    private static readonly Guid UnapprovedCandidateId = Guid.Parse("0155b760-5d08-4b4b-9e2d-d12a024a6358");
+
+    /// <summary>Sets up focus calls from wizard navigation.</summary>
+    public AgentRunSetupWizardTests()
+    {
+        JSInterop.SetupVoid(Focus, _ => true).SetVoidResult();
+    }
+
+    [Fact]
+    public void DraftDeck_UrlEnter_ShowsSummaryBeforeContinue()
+    {
+        var requests = new List<AgentDraftRunSpecRequest>();
+        var wizard = OpenWizard(requests.Add);
+
+        Assert.Equal(new[] { "Deck URL", "Pasted decklist" },
+            wizard.FindAll("select option").Select(option => option.TextContent));
+        Assert.Equal("Url", ((AngleSharp.Html.Dom.IHtmlSelectElement)wizard.Find("select")).Value);
+        Assert.Empty(wizard.FindAll("textarea"));
+        AssertHint(wizard, "Draft deck", "Enter a deck URL or decklist.");
+        AssertHint(wizard, "Continue", "Draft the deck before you continue.");
+
+        var field = wizard.Find("input[type=url]");
+        field.Input(Url);
+        AssertHint(wizard, "Continue", "Draft the deck before you continue.");
+        Assert.Empty(requests);
+        wizard.Find("input[type=url]").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        var request = Assert.Single(requests);
+        Assert.Equal(AgentDraftDeckSourceKind.Url, request.SourceKind);
+        Assert.Equal(Url, request.Source);
+        Assert.Contains("Step 1 of 4", wizard.Markup);
+        Assert.Contains("Imported cards: 1", wizard.Markup);
+        Assert.Contains("Unresolved card: Unknown card", wizard.Markup);
+        Assert.Contains("Skipped card: Another card", wizard.Markup);
+
+        Button(wizard, "Continue").Click();
+        Assert.Contains("Step 2 of 4", wizard.Markup);
+        Assert.Single(requests);
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("Tab")]
+    public void DraftDeck_UrlNonEnterKey_DoesNotDraft(string key)
+    {
+        var requests = new List<AgentDraftRunSpecRequest>();
+        var wizard = OpenWizard(requests.Add);
+        wizard.Find("input[type=url]").Input(Url);
+
+        wizard.Find("input[type=url]").KeyDown(new KeyboardEventArgs { Key = key });
+
+        Assert.Empty(requests);
+        AssertHint(wizard, "Continue", "Draft the deck before you continue.");
+    }
+
+    [Fact]
+    public void DraftDeck_SourceChanges_ClearsSummaryAndKeepsSourceKindsSeparate()
+    {
+        var requests = new List<AgentDraftRunSpecRequest>();
+        var wizard = OpenWizard(requests.Add);
+        DraftUrl(wizard);
+        wizard.Find("input[type=url]").Input(Url + "4");
+        Assert.DoesNotContain("Imported cards:", wizard.Markup);
+        AssertHint(wizard, "Continue", "Draft the deck before you continue.");
+        Button(wizard, "Draft deck").Click();
+        wizard.Find("select").Change("DecklistText");
+
+        Assert.Empty(wizard.FindAll("input[type=url]"));
+        Assert.Empty(wizard.Find("textarea").TextContent);
+        Assert.DoesNotContain("Imported cards:", wizard.Markup);
+        AssertHint(wizard, "Continue", "Draft the deck before you continue.");
+        wizard.Find("textarea").Input("1 Commander");
+        Button(wizard, "Draft deck").Click();
+
+        Assert.Equal(AgentDraftDeckSourceKind.DecklistText, requests[2].SourceKind);
+        Assert.Equal("1 Commander", requests[2].Source);
+        wizard.Find("select").Change("Url");
+        AssertHint(wizard, "Draft deck", "Enter a deck URL or decklist.");
+        AssertHint(wizard, "Continue", "Draft the deck before you continue.");
+    }
+
+    [Fact]
+    public void Continue_TuneAndTrim_RequiresExplicitPoolAndApproval()
+    {
+        var wizard = OpenWizard();
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+
+        Assert.Equal(new[] { "Tune", "Trim" }, wizard.Find("select").QuerySelectorAll("option")
+            .Select(option => option.TextContent));
+        AssertHint(wizard, "Continue", "Choose a candidate pool to continue.");
+        Assert.Equal("", Assert.Single(wizard.FindAll("select")[1].QuerySelectorAll("option[selected]")).GetAttribute("value"));
+        wizard.FindAll("select")[1].Change("AllLegal");
+        Assert.Equal("AllLegal", Assert.Single(wizard.FindAll("select")[1].QuerySelectorAll("option[selected]")).GetAttribute("value"));
+        AssertHint(wizard, "Continue", "Approve the all-legal card pool to continue.");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Assert.False(Button(wizard, "Continue").HasAttribute("disabled"));
+
+        wizard.FindAll("select")[1].Change("OriginalOnly");
+        wizard.FindAll("select")[1].Change("AllLegal");
+        Assert.False(wizard.Find("input[type=checkbox]").HasAttribute("checked"));
+        AssertHint(wizard, "Continue", "Approve the all-legal card pool to continue.");
+
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        AssertHint(wizard, "Continue", "Approve at least one candidate card to continue.");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Assert.False(Button(wizard, "Continue").HasAttribute("disabled"));
+
+        wizard.FindAll("select")[0].Change("Trim");
+        var option = Assert.Single(wizard.FindAll("select")[1].QuerySelectorAll("option"));
+        Assert.Equal("Original cards only", option.TextContent);
+        Assert.Equal("OriginalOnly", ((AngleSharp.Html.Dom.IHtmlSelectElement)wizard.FindAll("select")[1]).Value);
+        Assert.False(Button(wizard, "Continue").HasAttribute("disabled"));
+        wizard.FindAll("select")[0].Change("Tune");
+        AssertHint(wizard, "Continue", "Choose a candidate pool to continue.");
+        Assert.Equal("", Assert.Single(wizard.FindAll("select")[1].QuerySelectorAll("option[selected]")).GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Continue_ChangedSource_RequiresAllLegalReapproval()
+    {
+        var wizard = OpenWizard();
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("AllLegal");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Assert.False(Button(wizard, "Continue").HasAttribute("disabled"));
+
+        Button(wizard, "Back").Click();
+        wizard.Find("input[type=url]").Input(Url + "4");
+        Button(wizard, "Draft deck").Click();
+        Button(wizard, "Continue").Click();
+
+        Assert.False(wizard.Find("input[type=checkbox]").HasAttribute("checked"));
+        AssertHint(wizard, "Continue", "Approve the all-legal card pool to continue.");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Assert.False(Button(wizard, "Continue").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void InitializeRun_ApprovedListAndEditedConstraints_EmitsExactSpec()
+    {
+        AgentInitializeRunRequest? request = null;
+        var wizard = OpenWizard(initialize: value => request = value);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        Assert.Equal(2, wizard.FindAll("input[type=checkbox]").Count);
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        Button(wizard, "Continue").Click();
+
+        wizard.FindAll("input[type=number]")[0].Input("2");
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        wizard.Find("input:not([type])").Input("Core package");
+        wizard.FindAll("input[type=checkbox]")[1].Change(true);
+        wizard.FindAll("input[type=number]")[1].Input("3");
+        wizard.Find("textarea").Change("Prioritize ramp.");
+        Button(wizard, "Continue").Click();
+        Button(wizard, "Initialize run").Click();
+
+        Assert.NotNull(request);
+        var spec = request.Spec;
+        var commander = Assert.Single(spec.InitialDeck);
+        Assert.Equal(AgentPoolMode.ApprovedList, spec.PoolMode);
+        Assert.Collection(spec.ApprovedPool,
+            card => Assert.Equal(commander, card),
+            card =>
+            {
+                Assert.Equal(CandidateId, card.CardId);
+                Assert.Equal(1, card.Quantity);
+                Assert.Equal(AgentZone.MainDeck, card.Zone);
+            });
+        Assert.Equal(2, spec.Constraints.GameChangerCap);
+        Assert.Equal(commander, Assert.Single(spec.Constraints.LockedCards));
+        var package = Assert.Single(spec.Constraints.RequiredPackages);
+        Assert.Equal("Core package", package.Id);
+        Assert.Equal(commander, Assert.Single(package.Cards));
+        var goal = Assert.Single(spec.Goals);
+        Assert.Equal(AgentGoalKind.Bracket, goal.Kind);
+        Assert.Equal(AgentGoalUnit.Count, goal.Unit);
+        Assert.Equal(AgentGoalDirection.Increase, goal.Direction);
+        Assert.Equal(3m, goal.Floor);
+        Assert.Equal("Prioritize ramp.", spec.InitialStrategy);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InitializeRun_DefaultOrEditedBudget_EmitsReviewedTuneRequest(bool edit)
+    {
+        AgentInitializeRunRequest? request = null;
+        var wizard = OpenWizard(initialize: value => request = value);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[1].Change("AllLegal");
+        wizard.Find("input[type=checkbox]").Change(true);
+        Button(wizard, "Continue").Click();
+        Button(wizard, "Continue").Click();
+
+        var fields = wizard.FindAll("input[type=number]");
+        Assert.Equal(new[] { "30", "10", "5", "240" }, fields.Select(field => field.GetAttribute("value")));
+        if (edit)
+        {
+            wizard.FindAll("input[type=number]")[0].Input("13");
+            wizard.FindAll("input[type=number]")[1].Input("6");
+            wizard.FindAll("input[type=number]")[2].Input("2");
+            wizard.FindAll("input[type=number]")[3].Input("0");
+            AssertHint(wizard, "Initialize run", "Enter a duration of at least one minute.");
+            wizard.FindAll("input[type=number]")[3].Input("90");
+        }
+        Button(wizard, "Initialize run").Click();
+
+        Assert.NotNull(request);
+        Assert.Null(request.Spec.RunId);
+        Assert.Equal(AgentMode.Tune, request.Spec.Mode);
+        Assert.Equal(AgentPoolMode.AllLegal, request.Spec.PoolMode);
+        Assert.True(request.Spec.ApproveAllLegal);
+        Assert.Equal("Ramp", Assert.Single(request.Spec.CanonicalCards[CommanderId].Categories!));
+        Assert.Equal(edit ? 13 : 30, request.Budget.Observations);
+        Assert.Equal(edit ? 6 : 10, request.Budget.Proposals);
+        Assert.Equal(edit ? 2 : 5, request.Budget.AcceptedRevisions);
+        Assert.Equal(TimeSpan.FromMinutes(edit ? 90 : 240), request.Budget.Duration);
+    }
+
+    /// <summary>Checks the Continue hint for each invalid numeric constraint.</summary>
+    [Theory]
+    [InlineData(0, "-1", "Game Changer cap must be 0 or more.")]
+    [InlineData(1, "0", "Bracket floor must be from 1 to 5.")]
+    [InlineData(1, "6", "Bracket floor must be from 1 to 5.")]
+    public void Continue_InvalidNumericConstraint_ShowsHint(int field, string value, string hint)
+    {
+        var wizard = OpenConstraints();
+        wizard.FindAll("input[type=number]")[field].Input(value);
+
+        AssertHint(wizard, "Continue", hint);
+    }
+
+    /// <summary>Checks that either half of a required package needs the other.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Continue_IncompleteRequiredPackage_ShowsHint(bool enterName)
+    {
+        var wizard = OpenConstraints();
+        if (enterName)
+        {
+            wizard.Find("input:not([type])").Input("Ramp");
+        }
+        else
+        {
+            wizard.FindAll("input[type=checkbox]")[1].Change(true);
+        }
+
+        AssertHint(wizard, "Continue", "Enter a package name and select its cards, or clear both.");
+    }
+
+    /// <summary>Checks that the valid endpoints allow navigation.</summary>
+    [Theory]
+    [InlineData("1")]
+    [InlineData("5")]
+    public void Continue_NumericConstraintAtBoundary_OpensBudget(string floor)
+    {
+        var wizard = OpenConstraints();
+        wizard.FindAll("input[type=number]")[0].Input("0");
+        wizard.FindAll("input[type=number]")[1].Input(floor);
+
+        Assert.False(Button(wizard, "Continue").HasAttribute("disabled"));
+        Button(wizard, "Continue").Click();
+        Assert.Contains("Step 4 of 4", wizard.Markup);
+    }
+
+    /// <summary>Checks hours, mixed hours and minutes, and minutes only.</summary>
+    [Theory]
+    [InlineData("240", "That is 4 h.")]
+    [InlineData("90", "That is 1 h 30 m.")]
+    [InlineData("45", "That is 45 m.")]
+    public void DurationHelper_ValidDuration_ShowsHoursAndMinutes(string value, string expected)
+    {
+        var wizard = OpenBudget();
+        wizard.FindAll("input[type=number]")[3].Input(value);
+
+        Assert.Contains(expected, wizard.Markup);
+    }
+
+    /// <summary>Checks that every budget field rejects unusable input until corrected.</summary>
+    [Theory]
+    [InlineData(0, "")]
+    [InlineData(0, "2147483648")]
+    [InlineData(1, "")]
+    [InlineData(1, "2147483648")]
+    [InlineData(2, "")]
+    [InlineData(2, "2147483648")]
+    [InlineData(3, "")]
+    [InlineData(3, "2147483648")]
+    [InlineData(3, "invalid")]
+    public void InitializeRun_UnusableBudgetText_BlocksStaleValueUntilCorrected(int field, string invalid)
+    {
+        var requests = new List<AgentInitializeRunRequest?>();
+        var wizard = OpenBudget(requests.Add);
+        wizard.FindAll("input[type=number]")[field].Input("12");
+        Assert.False(Button(wizard, "Initialize run").HasAttribute("disabled"));
+
+        wizard.FindAll("input[type=number]")[field].Input(invalid);
+        Assert.DoesNotContain("That is ", wizard.Markup);
+        AssertHint(wizard, "Initialize run", field == 3
+            ? "Enter a duration of at least one minute."
+            : "Enter nonnegative budget counts.");
+        var button = Button(wizard, "Initialize run");
+        button.RemoveAttribute("disabled");
+        button.Click();
+        Assert.Empty(requests);
+
+        wizard.FindAll("input[type=number]")[field].Input("7");
+        Assert.False(Button(wizard, "Initialize run").HasAttribute("disabled"));
+        Button(wizard, "Initialize run").Click();
+        var request = Assert.Single(requests);
+        Assert.NotNull(request);
+        Assert.Equal(7, field switch
+        {
+            0 => request.Budget.Observations,
+            1 => request.Budget.Proposals,
+            2 => request.Budget.AcceptedRevisions,
+            _ => (int)request.Budget.Duration.TotalMinutes
+        });
+    }
+
+    /// <summary>Checks that each negative count blocks initialization.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void InitializeRun_NegativeLimit_ShowsHint(int field)
+    {
+        var wizard = OpenBudget();
+        wizard.FindAll("input[type=number]")[field].Input("-1");
+
+        AssertHint(wizard, "Initialize run", "Enter nonnegative budget counts.");
+    }
+
+    /// <summary>Checks that zero counts are included in the submitted budget.</summary>
+    [Fact]
+    public void InitializeRun_ZeroLimits_SubmitsZeroCounts()
+    {
+        AgentInitializeRunRequest? request = null;
+        var wizard = OpenBudget(value => request = value);
+        for (var field = 0; field < 3; field++)
+        {
+            wizard.FindAll("input[type=number]")[field].Input("0");
+        }
+
+        Assert.False(Button(wizard, "Initialize run").HasAttribute("disabled"));
+        Button(wizard, "Initialize run").Click();
+        Assert.NotNull(request);
+        Assert.Equal(0, request.Budget.Observations);
+        Assert.Equal(0, request.Budget.Proposals);
+        Assert.Equal(0, request.Budget.AcceptedRevisions);
+    }
+
+    /// <summary>Checks that review notices use the submitted goals and the current budget input.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Review_AddedGoalAndBudgetEdits_UpdatesNoticeList(bool improveCastability)
+    {
+        var draft = new AgentRunDraftState
+        {
+            Import = SuccessfulDraft(),
+            Pool = AgentPoolMode.OriginalOnly,
+            ImproveCastability = improveCastability
+        };
+        var wizard = Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, draft)
+            .Add(p => p.InitialStep, 4)
+            .Add(p => p.CanInitialize, true));
+
+        Assert.Equal("Before you initialize", wizard.Find("h3 + ul").PreviousElementSibling!.TextContent);
+        const string noGoals = "This run has no goals. Proposals will not be measured against any goal.";
+        const string noObservations = "Observations is 0. Goals are not measured.";
+        Assert.Equal(!improveCastability, wizard.FindAll("h3 + ul > li").Any(item => item.TextContent == noGoals));
+
+        wizard.FindAll("input[type=number]")[0].Input("0");
+        Assert.Contains(wizard.FindAll("h3 + ul > li"), item => item.TextContent == noObservations);
+
+        wizard.FindAll("input[type=number]")[0].Input("");
+        Assert.DoesNotContain(wizard.FindAll("h3 + ul > li"), item => item.TextContent == noObservations);
+        AssertHint(wizard, "Initialize run", "Enter nonnegative budget counts.");
+    }
+
+    /// <summary>Checks the hint on each button disabled while initialization is pending.</summary>
+    [Fact]
+    public async Task InitializeRun_RequestPending_LinksDisabledButtonsToHint()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var draft = new AgentRunDraftState
+        {
+            Import = SuccessfulDraft(),
+            Pool = AgentPoolMode.OriginalOnly
+        };
+        var wizard = Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, draft)
+            .Add(p => p.InitialStep, 4)
+            .Add(p => p.CanInitialize, true)
+            .Add(p => p.OnInitialize, (AgentInitializeRunRequest? _) => completion.Task));
+
+        Task pending = Task.CompletedTask;
+        await wizard.InvokeAsync(() =>
+        {
+            pending = Button(wizard, "Initialize run").ClickAsync(new MouseEventArgs());
+        });
+
+        try
+        {
+            const string hint = "Wait for the current request to finish.";
+            Assert.True(wizard.Find("fieldset").HasAttribute("disabled"));
+            AssertHint(wizard, "Initialize run", hint);
+            foreach (var label in new[] { "Cancel", "Back" })
+            {
+                var description = Button(wizard, label).GetAttribute("aria-describedby");
+                Assert.Equal(hint, wizard.Find($"#{description}").TextContent.Trim());
+            }
+        }
+        finally
+        {
+            completion.SetResult();
+            await pending;
+        }
+    }
+
+    /// <summary>Checks focus targets for forward and backward navigation.</summary>
+    [Fact]
+    public void Navigate_StepChanges_FocusesCurrentLegendAfterInitialRender()
+    {
+        var wizard = OpenWizard();
+        Assert.Equal("-1", wizard.Find("fieldset > legend").GetAttribute("tabindex"));
+        Assert.Empty(JSInterop.Invocations[Focus]);
+        DraftUrl(wizard);
+
+        AssertFocus("Continue", 1);
+        wizard.FindAll("select")[0].Change("Trim");
+        AssertFocus("Continue", 2);
+        AssertFocus("Continue", 3);
+        AssertFocus("Back", 4);
+        AssertFocus("Back", 5);
+        AssertFocus("Back", 6);
+
+        void AssertFocus(string button, int callCount)
+        {
+            Button(wizard, button).Click();
+            var legend = wizard.Find("fieldset > legend");
+            Assert.Equal("-1", legend.GetAttribute("tabindex"));
+            var calls = JSInterop.Invocations[Focus];
+            Assert.Equal(callCount, calls.Count);
+            calls.Last().Arguments[0].ShouldBeElementReferenceTo(legend);
+        }
+    }
+
+    [Fact]
+    public void Navigate_FocusDisconnect_StillChangesStep()
+    {
+        JSInterop.SetupVoid(Focus, _ => true)
+            .SetException(new Microsoft.JSInterop.JSDisconnectedException("The circuit disconnected."));
+        var wizard = OpenWizard();
+        DraftUrl(wizard);
+
+        Button(wizard, "Continue").Click();
+
+        Assert.Contains("Step 2 of 4", wizard.Markup);
+        Assert.Single(JSInterop.Invocations[Focus]);
+    }
+
+    private IRenderedComponent<RunSetupWizard> OpenConstraints(Action<AgentInitializeRunRequest?>? initialize = null)
+    {
+        var wizard = OpenWizard(initialize: initialize);
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[0].Change("Trim");
+        Button(wizard, "Continue").Click();
+        return wizard;
+    }
+
+    private IRenderedComponent<RunSetupWizard> OpenBudget(Action<AgentInitializeRunRequest?>? initialize = null)
+    {
+        var wizard = OpenConstraints(initialize);
+        Button(wizard, "Continue").Click();
+        return wizard;
+    }
+
+    internal static AgentWorkbenchResult<AgentRunSpecDraft> SuccessfulDraft() =>
+        AgentWorkbenchResult<AgentRunSpecDraft>.Succeeded(Guid.NewGuid(), new()
+        {
+            Spec = new()
+            {
+                SchemaVersion = 1,
+                RunId = Guid.NewGuid(),
+                Mode = AgentMode.Tune,
+                PoolMode = AgentPoolMode.OriginalOnly,
+                Commanders =
+                [
+                    new()
+                    {
+                        CardId = CommanderId,
+                        Slot = 1
+                    }
+                ],
+                InitialDeck =
+                [
+                    new()
+                    {
+                        CardId = CommanderId,
+                        Zone = AgentZone.CommandZone,
+                        Quantity = 1
+                    }
+                ],
+                CandidateBoards =
+                [
+                    new()
+                    {
+                        Kind = AgentCandidateBoardKind.Maybeboard,
+                        CardIds = [CandidateId, UnapprovedCandidateId]
+                    }
+                ],
+                KnowledgeSource = AgentProvider.Local,
+                CanonicalCards = new Dictionary<Guid, AgentWorkbenchCardIdentity>
+                {
+                    [CommanderId] = new()
+                    {
+                        Name = "Commander",
+                        Categories = ["Ramp"]
+                    },
+                    [CandidateId] = new() { Name = "Candidate" },
+                    [UnapprovedCandidateId] = new() { Name = "Unapproved candidate" }
+                }
+            },
+            Warnings = ["Unresolved card: Unknown card", "Skipped card: Another card"]
+        }, "Draft ready.");
+
+    private IRenderedComponent<RunSetupWizard> OpenWizard(Action<AgentDraftRunSpecRequest>? inspect = null,
+        Action<AgentInitializeRunRequest?>? initialize = null)
+    {
+        var draft = new AgentRunDraftState();
+        return Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, draft)
+            .Add(p => p.CanDraft, true)
+            .Add(p => p.CanInitialize, true)
+            .Add(p => p.OnDraft, (AgentDraftRunSpecRequest request) =>
+            {
+                inspect?.Invoke(request);
+                draft.Import = SuccessfulDraft();
+            })
+            .Add(p => p.OnInitialize, (AgentInitializeRunRequest? request) => initialize?.Invoke(request)));
+    }
+
+    private static void DraftUrl(IRenderedComponent<RunSetupWizard> wizard)
+    {
+        wizard.Find("input[type=url]").Input(Url);
+        Button(wizard, "Draft deck").Click();
+    }
+
+    private static void AssertHint(IRenderedComponent<RunSetupWizard> wizard, string label, string text)
+    {
+        var button = Button(wizard, label);
+        Assert.True(button.HasAttribute("disabled"));
+        Assert.Equal(text, wizard.Find($"#{button.GetAttribute("aria-describedby")}").TextContent.Trim());
+    }
+
+    private static AngleSharp.Dom.IElement Button(IRenderedComponent<RunSetupWizard> wizard, string label) =>
+        wizard.FindAll("button").Single(button => button.TextContent.Trim() == label);
+}

@@ -22,4 +22,7 @@ public enum CategoryKnowledgeUnavailableReason
 
     /// <summary>Any other non-success status, or a body that could not be read.</summary>
     BadResponse,
+
+    /// <summary>The configured base URL returned a redirect.</summary>
+    Redirected,
 }

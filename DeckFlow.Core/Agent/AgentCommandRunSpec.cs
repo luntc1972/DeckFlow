@@ -51,6 +51,10 @@ public sealed record AgentCommandRunSpec
     {
         /// <summary>Gets the canonical card name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>Gets the deck owner's categories for this card, when present (D-05).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string>? Categories { get; init; }
     }
 
     /// <summary>Builds the run-initialization request for this specification.</summary>

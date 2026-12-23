@@ -60,12 +60,15 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Services.AddStoreBackedAgentWorkbench(_root);
         var runner = new FakeAgentCliRunner();
         runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
+        runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
         Services.AddSingleton<IAgentCliRunner>(runner);
         var service = RunService;
         var runId = Guid.NewGuid();
 
         Assert.NotEqual(AgentWorkbenchOutcome.NotConnected, (await service.DraftRunSpecAsync(DraftRequest())).Outcome);
-        Assert.NotEqual(AgentWorkbenchOutcome.NotConnected, (await service.InitializeAsync(InitializeRequest(), CreateContext())).Outcome);
+        var init = await service.InitializeAsync(InitializeRequest(Guid.Empty), CreateContext());
+        Assert.Equal(AgentRunInitializationKind.NotCreated, init.Kind);
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, init.Outcome);
         Assert.NotEqual(AgentWorkbenchOutcome.NotConnected, (await service.GetStatusAsync(runId)).Outcome);
         Assert.NotEqual(AgentWorkbenchOutcome.NotConnected, (await service.GetRevisionHistoryAsync(runId)).Outcome);
         Assert.NotEqual(AgentWorkbenchOutcome.NotConnected, (await service.GetRevisionAsync(runId, Guid.NewGuid())).Outcome);
@@ -144,33 +147,6 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
         var entry = Assert.Single(loggerProvider.Logger.Entries, entry => entry.Level == LogLevel.Information);
         Assert.Equal("Skipped run folder notes: not a run folder name", entry.Message);
-    }
-
-    /// <summary>Checks that drafting remains unavailable during the phase.</summary>
-    [Fact]
-    public async Task DraftRunSpecAsync_Always_ReturnsNotAvailableYet()
-    {
-        Services.AddStoreBackedAgentWorkbench(_root);
-
-        var result = await RunService.DraftRunSpecAsync(DraftRequest());
-
-        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
-        Assert.Equal(AgentWorkbenchMessages.NotAvailableYet, result.Message);
-        Assert.NotEqual(Guid.Empty, result.OperationId);
-    }
-
-    /// <summary>Checks that initialization remains unavailable and preserves the operation ID.</summary>
-    [Fact]
-    public async Task InitializeAsync_Always_ReturnsNotAvailableYetWithContextOperationId()
-    {
-        Services.AddStoreBackedAgentWorkbench(_root);
-        var context = CreateContext();
-
-        var result = await RunService.InitializeAsync(InitializeRequest(), context);
-
-        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
-        Assert.Equal(AgentWorkbenchMessages.NotAvailableYet, result.Message);
-        Assert.Equal(context.OperationId, result.OperationId);
     }
 
     /// <summary>Rejects an empty run ID before starting a CLI call.</summary>
@@ -789,7 +765,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Source = "1 Sol Ring",
     };
 
-    private static AgentInitializeRunRequest InitializeRequest()
+    internal static AgentInitializeRunRequest InitializeRequest(Guid? runId = null)
     {
         var commanderId = Guid.NewGuid();
         return new()
@@ -798,6 +774,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
             {
                 SchemaVersion = 1,
                 Mode = AgentMode.Tune,
+                RunId = runId,
                 Commanders = [new() { CardId = commanderId, Slot = 1 }],
                 InitialDeck = [new() { CardId = commanderId, Zone = AgentZone.CommandZone, Quantity = 1 }],
                 KnowledgeSource = AgentProvider.Local,
@@ -810,7 +787,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         };
     }
 
-    private static AgentWorkbenchOperationContext CreateContext() => new()
+    internal static AgentWorkbenchOperationContext CreateContext() => new()
     {
         OperationId = Guid.NewGuid(),
         Caller = AgentWorkbenchCaller.Owner,

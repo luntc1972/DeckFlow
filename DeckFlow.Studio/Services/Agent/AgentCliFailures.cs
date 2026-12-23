@@ -17,16 +17,27 @@ internal static class AgentCliFailures
         AgentCliMappedOutcome outcome,
         string? runRoot)
     {
+        var receivedSchemaVersion = parse.ReceivedSchemaVersion;
+        // The parser retains at most 32 characters, which can cut through a key file path.
+        if (!string.IsNullOrWhiteSpace(invocation.ApiKeyFile) && receivedSchemaVersion is { Length: >= 32 })
+        {
+            receivedSchemaVersion = "<redacted>";
+        }
+
         var sentence = (run.Completion, parse.Problem) switch
         {
             (AgentCliCompletion.FailedToStart, _) => run.StartProblem ?? "Studio could not start the DeckFlow CLI.",
             (AgentCliCompletion.TimedOut, _) => "The agent request timed out.",
+            (AgentCliCompletion.StillRunning, _) when invocation.ExpectedCommand == "init"
+                => "Studio is still initializing a run.",
+            (AgentCliCompletion.AlreadyRunning, _) when invocation.ExpectedCommand == "init"
+                => "Studio is already initializing a run.",
             (AgentCliCompletion.StillRunning, _) => "The agent operation is still running.",
             (AgentCliCompletion.AlreadyRunning, _) => "An agent operation is already running for this run.",
             (_, AgentCliEnvelopeProblem.MissingSchemaVersion or AgentCliEnvelopeProblem.UnsupportedSchemaVersion or
                 AgentCliEnvelopeProblem.NoOutput or AgentCliEnvelopeProblem.NotJson) =>
-                AgentCliErrorText.SchemaMismatch(parse.ReceivedSchemaVersion is { } received
-                    ? AgentCliErrorText.Scrub(received, runRoot)
+                AgentCliErrorText.SchemaMismatch(receivedSchemaVersion is { } received
+                    ? AgentCliErrorText.Scrub(received, runRoot, invocation.ApiKeyFile)
                     : null, run.CliPath),
             (_, AgentCliEnvelopeProblem.Truncated) => "The agent CLI response was too large to read.",
             (_, AgentCliEnvelopeProblem.WrongCommand or AgentCliEnvelopeProblem.WrongRunId or
@@ -35,23 +46,27 @@ internal static class AgentCliFailures
         };
 
         var envelope = parse.Envelope;
-        var errorCode = CliErrorCodeOf(parse);
-        var message = AgentCliErrorText.Scrub(envelope?.ErrorMessage, runRoot);
+        sentence = AgentCliErrorText.RedactKeyFile(sentence, invocation.ApiKeyFile);
+        var errorCode = CliErrorCodeOf(parse, invocation.ApiKeyFile);
+        var message = AgentCliErrorText.Scrub(envelope?.ErrorMessage, runRoot, invocation.ApiKeyFile);
         return new AgentCliFailure(sentence, errorCode, invocation.OperationId,
         [
             Detail("Command", invocation.ExpectedCommand),
             Detail("Completion", run.Completion.ToString()),
             Detail("Exit code", run.ExitCode?.ToString()),
-            Detail("Schema version", envelope?.SchemaVersion.ToString() ?? parse.ReceivedSchemaVersion),
-            Detail("Error code", errorCode),
+            Detail("Schema version", envelope?.SchemaVersion.ToString() ?? receivedSchemaVersion),
+            new("Error code", AgentCliErrorText.Scrub(errorCode, runRoot)),
             new("Message", message == sentence ? string.Empty : message),
             Detail("Warnings", envelope is null ? null : string.Join("\n", envelope.Warnings))
         ]);
 
-        AgentCliFailureDetail Detail(string label, string? value) => new(label, AgentCliErrorText.Scrub(value, runRoot));
+        AgentCliFailureDetail Detail(string label, string? value) =>
+            new(label, AgentCliErrorText.Scrub(value, runRoot, invocation.ApiKeyFile));
     }
 
     /// <summary>Returns the envelope code if it matches the display and logging contract.</summary>
-    internal static string CliErrorCodeOf(AgentCliEnvelopeParseResult parse) =>
-        parse.Envelope?.ErrorCode is { Length: > 0 and <= 64 } code && ErrorCodePattern.IsMatch(code) ? code : "none";
+    internal static string CliErrorCodeOf(AgentCliEnvelopeParseResult parse, string? apiKeyFile) =>
+        parse.Envelope?.ErrorCode is { Length: > 0 and <= 64 } code &&
+        !AgentCliErrorText.ContainsKeyFile(code, apiKeyFile) &&
+        ErrorCodePattern.IsMatch(code) ? code : "none";
 }

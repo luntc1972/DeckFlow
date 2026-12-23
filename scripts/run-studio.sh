@@ -86,7 +86,7 @@ export AgentWorkbench__CliPath="$CLI_EXE"
 # The /p flag translates MTG_DATA_DIR and AgentWorkbench__CliPath to Windows paths.
 DOTNET_REAL="$(readlink -f "$DOTNET" 2>/dev/null || echo "$DOTNET")"
 if [[ "$DOTNET_REAL" == *.exe || "$DOTNET_REAL" == *"/mnt/c/"* ]]; then
-  export WSLENV="${WSLENV:+${WSLENV}:}DECKFLOW_DISABLE_AUTO_BROWSER:ASPNETCORE_ENVIRONMENT:Kestrel__Endpoints__Http__Url:MTG_DATA_DIR/p:AgentWorkbench__CliPath/p"
+  export WSLENV="${WSLENV:+${WSLENV}:}DECKFLOW_DISABLE_AUTO_BROWSER:ASPNETCORE_ENVIRONMENT:Kestrel__Endpoints__Http__Url:MTG_DATA_DIR/p:AgentWorkbench__CliPath/p:AgentWorkbench__ApiKeyFile:AgentWorkbench__AgentPrivateDir:AgentWorkbench__CheckoutPath"
 fi
 
 echo "DeckFlow.Studio (headless test mode) -> http://localhost:${STUDIO_PORT}"

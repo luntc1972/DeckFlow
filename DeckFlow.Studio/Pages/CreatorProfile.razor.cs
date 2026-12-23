@@ -184,7 +184,7 @@ public sealed partial class CreatorProfile
             }
             catch (CreatorProfileCoordinator.AccountRemovalMeasurementException exception)
             {
-                Logger.LogWarning(exception, "Could not re-measure the creator profile after removing an account for {Slug}", slug);
+                Logger.LogWarning(exception, "Could not re-measure the creator profile after removing an account for {Slug}", StudioRequestGuard.SanitizeForLog(slug));
                 _accountError = "The account was removed, but the profile could not be re-measured. Run the builder again to refresh it.";
                 // Why: The previous measurement still includes the removed account.
                 _model = CreatorProfileCoordinator.BuildViewModel(
@@ -192,7 +192,7 @@ public sealed partial class CreatorProfile
             }
             catch (Exception exception)
             {
-                Logger.LogWarning(exception, "Could not complete a creator profile account change for {Slug}", slug);
+                Logger.LogWarning(exception, "Could not complete a creator profile account change for {Slug}", StudioRequestGuard.SanitizeForLog(slug));
                 _accountError = "Could not complete the account change.";
             }
 
@@ -258,7 +258,7 @@ public sealed partial class CreatorProfile
         }
         catch (Exception exception)
         {
-            Logger.LogWarning(exception, "Could not complete a creator profile deck change for {Slug}", slug);
+            Logger.LogWarning(exception, "Could not complete a creator profile deck change for {Slug}", StudioRequestGuard.SanitizeForLog(slug));
             _deckError = "Could not complete the deck change.";
             await ReloadDecksAsync(slug, cancellationToken);
         }
@@ -302,7 +302,7 @@ public sealed partial class CreatorProfile
         }
         catch (Exception exception)
         {
-            Logger.LogWarning(exception, "Could not load creator deck curation for {Slug}", slug);
+            Logger.LogWarning(exception, "Could not load creator deck curation for {Slug}", StudioRequestGuard.SanitizeForLog(slug));
             _deckError ??= "Could not load decks.";
             _model = _model.WithDeckCuration([]);
         }

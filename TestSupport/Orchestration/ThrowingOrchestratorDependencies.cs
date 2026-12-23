@@ -37,22 +37,29 @@ internal sealed class ThrowingContentSourceStore : IContentSourceStore
         => throw new InvalidOperationException($"{nameof(ThrowingContentSourceStore)}.{nameof(ListEnabledSourcesAsync)} must not be called by the current path");
 }
 
+internal sealed class ThrowingContentRevisionPublisher : IContentRevisionPublisher
+{
+    public Task PublishRedistillAsync(
+        long videoId,
+        ContentSiteIndexRow indexRow,
+        string body,
+        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
+        Func<Func<Task>, Task> publishFilesAndCommit,
+        Action<Exception, string> reportRollbackFailure,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+}
+
 internal sealed class ThrowingContentVideoStore : IContentVideoStore
 {
+    /// <inheritdoc />
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(EnsureSchemaAsync)} must not be called by the current path");
 
     public Task<long> InsertVideoAsync(long sourceId, string? youtubeVideoId, string? rssGuid, string title, string videoUrl, DateTimeOffset? publishedUtc, string transcriptStatus, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(InsertVideoAsync)} must not be called by the current path");
-
-    public Task ReplaceDistillOutputAsync(
-        long videoId,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(ReplaceDistillOutputAsync)} must not be called by the current path");
 
     public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(ListLegacyBracketTaggedItemsAsync)} must not be called by the current path");
@@ -228,6 +235,10 @@ internal sealed class ThrowingLlmDistillationService : ILlmDistillationService
 
     public Task<ClassificationResult> ClassifyAsync(string transcript, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ClassifyAsync)} must not be called by the current path");
+
+    /// <inheritdoc />
+    public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
+        => Task.FromResult(new PrinciplesResult([], new TokenUsage(0, 0)));
 
     public Task<ClipsResult> ExtractClipsAsync(string transcript, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingLlmDistillationService)}.{nameof(ExtractClipsAsync)} must not be called by the current path");

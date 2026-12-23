@@ -145,6 +145,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
             new ThrowingContentSourceStore(),
             new ThrowingContentVideoStore(),
             indexStore,
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),

@@ -95,6 +95,8 @@ dotnet run --project DeckFlow.CLI -- tool draft-run-spec --deck "$DECK_URL" --ou
 
 `--deck` accepts a deck URL, a decklist file, or `-` for a decklist on standard input. `--output` must name a new file in an existing directory. An existing file, an existing directory at that path, or a missing parent directory is rejected before loading the deck or sending requests. The command never overwrites a file. If the serialized draft exceeds the 256 KiB limit for `agent init`, the command fails without writing the output file.
 
+Add `--include-spec` to also return the full run spec as `data.spec` in the JSON reply on stdout.
+
 Drafts supply the site seed defaults for every `analysis.*` flag in `toolSettings.featureFlags`, with three agent overrides. `analysis.multi-axis-score` is on so analysis observations include scores. `analysis.manabase.plan-presence` is off because it adds a role lookup that spends provider requests. Agent manabase runs use Casual mode, where the cEDH interaction lens is inactive. `analysis.manabase.cedh-interaction-lens` is off as a precaution. Edit the flag map in the draft JSON before running `agent init`. Init seals the supplied map as-is. Results can differ from runs drafted before these defaults were included.
 
 The draft contains the commanders, initial deck, canonical card identities, and any surviving candidate boards. It explicitly sets `mode` to `Analyze`, `knowledgeSource` to `Local`, and `toolSettings.parameters["analyze.maxLineageDepth"]` to `"4"`. You can change the depth to an integer from 1 to 16. If you change the mode from `Analyze`, remove that parameter because init rejects it in other modes.
@@ -152,6 +154,8 @@ The pool reports `mode`, effective `removalsOnly`, `explicitUserApproval`, `addi
 
 ## Run commands
 
+`agent init` stores card types, mana costs, roles, and owner categories.
+
 Run these commands from the repository root. Set shell variables to the IDs returned by the CLI, and to local paths for the inputs. Use nonempty GUIDs in hyphenated form for run and revision IDs. Apply and reject use the preview ID returned by preview.
 
 ```bash
@@ -190,6 +194,12 @@ Only the user may import. Run import outside the supervised session. Supply a JS
 ## Privacy and provider access
 
 The run seals the allowed providers and data types. Local knowledge reads category data from disk. Local knowledge can still be used alongside authorized network calls.
+
+When the local category file cannot be used and `DECKFLOW_AGENT_API_KEY` or `DECKFLOW_AGENT_API_KEY_FILE` is set, the owner's `agent init` can send card names from the initial deck and its commanders to the DeckFlow production API. Candidate-board-only names are excluded. Supervised sessions never make this init lookup. Init can assign roles from card text when category data is unavailable.
+
+The API client does not follow redirects. Set `DECKFLOW_AGENT_API_URL` to the final HTTPS address. Plain HTTP is allowed only for a loopback address.
+
+When a preview adds a card later, the preview assigns its roles using that card alone, without the rest of the deck or the commander. Those roles can differ from the roles the same card would get at init.
 
 | Provider | What can leave the machine |
 | --- | --- |

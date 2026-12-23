@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DeckFlow.Core.Content;
 using DeckFlow.Studio.Services.CreatorStyle;
 
@@ -9,9 +10,12 @@ internal sealed class FakeCreatorSuppressionGate : ICreatorSuppressionGate
 
     public FakeCreatorSuppressionGate(ICreatorSuppressionStore store) => _store = store;
 
+    public ConcurrentQueue<string> Reads { get; } = new();
+
     public async Task<bool> IsSuppressedAsync(string creatorSlug, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(creatorSlug);
+        Reads.Enqueue(creatorSlug);
         return new CreatorSuppressionMatcher(await _store.ListAsync(cancellationToken).ConfigureAwait(false)).IsSuppressed(creatorSlug);
     }
 

@@ -217,7 +217,13 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
 
         if (!response.IsSuccessful)
         {
-            throw Fail(CategoryKnowledgeApiTransport.Classify(response), route, $"HTTP {(int)response.StatusCode}", response.ErrorException);
+            var reason = CategoryKnowledgeApiTransport.Classify(response);
+            if (reason == CategoryKnowledgeUnavailableReason.Redirected)
+            {
+                throw Fail(reason, route, CategoryKnowledgeApiTransport.DescribeRedirect(response), null);
+            }
+
+            throw Fail(reason, route, $"HTTP {(int)response.StatusCode}", response.ErrorException);
         }
 
         try
@@ -237,7 +243,7 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
         return new CategoryKnowledgeUnavailableException(reason, $"Category knowledge API {route} unavailable: {reason} ({detail}).", inner);
     }
 
-    // Why: messages carry route, reason and status only; the key header never reaches the latch or the log.
+    // Why: the key header and any raw redirect target stay out of the latch and the log.
     private void Record(CategoryKnowledgeUnavailableReason reason, string route, string detail)
     {
         _health.RecordFailure($"{route}: {reason} ({detail})");

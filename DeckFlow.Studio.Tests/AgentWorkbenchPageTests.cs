@@ -9,6 +9,7 @@ using DeckFlow.Studio.Shared;
 using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using AgentDisplayText = DeckFlow.Studio.Models.Agent.AgentDisplayText;
 
@@ -20,6 +21,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     /// <summary>Registers the sample-data run service for the Workbench.</summary>
     public AgentWorkbenchPageTests()
     {
+        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
         Services.AddPreviewAgentWorkbench();
         Services.AddScoped<NavRailState>();
     }
@@ -113,11 +115,14 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     /// <summary>Checks that wizard fields and step survive disposal in the same scope.</summary>
     [Fact]
-    public async Task WizardRestoresFieldsAndStepAfterPageDisposal()
+    public async Task Wizard_ReopenedInSameScope_RestoresFieldsAndStep()
     {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        Connect(AgentMode.Tune);
         var page = Render<AgentWorkbench>();
         FindButton(page, "New run").Click();
-        page.Find("textarea").Input("1 Sample Commander");
+        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
+        FindButton(page, "Draft deck").Click();
         FindButton(page, "Continue").Click();
         Assert.Contains("Step 2 of 4", page.Markup);
         await DisposeComponentsAsync();
@@ -126,27 +131,29 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         Assert.Contains("Step 2 of 4", reopened.Markup);
         FindButton(reopened, "Back").Click();
-        Assert.Contains("1 Sample Commander", reopened.Find("textarea").OuterHtml);
+        Assert.Equal("https://archidekt.com/decks/123", reopened.Find("input[type=url]").GetAttribute("value"));
     }
 
     /// <summary>Checks that Cancel and successful initialization discard the wizard draft.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task CancelOrSuccessfulInitializeClearsDraft(bool initialize)
+    public async Task Wizard_CancelOrSuccessfulInitialize_ClearsDraft(bool initialize)
     {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         var agent = initialize ? Connect(AgentMode.Tune) : null;
         var page = Render<AgentWorkbench>();
         FindButton(page, "New run").Click();
-        page.Find("textarea").Input("1 Sample Commander");
+        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
         if (initialize)
         {
+            FindButton(page, "Draft deck").Click();
+            FindButton(page, "Continue").Click();
+            page.Find("select").Change("Trim");
             FindButton(page, "Continue").Click();
             FindButton(page, "Continue").Click();
-            FindButton(page, "Continue").Click();
-            FindButton(page, "Initialize").Click();
-            page.WaitForAssertion(() => Assert.Equal(agent!.RunId.ToString(),
-                Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId));
+            await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            Assert.Equal(agent!.RunId.ToString(), Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId);
             Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().Draft);
             FindButton(page, "Run library").Click();
         }
@@ -217,25 +224,182 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.DoesNotContain("dock-selected", FindProposalsButton(page).ClassList);
     }
 
-    /// <summary>Checks that preview setup keeps its input when initialization is disconnected.</summary>
     [Fact]
-    public void DisconnectedInitializeRetainsEditableDraft()
+    public void DraftDeck_NotConnected_KeepsSourceAndBlocksContinue()
     {
         var page = Render<AgentWorkbench>();
         FindButton(page, "New run").Click();
-        page.Find("textarea").Input("1 Sample Commander");
+        const string url = "https://archidekt.com/decks/123";
+        page.Find("input[type=url]").Input(url);
+        FindButton(page, "Draft deck").Click();
+
+        Assert.Contains("Step 1 of 4", page.Markup);
+        Assert.Contains("not connected", page.Find("[role='alert']").TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Check the deck source and select Draft deck again.", page.Markup);
+        Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
+        AssertHint(page, "Continue");
+    }
+
+    [Fact]
+    public void InitializeRun_NotConnected_KeepsReviewedDraft()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var agent = Connect(AgentMode.Tune);
+        agent.DisconnectInitialize = true;
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        const string url = "https://archidekt.com/decks/123";
+        page.Find("input[type=url]").Input(url);
+        FindButton(page, "Draft deck").Click();
+        FindButton(page, "Continue").Click();
+        page.Find("select").Change("Trim");
         FindButton(page, "Continue").Click();
         FindButton(page, "Continue").Click();
-        FindButton(page, "Continue").Click();
-        FindButton(page, "Initialize").Click();
+        FindButton(page, "Initialize run").Click();
 
         Assert.Contains("not connected", page.Find("[aria-live='polite']").TextContent);
         Assert.Contains("Review run policy", page.Markup);
+        FindButton(page, "Back").Click();
+        FindButton(page, "Back").Click();
+        FindButton(page, "Back").Click();
+        Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
+    }
 
-        FindButton(page, "Back").Click();
-        FindButton(page, "Back").Click();
-        FindButton(page, "Back").Click();
-        Assert.Contains("1 Sample Commander", page.Find("textarea").OuterHtml);
+    /// <summary>Checks that the review reports API use without rendering the configured path.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("made-up-private/deckflow-key.txt", true)]
+    public void Review_KeyFileSetting_ShowsNoticeWithoutPath(string? keyFile, bool showsNotice)
+    {
+        if (keyFile is not null)
+        {
+            Services.Configure<AgentWorkbenchOptions>(options => options.ApiKeyFile = keyFile);
+        }
+
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        Connect(AgentMode.Tune);
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
+        FindButton(page, "Draft deck").Click();
+        FindButton(page, "Continue").Click();
+        page.Find("select").Change("Trim");
+        FindButton(page, "Continue").Click();
+        FindButton(page, "Continue").Click();
+
+        Assert.Contains("Before you initialize", page.Markup);
+        const string notice = "Initialize may send this deck's card names to the DeckFlow API to find card categories.";
+        Assert.Equal(showsNotice, page.FindAll("h3 + ul > li").Any(item => item.TextContent == notice));
+        if (keyFile is not null && showsNotice)
+        {
+            Assert.DoesNotContain(keyFile, page.Markup);
+        }
+    }
+
+    [Fact]
+    public void DraftDeck_JournalFailure_RendersOnceAndClearsOnSourceEdit()
+    {
+        const string sentence = "The deck could not be imported.";
+        var operationId = Guid.NewGuid();
+        var agent = Connect(AgentMode.Tune);
+        agent.DraftOverride = _ => Task.FromResult(
+            AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(operationId, sentence));
+        var journal = Services.GetRequiredService<AgentCliFailureJournal>();
+        journal.Record(new AgentCliFailure(sentence, "draft_failed", operationId, []));
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        const string url = "https://archidekt.com/decks/123";
+        page.Find("input[type=url]").Input(url);
+        FindButton(page, "Draft deck").Click();
+
+        Assert.Equal(2, page.Markup.Split(sentence, StringSplitOptions.None).Length);
+        Assert.Contains("draft_failed", page.Find("[role='alert']").TextContent);
+        Assert.Contains(operationId.ToString(), page.Find("[role='alert']").TextContent);
+        Assert.Contains("Check the deck source and select Draft deck again.", page.Markup);
+        Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
+        AssertHint(page, "Continue");
+
+        page.Find("input[type=url]").Input(url + "4");
+        Assert.DoesNotContain(sentence, page.Markup);
+        Assert.DoesNotContain("draft_failed", page.Markup);
+        Assert.DoesNotContain("Check the deck source and select Draft deck again.", page.Markup);
+        AssertHint(page, "Continue");
+    }
+
+    [Fact]
+    public void DraftDeck_MalformedUrl_StopsBeforeRunServiceAndShowsValidationMessage()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.DraftOverride = _ => throw new InvalidOperationException("The refused URL reached the run service.");
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        var field = page.Find("input[type=url]");
+        field.Input("not-a-url");
+        FindButton(page, "Draft deck").Click();
+
+        Assert.Equal("Deck source must be an HTTP or HTTPS URL.", page.Find("[role='alert']").TextContent);
+        Assert.Contains("Check the deck source and select Draft deck again.", page.Markup);
+        AssertHint(page, "Continue");
+        var draft = Services.GetRequiredService<AgentWorkbenchSessionState>().Draft!.Value.Fields;
+        var result = Assert.IsType<AgentWorkbenchResult<AgentRunSpecDraft>>(draft.Import);
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Null(Services.GetRequiredService<AgentCliFailureJournal>().Find(result.OperationId));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task DraftDeck_SourceChangesDuringImport_DropsResult(bool succeed, bool returnToOriginal)
+    {
+        var completion = new TaskCompletionSource<AgentWorkbenchResult<AgentRunSpecDraft>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var agent = Connect(AgentMode.Tune);
+        agent.DraftOverride = _ => completion.Task;
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        var wizard = page.Find("section[aria-labelledby='run-setup-heading']");
+        Assert.Equal(@"Run root in use: C:\fake-runs", wizard.PreviousElementSibling!.TextContent.Trim());
+        const string url = "https://archidekt.com/decks/123";
+        page.Find("input[type=url]").Input(url);
+        Task pending = Task.CompletedTask;
+        await page.InvokeAsync(() =>
+        {
+            pending = FindButton(page, "Draft deck").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        });
+
+        Assert.True(page.Find("fieldset").HasAttribute("disabled"));
+        AssertHint(page, "Draft deck");
+        AssertHint(page, "Continue");
+        var cancelHint = FindButton(page, "Cancel").GetAttribute("aria-describedby");
+        Assert.Equal("Wait for the current request to finish.", page.Find($"#{cancelHint}").TextContent.Trim());
+        Assert.Contains("Drafting the run from the deck...", page.FindAll("[role='status']").Select(status => status.TextContent));
+        var draft = Services.GetRequiredService<AgentWorkbenchSessionState>().Draft!.Value.Fields;
+        if (returnToOriginal)
+        {
+            // Dispatch input updates already queued when the disabled fieldset renders.
+            await page.Find("input[type=url]").InputAsync(new ChangeEventArgs { Value = url + "4" });
+            Assert.Equal(url + "4", draft.Source);
+            await page.Find("input[type=url]").InputAsync(new ChangeEventArgs { Value = url });
+            Assert.Equal(url, draft.Source);
+        }
+        else
+        {
+            // Exercise the source comparison without changing the source version.
+            await page.InvokeAsync(() => { draft.Source = url + "4"; });
+        }
+        completion.SetResult(succeed
+            ? AgentRunSetupWizardTests.SuccessfulDraft()
+            : AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(Guid.NewGuid(), "Late draft failure."));
+        await pending;
+
+        Assert.False(page.Find("fieldset").HasAttribute("disabled"));
+        Assert.DoesNotContain("Drafting the run from the deck...", page.Markup);
+        Assert.DoesNotContain("Late draft failure.", page.Markup);
+        Assert.DoesNotContain("Imported cards:", page.Markup);
+        AssertHint(page, "Continue");
     }
 
     [Fact]
@@ -787,18 +951,6 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Keep this draft", ((AngleSharp.Html.Dom.IHtmlTextAreaElement)page.Find("#workbench-message")).Value);
     }
 
-    /// <summary>Checks that source input updates Continue immediately.</summary>
-    [Fact]
-    public void WizardEnablesContinueOnInput()
-    {
-        // The source currently binds on change, leaving Continue disabled after input.
-        var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
-        Assert.True(FindButton(page, "Continue").HasAttribute("disabled"));
-        page.Find("textarea").Input("1 Sample Commander");
-        Assert.False(FindButton(page, "Continue").HasAttribute("disabled"));
-    }
-
     /// <summary>Checks descriptions for disabled preview and setup actions.</summary>
     [Fact]
     public void DisabledSampleActionsHaveVisibleDescriptions()
@@ -824,12 +976,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         FindButton(page, "Run library").Click();
         FindButton(page, "New run").Click();
         AssertHint(page, "Draft deck");
-        page.Find("textarea").Input("1 Sample Commander");
-        FindButton(page, "Continue").Click();
-        FindButton(page, "Continue").Click();
-        FindButton(page, "Continue").Click();
-        page.FindAll("input[type=number]").Last().Input("0");
-        AssertHint(page, "Initialize");
+        AssertHint(page, "Continue");
     }
 
     /// <summary>Checks the selected history row and Rollback share the history container.</summary>
@@ -1038,16 +1185,21 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     /// <summary>Checks that every wizard pool option uses its shared display label.</summary>
     [Fact]
-    public void WizardPoolOptionsUseSharedDisplayText()
+    public void CandidatePool_TuneOptions_UseSharedDisplayText()
     {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        Connect(AgentMode.Tune);
         var page = Render<AgentWorkbench>();
         FindButton(page, "New run").Click();
-        page.Find("textarea").Input("1 Sample Commander");
+        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
+        FindButton(page, "Draft deck").Click();
         FindButton(page, "Continue").Click();
 
         var options = page.Find("option[value='OriginalOnly']").ParentElement!.QuerySelectorAll("option");
-        Assert.Equal(3, options.Length);
-        Assert.All(options, option => Assert.Equal(
+        Assert.Equal(4, options.Length);
+        Assert.Equal("Choose a candidate pool", options[0].TextContent.Trim());
+        Assert.True(options[0].HasAttribute("disabled"));
+        Assert.All(options.Skip(1), option => Assert.Equal(
             AgentDisplayText.Format(Enum.Parse<AgentPoolMode>(option.GetAttribute("value")!)), option.TextContent.Trim()));
     }
 
@@ -1529,9 +1681,18 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     private static Task<AgentWorkbenchResult<T>> Success<T>(T value, string message = "Success") =>
         Task.FromResult(AgentWorkbenchResult<T>.Succeeded(Guid.NewGuid(), value, message));
 
+    internal Func<AgentDraftRunSpecRequest, Task<AgentWorkbenchResult<AgentRunSpecDraft>>>? DraftOverride { get; set; }
+
+    internal bool DisconnectInitialize { get; set; }
+
     public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (DraftOverride is { } draft)
+        {
+            return draft(request);
+        }
+
         var commanderId = Guid.Parse("b3694291-47f0-4644-8d9c-24587506ad3a");
         return Success(new AgentRunSpecDraft
         {
@@ -1551,9 +1712,12 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         });
     }
 
-    public Task<AgentWorkbenchResult<AgentRunStatus>> InitializeAsync(AgentInitializeRunRequest request,
+    public Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        GetStatusAsync(RunId, cancellationToken);
+        DisconnectInitialize
+            ? new NotConnectedAgentRunService().InitializeAsync(request, context, cancellationToken)
+            : Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.Created, RunId,
+            AgentWorkbenchOutcome.Succeeded, "Initialized a run.", context.OperationId, false));
 
     public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>> ListRunsAsync(AgentRunListFilter filter,
         CancellationToken cancellationToken = default) =>

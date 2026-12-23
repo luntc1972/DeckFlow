@@ -110,7 +110,6 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
             "Orim's Chant",
             "Reward the Faithful",
             "Silence",
-            "The Queen of Dale",
             "Tinybones, Pocket Nuisance",
         ];
         string[] actual = facts
@@ -157,7 +156,7 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
         Assert.Equal(ManabaseMode.Casual, Mode);
         Assert.Equal(129, facts.Count);
         Assert.Equal(106, nonlands.Length);
-        Assert.Equal(32, other.Length);
+        Assert.Equal(30, other.Length);
         Assert.Equal<string>(
         [
             "Bloodchief Ascension",
@@ -188,8 +187,6 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
             "Silence",
             "Soul Warden",
             "Soul's Attendant",
-            "Tendrils of Agony",
-            "The Queen of Dale",
             "Tinybones, Pocket Nuisance",
             "Zuran Orb"
         ], other);

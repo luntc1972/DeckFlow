@@ -128,7 +128,7 @@ internal static class CedhCalibrateCommandRunner
                     classifiedDeck.RampAndDrawUnderThree,
                     classifiedDeck.FastMana,
                     context,
-                    netPositiveRitualCount: classifiedDeck.OneShots.Count,
+                    netPositiveRitualCount: classifiedDeck.UnconditionalOneShotCount,
                     ritualLandCredit: true);
 
                 rows.Add(new CedhCalibrationRow(

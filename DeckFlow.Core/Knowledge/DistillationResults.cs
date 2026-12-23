@@ -57,7 +57,7 @@ public sealed record DecomposeResult(IReadOnlyList<StatedRuleCandidate> Rules, T
 public sealed record ReduceResult(IReadOnlyList<StatedRuleCandidate> Rules, TokenUsage Usage);
 
 /// <summary>
-/// Combined summary, clip, and tag extraction result with per-call token usage.
+/// Combined summary, principle, clip, and tag extraction result with per-call token usage.
 /// </summary>
 public sealed record CombinedExtractionResult(
     string Summary,
@@ -65,4 +65,8 @@ public sealed record CombinedExtractionResult(
     IReadOnlyList<string> Archetype,
     IReadOnlyList<string> Bracket,
     IReadOnlyList<string> CardCategory,
-    TokenUsage Usage);
+    TokenUsage Usage)
+{
+    /// <summary>Teachable principles and instructions in video order.</summary>
+    public IReadOnlyList<PrincipleItem> Principles { get; init; } = [];
+}

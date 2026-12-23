@@ -11,4 +11,7 @@ internal sealed class AgentWorkbenchOptions
     /// Set AgentWorkbench__CliPath to supply the setting through the environment.
     /// </summary>
     public string? CliPath { get; set; }
+
+    /// <summary>Gets or sets the key file path passed as text to CLI init. Studio never opens the file.</summary>
+    public string? ApiKeyFile { get; set; }
 }

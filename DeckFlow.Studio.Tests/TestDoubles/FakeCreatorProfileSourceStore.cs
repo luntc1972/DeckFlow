@@ -31,6 +31,7 @@ internal sealed class FakeCreatorProfileSourceStore(CreatorProfileSource? existi
     public Dictionary<string, CreatorProfileSource> Sources { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Reads { get; } = [];
     public Exception? ReadException { get; set; }
+    public Exception? AccountReadException { get; set; }
 
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -72,6 +73,11 @@ internal sealed class FakeCreatorProfileSourceStore(CreatorProfileSource? existi
     /// <inheritdoc />
     public Task<IReadOnlyList<CreatorProfileAccount>> ListAccountsAsync(string slug, CancellationToken cancellationToken = default)
     {
+        if (AccountReadException is not null)
+        {
+            return Task.FromException<IReadOnlyList<CreatorProfileAccount>>(AccountReadException);
+        }
+
         var source = FindSource(slug);
         return Task.FromResult<IReadOnlyList<CreatorProfileAccount>>(source is null ? [] : ReadAccounts(source));
     }

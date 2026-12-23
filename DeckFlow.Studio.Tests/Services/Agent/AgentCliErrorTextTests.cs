@@ -253,4 +253,83 @@ public sealed class AgentCliErrorTextTests
         Assert.Equal(500, scrubbed.Length);
         Assert.Equal(truncated ? '…' : 'x', scrubbed[^1]);
     }
+
+    [Theory]
+    [InlineData("zebra-dir/home/creds.txt")]
+    [InlineData(@"zebra-dir\Users\creds.txt")]
+    public void Scrub_KeyFileContainsGenericPathMarker_RedactsWholePath(string keyFile)
+    {
+        var scrubbed = AgentCliErrorText.Scrub($"Could not read {keyFile}.", null, keyFile);
+
+        Assert.Equal("Could not read <redacted>", scrubbed);
+    }
+
+    [Fact]
+    public void Scrub_KeyFileStraddlesInputLimit_RedactsWholePath()
+    {
+        const string keyFile = "zebra-dir/home/creds.txt";
+        var input = new string('\0', 16_384 - "zebra-dir".Length) + keyFile;
+
+        Assert.Equal("<redacted>", AgentCliErrorText.Scrub(input, null, out var missingSecretValue, keyFile));
+        Assert.True(missingSecretValue);
+    }
+
+    [Theory]
+    [InlineData(" zebra-creds ", "ZEBRA-CREDS")]
+    [InlineData(@"zebra\creds.txt", "zebra/creds.txt")]
+    [InlineData(@"zebra\creds.txt", @"zebra\\creds.txt")]
+    public void Scrub_KeyFileEchoHasAlternateSpelling_RedactsWholePath(string keyFile, string echo)
+    {
+        var scrubbed = AgentCliErrorText.Scrub($"Could not read {echo}.", null, keyFile);
+
+        // Why: a doubled separator is also a generic path marker, which drops the rest of the line.
+        Assert.StartsWith("Could not read <redacted>", scrubbed);
+        Assert.DoesNotContain("zebra", scrubbed, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("creds", scrubbed, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("zebra-dir/home/creds.txt")]
+    [InlineData("zebra-\u001b[31mdir/home/creds.txt")]
+    public void Scrub_KeyFileInLineReachingOutputLimit_RedactsBeforeReturning(string echo)
+    {
+        const string keyFile = "zebra-dir/home/creds.txt";
+        var input = echo + new string('x', 490) + "\nignored";
+
+        var scrubbed = AgentCliErrorText.Scrub(input, null, keyFile);
+
+        Assert.Equal("<redacted>\nignored", scrubbed);
+    }
+
+    [Theory]
+    [InlineData("token", "token=example-secret-value", "")]
+    [InlineData("password", "password: example-secret-value", "")]
+    [InlineData("home", "token=example-secret-value", "/home/someone/file")]
+    [InlineData("Users", "password: example-secret-value", @"C:\Users\someone\file")]
+    public void Scrub_KeyFileMatchesMarker_RedactsSecretAndGenericPath(
+        string keyFile, string assignment, string path)
+    {
+        var input = path.Length == 0 ? assignment : $"{assignment}\n{path}";
+
+        var scrubbed = AgentCliErrorText.Scrub(input, null, keyFile);
+
+        Assert.DoesNotContain("example-secret-value", scrubbed);
+        Assert.DoesNotContain(keyFile, scrubbed, StringComparison.OrdinalIgnoreCase);
+        if (path.Length > 0)
+        {
+            Assert.EndsWith("\n<path>", scrubbed);
+        }
+    }
+
+    [Theory]
+    [InlineData(" ", "<redacted>")]
+    [InlineData("\n", "<redacted>\n<redacted>")]
+    public void Scrub_KeyFileEchoedTwice_RedactsBothEchoes(string separator, string expected)
+    {
+        const string keyFile = "zebra-dir/home/creds.txt";
+
+        var scrubbed = AgentCliErrorText.Scrub(keyFile + separator + keyFile, null, keyFile);
+
+        Assert.Equal(expected, scrubbed);
+    }
 }

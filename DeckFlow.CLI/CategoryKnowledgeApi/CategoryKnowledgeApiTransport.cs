@@ -18,6 +18,8 @@ internal static class CategoryKnowledgeApiTransport
         => new(new RestClientOptions
         {
             BaseUrl = options.BaseUrl,
+            // Why: The owner key header must reach only the configured host.
+            FollowRedirects = false,
             ConfigureMessageHandler = handler is null ? null : _ => handler,
         });
 
@@ -54,7 +56,36 @@ internal static class CategoryKnowledgeApiTransport
         { StatusCode: 0 } => CategoryKnowledgeUnavailableReason.Unreachable,
         { StatusCode: HttpStatusCode.NotFound } => CategoryKnowledgeUnavailableReason.KeyRejectedOrDark,
         { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests } => CategoryKnowledgeUnavailableReason.ServerError,
+        _ when (int)response.StatusCode is >= 300 and <= 399 => CategoryKnowledgeUnavailableReason.Redirected,
         _ when (int)response.StatusCode >= 500 => CategoryKnowledgeUnavailableReason.ServerError,
         _ => CategoryKnowledgeUnavailableReason.BadResponse,
     };
+
+    /// <summary>Describes a redirect without exposing the raw Location header.</summary>
+    internal static string DescribeRedirect(RestResponse response)
+    {
+        var location = response.Headers?
+            .FirstOrDefault(header => string.Equals(header.Name, "Location", StringComparison.OrdinalIgnoreCase))?
+            .Value?
+            .ToString();
+        if (location?.StartsWith("//", StringComparison.Ordinal) == true)
+        {
+            location = "https:" + location;
+        }
+
+        var host = Uri.TryCreate(location, UriKind.Absolute, out var target) && target.Host.Length <= 253
+            ? string.Concat(target.Host.Where(character => !char.IsControl(character)))
+            : string.Empty;
+        var apiKey = response.Request?.Parameters
+            .FirstOrDefault(parameter => parameter.Type == ParameterType.HttpHeader
+                && string.Equals(parameter.Name, CategoryKnowledgeApiProtocol.AgentKeyHeaderName, StringComparison.OrdinalIgnoreCase))?
+            .Value?.ToString();
+        if (!string.IsNullOrEmpty(apiKey))
+        {
+            host = host.Replace(apiKey, "[redacted]", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var destination = host.Length == 0 ? string.Empty : $" to {host}";
+        return $"the base URL redirected{destination}. Set {CategoryKnowledgeApiClientOptions.UrlEnvVar} to the final address";
+    }
 }

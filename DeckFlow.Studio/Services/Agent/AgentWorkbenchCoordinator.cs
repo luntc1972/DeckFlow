@@ -295,8 +295,12 @@ public sealed class AgentWorkbenchCoordinator(
         var deck = status.DecklistRevisionId == status.Status.CurrentRevisionId ? status.Decklist
             : revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
                 ? revisionDetail.Decklist : null;
-        var cards = (deck ?? []).Select(card => new AgentDeckCardRow(card.Name ?? card.CardId.ToString(),
-            card.Quantity, card.Zone, "", "", null, null, false)).ToArray();
+        var currentDetail = revisionDetail?.Lineage.RevisionId == status.Status.CurrentRevisionId ? revisionDetail : null;
+        var detailState = currentDetail?.CardDetailState ?? AgentCardDetailState.Unreadable;
+        var detailsById = detailState == AgentCardDetailState.Unreadable
+            ? new Dictionary<Guid, AgentRunDeckEntry>()
+            : currentDetail!.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
+        var cards = AgentDeckRowMapper.Map(deck ?? [], detailsById, protectedCards: null, requiredCards: null);
         var evaluation = revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
             ? revisionDetail.Evaluation : null;
         var proposal = previous?.Proposal;
@@ -325,6 +329,8 @@ public sealed class AgentWorkbenchCoordinator(
         {
             CurrentRevisionId = current,
             HasCurrentDeck = deck is not null,
+            CardDetailState = detailState,
+            CategoryDataAvailable = currentDetail?.CategoryDataAvailable ?? false,
             CurrentRevisionStatus = evaluation?.Decision == AgentEvaluationDecision.Rejected
                 ? AgentDisplayStatus.Fail : AgentDisplayStatus.Unknown,
             StoppingReason = evaluation?.StoppingReason ?? previous?.Snapshot.StoppingReason,
@@ -515,19 +521,11 @@ public sealed class AgentWorkbenchCoordinator(
             return import?.Message ?? "Import a deck before initializing.";
         }
 
-        if (request.Validate() is { } validation)
-        {
-            return validation;
-        }
-
         var result = await runs.InitializeAsync(request, OwnerContext(), cancellationToken);
-        if (result.Outcome == AgentWorkbenchOutcome.Succeeded && result.Value is { } status)
+        if (result.Kind == AgentRunInitializationKind.Created && result.RunId is { } runId)
         {
-            SelectedRunId = status.RunId;
-            var runId = status.RunId.ToString();
-            BeginLoad();
-            await ReadRunAsync(runId, status.RunId, cancellationToken,
-                () => LoadStatusAsync(runId, status, cancellationToken, refresh: false));
+            SelectedRunId = runId;
+            await LoadAsync(runId.ToString(), cancellationToken);
         }
 
         return result.Message;
@@ -830,13 +828,17 @@ public sealed class AgentWorkbenchCoordinator(
             return null;
         }
 
+        var detailsById = detail.CardDetailState == AgentCardDetailState.Unreadable
+            ? new Dictionary<Guid, AgentRunDeckEntry>()
+            : detail.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
         var evaluation = detail.Evaluation;
         var isSelectedFinal = snapshot.SelectedFinalRevisionId == revision;
         return new()
         {
             RevisionId = revisionId,
-            Deck = detail.Decklist.Select(card => new AgentDeckCardRow(card.Name ?? card.CardId.ToString(),
-                card.Quantity, card.Zone, "", "", null, null, false)).ToArray(),
+            Deck = AgentDeckRowMapper.Map(detail.Decklist, detailsById, protectedCards: null, requiredCards: null),
+            CardDetailState = detail.CardDetailState,
+            CategoryDataAvailable = detail.CategoryDataAvailable,
             Status = evaluation?.Decision == AgentEvaluationDecision.Rejected ? AgentDisplayStatus.Fail
                 : AgentRevisionExport.ExportStatus(evaluation?.Gates.Select(MapGate).ToArray() ?? []),
             UnmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false).Select(goal => goal.Reason) ?? [])

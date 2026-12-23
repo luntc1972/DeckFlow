@@ -64,23 +64,23 @@ public sealed class MoxfieldOwnerClient : IMoxfieldOwnerClient
             }
             catch (TimeoutRejectedException exception)
             {
-                _logger.LogWarning(exception, "Moxfield listing timed out for {Username} page {Page}.", username, page);
+                _logger.LogWarning(exception, "Moxfield listing timed out for {Username} page {Page}.", StudioRequestGuard.SanitizeForLog(username), page);
                 return Failed(decks);
             }
             catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning(exception, "Moxfield listing was cancelled by the pipeline for {Username} page {Page}.", username, page);
+                _logger.LogWarning(exception, "Moxfield listing was cancelled by the pipeline for {Username} page {Page}.", StudioRequestGuard.SanitizeForLog(username), page);
                 return Failed(decks);
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (!response.IsSuccessful)
             {
-                _logger.LogWarning("Moxfield listing failed for {Username} page {Page}: HTTP {StatusCode}.", username, page, (int)response.StatusCode);
+                _logger.LogWarning("Moxfield listing failed for {Username} page {Page}: HTTP {StatusCode}.", StudioRequestGuard.SanitizeForLog(username), page, (int)response.StatusCode);
                 return Failed(decks);
             }
             if (!ArchidektOwnerClient.IsWithinByteCap(response, MaxResponseBytes, out var content, out _))
             {
-                _logger.LogWarning("Moxfield listing response for {Username} page {Page} exceeded {MaxResponseBytes} bytes.", username, page, MaxResponseBytes);
+                _logger.LogWarning("Moxfield listing response for {Username} page {Page} exceeded {MaxResponseBytes} bytes.", StudioRequestGuard.SanitizeForLog(username), page, MaxResponseBytes);
                 return Failed(decks);
             }
             try
@@ -90,7 +90,7 @@ public sealed class MoxfieldOwnerClient : IMoxfieldOwnerClient
                     : JsonDocument.Parse(content);
                 if (!TryReadPage(document.RootElement, out var totalPages, out var summaries))
                 {
-                    _logger.LogWarning("Moxfield listing returned an invalid page shape for {Username} page {Page}.", username, page);
+                    _logger.LogWarning("Moxfield listing returned an invalid page shape for {Username} page {Page}.", StudioRequestGuard.SanitizeForLog(username), page);
                     return Failed(decks);
                 }
                 foreach (var summary in summaries)
@@ -104,7 +104,7 @@ public sealed class MoxfieldOwnerClient : IMoxfieldOwnerClient
             }
             catch (JsonException exception)
             {
-                _logger.LogWarning(exception, "Moxfield listing JSON failed for {Username} page {Page}.", username, page);
+                _logger.LogWarning(exception, "Moxfield listing JSON failed for {Username} page {Page}.", StudioRequestGuard.SanitizeForLog(username), page);
                 return Failed(decks);
             }
         }
