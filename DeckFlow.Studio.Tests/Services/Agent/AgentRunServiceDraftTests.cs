@@ -247,44 +247,71 @@ public sealed class AgentRunServiceDraftTests : BunitContext
     public Task DraftRunSpecAsync_NullCardListEntry_ReturnsUnreadableDraft(string original, string replacement) =>
         AssertUnreadableDraft(DraftReply(Spec.Replace(original, replacement, StringComparison.Ordinal)));
 
-    /// <summary>Checks that draft diagnostics omit URL user info while the CLI receives the original URL.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DraftRunSpecAsync_UrlWithUserInfo_RedactsFailureDiagnostics(bool failedToStart)
+    /// <summary>Checks that a URL password is refused before invocation or diagnostics.</summary>
+    [Fact]
+    public async Task DraftRunSpecAsync_UrlWithPassword_RefusesBeforeCliStarts()
     {
-        const string userInfo = "escaped%20user:p%40ss";
-        const string decoded = "escaped user:p@ss";
-        const string url = "https://" + userInfo + "@example.com/decks/123";
-        var error = $"Could not load {url} ({decoded}).";
-        var stdout = JsonSerializer.Serialize(new
-        {
-            schemaVersion = 1,
-            tool = "draft-run-spec",
-            ok = false,
-            error = new { code = "input", message = error },
-            warnings = new[] { error }
-        });
+        const string url = "https://bob:pw@example.com/decks/123";
         var runner = new FakeAgentCliRunner();
-        runner.Enqueue(failedToStart
-            ? CliResult(AgentCliCompletion.FailedToStart) with { StartProblem = error, StderrTail = error }
-            : CliResult(AgentCliCompletion.Exited, 1, stdout) with { StderrTail = error });
         using var logs = new CapturingLoggerProvider();
         Services.AddLogging(logging => logging.AddProvider(logs));
         var service = Register(runner);
 
         var result = await service.DraftRunSpecAsync(UrlRequest() with { Source = url });
 
-        Assert.Equal(failedToStart ? AgentWorkbenchOutcome.ExecutionFailure : AgentWorkbenchOutcome.MalformedInput, result.Outcome);
-        Assert.Equal(url, Assert.Single(runner.Invocations).Arguments[3]);
-        var failure = Assert.IsType<AgentCliFailure>(Services.GetRequiredService<AgentCliFailureJournal>().Find(result.OperationId));
-        var warning = Assert.Single(logs.Logger.Entries, entry => entry.Message.Contains("draft-run-spec failed:", StringComparison.Ordinal));
-        Assert.Contains("https://example.com/decks/123", warning.Message);
-        Assert.All(failure.Details.Select(detail => detail.Value).Concat([warning.Message, failure.Sentence, result.Message]), text =>
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Deck URL must not contain a password. Remove it and try again.", result.Message);
+        Assert.Empty(runner.Invocations);
+        Assert.Null(Services.GetRequiredService<AgentCliFailureJournal>().Find(result.OperationId));
+        Assert.All(logs.Logger.Entries, entry =>
         {
-            Assert.DoesNotContain(userInfo, text);
-            Assert.DoesNotContain(decoded, text);
+            Assert.DoesNotContain("pw", entry.Message);
+            Assert.DoesNotContain(url, entry.Message);
         });
+    }
+
+    /// <summary>Checks that a password URL pasted as decklist text is refused before the CLI can echo it.</summary>
+    [Theory]
+    [InlineData("https://bob:pw@archidekt.com/not-a-deck")]
+    [InlineData("1 Sol Ring\nhttps://bob:pw@archidekt.com/x")]
+    public async Task DraftRunSpecAsync_DecklistTextWithPasswordUrl_RefusesBeforeCliStarts(string source)
+    {
+        var runner = new FakeAgentCliRunner();
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 1) with { StderrTail = $"Could not load {source}." });
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(logging => logging.AddProvider(logs));
+        var service = Register(runner);
+
+        var result = await service.DraftRunSpecAsync(new AgentDraftRunSpecRequest
+        {
+            SourceKind = AgentDraftDeckSourceKind.DecklistText,
+            Source = source
+        });
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Deck URL must not contain a password. Remove it and try again.", result.Message);
+        Assert.Empty(runner.Invocations);
+        Assert.Null(Services.GetRequiredService<AgentCliFailureJournal>().Find(result.OperationId));
+        Assert.All(logs.Logger.Entries, entry => Assert.DoesNotContain("pw", entry.Message));
+    }
+
+    /// <summary>Checks that the CLI and failure warning receive the original username-only URL.</summary>
+    [Fact]
+    public async Task DraftRunSpecAsync_UrlWithUserNameOnly_PassesSourceUnchanged()
+    {
+        const string url = "https://bob@example.com/decks/123";
+        var runner = new FakeAgentCliRunner();
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 1) with { StderrTail = $"Could not load {url}." });
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(logging => logging.AddProvider(logs));
+        var service = Register(runner);
+
+        await service.DraftRunSpecAsync(UrlRequest() with { Source = url });
+
+        Assert.Equal(url, Assert.Single(runner.Invocations).Arguments[3]);
+        var warning = Assert.Single(logs.Logger.Entries, entry =>
+            entry.Level == LogLevel.Warning && entry.Message.Contains("draft-run-spec failed:", StringComparison.Ordinal));
+        Assert.Contains(url, warning.Message);
     }
 
     /// <summary>Checks failure outcomes, their journal records and file cleanup.</summary>

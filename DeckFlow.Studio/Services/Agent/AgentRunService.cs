@@ -76,7 +76,6 @@ internal sealed class AgentRunService(
         }
 
         var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
-        (invocation, run, parse) = RedactDraftCredentials(request, invocation, run, parse);
         var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
         if (unreadableDraft)
         {
@@ -269,60 +268,6 @@ internal sealed class AgentRunService(
         var read = reader.ReadRevisionDetail(runId, revisionId);
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(MapRevisionRead(runId, RevisionKind(revisionId), read, AgentErrorCode.RevisionNotFound));
-    }
-
-    private static (AgentCliInvocation Invocation, AgentCliRunResult Run, AgentCliEnvelopeParseResult Parse)
-        RedactDraftCredentials(AgentDraftRunSpecRequest request, AgentCliInvocation invocation, AgentCliRunResult run,
-            AgentCliEnvelopeParseResult parse)
-    {
-        var source = request.Source;
-        if (request.SourceKind != AgentDraftDeckSourceKind.Url ||
-            !Uri.TryCreate(source, UriKind.Absolute, out var uri) || uri.UserInfo.Length == 0)
-        {
-            return (invocation, run, parse);
-        }
-
-        var userInfoEnd = source.IndexOf('@');
-        var rawUserInfo = source[(source.IndexOf(':') + 1)..userInfoEnd].TrimStart('/', '\\');
-        var escapedUserInfo = uri.UserInfo;
-        var decodedUserInfo = Uri.UnescapeDataString(escapedUserInfo);
-        string? Redact(string? text)
-        {
-            text = text?.Replace(rawUserInfo, "<redacted>", StringComparison.Ordinal);
-            if (escapedUserInfo != rawUserInfo)
-            {
-                text = text?.Replace(escapedUserInfo, "<redacted>", StringComparison.Ordinal);
-            }
-
-            return decodedUserInfo == escapedUserInfo || decodedUserInfo == rawUserInfo
-                ? text
-                : text?.Replace(decodedUserInfo, "<redacted>", StringComparison.Ordinal);
-        }
-
-        invocation = invocation with
-        {
-            Arguments = invocation.Arguments.Select(argument => argument == source
-                ? new UriBuilder(uri) { UserName = "", Password = "" }.Uri.AbsoluteUri
-                : argument).ToArray()
-        };
-        run = run with
-        {
-            StartProblem = Redact(run.StartProblem),
-            CliPath = Redact(run.CliPath)!,
-            StderrTail = Redact(run.StderrTail)!
-        };
-        parse = parse with
-        {
-            ReceivedSchemaVersion = Redact(parse.ReceivedSchemaVersion),
-            Envelope = parse.Envelope is { } failedEnvelope ? failedEnvelope with
-            {
-                ErrorCode = Redact(failedEnvelope.ErrorCode),
-                ErrorMessage = Redact(failedEnvelope.ErrorMessage),
-                Warnings = failedEnvelope.Warnings.Select(warning => Redact(warning)!).ToArray()
-            } : null
-        };
-
-        return (invocation, run, parse);
     }
 
     internal static string RevisionKind(Guid revisionId) => $"revision:{revisionId:D}";
