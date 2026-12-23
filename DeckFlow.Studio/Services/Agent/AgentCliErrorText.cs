@@ -63,10 +63,11 @@ internal static class AgentCliErrorText
         $"The agent CLI and Studio do not match. Studio expected envelope schema version 1 and received {received ?? "none"}. CLI: {cliPath}.";
 
     /// <summary>Removes paths, secret values and control characters, and bounds the output length.</summary>
-    internal static string Scrub(string? text, string? runRoot) => Scrub(text, runRoot, out _);
+    internal static string Scrub(string? text, string? runRoot, string? apiKeyFile = null) =>
+        Scrub(text, runRoot, out _, apiKeyFile);
 
     /// <summary>Scrubs CLI text and flags missing secret values or truncated input.</summary>
-    internal static string Scrub(string? text, string? runRoot, out bool missingSecretValue)
+    internal static string Scrub(string? text, string? runRoot, out bool missingSecretValue, string? apiKeyFile = null)
     {
         missingSecretValue = false;
         if (string.IsNullOrEmpty(text))
@@ -77,8 +78,30 @@ internal static class AgentCliErrorText
         try
         {
             missingSecretValue = text.Length > InputLimit;
-            var scrubbed = Controls.Replace(text[..Math.Min(text.Length, InputLimit)]
+            var keyFilePattern = KeyFilePattern(apiKeyFile);
+            var limit = Math.Min(text.Length, InputLimit);
+            var keyFileStraddlesLimit = false;
+            if (missingSecretValue && keyFilePattern is not null)
+            {
+                foreach (Match keyFile in keyFilePattern.Matches(text))
+                {
+                    if (keyFile.Index >= limit)
+                    {
+                        break;
+                    }
+
+                    if (keyFile.Index + keyFile.Length > limit)
+                    {
+                        limit = keyFile.Index;
+                        keyFileStraddlesLimit = true;
+                        break;
+                    }
+                }
+            }
+
+            var scrubbed = Controls.Replace(text[..limit]
                 .Replace("\r\n", "\n").Replace('\r', '\n'), string.Empty);
+
             var pattern = Placeholders + "|" + SecretMarkers + "|" + PathMarkers;
             if (!string.IsNullOrWhiteSpace(runRoot))
             {
@@ -105,24 +128,37 @@ internal static class AgentCliErrorText
                     marker = marker.NextMatch();
                 }
 
-                if (!marker.Success)
+                var secret = marker.Groups["assignment"].Success || marker.Groups["credential"].Success;
+                var cut = !marker.Success ? line.Length : secret ? marker.Index + marker.Length : marker.Index;
+                var copied = 0;
+
+                // Detect markers first and redact key file echoes in the portion that would be kept.
+                for (var keyFile = keyFilePattern?.Match(line);
+                    keyFile is { Success: true } && keyFile.Index <= cut;
+                    keyFile = keyFile.NextMatch())
                 {
-                    output.Append(line);
+                    output.Append(line.AsSpan(copied, keyFile.Index - copied)).Append("<redacted>");
+                    copied = keyFile.Index + keyFile.Length;
                 }
-                else if (marker.Groups["assignment"].Success || marker.Groups["credential"].Success)
+
+                if (copied <= cut)
                 {
-                    var cut = marker.Index + marker.Length;
-                    output.Append(line.AsSpan(0, cut)).Append("<redacted>");
-                    if (marker.Groups["assignment"].Success &&
-                        line[cut..].All(character => char.IsWhiteSpace(character) || character is '\\' or '"' or '\''))
+                    output.Append(line.AsSpan(copied, cut - copied));
+                    if (secret || (!marker.Success && end < 0 && keyFileStraddlesLimit))
                     {
-                        missingSecretValue = true;
-                        break;
+                        output.Append("<redacted>");
+                    }
+                    else if (marker.Success)
+                    {
+                        output.Append(marker.Groups["root"].Success ? "<run root>" : "<path>");
                     }
                 }
-                else
+
+                if (marker.Groups["assignment"].Success &&
+                    line[cut..].All(character => char.IsWhiteSpace(character) || character is '\\' or '"' or '\''))
                 {
-                    output.Append(line.AsSpan(0, marker.Index)).Append(marker.Groups["root"].Success ? "<run root>" : "<path>");
+                    missingSecretValue = true;
+                    break;
                 }
 
                 if (end < 0)
@@ -147,6 +183,40 @@ internal static class AgentCliErrorText
             return "<redacted>";
         }
     }
+
+    /// <summary>Redacts the configured key file path while preserving other text.</summary>
+    internal static string RedactKeyFile(string text, string? apiKeyFile)
+    {
+        try
+        {
+            return ReplaceKeyFile(text, KeyFilePattern(apiKeyFile));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return "<redacted>";
+        }
+    }
+
+    /// <summary>Checks whether diagnostic text contains the configured key file path.</summary>
+    internal static bool ContainsKeyFile(string text, string? apiKeyFile)
+    {
+        try
+        {
+            return KeyFilePattern(apiKeyFile)?.IsMatch(text) == true;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return true;
+        }
+    }
+
+    private static Regex? KeyFilePattern(string? apiKeyFile) =>
+        string.IsNullOrWhiteSpace(apiKeyFile) ? null :
+            new Regex(string.Join(@"[\\/]+", apiKeyFile.Trim().Split('\\', '/').Select(Regex.Escape)),
+                Options & ~RegexOptions.Compiled, MatchTimeout);
+
+    private static string ReplaceKeyFile(string text, Regex? pattern) =>
+        pattern?.Replace(text, "<redacted>") ?? text;
 
     /// <summary>Identifies a standalone argument that introduces a secret in later arguments.</summary>
     internal static bool IsSecretName(string argument)

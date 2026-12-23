@@ -30,6 +30,21 @@ public sealed class AgentCliEnvironmentTests
             lowerCase ? name.ToLowerInvariant() : name)));
     }
 
+    /// <summary>Checks that blank init settings cannot fall back to the parent's key file.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Build_BlankApiKeyFile_OmitsKeyFileVariable(string? apiKeyFile)
+    {
+        var host = new FakeAgentHostEnvironment();
+        host.Variables["DECKFLOW_AGENT_API_KEY_FILE"] = "parent";
+
+        var environment = AgentCliEnvironment.Build("run-root", host, apiKeyFile);
+
+        Assert.False(environment.ContainsKey("DECKFLOW_AGENT_API_KEY_FILE"));
+    }
+
     /// <summary>Sets the requested run root and copies only non-empty allow-listed Windows variables in order.</summary>
     [Theory]
     [InlineData("MTG_DATA_DIR", "root", "windows", "temp-path", "tmp-path")]

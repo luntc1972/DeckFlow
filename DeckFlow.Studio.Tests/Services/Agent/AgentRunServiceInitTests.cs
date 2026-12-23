@@ -4,6 +4,7 @@ using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Services.Agent;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -20,6 +21,66 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
     private IAgentRunService RunService => Services.GetRequiredService<IAgentRunService>();
     private AgentCliFailureJournal Journal => Services.GetRequiredService<AgentCliFailureJournal>();
     private AgentWorkbenchCoordinator Coordinator => Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+    /// <summary>Checks which processes receive the configured key file path at the start boundary.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitializeAsync_ConfiguredApiKeyFile_PassesExactTextOnlyToInit(bool absolutePath)
+    {
+        const string keyFileVariable = "DECKFLOW_AGENT_API_KEY_FILE";
+        const string keyValueVariable = "DECKFLOW_AGENT_API_KEY";
+        var madeUpPath = System.IO.Path.Combine("made-up-credentials", "missing.key");
+        var configuredPath = absolutePath ? System.IO.Path.Combine(_root, madeUpPath) : $" {madeUpPath} ";
+        RegisterProcessRunner();
+        Services.GetRequiredService<IConfiguration>()["AgentWorkbench:ApiKeyFile"] = configuredPath;
+        var host = Assert.IsType<FakeAgentHostEnvironment>(Services.GetRequiredService<IAgentHostEnvironment>());
+        host.Variables[keyFileVariable] = "parent-key-file";
+        host.Variables[keyValueVariable] = "parent-key-value";
+
+        var runId = Guid.NewGuid();
+        var init = QueueReply(SuccessReply(runId), exitCode: 0);
+        init.Exit();
+        var status = QueueReply("", exitCode: 1);
+        status.Exit();
+        var draft = QueueReply("", exitCode: 1);
+        draft.Exit();
+        var other = QueueReply("", exitCode: 1);
+        other.Exit();
+
+        await RunService.InitializeAsync(InitializeRequest(), CreateContext());
+        await RunService.GetStatusAsync(runId);
+        await RunService.DraftRunSpecAsync(new()
+        {
+            SourceKind = AgentDraftDeckSourceKind.DecklistText,
+            Source = "1 Sol Ring",
+        });
+        await Services.GetRequiredService<IAgentCliRunner>().RunAsync(new(
+            ["agent", "other"], AgentCliCallKind.ReadOnly, AgentCliEnvelopeFamily.Agent,
+            "other", RunId: null, Guid.NewGuid(), Stdin: null, Timeout: null));
+
+        var calls = _starter.Calls.ToArray();
+        Assert.Equal(new[] { "init", "status", "draft-run-spec", "other" },
+            calls.Select(call => call.ArgumentList[1]));
+        Assert.Equal(configuredPath, calls[0].Environment[keyFileVariable]);
+        Assert.All(calls, call =>
+        {
+            Assert.False(call.Environment.ContainsKey(keyValueVariable));
+            Assert.DoesNotContain(call.ArgumentList, argument => argument.Contains(configuredPath, StringComparison.Ordinal));
+        });
+        Assert.All(calls.Skip(1), call =>
+        {
+            Assert.False(call.Environment.ContainsKey(keyFileVariable));
+            Assert.DoesNotContain(call.ArgumentList, argument => argument.Contains(keyFileVariable, StringComparison.Ordinal));
+            Assert.DoesNotContain(call.Environment.Values, value => value?.Contains(configuredPath, StringComparison.Ordinal) == true);
+        });
+        Assert.All(new[] { init, status, draft, other }, process =>
+        {
+            var stdin = Encoding.UTF8.GetString(process.StdinBytes);
+            Assert.DoesNotContain(configuredPath, stdin);
+            Assert.DoesNotContain(keyFileVariable, stdin);
+        });
+    }
 
     /// <summary>Checks the actual process arguments, reviewed budget, assigned ID, and temporary input cleanup.</summary>
     [Fact]
@@ -80,6 +141,113 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         Assert.Null(Journal.Find(context.OperationId));
         Assert.False(Directory.Exists(folder));
         Assert.Single(_starter.Calls);
+    }
+
+    /// <summary>Checks that an echoed key file path is removed from failed initialization diagnostics.</summary>
+    [Theory]
+    [InlineData("private-token", "private-token", "none")]
+    [InlineData("private-token", "failed-private-token", "none")]
+    [InlineData("private-token", "PRIVATE-TOKEN", "none")]
+    [InlineData("Private Key [1]+.txt", "InvalidRunInput", "InvalidRunInput")]
+    [InlineData("token", "InvalidRunInput", "InvalidRunInput")]
+    public async Task InitializeAsync_FailureEchoesApiKeyFile_RedactsDiagnostics(
+        string configuredPath, string errorCode, string expectedCode)
+    {
+        RegisterProcessRunner();
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(logging => logging.AddProvider(logs));
+        Services.GetRequiredService<IConfiguration>()["AgentWorkbench:ApiKeyFile"] = configuredPath;
+        var echo = configuredPath.ToUpperInvariant();
+        var stdout = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            command = "init",
+            ok = false,
+            error = new
+            {
+                code = errorCode,
+                message = $"Could not use {echo}."
+            }
+        });
+        QueueReply(stdout, exitCode: 4, stderr: $"Could not read {echo}.\ntoken=example-secret-value").Exit();
+        var context = CreateContext();
+
+        var result = await RunService.InitializeAsync(InitializeRequest(), context);
+
+        var failure = AssertRecordedFailure(context, result);
+        Assert.Equal(expectedCode, failure.CliErrorCode);
+        Assert.Contains(failure.Details, detail => detail.Label == "Error code" && detail.Value == expectedCode);
+        Assert.Contains(failure.Details, detail => detail.Label == "Message" && detail.Value == "Could not use <redacted>.");
+        Assert.All(failure.Details, detail => Assert.DoesNotContain(configuredPath, detail.Value, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(configuredPath, failure.Sentence, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(configuredPath, result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(logs.Logger.Entries, entry => entry.Level == LogLevel.Warning &&
+            entry.Message.Contains($"code {expectedCode},", StringComparison.Ordinal) &&
+            entry.Message.Contains("stderr Could not read <redacted>.", StringComparison.Ordinal));
+        Assert.All(logs.Logger.Entries, entry =>
+        {
+            Assert.DoesNotContain(configuredPath, entry.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("example-secret-value", entry.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task InitializeAsync_FailedReplyWarningsEchoKeyFile_RedactsWarnings()
+    {
+        const string keyFile = "zebra-dir/home/creds.txt";
+        RegisterProcessRunner();
+        Services.GetRequiredService<IConfiguration>()["AgentWorkbench:ApiKeyFile"] = keyFile;
+        var stdout = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            command = "init",
+            ok = false,
+            error = new
+            {
+                code = "InvalidRunInput"
+            },
+            warnings = new[] { $"Could not read {keyFile}." }
+        });
+        QueueReply(stdout, exitCode: 4).Exit();
+        var context = CreateContext();
+
+        var result = await RunService.InitializeAsync(InitializeRequest(), context);
+
+        var failure = AssertRecordedFailure(context, result);
+        Assert.Contains(new AgentCliFailureDetail("Warnings", "Could not read <redacted>"), failure.Details);
+        Assert.All(failure.Details, detail => Assert.DoesNotContain("zebra-dir", detail.Value));
+        Assert.DoesNotContain("zebra-dir", failure.Sentence);
+    }
+
+    /// <summary>Checks that warnings and standard error from a successful initialization stay private.</summary>
+    [Fact]
+    public async Task InitializeAsync_SuccessEchoesApiKeyFile_OmitsWarningsFromDiagnostics()
+    {
+        RegisterProcessRunner();
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(logging => logging.AddProvider(logs));
+        const string configuredPath = "Private Key [1]+.txt";
+        Services.GetRequiredService<IConfiguration>()["AgentWorkbench:ApiKeyFile"] = configuredPath;
+        var runId = Guid.NewGuid();
+        var stdout = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            command = "init",
+            ok = true,
+            runId,
+            warnings = new[] { $"Using {configuredPath}." }
+        });
+        QueueReply(stdout, exitCode: 0, stderr: $"Using {configuredPath}.").Exit();
+        var context = CreateContext();
+
+        var result = await RunService.InitializeAsync(InitializeRequest(), context);
+
+        Assert.Equal(AgentRunInitializationKind.Created, result.Kind);
+        Assert.Equal(runId, result.RunId);
+        Assert.DoesNotContain(configuredPath, result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(Journal.Find(context.OperationId));
+        Assert.All(logs.Logger.Entries, entry =>
+            Assert.DoesNotContain(configuredPath, entry.Message, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Classifies only complete error replies as evidence about whether creation happened.</summary>
@@ -297,8 +465,13 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
     }
 
     /// <summary>Checks that a late error produces one warning without replacing the notice in the journal.</summary>
-    [Fact]
-    public async Task InitializeAsync_ProcessOutlivesNotice_ReturnsUnknownWithoutRetry()
+    [Theory]
+    [InlineData(null, "InvalidRunInput", "InvalidRunInput")]
+    [InlineData("private-token", "private-token", "none")]
+    [InlineData("private-token", "failed-private-token", "none")]
+    [InlineData("private-token", "PRIVATE-TOKEN", "none")]
+    public async Task InitializeAsync_ProcessOutlivesNotice_ReturnsUnknownWithoutRetry(
+        string? configuredPath, string errorCode, string expectedCode)
     {
         RegisterProcessRunner();
         var clock = new ManualAgentTimeProvider();
@@ -306,8 +479,10 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         using var cancellation = new CancellationTokenSource();
         var logger = new InitRunnerLogger();
         Services.AddSingleton<ILogger<AgentCliRunner>>(logger);
-        var process = QueueReply("""{"schemaVersion":1,"command":"init","ok":false,"error":{"code":"InvalidRunInput"}}""",
-            exitCode: 4);
+        Services.GetRequiredService<IConfiguration>()["AgentWorkbench:ApiKeyFile"] = configuredPath;
+        var process = QueueReply(
+            $$"""{"schemaVersion":1,"command":"init","ok":false,"error":{"code":"{{errorCode}}"} }""",
+            exitCode: 4, stderr: configuredPath);
         var registry = Services.GetRequiredService<AgentCliInFlightRegistry>();
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = registry.SubscribeCompleted(Guid.Empty, _ => completed.TrySetResult());
@@ -342,8 +517,14 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
 
         await completed.Task;
         Assert.Empty(registry.Running(Guid.Empty));
-        Assert.Contains($"Agent CLI call {context.OperationId} init failed: completion Exited, exit 4, code InvalidRunInput",
-            Assert.Single(logger.Warnings));
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Contains($"Agent CLI call {context.OperationId} init failed: completion Exited, exit 4, code {expectedCode},",
+            warning);
+        if (configuredPath is not null)
+        {
+            Assert.Contains("stderr <redacted>", warning);
+            Assert.DoesNotContain(configuredPath, warning, StringComparison.OrdinalIgnoreCase);
+        }
         Assert.Same(noticeFailure, Journal.Find(context.OperationId));
         Assert.Equal(0, process.KillCount);
         Assert.Single(_starter.Calls);
@@ -577,9 +758,12 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         Assert.Same(started, first);
     }
 
-    private FakeProcess QueueReply(string stdout, int exitCode)
+    private FakeProcess QueueReply(string stdout, int exitCode, string? stderr = null)
     {
-        var process = new FakeProcess(Encoding.UTF8.GetBytes(stdout)) { ExitCode = exitCode };
+        var process = new FakeProcess(Encoding.UTF8.GetBytes(stdout), stderr is null ? null : Encoding.UTF8.GetBytes(stderr))
+        {
+            ExitCode = exitCode
+        };
         _starter.Processes.Enqueue(process);
         return process;
     }

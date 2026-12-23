@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using SourceIO = System.IO.File;
 
 namespace DeckFlow.Studio.Tests.Services.Agent;
@@ -11,13 +12,43 @@ public sealed class AgentWorkbenchPrivacyGuardTests
         ".Open" + "Read(", ".Open" + "Text(", "Stream" + "Reader"
     ];
 
-    /// <summary>Checks that Studio and the Core run reader never name the API key sources.</summary>
+    /// <summary>Allows one reference to the key file variable in the CLI environment builder.</summary>
     [Fact]
     public void StudioAndReaderSource_NeverReferenceApiKeyFileOrVariables()
     {
         var root = GetRepoRoot();
-        var sources = SourceFiles(Path.Combine(root, "DeckFlow.Studio")).Append(ReaderPath(root));
-        AssertSourceExcludes(sources, ["agent-api" + ".key", "DECKFLOW_AGENT_" + "API_KEY"]);
+        var studio = Path.Combine(root, "DeckFlow.Studio");
+        var allowedSource = Path.Combine(studio, "Services", "Agent", "AgentCliEnvironment.cs");
+        const string valueVariable = "DECKFLOW_AGENT_" + "API_KEY";
+        const string fileVariable = valueVariable + "_FILE";
+        string[] forbidden = ["agent-api" + ".key", valueVariable];
+
+        var contents = SourceIO.ReadAllText(allowedSource);
+        var index = contents.IndexOf(fileVariable, StringComparison.Ordinal);
+        Assert.True(index >= 0, $"{allowedSource} must contain '{fileVariable}'.");
+        Assert.Equal(index, contents.LastIndexOf(fileVariable, StringComparison.Ordinal));
+        var sanitized = contents.Remove(index, fileVariable.Length);
+        Assert.All(forbidden, token =>
+            Assert.False(sanitized.Contains(token, StringComparison.Ordinal), $"{allowedSource} contains forbidden token '{token}'."));
+
+        var sources = SourceFiles(studio).Append(ReaderPath(root));
+        AssertSourceExcludes(sources.Where(source => !string.Equals(source, allowedSource, StringComparison.Ordinal)), forbidden);
+    }
+
+    /// <summary>Checks that Studio sources which name the key file setting cannot access files or directories.</summary>
+    [Fact]
+    public void StudioSource_NamesApiKeyFile_DoesNotUseFileApis()
+    {
+        var studio = Path.Combine(GetRepoRoot(), "DeckFlow.Studio");
+        foreach (var source in SourceFiles(studio))
+        {
+            var contents = SourceIO.ReadAllText(source);
+            if (contents.Contains("ApiKeyFile", StringComparison.OrdinalIgnoreCase))
+            {
+                var access = Regex.Match(contents, @"\b(?:File|Directory|FileInfo|DirectoryInfo|FileStream|StreamReader|Path\s*\.\s*Exists)\b");
+                Assert.False(access.Success, $"{source} names the key file option and uses '{access.Value}'.");
+            }
+        }
     }
 
     /// <summary>Checks that Studio agent surfaces leave file reads and enumeration to the Core reader.</summary>

@@ -37,7 +37,7 @@ internal static class AgentCliCommands
 
     /// <summary>Builds the mutating invocation that creates a run from its input files.</summary>
     public static AgentCliInvocation Init(
-        string specPath, string budgetPath, Guid operationId, AgentCliLimits limits)
+        string specPath, string budgetPath, Guid operationId, AgentCliLimits limits, string? apiKeyFile = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(specPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(budgetPath);
@@ -66,7 +66,8 @@ internal static class AgentCliCommands
             Stdin: null,
             Timeout: null)
         {
-            ExpectsAssignedRunId = true
+            ExpectsAssignedRunId = true,
+            ApiKeyFile = apiKeyFile
         };
     }
 

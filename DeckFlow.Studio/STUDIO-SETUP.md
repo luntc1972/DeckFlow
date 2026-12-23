@@ -28,6 +28,18 @@ It serves Studio at http://localhost:5281 and never opens a browser.
 Set `STUDIO_PORT` to change the port. The launcher refuses to start if the port is in use.
 Data defaults to `%LOCALAPPDATA%\DeckFlow` when WSL can resolve the Windows folder, and to `${XDG_DATA_HOME:-$HOME/.local/share}/DeckFlow` otherwise. Set `STUDIO_DATA_DIR` to override the directory. The launcher builds the checkout CLI and sets `AgentWorkbench__CliPath` to its executable. Workbench is supported when Studio runs on Windows.
 
+## Agent Workbench settings
+
+`AgentWorkbench:ApiKeyFile` is the optional path to the owner's API key file.
+Studio passes the path unchanged to `agent init` only and never opens the file.
+Without a local category database, `agent init` uses the key to get category data for card roles.
+Run initialization also works without this setting.
+
+Set it in Studio user secrets or use the `AgentWorkbench__ApiKeyFile` environment
+variable. Keep it out of `appsettings.json` because the repository is public.
+`scripts/run-studio.sh` forwards the environment variable unchanged. A Windows
+CLI needs a Windows path, for example `C:\Private\credentials.txt`.
+
 ## Requests that Studio refuses
 
 Studio answers only at `localhost`, `127.0.0.1` and `[::1]`. Requests with a different Host receive HTTP 400:

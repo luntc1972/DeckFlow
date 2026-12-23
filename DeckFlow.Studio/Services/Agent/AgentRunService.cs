@@ -2,6 +2,7 @@ using System.Text;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace DeckFlow.Studio.Services.Agent;
 
@@ -17,6 +18,7 @@ internal sealed class AgentRunService(
     AgentRunReadCache cache,
     AgentWorkbenchReadStatus readStatus,
     TimeProvider timeProvider,
+    IOptionsMonitor<AgentWorkbenchOptions> options,
     Func<AgentCliTempFolder>? createTempFolder = null) : IAgentRunService
 {
     internal const string StatusKind = "status";
@@ -122,7 +124,7 @@ internal sealed class AgentRunService(
             var budget = AgentWorkbenchSpecJson.SerializeBudget(request.Budget);
             var specPath = await folder.WriteAllTextAsync("run-spec.json", Encoding.UTF8.GetString(spec), cancellationToken);
             var budgetPath = await folder.WriteAllTextAsync("budget.json", Encoding.UTF8.GetString(budget), cancellationToken);
-            var invocation = AgentCliCommands.Init(specPath, budgetPath, operationId, limits);
+            var invocation = AgentCliCommands.Init(specPath, budgetPath, operationId, limits, options.CurrentValue.ApiKeyFile);
 
             failureKind = AgentRunInitializationKind.Unknown;
             AgentCliRunResult run;
