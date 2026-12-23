@@ -54,9 +54,7 @@ public partial class Program
 
             builder.Host.UseSerilog((context, services, configuration) =>
             {
-                configuration
-                    .ReadFrom.Configuration(context.Configuration)
-                    .SuppressAspNetCoreRequestStartLogging()
+                StudioLogging.ConfigureSourceThresholds(configuration, context.Configuration)
                     .ReadFrom.Services(services)
                     .Enrich.FromLogContext();
 

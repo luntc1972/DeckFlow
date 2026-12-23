@@ -62,7 +62,7 @@ public sealed class CreatorProfileLinkService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not load creator profile source for {Slug}", slug);
+            logger.LogWarning(exception, "Could not load creator profile source for {Slug}", StudioRequestGuard.SanitizeForLog(slug));
             return null;
         }
     }
@@ -86,7 +86,7 @@ public sealed class CreatorProfileLinkService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not load creator profile accounts for {Slug}", normalizedSlug);
+            logger.LogWarning(exception, "Could not load creator profile accounts for {Slug}", StudioRequestGuard.SanitizeForLog(normalizedSlug));
             return [];
         }
     }

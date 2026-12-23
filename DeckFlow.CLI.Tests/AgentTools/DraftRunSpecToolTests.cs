@@ -178,6 +178,24 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal(new[] { "Maybeboard", "Ramp" }, cards["Sol Ring"].Categories);
     }
 
+    /// <summary>Checks that a sole label remains when it cannot be a fallback for the entry's board.</summary>
+    [Theory]
+    [InlineData("mainboard", "Mainboard", 98)]
+    [InlineData("maybeboard", "Sideboard", 99)]
+    public async Task Draft_SoleLabelIsNotOwnCandidateBoardName_PreservesCategory(string board, string label, int islandCount)
+    {
+        using var fixture = new Fixture([
+            Entry(Commander, "commander"),
+            Entry("Island", "mainboard", islandCount),
+            Entry("Sol Ring", board) with { CategoryLabels = [label] }
+        ]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+
+        var card = Assert.Single(fixture.Read().CanonicalCards.Values, entry => entry.Name == "Sol Ring");
+        Assert.Equal(new[] { label }, card.Categories);
+    }
+
     /// <summary>Checks that the category length limit includes labels of exactly 100 characters.</summary>
     [Fact]
     public async Task Draft_CategoryAtLengthLimitAndAbove_KeepsOnlyLabelAtLimit()

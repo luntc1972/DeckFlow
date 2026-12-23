@@ -19,10 +19,11 @@ namespace DeckFlow.Studio.Tests;
 public sealed class CreatorProfilePageTests : BunitContext
 {
     private readonly ProfileLinkTestServices _fixtures = new();
+    private readonly FakeCreatorSuppressionStore _suppressionStore = new();
 
     public CreatorProfilePageTests()
     {
-        _fixtures.Register(Services);
+        _fixtures.Register(Services, _suppressionStore);
     }
 
     [Fact]
@@ -701,6 +702,25 @@ public sealed class CreatorProfilePageTests : BunitContext
             Assert.Equal("alpha", page.Find("#creator-profile-slug").GetAttribute("value"));
             Assert.Empty(page.FindAll("p[role=status]"));
         });
+    }
+
+    /// <summary>Checks that curation reload logs a sanitized query slug when the store fails.</summary>
+    [Fact]
+    public void ReloadDecksAsync_StoreFailsWithControlCharactersInQuerySlug_LogsSanitizedSlug()
+    {
+        const string slug = "sam\r\n\u001Bple";
+        _suppressionStore.ReadException = new InvalidOperationException("unavailable");
+        var logger = new FakeLogger<CreatorProfile>();
+        Services.AddSingleton<ILogger<CreatorProfile>>(logger);
+        Services.AddSingleton(CreatorProfileCoordinatorTests.Build());
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/creator-profile?slug={Uri.EscapeDataString(slug)}");
+
+        Render<CreatorProfile>();
+
+        Assert.Equal(slug, Assert.Single(_fixtures.Sources.Reads));
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Could not load creator deck curation for sample", warning.Message);
     }
 
     /// <summary>A refused deck change shows its error without marking the measurement pending.</summary>

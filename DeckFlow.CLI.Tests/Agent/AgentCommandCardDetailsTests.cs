@@ -100,6 +100,38 @@ public sealed class AgentCommandCardDetailsTests
         }
     }
 
+    /// <summary>Checks that stored type line and mana cost do not affect validation or measured goals.</summary>
+    [Fact]
+    public async Task Preview_WithAndWithoutTypeLineAndManaCost_PreservesValidationAndGoal()
+    {
+        using var withDetails = new Run();
+        using var withoutDetails = new Run(omitCommanderDisplayFacts: true);
+        var detailedRun = await withDetails.InitAsync(withCategories: false);
+        var plainRun = await withoutDetails.InitAsync(withCategories: false);
+
+        var detailedCatalog = Assert.IsType<AgentRunCardCatalog>(
+            AgentRunCardCatalog.TryRead(withDetails.ReadInitialCatalog(detailedRun).Blob));
+        var plainCatalog = Assert.IsType<AgentRunCardCatalog>(
+            AgentRunCardCatalog.TryRead(withoutDetails.ReadInitialCatalog(plainRun).Blob));
+        var detailedCommander = detailedCatalog.Cards[CommanderId];
+        Assert.NotNull(detailedCommander.TypeLine);
+        Assert.NotNull(detailedCommander.ManaCost);
+        Assert.Equal(JsonSerializer.Serialize(detailedCommander with { TypeLine = null, ManaCost = null }),
+            JsonSerializer.Serialize(plainCatalog.Cards[CommanderId]));
+
+        var detailedPreview = await withDetails.PreviewAsync(detailedRun);
+        var plainPreview = await withoutDetails.PreviewAsync(plainRun);
+        Assert.NotEqual(AgentDeckValidationStatus.BlockedUnknown, detailedPreview.Candidate.Validation.Status);
+        Assert.Equal(JsonSerializer.Serialize(detailedPreview.Candidate.Validation),
+            JsonSerializer.Serialize(plainPreview.Candidate.Validation));
+
+        var measured = Assert.IsType<AgentMeasuredCriterion>(Assert.Single(detailedPreview.Evaluation.Goals).Measurement);
+        Assert.Equal<decimal?>(100, measured.Before);
+        Assert.Equal<decimal?>(99, measured.After);
+        Assert.Equal(JsonSerializer.Serialize(detailedPreview.Evaluation.Goals),
+            JsonSerializer.Serialize(plainPreview.Evaluation.Goals));
+    }
+
     /// <summary>Checks that preview extensions store verified facts and omit the initial marker.</summary>
     [Fact]
     public async Task Preview_NewCard_StoresDetailsWithoutMarkerOrCategories()
@@ -122,7 +154,7 @@ public sealed class AgentCommandCardDetailsTests
 
     private sealed record LegacyCard(string Name, AgentCommanderFacts? CommanderFacts, ModularCardLegalityFacts? Legality);
 
-    private sealed class Run : IDisposable, IAgentRunRootProbe, IAgentCommanderFacts, IAgentCardFacts
+    private sealed class Run(bool omitCommanderDisplayFacts = false) : IDisposable, IAgentRunRootProbe, IAgentCommanderFacts, IAgentCardFacts
     {
         private readonly string _root = Directory.CreateTempSubdirectory("deckflow-card-details-").FullName;
 
@@ -257,7 +289,11 @@ public sealed class AgentCommandCardDetailsTests
 
         Task<IReadOnlyList<AgentCardFacts>?> IAgentCardFacts.ResolveAsync(
             IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AgentCardFacts>?>(Cards.Where(card => ids.Contains(card.CardId)).ToArray());
+            Task.FromResult<IReadOnlyList<AgentCardFacts>?>(Cards.Where(card => ids.Contains(card.CardId))
+                .Select(card => omitCommanderDisplayFacts && card.CardId == CommanderId
+                    ? card with { TypeLine = null, ManaCost = null }
+                    : card)
+                .ToArray());
 
         Task<AgentCardRulings?> IAgentCardFacts.GetRulingsAsync(Guid canonicalId, CancellationToken cancellationToken) =>
             Task.FromResult<AgentCardRulings?>(null);

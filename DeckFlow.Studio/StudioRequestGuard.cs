@@ -102,6 +102,6 @@ internal static class StudioRequestGuard
         });
     }
 
-    private static string SanitizeForLog(string value) =>
+    internal static string SanitizeForLog(string value) =>
         new(value.Where(character => !char.IsControl(character) && character is not ('\u2028' or '\u2029')).Take(200).ToArray());
 }

@@ -10,7 +10,7 @@ public sealed class StudioLoggingTests
 {
     /// <summary>Suppresses request-start information while preserving warnings and other sources.</summary>
     [Fact]
-    public void SuppressAspNetCoreRequestStartLogging_AspNetCoreConfiguredAtInformation_KeepsOnlyExpectedEvents()
+    public void ConfigureSourceThresholds_AspNetCoreConfiguredAtInformation_KeepsOnlyExpectedEvents()
     {
         var settings = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -19,9 +19,7 @@ public sealed class StudioLoggingTests
             })
             .Build();
         var sink = new CollectingSink();
-        using var logger = new LoggerConfiguration()
-            .ReadFrom.Configuration(settings)
-            .SuppressAspNetCoreRequestStartLogging()
+        using var logger = StudioLogging.ConfigureSourceThresholds(new LoggerConfiguration(), settings)
             .WriteTo.Sink(sink)
             .CreateLogger();
 
@@ -47,6 +45,15 @@ public sealed class StudioLoggingTests
                 Assert.Equal(LogEventLevel.Information, entry.Level);
                 Assert.Equal("Guard information", entry.MessageTemplate.Text);
             });
+    }
+
+    /// <summary>Checks that Studio startup uses the shared source threshold configuration.</summary>
+    [Fact]
+    public void ConfigureSourceThresholds_StudioHostStartup_IsCalled()
+    {
+        var programSource = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../DeckFlow.Studio/Program.cs"));
+        Assert.Contains(File.ReadLines(programSource), line =>
+            line.Trim() == "StudioLogging.ConfigureSourceThresholds(configuration, context.Configuration)");
     }
 
     private sealed class CollectingSink : ILogEventSink
