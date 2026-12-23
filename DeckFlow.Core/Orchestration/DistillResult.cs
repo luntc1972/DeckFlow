@@ -39,6 +39,9 @@ public sealed record DistillResult
     /// <summary>Gets the requested explicit re-distill IDs that were never attempted.</summary>
     public IReadOnlyList<string> SkippedVideoIds { get; init; } = Array.Empty<string>();
 
+    /// <summary>Gets explicit re-distills that kept their existing output, in processing order.</summary>
+    public IReadOnlyList<KeptDistillVideoResult> KeptVideos { get; init; } = Array.Empty<KeptDistillVideoResult>();
+
     /// <summary>
     /// Gets the per-video distilled outcomes (natural key + clip count) for every successfully
     /// distilled video, in source/video processing order. Filtered (keep/drop=drop), failed, and

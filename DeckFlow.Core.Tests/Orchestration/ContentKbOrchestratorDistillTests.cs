@@ -156,6 +156,31 @@ public sealed class ContentKbOrchestratorDistillTests
         Assert.Equal(1, result.WouldRun);
     }
 
+    [Fact]
+    public async Task DistillAsync_ClassifierDropsExplicitRedistill_ReportsOnlyKeptExisting()
+    {
+        var videoStore = new DistillTestVideoStore();
+        videoStore.AddPending(SourceId, VideoId, YoutubeVideoId, Transcript);
+        videoStore.SetDistillStatus(VideoId, DistillationValidation.DistillStatusDistilled);
+        var distiller = new ConfigurableDistillationService(clipCount: 3, verdict: "drop");
+
+        var result = await CreateOrchestrator(videoStore, distiller).DistillAsync(
+            limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [NaturalKey]);
+
+        Assert.True(result.Success);
+        Assert.Equal(new KeptDistillVideoResult(NaturalKey, "classifier dropped the new distill"),
+            Assert.Single(result.KeptVideos));
+        Assert.Equal(0, result.VideosDistilled);
+        Assert.Equal(0, result.VideosFiltered);
+        Assert.Equal(0, result.DistillFailed);
+        Assert.Empty(result.DistilledVideos);
+        Assert.Empty(result.FailedVideoIds);
+        Assert.Empty(result.SkippedVideoIds);
+        Assert.Equal(0, distiller.CombinedCalls);
+        Assert.False(videoStore.ClearDistillOutputCalled);
+        Assert.Equal(DistillationValidation.DistillStatusDistilled, await videoStore.GetDistillStatusAsync(VideoId));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

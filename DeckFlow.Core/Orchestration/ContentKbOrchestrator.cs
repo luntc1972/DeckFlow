@@ -455,6 +455,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 LlmSpendUsd = counts.LlmSpendUsd,
                 FailedVideoIds = counts.FailedVideoIds,
                 SkippedVideoIds = skippedVideoIds,
+                KeptVideos = counts.KeptVideos,
                 DistilledVideos = counts.DistilledVideos,
                 AbortedReason = abortedReason,
                 DryRun = false,
@@ -1167,7 +1168,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             {
                 _logger.LogInformation("re-distill kept existing output for {VideoId} reason={Reason}", naturalKey, classification.Reason);
                 progress?.Report($"kept existing output for {naturalKey}: classifier drop ({classification.Reason})");
-                return new DistillVideoOutcome(false, false, llmCalls, llmSpend, FailedVideoId: null, AbortedReason: null);
+                return DistillVideoOutcome.KeptExisting(llmCalls, llmSpend, naturalKey, "classifier dropped the new distill");
             }
 
             // Why: A targeted refresh keeps the published item even when the classifier advises dropping it.
@@ -1613,6 +1614,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
         public List<string> FailedVideoIds { get; } = [];
 
+        public List<KeptDistillVideoResult> KeptVideos { get; } = [];
+
         public List<DistilledVideoResult> DistilledVideos { get; } = [];
 
         public void Add(DistillVideoOutcome outcome)
@@ -1640,6 +1643,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 DistillFailed++;
                 FailedVideoIds.Add(outcome.FailedVideoId);
             }
+
+            if (outcome.KeptVideo is { } keptVideo)
+            {
+                KeptVideos.Add(keptVideo);
+            }
         }
     }
 
@@ -1657,6 +1665,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     {
         public string? FailureReason { get; init; }
 
+        public KeptDistillVideoResult? KeptVideo { get; init; }
+
         public IReadOnlyList<string>? BracketTags { get; init; }
 
         public ClassificationResult? ClassifierAdvisory { get; init; }
@@ -1669,6 +1679,12 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
         public static DistillVideoOutcome Filtered()
             => new(false, true, 0, 0m, FailedVideoId: null, AbortedReason: null);
+
+        public static DistillVideoOutcome KeptExisting(int llmCalls, decimal llmSpendUsd, string videoId, string reason)
+            => new(false, false, llmCalls, llmSpendUsd, FailedVideoId: null, AbortedReason: null)
+            {
+                KeptVideo = new KeptDistillVideoResult(videoId, reason),
+            };
 
         public static DistillVideoOutcome SkippedOverCap(int llmCalls, decimal llmSpendUsd, string abortedReason)
             => new(false, false, llmCalls, llmSpendUsd, FailedVideoId: null, abortedReason);

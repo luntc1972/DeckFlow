@@ -193,6 +193,32 @@ public sealed class RunDistillAsyncTests : IDisposable
     }
 
     [Fact]
+    public void WriteDistillResult_ClassifierDropsExplicitRedistill_PrintsKeptVideoAndReturnsZero()
+    {
+        var result = new DistillResult
+        {
+            Success = true,
+            KeptVideos = [new KeptDistillVideoResult("drop-video", "classifier dropped the new distill")],
+        };
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            Console.SetOut(output);
+
+            var exitCode = ContentKbCommandRunners.WriteDistillResult(result);
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal("Kept existing output for drop-video: classifier dropped the new distill" + output.NewLine,
+                output.ToString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    [Fact]
     public async Task RunDistillAsync_SkipsDistilledAndReattemptsFailedSkippedOverCapAndMissingStatus()
     {
         var alreadyDistilled = CreateVideo(1, 1, "already-distilled");

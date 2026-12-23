@@ -120,20 +120,7 @@ internal static class ContentKbCommandRunners
                     progress: new ConsoleOrchestratorProgress(), cancellationToken: ct)
                 .ConfigureAwait(false);
 
-            if (!result.Success)
-            {
-                Console.Error.WriteLine(result.AbortedReason);
-                return 1;
-            }
-
-            // Why: A partial explicit selection must fail the command after eligible IDs finish.
-            if (result.SkippedVideoIds.Count > 0)
-            {
-                Console.Error.WriteLine($"Skipped re-distill video IDs: {string.Join(", ", result.SkippedVideoIds)}");
-                return 1;
-            }
-
-            return 0;
+            return WriteDistillResult(result);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -141,6 +128,29 @@ internal static class ContentKbCommandRunners
             Console.Error.WriteLine(exception.Message);
             return 1;
         }
+    }
+
+    internal static int WriteDistillResult(DistillResult result)
+    {
+        foreach (var video in result.KeptVideos)
+        {
+            Console.WriteLine($"Kept existing output for {video.VideoId}: {video.Reason}");
+        }
+
+        if (!result.Success)
+        {
+            Console.Error.WriteLine(result.AbortedReason);
+            return 1;
+        }
+
+        // Why: A partial explicit selection must fail the command after eligible IDs finish.
+        if (result.SkippedVideoIds.Count > 0)
+        {
+            Console.Error.WriteLine($"Skipped re-distill video IDs: {string.Join(", ", result.SkippedVideoIds)}");
+            return 1;
+        }
+
+        return 0;
     }
 
     /// <summary>
