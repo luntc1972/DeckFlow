@@ -423,7 +423,7 @@ public sealed class CardIdentityCollisionRepairTests
                     new { source });
                 await database.Connection.ExecuteAsync(
                     "INSERT INTO sources (source, deck_queue_id, harvested_utc) VALUES (@urlSource, @id, @harvestedUtc);",
-                    new { urlSource = $"archidekt_url:{deckId}", id, harvestedUtc = apply.AppliedUtc.AddSeconds(1) });
+                    new { urlSource = ArchidektApiUrl.BuildUrlSource(deckId), id, harvestedUtc = apply.AppliedUtc.AddSeconds(1) });
             }
             if (test.Name is "still-matching" or "newer-live-still-matching" or "empty-then-url" or "newer-non-live-source")
             {
