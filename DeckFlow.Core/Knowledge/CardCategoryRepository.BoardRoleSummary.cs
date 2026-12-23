@@ -10,6 +10,24 @@ internal sealed partial class CardCategoryRepository
     internal const long BoardRoleSummaryAdvisoryLockKey = 0x44464C4F57524F4C; // DFLOWROL
     private const int BuildRecordCommandTimeoutSeconds = 15;
 
+    private static async Task<IReadOnlyDictionary<string, int>> ReadPublishedCategoryDeckCountsAsync(
+        DbConnection connection, string normalized, CancellationToken cancellationToken)
+    {
+        // Why: the published summary avoids grouping all live observations for heavily tagged cards.
+        return (await connection.QueryAsync<(string Category, long DeckCount)>(new CommandDefinition(
+                """
+                SELECT r.category, CAST(SUM(r.decks) AS bigint)
+                FROM cards c
+                CROSS JOIN board_role_summary_current pointer
+                JOIN board_role_summary_roles r ON r.generation = pointer.generation AND r.card_id = c.id
+                WHERE c.normalized_card_name = @normalized
+                GROUP BY r.category;
+                """,
+                new { normalized },
+                cancellationToken: cancellationToken)).ConfigureAwait(false))
+                .ToDictionary(row => row.Category, row => checked((int)row.DeckCount), StringComparer.Ordinal);
+    }
+
     internal async Task<BoardRoleSummaryBuildHandle?> BeginBoardRoleSummaryBuildAsync(CancellationToken cancellationToken = default)
     {
         await EnsureBoardRoleSummarySchemaAsync(cancellationToken).ConfigureAwait(false);
@@ -281,6 +299,15 @@ internal sealed partial class CardCategoryRepository
             """, cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
+    internal async Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBoardRoleSummaryBuildAsync(CancellationToken cancellationToken = default)
+    {
+        await EnsureBoardRoleSummarySchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<BoardRoleSummaryBuildRecord>(new CommandDefinition(
+            SelectBoardRoleSummaryBuildSql + " WHERE status <> 'Rejected' ORDER BY ended_utc DESC, build_id DESC LIMIT 1;",
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
     internal async Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBoardRoleSummaryBuildsAsync(
         int limit, CancellationToken cancellationToken = default)
     {
@@ -406,11 +433,13 @@ internal sealed partial class CardCategoryRepository
         SELECT card_id, board, NULL, deck_count FROM card_deck_totals_archive WHERE deck_count > 0;
         """;
 
+    // Why: Store rows for each card together. Scattered rows made production lookups read about one page per row.
     private const string WriteBoardRoleSummaryRolesSql = """
         INSERT INTO board_role_summary_roles (generation, card_id, board, category, decks)
         SELECT @buildId, card_id, board, category, SUM(decks)::bigint
         FROM pg_temp.board_role_summary_accumulator WHERE category IS NOT NULL
-        GROUP BY card_id, board, category;
+        GROUP BY card_id, board, category
+        ORDER BY card_id, board, category;
         """;
 
     private const string WriteBoardRoleSummaryPresenceSql = """

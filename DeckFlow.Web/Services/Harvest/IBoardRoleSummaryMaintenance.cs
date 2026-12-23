@@ -24,6 +24,9 @@ public interface IBoardRoleSummaryMaintenance
     Task<BoardRoleSummaryBuildRecord?> GetSucceededBuildAsync(Guid runId, CancellationToken cancellationToken);
     /// <summary>Gets the latest successful build completion time for the nightly due check.</summary>
     Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken);
+    /// <summary>Gets the latest non-rejected rebuild record, if any.</summary>
+    Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBuildAsync(CancellationToken cancellationToken);
+
     /// <summary>Gets up to the requested number of recent build records for operators.</summary>
     Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken);
 }

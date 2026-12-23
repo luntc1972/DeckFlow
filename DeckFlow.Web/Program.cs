@@ -83,6 +83,7 @@ public partial class Program
             await app.Services.GetRequiredService<IHarvestRunStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestUpdateScheduleStore>().EnsureSchemaAsync();
+            await app.Services.GetRequiredService<IBoardRoleSummaryScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestThrottleStore>().EnsureSchemaAsync();
             await RecoverHarvestMaintenanceAsync(app.Services);
             app.Logger.LogInformation("Harvest store schemas ensured during startup.");

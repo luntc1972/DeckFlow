@@ -151,6 +151,10 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRole
         => _repository.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(cancellationToken);
 
     /// <inheritdoc/>
+    public Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBuildAsync(CancellationToken cancellationToken)
+        => _repository.GetLatestNonRejectedBoardRoleSummaryBuildAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken)
         => _repository.GetRecentBoardRoleSummaryBuildsAsync(limit, cancellationToken);
 

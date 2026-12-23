@@ -136,6 +136,7 @@ Content-Type: application/json
 The read-only `/api/category-knowledge` API requires the configured agent key in the `X-DeckFlow-Agent-Key` header.
 
 - For card data, send `GET` to `/api/category-knowledge/card-categories`, `/api/category-knowledge/card-category-deck-counts`, or `/api/category-knowledge/card-deck-totals` with the `card` query parameter.
+  On PostgreSQL, published card category deck counts come from the last completed board-role rebuild.
 - For commander data, send `GET` to `/api/category-knowledge/commander-rows`, `/api/category-knowledge/commander-category-deck-counts`, or `/api/category-knowledge/commander-deck-count` with the `commander` query parameter.
 
 ### Archidekt cache background jobs

@@ -4,6 +4,8 @@ Run from the repository root against the restored PostgreSQL copy on `127.0.0.1:
 
 ## Rebuild the PostgreSQL summary
 
+The rebuild also refreshes published card category deck counts.
+
 Run a board-role summary rebuild before collecting PostgreSQL measurements. In Web, open **Admin → Harvest**, confirm and select **Rebuild board-role summary**, then wait for **Succeeded** in the recent build history. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Measure initial publication only on a database where `board_role_summary_current` has no row. Rebuild again to measure replacement. A restored copy with a current generation can measure replacement only. There is no documented operational reset.
 
 The rebuild reads live and archived facts from the repeatable-read snapshot taken when it acquires the advisory lock. Subsequent harvest, archive, and restore commits appear in the next successful rebuild. For a restored copy, record whether the non-deck card fact purge was applied and whether the summary was rebuilt afterward. A failed or cancelled attempt leaves the previous generation available.
@@ -11,7 +13,7 @@ Deck range statements disable nested-loop joins because a small range took more 
 
 Web rebuild admission assumes a single web host. Scheduled harvest skips a slot while a rebuild is active, and manual harvest starts are refused. A restarted rebuild starts from the first range. SQLite uses the live lookup and does not offer a rebuild.
 
-The nightly trigger is disabled by default. Set `Harvest__BoardRoleSummary__Enabled=true` to enable it. `Harvest__BoardRoleSummary__UtcHour` defaults to 3 UTC, and `Harvest__BoardRoleSummary__RetryDelayMinutes` defaults to 15. On startup and each minute the host checks the most recent UTC slot. A successful manual build in that slot satisfies it. Refused or failed attempts can retry after the configured delay.
+The nightly trigger is disabled by default. In PostgreSQL deployments, use **Admin → Harvest → Board-role rebuild schedule** to enable it and choose a UTC hour. Saves take effect on the next scheduler check without a restart. The first database seed uses `Harvest__BoardRoleSummary__Enabled` and `Harvest__BoardRoleSummary__UtcHour` (defaults are disabled and 03:00 UTC). Subsequent changes come from the saved schedule. Enabling the trigger or changing the hour while it is enabled makes the next scheduled hour the first eligible slot. Disabling the trigger lets any active rebuild finish. On startup and each minute, the host checks the most recent eligible UTC slot. A successful manual build in that slot satisfies it. Refused or failed attempts can retry after `Harvest__BoardRoleSummary__RetryDelayMinutes`, which defaults to 15 minutes.
 
 Capture the following before and after each build in separate autocommit sessions. Compare changes in the cumulative temp counters while the restored copy is otherwise idle.
 
@@ -194,6 +196,8 @@ PY
 - Save the fixture output, coverage and role differences, hot-query plan, row count, wall times, and peak working set with the calibration decision. Pass/fail thresholds are an owner decision still pending. Keep the default until the lead accepts the results.
 
 On the 2026-12-13 logical restore, rebuilds took 129–150 s, wrote about 2.65 GB of temp per build, and generated 0.72–0.80 GB of WAL. The roles table grew from 421 to 700 MiB across two replacement rebuilds. Publication inserts the new generation, switches the pointer, and deletes the previous generation's rows in the same transaction. Vacuum can make the space occupied by deleted rows reusable within the table. Returning space to the filesystem generally requires a rewrite.
+
+The rebuild inserts role rows in `card_id, board, category` order so that each card's rows are stored together. An existing generation keeps its old row order until the next successful rebuild, so run one after deploying this change. On the 2026-12-22 local copy, a 25-card lookup took 13–16 ms on repeat runs after an ordered rebuild. The first lookup took 136 ms because it also read past the previous generation's deleted rows.
 
 Legacy and board-role lookups each covered 100% of the 6 fixtures and 100 hot cards, with 0 role differences. The hot lookup took 93.8 ms DB-side and 66–128 ms over HTTP. Web working set increased by about 3.9 MB. The summary contained 59,016 card-boards with one role, 535 with two, and 7 with three.
 
