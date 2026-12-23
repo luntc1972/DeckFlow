@@ -76,6 +76,7 @@ public interface ICategoryKnowledgeReader
 
     /// <summary>
     /// Returns deck-level totals for a card, optionally narrowed to one board.
+    /// Published PostgreSQL totals reflect the last completed board-role rebuild.
     /// </summary>
     /// <param name="cardName">Card name to total.</param>
     /// <param name="boardFilter">Optional board name used to filter deck totals.</param>

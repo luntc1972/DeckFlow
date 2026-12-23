@@ -251,6 +251,22 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-maintenance__actions label { display: inline-flex; align-items: center; min-height: 44px; gap: var(--space-xs); }
 .admin-shell .admin-maintenance__actions input[type="checkbox"] { min-height: 0; }
 .admin-shell .admin-maintenance__hint { color: var(--muted, inherit); font-size: var(--text-label); }
+
+.admin-shell .admin-schedule,
+.admin-shell .admin-schedule .admin-action-form { display: grid; gap: var(--space-md); }
+.admin-shell .admin-schedule > p,
+.admin-shell .admin-schedule .detail-grid,
+.admin-shell .admin-schedule .admin-action-form,
+.admin-shell .admin-schedule .admin-maintenance__actions,
+.admin-shell .admin-schedule .admin-field { margin: 0; }
+.admin-shell .admin-schedule .detail-grid { grid-template-columns: fit-content(50%) minmax(0, 1fr); }
+.admin-shell .admin-schedule .detail-grid dd { margin: 0; overflow-wrap: anywhere; }
+.admin-shell .admin-schedule .detail-grid,
+.admin-shell .admin-schedule .admin-action-form label,
+.admin-shell .admin-schedule select,
+.admin-shell .admin-schedule .admin-button { font-size: var(--text-body); line-height: var(--text-body-leading); }
+.admin-shell .admin-schedule select { align-self: flex-start; min-width: var(--space-3xl); margin-bottom: 0; }
+.admin-shell .admin-schedule .admin-button { justify-self: start; }
 .admin-shell .admin-harvest__export-form { display: inline-block; margin-left: var(--space-sm); }
 
 @media (max-width: 640px) {

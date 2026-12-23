@@ -278,7 +278,7 @@ else
     }
 </section>
 
-<section id="board-role-rebuild-schedule" class="admin-card">
+<section id="board-role-rebuild-schedule" class="admin-card admin-schedule">
     <h2 class="admin-card__title">Board-role rebuild schedule</h2>
     @if (!Model.SupportsBoardRoleSummaryRebuild)
     {
@@ -288,13 +288,13 @@ else
     {
         var schedule = Model.BoardRoleSummarySchedule;
         var nextSlot = schedule?.GetNextSlotUtc(Model.MaintenanceAsOfUtc.UtcDateTime);
-        <dl class="admin-meta">
+        <dl class="detail-grid">
             <dt>Schedule status</dt>
             <dd>@(schedule is null ? "Unavailable" : schedule.Enabled ? "On" : "Off")</dd>
             <dt>Last successful rebuild (UTC)</dt>
-            <dd>@(Model.LastSuccessfulBoardRoleSummaryRebuildUtc?.ToString("u") ?? "—")</dd>
+            <dd>@(Model.LastSuccessfulBoardRoleSummaryRebuildUtc?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</dd>
             <dt>Next scheduled run (UTC)</dt>
-            <dd>@(schedule is null ? "Unavailable" : nextSlot?.ToString("u") ?? "Off")</dd>
+            <dd>@(schedule is null ? "Unavailable" : nextSlot?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "Off")</dd>
             @if (Model.LastFailedBoardRoleSummaryRebuild is { } failedBuild)
             {
                 <dt>Last rebuild error</dt>

@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using DeckFlow.Core.Reporting;
 using Dapper;
 using Microsoft.Extensions.Logging;
 
@@ -9,6 +10,31 @@ internal sealed partial class CardCategoryRepository
 {
     internal const long BoardRoleSummaryAdvisoryLockKey = 0x44464C4F57524F4C; // DFLOWROL
     private const int BuildRecordCommandTimeoutSeconds = 15;
+
+    private static async Task<CardDeckTotals?> ReadPublishedCardDeckTotalsAsync(
+        DbConnection connection, string normalized, string? boardFilter, CancellationToken cancellationToken)
+    {
+        // Why: reading all published boards avoids a live scan when the requested board is absent.
+        var rows = (await connection.QueryAsync<BoardDeckTotalRow>(new CommandDefinition(
+            """
+            SELECT p.board, CAST(SUM(p.decks) AS bigint) AS total
+            FROM cards c
+            CROSS JOIN board_role_summary_current pointer
+            JOIN board_role_summary_presence p ON p.generation = pointer.generation AND p.card_id = c.id
+            WHERE c.normalized_card_name = @normalized
+            GROUP BY p.board;
+            """,
+            new { normalized },
+            cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList();
+
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var board = boardFilter is null ? null : NormalizeBoard(boardFilter);
+        return BuildCardDeckTotals(board is null ? rows : rows.Where(row => row.Board == board));
+    }
 
     private static async Task<IReadOnlyDictionary<string, int>> ReadPublishedCategoryDeckCountsAsync(
         DbConnection connection, string normalized, CancellationToken cancellationToken)
