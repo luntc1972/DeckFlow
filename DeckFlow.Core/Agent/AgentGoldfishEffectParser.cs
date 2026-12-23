@@ -27,6 +27,8 @@ public static class AgentGoldfishEffectParser
     private const string ClauseEnd = @"(?=$|,)";
 
     private static readonly Regex AmbiguousText = new(@"\b(?:X|if|unless|instead|chooses?|for\s+each)\b", Options);
+    private static readonly Regex RequiredAdditionalCost = new(
+        @"(?:\A|[.\r\n;])\s*As an additional cost to cast this spell,(?!\s*you may\b)", Options);
     private static readonly Regex Whitespace = new(@"\s+");
     private static readonly Regex GuardedStatement = new(@"\A(?:when|whenever|at|you may)\b", Options);
     private static readonly Regex ThenContinuation = new(@",\s*then\s+", Options);
@@ -75,6 +77,7 @@ public static class AgentGoldfishEffectParser
         string[] types = sections[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         AgentGoldfishProducerKind? producerKind = GetProducerKind(types);
         int? ritualManaValue = manaCost is not null && (HasType(types, "Instant") || HasType(types, "Sorcery"))
+            && !HasRequiredAdditionalCost(text)
             ? cost.ManaValue
             : null;
         var effects = new List<AgentGoldfishEffect>();
@@ -102,6 +105,9 @@ public static class AgentGoldfishEffectParser
             : hasResidual ? AgentGoldfishModelingStatus.PartiallyModeled : AgentGoldfishModelingStatus.FullyModeled;
         return new AgentGoldfishParseResult(facts.CardId, status, effects.AsReadOnly());
     }
+
+    // Why: The goldfish does not pay additional casting costs, so neither ritual path can grant this mana.
+    internal static bool HasRequiredAdditionalCost(string text) => RequiredAdditionalCost.IsMatch(text);
 
     private static bool ParseStatement(
         string statement,

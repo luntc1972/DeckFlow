@@ -47,6 +47,11 @@ internal static class AgentGoldfishManabase
         if (oneShot is not null)
         {
             string text = FrontText(card.Facts!);
+            if (AgentGoldfishEffectParser.HasRequiredAdditionalCost(text))
+            {
+                return parsed;
+            }
+
             ParsedManaCost output = ManaCostParser.Parse(FixedMana.Match(text).Groups[1].Value);
             ManaColor[] colors = oneShot.ProducedColors
                 .SelectMany(color => Enumerable.Repeat(color, output.Pips.GetValueOrDefault(color))).ToArray();

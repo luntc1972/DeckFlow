@@ -181,9 +181,13 @@ public sealed class AgentGoldfishTests
         Assert.True(withoutRitual.Turns[1].Castable);
     }
 
+    private const string CullingTheWeakOracleText =
+        "As an additional cost to cast this spell, sacrifice a creature. Add {B}{B}{B}{B}.";
+
     [Theory]
     [InlineData("{2}{B}", "Add {B} for each creature card in your graveyard.")]
     [InlineData("{B}", "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"")]
+    [InlineData("{B}", CullingTheWeakOracleText)]
     public void Goldfish_ConditionalRitual_ReportedUnmodeledWithoutRitualEffect(string cost, string oracleText)
     {
         AgentGoldfishDeckCard swamp = Land(1, "{B}");
@@ -199,6 +203,21 @@ public sealed class AgentGoldfishTests
         Assert.DoesNotContain(copy, result.PartiallyModeled);
         Assert.DoesNotContain(result.CardEffects,
             entry => entry.Card == copy && entry.Effects.Any(effect => effect is AgentGoldfishRitual));
+    }
+
+    [Fact]
+    public void Goldfish_CullingTheWeak_WithoutCreatureDoesNotEnableTurnTwoCast()
+    {
+        AgentGoldfishDeckCard swamp = Land(1, "{B}", quantity: 2);
+        AgentGoldfishDeckCard ritual = Card(2, "{B}", "Instant", CullingTheWeakOracleText);
+        AgentGoldfishDeckCard piece = Card(3, "{3}{B}{B}");
+        AgentRequiredPackage package = Package(piece);
+        var setup = new AgentGoldfishSimulator.TrialSetup(
+            [Copy(swamp), Copy(swamp, 1)], [Copy(ritual), Copy(piece)], []);
+
+        var trial = AgentGoldfishSimulator.RunTrial([swamp, ritual, piece], [], package, 2, setup);
+
+        Assert.False(trial.Turns[1].Castable);
     }
 
     [Fact]
