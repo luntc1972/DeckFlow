@@ -195,6 +195,39 @@ public sealed class MoxfieldApiDeckImporterTests
         Assert.Contains(entries, entry => entry.Name == "Smothering Tithe" && entry.Board == "maybeboard" && entry.Quantity == 1 && entry.SetCode == "rna" && entry.CollectorNumber == "22");
     }
 
+    /// <summary>Checks Moxfield keeps author tag boundaries and supplies the untagged maybeboard label.</summary>
+    [Fact]
+    public async Task ImportAsync_OwnerTagsAndUntaggedMaybeboard_PreservesCategoryLabels()
+    {
+        var importer = new MoxfieldApiDeckImporter(
+            new RecordingPipelineProvider(),
+            executeAsync: (_, _) => Task.FromResult(new RestResponse
+            {
+                StatusCode = System.Net.HttpStatusCode.OK,
+                ResponseStatus = ResponseStatus.Completed,
+                IsSuccessStatusCode = true,
+                StatusDescription = "OK",
+                Content = """
+                    {
+                      "authorTags": { "Sol Ring": ["Ramp, Lands", "Draw"] },
+                      "boards": {
+                        "mainboard": { "cards": { "1": { "quantity": 1, "card": { "name": "Sol Ring" } } } },
+                        "maybeboard": { "cards": { "2": { "quantity": 1, "card": { "name": "Island" } } } }
+                      }
+                    }
+                    """
+            }));
+
+        var entries = await importer.ImportAsync("https://www.moxfield.com/decks/test-deck-id");
+
+        var tagged = Assert.Single(entries, entry => entry.Board == "mainboard");
+        Assert.Equal("Ramp, Lands,Draw", tagged.Category);
+        Assert.Equal(new[] { "Ramp, Lands", "Draw" }, tagged.CategoryLabels);
+        var untagged = Assert.Single(entries, entry => entry.Board == "maybeboard");
+        Assert.Equal("Maybeboard", untagged.Category);
+        Assert.Equal(new[] { "Maybeboard" }, untagged.CategoryLabels);
+    }
+
     [Fact]
     public async Task ImportWithSourceAsync_DirectFixture_DetectsCompanionNameWithoutAddingEntry()
     {

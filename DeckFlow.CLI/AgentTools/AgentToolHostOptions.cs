@@ -11,4 +11,8 @@ public sealed record AgentToolHostOptions(
     AgentKnowledgeSource KnowledgeSource,
     string DataDir,
     string ContentRoot,
-    CategoryKnowledgeApiClientOptions? Api);
+    CategoryKnowledgeApiClientOptions? Api)
+{
+    /// <summary>Gets whether the tool requires the local category knowledge file.</summary>
+    public bool NeedsLocalKnowledge { get; init; } = true;
+}

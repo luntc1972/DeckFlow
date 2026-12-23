@@ -141,7 +141,10 @@ internal sealed class AgentToolRunner(
                 }
             }
 
-            var options = new AgentToolHostOptions(invocation.KnowledgeSource, dataDir, invocation.ContentRootOption, api);
+            var options = new AgentToolHostOptions(invocation.KnowledgeSource, dataDir, invocation.ContentRootOption, api)
+            {
+                NeedsLocalKnowledge = invocation.RequiresKnowledge
+            };
             await using var host = hostFactory(options);
             await initializeFeatureFlags(host, cancellationToken);
             var flags = host.GetService<IFeatureFlagCache>()?.Snapshot();

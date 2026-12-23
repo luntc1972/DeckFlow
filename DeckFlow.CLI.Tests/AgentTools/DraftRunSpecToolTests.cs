@@ -6,13 +6,18 @@ using System.Reflection;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Services;
 using DeckFlow.Core.Integration;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using RestSharp;
 
@@ -25,6 +30,42 @@ public sealed class DraftRunSpecToolTests
     private const string Moxfield = "https://moxfield.com/decks/example";
     private const string Commander = "Fixture Commander";
     private const string Unknown = "Unknown Card";
+
+    /// <summary>Checks that drafting through the real host works without creating category knowledge.</summary>
+    [Fact]
+    public async Task DraftRunSpec_EmptyLocalDataDirectory_WritesDraftWithoutCreatingKnowledgeFile()
+    {
+        using var fixture = new Fixture(Deck());
+        var knowledgePath = Path.Combine(fixture.Root, "category-knowledge.db");
+
+        var exit = await fixture.InvokeDraftViaRealHostAsync();
+
+        Assert.True(exit == 0, $"Expected exit code 0, got {exit}. {fixture.Output}");
+        Assert.True(File.Exists(fixture.DraftPath));
+        Assert.False(File.Exists(knowledgePath));
+    }
+
+    /// <summary>Checks that the real host still drafts with an existing category knowledge database.</summary>
+    [Fact]
+    public async Task DraftRunSpec_ExistingLocalKnowledgeFile_WritesDraft()
+    {
+        using var fixture = new Fixture(Deck());
+        var knowledgePath = Path.Combine(fixture.Root, "category-knowledge.db");
+        try
+        {
+            await new CategoryKnowledgeRepository(knowledgePath).EnsureSchemaAsync();
+
+            var exit = await fixture.InvokeDraftViaRealHostAsync();
+
+            Assert.True(exit == 0, $"Expected exit code 0, got {exit}. {fixture.Output}");
+            Assert.True(File.Exists(fixture.DraftPath));
+            Assert.True(File.Exists(knowledgePath));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+        }
+    }
 
     /// <summary>Checks the Archidekt draft's deck, catalog, and board order.</summary>
     [Fact]
@@ -79,6 +120,78 @@ public sealed class DraftRunSpecToolTests
             AssertBoard(spec, 0, AgentCandidateBoardKind.Sideboard, "Side");
             AssertBoard(spec, 1, AgentCandidateBoardKind.Maybeboard, "Maybe");
         }
+    }
+
+    /// <summary>Checks that board names supplied by the paste parser are omitted from the draft.</summary>
+    [Fact]
+    public async Task Draft_PastedUntaggedBoards_OmitsCategoriesFromCardsAndJson()
+    {
+        const string text = "Commander\n1 Fixture Commander\n\n99 Island\n\nSideboard\n1 Island\n1 Side\n\nMaybeboard\n1 Maybe";
+        var entries = new MoxfieldParser().ParseText(text);
+        Assert.Contains(entries, entry => entry.Name == "Island" && entry.Board == "mainboard");
+        Assert.Contains(entries, entry => entry.Name == "Island" && entry.Board == "sideboard");
+        Assert.Contains(entries, entry => entry.Name == "Side" && entry.Board == "sideboard");
+        Assert.Contains(entries, entry => entry.Name == "Maybe" && entry.Board == "maybeboard");
+        using var fixture = new Fixture(entries.ToArray(), text);
+
+        Assert.Equal(0, await fixture.InvokeAsync("-"));
+
+        Assert.All(fixture.Read().CanonicalCards.Values, card => Assert.Null(card.Categories));
+        using var json = JsonDocument.Parse(File.ReadAllBytes(fixture.DraftPath));
+        Assert.All(json.RootElement.GetProperty("canonicalCards").EnumerateObject(),
+            card => Assert.False(card.Value.TryGetProperty("categories", out _)));
+    }
+
+    /// <summary>Checks that Sideboard is omitted only when it is the sole label on that board.</summary>
+    [Fact]
+    public async Task Draft_SideboardLabels_OmitsOnlySoleLabelOnOwnBoard()
+    {
+        using var fixture = new Fixture([
+            Entry(Commander, "commander"),
+            Entry("Island", "mainboard", 99) with { CategoryLabels = ["Sideboard"] },
+            Entry("Side", "sideboard") with { CategoryLabels = ["Sideboard"] },
+            Entry("Sol Ring", "sideboard") with { CategoryLabels = ["Sideboard", "Ramp"] }
+        ]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+
+        var cards = fixture.Read().CanonicalCards.Values.ToDictionary(card => card.Name);
+        Assert.Null(cards["Side"].Categories);
+        Assert.Equal(new[] { "Sideboard" }, cards["Island"].Categories);
+        Assert.Equal(new[] { "Sideboard", "Ramp" }, cards["Sol Ring"].Categories);
+    }
+
+    /// <summary>Checks that explicit Maybeboard categories survive drafting.</summary>
+    [Fact]
+    public async Task Draft_ExplicitMaybeboardLabels_PreservesMainDeckAndMultiLabelCategories()
+    {
+        using var fixture = new Fixture([
+            Entry(Commander, "commander"),
+            Entry("Island", "mainboard", 99) with { CategoryLabels = ["Maybeboard"] },
+            Entry("Sol Ring", "maybeboard") with { CategoryLabels = ["Maybeboard", "Ramp"] }
+        ]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+
+        var cards = fixture.Read().CanonicalCards.Values.ToDictionary(card => card.Name);
+        Assert.Equal(new[] { "Maybeboard" }, cards["Island"].Categories);
+        Assert.Equal(new[] { "Maybeboard", "Ramp" }, cards["Sol Ring"].Categories);
+    }
+
+    /// <summary>Checks that the category length limit includes labels of exactly 100 characters.</summary>
+    [Fact]
+    public async Task Draft_CategoryAtLengthLimitAndAbove_KeepsOnlyLabelAtLimit()
+    {
+        var atLimit = new string('x', 100);
+        using var fixture = new Fixture([
+            Entry(Commander, "commander"),
+            Entry("Island", "mainboard", 99) with { CategoryLabels = [atLimit, new string('x', 101)] }
+        ]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+
+        var island = Assert.Single(fixture.Read().CanonicalCards.Values, card => card.Name == "Island");
+        Assert.Equal(new[] { atLimit }, island.Categories);
     }
 
     /// <summary>Checks the reason reported when an import fallback loses its boards.</summary>
@@ -170,6 +283,54 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal(AgentZone.MainDeck, entry.Zone);
         Assert.Equal(99, entry.Quantity);
         Assert.Equal(AgentPoolMode.OriginalOnly, await fixture.RunInitAsync(spec));
+    }
+
+    /// <summary>Checks owner categories survive canonical merging, strict init and the Workbench round trip.</summary>
+    [Fact]
+    public async Task Draft_OwnerCategories_PreservesCategoriesThroughInitAndWorkbench()
+    {
+        const string escaped = "引号 \"<Draw>\"";
+        var commander = Entry(Commander, "commander") with { CategoryLabels = ["", " ", "\n", "Bad\tLabel", new string('x', 101)] };
+        var island = Entry("Island", "mainboard", 41, "abc", "1") with
+        {
+            CategoryLabels = ["Ramp", "Artifacts", "Maybeboard", escaped],
+            Category = "Ignored fallback"
+        };
+        var secondPrinting = island with { Quantity = 58, SetCode = "def", CategoryLabels = [], Category = "Ramp, Draw" };
+        var sideboard = Entry("Island", "sideboard") with { CategoryLabels = ["ramp", "Lands"] };
+        var maybeboard = Entry("Sol Ring", "maybeboard") with { CategoryLabels = ["Maybeboard"], Category = "Maybeboard" };
+        using var fixture = new Fixture([commander, island, secondPrinting, sideboard, maybeboard]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        var spec = fixture.Read();
+        var canonical = Assert.Single(spec.CanonicalCards, pair => pair.Value.Name == "Island");
+        string[] expected = ["Ramp", "Artifacts", "Maybeboard", escaped, "Draw", "Lands"];
+        Assert.Equal(expected, canonical.Value.Categories);
+        Assert.Null(Assert.Single(spec.CanonicalCards.Values, card => card.Name == Commander).Categories);
+        Assert.Null(Assert.Single(spec.CanonicalCards.Values, card => card.Name == "Sol Ring").Categories);
+        Assert.Equal(AgentPoolMode.OriginalOnly, await fixture.RunInitAsync(spec));
+
+        var draft = File.ReadAllBytes(fixture.DraftPath);
+        using var json = JsonDocument.Parse(draft);
+        Assert.All(json.RootElement.GetProperty("canonicalCards").EnumerateObject()
+            .Where(card => card.Name != canonical.Key.ToString()),
+            card => Assert.False(card.Value.TryGetProperty("categories", out _)));
+        var workbench = JsonSerializer.Deserialize<AgentWorkbenchRunSpec>(draft, AgentCommandJson.Output)!;
+        Assert.Equal(expected, workbench.CanonicalCards[canonical.Key].Categories);
+        using var roundTrip = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(workbench, AgentCommandJson.Output));
+        var written = roundTrip.RootElement.GetProperty("canonicalCards").GetProperty(canonical.Key.ToString())
+            .GetProperty("categories");
+        Assert.Equal(expected, written.EnumerateArray().Select(category => category.GetString()));
+    }
+
+    /// <summary>Checks the draft omits the JSON field when the deck has no owner categories.</summary>
+    [Fact]
+    public async Task Draft_NoOwnerCategories_OmitsCategoriesFromJson()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        Assert.DoesNotContain("\"categories\"", File.ReadAllText(fixture.DraftPath), StringComparison.Ordinal);
     }
 
     /// <summary>Checks the real collection throttle holds its gate for all three offline requests.</summary>
@@ -269,7 +430,12 @@ public sealed class DraftRunSpecToolTests
 
         Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
         using var json = JsonDocument.Parse(fixture.Output);
-        var ownerSettings = json.RootElement.GetProperty("data").GetProperty("ownerSettings");
+        var data = json.RootElement.GetProperty("data");
+        Assert.Equal(new[] { "path", "candidateBoards", "ownerSettings" },
+            data.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(fixture.DraftPath, data.GetProperty("path").GetString());
+        Assert.Empty(data.GetProperty("candidateBoards").EnumerateArray());
+        var ownerSettings = data.GetProperty("ownerSettings");
         Assert.Equal("4", fixture.Read().ToolSettings.Parameters[AgentToolSettings.AnalyzeMaxLineageDepth]);
         Assert.Equal(new[]
         {
@@ -279,6 +445,80 @@ public sealed class DraftRunSpecToolTests
             "An omitted pool mode seals OriginalOnly, so candidates is refused with UnsupportedPool.",
             "With a pool that allows additions, the EDHREC source reports NotAuthorized unless you grant Edhrec permission."
         }, ownerSettings.EnumerateArray().Select(setting => setting.GetString()));
+    }
+
+    /// <summary>Checks the opt-in reply against every value in the written spec.</summary>
+    [Fact]
+    public async Task Draft_IncludeSpec_ReturnsWrittenSpec()
+    {
+        var island = Entry("Island", "mainboard", 99) with { CategoryLabels = ["Lands"] };
+        using var fixture = new Fixture([Entry(Commander, "commander"), island, Entry("Sol Ring", "maybeboard")]);
+        var options = AgentCommandJson.Output;
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt, includeSpec: true));
+
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var replySpec = reply.RootElement.GetProperty("data").GetProperty("spec").Deserialize<AgentWorkbenchRunSpec>(options);
+        var fileSpec = JsonSerializer.Deserialize<AgentWorkbenchRunSpec>(File.ReadAllBytes(fixture.DraftPath), options);
+        Assert.NotNull(replySpec);
+        Assert.NotNull(fileSpec);
+        Assert.Equal(JsonSerializer.Serialize(fileSpec, options), JsonSerializer.Serialize(replySpec, options));
+    }
+
+    /// <summary>Checks the reply applies API key redaction to owner categories.</summary>
+    [Fact]
+    public async Task Draft_IncludeSpecWithApiKeyInCategory_RedactsReplyCategory()
+    {
+        const string apiKey = "made-up-draft-test-key";
+        var island = Entry("Island", "mainboard", 99) with { CategoryLabels = [$"Owner {apiKey}"] };
+        using var fixture = new Fixture([Entry(Commander, "commander"), island]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield, includeSpec: true, apiKey: apiKey));
+
+        Assert.DoesNotContain(apiKey, fixture.Output);
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var spec = reply.RootElement.GetProperty("data").GetProperty("spec")
+            .Deserialize<AgentWorkbenchRunSpec>(AgentCommandJson.Output)!;
+        Assert.Equal("Owner [redacted]", Assert.Single(spec.CanonicalCards.Values.Single(card => card.Name == "Island").Categories!));
+        Assert.Equal($"Owner {apiKey}", Assert.Single(fixture.Read().CanonicalCards.Values.Single(card => card.Name == "Island").Categories!));
+    }
+
+    /// <summary>Checks oversized drafts produce an error without returning or writing the spec.</summary>
+    [Fact]
+    public async Task Draft_IncludeSpecWithOversizedDraft_ReturnsSizeErrorWithoutSpecOrFile()
+    {
+        var island = Entry("Island", "mainboard", 99) with
+        {
+            CategoryLabels = Enumerable.Range(0, 3000).Select(index => new string('x', 90) + index).ToArray()
+        };
+        using var fixture = new Fixture([Entry(Commander, "commander"), island]);
+
+        Assert.NotEqual(0, await fixture.InvokeAsync(Moxfield, includeSpec: true));
+
+        AssertDraftErrorWithoutSpecOrFile(fixture, "The draft run-spec exceeds the 256 KiB limit for agent init.");
+    }
+
+    /// <summary>Checks the opt-in reply preserves the normal draft failure.</summary>
+    [Fact]
+    public async Task Draft_IncludeSpecWithUnresolvedCard_ReturnsToolErrorWithoutSpecOrFile()
+    {
+        using var fixture = new Fixture(Deck(Entry(Unknown, "mainboard")));
+
+        Assert.NotEqual(0, await fixture.InvokeAsync(Archidekt, includeSpec: true));
+
+        AssertDraftErrorWithoutSpecOrFile(fixture, Unknown);
+    }
+
+    private static void AssertDraftErrorWithoutSpecOrFile(Fixture fixture, string message)
+    {
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var root = reply.RootElement;
+        Assert.False(root.GetProperty("ok").GetBoolean());
+        var error = root.GetProperty("error");
+        Assert.Equal("tool-error", error.GetProperty("code").GetString());
+        Assert.Contains(message, error.GetProperty("message").GetString());
+        Assert.False(root.TryGetProperty("data", out var data) && data.ValueKind != JsonValueKind.Null);
+        Assert.False(File.Exists(fixture.DraftPath));
     }
 
     /// <summary>Verifies that a WSL output path and its drive path both write to the same location.</summary>
@@ -432,7 +672,7 @@ public sealed class DraftRunSpecToolTests
         internal FakeDeckLoader Loader { get; }
         internal CollectionTransport Transport { get; }
 
-        internal Task<int> InvokeAsync(string source, string? output = null)
+        internal Task<int> InvokeAsync(string source, string? output = null, bool includeSpec = false, string? apiKey = null)
         {
             var root = new RootCommand
             {
@@ -440,9 +680,39 @@ public sealed class DraftRunSpecToolTests
                     .AddSingleton<IDeckEntryLoader>(Loader)
                     .AddSingleton<IScryfallRestClientFactory>(Transport)
                     .AddDeckFlowResiliencePipelines()
-                    .BuildServiceProvider(), (_, _) => Task.CompletedTask, GetEnvironment, _stdout, _stderr, _stdin)
+                    .BuildServiceProvider(), (_, _) => Task.CompletedTask,
+                    name => name == CategoryKnowledgeApiClientOptions.KeyEnvVar ? apiKey : GetEnvironment(name),
+                    _stdout, _stderr, _stdin)
             };
-            return AgentToolCommandLine.InvokeAsync(root, ["tool", "draft-run-spec", "--deck", source, "--output", output ?? DraftPath]);
+            string[] args = ["tool", "draft-run-spec", "--deck", source, "--output", output ?? DraftPath];
+            return AgentToolCommandLine.InvokeAsync(root, includeSpec ? [.. args, "--include-spec"] : args);
+        }
+
+        internal async Task<int> InvokeDraftViaRealHostAsync()
+        {
+            var root = new RootCommand
+            {
+                AgentToolCommands.Build(options => AgentToolHost.Build(options, requestBudget: null,
+                    needsLocalKnowledge: options.NeedsLocalKnowledge, configureServices: services =>
+                    {
+                        services.AddSingleton<IDeckEntryLoader>(Loader);
+                        services.AddSingleton<IScryfallRestClientFactory>(Transport);
+                    }), (_, _) => Task.CompletedTask, GetEnvironment, _stdout, _stderr, _stdin)
+            };
+            var environment = new[] { "MTG_DATA_DIR", "DECKFLOW_DATABASE_PROVIDER", "DECKFLOW_DATABASE_CONNECTION_STRING" }
+                .ToDictionary(name => name, Environment.GetEnvironmentVariable);
+            try
+            {
+                return await AgentToolCommandLine.InvokeAsync(root,
+                    ["tool", "draft-run-spec", "--deck", Archidekt, "--output", DraftPath]);
+            }
+            finally
+            {
+                foreach (var (name, value) in environment)
+                {
+                    Environment.SetEnvironmentVariable(name, value);
+                }
+            }
         }
 
         internal AgentCommandRunSpec Read() => AgentCommandJson.Parse<AgentCommandRunSpec>(AgentCommandJson.ReadFile(DraftPath));

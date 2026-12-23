@@ -95,6 +95,8 @@ dotnet run --project DeckFlow.CLI -- tool draft-run-spec --deck "$DECK_URL" --ou
 
 `--deck` accepts a deck URL, a decklist file, or `-` for a decklist on standard input. `--output` must name a new file in an existing directory. An existing file, an existing directory at that path, or a missing parent directory is rejected before loading the deck or sending requests. The command never overwrites a file. If the serialized draft exceeds the 256 KiB limit for `agent init`, the command fails without writing the output file.
 
+Add `--include-spec` to also return the full run spec as `data.spec` in the JSON reply on stdout.
+
 The draft contains the commanders, initial deck, canonical card identities, and any surviving candidate boards. It explicitly sets `mode` to `Analyze`, `knowledgeSource` to `Local`, and `toolSettings.parameters["analyze.maxLineageDepth"]` to `"4"`. You can change the depth to an integer from 1 to 16. If you change the mode from `Analyze`, remove that parameter because init rejects it in other modes.
 
 Review the draft and set your goals, constraints, tool settings (including `toolSettings.bracket`), pool mode, and any provider permissions. The draft grants no provider permissions. If you omit the pool mode, init seals `OriginalOnly` and `candidates` returns `UnsupportedPool`. With a pool that allows additions, the EDHREC source reports `NotAuthorized` unless you grant permission in the spec's `providers` list. Add `{"provider":"Edhrec","allowedData":["CommanderName"]}` to allow that lookup.

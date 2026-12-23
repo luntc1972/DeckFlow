@@ -198,9 +198,9 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
     /// Reads any author-supplied tags that may be attached to cards.
     /// </summary>
     /// <param name="root">Root JSON element representing the deck payload.</param>
-    private static Dictionary<string, string?> ReadAuthorTags(JsonElement root)
+    private static Dictionary<string, string[]> ReadAuthorTags(JsonElement root)
     {
-        var tags = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var tags = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         if (!root.TryGetProperty("authorTags", out var authorTagsElement) || authorTagsElement.ValueKind != JsonValueKind.Object)
         {
             return tags;
@@ -213,13 +213,11 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
                 continue;
             }
 
-            var values = property.Value.EnumerateArray()
+            tags[property.Name] = property.Value.EnumerateArray()
                 .Where(item => item.ValueKind == JsonValueKind.String)
-                .Select(item => item.GetString())
+                .Select(item => item.GetString()!)
                 .Where(value => !string.IsNullOrWhiteSpace(value))
-                .ToList();
-
-            tags[property.Name] = values.Count == 0 ? null : string.Join(",", values);
+                .ToArray();
         }
 
         return tags;
@@ -233,7 +231,7 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
     /// <param name="board">Target board label.</param>
     /// <param name="authorTags">Mapped author tags by card name.</param>
     /// <param name="entries">Accumulator for parsed entries.</param>
-    private static void AddBoardEntries(JsonElement root, string propertyName, string board, Dictionary<string, string?> authorTags, List<DeckEntry> entries)
+    private static void AddBoardEntries(JsonElement root, string propertyName, string board, Dictionary<string, string[]> authorTags, List<DeckEntry> entries)
     {
         if (!TryGetBoardCardsElement(root, propertyName, out var boardElement))
         {
@@ -251,7 +249,8 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
 
             var card = entry.GetProperty("card");
             var name = card.GetProperty("name").GetString() ?? property.Name;
-            authorTags.TryGetValue(name, out var category);
+            authorTags.TryGetValue(name, out var labels);
+            var category = labels is { Length: > 0 } ? string.Join(",", labels) : null;
 
             entries.Add(new DeckEntry
             {
@@ -262,6 +261,7 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
                 SetCode = card.TryGetProperty("set", out var setElement) ? setElement.GetString() : null,
                 CollectorNumber = card.TryGetProperty("cn", out var cnElement) ? cnElement.GetString()?.Replace("★", string.Empty, StringComparison.Ordinal) : null,
                 Category = string.IsNullOrWhiteSpace(category) ? (board == "maybeboard" ? "Maybeboard" : null) : category,
+                CategoryLabels = labels is { Length: > 0 } ? labels : board == "maybeboard" ? ["Maybeboard"] : null,
                 IsFoil = entry.TryGetProperty("isFoil", out var foilElement) && foilElement.ValueKind == JsonValueKind.True,
             });
         }

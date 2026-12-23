@@ -17,15 +17,18 @@ internal static class DraftRunSpecTool
         var command = new Command("draft-run-spec", "Draft an agent run spec from a deck source.");
         var deck = AgentToolOptions.Deck();
         var output = new Option<string>("--output", "Path for the new run-spec JSON file.") { IsRequired = true };
+        var includeSpec = new Option<bool>("--include-spec", "Include the run spec in the JSON reply.");
         command.AddOption(deck);
         command.AddOption(output);
+        command.AddOption(includeSpec);
         AgentToolCommands.Configure(command, context, (parsed, services, cancellationToken) => DraftAsync(
-            parsed.GetValueForOption(deck)!, parsed.GetValueForOption(output)!, context.Stdin, services, cancellationToken),
+            parsed.GetValueForOption(deck)!, parsed.GetValueForOption(output)!, parsed.GetValueForOption(includeSpec),
+            context.Stdin, services, cancellationToken),
             requiresKnowledge: false, localOnly: true);
         return command;
     }
 
-    private static async Task<AgentToolOutcome> DraftAsync(string deck, string output, TextReader stdin, IServiceProvider services,
+    private static async Task<AgentToolOutcome> DraftAsync(string deck, string output, bool includeSpec, TextReader stdin, IServiceProvider services,
         CancellationToken cancellationToken = default)
     {
         var path = Path.GetFullPath(output);
@@ -58,7 +61,7 @@ internal static class DraftRunSpecTool
         }
 
         await WriteDraftAsync(path, AgentCommandJson.SerializeDraft(spec), cancellationToken);
-        return new AgentToolOutcome(new
+        var data = new
         {
             Path = path,
             CandidateBoards = (spec.CandidateBoards ?? Array.Empty<AgentCandidateBoard>()).Select(board => new { Kind = board.Kind.ToString(), Count = board.CardIds.Count }).ToArray(),
@@ -70,7 +73,10 @@ internal static class DraftRunSpecTool
                 "An omitted pool mode seals OriginalOnly, so candidates is refused with UnsupportedPool.",
                 "With a pool that allows additions, the EDHREC source reports NotAuthorized unless you grant Edhrec permission."
             }
-        }, null, result.Warnings, null);
+        };
+        return new AgentToolOutcome(includeSpec
+            ? new { data.Path, data.CandidateBoards, data.OwnerSettings, Spec = spec }
+            : data, null, result.Warnings, null);
     }
 
     private static async Task WriteDraftAsync(string path, byte[] bytes, CancellationToken cancellationToken = default)

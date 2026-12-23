@@ -47,6 +47,23 @@ public sealed class AgentObservationTests : IDisposable
         Assert.DoesNotContain(FakeApiKey, JsonSerializer.Serialize(result));
     }
 
+    /// <summary>Checks that sealed local category observations still require the database.</summary>
+    [Fact]
+    public async Task ObserveCommanderCategoriesAsync_SealedLocalRunWithoutKnowledgeFile_ReportsUnavailable()
+    {
+        var store = CreateRun();
+        var session = new AgentObservationSession(store, _runId, _root, _root, _clock, _ => null,
+            sealedFeatureFlags: new Dictionary<string, bool>());
+
+        var result = await session.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Local, "Atraxa");
+
+        Assert.Equal(AgentErrorCode.ObservationFailed, result.Error);
+        var evidence = Assert.IsType<AgentEvidence<ObservedCommanderCategories>>(result.Value);
+        Assert.Equal(AgentEvidenceStatus.Unavailable, evidence.Status);
+        Assert.Equal("Category knowledge unavailable (knowledge-unavailable: Unreachable).", evidence.Diagnostic);
+        Assert.False(File.Exists(Path.Combine(_root, "category-knowledge.db")));
+    }
+
     [Fact]
     public async Task Observe_ProdFailureInFirstProcess_HealthPersists()
     {
