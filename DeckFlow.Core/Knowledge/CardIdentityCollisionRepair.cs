@@ -80,7 +80,9 @@ public sealed class CardIdentityCollisionRepair
                 FROM matching m JOIN deck_queue q ON q.id = m.deck_queue_id
                 GROUP BY m.card_key, m.board, CASE WHEN q.skipped = 1 THEN q.skip_reason END
                 ORDER BY m.card_key, m.board, CASE WHEN q.skipped = 1 THEN q.skip_reason END;
-                """, new DynamicParameters(_specParameters), cancellationToken: cancellationToken)).ConfigureAwait(false);
+                """, new DynamicParameters(_specParameters),
+                    commandTimeout: DeckQueueRepository.MaintenanceCommandTimeoutSeconds,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
         return rows.Select(row => new CardIdentityCollisionCount(
             row.CardKey, row.Board, row.Eligible, row.Pending, row.Skipped, row.SkipReason)).ToArray();
     }
@@ -110,7 +112,9 @@ public sealed class CardIdentityCollisionRepair
             FROM matching m JOIN deck_queue q ON q.id = m.deck_queue_id
             WHERE {EligibleQueueState}
             ORDER BY q.id;
-            """, new DynamicParameters(_specParameters), transaction, cancellationToken: cancellationToken))
+            """, new DynamicParameters(_specParameters), transaction,
+                commandTimeout: DeckQueueRepository.MaintenanceCommandTimeoutSeconds,
+                cancellationToken: cancellationToken))
             .ConfigureAwait(false)).AsList();
     }
 
@@ -129,7 +133,9 @@ public sealed class CardIdentityCollisionRepair
                     refresh_requested_utc = @appliedUtc, content_hash = NULL
                 WHERE q.id {membership} AND {EligibleQueueState}
                 RETURNING id AS DeckQueueId, commander_name AS CommanderName;
-                """, new { ids, appliedUtc }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false));
+                """, new { ids, appliedUtc }, transaction,
+                    commandTimeout: DeckQueueRepository.MaintenanceCommandTimeoutSeconds,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false));
         }
 
         // Why: a commander rename between selection and update affects both summary names, just as in Refetch.
@@ -158,7 +164,9 @@ public sealed class CardIdentityCollisionRepair
                        EXISTS (SELECT 1 FROM deck_category_archive_manifest a WHERE a.deck_queue_id = q.id) AS HasArchive
                 FROM deck_queue q LEFT JOIN sources s ON s.deck_queue_id = q.id AND {LiveSource}
                 WHERE q.id {membership};
-                """, parameters, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                """, parameters,
+                    commandTimeout: DeckQueueRepository.MaintenanceCommandTimeoutSeconds,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
             var byId = rows.ToLookup(row => row.DeckQueueId);
             outcomes.AddRange(ids.Select(id => new CardIdentityCollisionOutcome(id, Classify(byId[id], report.AppliedUtc))));
         }
@@ -203,12 +211,3 @@ public sealed class CardIdentityCollisionRepair
         public bool HasArchive { get; set; }
     }
 }
-
-/// <summary>Distinct deck counts for one key, board and skip reason.</summary>
-public sealed record CardIdentityCollisionCount(string CardKey, string Board, long Eligible, long Pending, long Skipped, string? SkipReason);
-
-/// <summary>Timestamp and exact queue ids of an apply operation.</summary>
-public sealed record CardIdentityCollisionApplyReport(DateTime AppliedUtc, IReadOnlyList<long> DeckQueueIds);
-
-/// <summary>Current repair classification of a queue id from an apply report.</summary>
-public sealed record CardIdentityCollisionOutcome(long DeckQueueId, string Classification);

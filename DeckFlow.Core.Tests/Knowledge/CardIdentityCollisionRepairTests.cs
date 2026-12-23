@@ -103,6 +103,58 @@ public sealed class CardIdentityCollisionRepairTests
             Assert.False(File.Exists(reportPath));
         });
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("-journal")]
+    public Task InvokeAsync_ReportTargetsDatabaseOrSidecar_RejectsWithoutWrites(string suffix) =>
+        WithDatabaseAsync(async database =>
+        {
+            var id = await database.SeedAsync("eligible", Entry("Goblin"));
+            var before = await SnapshotQueueAsync(database.Connection, id);
+            var reportPath = database.Path + suffix;
+            var filesBefore = Directory.GetFiles(database.Directory).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+
+            var result = await InvokeAsync(["--db", database.Path, "--apply", "--report", reportPath]);
+
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("--report must use a different path from --db or its SQLite sidecar files.", result.Error);
+            Assert.Equal(before, await SnapshotQueueAsync(database.Connection, id));
+            Assert.Equal(filesBefore, Directory.GetFiles(database.Directory).OrderBy(path => path, StringComparer.Ordinal).ToArray());
+        });
+
+    [Fact]
+    public Task InvokeAsync_ReportDestinationExists_RejectsWithoutRequeueing() =>
+        WithDatabaseAsync(async database =>
+        {
+            var id = await database.SeedAsync("eligible", Entry("Goblin"));
+            var before = await SnapshotQueueAsync(database.Connection, id);
+            var reportPath = Path.Combine(database.Directory, "apply.json");
+            const string originalReport = "existing report";
+            await File.WriteAllTextAsync(reportPath, originalReport);
+
+            var result = await InvokeAsync(["--db", database.Path, "--apply", "--report", reportPath]);
+
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("--report destination already exists", result.Error);
+            Assert.Equal(before, await SnapshotQueueAsync(database.Connection, id));
+            Assert.Equal(originalReport, await File.ReadAllTextAsync(reportPath));
+        });
+
+    [Theory]
+    [InlineData("{", "Could not read --check-outcome as apply report JSON.")]
+    [InlineData("""{"AppliedUtc":"2026-01-01T00:00:00Z","DeckQueueIds":[1,1]}""", "distinct positive deck_queue ids")]
+    public Task InvokeAsync_MalformedOutcomeReport_RejectsInput(string json, string expectedError) =>
+        WithDatabaseAsync(async database =>
+        {
+            var reportPath = Path.Combine(database.Directory, "apply.json");
+            await File.WriteAllTextAsync(reportPath, json);
+
+            var result = await InvokeAsync(["--db", database.Path, "--check-outcome", reportPath]);
+
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains(expectedError, result.Error);
+        });
+
     /// <summary>A second apply is empty until a still-matching deck is completed without a rewrite.</summary>
     [Fact]
     public Task ApplyAsync_RepeatedBeforeAndAfterUrlCompletion_RequeuesOnlyAfterCompletion() =>
@@ -325,7 +377,8 @@ public sealed class CardIdentityCollisionRepairTests
             ("fetch-failure", "failed", DeckSkipReasons.FetchFailure),
             ("rewritten", "repaired", null),
             ("still-matching", "not repaired", null),
-            ("empty-then-url", "not repaired", null)
+            ("empty-then-url", "not repaired", null),
+            ("newer-non-live-source", "not repaired", null)
         };
         var caseIds = new List<long>();
         foreach (var test in cases)
@@ -350,6 +403,15 @@ public sealed class CardIdentityCollisionRepairTests
             {
                 await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(database.Repository, source, []);
             }
+            else if (test.Name == "newer-non-live-source")
+            {
+                await database.Connection.ExecuteAsync(
+                    "DELETE FROM card_category_observations WHERE source_id IN (SELECT id FROM sources WHERE source = @source);",
+                    new { source });
+                await database.Connection.ExecuteAsync(
+                    "INSERT INTO sources (source, deck_queue_id, harvested_utc) VALUES (@urlSource, @id, @harvestedUtc);",
+                    new { urlSource = $"archidekt_url:{deckId}", id, harvestedUtc = apply.AppliedUtc.AddSeconds(1) });
+            }
             if (test.Name == "archived")
             {
                 await database.Connection.ExecuteAsync(
@@ -360,7 +422,7 @@ public sealed class CardIdentityCollisionRepairTests
             {
                 await database.Repository.MarkDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName, skip: true, skipReason: test.SkipReason);
             }
-            else if (test.Name is "rewritten" or "empty-then-url" or "still-matching")
+            else if (test.Name is "rewritten" or "empty-then-url" or "still-matching" or "newer-non-live-source")
             {
                 await database.Repository.MarkUrlDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName);
             }

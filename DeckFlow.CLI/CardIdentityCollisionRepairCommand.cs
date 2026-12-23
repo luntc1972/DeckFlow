@@ -139,6 +139,11 @@ internal static class CardIdentityCollisionRepairCommand
             }
 
             var reportPath = reportFile?.FullName ?? Path.GetFullPath($"card-identity-collision-repair-{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}.json");
+            if (SqlitePathGuard.IsDatabaseOrSidecar(reportPath, sqliteFile?.FullName))
+            {
+                return Fail(error, "--report must use a different path from --db or its SQLite sidecar files.");
+            }
+
             return await ApplyAsync(repair, connection, reportPath, output, error, cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException ex)
