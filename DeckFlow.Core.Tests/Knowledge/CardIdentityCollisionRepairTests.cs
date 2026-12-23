@@ -360,25 +360,25 @@ public sealed class CardIdentityCollisionRepairTests
         Assert.Equal(1, await database.Connection.QuerySingleAsync<long>(
             "SELECT has_stored_live_rows FROM deck_queue WHERE id = @id;", new { id }));
         var outcomes = await database.Repair.CheckOutcomeAsync(database.Connection, report);
-        Assert.Equal("repaired", Assert.Single(outcomes, outcome => outcome.DeckQueueId == id).Classification);
+        Assert.Equal(CardIdentityCollisionOutcomeClasses.Repaired, Assert.Single(outcomes, outcome => outcome.DeckQueueId == id).Classification);
     }
 
     private static async Task VerifyOutcomesAsync(TestDatabase database)
     {
         var cases = new (string Name, string Class, string? SkipReason)[]
         {
-            ("pending", "pending", null),
-            ("pending-replaced", "pending", null),
-            ("archived", "archived on 404", DeckSkipReasons.NotFound),
-            ("not-found-live", "failed", DeckSkipReasons.NotFound),
-            ("wrong-size", "emptied for legality", DeckSkipReasons.WrongSize),
-            ("wrong-format", "emptied for legality", DeckSkipReasons.NotCommanderFormat),
-            ("no-commander", "emptied for legality", DeckSkipReasons.NoCommander),
-            ("fetch-failure", "failed", DeckSkipReasons.FetchFailure),
-            ("rewritten", "repaired", null),
-            ("still-matching", "not repaired", null),
-            ("empty-then-url", "not repaired", null),
-            ("newer-non-live-source", "not repaired", null)
+            ("pending", CardIdentityCollisionOutcomeClasses.Pending, null),
+            ("pending-replaced", CardIdentityCollisionOutcomeClasses.Pending, null),
+            ("archived", CardIdentityCollisionOutcomeClasses.ArchivedOn404, DeckSkipReasons.NotFound),
+            ("not-found-live", CardIdentityCollisionOutcomeClasses.Failed, DeckSkipReasons.NotFound),
+            ("wrong-size", CardIdentityCollisionOutcomeClasses.EmptiedForLegality, DeckSkipReasons.WrongSize),
+            ("wrong-format", CardIdentityCollisionOutcomeClasses.EmptiedForLegality, DeckSkipReasons.NotCommanderFormat),
+            ("no-commander", CardIdentityCollisionOutcomeClasses.EmptiedForLegality, DeckSkipReasons.NoCommander),
+            ("fetch-failure", CardIdentityCollisionOutcomeClasses.Failed, DeckSkipReasons.FetchFailure),
+            ("rewritten", CardIdentityCollisionOutcomeClasses.Repaired, null),
+            ("still-matching", CardIdentityCollisionOutcomeClasses.NotRepaired, null),
+            ("empty-then-url", CardIdentityCollisionOutcomeClasses.NotRepaired, null),
+            ("newer-non-live-source", CardIdentityCollisionOutcomeClasses.NotRepaired, null)
         };
         var caseIds = new List<long>();
         foreach (var test in cases)

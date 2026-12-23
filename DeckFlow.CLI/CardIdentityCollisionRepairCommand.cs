@@ -74,14 +74,10 @@ internal static class CardIdentityCollisionRepairCommand
             CardIdentityCollisionApplyReport? inputReport = null;
             if (checkFile is not null)
             {
-                await using var stream = checkFile.OpenRead();
-                inputReport = await JsonSerializer.DeserializeAsync<CardIdentityCollisionApplyReport>(
-                    stream, ReportJson, cancellationToken).ConfigureAwait(false);
-                if (inputReport is null || inputReport.AppliedUtc.Kind != DateTimeKind.Utc
-                    || inputReport.DeckQueueIds is null || inputReport.DeckQueueIds.Any(id => id <= 0)
-                    || inputReport.DeckQueueIds.Distinct().Count() != inputReport.DeckQueueIds.Count)
+                inputReport = await ReadOutcomeReportAsync(checkFile, error, cancellationToken).ConfigureAwait(false);
+                if (inputReport is null)
                 {
-                    return Fail(error, "--check-outcome requires an apply report with a UTC timestamp and distinct positive deck_queue ids.");
+                    return 1;
                 }
             }
 
@@ -90,16 +86,7 @@ internal static class CardIdentityCollisionRepairCommand
             if (inputReport is not null)
             {
                 var outcomes = await repair.CheckOutcomeAsync(connection, inputReport, cancellationToken).ConfigureAwait(false);
-                foreach (var outcome in outcomes)
-                {
-                    output.WriteLine($"deck_queue id={outcome.DeckQueueId}: {outcome.Classification}");
-                }
-
-                output.WriteLine($"Total decks: {outcomes.Count}");
-                foreach (var group in outcomes.GroupBy(outcome => outcome.Classification).OrderBy(group => group.Key, StringComparer.Ordinal))
-                {
-                    output.WriteLine($"  {group.Key}: {group.Count()}");
-                }
+                PrintOutcomes(outcomes, output);
 
                 return 0;
             }
@@ -107,35 +94,15 @@ internal static class CardIdentityCollisionRepairCommand
             if (!apply)
             {
                 var counts = await repair.PreviewAsync(connection, cancellationToken).ConfigureAwait(false);
-                foreach (var group in counts.GroupBy(row => (row.CardKey, row.Board)))
-                {
-                    var reasons = group.Where(row => row.Skipped > 0).Select(row => $"{row.SkipReason ?? "<none>"}={row.Skipped}");
-                    var breakdown = string.Join(", ", reasons);
-                    output.WriteLine($"{group.Key.CardKey} / {group.Key.Board}: eligible={group.Sum(row => row.Eligible)}, "
-                        + $"pending={group.Sum(row => row.Pending)}, skipped={group.Sum(row => row.Skipped)}"
-                        + (breakdown.Length > 0 ? $" ({breakdown})" : string.Empty));
-                }
-
-                if (counts.Count == 0)
-                {
-                    output.WriteLine("No matching decks.");
-                }
+                PrintPreview(counts, output);
 
                 return 0;
             }
 
-            if (target.IsPostgres)
+            if (!await OfflineMaintenanceTarget.CheckOtherWritersAsync(
+                    target.IsPostgres, connection, allowOthers, output, error, cancellationToken).ConfigureAwait(false))
             {
-                var hasBlockers = await OfflineMaintenanceTarget.ListPostgresSessionsAsync(
-                    connection, output, cancellationToken).ConfigureAwait(false);
-                if (hasBlockers && !allowOthers)
-                {
-                    return Fail(error, "Other Postgres sessions may be writers. Stop them or pass --allow-other-connections after reviewing the list.");
-                }
-            }
-            else
-            {
-                output.WriteLine("The runbook requires no other writer to be connected to SQLite.");
+                return 1;
             }
 
             var reportPath = reportFile?.FullName ?? Path.GetFullPath($"card-identity-collision-repair-{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}.json");
@@ -161,6 +128,54 @@ internal static class CardIdentityCollisionRepairCommand
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or SqliteException)
         {
             return Fail(error, $"Repair command failed: {ex.Message}");
+        }
+    }
+
+    private static async Task<CardIdentityCollisionApplyReport?> ReadOutcomeReportAsync(
+        FileInfo checkFile, TextWriter error, CancellationToken cancellationToken)
+    {
+        await using var stream = checkFile.OpenRead();
+        var inputReport = await JsonSerializer.DeserializeAsync<CardIdentityCollisionApplyReport>(
+            stream, ReportJson, cancellationToken).ConfigureAwait(false);
+        if (inputReport is null || inputReport.AppliedUtc.Kind != DateTimeKind.Utc
+            || inputReport.DeckQueueIds is null || inputReport.DeckQueueIds.Any(id => id <= 0)
+            || inputReport.DeckQueueIds.Distinct().Count() != inputReport.DeckQueueIds.Count)
+        {
+            error.WriteLine("--check-outcome requires an apply report with a UTC timestamp and distinct positive deck_queue ids.");
+            return null;
+        }
+
+        return inputReport;
+    }
+
+    private static void PrintOutcomes(IReadOnlyList<CardIdentityCollisionOutcome> outcomes, TextWriter output)
+    {
+        foreach (var outcome in outcomes)
+        {
+            output.WriteLine($"deck_queue id={outcome.DeckQueueId}: {outcome.Classification}");
+        }
+
+        output.WriteLine($"Total decks: {outcomes.Count}");
+        foreach (var group in outcomes.GroupBy(outcome => outcome.Classification).OrderBy(group => group.Key, StringComparer.Ordinal))
+        {
+            output.WriteLine($"  {group.Key}: {group.Count()}");
+        }
+    }
+
+    private static void PrintPreview(IReadOnlyList<CardIdentityCollisionCount> counts, TextWriter output)
+    {
+        foreach (var group in counts.GroupBy(row => (row.CardKey, row.Board)))
+        {
+            var reasons = group.Where(row => row.Skipped > 0).Select(row => $"{row.SkipReason ?? "<none>"}={row.Skipped}");
+            var breakdown = string.Join(", ", reasons);
+            output.WriteLine($"{group.Key.CardKey} / {group.Key.Board}: eligible={group.Sum(row => row.Eligible)}, "
+                + $"pending={group.Sum(row => row.Pending)}, skipped={group.Sum(row => row.Skipped)}"
+                + (breakdown.Length > 0 ? $" ({breakdown})" : string.Empty));
+        }
+
+        if (counts.Count == 0)
+        {
+            output.WriteLine("No matching decks.");
         }
     }
 

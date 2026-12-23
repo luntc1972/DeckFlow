@@ -179,15 +179,15 @@ public sealed class CardIdentityCollisionRepair
         var queue = evidence.FirstOrDefault();
         return queue switch
         {
-            { Processed: 0, Skipped: 0 } => "pending",
-            { Skipped: 1, SkipReason: DeckSkipReasons.NotFound, HasArchive: true } => "archived on 404",
-            { Skipped: 1, SkipReason: DeckSkipReasons.NotFound } => "failed",
+            { Processed: 0, Skipped: 0 } => CardIdentityCollisionOutcomeClasses.Pending,
+            { Skipped: 1, SkipReason: DeckSkipReasons.NotFound, HasArchive: true } => CardIdentityCollisionOutcomeClasses.ArchivedOn404,
+            { Skipped: 1, SkipReason: DeckSkipReasons.NotFound } => CardIdentityCollisionOutcomeClasses.Failed,
             { Skipped: 1, SkipReason: DeckSkipReasons.WrongSize or DeckSkipReasons.NotCommanderFormat or DeckSkipReasons.NoCommander }
-                => "emptied for legality",
-            { Skipped: 1 } => "failed",
+                => CardIdentityCollisionOutcomeClasses.EmptiedForLegality,
+            { Skipped: 1 } => CardIdentityCollisionOutcomeClasses.Failed,
             { Processed: 1, Skipped: 0, HasMatch: false } when evidence.Any(row => HarvestedAfter(row.HarvestedUtc, appliedUtc))
-                => "repaired",
-            _ => "not repaired"
+                => CardIdentityCollisionOutcomeClasses.Repaired,
+            _ => CardIdentityCollisionOutcomeClasses.NotRepaired
         };
     }
 

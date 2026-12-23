@@ -80,7 +80,28 @@ internal static class OfflineMaintenanceTarget
         return target;
     }
 
-    internal static async Task<bool> ListPostgresSessionsAsync(
+    internal static async Task<bool> CheckOtherWritersAsync(
+        bool isPostgres, DbConnection connection, bool allowOthers, TextWriter output, TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        if (isPostgres)
+        {
+            var hasBlockers = await ListPostgresSessionsAsync(connection, output, cancellationToken).ConfigureAwait(false);
+            if (hasBlockers && !allowOthers)
+            {
+                error.WriteLine("Other Postgres sessions may be writers. Stop them or pass --allow-other-connections after reviewing the list.");
+                return false;
+            }
+        }
+        else
+        {
+            output.WriteLine("The runbook requires no other writer to be connected to SQLite.");
+        }
+
+        return true;
+    }
+
+    private static async Task<bool> ListPostgresSessionsAsync(
         DbConnection connection, TextWriter output, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();

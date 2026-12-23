@@ -111,17 +111,10 @@ internal static class NonDeckCardFactPurgeCommand
 
             var lists = NonDeckCardLists.Load(listsDir?.FullName);
             await using var connection = await target.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            if (target.IsPostgres)
+            if (!await OfflineMaintenanceTarget.CheckOtherWritersAsync(
+                    target.IsPostgres, connection, allowOthers, output, error, cancellationToken).ConfigureAwait(false))
             {
-                var hasBlockers = await OfflineMaintenanceTarget.ListPostgresSessionsAsync(connection, output, cancellationToken).ConfigureAwait(false);
-                if (hasBlockers && !allowOthers)
-                {
-                    return Fail(error, "Other Postgres sessions may be writers. Stop them or pass --allow-other-connections after reviewing the list.");
-                }
-            }
-            else
-            {
-                output.WriteLine("The runbook requires no other writer to be connected to SQLite.");
+                return 1;
             }
 
             NonDeckCardFactPurgeReport report;
