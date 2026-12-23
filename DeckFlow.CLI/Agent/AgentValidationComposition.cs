@@ -91,16 +91,17 @@ internal static class AgentValidationComposition
 
         return await ResolveCardCatalogAsync(services, commanderFacts,
             input.CanonicalCards.ToDictionary(pair => pair.Key, pair => (string?)pair.Value.Name),
-            requireAll: false, cancellationToken);
+            input.CanonicalCards, requireAll: false, cancellationToken);
     }
 
     internal static Task<AgentRunCardCatalog> ResolveCardCatalogAsync(
         IServiceProvider services, IReadOnlyList<Guid> cardIds, CancellationToken cancellationToken) =>
         ResolveCardCatalogAsync(services, services.GetService<IAgentCommanderFacts>(),
-            cardIds.ToDictionary(id => id, _ => (string?)null), requireAll: true, cancellationToken);
+            cardIds.ToDictionary(id => id, _ => (string?)null), identities: null, requireAll: true, cancellationToken);
 
     private static async Task<AgentRunCardCatalog> ResolveCardCatalogAsync(
         IServiceProvider services, IAgentCommanderFacts? commanderFacts, IReadOnlyDictionary<Guid, string?> expectedNames,
+        IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? identities,
         bool requireAll, CancellationToken cancellationToken)
     {
         // Why: The verified ID response carries legality and identity for the same card.
@@ -154,7 +155,10 @@ internal static class AgentValidationComposition
                 {
                     Name = verifiedCard?.Name ?? expectedName!,
                     CommanderFacts = requireAll || verifiedCard is null ? null : commanderFacts?.GetFacts(id),
-                    Legality = facts
+                    Legality = facts,
+                    TypeLine = verifiedCard?.TypeLine,
+                    ManaCost = verifiedCard?.ManaCost ?? verifiedCard?.Faces?.FirstOrDefault()?.ManaCost,
+                    Categories = identities?.GetValueOrDefault(id)?.Categories
                 });
             }
         }

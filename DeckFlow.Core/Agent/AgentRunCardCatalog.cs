@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DeckFlow.Core.Agent;
 
@@ -9,6 +10,13 @@ public sealed record AgentRunCardCatalog(string Kind, IReadOnlyDictionary<Guid, 
 {
     /// <summary>The kind of a stored agent run card catalog blob.</summary>
     public const string BlobKind = "deckflow.agent.card-catalog.v2";
+
+    /// <summary>
+    /// Gets the card details marker. Only its absence from the initial catalog identifies an old run (D-02).
+    /// Per-card values may be missing in any run.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentRunCardDetails? CardDetails { get; init; }
 
     private static readonly JsonSerializerOptions Stored = new(JsonSerializerDefaults.Web);
 

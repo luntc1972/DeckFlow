@@ -101,7 +101,7 @@ internal sealed class AgentCommandSession(
         cancellationToken.ThrowIfCancellationRequested();
         request.RunId = spec.RunId.ToString("D");
         request.State = AgentCommandException.Require(store.Create(spec, revision,
-            [JsonSerializer.SerializeToElement(catalog, AgentCommandJson.Stored)]));
+            [JsonSerializer.SerializeToElement(catalog with { CardDetails = new AgentRunCardDetails() }, AgentCommandJson.Stored)]));
         request.RevisionId = revision.RevisionId;
         return new { revision.DeckHash };
     }
