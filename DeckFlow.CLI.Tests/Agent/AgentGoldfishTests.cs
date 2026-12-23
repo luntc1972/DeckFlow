@@ -181,6 +181,26 @@ public sealed class AgentGoldfishTests
         Assert.True(withoutRitual.Turns[1].Castable);
     }
 
+    [Theory]
+    [InlineData("{2}{B}", "Add {B} for each creature card in your graveyard.")]
+    [InlineData("{B}", "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"")]
+    public void Goldfish_ConditionalRitual_ReportedUnmodeledWithoutRitualEffect(string cost, string oracleText)
+    {
+        AgentGoldfishDeckCard swamp = Land(1, "{B}");
+        AgentGoldfishDeckCard ritual = Card(2, cost, "Instant", oracleText);
+        AgentGoldfishDeckCard piece = Card(3, "{B}");
+        AgentRequiredPackage package = Package(piece);
+        var settings = new AgentGoldfishSettings(package.Id, 2, 1, 7);
+
+        AgentGoldfishResult result = AgentGoldfishSimulator.Simulate([swamp, ritual, piece], [], package, settings, "fixture");
+        AgentGoldfishCardCopy copy = Copy(ritual);
+
+        Assert.Contains(copy, result.Unmodeled);
+        Assert.DoesNotContain(copy, result.PartiallyModeled);
+        Assert.DoesNotContain(result.CardEffects,
+            entry => entry.Card == copy && entry.Effects.Any(effect => effect is AgentGoldfishRitual));
+    }
+
     [Fact]
     public void Goldfish_ManabaseSources_ReuseCastabilityClassification()
     {

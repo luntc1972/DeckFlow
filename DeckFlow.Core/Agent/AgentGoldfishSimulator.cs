@@ -296,7 +296,9 @@ public static class AgentGoldfishSimulator
             ManabaseDeck manabase = AgentGoldfishManabase.Classify(deck, commanderIds);
             var sources = manabase.Sources.Where(source => !source.IsConditional)
                 .ToLookup(source => source.Name);
-            var oneShots = manabase.OneShots.ToLookup(oneShot => oneShot.Name);
+            // Why: The goldfish simulator does not model ritual conditions.
+            var oneShots = manabase.OneShots.Where(oneShot => oneShot.Condition == OneShotManaCondition.None)
+                .ToLookup(oneShot => oneShot.Name);
             Models = deck.Select(entry =>
             {
                 string key = entry.CardId.ToString("D");
