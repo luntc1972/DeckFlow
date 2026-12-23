@@ -523,11 +523,85 @@ public sealed class CutLabAnalysisContextBuilderTests
         var boardRole = await boardRoleBuilder.BuildAsync(workingList, "Focused", []);
         var legacy = await legacyBuilder.BuildAsync(workingList, "Focused", []);
 
+        var heuristicBuilder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            referenceResolver, categoryKnowledge: new FakeCategoryKnowledgeStore(),
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole }));
+        var heuristic = await heuristicBuilder.BuildAsync(workingList, "Focused", []);
+
+        Assert.Empty(Assert.Single(heuristic.AnalyzedCards).Categories);
+        Assert.Contains(CutLabRoleKeys.Tutor, heuristic.RolesByCardName[name]);
+
         Assert.Contains("Removal", Assert.Single(boardRole.AnalyzedCards).Categories);
         var boardRoles = boardRole.RolesByCardName[name];
         Assert.Contains(CutLabRoleKeys.InteractionTargeted, boardRoles);
         Assert.DoesNotContain(CutLabRoleKeys.Tutor, boardRoles);
         Assert.True(boardRoles.ToHashSet(StringComparer.Ordinal).SetEquals(legacy.RolesByCardName[name]));
+    }
+
+    /// <summary>Checks both lookup modes for distinct crowd roles across a partner pair.</summary>
+    [Theory]
+    [InlineData(CutLabCategoryLookupMode.BoardRole)]
+    [InlineData(CutLabCategoryLookupMode.Legacy)]
+    public async Task BuildAsync_PartnerCommandersUseTheirOwnCrowdData(CutLabCategoryLookupMode mode)
+    {
+        var (context, store) = await BuildPartnerCommandersAsync(mode);
+
+        if (mode == CutLabCategoryLookupMode.BoardRole)
+        {
+            var (board, names) = Assert.Single(store.BoardRoleLookups);
+            Assert.Equal("mainboard", board);
+            Assert.Equal(["Removal Partner", "Recursion Partner"], names);
+            Assert.Equal(0, store.GetCategoriesForNamesCalls);
+        }
+        else
+        {
+            Assert.Equal(1, store.GetCategoriesForNamesCalls);
+            Assert.Empty(store.BoardRoleLookups);
+        }
+
+        Assert.Equal(["Removal"], context.AnalyzedCards.Single(card => card.Name == "Removal Partner").Categories);
+        Assert.Equal(["Recursion"], context.AnalyzedCards.Single(card => card.Name == "Recursion Partner").Categories);
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, context.RolesByCardName["Removal Partner"]);
+        Assert.DoesNotContain(CutLabRoleKeys.Recursion, context.RolesByCardName["Removal Partner"]);
+        Assert.Contains(CutLabRoleKeys.Recursion, context.RolesByCardName["Recursion Partner"]);
+        Assert.DoesNotContain(CutLabRoleKeys.InteractionTargeted, context.RolesByCardName["Recursion Partner"]);
+    }
+
+    /// <summary>Checks role-set parity for both partners when the two stores express the same crowd data.</summary>
+    [Fact]
+    public async Task BuildAsync_PartnerCommanderRoleSetsAgreeAcrossLookupModes()
+    {
+        var (boardRole, _) = await BuildPartnerCommandersAsync(CutLabCategoryLookupMode.BoardRole);
+        var (legacy, _) = await BuildPartnerCommandersAsync(CutLabCategoryLookupMode.Legacy);
+
+        foreach (var name in new[] { "Removal Partner", "Recursion Partner" })
+        {
+            Assert.True(boardRole.RolesByCardName[name].ToHashSet(StringComparer.Ordinal)
+                .SetEquals(legacy.RolesByCardName[name]), name);
+        }
+    }
+
+    private static async Task<(CutLabAnalysisContext Context, FakeCategoryKnowledgeStore Store)> BuildPartnerCommandersAsync(
+        CutLabCategoryLookupMode mode)
+    {
+        const string removalName = "Removal Partner";
+        const string recursionName = "Recursion Partner";
+        const string removalType = "Legendary Creature — Human Wizard";
+        const string recursionType = "Legendary Creature — Elf Scout";
+        var resolver = new CountingResolver([Spell(removalName, removalType), Spell(recursionName, recursionType)]);
+        var store = new FakeCategoryKnowledgeStore();
+        store.BoardRolesByName[removalName] = [new BoardCategoryRole("removal", 6, 20)];
+        store.BoardRolesByName[recursionName] = [new BoardCategoryRole("recursion", 8, 20)];
+        store.CategoriesByName[removalName] = ["Removal"];
+        store.CategoriesByName[recursionName] = ["Recursion"];
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: store,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = mode }));
+
+        var context = await builder.BuildAsync(
+            [PoolCard(removalName, removalType, isCommander: true), PoolCard(recursionName, recursionType, isCommander: true)],
+            "Focused", []);
+        return (context, store);
     }
 
     [Fact]
