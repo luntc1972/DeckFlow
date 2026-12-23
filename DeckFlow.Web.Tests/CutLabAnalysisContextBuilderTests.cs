@@ -410,19 +410,15 @@ public sealed class CutLabAnalysisContextBuilderTests
         const string name = "Commander";
         const string typeLine = "Legendary Creature — Human Wizard";
         var resolver = new CountingResolver(
-        [
-            Spell(name, typeLine, oracleText: "At the beginning of your upkeep, draw a card."),
-            Spell("Untagged Artifact", "Artifact"),
-        ]);
+            [Spell(name, typeLine, oracleText: "At the beginning of your upkeep, draw a card.")]);
         var categoryStore = new FakeCategoryKnowledgeStore();
         var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
             categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole }));
 
-        var context = await builder.BuildAsync(
-            [PoolCard(name, typeLine, isCommander: true), PoolCard("Untagged Artifact", "Artifact")], "Focused", []);
+        var context = await builder.BuildAsync([PoolCard(name, typeLine, isCommander: true)], "Focused", []);
 
-        Assert.Empty(context.AnalyzedCards.Single(card => card.Name == name).Categories);
+        Assert.Empty(Assert.Single(context.AnalyzedCards).Categories);
         Assert.Contains(CutLabRoleKeys.Engines, context.RolesByCardName[name]);
     }
 
