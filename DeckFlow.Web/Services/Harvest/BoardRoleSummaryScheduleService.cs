@@ -6,6 +6,7 @@ namespace DeckFlow.Web.Services.Harvest;
 public sealed class BoardRoleSummaryScheduleService : BackgroundService
 {
     private readonly BoardRoleSummaryScheduleOptions _options;
+    private readonly IBoardRoleSummaryScheduleStore _scheduleStore;
     private readonly IBoardRoleSummaryMaintenance _rebuild;
     private readonly Func<DateTime, CancellationToken, Task<HarvestMaintenanceStartResult>> _tryStartNightlyAsync;
     private readonly Func<HarvestMaintenanceStatus> _getStatus;
@@ -16,23 +17,26 @@ public sealed class BoardRoleSummaryScheduleService : BackgroundService
     private DateTime? _runningSlotUtc;
 
     /// <summary>Creates a scheduler that admits nightly rebuilds through the maintenance runner.</summary>
-    /// <param name="options">Defines the nightly rebuild slot and retry delay.</param>
+    /// <param name="options">Defines the delay before retrying a failed rebuild.</param>
+    /// <param name="scheduleStore">Reads the current operator schedule each tick.</param>
     /// <param name="rebuild">Reads successful builds to determine whether the slot is due.</param>
     /// <param name="runner">Reserves due rebuilds through shared maintenance admission.</param>
     /// <param name="logger">Records errors during scheduled checks.</param>
     /// <param name="timeProvider">Supplies UTC time for slot, retry, and timer calculations.</param>
     public BoardRoleSummaryScheduleService(
         IOptions<BoardRoleSummaryScheduleOptions> options,
+        IBoardRoleSummaryScheduleStore scheduleStore,
         IBoardRoleSummaryMaintenance rebuild,
         HarvestMaintenanceRunner runner,
         ILogger<BoardRoleSummaryScheduleService> logger,
         TimeProvider? timeProvider = null)
-        : this(options, rebuild, runner.TryStartNightlyAsync, runner.GetStatus, logger, timeProvider ?? TimeProvider.System)
+        : this(options, scheduleStore, rebuild, runner.TryStartNightlyAsync, runner.GetStatus, logger, timeProvider ?? TimeProvider.System)
     {
     }
 
     internal BoardRoleSummaryScheduleService(
         IOptions<BoardRoleSummaryScheduleOptions> options,
+        IBoardRoleSummaryScheduleStore scheduleStore,
         IBoardRoleSummaryMaintenance rebuild,
         Func<DateTime, CancellationToken, Task<HarvestMaintenanceStartResult>> tryStartNightlyAsync,
         Func<HarvestMaintenanceStatus> getStatus,
@@ -40,6 +44,7 @@ public sealed class BoardRoleSummaryScheduleService : BackgroundService
         TimeProvider timeProvider)
     {
         _options = options.Value;
+        _scheduleStore = scheduleStore;
         _rebuild = rebuild;
         _tryStartNightlyAsync = tryStartNightlyAsync;
         _getStatus = getStatus;
@@ -50,7 +55,7 @@ public sealed class BoardRoleSummaryScheduleService : BackgroundService
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!_options.Enabled || !_rebuild.IsSupported) return;
+        if (!_rebuild.IsSupported) return;
 
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), _timeProvider);
         do
@@ -73,11 +78,11 @@ public sealed class BoardRoleSummaryScheduleService : BackgroundService
 
     internal async Task TickAsync(CancellationToken cancellationToken)
     {
-        if (!_options.Enabled || !_rebuild.IsSupported) return;
+        if (!_rebuild.IsSupported) return;
 
+        var schedule = await _scheduleStore.GetAsync(cancellationToken).ConfigureAwait(false);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var slot = now.Date.AddHours(_options.UtcHour);
-        if (now < slot) slot = slot.AddDays(-1);
+        if (schedule.GetSlots(now).DueSlotUtc is not { } slot) return;
         if (_retrySlotUtc == slot && now < _retryAfterUtc) return;
 
         if (await _rebuild.GetLatestSucceededEndUtcAsync(cancellationToken).ConfigureAwait(false) >= slot)

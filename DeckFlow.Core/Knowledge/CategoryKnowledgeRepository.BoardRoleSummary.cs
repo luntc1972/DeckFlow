@@ -51,6 +51,10 @@ public sealed partial class CategoryKnowledgeRepository
     public Task<DateTime?> GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(CancellationToken cancellationToken = default)
         => _cardCategory.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(cancellationToken);
 
+    /// <summary>Returns the latest non-rejected rebuild record, if any.</summary>
+    public Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBoardRoleSummaryBuildAsync(CancellationToken cancellationToken = default)
+        => _cardCategory.GetLatestNonRejectedBoardRoleSummaryBuildAsync(cancellationToken);
+
     /// <summary>Returns up to the requested number of build records, newest end time first.</summary>
     public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBoardRoleSummaryBuildsAsync(
         int limit,

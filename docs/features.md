@@ -80,7 +80,7 @@ The public site no longer hosts the content knowledge base or creator admin page
 
 ### Deck harvest (admin-only)
 
-PostgreSQL board-role lookups use the latest published summary. Harvest, archive, and restore changes become visible after a rebuild captures those changes and publishes successfully. Operators can rebuild from **Admin → Harvest**. Enable the optional nightly trigger with `Harvest__BoardRoleSummary__Enabled=true`. SQLite uses live lookups. See the [category-role calibration runbook](ops/category-role-calibration.md).
+PostgreSQL board-role lookups use the latest published summary. Harvest, archive, and restore changes become visible after a rebuild captures those changes and publishes successfully. Operators can rebuild from **Admin → Harvest**. The **Board-role rebuild schedule** card turns nightly rebuilds on or off and sets the UTC hour. The card shows the last successful rebuild, the next scheduled run, and any error from the latest rebuild. SQLite uses live lookups. See the [category-role calibration runbook](ops/category-role-calibration.md).
 
 Category knowledge records no Archidekt tokens, emblems, or art-series cards when harvesting or importing a deck by URL. The deck list retains those cards.
 

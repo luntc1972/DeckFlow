@@ -276,9 +276,50 @@ else
             </table>
         }
     }
-    else
+</section>
+
+<section id="board-role-rebuild-schedule" class="admin-card">
+    <h2 class="admin-card__title">Board-role rebuild schedule</h2>
+    @if (!Model.SupportsBoardRoleSummaryRebuild)
     {
         <p>Board-role summary rebuild requires PostgreSQL.</p>
+    }
+    else
+    {
+        var schedule = Model.BoardRoleSummarySchedule;
+        var nextSlot = schedule?.GetSlots(Model.MaintenanceAsOfUtc.UtcDateTime).NextSlotUtc;
+        <dl class="admin-meta">
+            <dt>Schedule status</dt>
+            <dd>@(schedule is null ? "Unavailable" : schedule.Enabled ? "On" : "Off")</dd>
+            <dt>Last successful rebuild (UTC)</dt>
+            <dd>@(Model.LastSuccessfulBoardRoleSummaryRebuildUtc?.ToString("u") ?? "—")</dd>
+            <dt>Next scheduled run (UTC)</dt>
+            <dd>@(schedule is null ? "Unavailable" : nextSlot?.ToString("u") ?? "Off")</dd>
+            @if (Model.LastFailedBoardRoleSummaryRebuild is { } failedBuild)
+            {
+                <dt>Last rebuild error</dt>
+                <dd>@(failedBuild.ErrorText ?? "Rebuild failed without error details.")</dd>
+            }
+        </dl>
+        @if (schedule is not null)
+        {
+            <form method="post" asp-action="SaveBoardRoleSummarySchedule" class="admin-action-form">
+                @Html.AntiForgeryToken()
+                <div class="admin-maintenance__actions">
+                    <label><input type="checkbox" name="enabled" value="true" checked="@schedule.Enabled" /> Enable nightly rebuild</label>
+                </div>
+                <div class="admin-field">
+                    <label for="board-role-rebuild-hour">Rebuild hour (UTC)</label>
+                    <select id="board-role-rebuild-hour" name="utcHour">
+                        @for (var hour = 0; hour < 24; hour++)
+                        {
+                            <option value="@hour" selected="@(hour == schedule.UtcHour)">@(hour.ToString("00")):00</option>
+                        }
+                    </select>
+                </div>
+                <button class="admin-button admin-button--primary" type="submit">Save</button>
+            </form>
+        }
     }
 </section>
 

@@ -1568,7 +1568,8 @@ public sealed class AdminHarvestControllerTests
     }
 
     internal static AdminHarvestController Build(ICategoryKnowledgeStore store, bool crossOrigin = false, IArchidektDeckImporter? importer = null, ICommanderCategoryService? commanderCategoryService = null, IHarvestRunStore? runStore = null, IArchidektCacheJobService? jobService = null, IHarvestScheduleStore? scheduleStore = null, IHarvestScheduleCache? scheduleCache = null, IHarvestUpdateScheduleStore? updateScheduleStore = null, IHarvestUpdateScheduleCache? updateScheduleCache = null, IHarvestThrottleStore? throttleStore = null, IHarvestMaintenanceRunner? maintenanceRunner = null, ILogger<AdminHarvestController>? logger = null,
-        HarvestAdmissionLock? admission = null, IBoardRoleSummaryMaintenance? rebuild = null)
+        HarvestAdmissionLock? admission = null, IBoardRoleSummaryMaintenance? rebuild = null,
+        IBoardRoleSummaryScheduleStore? boardRoleScheduleStore = null)
     {
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Scheme = "https";
@@ -1582,6 +1583,7 @@ public sealed class AdminHarvestControllerTests
             scheduleCache ?? new StubHarvestScheduleCache(),
             updateScheduleStore ?? new StubHarvestUpdateScheduleStore(),
             updateScheduleCache ?? new StubHarvestUpdateScheduleCache(),
+            boardRoleScheduleStore ?? new StubBoardRoleSummaryScheduleStore(),
             throttleStore ?? new StubHarvestThrottleStore(),
             new StubHarvestStatsAggregator(),
             importer ?? new StubArchidektDeckImporter(),
@@ -1596,6 +1598,215 @@ public sealed class AdminHarvestControllerTests
             ControllerContext = new ControllerContext { HttpContext = httpContext },
             TempData = new TempDataDictionary(httpContext, new StubTempDataProvider()),
         };
+    }
+
+    /// <summary>Verifies that the operator can save a valid schedule.</summary>
+    [Fact]
+    public async Task SaveBoardRoleSummarySchedule_Valid_SavesAndConfirms()
+    {
+        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = true },
+            boardRoleScheduleStore: scheduleStore);
+
+        AssertRedirect(await controller.SaveBoardRoleSummarySchedule(true, 23, default));
+
+        Assert.Equal((true, 23), Assert.Single(scheduleStore.Saves));
+        Assert.Equal("Board-role rebuild schedule updated.", Banner(controller));
+    }
+
+    /// <summary>Verifies that missing and out-of-range hours leave the schedule unchanged.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(24)]
+    [InlineData(null)]
+    public async Task SaveBoardRoleSummarySchedule_InvalidHour_ShowsErrorWithoutWrite(int? utcHour)
+    {
+        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = true },
+            boardRoleScheduleStore: scheduleStore);
+
+        AssertRedirect(await controller.SaveBoardRoleSummarySchedule(true, utcHour, default));
+
+        Assert.Empty(scheduleStore.Saves);
+        Assert.StartsWith("Invalid board-role rebuild hour.", Banner(controller));
+    }
+
+    /// <summary>Verifies that a cross-origin request leaves the schedule unchanged.</summary>
+    [Fact]
+    public async Task SaveBoardRoleSummarySchedule_CrossOrigin_RefusesWithoutWrite()
+    {
+        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var controller = Build(Preview(), crossOrigin: true, rebuild: new FakeCategoryKnowledgeStore { IsSupported = true },
+            boardRoleScheduleStore: scheduleStore);
+
+        AssertForbidden(await controller.SaveBoardRoleSummarySchedule(true, 3, default));
+
+        Assert.Empty(scheduleStore.Saves);
+    }
+
+    /// <summary>Verifies that an unsupported provider refuses the request.</summary>
+    [Fact]
+    public async Task SaveBoardRoleSummarySchedule_Unsupported_RefusesWithoutWrite()
+    {
+        var scheduleStore = new StubBoardRoleSummaryScheduleStore();
+        var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore(), boardRoleScheduleStore: scheduleStore);
+
+        AssertRedirect(await controller.SaveBoardRoleSummarySchedule(true, 3, default));
+
+        Assert.Empty(scheduleStore.Saves);
+        Assert.Equal("Board-role summary rebuild requires PostgreSQL.", Banner(controller));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Index_BoardRoleSummarySchedule_UsesRecentSuccessOrFallsBackToOlderHistory(bool needsFallback)
+    {
+        var now = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var snapshot = new BoardRoleSummaryScheduleSnapshot(true, 3, now, now);
+        var olderSuccess = now.UtcDateTime.AddDays(-1);
+        var recentSuccess = now.UtcDateTime.AddHours(-1);
+        var builds = Enumerable.Range(0, 10).Select(index => new BoardRoleSummaryBuildRecord
+        {
+            Status = !needsFallback && index == 1 ? BoardRoleSummaryBuildStatus.Succeeded : BoardRoleSummaryBuildStatus.Failed,
+            EndedUtc = now.UtcDateTime.AddHours(-index),
+        }).ToArray();
+        var rebuild = new FakeCategoryKnowledgeStore
+        {
+            IsSupported = true,
+            RecentBuilds = builds,
+            LatestSucceededEndUtc = olderSuccess,
+        };
+        var controller = Build(Preview(), rebuild: rebuild,
+            boardRoleScheduleStore: new StubBoardRoleSummaryScheduleStore { Snapshot = snapshot });
+
+        var model = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
+
+        Assert.Equal(0, rebuild.LatestNonRejectedBuildCalls);
+        Assert.Equal(snapshot, model.BoardRoleSummarySchedule);
+        Assert.Equal(needsFallback ? olderSuccess : recentSuccess, model.LastSuccessfulBoardRoleSummaryRebuildUtc);
+        Assert.Equal(builds, model.RecentBoardRoleSummaryBuilds.ToArray());
+    }
+
+    [Fact]
+    public async Task Index_BoardRoleSummarySchedule_ReadFailureRendersUnavailable()
+    {
+        var controller = Build(Preview(), rebuild: new FakeCategoryKnowledgeStore { IsSupported = true, RecentBuilds = [] },
+            boardRoleScheduleStore: new StubBoardRoleSummaryScheduleStore { FailReads = true });
+
+        var model = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
+        Assert.True(model.SupportsBoardRoleSummaryRebuild);
+        Assert.Null(model.BoardRoleSummarySchedule);
+
+        var document = await new HtmlParser().ParseDocumentAsync(await RenderPartialViewAsync("Index", model));
+        var card = document.QuerySelector("#board-role-rebuild-schedule")!;
+        Assert.Equal(new[] { "Unavailable", "—", "Unavailable" },
+            card.QuerySelectorAll("dd").Select(value => value.TextContent.Trim()));
+        Assert.Null(card.QuerySelector("form"));
+    }
+
+    [Theory]
+    [InlineData(BoardRoleSummaryBuildStatus.Rejected, true)]
+    [InlineData(BoardRoleSummaryBuildStatus.Succeeded, false)]
+    public async Task Index_BoardRoleSummarySchedule_ReportsErrorFromLastActualRebuild(
+        BoardRoleSummaryBuildStatus newestStatus, bool showsError)
+    {
+        var model = CreateHarvestViewModel([], false) with
+        {
+            SupportsBoardRoleSummaryRebuild = true,
+            RecentBoardRoleSummaryBuilds =
+            [
+                new() { Status = newestStatus },
+                new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Rebuild error" },
+            ],
+        };
+
+        var document = await new HtmlParser().ParseDocumentAsync(await RenderPartialViewAsync("Index", model));
+        var card = document.QuerySelector("#board-role-rebuild-schedule")!;
+        var errorLabel = card.QuerySelectorAll("dt").SingleOrDefault(label => label.TextContent.Trim() == "Last rebuild error");
+        if (showsError)
+        {
+            Assert.NotNull(errorLabel);
+            Assert.Equal("Rebuild error", errorLabel.NextElementSibling?.TextContent.Trim());
+        }
+        else
+        {
+            Assert.Null(errorLabel);
+            Assert.DoesNotContain("Rebuild error", card.TextContent);
+        }
+    }
+
+    [Theory]
+    [InlineData(BoardRoleSummaryBuildStatus.Failed, true)]
+    [InlineData(BoardRoleSummaryBuildStatus.Succeeded, false)]
+    [InlineData(BoardRoleSummaryBuildStatus.Cancelled, false)]
+    public async Task Index_BoardRoleSummarySchedule_FallsBackAfterTenRefusals(
+        BoardRoleSummaryBuildStatus olderStatus, bool showsError)
+    {
+        var rebuild = new FakeCategoryKnowledgeStore
+        {
+            IsSupported = true,
+            RecentBuilds =
+            [
+                .. Enumerable.Repeat(new BoardRoleSummaryBuildRecord { Status = BoardRoleSummaryBuildStatus.Rejected }, 10),
+                new() { Status = olderStatus, ErrorText = showsError ? "Older rebuild error" : null },
+                new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Earlier failure" },
+            ],
+        };
+        var controller = Build(Preview(), rebuild: rebuild);
+
+        var model = Assert.IsType<AdminHarvestViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
+        Assert.Equal(1, rebuild.LatestNonRejectedBuildCalls);
+        Assert.Equal(10, model.RecentBoardRoleSummaryBuilds.Count);
+        Assert.All(model.RecentBoardRoleSummaryBuilds, build => Assert.Equal(BoardRoleSummaryBuildStatus.Rejected, build.Status));
+
+        var document = await new HtmlParser().ParseDocumentAsync(await RenderPartialViewAsync("Index", model));
+        var card = document.QuerySelector("#board-role-rebuild-schedule")!;
+        var errorLabel = card.QuerySelectorAll("dt").SingleOrDefault(label => label.TextContent.Trim() == "Last rebuild error");
+        Assert.Equal(showsError ? "Older rebuild error" : null, errorLabel?.NextElementSibling?.TextContent.Trim());
+        Assert.Equal(showsError, errorLabel is not null);
+    }
+
+    /// <summary>Verifies the schedule card by provider and enabled state.</summary>
+    [Theory]
+    [InlineData(true, true, "On", "2026-12-21 03:00:00Z")]
+    [InlineData(true, false, "Off", "Off")]
+    [InlineData(false, false, "", "")]
+    public async Task Index_BoardRoleSummarySchedule_RendersStatusAndControls(
+        bool supported, bool enabled, string status, string nextRun)
+    {
+        var now = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var model = CreateHarvestViewModel([], false) with
+        {
+            MaintenanceAsOfUtc = now,
+            SupportsBoardRoleSummaryRebuild = supported,
+            BoardRoleSummarySchedule = supported ? new(enabled, 3, null, now) : null,
+            LastSuccessfulBoardRoleSummaryRebuildUtc = now.UtcDateTime.AddHours(-1),
+            RecentBoardRoleSummaryBuilds =
+            [
+                new() { Status = BoardRoleSummaryBuildStatus.Failed, ErrorText = "Rebuild error", EndedUtc = now.UtcDateTime }
+            ],
+        };
+        var document = await new HtmlParser().ParseDocumentAsync(await RenderPartialViewAsync("Index", model));
+        var card = document.QuerySelector("#board-role-rebuild-schedule")!;
+        Assert.Contains("Board-role rebuild schedule", card.TextContent);
+
+        if (!supported)
+        {
+            Assert.Contains("Board-role summary rebuild requires PostgreSQL.", card.TextContent);
+            Assert.Null(card.QuerySelector("form"));
+            return;
+        }
+
+        Assert.Equal(new[] { status, "2026-12-20 11:00:00Z", nextRun, "Rebuild error" },
+            card.QuerySelectorAll("dd").Select(value => value.TextContent.Trim()));
+        Assert.Equal(enabled, card.QuerySelector(".admin-maintenance__actions > label > input[name=enabled]")!.HasAttribute("checked"));
+        Assert.Equal("3", card.QuerySelector("option[selected]")!.GetAttribute("value"));
+        var choices = card.QuerySelectorAll("select[name=utcHour] option");
+        Assert.Equal(24, choices.Length);
+        Assert.Equal("00:00", choices[0].TextContent);
+        Assert.Equal("23:00", choices[23].TextContent);
+        Assert.NotNull(card.QuerySelector("button[type=submit]"));
     }
 
     [Fact]
@@ -2011,6 +2222,26 @@ public sealed class AdminHarvestControllerTests
             return Task.CompletedTask;
         }
         public void ForcePausedSnapshot() { /* Why: these tests never drive a rate-limit trip. */ }
+    }
+
+    private sealed class StubBoardRoleSummaryScheduleStore : IBoardRoleSummaryScheduleStore
+    {
+        public List<(bool Enabled, int UtcHour)> Saves { get; } = [];
+
+        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public BoardRoleSummaryScheduleSnapshot Snapshot { get; init; } = new(false, 3, null, DateTimeOffset.UnixEpoch);
+
+        public bool FailReads { get; init; }
+
+        public Task<BoardRoleSummaryScheduleSnapshot> GetAsync(CancellationToken cancellationToken = default)
+            => FailReads ? throw new InvalidOperationException("Schedule unavailable.") : Task.FromResult(Snapshot);
+
+        public Task SaveAsync(bool enabled, int utcHour, DateTimeOffset now, CancellationToken cancellationToken = default)
+        {
+            Saves.Add((enabled, utcHour));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class StubHarvestUpdateScheduleStore : IHarvestUpdateScheduleStore

@@ -10,7 +10,7 @@ Roll out the legal-Commander gate, compact the per-deck tables, reduce each comm
 
 1. Confirm a recent Postgres backup exists in the Render dashboard. The compaction step is one-way.
 2. On Admin/Harvest, pause both the Bulk Schedule and Update Schedule. Cancel any active run and wait until no run is active. Keep both schedules paused until the Step 4 Refetch run finishes marking decks.
-   Check `Harvest__BoardRoleSummary__Enabled` separately. If enabled, turn off the nightly rebuild for the maintenance window and verify no rebuild is active before starting.
+   In **Admin > Harvest > Board-role rebuild schedule**, turn off the schedule for the maintenance window if it is enabled. Verify no rebuild is active before starting.
 3. Confirm the Web service has `RENDER_API_KEY` and `RENDER_POSTGRES_ID` set in the Render dashboard. `render.yaml` declares both with `sync: false`, so repository changes do not update the live service. Never copy either value or the database identifier into this runbook, a log, or a command. Without both variables, Postgres Purge, Drain, Refetch, and post-harvest retention stop with `DiskProbeUnavailable` when they reach the disk probe.
 
 Scope: `HarvestRetention__` overrides, including the `HarvestRetention__PostHarvestMaxDecks` 0 kill switch, apply to the Web host only; the CLI always uses the defaults.
@@ -125,7 +125,7 @@ Known limit: changing only the quantity of a commander or main-deck card that ha
 
 ## Step 5 — Resume schedules
 
-Resume both the Bulk Schedule and Update Schedule. Confirm both cards show `Paused: No` and both next-scheduled-run lines show a time rather than Paused or Off. Re-enable the nightly board-role rebuild if you turned it off for the window. Restore Render autoDeploy only after Refetch has completed on the deployed fix SHA. After the first harvest run, confirm logs contain `Harvest.Retention.Completed` and the skipped-decks counts begin updating.
+Resume both the Bulk Schedule and Update Schedule. Confirm both cards show `Paused: No` and both next-scheduled-run lines show a time rather than Paused or Off. In **Admin > Harvest > Board-role rebuild schedule**, turn the schedule back on if you turned it off for the maintenance window. Restore Render autoDeploy only after Refetch has completed on the deployed fix SHA. After the first harvest run, confirm logs contain `Harvest.Retention.Completed` and the skipped-decks counts begin updating.
 
 ## Watching a run
 

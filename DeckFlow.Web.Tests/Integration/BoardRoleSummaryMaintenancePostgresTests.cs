@@ -371,7 +371,8 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         Assert.Null(await test.Runs.GetLatestAsync());
 
         await test.StartRunnerAsync();
-        using var enabled = test.Schedule(new BoardRoleSummaryScheduleOptions { Enabled = true });
+        await test.ScheduleStore(new()).SaveAsync(true, 3, test.Clock.GetUtcNow().AddHours(-3));
+        using var enabled = test.Schedule(new BoardRoleSummaryScheduleOptions());
         await enabled.StartAsync(default);
         try
         {
@@ -384,6 +385,76 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         {
             await enabled.StopAsync(default);
         }
+    }
+
+    /// <summary>Verifies that enabling a schedule filters out slots at or before the change.</summary>
+    [PostgresFact]
+    public async Task Nightly_EnableBetweenTicksAfterTodaysHour_WaitsForNextSlot()
+    {
+        await using var test = await CreateHarnessAsync();
+        await test.StartRunnerAsync();
+        using var schedule = test.Schedule(new());
+
+        await schedule.TickAsync(default);
+        Assert.Null(await test.Runs.GetLatestAsync());
+
+        var now = test.Clock.GetUtcNow();
+        await test.ScheduleStore(new()).SaveAsync(true, 3, now);
+        await schedule.TickAsync(default);
+        Assert.Null(await test.Runs.GetLatestAsync());
+
+        var nextSlot = now.UtcDateTime.Date.AddDays(1).AddHours(3);
+        test.Clock.Advance(nextSlot - now.UtcDateTime - TimeSpan.FromMinutes(1));
+        await schedule.TickAsync(default);
+        Assert.Null(await test.Runs.GetLatestAsync());
+
+        test.Clock.Advance(TimeSpan.FromMinutes(1));
+        await schedule.TickAsync(default);
+        Assert.Equal(HarvestMaintenanceRunState.Finished, (await test.ObservedRuns.Terminal.Task.WaitAsync(TestTimeout)).State);
+    }
+
+    [PostgresFact]
+    public async Task Nightly_DisableDuringRebuild_LetsItFinishWithoutStartingAnother()
+    {
+        await using var test = await CreateHarnessAsync();
+        var rebuildRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        test.Rebuild.BeforeRun = async token =>
+        {
+            rebuildRunning.TrySetResult();
+            await allowFinish.Task.WaitAsync(TestTimeout, token);
+        };
+
+        await test.StartRunnerAsync();
+        var store = test.ScheduleStore(new());
+        await store.SaveAsync(true, 3, test.Clock.GetUtcNow().AddHours(-3));
+        using var schedule = test.Schedule(new());
+        await schedule.TickAsync(default);
+        try
+        {
+            await rebuildRunning.Task.WaitAsync(TestTimeout);
+            var running = test.Runner.GetStatus();
+            Assert.Equal(HarvestMaintenanceRunState.Running, running.State);
+
+            await store.SaveAsync(false, 3, test.Clock.GetUtcNow());
+            await schedule.TickAsync(default);
+
+            var stillRunning = test.Runner.GetStatus();
+            Assert.Equal(running.RunId, stillRunning.RunId);
+            Assert.Equal(HarvestMaintenanceRunState.Running, stillRunning.State);
+        }
+        finally
+        {
+            allowFinish.TrySetResult();
+        }
+
+        var finished = await test.ObservedRuns.Terminal.Task.WaitAsync(TestTimeout);
+        Assert.Equal(HarvestMaintenanceRunState.Finished, finished.State);
+        test.Clock.Advance(TimeSpan.FromDays(1));
+        await schedule.TickAsync(default);
+        Assert.Equal(finished.RunId, (await test.Runs.GetLatestAsync())?.RunId);
+        Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded,
+            Assert.Single(await test.RebuildStore.GetRecentBuildsAsync(10, default)).Status);
     }
 
     [PostgresFact]
@@ -514,10 +585,14 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
 
         public DeckFlow.Web.Controllers.Admin.AdminHarvestController Controller()
             => AdminHarvestControllerTests.Build(new FakeCategoryKnowledgeStore(), runStore: HarvestRuns,
-                maintenanceRunner: Runner, admission: Admission, rebuild: RebuildStore);
+                maintenanceRunner: Runner, admission: Admission, rebuild: RebuildStore, boardRoleScheduleStore: ScheduleStore(new()));
+
+        public BoardRoleSummaryScheduleStore ScheduleStore(BoardRoleSummaryScheduleOptions options)
+            => new(Connection, options);
 
         public BoardRoleSummaryScheduleService Schedule(BoardRoleSummaryScheduleOptions options)
-            => new(Options.Create(options), Rebuild, Runner, NullLogger<BoardRoleSummaryScheduleService>.Instance, Clock);
+            => new(Options.Create(options), ScheduleStore(options), Rebuild, Runner,
+                NullLogger<BoardRoleSummaryScheduleService>.Instance, Clock);
 
         public async Task StartRunnerAsync()
         {
@@ -599,6 +674,9 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
             AfterLatestSuccessRead?.Invoke();
             return result;
         }
+
+        public Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBuildAsync(CancellationToken cancellationToken)
+            => inner.GetLatestNonRejectedBuildAsync(cancellationToken);
 
         public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken)
             => inner.GetRecentBuildsAsync(limit, cancellationToken);

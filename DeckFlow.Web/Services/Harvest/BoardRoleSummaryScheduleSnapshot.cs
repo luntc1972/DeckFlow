@@ -1,0 +1,29 @@
+namespace DeckFlow.Web.Services.Harvest;
+
+/// <summary>The persisted nightly board-role summary schedule.</summary>
+/// <param name="Enabled">Whether nightly rebuilds are enabled.</param>
+/// <param name="UtcHour">The scheduled hour in UTC.</param>
+/// <param name="EffectiveFromUtc">The time before or at which slots are ineligible.</param>
+/// <param name="UpdatedUtc">The last time the settings were written.</param>
+public sealed record BoardRoleSummaryScheduleSnapshot(
+    bool Enabled,
+    int UtcHour,
+    DateTimeOffset? EffectiveFromUtc,
+    DateTimeOffset UpdatedUtc)
+{
+    /// <summary>Returns the latest eligible elapsed slot and the next scheduled UTC slot.</summary>
+    public (DateTime? DueSlotUtc, DateTime? NextSlotUtc) GetSlots(DateTime nowUtc)
+    {
+        if (!Enabled) return (null, null);
+
+        var effectiveUtc = EffectiveFromUtc?.UtcDateTime;
+        var slot = nowUtc.Date.AddHours(UtcHour);
+        if (slot > nowUtc) slot = slot.AddDays(-1);
+
+        var nextBoundary = effectiveUtc is { } effective && effective > nowUtc ? effective : nowUtc;
+        var nextSlot = nextBoundary.Date.AddHours(UtcHour);
+        if (nextSlot <= nextBoundary) nextSlot = nextSlot.AddDays(1);
+
+        return (slot <= effectiveUtc ? null : slot, nextSlot);
+    }
+}

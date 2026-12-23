@@ -17,8 +17,13 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore, IBoard
     /// <inheritdoc/>
     public bool IsSupported { get; init; }
 
+    public IReadOnlyList<BoardRoleSummaryBuildRecord>? RecentBuilds { get; init; }
+
+    public DateTime? LatestSucceededEndUtc { get; init; }
+
     /// <summary>Gets the number of rebuild history queries attempted.</summary>
     public int RebuildHistoryCalls { get; private set; }
+    public int LatestNonRejectedBuildCalls { get; private set; }
 
     public Task<BoardRoleSummaryBuildHandle?> BeginAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<BoardRoleSummaryBuildOutcome> RunMaintenanceAsync(BoardRoleSummaryBuildHandle handle, Guid runId,
@@ -33,12 +38,22 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore, IBoard
     }
 
     public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken)
-        => IsSupported ? Task.FromResult<DateTime?>(null) : throw new NotSupportedException();
+        => IsSupported ? Task.FromResult(LatestSucceededEndUtc) : throw new NotSupportedException();
+
+    public Task<BoardRoleSummaryBuildRecord?> GetLatestNonRejectedBuildAsync(CancellationToken cancellationToken)
+    {
+        LatestNonRejectedBuildCalls++;
+        if (!IsSupported || RecentBuilds is null) throw new NotSupportedException();
+
+        return Task.FromResult(RecentBuilds.FirstOrDefault(build => build.Status != BoardRoleSummaryBuildStatus.Rejected));
+    }
 
     public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken)
     {
         RebuildHistoryCalls++;
-        throw new NotSupportedException();
+        if (!IsSupported || RecentBuilds is null) throw new NotSupportedException();
+
+        return Task.FromResult<IReadOnlyList<BoardRoleSummaryBuildRecord>>(RecentBuilds.Take(limit).ToArray());
     }
 
     private readonly Queue<int> _processedDeckCounts = new();

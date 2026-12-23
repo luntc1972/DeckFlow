@@ -11,7 +11,7 @@ Deck range statements disable nested-loop joins because a small range took more 
 
 Web rebuild admission assumes a single web host. Scheduled harvest skips a slot while a rebuild is active, and manual harvest starts are refused. A restarted rebuild starts from the first range. SQLite uses the live lookup and does not offer a rebuild.
 
-The nightly trigger is disabled by default. Set `Harvest__BoardRoleSummary__Enabled=true` to enable it. `Harvest__BoardRoleSummary__UtcHour` defaults to 3 UTC, and `Harvest__BoardRoleSummary__RetryDelayMinutes` defaults to 15. On startup and each minute the host checks the most recent UTC slot. A successful manual build in that slot satisfies it. Refused or failed attempts can retry after the configured delay.
+The nightly trigger is disabled by default. In PostgreSQL deployments, use **Admin → Harvest → Board-role rebuild schedule** to enable it and choose a UTC hour. Saves take effect on the next scheduler check without a restart. The first database seed uses `Harvest__BoardRoleSummary__Enabled` and `Harvest__BoardRoleSummary__UtcHour` (defaults are disabled and 03:00 UTC). Subsequent changes come from the saved schedule. Enabling the trigger or changing the hour while it is enabled makes the next scheduled hour the first eligible slot. Disabling the trigger lets any active rebuild finish. On startup and each minute, the host checks the most recent eligible UTC slot. A successful manual build in that slot satisfies it. Refused or failed attempts can retry after `Harvest__BoardRoleSummary__RetryDelayMinutes`, which defaults to 15 minutes.
 
 Capture the following before and after each build in separate autocommit sessions. Compare changes in the cumulative temp counters while the restored copy is otherwise idle.
 

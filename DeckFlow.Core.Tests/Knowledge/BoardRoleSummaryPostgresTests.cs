@@ -199,6 +199,30 @@ public sealed class BoardRoleSummaryPostgresTests
         });
 
     [CreatorSuppressionPostgresFact]
+    public Task LatestNonRejectedBuild_SkipsNewerRefusal()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            Assert.Null(await repository.GetLatestNonRejectedBoardRoleSummaryBuildAsync());
+
+            await using var pending = await ReserveAsync(repository);
+            var cancellation = await repository.CancelBoardRoleSummaryBuildAsync(pending, Guid.NewGuid());
+            var cancelled = Assert.IsType<BoardRoleSummaryBuildRecord>(cancellation.Record);
+
+            Guid rejectedBuildId;
+            await using (var transaction = await connection.BeginTransactionAsync())
+            {
+                rejectedBuildId = await repository.RecordRejectedBoardRoleSummaryBuildAsync(transaction, Guid.NewGuid(), "Rebuild refused.");
+                await transaction.CommitAsync();
+            }
+
+            var recent = await repository.GetRecentBoardRoleSummaryBuildsAsync(2);
+            Assert.Equal(new[] { rejectedBuildId, cancelled.BuildId }, recent.Select(build => build.BuildId));
+            Assert.Equal(cancelled, await repository.GetLatestNonRejectedBoardRoleSummaryBuildAsync());
+        });
+
+    [CreatorSuppressionPostgresFact]
     public Task ReservedSnapshot_ExcludesSourcesCommittedBeforeAndAfterQuantileDiscovery()
         => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
         {
