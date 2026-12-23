@@ -374,13 +374,107 @@ public sealed class CutLabAnalysisContextBuilderTests
 
         var (board, names) = Assert.Single(categoryStore.BoardRoleLookups);
         Assert.Equal("mainboard", board);
-        Assert.Equal(["Tagged Artifact", "Untagged Enchantment"], names);
+        Assert.Equal(["Flagged Commander", "Named Commander", "Tagged Artifact", "Untagged Enchantment"], names);
         Assert.Equal(0, categoryStore.GetCategoriesForNamesCalls);
         Assert.True(context.Classification.CategoryDataAvailable);
         Assert.Equal(["Removal", "Draw"], context.AnalyzedCards.Single(card => card.Name == "Tagged Artifact").Categories);
         Assert.Contains(CutLabRoleKeys.InteractionTargeted, context.RolesByCardName["Tagged Artifact"]);
         Assert.Empty(context.AnalyzedCards.Single(card => card.Name == "Untagged Enchantment").Categories);
         Assert.Contains(CutLabRoleKeys.Engines, context.RolesByCardName["Untagged Enchantment"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BuildAsync_BoardRoleModeUsesCommanderRemovalCategory(bool isCommander)
+    {
+        const string name = "Commander";
+        const string typeLine = "Legendary Creature — Human Wizard";
+        var resolver = new CountingResolver([Spell(name, typeLine, oracleText: "Flying")]);
+        var categoryStore = new FakeCategoryKnowledgeStore();
+        categoryStore.BoardRolesByName[name] = [new BoardCategoryRole("removal", 6, 20)];
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole }));
+
+        var context = await builder.BuildAsync([PoolCard(name, typeLine, isCommander: isCommander)],
+            "Focused", isCommander ? [] : [name]);
+
+        Assert.Contains("Removal", Assert.Single(context.AnalyzedCards).Categories);
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, context.RolesByCardName[name]);
+    }
+
+    [Fact]
+    public async Task BuildAsync_BoardRoleModeKeepsCommanderHeuristicWithoutBoardRoles()
+    {
+        const string name = "Commander";
+        const string typeLine = "Legendary Creature — Human Wizard";
+        var resolver = new CountingResolver(
+        [
+            Spell(name, typeLine, oracleText: "At the beginning of your upkeep, draw a card."),
+            Spell("Untagged Artifact", "Artifact"),
+        ]);
+        var categoryStore = new FakeCategoryKnowledgeStore();
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole }));
+
+        var context = await builder.BuildAsync(
+            [PoolCard(name, typeLine, isCommander: true), PoolCard("Untagged Artifact", "Artifact")], "Focused", []);
+
+        Assert.Empty(context.AnalyzedCards.Single(card => card.Name == name).Categories);
+        Assert.Contains(CutLabRoleKeys.Engines, context.RolesByCardName[name]);
+    }
+
+    [Fact]
+    public async Task BuildAsync_LegacyModeUsesCommanderRemovalCategory()
+    {
+        const string name = "Commander";
+        const string typeLine = "Legendary Creature — Human Wizard";
+        var resolver = new CountingResolver([Spell(name, typeLine, oracleText: "Flying")]);
+        var categoryStore = new FakeCategoryKnowledgeStore();
+        categoryStore.CategoriesByName[name] = ["Removal"];
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.Legacy }));
+
+        var context = await builder.BuildAsync([PoolCard(name, typeLine, isCommander: true)], "Focused", []);
+
+        Assert.Contains("Removal", Assert.Single(context.AnalyzedCards).Categories);
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, context.RolesByCardName[name]);
+        Assert.Empty(categoryStore.BoardRoleLookups);
+    }
+
+    [Fact]
+    public async Task BuildAsync_BoardRoleModeCommanderRemovalOverridesTutorHeuristic()
+    {
+        const string name = "Commander";
+        const string typeLine = "Legendary Creature — Human Wizard";
+        var resolver = new CountingResolver(
+        [
+            Spell(name, typeLine,
+                oracleText: "{T}: Search your library for a card, put that card into your hand, then shuffle."),
+        ]);
+        IReadOnlyList<CutLabPoolCard> workingList = [PoolCard(name, typeLine, isCommander: true)];
+        var categoryStore = new FakeCategoryKnowledgeStore();
+        categoryStore.BoardRolesByName[name] = [new BoardCategoryRole("removal", 6, 20)];
+        categoryStore.CategoriesByName[name] = ["Removal"];
+        var referenceResolver = new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache());
+        var boardRoleBuilder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            referenceResolver, categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole }));
+        var legacyBuilder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            referenceResolver, categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.Legacy }));
+
+        var boardRole = await boardRoleBuilder.BuildAsync(workingList, "Focused", []);
+        var legacy = await legacyBuilder.BuildAsync(workingList, "Focused", []);
+
+        Assert.Contains("Removal", Assert.Single(boardRole.AnalyzedCards).Categories);
+        var boardRoles = boardRole.RolesByCardName[name];
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, boardRoles);
+        Assert.DoesNotContain(CutLabRoleKeys.Tutor, boardRoles);
+        Assert.True(boardRoles.ToHashSet(StringComparer.Ordinal).SetEquals(legacy.RolesByCardName[name]));
     }
 
     [Fact]

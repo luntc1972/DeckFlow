@@ -840,16 +840,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         CancellationToken cancellationToken)
     {
         Task<SpellbookLookupResult> spellbookTask = LoadSpellbookFailOpenAsync(workingList, commanderNames, cancellationToken);
-        IEnumerable<CutLabPoolCard> categoryCards = workingList;
-        if (_categoryLookupMode == CutLabCategoryLookupMode.BoardRole)
-        {
-            // Why: opted-in cards join the prospective mainboard; either commander signal excludes a card.
-            var commanderNameSet = commanderNames.Select(CutLabCardNames.Normalize).ToHashSet(CutLabCardNames.Comparer);
-            categoryCards = workingList.Where(card => !card.IsCommander && !commanderNameSet.Contains(CutLabCardNames.Normalize(card.Name)));
-        }
-
         Task<CategoryLookupResult> categoriesTask = GetCategoriesFailOpenAsync(
-            categoryCards
+            workingList
                 .Select(card => card.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray(),
