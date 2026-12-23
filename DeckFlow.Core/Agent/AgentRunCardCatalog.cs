@@ -96,7 +96,7 @@ public sealed record AgentRunCardCatalog(string Kind, IReadOnlyDictionary<Guid, 
                     continue;
                 }
 
-                ValidateNames(extension);
+                ValidateNames(extension, cards);
                 foreach (var (id, card) in extension.Cards)
                 {
                     cards.TryAdd(id, card);
@@ -111,9 +111,11 @@ public sealed record AgentRunCardCatalog(string Kind, IReadOnlyDictionary<Guid, 
         return (cards, detailState, categoryDataAvailable, detail);
     }
 
-    private static void ValidateNames(AgentRunCardCatalog catalog)
+    private static void ValidateNames(AgentRunCardCatalog catalog,
+        IReadOnlyDictionary<Guid, AgentRunCatalogCard>? knownCards = null)
     {
-        if (catalog.Cards is null || catalog.Cards.Values.Any(card => card?.Name is null))
+        if (catalog.Cards is null || catalog.Cards.Any(entry =>
+            knownCards?.ContainsKey(entry.Key) != true && entry.Value?.Name is null))
         {
             throw new JsonException();
         }

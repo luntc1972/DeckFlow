@@ -592,6 +592,50 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(AgentRunReadStatus.Unreadable, reader.ReadCardNames(RunId).Status);
     }
 
+    /// <summary>Keeps names and details from readable catalog parts when a duplicate card is damaged.</summary>
+    [Theory]
+    [InlineData("""{"name":null}""")]
+    [InlineData("null")]
+    public void ReadRevisionDetail_DamagedDuplicateExtensionCard_KeepsAllNamesWithoutError(string damagedCard)
+    {
+        var first = AgentRunReaderFixture.Card(AgentRunReaderFixture.First);
+        var second = AgentRunReaderFixture.Card(AgentRunReaderFixture.Second);
+        var third = AgentRunReaderFixture.Card(AgentRunReaderFixture.Third);
+        var initial = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentRunCatalogCard> { [first.CardId] = new() { Name = "Initial", TypeLine = "Creature" } })
+        {
+            CardDetails = new AgentRunCardDetails()
+        };
+        var store = CreateAuthorizedRun(blobs: [JsonSerializer.SerializeToElement(initial, AgentRunStore.JsonOptions)],
+            entries: [first, second, third]);
+        var runId = RunId.ToString("D");
+        var revisionId = Assert.IsType<AgentRunState>(store.Open(runId).Value).CurrentRevisionId;
+        Assert.Null(store.AppendCatalogExtension(runId, revisionId, CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [second.CardId] = new() { Name = "Earlier", TypeLine = "Land" }
+        })).Error);
+        using var damaged = JsonDocument.Parse($$$"""
+            {"kind":"{{{AgentRunCardCatalog.BlobKind}}}","cards":{
+                "{{{first.CardId}}}":{{{damagedCard}}}
+            }}
+            """);
+        Assert.Null(store.AppendCatalogExtension(runId, revisionId, damaged.RootElement).Error);
+        Assert.Null(store.AppendCatalogExtension(runId, revisionId, CatalogBlob(new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [third.CardId] = new() { Name = "Later", TypeLine = "Artifact" }
+        })).Error);
+
+        var read = CreateReader().ReadRevisionDetail(RunId, revisionId);
+
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        Assert.Null(read.Detail);
+        var rows = read.Value!.Decklist.ToDictionary(row => row.CardId);
+        Assert.Equal(("Creature", "Land", "Artifact"),
+            (rows[first.CardId].TypeLine, rows[second.CardId].TypeLine, rows[third.CardId].TypeLine));
+        Assert.Equal(("Initial", "Earlier", "Later"),
+            (rows[first.CardId].Name, rows[second.CardId].Name, rows[third.CardId].Name));
+    }
+
     /// <summary>Reads optional fields independently and preserves the distinction between marker states.</summary>
     [Theory]
     [InlineData(",\"cardDetails\":{\"categoryDataAvailable\":true}", "\"{G}\"", "[\"Ramp\",null,\" \",\"Draw\"]", AgentCardDetailState.Available, true, true)]

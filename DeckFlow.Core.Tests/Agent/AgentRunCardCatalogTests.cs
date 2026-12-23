@@ -260,6 +260,69 @@ public sealed class AgentRunCardCatalogTests
         Assert.Equal(new[] { "Owner category" }, card.Categories);
     }
 
+    /// <summary>Keeps later extension cards after a catalog extension throws.</summary>
+    [Theory]
+    [InlineData("{", "JsonReaderException")]
+    [InlineData("""{"kind":"deckflow.agent.card-catalog.v2","cards":{"00000000-0000-0000-0000-000000000002":{"name":null}}}""", "JsonException")]
+    public void ReadForRevision_ThrowingExtensionPrecedesValidExtension_KeepsLaterCardsAndReportsError(
+        string damagedJson, string expectedDetail)
+    {
+        var state = CreateState() with
+        {
+            BlobHashes = ["initial", "damaged", "later"],
+            CatalogExtensionHashes = ["damaged", "later"]
+        };
+        var blobs = new Dictionary<string, JsonElement>
+        {
+            ["initial"] = CreateBlob((FirstCard, "Initial")),
+            ["later"] = CreateBlob((SecondCard, "Later"))
+        };
+
+        var (cards, _, _, detail) = AgentRunCardCatalog.ReadForRevision(state, hash =>
+        {
+            if (hash != "damaged")
+            {
+                return blobs[hash];
+            }
+
+            using var document = JsonDocument.Parse(damagedJson);
+            return document.RootElement.Clone();
+        });
+
+        Assert.Equal(expectedDetail, detail);
+        Assert.Equal("Initial", cards[FirstCard].Name);
+        Assert.Equal("Later", cards[SecondCard].Name);
+    }
+
+    /// <summary>Discards wrong-typed type lines while reading the surrounding fields and cards.</summary>
+    [Theory]
+    [InlineData("42")]
+    [InlineData("""{"text":"Creature"}""")]
+    [InlineData("""["Creature"]""")]
+    public void TryRead_WrongTypedTypeLine_KeepsOtherFieldsAndCards(string typeLine)
+    {
+        using var document = JsonDocument.Parse($$$"""
+            {"kind":"{{{AgentRunCardCatalog.BlobKind}}}","cards":{
+                "{{{FirstCard}}}":{"name":"First","typeLine":{{{typeLine}}},"manaCost":"{G}","roles":["Ramp"],"categories":["Land"]},
+                "{{{SecondCard}}}":{"name":"Second","typeLine":"Artifact"}
+            }}
+            """);
+
+        var catalog = AgentRunCardCatalog.TryRead(document.RootElement);
+
+        Assert.NotNull(catalog);
+        Assert.Equal(2, catalog.Cards.Count);
+        var first = catalog.Cards[FirstCard];
+        Assert.Equal("First", first.Name);
+        Assert.Null(first.TypeLine);
+        Assert.Equal("{G}", first.ManaCost);
+        Assert.Equal(new[] { "Ramp" }, first.Roles);
+        Assert.Equal(new[] { "Land" }, first.Categories);
+        var second = catalog.Cards[SecondCard];
+        Assert.Equal("Second", second.Name);
+        Assert.Equal("Artifact", second.TypeLine);
+    }
+
     private sealed record LegacyCatalog(string Kind, IReadOnlyDictionary<Guid, LegacyCard> Cards);
 
     private sealed record LegacyCard
