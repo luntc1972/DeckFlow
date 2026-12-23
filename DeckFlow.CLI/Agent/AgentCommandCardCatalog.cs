@@ -12,11 +12,13 @@ internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentRun
         cards.Values.GroupBy(card => CardNormalizer.Normalize(card.Name), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
+    internal IReadOnlyDictionary<Guid, AgentRunCatalogCard> Cards { get; } = cards;
+
     internal IReadOnlyDictionary<Guid, string> Names { get; } =
         cards.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
 
     /// <inheritdoc />
-    public AgentCommanderFacts? GetFacts(Guid cardId) => cards.GetValueOrDefault(cardId)?.CommanderFacts;
+    public AgentCommanderFacts? GetFacts(Guid cardId) => Cards.GetValueOrDefault(cardId)?.CommanderFacts;
 
     /// <inheritdoc />
     public ModularCardLegalityFacts? GetFacts(string normalizedCardName) =>
@@ -33,6 +35,6 @@ internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentRun
     internal AgentResolvedCardIdentity Identity(Guid cardId) => new()
     {
         CardId = cardId,
-        ColorIdentity = cards.GetValueOrDefault(cardId)?.Legality?.ColorIdentity
+        ColorIdentity = Cards.GetValueOrDefault(cardId)?.Legality?.ColorIdentity
     };
 }

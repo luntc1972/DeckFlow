@@ -126,9 +126,11 @@ dotnet run --project DeckFlow.CLI -- agent status "$RUN_ID" --context
 
 ## Read the run context
 
-`agent status <runId> --context` adds `data.context` to the normal status response. `contextSchemaVersion` is 1, independent of the envelope version. The sealed part describes the objective, constraints, card intents, pool limits, candidate boards, permissions, batch limits, and allowlisted settings. Revision-specific fields identify the current revision and report its pool quantities. The [context contract](agent-run-context.md) lists every field and provides an example. Hard goals and constraints are limits. Soft goals are targets. Legal quantity exceptions are projected as sealed data. Current validation does not apply them.
+`agent status <runId> --context` adds `data.context` to the normal status response. The names in `data.decklist` are unchanged and may include unverified names. `contextSchemaVersion` is 1, independent of the envelope version. The sealed part describes the objective, constraints, card intents, pool limits, candidate boards, permissions, batch limits, and allowlisted settings. Revision-specific fields identify the current revision and report its pool quantities. The [context contract](agent-run-context.md) lists every field and provides an example. Hard goals and constraints are limits. Soft goals are targets. Legal quantity exceptions are projected as sealed data. Current validation does not apply them.
 
 `data.context.initialStrategy` is null for a blank note. Otherwise it contains `label: "untrusted"`, `text`, `truncated`, and `originalLength`. Text retains up to 2,000 UTF-16 code units without splitting a surrogate pair. `originalLength` counts the original UTF-16 code units. Card intent `intendedUse` uses the same wrapper and is null when blank. Package `id`, package `conditions` items, card intent `roles` items, and goal `subjectText` also use this wrapper, with null for blank values. Allowlisted `RoleCount` identifiers stay in `subject`. Other goals leave `subject` null. Match an untruncated `RequiredPackage` goal’s `subjectText` to its package’s `id`. Truncated excerpts can collide.
+
+Context card references use `name` for lookup-verified names and `nameText` for unverified owner-supplied names, including names from older catalogs with unknown provenance. Treat `nameText` as bounded, labelled data. Both fields are null when the catalog has no name.
 
 Selected fields from `data.context` show how a required package goal refers to its package.
 

@@ -5,4 +5,8 @@ namespace DeckFlow.Core.Agent;
 /// <param name="Name">Stored catalog name, if available.</param>
 public sealed record AgentContextCard(
     Guid CardId,
-    string? Name);
+    string? Name)
+{
+    /// <summary>Gets the labelled owner-supplied name when verification is missing.</summary>
+    public AgentUntrustedText? NameText { get; init; }
+}

@@ -9,4 +9,8 @@ public sealed record AgentContextCardQuantity(
     Guid CardId,
     string? Name,
     int Quantity,
-    AgentZone Zone);
+    AgentZone Zone)
+{
+    /// <summary>Gets the labelled owner-supplied name when verification is missing.</summary>
+    public AgentUntrustedText? NameText { get; init; }
+}

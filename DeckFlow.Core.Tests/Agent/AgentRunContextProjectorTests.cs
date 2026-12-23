@@ -408,12 +408,12 @@ public sealed class AgentRunContextProjectorTests
             RunId = spec.RunId,
             RunSpec = spec,
             CurrentRevisionId = revision.RevisionId
-        }, revision, new Dictionary<Guid, string>
+        }, revision, new Dictionary<Guid, AgentRunCatalogCard>
         {
-            [Commander] = "Commander",
-            [Land] = "Island",
-            [AtLimit] = "At limit",
-            [BuildProhibited] = "Prohibited"
+            [Commander] = new() { Name = "Commander", NameVerified = true },
+            [Land] = new() { Name = "Island", NameVerified = true },
+            [AtLimit] = new() { Name = "At limit", NameVerified = true },
+            [BuildProhibited] = new() { Name = "Prohibited", NameVerified = true }
         });
     }
 

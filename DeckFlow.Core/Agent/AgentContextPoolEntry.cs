@@ -11,4 +11,8 @@ public sealed record AgentContextPoolEntry(
     string? Name,
     long MaxQuantity,
     long CurrentQuantity,
-    long RemainingAddQuantity);
+    long RemainingAddQuantity)
+{
+    /// <summary>Gets the labelled owner-supplied name when verification is missing.</summary>
+    public AgentUntrustedText? NameText { get; init; }
+}

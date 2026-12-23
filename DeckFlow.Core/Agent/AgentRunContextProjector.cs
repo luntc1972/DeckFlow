@@ -5,13 +5,13 @@ namespace DeckFlow.Core.Agent;
 /// <summary>Projects a run snapshot into the allowlisted agent status context.</summary>
 public static class AgentRunContextProjector
 {
-    /// <summary>Builds context from the sealed run, its current deck revision, and stored catalog names.</summary>
+    /// <summary>Builds context from the sealed run, its current deck revision, and stored card catalog.</summary>
     /// <param name="state">Run snapshot supplying the sealed objective.</param>
     /// <param name="revision">Current deck revision of the snapshot.</param>
-    /// <param name="names">Stored catalog names keyed by card identifier.</param>
+    /// <param name="cards">Stored catalog cards keyed by card identifier.</param>
     /// <returns>The sealed objective and revision-specific context.</returns>
     public static AgentRunContext Project(
-        AgentRunState state, AgentDeckRevision revision, IReadOnlyDictionary<Guid, string> names)
+        AgentRunState state, AgentDeckRevision revision, IReadOnlyDictionary<Guid, AgentRunCatalogCard> cards)
     {
         var spec = state.RunSpec;
         var constraints = spec.Constraints;
@@ -22,8 +22,11 @@ public static class AgentRunContextProjector
         return new AgentRunContext(
             state.RunId, revision.RevisionId, revision.DeckHash, revision.IntentRevisionId,
             spec.Mode, spec.Format,
-            spec.Commanders.Select(slot => new AgentContextCommander(
-                slot.CardId, names.GetValueOrDefault(slot.CardId), slot.Slot)).ToArray(),
+            spec.Commanders.Select(slot =>
+            {
+                var (name, nameText) = Name(slot.CardId);
+                return new AgentContextCommander(slot.CardId, name, slot.Slot) { NameText = nameText };
+            }).ToArray(),
             OwnerText(spec.InitialStrategy),
             spec.Goals.Select(ProjectGoal).ToArray(),
             new AgentContextConstraints(
@@ -35,10 +38,15 @@ public static class AgentRunContextProjector
                 constraints.LegalQuantityExceptions.Select(Quantity).ToArray(),
                 constraints.GameChangerCap,
                 constraints.RemovableRequiredIntentCards.Select(Card).ToArray()),
-            spec.CardIntents.Select(intent => new AgentContextCardIntent(intent.CardId,
-                names.GetValueOrDefault(intent.CardId), intent.CastIntent, intent.Required, intent.Roles.Select(OwnerText).ToArray(),
-                intent.IntendedZone, OwnerText(intent.IntendedUse), intent.Authority, intent.Confidence)).ToArray(),
-            ProjectPool(spec, revision, names),
+            spec.CardIntents.Select(intent =>
+            {
+                var (name, nameText) = Name(intent.CardId);
+                return new AgentContextCardIntent(intent.CardId, name, intent.CastIntent, intent.Required,
+                    intent.Roles.Select(OwnerText).ToArray(), intent.IntendedZone, OwnerText(intent.IntendedUse),
+                    intent.Authority, intent.Confidence)
+                { NameText = nameText };
+            }).ToArray(),
+            ProjectPool(spec, revision, cards),
             spec.CandidateBoards?.Select(board => new AgentContextCandidateBoard(
                 board.Kind, board.CardIds.Select(Card).ToArray())).ToArray(),
             new AgentContextPermissions(authorization.KnowledgeSource,
@@ -52,10 +60,19 @@ public static class AgentRunContextProjector
             ContextSchemaVersion = contextSchemaVersion
         };
 
-        AgentContextCard Card(Guid cardId) => new(cardId, names.GetValueOrDefault(cardId));
+        AgentContextCard Card(Guid cardId)
+        {
+            var (name, nameText) = Name(cardId);
+            return new(cardId, name) { NameText = nameText };
+        }
 
-        AgentContextCardQuantity Quantity(AgentCardQuantity card) =>
-            new(card.CardId, names.GetValueOrDefault(card.CardId), card.Quantity, card.Zone);
+        AgentContextCardQuantity Quantity(AgentCardQuantity card)
+        {
+            var (name, nameText) = Name(card.CardId);
+            return new(card.CardId, name, card.Quantity, card.Zone) { NameText = nameText };
+        }
+
+        (string? Name, AgentUntrustedText? NameText) Name(Guid cardId) => ProjectName(cards.GetValueOrDefault(cardId));
     }
 
     private static AgentContextGoal ProjectGoal(AgentGoal goal, int index)
@@ -69,8 +86,11 @@ public static class AgentRunContextProjector
     private static AgentUntrustedText? OwnerText(string? text) =>
         string.IsNullOrWhiteSpace(text) ? null : AgentUntrustedText.FromExcerpt(ProviderTextExcerpt.FromWithLimit(text, 2000));
 
+    private static (string? Name, AgentUntrustedText? NameText) ProjectName(AgentRunCatalogCard? card) =>
+        card?.NameVerified is true ? (card.Name, null) : (null, OwnerText(card?.Name));
+
     private static AgentContextPool ProjectPool(
-        AgentRunSpec spec, AgentDeckRevision revision, IReadOnlyDictionary<Guid, string> names)
+        AgentRunSpec spec, AgentDeckRevision revision, IReadOnlyDictionary<Guid, AgentRunCatalogCard> cards)
     {
         var removalsOnly = spec.IsRemovalsOnly();
         var additionsAllowed = !removalsOnly && spec.Authorization.BatchLimits.Adds > 0;
@@ -80,8 +100,10 @@ public static class AgentRunContextProjector
             var id = limit.Key.CardId;
             var current = revision.Entries.Where(card => card.Zone == AgentZone.MainDeck && card.CardId == id)
                 .Sum(card => (long)card.Quantity);
-            return new AgentContextPoolEntry(id, names.GetValueOrDefault(id), limit.Value, current,
-                additionsAllowed ? Math.Max(0, limit.Value - current) : 0);
+            var (name, nameText) = ProjectName(cards.GetValueOrDefault(id));
+            return new AgentContextPoolEntry(id, name, limit.Value, current,
+                additionsAllowed ? Math.Max(0, limit.Value - current) : 0)
+            { NameText = nameText };
         }).ToArray();
 
         return new AgentContextPool(spec.Pool.Mode, removalsOnly, spec.Pool.ExplicitUserApproval,

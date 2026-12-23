@@ -7,4 +7,8 @@ namespace DeckFlow.Core.Agent;
 public sealed record AgentContextCommander(
     Guid CardId,
     string? Name,
-    int Slot);
+    int Slot)
+{
+    /// <summary>Gets the labelled owner-supplied name when verification is missing.</summary>
+    public AgentUntrustedText? NameText { get; init; }
+}

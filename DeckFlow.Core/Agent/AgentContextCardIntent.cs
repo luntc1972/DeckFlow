@@ -19,4 +19,8 @@ public sealed record AgentContextCardIntent(
     AgentZone? IntendedZone,
     AgentUntrustedText? IntendedUse,
     AgentAuthority Authority,
-    decimal? Confidence);
+    decimal? Confidence)
+{
+    /// <summary>Gets the labelled owner-supplied name when verification is missing.</summary>
+    public AgentUntrustedText? NameText { get; init; }
+}

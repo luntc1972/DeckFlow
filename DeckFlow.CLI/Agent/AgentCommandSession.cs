@@ -582,7 +582,8 @@ internal sealed class AgentCommandSession(
         using var services = BuildServices();
         var store = services.GetRequiredService<AgentRunStore>();
         var revision = AgentCommandException.Require(store.ReadRevision(request.RunId!, state.CurrentRevisionId));
-        var names = ReadCatalog(store, state).Names;
+        var catalog = ReadCatalog(store, state);
+        var names = catalog.Names;
         IReadOnlyList<AgentStatusCard> decklist = revision.Entries.Select(card => new AgentStatusCard
         {
             CardId = card.CardId,
@@ -608,7 +609,7 @@ internal sealed class AgentCommandSession(
             data.DecklistRevisionId,
             data.Decklist,
             data.Goldfish,
-            Context = AgentRunContextProjector.Project(state, revision, names)
+            Context = AgentRunContextProjector.Project(state, revision, catalog.Cards)
         } : data;
     }
 
