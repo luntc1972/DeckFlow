@@ -184,7 +184,8 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
         IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
         IReadOnlyDictionary<string, IReadOnlyList<string>> tags)
     {
-        await new ContentSiteIndexStore(_dbPath).EnsureSchemaAsync();
+        var index = new ContentSiteIndexStore(_dbPath);
+        await index.EnsureSchemaAsync();
         var indexRow = new ContentSiteIndexRow
         {
             Id = 0,
@@ -198,7 +199,8 @@ public sealed class ContentVideoStoreRedistillTests : IDisposable
             BracketTags = [],
             CardCategoryTags = [],
         };
-        await _store.PublishRedistillAsync(videoId, indexRow, "New summary", clips, tags,
+        var publisher = new ContentRevisionPublisher(_store, index);
+        await publisher.PublishRedistillAsync(videoId, indexRow, "New summary", clips, tags,
             static commit => commit(), static (_, _) => { });
     }
 

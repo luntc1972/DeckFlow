@@ -28,7 +28,8 @@ public sealed class ContentVideoStorePostgresTests
                 [ContentTagDimension.Archetype] = ["Control"],
             };
 
-            await new ContentSiteIndexStore(database).EnsureSchemaAsync();
+            var index = new ContentSiteIndexStore(database);
+            await index.EnsureSchemaAsync();
             var indexRow = new ContentSiteIndexRow
             {
                 Id = 0,
@@ -42,7 +43,8 @@ public sealed class ContentVideoStorePostgresTests
                 BracketTags = [],
                 CardCategoryTags = [],
             };
-            await store.PublishRedistillAsync(videoId, indexRow, "New summary", clips, tags,
+            var publisher = new ContentRevisionPublisher(store, index);
+            await publisher.PublishRedistillAsync(videoId, indexRow, "New summary", clips, tags,
                 static commit => commit(), static (_, _) => { });
 
             await using var connection = new NpgsqlConnection(database.ConnectionString);

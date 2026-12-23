@@ -474,7 +474,7 @@ public sealed class LegacyBracketRetagTests : IDisposable
             CardCategoryTags = [],
         };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _videos.PublishRedistillAsync(videoId, indexRow, "Replacement summary", clips, tags,
+            new ContentRevisionPublisher(_videos, _index).PublishRedistillAsync(videoId, indexRow, "Replacement summary", clips, tags,
                 static commit => commit(), static (_, _) => { }, cancellation.Token));
 
         Assert.True(cancellation.IsCancellationRequested);

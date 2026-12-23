@@ -43,6 +43,7 @@ public sealed class ContentKbOrchestratorDistillTests
             sourceStore,
             videoStore,
             indexStore ?? new FakeContentSiteIndexStore(),
+            new ThrowingContentRevisionPublisher(),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),
@@ -214,17 +215,6 @@ public sealed class ContentKbOrchestratorDistillTests
 internal sealed class DistillTestVideoStore : IContentVideoStore
 {
     /// <inheritdoc />
-    public Task PublishRedistillAsync(
-        long videoId,
-        ContentSiteIndexRow indexRow,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        Func<Func<Task>, Task> publishFilesAndCommit,
-        Action<Exception, string> reportRollbackFailure,
-        CancellationToken cancellationToken = default)
-        => throw new NotSupportedException();
-
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     private readonly Dictionary<long, List<ContentVideo>> _pendingBySource = [];
     private readonly Dictionary<long, ContentTranscriptBody> _transcriptsByVideoId = [];

@@ -13,9 +13,10 @@ public sealed class ContentVideoStore : IContentVideoStore
 {
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ICreatorSuppressionStore? _suppressionStore;
-    private readonly Func<CancellationToken, Task<DbConnection>>? _connectionFactoryOverride;
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
+
+    internal RelationalDatabaseConnection ConnectionInfo => _connectionInfo;
 
     /// <summary>
     /// Creates a SQLite-backed store using the file at <paramref name="databasePath"/>.
@@ -31,18 +32,10 @@ public sealed class ContentVideoStore : IContentVideoStore
     /// <param name="connectionInfo">Provider + connection string descriptor.</param>
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     public ContentVideoStore(RelationalDatabaseConnection connectionInfo, ICreatorSuppressionStore? suppressionStore = null)
-        : this(connectionInfo, suppressionStore, connectionFactoryOverride: null) { }
-
-    // Why: SQLite publication tests install connection-local functions that inject faults at SQL statements.
-    internal ContentVideoStore(
-        RelationalDatabaseConnection connectionInfo,
-        ICreatorSuppressionStore? suppressionStore,
-        Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride)
     {
         ArgumentNullException.ThrowIfNull(connectionInfo);
         _connectionInfo = connectionInfo;
         _suppressionStore = suppressionStore;
-        _connectionFactoryOverride = connectionFactoryOverride;
         if (_connectionInfo.IsSqlite)
         {
             var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
@@ -383,108 +376,6 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
-    public async Task PublishRedistillAsync(
-        long videoId,
-        ContentSiteIndexRow indexRow,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        Func<Func<Task>, Task> publishFilesAndCommit,
-        Action<Exception, string> reportRollbackFailure,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        ArgumentNullException.ThrowIfNull(clips);
-        ArgumentNullException.ThrowIfNull(tagsByDimension);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        Exception? publicationFailure = null;
-        var committed = false;
-        try
-        {
-            await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                await connection.ExecuteAsync(ContentSiteIndexStore.CreateContentUpsertCommand(
-                    indexRow, transaction, cancellationToken)).ConfigureAwait(false);
-                await ReplaceDistillOutputAsync(connection, transaction, videoId, body, clips, tagsByDimension, cancellationToken).ConfigureAwait(false);
-                await connection.ExecuteAsync(CreateDistillStatusCommand(videoId,
-                    DistillationValidation.DistillStatusDistilled, null, transaction, cancellationToken)).ConfigureAwait(false);
-
-                // Why: Keep the database write lock until the files are installed or restored.
-                await publishFilesAndCommit(async () =>
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    // Why: Once the commit decision is made, get the database result even if the caller cancels.
-                    await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-                    committed = true;
-                }).ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                publicationFailure = exception;
-                try
-                {
-                    // Why: The request may already be cancelled when the database needs to roll back.
-                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (Exception rollbackFailure)
-                {
-                    reportRollbackFailure(rollbackFailure, "roll back database transaction");
-                }
-
-                throw;
-            }
-        }
-        catch (Exception cleanupFailure) when (committed ||
-            (publicationFailure is not null && !ReferenceEquals(cleanupFailure, publicationFailure)))
-        {
-            // Why: Transaction or connection disposal must preserve the original publication result.
-            reportRollbackFailure(cleanupFailure, "dispose database transaction or connection");
-            if (publicationFailure is not null)
-            {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(publicationFailure);
-            }
-        }
-    }
-
-    private static async Task ReplaceDistillOutputAsync(
-        DbConnection connection,
-        DbTransaction transaction,
-        long videoId,
-        string body,
-        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-        CancellationToken cancellationToken)
-    {
-        await connection.ExecuteAsync(new CommandDefinition(
-            ClearDistillOutputSql, new { videoId }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-            InsertSummarySql, new { videoId, body }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-
-        foreach (var (timestampS, excerpt, sortOrder) in clips)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(excerpt);
-            await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                InsertClipSql, new { videoId, timestampS, excerpt, sortOrder }, transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-
-        foreach (var (dimension, tags) in tagsByDimension)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(dimension);
-            foreach (var tagValue in tags)
-            {
-                ArgumentException.ThrowIfNullOrWhiteSpace(tagValue);
-                await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    InsertTagSql, new { videoId, dimension, tagValue }, transaction,
-                    cancellationToken: cancellationToken)).ConfigureAwait(false);
-            }
-        }
-    }
-
-    /// <inheritdoc />
     public async Task<string?> GetDistillStatusAsync(long videoId, CancellationToken cancellationToken = default)
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
@@ -520,13 +411,13 @@ public sealed class ContentVideoStore : IContentVideoStore
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(CreateDistillStatusCommand(
-            videoId, status, reason, transaction: null, cancellationToken)).ConfigureAwait(false);
+            _connectionInfo.IsPostgres, videoId, status, reason, transaction: null, cancellationToken)).ConfigureAwait(false);
     }
 
-    private CommandDefinition CreateDistillStatusCommand(
-        long videoId, string status, string? reason, DbTransaction? transaction, CancellationToken cancellationToken)
+    internal static CommandDefinition CreateDistillStatusCommand(
+        bool isPostgres, long videoId, string status, string? reason, DbTransaction? transaction, CancellationToken cancellationToken)
         => new(
-            _connectionInfo.IsPostgres ? PostgresSetDistillStatusSql : SqliteSetDistillStatusSql,
+            isPostgres ? PostgresSetDistillStatusSql : SqliteSetDistillStatusSql,
             new { videoId, status, reason = DistillationValidation.NormalizeReason(reason), updatedUtc = DateTimeOffset.UtcNow },
             transaction,
             cancellationToken: cancellationToken);
@@ -573,9 +464,7 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     private Task<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken)
-        => _connectionFactoryOverride is null
-            ? _connectionInfo.OpenConnectionAsync(cancellationToken)
-            : _connectionFactoryOverride(cancellationToken);
+        => _connectionInfo.OpenConnectionAsync(cancellationToken);
 
     private static bool IsValidTranscriptStatus(string status)
         => status is TranscriptStatus.Pending
@@ -846,19 +735,19 @@ public sealed class ContentVideoStore : IContentVideoStore
          LIMIT 1;
         """;
 
-    private const string InsertSummarySql = """
+    internal const string InsertSummarySql = """
         INSERT INTO content_summaries (video_id, body)
         VALUES (@videoId, @body)
         RETURNING id;
         """;
 
-    private const string InsertClipSql = """
+    internal const string InsertClipSql = """
         INSERT INTO content_clips (video_id, timestamp_s, excerpt, sort_order)
         VALUES (@videoId, @timestampS, @excerpt, @sortOrder)
         RETURNING id;
         """;
 
-    private const string InsertTagSql = """
+    internal const string InsertTagSql = """
         INSERT INTO content_tags (video_id, dimension, tag_value)
         VALUES (@videoId, @dimension, @tagValue)
         RETURNING id;
@@ -888,7 +777,7 @@ public sealed class ContentVideoStore : IContentVideoStore
          WHERE video_id = @videoId;
         """;
 
-    private const string ClearDistillOutputSql = """
+    internal const string ClearDistillOutputSql = """
         DELETE FROM content_summaries
          WHERE video_id = @videoId;
         DELETE FROM content_clips

@@ -361,6 +361,7 @@ public sealed class CommandRunnerHarvestTests
             sourceStore ?? new FakeContentSourceStore(),
             videoStore,
             new ThrowingContentSiteIndexStore(),
+            new ThrowingContentRevisionPublisher(),
             blockedVideoStore ?? new FakeBlockedVideoStore([]),
             new ThrowingContentHarvestRunStore(),
             new ThrowingLlmSpendLedger(),
@@ -458,17 +459,6 @@ public sealed class CommandRunnerHarvestTests
     private sealed class FakeContentVideoStore : IContentVideoStore
     {
         /// <inheritdoc />
-        public Task PublishRedistillAsync(
-            long videoId,
-            ContentSiteIndexRow indexRow,
-            string body,
-            IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
-            IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
-            Func<Func<Task>, Task> publishFilesAndCommit,
-            Action<Exception, string> reportRollbackFailure,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
         public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
         private long _nextId = 10;
 

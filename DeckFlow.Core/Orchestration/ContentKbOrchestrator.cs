@@ -18,6 +18,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     private readonly IContentSourceStore _sourceStore;
     private readonly IContentVideoStore _videoStore;
     private readonly IContentSiteIndexStore _indexStore;
+    private readonly IContentRevisionPublisher _revisionPublisher;
     private readonly IBlockedVideoStore _blockedVideoStore;
     private readonly IContentHarvestRunStore _runStore;
     private readonly ILlmSpendLedger _llmLedger;
@@ -36,6 +37,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     /// <param name="sourceStore">Content source store.</param>
     /// <param name="videoStore">Content video store.</param>
     /// <param name="indexStore">Content site-index store.</param>
+    /// <param name="revisionPublisher">Publisher for targeted revisions.</param>
     /// <param name="blockedVideoStore">Blocked-video store.</param>
     /// <param name="runStore">Harvest-run store.</param>
     /// <param name="llmLedger">LLM spend ledger.</param>
@@ -51,6 +53,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         IContentSourceStore sourceStore,
         IContentVideoStore videoStore,
         IContentSiteIndexStore indexStore,
+        IContentRevisionPublisher revisionPublisher,
         IBlockedVideoStore blockedVideoStore,
         IContentHarvestRunStore runStore,
         ILlmSpendLedger llmLedger,
@@ -66,6 +69,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         ArgumentNullException.ThrowIfNull(sourceStore);
         ArgumentNullException.ThrowIfNull(videoStore);
         ArgumentNullException.ThrowIfNull(indexStore);
+        ArgumentNullException.ThrowIfNull(revisionPublisher);
         ArgumentNullException.ThrowIfNull(blockedVideoStore);
         ArgumentNullException.ThrowIfNull(runStore);
         ArgumentNullException.ThrowIfNull(llmLedger);
@@ -80,6 +84,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         _sourceStore = sourceStore;
         _videoStore = videoStore;
         _indexStore = indexStore;
+        _revisionPublisher = revisionPublisher;
         _blockedVideoStore = blockedVideoStore;
         _runStore = runStore;
         _llmLedger = llmLedger;
@@ -1415,8 +1420,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         };
         // Why: Match the scheduled path's zero sentinel for unknown timestamps.
         var storedClips = clips.Clips.Select((clip, order) => (clip.TimestampSeconds ?? 0, clip.Excerpt, order)).ToArray();
-        await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        await _videoStore.PublishRedistillAsync(video.Id, indexRow, combined.Summary, storedClips, tags,
+        await _revisionPublisher.PublishRedistillAsync(video.Id, indexRow, combined.Summary, storedClips, tags,
             commit => ContentArtifactWriter.PublishRevisionAsync(_artifactRoot, source.SourceSlug,
                 naturalKey, artifactText, promptText, commit, ReportRollbackFailure, cancellationToken),
             ReportRollbackFailure, cancellationToken).ConfigureAwait(false);

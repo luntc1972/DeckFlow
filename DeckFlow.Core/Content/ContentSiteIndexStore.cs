@@ -18,6 +18,8 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
 
+    internal RelationalDatabaseConnection ConnectionInfo => _connectionInfo;
+
     /// <summary>
     /// Creates a SQLite-backed site-index store using the file at <paramref name="databasePath"/>.
     /// </summary>

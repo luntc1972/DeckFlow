@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Dapper;
 using DeckFlow.Core.Content;
@@ -96,7 +97,7 @@ public sealed class RedistillPublicationTests : IDisposable
     {
         using var cancellation = new CancellationTokenSource();
         var database = RelationalDatabaseConnection.FromSqlitePath(DatabasePath);
-        var videos = new ContentVideoStore(database, suppressionStore: null, connectionFactoryOverride: async token =>
+        var (orchestrator, _, _) = await SeedAsync(publicationConnectionFactory: async token =>
         {
             var connection = (SqliteConnection)await database.OpenConnectionAsync(token);
             connection.CreateFunction("cancel_publication", () =>
@@ -106,7 +107,6 @@ public sealed class RedistillPublicationTests : IDisposable
             });
             return connection;
         });
-        var (orchestrator, _, _) = await SeedAsync(videos);
         await ExecuteAsync("""
             CREATE TRIGGER cancel_publication AFTER UPDATE OF status ON content_distill_status
             BEGIN
@@ -164,7 +164,8 @@ public sealed class RedistillPublicationTests : IDisposable
         const string artifact = "New notes\n";
         const string prompt = "New prompt\n";
 
-        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => videos.PublishRedistillAsync(
+        var publisher = new ContentRevisionPublisher(videos, index);
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publisher.PublishRedistillAsync(
             videoId, row with { Title = "New title", BodySha256 = ContentSiteIndexContentSignature.ComputeBodySha256(artifact) },
             "New summary", [(42, "New clip", 0)], new Dictionary<string, IReadOnlyList<string>>
             {
@@ -220,7 +221,8 @@ public sealed class RedistillPublicationTests : IDisposable
     }
 
     private async Task<(ContentKbOrchestrator Orchestrator, ContentSiteIndexStore Index, long VideoId)> SeedAsync(
-        ContentVideoStore? videos = null)
+        ContentVideoStore? videos = null,
+        Func<CancellationToken, Task<DbConnection>>? publicationConnectionFactory = null)
     {
         videos ??= new ContentVideoStore(DatabasePath);
         var sources = new ContentSourceStore(DatabasePath);
@@ -256,8 +258,9 @@ public sealed class RedistillPublicationTests : IDisposable
         Assert.Equal(1, await index.SetApprovalStatusAsync(ContentSourceType.Youtube, Key, "approved"));
         Assert.Equal(1, await index.MarkExportedAsync([(ContentSourceType.Youtube, Key)], ExportedUtc));
 
+        var publisher = new ContentRevisionPublisher(videos, index, publicationConnectionFactory);
         return (new ContentKbOrchestrator(
-            sources, videos, index, new ThrowingBlockedVideoStore(), new FakeContentHarvestRunStore(),
+            sources, videos, index, publisher, new ThrowingBlockedVideoStore(), new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(), new ThrowingWhisperSpendLedger(), new ConfigurableDistillationService(clipCount: 3),
             new ThrowingYouTubeChannelVideoLister(), new ThrowingTranscriptSource(), new ThrowingFfmpegAudioChunker(),
             () => ExportedUtc.AddDays(1), new ContentKbOrchestratorOptions { ArtifactRoot = ArtifactRoot }), index, videoId);

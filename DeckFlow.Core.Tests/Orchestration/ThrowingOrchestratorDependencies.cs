@@ -37,9 +37,8 @@ internal sealed class ThrowingContentSourceStore : IContentSourceStore
         => throw new InvalidOperationException($"{nameof(ThrowingContentSourceStore)}.{nameof(ListEnabledSourcesAsync)} must not be called by the current path");
 }
 
-internal sealed class ThrowingContentVideoStore : IContentVideoStore
+internal sealed class ThrowingContentRevisionPublisher : IContentRevisionPublisher
 {
-    /// <inheritdoc />
     public Task PublishRedistillAsync(
         long videoId,
         ContentSiteIndexRow indexRow,
@@ -50,7 +49,11 @@ internal sealed class ThrowingContentVideoStore : IContentVideoStore
         Action<Exception, string> reportRollbackFailure,
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException();
+}
 
+internal sealed class ThrowingContentVideoStore : IContentVideoStore
+{
+    /// <inheritdoc />
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentVideoStore)}.{nameof(EnsureSchemaAsync)} must not be called by the current path");

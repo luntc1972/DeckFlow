@@ -55,10 +55,12 @@ public static class ContentKbOrchestratorFactory
             suppressionStore: suppressionStore,
             identityResolver: identityResolver);
 
+        var videoStore = new ContentVideoStore(connection, suppressionStore);
         return new ContentKbOrchestrator(
             sourceStore,
-            new ContentVideoStore(connection, suppressionStore),
+            videoStore,
             indexStore,
+            new ContentRevisionPublisher(videoStore, indexStore),
             new BlockedVideoStore(connection),
             new ContentHarvestRunStore(connection),
             new LlmSpendLedger(connection),
