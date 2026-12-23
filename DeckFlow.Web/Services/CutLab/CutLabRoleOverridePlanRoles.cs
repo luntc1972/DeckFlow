@@ -20,6 +20,7 @@ internal static class CutLabRoleOverridePlanRoles
         var effective = CutLabRoleOverrideRules.ApplyToRoles(simBase, roleOverride);
         PlanRole roles = spell.PlanRoles;
         bool interaction = spell.IsInteractionSpell;
+        bool finisher = spell.IsFinisher;
 
         ApplyFlag(PlanRole.Payoff, ["payoffs", "wincons"]);
         ApplyFlag(PlanRole.Engine, ["engines", "draw"]);
@@ -31,7 +32,12 @@ internal static class CutLabRoleOverridePlanRoles
             roles &= ~(PlanRole.Payoff | PlanRole.Interaction);
         }
 
-        return spell with { PlanRoles = roles, IsInteractionSpell = interaction };
+        return spell with
+        {
+            PlanRoles = roles,
+            IsInteractionSpell = interaction,
+            IsFinisher = finisher,
+        };
 
         void ApplyFlag(PlanRole flag, string[] keys)
         {
@@ -45,6 +51,10 @@ internal static class CutLabRoleOverridePlanRoles
             if (flag == PlanRole.Interaction)
             {
                 interaction = present;
+            }
+            else if (flag == PlanRole.Payoff)
+            {
+                finisher = present;
             }
         }
     }

@@ -466,6 +466,31 @@ public sealed class ManabaseClassifierTests
     }
 
     [Fact]
+    public void Classify_ShiningShoal_UsesFreeAlternativeCost()
+    {
+        var cards = new List<CardFact>
+        {
+            new()
+            {
+                Name = "Shining Shoal",
+                Quantity = 1,
+                ManaCost = "{X}{W}{W}",
+                ManaValue = 2,
+                TypeLine = "Instant",
+                OracleText = "You may exile a white card with mana value X from your hand rather than pay this spell's mana cost.\n"
+                    + "The next X damage that a source of your choice would deal to you and/or creatures you control this turn is dealt to any target instead.",
+                ProducedMana = System.Array.Empty<string>(),
+            },
+        };
+
+        ManabaseDeck deck = ManabaseClassifier.Classify(cards);
+
+        SpellRequirement spell = Assert.Single(deck.Spells);
+        Assert.Equal("Shining Shoal", spell.Name);
+        Assert.Equal(0, spell.ManaValue);
+    }
+
+    [Fact]
     public void Classify_GoldSpell_IsFlaggedGold()
     {
         var cards = new List<CardFact>
@@ -1294,7 +1319,7 @@ public sealed class ManabaseClassifierTests
             new()
             {
                 Name = "Rite of Flame", Quantity = 2, ManaCost = "{R}", ManaValue = 1,
-                TypeLine = "Sorcery", OracleText = "Add {R}{R}.", ProducedMana = new[] { "R" },
+                TypeLine = "Sorcery", OracleText = "Add {R}{R}, then add {R} for each card named Rite of Flame in each graveyard.", ProducedMana = new[] { "R" },
             },
         };
 
@@ -1307,43 +1332,43 @@ public sealed class ManabaseClassifierTests
         Assert.Equal(3, dark.ProducedAmount);
         Assert.Equal(1, dark.OwnManaValue);
         Assert.Equal(2, dark.NetMana);
+        Assert.Equal(OneShotManaCondition.None, dark.Condition);
+        Assert.Equal(3, deck.UnconditionalOneShotCount);
         Assert.Equal(new[] { ManaColor.Black }, dark.ProducedColors);
 
         OneShotMana rite = deck.OneShots.First(o => o.Name == "Rite of Flame");
         Assert.Equal(1, rite.NetMana); // Add RR (2) − {R} (1)
     }
 
-    [Fact]
-    public void Classify_SacrificeCostRituals_AreExcludedFromOneShotBurstMana()
+    [Theory]
+    [InlineData("Culling the Weak", "{B}", 1, "Instant", "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.", OneShotManaCondition.SacrificeCreature)]
+    [InlineData("Infernal Plunge", "{R}", 1, "Sorcery", "As an additional cost to cast this spell, sacrifice a creature.\nAdd {R}{R}{R}.", OneShotManaCondition.SacrificeCreature)]
+    [InlineData("Songs of the Damned", "{2}{B}", 3, "Instant", "Add {B} for each creature card in your graveyard.", OneShotManaCondition.CreatureCardsInGraveyard)]
+    [InlineData("Rain of Filth", "{B}", 1, "Instant", "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"", OneShotManaCondition.SacrificeLands)]
+    [InlineData("Burnt Offering", "{B}", 1, "Instant", "As an additional cost to cast this spell, sacrifice a creature.\nAdd X mana in any combination of {B} and/or {R}, where X is the sacrificed creature's mana value.", null)]
+    [InlineData("Sacrifice", "{B}", 1, "Instant", "As an additional cost to cast this spell, sacrifice a creature.\nAdd an amount of {B} equal to the sacrificed creature's mana value.", null)]
+    [InlineData("Battle Hymn", "{1}{R}", 2, "Instant", "Add {R} for each creature you control.", null)]
+    [InlineData("Mana Geyser", "{3}{R}{R}", 5, "Sorcery", "Add {R} for each tapped land your opponents control.", null)]
+    [InlineData("Scaled production", "{R}", 1, "Sorcery", "Add {R}{R} for each card in your hand.", null)]
+    public void Classify_ConditionalRituals_RecognizesOnlySupportedConditions(
+        string name, string cost, int manaValue, string typeLine, string oracleText, OneShotManaCondition? condition)
     {
-        var cards = new List<CardFact>
+        ManabaseDeck deck = ManabaseClassifier.Classify([new CardFact
         {
-            new()
-            {
-                Name = "Culling the Weak", Quantity = 1, ManaCost = "{B}", ManaValue = 1,
-                TypeLine = "Instant",
-                OracleText = "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.",
-                ProducedMana = new[] { "B" },
-            },
-            new()
-            {
-                Name = "Infernal Plunge", Quantity = 1, ManaCost = "{R}", ManaValue = 1,
-                TypeLine = "Instant",
-                OracleText = "As an additional cost to cast this spell, sacrifice a creature.\nAdd {R}{R}{R}.",
-                ProducedMana = new[] { "R" },
-            },
-            new()
-            {
-                Name = "Dark Ritual", Quantity = 1, ManaCost = "{B}", ManaValue = 1,
-                TypeLine = "Instant", OracleText = "Add {B}{B}{B}.", ProducedMana = new[] { "B" },
-            },
-        };
+            Name = name, Quantity = 1, ManaCost = cost, ManaValue = manaValue,
+            TypeLine = typeLine, OracleText = oracleText,
+        }]);
 
-        ManabaseDeck deck = ManabaseClassifier.Classify(cards);
+        if (condition is OneShotManaCondition supported)
+        {
+            Assert.Equal(supported, Assert.Single(deck.OneShots).Condition);
+        }
+        else
+        {
+            Assert.Empty(deck.OneShots);
+        }
 
-        Assert.DoesNotContain(deck.OneShots, o => o.Name == "Culling the Weak");
-        Assert.DoesNotContain(deck.OneShots, o => o.Name == "Infernal Plunge");
-        Assert.Contains(deck.OneShots, o => o.Name == "Dark Ritual");
+        Assert.Equal(0, deck.UnconditionalOneShotCount);
     }
 
     [Fact]

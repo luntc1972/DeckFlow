@@ -149,11 +149,11 @@ public static class FeatureFlagCatalog
                 "exposure in cEDH mode, and the two prompt-artifact interaction blocks. Seeded ON; off = " +
                 "byte-identical output.",
             ["analysis.manabase.ritual-burst-mana"] =
-                "Credit instant/sorcery rituals (Dark Ritual, Rite of Flame, Cabal Ritual) as one-shot " +
-                "burst mana in the manabase castability sim, cEDH mode only. Raises early-turn cast % " +
-                "for ritual-fueled lists; land count and color counts stay unchanged. Off = byte-identical output.",
+                "Credit instant/sorcery rituals as one-shot burst mana in cEDH and Focused castability. " +
+                "Conditional rituals check eligible creature draws or lands on the cast attempt. Land sacrifice " +
+                "only helps non-commander finishers. Land and color counts stay unchanged. Seeded OFF.",
             ["analysis.manabase.ritual-land-credit"] =
-                "Apply a cEDH-only land-target credit for net-positive rituals when recommending land " +
+                "Apply a cEDH-only land-target credit for unconditional net-positive rituals when recommending land " +
                 "count. Separate from analysis.manabase.ritual-burst-mana: this changes the strategic " +
                 "land target, not the tactical castability burst sim. Off = byte-identical output.",
             ["analysis.manabase.scry-credit"] =

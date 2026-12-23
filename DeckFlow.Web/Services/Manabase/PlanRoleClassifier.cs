@@ -48,6 +48,16 @@ public static class PlanRoleClassifier
         bool isComboPiece,
         ManabaseMode mode,
         out bool interactionMeritPreGate)
+        => Classify(fact, categories, isComboPiece, mode, out interactionMeritPreGate, out _);
+
+    /// <summary>Resolves plan roles and reports interaction and payoff merit before the permanent gate.</summary>
+    public static PlanRole Classify(
+        CardFact fact,
+        IReadOnlyList<string> categories,
+        bool isComboPiece,
+        ManabaseMode mode,
+        out bool interactionMeritPreGate,
+        out bool payoffMeritPreGate)
     {
         ArgumentNullException.ThrowIfNull(fact);
         ArgumentNullException.ThrowIfNull(categories);
@@ -76,6 +86,8 @@ public static class PlanRoleClassifier
         }
 
         interactionMeritPreGate = roles.HasFlag(PlanRole.Interaction);
+        payoffMeritPreGate = roles.HasFlag(PlanRole.Payoff)
+            || DeckStatClassifier.IsStormFinisher(fact.FrontOracleText);
 
         // PERMANENT gate (user decisions 2026-07-09): a hand "has a plan" when it holds a card that
         // advances the win castable on curve. PAYOFF and INTERACTION require a PERMANENT — a one-shot

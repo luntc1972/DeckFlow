@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Cut Lab:** Storm spells that drain or damage a player, such as Tendrils of Agony, count as Win conditions in Cut Lab.
 - **Board-role rebuilds:** Each batch reads only its own decks, and category labels are normalized once per rebuild. Smaller batches and longer timeouts help rebuilds finish on the production database.
 
 - **Category knowledge API:** PostgreSQL card category deck counts now read from the last completed board-role rebuild when published counts are available. Cached category suggestions on the website use these same counts. PostgreSQL card deck totals also use the published summary when it contains rows for the card.
@@ -18,6 +19,9 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Scryfall:** A 429 response without a usable `Retry-After` header now fails immediately. Scryfall blocks the client for 30 seconds after a 429, so the old 2-second retry could not succeed. A 429 with a `Retry-After` of 30 seconds or less still triggers up to two retries.
 - **EDHREC bracket script:** The bracket script (`scripts/edhrec-brackets/fetch.py`) reads EDHREC's new grouped average-deck JSON, where cards are grouped by type and the commander is listed separately. Cached cells with an empty deck from the old format are refetched.
 - **cEDH mana base:** The enabled hybrid land target now subtracts 5.5 lands from the singleton curve. In the December 2026 calibration on 3,768 tournament decks, 22.6% fell below the hybrid target, or 10.6% with ritual credit.
+- **Mana base rituals (flag stays OFF):** `analysis.manabase.ritual-burst-mana` now also covers Focused mode and rituals with a condition. Creature-sacrifice rituals such as Culling the Weak need a creature you have drawn and could already have cast. Songs of the Damned counts half of those creatures. Rain of Filth counts your lands, but only to cast a finisher that is not your commander. Creatures with X in their cost count at X = 1. Storm spells that drain or damage a player count as finishers here.
+- **Ritual land-target credit:** Only rituals without a condition lower the cEDH land target.
+- **Card draw:** Recruit counts as draw in Cut Lab and in the Mana Base Analyzer draw band. The land target still uses literal draw only.
 - **Studio Review:** Published and published-hidden entries are hidden by default. Clear **Hide published** to see them.
 - **Studio:** When the port is already in use, the startup log now tells you to set `Kestrel__Endpoints__Http__Url`. It previously suggested `ASPNETCORE_URLS`, which the packaged Studio endpoint overrides.
 

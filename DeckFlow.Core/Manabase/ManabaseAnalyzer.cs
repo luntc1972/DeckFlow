@@ -12,6 +12,10 @@ namespace DeckFlow.Core.Manabase;
 /// </summary>
 public static class ManabaseAnalyzer
 {
+    /// <summary>Returns true when ritual burst is enabled for Cedh or Focused mode.</summary>
+    public static bool IsRitualBurstActive(bool ritualBurst, ManabaseMode mode)
+        => ritualBurst && (mode is ManabaseMode.Cedh or ManabaseMode.Focused);
+
     // A spell whose castability falls below this is "under-supported" for COLOR-AGG. Casual uses
     // a mid bar; cEDH and a Central commander hold their colors to a stricter bar.
     private const int CasualSupportThreshold = 80;
@@ -118,8 +122,8 @@ public static class ManabaseAnalyzer
     /// </param>
     /// <param name="ritualBurst">
     /// Ritual burst flag. When true the castability ROWS and plan-presence sim may credit classified
-    /// one-shot mana rituals on the tracked cast-attempt turn, but credited ONLY when
-    /// <c>mode == ManabaseMode.Cedh</c>; in Casual the burst is suppressed and the path is
+    /// one-shot mana rituals on the tracked cast-attempt turn in cEDH and Focused. In Casual
+    /// the burst is suppressed and the path is
     /// byte-identical to flag-off. When false (default) the simulator omits them from the library
     /// and the path is byte-identical. Threaded ONLY into the display castability path — the
     /// per-color source requirement probe stays unchanged.
@@ -224,7 +228,7 @@ public static class ManabaseAnalyzer
         // explosive early turns that define competitive play; in Casual the credit is suppressed so the
         // flag-on path stays byte-identical there. The simulator itself is mode-agnostic — the policy gate
         // lives here where the mode is known.
-        bool ritualBurstActive = ritualBurst && mode == ManabaseMode.Cedh;
+        bool ritualBurstActive = IsRitualBurstActive(ritualBurst, mode);
         bool interactionLensActive = interactionLens && mode == ManabaseMode.Cedh;
 
         // Per-spell castability comes FIRST; the color findings then consume these rows so the
@@ -582,12 +586,12 @@ public static class ManabaseAnalyzer
                 deck.RampAndDrawUnderThree,
                 deck.FastMana,
                 cedhContext,
-                deck.OneShots.Count,
+                deck.UnconditionalOneShotCount,
                 ritualLandCredit,
                 out ritualLandCreditAmount)
             : singleton;
 
-        int netPositiveRitualCount = ritualLandCreditAmount > 0 ? deck.OneShots.Count : 0;
+        int netPositiveRitualCount = ritualLandCreditAmount > 0 ? deck.UnconditionalOneShotCount : 0;
 
         breakdown = BuildBreakdown(
             deck,

@@ -356,7 +356,7 @@
     "engines"
   ],
   "Tendrils of Agony": [
-    "other"
+    "wincons"
   ],
   "The Meathook Massacre": [
     "interaction-mass",
@@ -367,7 +367,8 @@
     "ramp"
   ],
   "The Queen of Dale": [
-    "other"
+    "draw",
+    "engines"
   ],
   "The Soul Stone": [
     "ramp",
