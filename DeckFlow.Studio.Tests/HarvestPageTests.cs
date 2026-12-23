@@ -640,6 +640,51 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
         }
 
+        [Fact]
+        public async Task Distill_ExplicitRedistillCompletes_ShowsKeptAndSkippedVideos()
+        {
+            const string keptId = "existing-video";
+            const string skippedId = "skipped-video";
+            var index = new MapSiteIndexStore();
+            index.Rows[keptId] = MakeIndexRow(keptId, "approved", null, false);
+            index.Rows[skippedId] = MakeIndexRow(skippedId, "approved", null, false);
+            var distill = new RecordingDistillOrchestrator
+            {
+                LiveResult = new DistillResult
+                {
+                    Success = true,
+                    KeptVideos = [new KeptDistillVideoResult(keptId, "classifier dropped the new distill")],
+                    SkippedVideoIds = [skippedId],
+                },
+            };
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid(keptId, "Existing video"), Vid(skippedId, "Skipped video") },
+                new MapBlockedStore(), index, distill: distill);
+
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Existing video']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Skipped video']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck1").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#redistillCheck2").Change(true));
+            await cut.InvokeAsync(() => cut.FindAll("button")
+                .Single(button => button.TextContent.Contains("Run Distill", StringComparison.Ordinal)).Click());
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.True(distill.LastLiveRedistill);
+                var card = cut.FindAll(".card.border-success")
+                    .Single(element => element.QuerySelector("h3")?.TextContent == "Distill complete");
+                var kept = card.QuerySelectorAll("dt")
+                    .Single(label => label.TextContent == "Kept existing:").NextElementSibling!;
+                Assert.StartsWith("1", kept.TextContent.Trim());
+                Assert.Equal("existing-video: classifier dropped the new distill",
+                    Assert.Single(kept.QuerySelectorAll("li")).TextContent);
+                Assert.Equal("Skipped video IDs: skipped-video",
+                    Assert.Single(card.QuerySelectorAll(".alert-warning")).TextContent.Trim());
+            }, UiTimeout);
+        }
+
         /// <summary>Verifies that both confirmations are required again after a live run.</summary>
         [Theory]
         [InlineData(false, "Approved", true)]
