@@ -1774,7 +1774,7 @@ public sealed class AdminHarvestControllerTests
 
     /// <summary>Verifies the schedule card by provider and enabled state.</summary>
     [Theory]
-    [InlineData(true, true, "On", "2026-12-21 03:00:00Z")]
+    [InlineData(true, true, "On", "2026-12-21 03:00")]
     [InlineData(true, false, "Off", "Off")]
     [InlineData(false, false, "", "")]
     public async Task Index_BoardRoleSummarySchedule_RendersStatusAndControls(
@@ -1805,7 +1805,7 @@ public sealed class AdminHarvestControllerTests
             return;
         }
 
-        Assert.Equal(new[] { status, "2026-12-20 11:00:00Z", nextRun, "Rebuild error" },
+        Assert.Equal(new[] { status, "2026-12-20 11:00", nextRun, "Rebuild error" },
             card.QuerySelectorAll("dd").Select(value => value.TextContent.Trim()));
         Assert.Equal(enabled, card.QuerySelector(".admin-maintenance__actions > label > input[name=enabled]")!.HasAttribute("checked"));
         Assert.Equal("3", card.QuerySelector("option[selected]")!.GetAttribute("value"));
