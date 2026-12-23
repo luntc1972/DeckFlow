@@ -212,9 +212,48 @@ After deadline expiry, use only `status`, `compare` in analyze mode, and `finish
 Preview and user-authorized import attempt to measure sealed goals. DeckCount and RequiredPackage use built-in evaluation. RoleCount uses local category knowledge and Cut Lab's scorable roles, with the bundled Oracle-tag role index when the sealed flag enables it. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`. Castability uses card facts and `CastabilitySimulator` to estimate mean on-curve cast percentage for scorable spells. Deck validation uses card facts to check Commander legality, including the Commander ban ruleset. Bracket goals are soft only and use the Count unit. They measure the deck’s Commander bracket floor tier (1–5). A provisional floor, unavailable combo data, or a missing or mismatched sealed Commander ruleset yields Unknown. Bracket measurement requires sealed `CardName` permission for both `Spellbook` and `Scryfall`. If either permission is missing, Bracket goals stay Unknown with an omission reason.
 
 - A production knowledge 404 means the API or key is unavailable for that request. Leave affected evidence Unknown.
-- A complete empty HTTP 200 response is known empty. For a truncated response, the visible results are partial and required-goal evidence stays Unknown.
+- A complete empty HTTP 200 response is known empty. For a truncated response, the visible results are partial and required-goal evidence stays Unknown unless a Spellbook proof supplies a package verdict.
 - Cache hits are charged and provide no additional independent evidence. When a later measurement is omitted, the store reuses earlier available evidence only for an identical `DeckHash`. The analyze compare notice identifies the version, goal, original measurement time, and later omission reason.
 - Analyze compare reports the stored deck lists, lineage, validation failures, evidence gaps, and trade-offs. Report only the ordering the CLI supports. Unknown required goals can prevent ordering.
+
+When a sealed required package asks for Spellbook evidence, an available
+`observe spellbook` result includes `data.comboInventory.proof`. The proof
+reports `coverage` as `Exact` or `Unsupported` with a `coverageReason`, and
+`scan` as `Complete` or `Incomplete` with `scanReasons`. `MoreResults` means the
+provider indicated another unread page and leaves a package `Unknown` when
+no valid witness was found.
+`PaginationUnknown` means the provider response carried no paging information and the scan is incomplete.
+Each such package
+has one entry in `packageResults` with its `packageId` and `status`. Evidence
+completeness is `Unknown` if the included bucket is missing. With that bucket
+present, a missing almost-included bucket, a malformed almost-included row,
+truncation, an incomplete scan, or unsupported coverage makes the evidence
+`Partial`. Otherwise, the evidence is `Complete`.
+
+Only `Witnessed` satisfies the Spellbook requirement for a package. A matching
+included row can establish `Witnessed` even if the scan is `Incomplete`. A
+malformed row or a row with an ambiguous card identity cannot establish a witness.
+`NotListed` means an `Exact`, `Complete` scan found no combo fully contained in
+the submitted deck that matched the package.
+`Unknown` means there was no witness and the scan was `Incomplete` or coverage
+was `Unsupported`. Run `observe spellbook` once more if the run can still observe. An
+`Incomplete` scan or `Unsupported` coverage is not cached, so the retry reaches
+Spellbook. Packages with any card quantity above 1 or with required conditions
+are `Unsupported`, with a `reason` of `QuantityAboveOne` or
+`RequiredConditionsPresent`. These packages can never be verified. The
+`CardsNotInDeck` reason means the package cannot be verified against the
+current deck. It can be checked once all its cards are in the required zones
+and quantities. If ambiguous card identity prevents confirming deck membership
+for an otherwise eligible package, the incomplete scan reports `Unknown`.
+If a package card is absent from the deck and the scan reports an ambiguous card identity, the result is `Unknown` and repeating the observation will not change it until the card is added.
+
+The proof checks every included row. The output shows up to 20 included rows
+and up to 15 almost-included rows. The proof establishes only that Spellbook
+lists the combo for these cards. It does not establish that the combo works in
+this deck or is reachable. Output omits `settings.parameters`, `settings.seed`,
+and the package results' `witnesses`. Stored evidence retains them. Runs keep
+evidence stored before proofs were added. One new successful `observe spellbook`
+refreshes it for the selected revision.
 
 Use `goldfish` on the current revision in Tune and Trim, or on an eligible stored version in Analyze. The run owner must seal these settings:
 

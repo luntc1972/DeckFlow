@@ -1,0 +1,828 @@
+{
+  "results": {
+    "included": [
+      {
+        "id": "690-3966",
+        "of": [
+          {
+            "id": 539
+          }
+        ],
+        "salt": 1.93,
+        "uses": [
+          {
+            "card": {
+              "id": 3966,
+              "name": "Exquisite Blood",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "8f933fae-6c0c-42d7-a817-14760d8285cd",
+              "typeLine": "Enchantment",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.png?1783913874",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          },
+          {
+            "card": {
+              "id": 690,
+              "name": "Sanguine Bond",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "73089a39-a2f6-4aa2-a058-e6551475153d",
+              "typeLine": "Enchantment",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/a/d/ad4de9f1-7a39-45af-828e-c59234d9e9b9.png?1783927550",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/a/d/ad4de9f1-7a39-45af-828e-c59234d9e9b9.webp?1783927550",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/a/d/ad4de9f1-7a39-45af-828e-c59234d9e9b9.webp?1783927550",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/a/d/ad4de9f1-7a39-45af-828e-c59234d9e9b9.webp?1783927550",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/a/d/ad4de9f1-7a39-45af-828e-c59234d9e9b9.webp?1783927550"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          }
+        ],
+        "notes": "",
+        "prices": {
+          "tcgplayer": "46.81",
+          "cardmarket": "34.03",
+          "cardkingdom": "63.48"
+        },
+        "status": "OK",
+        "spoiler": false,
+        "identity": "B",
+        "includes": [
+          {
+            "id": 539
+          }
+        ],
+        "produces": [
+          {
+            "feature": {
+              "id": 14,
+              "name": "Infinite lifegain triggers",
+              "status": "C",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 26,
+              "name": "Infinite lifeloss",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 15,
+              "name": "Infinite lifegain",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          }
+        ],
+        "requires": [],
+        "legalities": {
+          "brawl": true,
+          "predh": false,
+          "legacy": true,
+          "modern": true,
+          "pauper": false,
+          "alchemy": false,
+          "pioneer": false,
+          "vintage": true,
+          "standard": false,
+          "commander": true,
+          "premodern": false,
+          "oathbreaker": true,
+          "standardBrawl": false,
+          "pauperCommander": false,
+          "competitiveBrawl": true,
+          "pauperCommanderMain": false
+        },
+        "popularity": 157392,
+        "bracketTag": "S",
+        "description": "Gain life.\nSanguine Bond triggers, causing an opponent to lose 1 life.\nExquisite Blood triggers, causing you to gain 1 life.\nRepeat from step 2.",
+        "manaNeeded": "",
+        "variantCount": 24,
+        "saltVoteCount": 28,
+        "manaValueNeeded": 0,
+        "easyPrerequisites": "",
+        "notablePrerequisites": "You have a way to gain life."
+      },
+      {
+        "id": "936-1290",
+        "of": [
+          {
+            "id": 143
+          }
+        ],
+        "salt": 2.25,
+        "uses": [
+          {
+            "card": {
+              "id": 1290,
+              "name": "Bloodchief Ascension",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "d5ea905b-4bb6-48d0-9082-c472703db550",
+              "typeLine": "Enchantment",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/d/5/d56d1535-d9de-459f-bc31-0923f621e0e9.png?1783915683",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/d/5/d56d1535-d9de-459f-bc31-0923f621e0e9.webp?1783915683",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/d/5/d56d1535-d9de-459f-bc31-0923f621e0e9.webp?1783915683",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/d/5/d56d1535-d9de-459f-bc31-0923f621e0e9.webp?1783915683",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/d/5/d56d1535-d9de-459f-bc31-0923f621e0e9.webp?1783915683"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          },
+          {
+            "card": {
+              "id": 936,
+              "name": "Mindcrank",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "c73c1d91-0163-49c6-832a-b9327e7a2c9b",
+              "typeLine": "Artifact",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/8/8/8858a941-8175-476d-8177-2db4ffdcb3ad.png?1783922388",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/8/8/8858a941-8175-476d-8177-2db4ffdcb3ad.webp?1783922388",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/8/8/8858a941-8175-476d-8177-2db4ffdcb3ad.webp?1783922388",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/8/8/8858a941-8175-476d-8177-2db4ffdcb3ad.webp?1783922388",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/8/8/8858a941-8175-476d-8177-2db4ffdcb3ad.webp?1783922388"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          }
+        ],
+        "notes": "",
+        "prices": {
+          "tcgplayer": "30.49",
+          "cardmarket": "24.24",
+          "cardkingdom": "43.98"
+        },
+        "status": "OK",
+        "spoiler": false,
+        "identity": "B",
+        "includes": [
+          {
+            "id": 143
+          }
+        ],
+        "produces": [
+          {
+            "feature": {
+              "id": 9,
+              "name": "Infinite mill",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 46,
+              "name": "Near-infinite lifegain",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 59,
+              "name": "Near-infinite lifegain triggers",
+              "status": "C",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 49,
+              "name": "Near-infinite lifeloss",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          }
+        ],
+        "requires": [],
+        "legalities": {
+          "brawl": false,
+          "predh": true,
+          "legacy": true,
+          "modern": true,
+          "pauper": false,
+          "alchemy": false,
+          "pioneer": false,
+          "vintage": true,
+          "standard": false,
+          "commander": true,
+          "premodern": false,
+          "oathbreaker": true,
+          "standardBrawl": false,
+          "pauperCommander": false,
+          "competitiveBrawl": false,
+          "pauperCommanderMain": false
+        },
+        "popularity": 67400,
+        "bracketTag": "S",
+        "description": "Cause one or more opponents to lose life.\nMindcrank triggers once for each life loss event, causing that player to mill cards equal to the amount of life lost.\nBloodchief Ascension triggers once for each card milled, causing that player to lose 2 life and you to gain 2 life for each trigger.\nRepeat from step 2.",
+        "manaNeeded": "",
+        "variantCount": 2,
+        "saltVoteCount": 12,
+        "manaValueNeeded": 0,
+        "easyPrerequisites": "",
+        "notablePrerequisites": "Three or more quest counters on Bloodchief Ascension.\nYou have a way to make an opponent lose life."
+      },
+      {
+        "id": "2178-3126",
+        "of": [
+          {
+            "id": 5127
+          }
+        ],
+        "salt": null,
+        "uses": [
+          {
+            "card": {
+              "id": 3126,
+              "name": "Marrow-Gnawer",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "2b934761-5720-477b-94b7-d1d91dc581a6",
+              "typeLine": "Legendary Creature — Rat Rogue",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/7/2/72e4548b-c171-4f10-b896-af37543dcf0f.png?1783944312",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/7/2/72e4548b-c171-4f10-b896-af37543dcf0f.webp?1783944312",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/7/2/72e4548b-c171-4f10-b896-af37543dcf0f.webp?1783944312",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/7/2/72e4548b-c171-4f10-b896-af37543dcf0f.webp?1783944312",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/7/2/72e4548b-c171-4f10-b896-af37543dcf0f.webp?1783944312"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          },
+          {
+            "card": {
+              "id": 2178,
+              "name": "Thornbite Staff",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "dae4815e-9025-4993-ab46-52a3f1a7219e",
+              "typeLine": "Kindred Artifact — Shaman Equipment",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/c/1/c1ab3225-64a9-411e-b22b-1869e958b8e5.png?1783942774",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/c/1/c1ab3225-64a9-411e-b22b-1869e958b8e5.webp?1783942774",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/c/1/c1ab3225-64a9-411e-b22b-1869e958b8e5.webp?1783942774",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/c/1/c1ab3225-64a9-411e-b22b-1869e958b8e5.webp?1783942774",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/c/1/c1ab3225-64a9-411e-b22b-1869e958b8e5.webp?1783942774"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": "attached to Marrow-Gnawer"
+          }
+        ],
+        "notes": "",
+        "prices": {
+          "tcgplayer": "29.88",
+          "cardmarket": "6.54",
+          "cardkingdom": "45.98"
+        },
+        "status": "OK",
+        "spoiler": false,
+        "identity": "B",
+        "includes": [
+          {
+            "id": 27481
+          },
+          {
+            "id": 5127
+          }
+        ],
+        "produces": [
+          {
+            "feature": {
+              "id": 21,
+              "name": "Infinite creature tokens",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 4,
+              "name": "Infinite creature ETB",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 3,
+              "name": "Infinite creature LTB",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 6,
+              "name": "Infinite creature sacrifice triggers",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 7,
+              "name": "Infinite death triggers",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          }
+        ],
+        "requires": [],
+        "legalities": {
+          "brawl": false,
+          "predh": true,
+          "legacy": true,
+          "modern": true,
+          "pauper": false,
+          "alchemy": false,
+          "pioneer": false,
+          "vintage": true,
+          "standard": false,
+          "commander": true,
+          "premodern": false,
+          "oathbreaker": true,
+          "standardBrawl": false,
+          "pauperCommander": false,
+          "competitiveBrawl": false,
+          "pauperCommanderMain": false
+        },
+        "popularity": 9412,
+        "bracketTag": "R",
+        "description": "Activate Marrow-Gnawer by tapping it and sacrificing another Rat.\nWhen the Rat dies, Marrow-Gnawer triggers, untapping itself.\nResolve the Marrow-Gnawer ability from step 1, creating a number of 1/1 Rat creature tokens equal to the number of Rats you control.\nRepeat.",
+        "manaNeeded": "",
+        "variantCount": 1,
+        "saltVoteCount": 3,
+        "manaValueNeeded": 0,
+        "easyPrerequisites": "You control at least one additional Rat.",
+        "notablePrerequisites": ""
+      },
+      {
+        "id": "2034-3968-5003",
+        "of": [
+          {
+            "id": 2951
+          }
+        ],
+        "salt": null,
+        "uses": [
+          {
+            "card": {
+              "id": 5003,
+              "name": "Nim Deathmantle",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "66d41377-626d-4ae6-ba86-17bf0c8b3362",
+              "typeLine": "Artifact — Equipment",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/7/8/787b1cc8-42b4-4d3e-9b8a-a252de297b1a.png?1783921789",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/7/8/787b1cc8-42b4-4d3e-9b8a-a252de297b1a.webp?1783921789",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/7/8/787b1cc8-42b4-4d3e-9b8a-a252de297b1a.webp?1783921789",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/7/8/787b1cc8-42b4-4d3e-9b8a-a252de297b1a.webp?1783921789",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/7/8/787b1cc8-42b4-4d3e-9b8a-a252de297b1a.webp?1783921789"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          },
+          {
+            "card": {
+              "id": 2034,
+              "name": "Ashnod's Altar",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "4d18bcba-a346-445e-a182-6cc30b7e066d",
+              "typeLine": "Artifact",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/3/c/3c0f7157-a375-499c-92c7-d47d2e95dbad.png?1783915605",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/3/c/3c0f7157-a375-499c-92c7-d47d2e95dbad.webp?1783915605",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/3/c/3c0f7157-a375-499c-92c7-d47d2e95dbad.webp?1783915605",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/3/c/3c0f7157-a375-499c-92c7-d47d2e95dbad.webp?1783915605",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/3/c/3c0f7157-a375-499c-92c7-d47d2e95dbad.webp?1783915605"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          },
+          {
+            "card": {
+              "id": 3968,
+              "name": "Grave Titan",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "f3abd4d1-a975-4e85-8684-aa0fce029670",
+              "typeLine": "Creature — Giant",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/3/b/3b4faa6e-5013-4c59-80f5-662a386672eb.png?1783904558",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/3/b/3b4faa6e-5013-4c59-80f5-662a386672eb.webp?1783904558",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/3/b/3b4faa6e-5013-4c59-80f5-662a386672eb.webp?1783904558",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/3/b/3b4faa6e-5013-4c59-80f5-662a386672eb.webp?1783904558",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/3/b/3b4faa6e-5013-4c59-80f5-662a386672eb.webp?1783904558"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          }
+        ],
+        "notes": "",
+        "prices": {
+          "tcgplayer": "18.91",
+          "cardmarket": "13.91",
+          "cardkingdom": "24.97"
+        },
+        "status": "OK",
+        "spoiler": false,
+        "identity": "B",
+        "includes": [
+          {
+            "id": 2951
+          },
+          {
+            "id": 26341
+          },
+          {
+            "id": 27481
+          },
+          {
+            "id": 27501
+          },
+          {
+            "id": 31640
+          }
+        ],
+        "produces": [
+          {
+            "feature": {
+              "id": 4,
+              "name": "Infinite creature ETB",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 3,
+              "name": "Infinite creature LTB",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 6,
+              "name": "Infinite creature sacrifice triggers",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 11,
+              "name": "Infinite colorless mana",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 21,
+              "name": "Infinite creature tokens",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 7,
+              "name": "Infinite death triggers",
+              "status": "H",
+              "uncountable": true
+            },
+            "quantity": 1
+          }
+        ],
+        "requires": [],
+        "legalities": {
+          "brawl": false,
+          "predh": true,
+          "legacy": true,
+          "modern": false,
+          "pauper": false,
+          "alchemy": false,
+          "pioneer": false,
+          "vintage": true,
+          "standard": false,
+          "commander": true,
+          "premodern": false,
+          "oathbreaker": true,
+          "standardBrawl": false,
+          "pauperCommander": false,
+          "competitiveBrawl": false,
+          "pauperCommanderMain": false
+        },
+        "popularity": 2285,
+        "bracketTag": "E",
+        "description": "Activate Ashnod's Altar by sacrificing Grave Titan, adding {C}{C}.\nWhen Grave Titan dies, Nim Deathmantle triggers, causing you to pay {4} to return Grave Titan from your graveyard to the battlefield and attach Nim Deathmantle to it.\nWhen Grave Titan enters, it triggers, creating two creature tokens.\nActivate Ashnod's Altar by sacrificing a creature token, adding {C}{C}.\nRepeat.",
+        "manaNeeded": "{2}",
+        "variantCount": 100,
+        "saltVoteCount": 2,
+        "manaValueNeeded": 2,
+        "easyPrerequisites": "",
+        "notablePrerequisites": ""
+      }
+    ],
+    "almostIncluded": [
+      {
+        "id": "314-3966",
+        "of": [
+          {
+            "id": 539
+          }
+        ],
+        "salt": 2.32,
+        "uses": [
+          {
+            "card": {
+              "id": 3966,
+              "name": "Exquisite Blood",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "8f933fae-6c0c-42d7-a817-14760d8285cd",
+              "typeLine": "Enchantment",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.png?1783913874",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/0/e/0e8ccfa7-4178-476a-a155-0ca1c98556c9.webp?1783913874"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          },
+          {
+            "card": {
+              "id": 314,
+              "name": "Vito, Thorn of the Dusk Rose",
+              "faces": 1,
+              "spoiler": false,
+              "oracleId": "7336a541-3ae9-4ab2-acb8-f574c0a5b3a9",
+              "typeLine": "Legendary Creature — Vampire Cleric",
+              "imageUriBackPng": null,
+              "imageUriFrontPng": "https://cards.scryfall.io/png/front/5/d/5deb74ff-15df-4894-b074-9a98731bd2c0.png?1783908850",
+              "imageUriBackLarge": null,
+              "imageUriBackSmall": null,
+              "imageUriBackNormal": null,
+              "imageUriFrontLarge": "https://cards.scryfall.io/display/front/5/d/5deb74ff-15df-4894-b074-9a98731bd2c0.webp?1783908850",
+              "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/5/d/5deb74ff-15df-4894-b074-9a98731bd2c0.webp?1783908850",
+              "layoutRotationFront": null,
+              "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/5/d/5deb74ff-15df-4894-b074-9a98731bd2c0.webp?1783908850",
+              "imageUriBackArtCrop": null,
+              "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/5/d/5deb74ff-15df-4894-b074-9a98731bd2c0.webp?1783908850"
+            },
+            "quantity": 1,
+            "usedFace": null,
+            "zoneLocations": [
+              "B"
+            ],
+            "exileCardState": "",
+            "mustBeCommander": false,
+            "libraryCardState": "",
+            "graveyardCardState": "",
+            "battlefieldCardState": ""
+          }
+        ],
+        "notes": "",
+        "prices": {
+          "tcgplayer": "50.93",
+          "cardmarket": "37.39",
+          "cardkingdom": "64.98"
+        },
+        "status": "OK",
+        "spoiler": false,
+        "identity": "B",
+        "includes": [
+          {
+            "id": 539
+          }
+        ],
+        "produces": [
+          {
+            "feature": {
+              "id": 14,
+              "name": "Infinite lifegain triggers",
+              "status": "C",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 26,
+              "name": "Infinite lifeloss",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          },
+          {
+            "feature": {
+              "id": 15,
+              "name": "Infinite lifegain",
+              "status": "S",
+              "uncountable": true
+            },
+            "quantity": 1
+          }
+        ],
+        "requires": [],
+        "legalities": {
+          "brawl": true,
+          "predh": false,
+          "legacy": true,
+          "modern": true,
+          "pauper": false,
+          "alchemy": false,
+          "pioneer": false,
+          "vintage": true,
+          "standard": false,
+          "commander": true,
+          "premodern": false,
+          "oathbreaker": true,
+          "standardBrawl": false,
+          "pauperCommander": false,
+          "competitiveBrawl": true,
+          "pauperCommanderMain": false
+        },
+        "popularity": 132294,
+        "bracketTag": "S",
+        "description": "Gain life.\nVito triggers, causing an opponent to lose 1 life.\nExquisite Blood triggers, causing you to gain 1 life.\nRepeat from step 2.",
+        "manaNeeded": "",
+        "variantCount": 24,
+        "saltVoteCount": 25,
+        "manaValueNeeded": 0,
+        "easyPrerequisites": "",
+        "notablePrerequisites": "You have a way to gain life."
+      }
+    ]
+  }
+}

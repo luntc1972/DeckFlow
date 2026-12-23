@@ -66,6 +66,38 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 
 `spellbook` returns a sourced `data.comboInventory` with included and almost-included packages. Truncated Spellbook evidence cannot establish a complete inventory.
 
+When a sealed required package asks for Spellbook evidence, an available result
+includes `data.comboInventory.proof`. Its `coverage` is `Exact` or `Unsupported`
+with a `coverageReason`. Its `scan` is `Complete` or `Incomplete` with
+`scanReasons`. `MoreResults` means the provider indicated another unread page and leaves a package `Unknown` when no valid witness was found.
+`PaginationUnknown` means the provider response carried no paging information and the scan is incomplete.
+Each such package has one entry in `packageResults` with its
+`packageId` and `status`. Evidence completeness is `Unknown` when the included
+bucket is missing and `Partial` when that bucket was read but either bucket was
+truncated, the almost-included bucket is missing or contains a malformed row,
+or the proof is incomplete or has unsupported coverage. Otherwise it is
+`Complete`.
+
+| Status | Effect on the Spellbook requirement |
+| --- | --- |
+| `Witnessed` | A matching included row satisfies the Spellbook requirement, even if the scan is `Incomplete`. A malformed row or a row with an ambiguous card identity cannot satisfy it. |
+| `NotListed` | An `Exact`, `Complete` scan found no combo fully contained in the submitted deck that matched the package. |
+| `Unknown` | There was no witness and the scan was `Incomplete` or coverage was `Unsupported`. Run `observe spellbook` once more if the run can still observe. |
+| `Unsupported` | Packages with a card quantity above 1 (`QuantityAboveOne`) or required conditions (`RequiredConditionsPresent`) can never be verified. For `CardsNotInDeck`, the package cannot be verified against the current deck. It can be checked once all its cards are in the required zones and quantities. If ambiguous card identity prevents confirming deck membership for an otherwise eligible package, the incomplete scan reports `Unknown`. |
+
+If a package card is absent from the deck and the scan reports an ambiguous card identity, the result is `Unknown` and repeating the observation will not change it until the card is added.
+
+The proof checks every included row, even beyond the 20 shown. The
+almost-included list shows up to 15 rows. `Witnessed` establishes only that
+Spellbook lists the combo for these cards. It does not establish that the combo
+works in this deck or is reachable.
+
+An `Incomplete` scan or `Unsupported` coverage is not cached, so retrying reaches
+Spellbook. The output omits `settings.parameters`, `settings.seed`, and each
+package result's `witnesses`. Stored evidence retains them. A run keeps evidence
+stored before proofs were added. Run `observe spellbook` once to refresh that
+evidence for the selected revision.
+
 `goldfish` reuses stored card facts. If facts are missing, it needs sealed Scryfall `CardId` authorization to fetch them. Without that authorization, missing facts make the evidence unavailable.
 
 The `bracket` evidence reports the Commander ruleset, floor and target tier with their reasons, combo-data availability and provisional status, ban findings, and extra-turn cards to review, independently of the owner-set Game Changer cap. Agent bracket observations assess the deck with the declared extra-turn plan unset.

@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,10 +8,13 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.Discovery;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Tests.Agent.Fixtures;
+using DeckFlow.Core.Tests.AgentTools;
 using DeckFlow.Web.Services;
 using DeckFlow.Core.Integration.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.FeatureFlags;
@@ -71,6 +75,38 @@ public sealed class AgentObservationTests : IDisposable
         Assert.Equal(AgentProvider.ProductionCategories, health.Source);
         Assert.True(health.AffectsKnowledgeSource);
         AssertSecretFreeState(reopened);
+    }
+
+    /// <summary>Rejects cached observation evidence written with a different schema version.</summary>
+    [Fact]
+    public async Task Observe_CachedEvidenceWithDifferentSchemaVersion_RequestsFreshEvidence()
+    {
+        var store = CreateRun(observations: 3);
+        var calls = 0;
+        var session = Session(store, (invocation, _) =>
+        {
+            calls++;
+            return Envelope(invocation, EmptyCategories());
+        });
+        var first = await session.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Local, "Atraxa");
+        Assert.Null(first.Error);
+        var evidence = first.Value!;
+        var state = store.Open(_runId).Value!;
+        var cacheKey = Assert.Single(state.ObservationCache).Key;
+        var reservation = store.Reserve(_runId, AgentOperation.Observe, state.ObservationSource!, evidence.DeckRevisionId).Value!;
+        Assert.Null(store.CompleteObservation(_runId, reservation.ReservationId, AgentReservationStatus.Succeeded,
+            evidence with
+            {
+                EvidenceId = reservation.ReservationId,
+                SchemaVersion = AgentEvaluationEvidence.ObservationSchemaVersion + 1,
+            }, null, [cacheKey]).Error);
+
+        var second = await session.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Local, "Atraxa");
+
+        Assert.Null(second.Error);
+        Assert.Null(second.Value!.ReusedEvidenceId);
+        Assert.Equal(AgentEvaluationEvidence.ObservationSchemaVersion, second.Value.SchemaVersion);
+        Assert.Equal(2, calls);
     }
 
     [Fact]
@@ -430,6 +466,232 @@ public sealed class AgentObservationTests : IDisposable
         Assert.DoesNotContain(oracle, payload.GetRawText());
     }
 
+    /// <summary>Verifies that Analyze Spellbook command output omits the sealed tool parameter value.</summary>
+    [Fact]
+    public async Task Observe_AnalyzeSpellbookWithSealedParameter_OmitsParameterValueFromStdout()
+    {
+        const string sentinel = "spellbook-private-parameter-5eaf0f4da8b04a3a";
+        using var fixture = new AgentAnalyzeCommandFixture(AgentMode.Analyze, sentinel);
+
+        var (code, output) = await fixture.ObserveAsync(fixture.Initial.RevisionId, "spellbook");
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        Assert.DoesNotContain(sentinel, output.GetRawText());
+    }
+
+    /// <summary>Verifies that Spellbook command output omits the sealed tool parameter value in Tune and Trim.</summary>
+    [Theory]
+    [InlineData(AgentMode.Tune)]
+    [InlineData(AgentMode.Trim)]
+    public async Task Observe_EditingModeSpellbookWithSealedParameter_OmitsParameterValueFromStdout(AgentMode mode)
+    {
+        const string sentinel = "spellbook-private-parameter-ca898ae0af794f0a";
+        using var fixture = new AgentAnalyzeCommandFixture(mode, sentinel);
+
+        var (code, output) = await fixture.ObserveAsync(fixture.Initial.RevisionId, "spellbook");
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        Assert.DoesNotContain(sentinel, output.GetRawText());
+    }
+
+    /// <summary>Verifies that explicit Spellbook observations persist sealed settings and the observed deck hash.</summary>
+    [Theory]
+    [InlineData(AgentMode.Tune)]
+    [InlineData(AgentMode.Analyze)]
+    public async Task Observe_SpellbookWithSealedSettings_PersistsSettingsAndDeckHashWithoutExposingSettings(AgentMode mode)
+    {
+        const string sentinel = "spellbook-sealed-settings-fixture";
+        using var fixture = new AgentAnalyzeCommandFixture(mode, sentinel);
+
+        var (code, output) = await fixture.ObserveAsync(fixture.Initial.RevisionId, "spellbook");
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        Assert.DoesNotContain(sentinel, output.GetRawText());
+        var evidence = output.GetProperty("data");
+        var outputSettings = evidence.GetProperty("settings");
+        Assert.False(outputSettings.TryGetProperty("parameters", out _));
+        Assert.False(outputSettings.TryGetProperty("seed", out _));
+
+        var stored = fixture.ReadObservationEvidence(evidence.GetProperty("evidenceId").GetGuid());
+        var sealedSettings = fixture.State.RunSpec.ToolSettings;
+        Assert.NotNull(sealedSettings.Seed);
+        Assert.Equal(sentinel, stored.GetProperty("settings").GetProperty("parameters").GetProperty("fixtureParameter").GetString());
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(sealedSettings, AgentCommandJson.Stored),
+            stored.GetProperty("settings")));
+        Assert.Equal(fixture.ReadRevision(fixture.Initial.RevisionId).DeckHash, stored.GetProperty("deckHash").GetString());
+    }
+
+    /// <summary>Verifies that explicit Analyze observations store uncapped witnesses and print only proof verdicts.</summary>
+    [Theory]
+    [InlineData(1, 21)]
+    [InlineData(1, 600)]
+    [InlineData(10, 21)]
+    public async Task Observe_AnalyzeSpellbookProof_EmitsVerdictsAndStoresWitnesses(int packageCount, int witnessRow)
+    {
+        using var fixture = new AgentAnalyzeCommandFixture(AgentMode.Analyze, null,
+            spellbookProofPackageCount: packageCount, spellbookWitnessRow: witnessRow);
+
+        var (code, output) = await fixture.ObserveAsync(fixture.Initial.RevisionId, "spellbook");
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        var evidence = output.GetProperty("data");
+        Assert.Equal(20, evidence.GetProperty("result").GetProperty("includedCombos").GetArrayLength());
+        var inventory = evidence.GetProperty("comboInventory");
+        Assert.Equal(0, inventory.GetProperty("requiredPackageBlockers").GetArrayLength());
+        var proof = inventory.GetProperty("proof");
+        Assert.True(proof.TryGetProperty("coverage", out _));
+        Assert.True(proof.TryGetProperty("scan", out _));
+        var packages = proof.GetProperty("packageResults");
+        Assert.Equal(packageCount, packages.GetArrayLength());
+        Assert.All(packages.EnumerateArray(), package =>
+        {
+            Assert.Equal(nameof(AgentSpellbookPackageStatus.Witnessed), package.GetProperty("status").GetString());
+            Assert.False(package.TryGetProperty("witnesses", out _));
+        });
+        Assert.DoesNotContain($"variant-{witnessRow}", output.GetRawText(), StringComparison.Ordinal);
+        Assert.True(Encoding.UTF8.GetByteCount(output.GetRawText()) < 256 * 1024);
+
+        var stored = fixture.ReadObservationEvidence(evidence.GetProperty("evidenceId").GetGuid());
+        Assert.Equal(fixture.Initial.DeckHash, stored.GetProperty("deckHash").GetString());
+        var storedInventory = Assert.IsType<AgentComboInventory>(
+            stored.GetProperty("comboInventory").Deserialize<AgentComboInventory>(AgentCommandJson.Stored));
+        var storedProof = Assert.IsType<AgentSpellbookProof>(storedInventory.Proof);
+        Assert.Equal(AgentSpellbookCoverage.Exact, storedProof.Coverage);
+        Assert.Equal(AgentSpellbookScan.Complete, storedProof.Scan);
+        Assert.All(storedProof.PackageResults, package =>
+        {
+            Assert.Equal(AgentSpellbookPackageStatus.Witnessed, package.Status);
+            Assert.Equal(3, package.Witnesses.Count);
+        });
+    }
+
+    /// <summary>Verifies that bracket goal observations retain standard Spellbook quantities even with a sealed package.</summary>
+    [Fact]
+    public async Task MeasureBracketGoal_SpellbookGatedPackage_UsesStandardSpellbookBody()
+    {
+        var goal = new AgentGoal { Kind = AgentGoalKind.Bracket, Unit = AgentGoalUnit.Count, Direction = AgentGoalDirection.Decrease, Ceiling = 2 };
+        using var fixture = new AgentAnalyzeCommandFixture(AgentMode.Tune, null, goal: goal, spellbookProofPackageCount: 1);
+        var state = fixture.State;
+        var package = Assert.Single(state.RunSpec.Constraints.RequiredPackages);
+        Assert.True(package.RequiresSpellbookEvidence);
+        var packageCard = Assert.Single(package.Cards);
+        var names = fixture.Initial.Entries.ToDictionary(card => card.CardId, card =>
+            card.Zone == AgentZone.CommandZone ? "Commander" : card.CardId == packageCard.CardId ? "Sol Ring" : "Island");
+        var entries = fixture.Initial.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, names[card.CardId])).ToArray();
+        CommanderSpellbookResult? result = null;
+        var producer = new AgentBracketGoalProducer(fixture.DataDirectory, names, TimeProvider.System, services =>
+        {
+            services.UseIsolatedSpellbookPipeline();
+            services.AddSingleton<ICanonicalCardNameResolver>(new AgentComboInventoryTests.FixtureCanonicalNames());
+            services.AddSingleton<IBracketClassificationService>(provider => new AgentBracketGoalProducerTests.BracketClassifier(
+                fixture.Initial.RevisionId, 3, expectedTarget: 3, request: async token =>
+                {
+                    result = await provider.GetRequiredService<ICommanderSpellbookService>().FindCombosAsync(entries, token);
+                }));
+        });
+        string? body = null;
+        var response = AgentComboInventoryTests.ProofResponse([AgentComboInventoryTests.ProofRow(1, "Sol Ring")]);
+        var budget = new AgentObservationRequestBudget(() => new AgentComboInventoryTests.SpellbookHandler(response,
+            async (request, token) => body = await request.Content!.ReadAsStringAsync(token)));
+
+        var measurements = await producer.MeasureAsync(state, fixture.Initial, fixture.Initial, [0], budget, CancellationToken.None);
+
+        Assert.NotNull(measurements[fixture.Initial.RevisionId][0].Evidence);
+        Assert.Null(Assert.IsType<CommanderSpellbookResult>(result).Proof);
+        Assert.Equal(CommanderSpellbookService.BuildRequestJson(["Commander"], ["Island", "Sol Ring"]), body);
+    }
+
+    /// <summary>Verifies that commander categories still persist and emit their original settings.</summary>
+    [Fact]
+    public async Task Observe_CommanderCategoriesWithSealedParameter_KeepsExistingStoredAndOutputSettings()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture(AgentMode.Tune, "categories-sealed-settings-fixture");
+
+        var (code, output) = await fixture.ObserveAsync(fixture.Initial.RevisionId, AgentObservationSession.CommanderCategories);
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        var evidence = output.GetProperty("data");
+        var stored = fixture.ReadObservationEvidence(evidence.GetProperty("evidenceId").GetGuid());
+        var expectedSettings = fixture.State.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() };
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expectedSettings, AgentCommandJson.Stored),
+            stored.GetProperty("settings")));
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expectedSettings, AgentCommandJson.Output),
+            evidence.GetProperty("settings")));
+        Assert.False(stored.TryGetProperty("deckHash", out _));
+    }
+
+    /// <summary>Verifies that persisted Analyze Spellbook evidence satisfies the sealed package evidence provenance check.</summary>
+    [Fact]
+    public async Task Observe_AnalyzeSpellbook_PassesPackageEvidenceChecks()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture(AgentMode.Analyze, null,
+            spellbookProofPackageCount: 1, spellbookWitnessRow: 1);
+        var revision = fixture.Initial;
+
+        var (code, output) = await fixture.ObserveAsync(revision.RevisionId, "spellbook");
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        var evidenceId = output.GetProperty("data").GetProperty("evidenceId").GetGuid();
+        var stored = fixture.ReadObservationEvidence(evidenceId)
+            .Deserialize<AgentEvidence<JsonElement>>(AgentCommandJson.Stored)!;
+        var inventory = Assert.IsType<AgentComboInventory>(stored.ComboInventory);
+        var evidence = AgentPackageEvidence.FromObservation(stored, inventory);
+        var spec = fixture.State.RunSpec;
+        var request = new AgentEvaluationRequest
+        {
+            Spec = spec,
+            Baseline = new AgentEvaluationRevision
+            {
+                Revision = revision,
+                Validation = new AgentDeckValidationResult
+                {
+                    Status = AgentDeckValidationStatus.Pass,
+                    TotalCardCount = 100,
+                    Failures = [],
+                    Unknowns = [],
+                },
+                PackageEvidence = evidence,
+            },
+            EvidenceWindowStart = spec.Authorization.Budget.StartedAt,
+            EvidenceWindowEnd = spec.Authorization.Budget.Deadline,
+        };
+
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(request, revision, evidence));
+    }
+
+    [Fact]
+    public async Task Observe_SpellbookWithoutRequiredPackages_PreservesOutputShapeWithoutProof()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture(AgentMode.Tune, null);
+        Assert.Empty(fixture.State.RunSpec.Constraints.RequiredPackages);
+
+        var (code, output) = await fixture.ObserveAsync(fixture.Initial.RevisionId, "spellbook");
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        var evidence = output.GetProperty("data");
+        var stored = fixture.ReadObservationEvidence(evidence.GetProperty("evidenceId").GetGuid());
+        Assert.False(stored.GetProperty("comboInventory").TryGetProperty("proof", out _));
+        Assert.False(evidence.GetProperty("comboInventory").TryGetProperty("proof", out _));
+
+        var storedEvidence = Assert.IsType<AgentEvidence<ObservedSpellbook>>(
+            stored.Deserialize<AgentEvidence<ObservedSpellbook>>(AgentCommandJson.Stored));
+        var expected = JsonSerializer.SerializeToElement(storedEvidence with { DeckHash = null }, AgentCommandJson.Output);
+        Assert.Equal(expected.EnumerateObject().Select(property => property.Name).OrderBy(name => name),
+            evidence.EnumerateObject().Select(property => property.Name).OrderBy(name => name));
+        foreach (var property in expected.EnumerateObject().Where(property => property.Name != "settings"))
+        {
+            Assert.True(JsonElement.DeepEquals(property.Value, evidence.GetProperty(property.Name)), property.Name);
+        }
+
+        var outputSettings = evidence.GetProperty("settings");
+        Assert.False(outputSettings.TryGetProperty("parameters", out _));
+        Assert.False(outputSettings.TryGetProperty("seed", out _));
+        foreach (var property in expected.GetProperty("settings").EnumerateObject()
+            .Where(property => property.Name is not ("parameters" or "seed")))
+        {
+            Assert.True(JsonElement.DeepEquals(property.Value, outputSettings.GetProperty(property.Name)), property.Name);
+        }
+    }
+
     [Fact]
     public async Task Observe_SpellbookInstructions_Dropped()
     {
@@ -741,7 +1003,7 @@ public sealed class AgentObservationTests : IDisposable
         public AgentRunRootVolume GetVolume(string fullPath) => AgentRunRootVolume.LocalFixedNtfs;
     }
 
-    private sealed class ManualTimeProvider : TimeProvider
+    internal sealed class ManualTimeProvider : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         private ManualTimer? _timer;
@@ -783,5 +1045,104 @@ public sealed class AgentObservationTests : IDisposable
                 return ValueTask.CompletedTask;
             }
         }
+    }
+}
+
+public sealed partial class AgentCommandTests
+{
+    /// <summary>Verifies that Build Spellbook command output omits the sealed tool parameter value.</summary>
+    [Fact]
+    public async Task Observe_BuildSpellbookWithSealedParameter_OmitsParameterValueFromStdout()
+    {
+        const string sentinel = "spellbook-private-parameter-8b2032321adb45bb";
+        using var run = new Fixture(providers: SpellbookObservationProviders(), configureSpec: spec => spec with
+        {
+            Mode = AgentMode.Build,
+            PoolMode = AgentPoolMode.ApprovedList,
+            ApprovedPool = [Card(Land, 99), Card(Cut)],
+            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone)],
+            ToolSettings = spec.ToolSettings with
+            {
+                Parameters = new Dictionary<string, string> { ["fixtureParameter"] = sentinel },
+            },
+        });
+        await run.InitAsync();
+        Assert.Equal(sentinel, run.State.RunSpec.ToolSettings.Parameters["fixtureParameter"]);
+
+        var output = await RunSpellbookObservationAsync(run, AgentComboInventoryTests.ProofResponse([]));
+
+        Assert.DoesNotContain(sentinel, output.GetRawText());
+    }
+
+    /// <summary>Retains a package witness on a partial page without caching the observation.</summary>
+    [Fact]
+    public async Task Observe_SpellbookWithNextPage_WitnessesPackageWithoutCaching()
+    {
+        using var run = new Fixture(complete: true, providers: SpellbookObservationProviders(),
+            configureSpec: spec => spec with
+            {
+                Constraints = new AgentConstraints
+                {
+                    RequiredPackages =
+                    [
+                        new AgentRequiredPackage
+                        {
+                            Id = "cut",
+                            Cards = [Card(Cut)],
+                            RequiresSpellbookEvidence = true,
+                        },
+                    ],
+                },
+            });
+        await run.InitAsync();
+        var page = System.Text.Json.Nodes.JsonNode.Parse(
+            AgentComboInventoryTests.ProofResponse([AgentComboInventoryTests.ProofRow(1, "Fixture Cut")]))!;
+        page["next"] = "https://example.invalid/spellbook?page=2";
+
+        var output = await RunSpellbookObservationAsync(run, page.ToJsonString());
+
+        var inventory = output.GetProperty("data").GetProperty("comboInventory")
+            .Deserialize<AgentComboInventory>(AgentCommandJson.Output)!;
+        var proof = Assert.IsType<AgentSpellbookProof>(inventory.Proof);
+        Assert.Equal(AgentSpellbookScan.Incomplete, proof.Scan);
+        Assert.Contains(AgentSpellbookScanReason.MoreResults, proof.ScanReasons);
+        Assert.Equal(AgentSpellbookPackageStatus.Witnessed, Assert.Single(proof.PackageResults).Status);
+        Assert.False(inventory.AbsenceKnown);
+        Assert.Empty(run.State.ObservationCache);
+    }
+
+    private static AgentProviderPermission[] SpellbookObservationProviders() =>
+    [
+        new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardName] },
+        new AgentProviderPermission { Provider = AgentProvider.Spellbook, AllowedData = [AgentProviderData.CardName] },
+    ];
+
+    private static async Task<JsonElement> RunSpellbookObservationAsync(Fixture run, string response)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var root = new RootCommand
+        {
+            AgentCommands.Build(name => name == "MTG_DATA_DIR" ? run.Root : null, stdout, stderr, TextReader.Null,
+                run.Clock, new Probe(), (store, runId, dataDir) =>
+                    new AgentObservationSession(store, runId, dataDir, run.Root, run.Clock, _ => null,
+                        async (invocation, invoke, _, token) =>
+                        {
+                            using var services = AgentComboInventoryTests.CreateSpellbookFixtureHost(
+                                run.Root, invocation.SpellbookProofTargets, response);
+                            var outcome = await invoke(services, token);
+                            Assert.Null(outcome.ErrorMessage);
+                            return new AgentToolEnvelope
+                            {
+                                Ok = true, Tool = invocation.Tool, KnowledgeSource = "local", Data = outcome.Data,
+                            };
+                        }), cardResolutionServices: null, goalEvidenceProducerFactory: null)
+        };
+        var code = await AgentToolCommandLine.InvokeAsync(root,
+            ["agent", "observe", run.RunId, "spellbook", "--revision", run.InitialId.ToString("D")]);
+        Assert.True(code == AgentCommandExitCodes.Ok, stdout.ToString());
+        Assert.Equal("", stderr.ToString());
+        using var document = JsonDocument.Parse(stdout.ToString());
+        return document.RootElement.Clone();
     }
 }

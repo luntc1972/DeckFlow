@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Normalization;
@@ -36,6 +37,10 @@ public sealed record AgentComboInventory
     /// <summary>IDs of sealed packages or hard goals that cannot be considered preserved.</summary>
     public IReadOnlyList<string> RequiredPackageBlockers { get; init; } = [];
 
+    /// <summary>Proof for sealed packages, when the observation ran in proof mode.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentSpellbookProof? Proof { get; init; }
+
     /// <summary>Projects bounded Spellbook rows. Source provenance is carried by the containing evidence envelope.</summary>
     public static AgentComboInventory Build<T>(
         AgentEvidence<T> evidence,
@@ -45,7 +50,8 @@ public sealed record AgentComboInventory
         IReadOnlyList<AgentComboPath> almostIncluded,
         SpellbookResultTruncation? truncation = null,
         IReadOnlyList<AgentComboPath>? modelHypotheses = null,
-        bool matchesDeckRevision = true)
+        bool matchesDeckRevision = true,
+        AgentSpellbookProofInput? proof = null)
     {
         var sourceAvailable = evidence.Provider == AgentProvider.Spellbook
             && evidence.Freshness == AgentEvidenceFreshness.Fresh
@@ -73,6 +79,7 @@ public sealed record AgentComboInventory
             SourceStatus = evidence.Status,
             MatchesDeckRevision = matchesDeckRevision,
             Truncation = truncation,
+            Proof = proof is null ? null : BuildProof(proof, spec, deck, matchesDeckRevision),
             AbsenceKnown = sourceAvailable && evidence.CanAssessRequiredGoal()
                 && truncation is { IncludedTruncated: false, AlmostTruncated: false },
         };
@@ -144,13 +151,83 @@ public sealed record AgentComboInventory
         var blockers = required.Where(package =>
                 !HasRequiredCards(deck, package)
                 || package.RequiredConditions.Count > 0
-                || (package.RequiresSpellbookEvidence && (inventory is not { MatchesDeckRevision: true }
-                    || !inventory.Included.Any(path => Witnesses(path, package)))))
+                || (package.RequiresSpellbookEvidence && !HasWitness(inventory, package)))
             .Select(package => package.Id);
         var undefinedGoals = spec.Goals.Where(goal => goal.IsHard && goal.Kind == AgentGoalKind.RequiredPackage
                 && !required.Any(package => string.Equals(package.Id, goal.Subject, StringComparison.Ordinal)))
             .Select(goal => goal.Subject ?? string.Empty);
         return blockers.Concat(undefinedGoals).Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    private static bool HasWitness(AgentComboInventory? inventory, AgentRequiredPackage package) =>
+        inventory?.Proof is { } proof
+            ? proof.PackageResults.Any(result => result.PackageId == package.Id
+                && result.Status == AgentSpellbookPackageStatus.Witnessed)
+            : inventory is { MatchesDeckRevision: true } && inventory.Included.Any(path => Witnesses(path, package));
+
+    private static AgentSpellbookProof BuildProof(
+        AgentSpellbookProofInput input, AgentRunSpec spec, IReadOnlyList<AgentCardQuantity> deck,
+        bool matchesDeckRevision)
+    {
+        var proof = new AgentSpellbookProof
+        {
+            RequestHash = input.RequestHash,
+            Coverage = matchesDeckRevision ? AgentSpellbookCoverage.Exact : AgentSpellbookCoverage.Unsupported,
+            CoverageReason = matchesDeckRevision ? null : input.CoverageReason
+                ?? throw new ArgumentException("Unsupported coverage requires a reason.", nameof(input)),
+            Scan = input.Scan,
+            ScanReasons = input.ScanReasons.Distinct().Order().ToArray(),
+            PackageResults = spec.Constraints.RequiredPackages.Where(package => package.RequiresSpellbookEvidence)
+                .OrderBy(package => package.Id, StringComparer.Ordinal)
+                .Select(package => ProvePackage(package, input, spec.Commanders, deck, matchesDeckRevision)).ToArray()
+        };
+        return proof with { ProofHash = proof.ComputeHash() };
+    }
+
+    private static AgentSpellbookPackageResult ProvePackage(
+        AgentRequiredPackage package, AgentSpellbookProofInput input, IReadOnlyList<AgentCommanderSlot> commanders,
+        IReadOnlyList<AgentCardQuantity> deck, bool matchesDeckRevision)
+    {
+        var result = new AgentSpellbookPackageResult { PackageId = package.Id };
+        AgentSpellbookPackageReason? reason = package.Cards.Any(card => card.Quantity > 1)
+            ? AgentSpellbookPackageReason.QuantityAboveOne
+            : package.RequiredConditions.Count > 0 ? AgentSpellbookPackageReason.RequiredConditionsPresent
+            : null;
+
+        if (reason is not null)
+        {
+            return result with { Status = AgentSpellbookPackageStatus.Unsupported, Reason = reason };
+        }
+
+        // Why: Ambiguous identity can hide a required deck card, and provider candidates cannot confirm deck membership.
+        if (!HasRequiredCards(deck, package))
+        {
+            return input.ScanReasons.Contains(AgentSpellbookScanReason.AmbiguousIdentity)
+                ? result with { Status = AgentSpellbookPackageStatus.Unknown }
+                : result with { Status = AgentSpellbookPackageStatus.Unsupported, Reason = AgentSpellbookPackageReason.CardsNotInDeck };
+        }
+
+        if (!matchesDeckRevision)
+        {
+            return result with { Status = AgentSpellbookPackageStatus.Unknown };
+        }
+
+        // Why: Display rows may have failed provider validation.
+        var witnesses = input.Candidates.Where(candidate => candidate.PackageId == package.Id)
+            .Select((candidate, index) => Classify(candidate.Path, index, true, commanders))
+            .Where(path => Witnesses(path, package))
+            .OrderBy(path => path.Id, StringComparer.Ordinal)
+            .DistinctBy(path => path.Id, StringComparer.Ordinal)
+            .Take(3).ToArray();
+
+        // Why: A positive witness survives an incomplete scan. Absence requires a complete scan.
+        return result with
+        {
+            Status = witnesses.Length > 0 ? AgentSpellbookPackageStatus.Witnessed
+                : input.Scan == AgentSpellbookScan.Complete ? AgentSpellbookPackageStatus.NotListed
+                : AgentSpellbookPackageStatus.Unknown,
+            Witnesses = witnesses
+        };
     }
 
     internal static bool HasRequiredCards(IReadOnlyList<AgentCardQuantity> deck, AgentRequiredPackage package) =>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Core.Agent;
@@ -39,8 +40,18 @@ public sealed partial class AgentRunStore
             parentId = parent.BaseRevisionId;
         }
 
+        var proofDiagnostics = state.ObservationHealth.Any(health =>
+            health.Tool == "spellbook" && !string.IsNullOrWhiteSpace(health.Reason))
+            ? ReadSpellbookProofDiagnostics(runDirectory, state)
+            : [];
         var uncertainties = state.ObservationHealth.Select(health =>
-            $"Observation '{health.Tool}' from {health.Source} reported {health.Status}.").ToList();
+        {
+            var status = $"Observation '{health.Tool}' from {health.Source} reported {health.Status}.";
+            // Why: Spellbook proof diagnostics use fixed application sentences.
+            return proofDiagnostics.Contains((health.Tool, health.ParameterHash, health.ObservedAt, health.Status, health.Reason))
+                ? $"{status} {health.Reason}"
+                : status;
+        }).ToList();
         var applied = new List<AgentAppliedRevisionOutcome>();
         AgentRevisionPreview? selectedPreview = null;
         foreach (var decision in state.Decisions.Where(decision => decision.Operation == AgentOperation.Apply))
@@ -55,7 +66,7 @@ public sealed partial class AgentRunStore
                 selectedLineage.Contains(decision.RevisionId)));
         }
 
-        var selectedInventory = UsableInventory(selectedPreview?.Candidate.PackageEvidence);
+        var selectedInventory = UsableInventory(selectedPreview?.Candidate.PackageEvidence, selected);
         if (state.RunSpec.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence))
         {
             selectedInventory ??= ReadLatestComboInventory(runDirectory, state, selected);
@@ -65,7 +76,11 @@ public sealed partial class AgentRunStore
         var lost = state.RunSpec.Constraints.RequiredPackages.Where(package =>
             !AgentComboInventory.HasRequiredCards(selected.Entries, package)).Select(package => package.Id).ToArray();
         var unverified = blockers.Except(lost, StringComparer.Ordinal).ToArray();
-        uncertainties.AddRange(unverified.Select(id => $"Required package '{id}' could not be verified."));
+        uncertainties.AddRange(unverified.Select(id =>
+            selectedInventory?.Proof?.PackageResults.Any(result => result.PackageId == id
+                && result.Status == AgentSpellbookPackageStatus.NotListed) == true
+                ? $"Required package '{id}' was not listed by Spellbook."
+                : $"Required package '{id}' could not be verified."));
 
         var assessment = selectedPreview;
         var evaluation = assessment?.Evaluation;
@@ -174,6 +189,40 @@ public sealed partial class AgentRunStore
                     .Select(goal => $"Goal {goal.GoalIndex}: {goal.Reason}"));
     }
 
+    private static HashSet<(string Tool, string ParameterHash, DateTimeOffset ObservedAt, AgentEvidenceStatus Status, string Reason)>
+        ReadSpellbookProofDiagnostics(string runDirectory, AgentRunState state)
+    {
+        var observations = state.Reservations.Where(reservation => reservation.Operation == AgentOperation.Observe)
+            .Select(reservation => reservation.ReservationId).ToHashSet();
+        var diagnostics = new HashSet<(string, string, DateTimeOffset, AgentEvidenceStatus, string)>();
+        foreach (var hash in state.BlobHashes)
+        {
+            var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash);
+            if (bytes is null)
+            {
+                continue;
+            }
+
+            using var document = JsonDocument.Parse(bytes);
+            var blob = document.RootElement;
+            if (blob.ValueKind != JsonValueKind.Object || !blob.TryGetProperty("comboInventory", out _)
+                || !blob.TryGetProperty("evidenceId", out var evidenceId) || evidenceId.ValueKind != JsonValueKind.String
+                || !evidenceId.TryGetGuid(out var id) || !observations.Contains(id))
+            {
+                continue;
+            }
+
+            var evidence = blob.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
+            if (evidence is { Tool: "spellbook", Provider: AgentProvider.Spellbook, ComboInventory.Proof: not null }
+                && !string.IsNullOrWhiteSpace(evidence.Diagnostic))
+            {
+                diagnostics.Add((evidence.Tool, evidence.ParameterHash, evidence.ObservedAt, evidence.Status, evidence.Diagnostic));
+            }
+        }
+
+        return diagnostics;
+    }
+
     private static AgentAppliedRevisionOutcome SummarizeApplied(
         string runDirectory, AgentRunState state, AgentRunDecision decision, AgentRevisionPreview? preview,
         AgentComboInventory? inventory, List<string> uncertainties, bool isInSelectedLineage)
@@ -187,7 +236,7 @@ public sealed partial class AgentRunStore
         var removes = preview?.Changes.Removes ?? AddedQuantities(revision, parent);
         if (removes.Count > 0)
         {
-            inventory ??= UsableInventory(preview?.Baseline.PackageEvidence)
+            inventory ??= UsableInventory(preview?.Baseline.PackageEvidence, parent)
                 ?? ReadLatestComboInventory(runDirectory, state, parent);
         }
 
@@ -222,14 +271,17 @@ public sealed partial class AgentRunStore
     private static T? ReadOutcomeEvidence<T>(string runDirectory, AgentRunDecision? decision) where T : class =>
         decision?.EvidenceHashes.FirstOrDefault() is { } hash ? LoadRevisionArtifact<T>(runDirectory, hash) : null;
 
-    private static AgentComboInventory? UsableInventory(AgentEvidence<AgentComboInventory>? evidence) =>
+    private static AgentComboInventory? UsableInventory(
+        AgentEvidence<AgentComboInventory>? evidence, AgentDeckRevision revision) =>
         evidence is
         {
             Provider: AgentProvider.Spellbook,
             Status: AgentEvidenceStatus.Available or AgentEvidenceStatus.Partial or AgentEvidenceStatus.NoData,
             Freshness: AgentEvidenceFreshness.Fresh,
             Result.MatchesDeckRevision: true
-        } ? evidence.Result : null;
+        } && (evidence.DeckHash is null || (evidence.DeckHash == revision.DeckHash
+            && evidence.DeckRevisionId == revision.RevisionId && evidence.IntentRevisionId == revision.IntentRevisionId))
+            ? evidence.Result : null;
 
     private static void NoteDegradedEvidence(AgentEvaluationRevision revision, List<string> uncertainties)
     {

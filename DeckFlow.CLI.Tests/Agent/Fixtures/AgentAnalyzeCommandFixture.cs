@@ -31,16 +31,41 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     private readonly AgentRunStore _store;
     private readonly bool _goldfish;
     private readonly RecordingSpellbook _spellbook = new();
+    private readonly string? _spellbookProofResponse;
     private readonly IAgentGoalEvidenceProducer? _goalEvidenceProducer;
     private Guid _observingRevisionId;
 
     internal AgentAnalyzeCommandFixture(bool goldfish = false, int proposals = 12, AgentGoal? goal = null,
         IAgentGoalEvidenceProducer? goalEvidenceProducer = null, bool sealBudgetAtSystemTime = false)
+        : this(AgentMode.Analyze, null, goldfish, proposals, goal, goalEvidenceProducer, sealBudgetAtSystemTime)
+    {
+    }
+
+    internal AgentAnalyzeCommandFixture(AgentMode mode, string? sealedParameterValue, bool goldfish = false,
+        int proposals = 12, AgentGoal? goal = null, IAgentGoalEvidenceProducer? goalEvidenceProducer = null,
+        bool sealBudgetAtSystemTime = false, int spellbookProofPackageCount = 0, int spellbookWitnessRow = 21)
     {
         _goldfish = goldfish;
         _goalEvidenceProducer = goalEvidenceProducer;
-        var entries = goldfish ? Deck(100, Card(PackageCardId)) : Deck(100);
+        var entries = goldfish || spellbookProofPackageCount > 0 ? Deck(100, Card(PackageCardId)) : Deck(100);
         var request = Request(AgentMode.Analyze, entries);
+        if (mode != AgentMode.Analyze)
+        {
+            request = Request(mode, entries);
+        }
+        if (sealedParameterValue is not null)
+        {
+            request = request with
+            {
+                ToolSettings = request.ToolSettings with
+                {
+                    Parameters = new Dictionary<string, string>(request.ToolSettings.Parameters)
+                    {
+                        ["fixtureParameter"] = sealedParameterValue,
+                    },
+                },
+            };
+        }
         if (goldfish)
         {
             request = request with
@@ -62,6 +87,25 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
                     ? permission with { AllowedData = [.. permission.AllowedData, AgentProviderData.CardId] } : permission).ToArray()
             };
         }
+        if (spellbookProofPackageCount > 0)
+        {
+            request = request with
+            {
+                Constraints = new AgentConstraints
+                {
+                    RequiredPackages = Enumerable.Range(1, spellbookProofPackageCount).Select(index => new AgentRequiredPackage
+                    {
+                        Id = $"{PackageId}-{index}",
+                        Cards = [Card(PackageCardId)],
+                        RequiresSpellbookEvidence = true,
+                    }).ToArray(),
+                },
+            };
+            var rows = Enumerable.Range(1, spellbookWitnessRow + 2).Select(index => AgentComboInventoryTests.ProofRow(index,
+                index < spellbookWitnessRow ? "Island" : PackageCardName));
+            _spellbookProofResponse = AgentComboInventoryTests.ProofResponse(rows);
+        }
+
         if (goal is not null)
         {
             request = request with { Goals = [goal] };
@@ -120,6 +164,13 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     internal string DataDirectory => _root;
     internal AgentDeckRevision Initial { get; }
     internal AgentRunState State => Value(_store.Open(RunId.ToString("D")));
+    internal JsonElement ReadObservationEvidence(Guid evidenceId)
+    {
+        var runId = RunId.ToString("D");
+        return Assert.Single(State.BlobHashes.Select(hash => Value(_store.ReadBlob(runId, hash))), blob =>
+            blob.TryGetProperty("evidenceId", out var id) && id.GetGuid() == evidenceId);
+    }
+
     internal IReadOnlyList<DeckEntry> SpellbookEntries => _spellbook.Entries;
     internal int CategoryExecutions { get; private set; }
 
@@ -295,9 +346,9 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
             else
             {
                 Assert.Equal("spellbook", invocation.Tool);
-                using var services = new ServiceCollection()
-                    .AddSingleton<ICommanderSpellbookService>(_spellbook)
-                    .BuildServiceProvider();
+                using var services = _spellbookProofResponse is { } response
+                    ? AgentComboInventoryTests.CreateSpellbookFixtureHost(_root, invocation.SpellbookProofTargets, response)
+                    : new ServiceCollection().AddSingleton<ICommanderSpellbookService>(_spellbook).BuildServiceProvider();
                 var outcome = await invoke(services, token);
                 Assert.Null(outcome.ErrorMessage);
                 data = outcome.Data;

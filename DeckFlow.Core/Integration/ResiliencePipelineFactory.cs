@@ -178,7 +178,7 @@ public static class ResiliencePipelineFactory
     }
 
     /// <summary>Spellbook: Retry(3, exponential+jitter), AttemptTimeout(10s), CB(50% / 30s).</summary>
-    private static void BuildSpellbook(ResiliencePipelineBuilder<RestResponse> builder) => builder
+    internal static void BuildSpellbook(ResiliencePipelineBuilder<RestResponse> builder) => builder
         .AddRetry(new RetryStrategyOptions<RestResponse>
         {
             MaxRetryAttempts = 3,

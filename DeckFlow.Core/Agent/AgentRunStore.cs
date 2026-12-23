@@ -684,6 +684,7 @@ public sealed partial class AgentRunStore
             var evidence = document.RootElement.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
             if (evidence is { Provider: AgentProvider.Spellbook, ComboInventory.MatchesDeckRevision: true }
                 && evidence.DeckRevisionId == revision.RevisionId && evidence.IntentRevisionId == revision.IntentRevisionId
+                && (evidence.DeckHash is null || evidence.DeckHash == revision.DeckHash)
                 && (latest is null || evidence.ObservedAt >= latest.ObservedAt))
             {
                 latest = evidence;

@@ -1,8 +1,12 @@
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Checks the provenance and comparability of normalized evaluation observations.</summary>
-internal static class AgentEvaluationEvidence
+public static class AgentEvaluationEvidence
 {
+    internal const int LegacySchemaVersion = 1;
+    /// <summary>The schema version written for current agent observations.</summary>
+    public const int ObservationSchemaVersion = 2;
+
     internal static string? Check<T>(
         AgentEvaluationRequest request,
         AgentDeckRevision revision,
@@ -18,7 +22,8 @@ internal static class AgentEvaluationEvidence
             yield break;
         }
 
-        if (evidence.DeckRevisionId != revision.RevisionId || evidence.IntentRevisionId != revision.IntentRevisionId)
+        if (evidence.DeckRevisionId != revision.RevisionId || evidence.IntentRevisionId != revision.IntentRevisionId
+            || (evidence.DeckHash is { } deckHash && deckHash != revision.DeckHash))
         {
             yield return "Observation belongs to a different deck or intent revision.";
         }
@@ -32,7 +37,8 @@ internal static class AgentEvaluationEvidence
             yield return "Observation is unavailable, stale or incomplete.";
         }
 
-        if (evidence.SchemaVersion != 1 || evidence.EvidenceId == Guid.Empty || string.IsNullOrWhiteSpace(evidence.Tool)
+        if (evidence.SchemaVersion is not (LegacySchemaVersion or ObservationSchemaVersion)
+            || evidence.EvidenceId == Guid.Empty || string.IsNullOrWhiteSpace(evidence.Tool)
             || evidence.Tool.Contains("goldfish", StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(evidence.ParameterHash))
         {

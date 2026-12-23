@@ -1,6 +1,7 @@
 using DeckFlow.Core.CutLab;
 using DeckFlow.Web.Services.CutLab;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Normalization;
@@ -546,7 +547,8 @@ internal sealed class AgentCommandSession(
                 var identities = revision.Entries.Select(entry => entry.CardId).Distinct()
                     .ToDictionary(id => catalog.Names[id], catalog.Identity, StringComparer.Ordinal);
                 var entries = revision.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
-                return AgentCommandException.Require(await observation.ObserveSpellbookAsync(source, entries, identities, cancellationToken));
+                var evidence = AgentCommandException.Require(await observation.ObserveSpellbookAsync(source, entries, identities, cancellationToken));
+                return ProjectSpellbookEvidenceForOutput(evidence);
             case AgentObservationSession.Discover:
                 return AgentCommandException.Require(await observation.ObserveDiscoverAsync(source, new CardDiscoveryRequest
                 {
@@ -562,6 +564,25 @@ internal sealed class AgentCommandSession(
 
                 return AgentCommandException.Require(await observation.ObserveCommanderCategoriesAsync(source, commanderNames[0], cancellationToken));
         }
+    }
+
+    private static JsonObject ProjectSpellbookEvidenceForOutput(AgentEvidence<ObservedSpellbook> evidence)
+    {
+        // Why: The revision hash is stored for provenance. Keep the existing output shape and omit private settings.
+        var output = JsonSerializer.SerializeToNode(evidence with { DeckHash = null }, AgentCommandJson.Output)!.AsObject();
+        var settings = output["settings"]!.AsObject();
+        settings.Remove("parameters");
+        settings.Remove("seed");
+        if (output["comboInventory"]?["proof"]?["packageResults"] is JsonArray packageResults)
+        {
+            // Why: Stored evidence retains witnesses for the gate. Stdout carries the package verdicts.
+            foreach (var package in packageResults)
+            {
+                package!.AsObject().Remove("witnesses");
+            }
+        }
+
+        return output;
     }
 
     internal object Compare(Request request)

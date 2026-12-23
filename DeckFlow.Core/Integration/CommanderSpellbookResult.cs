@@ -14,6 +14,10 @@ public sealed record CommanderSpellbookResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SpellbookResultTruncation? Truncation { get; init; }
 
+    /// <summary>Gets the submission and scan evidence for a proof-mode lookup.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CommanderSpellbookProof? Proof { get; init; }
+
     /// <summary>Two-card combos selected from all included variants during parsing.</summary>
     internal IReadOnlyList<TwoCardCombo>? TwoCardCombos { get; init; }
 }

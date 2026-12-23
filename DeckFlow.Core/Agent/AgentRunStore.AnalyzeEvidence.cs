@@ -60,25 +60,7 @@ public sealed partial class AgentRunStore
                 }
                 else if (envelope.Provider == AgentProvider.Spellbook && envelope.ComboInventory is { } inventory)
                 {
-                    KeepLatest(packages, versionId, new AgentEvidence<AgentComboInventory>
-                    {
-                        SchemaVersion = envelope.SchemaVersion,
-                        EvidenceId = id,
-                        ReusedEvidenceId = envelope.ReusedEvidenceId,
-                        Tool = envelope.Tool,
-                        Provider = envelope.Provider,
-                        DeckRevisionId = versionId,
-                        IntentRevisionId = revision.IntentRevisionId,
-                        ParameterHash = envelope.ParameterHash,
-                        Settings = envelope.Settings,
-                        SolverVersion = envelope.SolverVersion,
-                        ObservedAt = envelope.ObservedAt,
-                        Fingerprint = envelope.Fingerprint,
-                        Status = envelope.Status,
-                        Freshness = envelope.Freshness,
-                        Completeness = envelope.Completeness,
-                        Result = inventory
-                    });
+                    KeepLatest(packages, versionId, AgentPackageEvidence.FromObservation(envelope, inventory));
                 }
                 else if (int.TryParse(envelope.Settings.Parameters.GetValueOrDefault("goalIndex"), NumberStyles.None,
                              CultureInfo.InvariantCulture, out var index))

@@ -22,7 +22,8 @@ internal static class AgentToolHost
 
     internal static ServiceProvider Build(AgentToolHostOptions options, AgentObservationRequestBudget? requestBudget,
         IReadOnlyDictionary<string, bool>? sealedFlags = null, bool needsLocalKnowledge = true,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        IReadOnlyList<IReadOnlyList<string>>? proofTargets = null)
     {
         var dataDir = options.DataDir;
         var knowledgePath = Path.Combine(dataDir, "category-knowledge.db");
@@ -59,7 +60,7 @@ internal static class AgentToolHost
         }
 
         services.AddDeckFlowResiliencePipelines();
-        services.AddDeckFlowScryfallServices(includeAgentDetail: true);
+        services.AddDeckFlowScryfallServices(includeAgentDetail: true, proofTargets: proofTargets);
         if (requestBudget is not null)
         {
             services.AddSingleton<ICardDiscoveryProvider, AgentObservationDiscoveryProvider>();

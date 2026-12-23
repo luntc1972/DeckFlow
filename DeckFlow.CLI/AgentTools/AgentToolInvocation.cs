@@ -10,6 +10,8 @@ public sealed record AgentToolInvocation(string Tool, AgentKnowledgeSource Knowl
 {
     internal Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? ConfigureServices { get; init; }
 
+    internal IReadOnlyList<IReadOnlyList<string>>? SpellbookProofTargets { get; init; }
+
     /// <summary>Whether this tool reads category knowledge and requires production preflight.</summary>
     public bool RequiresKnowledge { get; init; } = true;
 

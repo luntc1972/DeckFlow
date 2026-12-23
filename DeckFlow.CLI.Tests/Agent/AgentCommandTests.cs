@@ -15,6 +15,7 @@ using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Tests.Agent.Fixtures;
+using DeckFlow.Core.Tests.AgentTools;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -2561,14 +2562,32 @@ public sealed partial class AgentCommandTests
 
             if (_requests is { } requests)
             {
-                return new AgentObservationSession(store, runId, root, root, Clock, name => name switch
+                return new AgentObservationSession(store, runId, root, root, Clock, GetEnvironment,
+                    execute: (invocation, invoke, budget, token) =>
+                    {
+                        var runner = new AgentToolRunner(
+                            options => AgentToolHost.Build(options, budget, State.RunSpec.ToolSettings.FeatureFlags,
+                                needsLocalKnowledge: invocation.Tool is not ("spellbook" or "candidates" or "goldfish")
+                                    && (!AgentObservationSession.IsDeckTool(invocation.Tool)
+                                        || invocation.Tool is "cutlab" or "manabase" or "category-suggest"),
+                                configureServices: services =>
+                                {
+                                    invocation.ConfigureServices?.Invoke(services);
+                                    services.UseIsolatedSpellbookPipeline();
+                                }, proofTargets: invocation.SpellbookProofTargets),
+                            (_, _) => Task.CompletedTask, GetEnvironment, TextWriter.Null, TextWriter.Null);
+                        return runner.RunStructuredAsync(invocation, invoke, token);
+                    },
+                    transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards,
+                        spellbookStatusCode: _spellbookStatusCode),
+                    sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags);
+
+                static string? GetEnvironment(string name) => name switch
                 {
                     CategoryKnowledgeApiClientOptions.UrlEnvVar => $"https://{DeckToolTransport.CategoryHost}",
                     CategoryKnowledgeApiClientOptions.KeyEnvVar => "fixture-key",
                     _ => null,
-                }, transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards,
-                    spellbookStatusCode: _spellbookStatusCode),
-                    sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags);
+                };
             }
 
             return new AgentObservationSession(store, runId, root, null, Clock, _ => null,

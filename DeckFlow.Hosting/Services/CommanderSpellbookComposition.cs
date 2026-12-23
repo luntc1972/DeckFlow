@@ -23,6 +23,7 @@ internal static class CommanderSpellbookComposition
     /// <param name="logger">Optional logger; a null logger is a no-op inside the service.</param>
     /// <param name="postJsonAsync">Optional POST override, used even when a transport exists.</param>
     /// <param name="includeAgentDetail">Whether combo detail is requested for agent use.</param>
+    /// <param name="proofTargets">Sealed package entry names, or null to use the standard lookup.</param>
     internal static CommanderSpellbookService Create(
         IHttpClientFactory httpClientFactory,
         ResiliencePipelineProvider<string> pipelineProvider,
@@ -30,7 +31,8 @@ internal static class CommanderSpellbookComposition
         ICanonicalCardNameResolver canonicalCardNameResolver,
         ILogger? logger = null,
         Func<string, CancellationToken, Task<string?>>? postJsonAsync = null,
-        bool includeAgentDetail = false)
+        bool includeAgentDetail = false,
+        IReadOnlyList<IReadOnlyList<string>>? proofTargets = null)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(pipelineProvider);
@@ -45,7 +47,8 @@ internal static class CommanderSpellbookComposition
             canonicalCardNameResolver,
             postJsonAsync ?? transport.PostJsonAsync,
             logger,
-            includeAgentDetail);
+            includeAgentDetail,
+            proofTargets);
     }
 
     private sealed class MemoryCacheAdapter(IMemoryCache memoryCache) : ICommanderSpellbookCache

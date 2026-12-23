@@ -19,6 +19,8 @@ using DeckFlow.Web.Services.Scryfall;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Polly.CircuitBreaker;
+using Polly.Registry;
 using System.Net;
 using System.Text;
 using Xunit;
@@ -115,6 +117,7 @@ public sealed class AgentToolHostTests : IDisposable
         using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod), requestBudget: null,
             configureServices: services =>
             {
+                services.UseIsolatedSpellbookPipeline();
                 services.AddSingleton<ICanonicalCardNameResolver>(new FixtureCanonicalNames());
                 services.AddHttpClient("commander-spellbook")
                     .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -128,6 +131,58 @@ public sealed class AgentToolHostTests : IDisposable
             [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }]);
 
         Assert.Equal(0, result?.Truncation?.IncludedTotal);
+    }
+
+    /// <summary>Verifies that an open Spellbook circuit affects only the host that opened it.</summary>
+    [Fact]
+    public async Task Build_OpenSpellbookCircuit_DoesNotAffectFreshHost()
+    {
+        var failedRequests = 0;
+        using var failingHost = BuildHost(_ =>
+        {
+            failedRequests++;
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        }, new ImmediateRetryClock());
+        var failingTransport = Transport(failingHost);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => failingTransport.PostJsonAsync("{}", CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(() => failingTransport.PostJsonAsync("{}", CancellationToken.None));
+        await Assert.ThrowsAnyAsync<BrokenCircuitException>(() => failingTransport.PostJsonAsync("{}", CancellationToken.None));
+        Assert.Equal(10, failedRequests);
+
+        await Assert.ThrowsAnyAsync<BrokenCircuitException>(() => failingTransport.PostJsonAsync("{}", CancellationToken.None));
+        Assert.Equal(10, failedRequests);
+
+        using var healthyHost = BuildHost(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        });
+        Assert.Equal("{}", await Transport(healthyHost).PostJsonAsync("{}", CancellationToken.None));
+
+        ServiceProvider BuildHost(Func<HttpRequestMessage, HttpResponseMessage> respond, TimeProvider? clock = null) =>
+            AgentToolHost.Build(Options(AgentKnowledgeSource.Prod), requestBudget: null, configureServices: services =>
+            {
+                services.UseIsolatedSpellbookPipeline(clock);
+                services.AddHttpClient("commander-spellbook")
+                    .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(respond));
+            });
+
+        static CommanderSpellbookTransport Transport(IServiceProvider host) => new(
+            () => host.GetRequiredService<IHttpClientFactory>().CreateClient("commander-spellbook"),
+            host.GetRequiredService<ResiliencePipelineProvider<string>>());
+    }
+
+    /// <summary>Keeps the breaker clock fixed while dispatching retry delays immediately.</summary>
+    private sealed class ImmediateRetryClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state,
+                dueTime == TimeSpan.FromSeconds(10) || dueTime == Timeout.InfiniteTimeSpan
+                    ? Timeout.InfiniteTimeSpan
+                    : TimeSpan.Zero,
+                period);
     }
 
     private sealed class FixtureCanonicalNames : ICanonicalCardNameResolver

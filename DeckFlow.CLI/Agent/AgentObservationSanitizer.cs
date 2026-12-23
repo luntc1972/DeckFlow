@@ -49,7 +49,7 @@ internal sealed class AgentObservationSanitizer : IAgentObservationSanitizer
     private static bool IsCategoryEvidence(string evidence) =>
         evidence.StartsWith(CommanderCategoryPrefix, StringComparison.Ordinal);
 
-    private static AgentComboPath? ToAgentPath(SpellbookComboInventory? inventory) =>
+    internal static AgentComboPath? ToAgentPath(SpellbookComboInventory? inventory) =>
         inventory is null
             ? null
             : new AgentComboPath

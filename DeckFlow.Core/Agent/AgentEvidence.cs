@@ -8,7 +8,7 @@ namespace DeckFlow.Core.Agent;
 public sealed record AgentEvidence<T>
 {
     /// <summary>Evidence schema version.</summary>
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; init; } = AgentEvaluationEvidence.LegacySchemaVersion;
 
     /// <summary>Unique evidence identifier.</summary>
     public Guid EvidenceId { get; init; }

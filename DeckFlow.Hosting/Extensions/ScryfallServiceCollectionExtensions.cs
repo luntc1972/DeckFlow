@@ -32,8 +32,11 @@ public static class ScryfallServiceCollectionExtensions
     /// </remarks>
     /// <param name="services">DI service collection.</param>
     /// <param name="includeAgentDetail">Whether Spellbook lookups include inventory details and totals beyond the display caps.</param>
+    /// <param name="proofTargets">Sealed package entry names, or null to use the standard lookup.</param>
     /// <returns>The same service collection, for chaining.</returns>
-    public static IServiceCollection AddDeckFlowScryfallServices(this IServiceCollection services, bool includeAgentDetail = false)
+    public static IServiceCollection AddDeckFlowScryfallServices(
+        this IServiceCollection services, bool includeAgentDetail = false,
+        IReadOnlyList<IReadOnlyList<string>>? proofTargets = null)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -98,7 +101,8 @@ public static class ScryfallServiceCollectionExtensions
                 sp.GetRequiredService<IMemoryCache>(),
                 sp.GetRequiredService<ICanonicalCardNameResolver>(),
                 sp.GetService<ILoggerFactory>()?.CreateLogger(CommanderSpellbookComposition.LoggerCategory),
-                includeAgentDetail: includeAgentDetail));
+                includeAgentDetail: includeAgentDetail,
+                proofTargets: proofTargets));
         services.AddSingleton<IScryfallSetService>(sp =>
             new ScryfallSetService(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),

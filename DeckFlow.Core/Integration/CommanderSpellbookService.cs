@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +23,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     private readonly ILogger _logger;
     private readonly Func<string, CancellationToken, Task<string?>> _postJsonAsync;
     private readonly bool _includeAgentDetail;
+    private readonly IReadOnlyList<IReadOnlyList<string>>? _proofTargets;
 
     /// <summary>Creates the service over a typed cache, name resolver and Spellbook POST delegate.</summary>
     /// <param name="memoryCache">Typed cache with absolute expiration.</param>
@@ -28,12 +31,14 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     /// <param name="postJsonAsync">Posts a request body to Spellbook and returns the response JSON.</param>
     /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <param name="includeAgentDetail">Whether parsed combos carry agent inventory detail.</param>
+    /// <param name="proofTargets">Sealed package entry names, or null to use the standard lookup.</param>
     public CommanderSpellbookService(
         ICommanderSpellbookCache memoryCache,
         ICanonicalCardNameResolver canonicalCardNameResolver,
         Func<string, CancellationToken, Task<string?>> postJsonAsync,
         ILogger? logger = null,
-        bool includeAgentDetail = false)
+        bool includeAgentDetail = false,
+        IReadOnlyList<IReadOnlyList<string>>? proofTargets = null)
     {
         ArgumentNullException.ThrowIfNull(memoryCache);
         ArgumentNullException.ThrowIfNull(canonicalCardNameResolver);
@@ -43,13 +48,38 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         _logger = logger ?? NullLogger.Instance;
         _postJsonAsync = postJsonAsync;
         _includeAgentDetail = includeAgentDetail;
+        _proofTargets = proofTargets;
     }
 
     /// <inheritdoc/>
+    public Task<CommanderSpellbookResult?> FindCombosAsync(
+        IReadOnlyList<DeckEntry> entries,
+        CancellationToken cancellationToken = default) =>
+        FindCombosAsync(entries, cancellationToken, hasAmbiguousIdentity: false);
+
+    /// <summary>Looks up combos and accounts for ambiguous deck identities when collecting proof.</summary>
+    /// <param name="entries">The deck entries to submit.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <param name="hasAmbiguousIdentity">Whether distinct deck names resolved to the same card ID.</param>
     public async Task<CommanderSpellbookResult?> FindCombosAsync(
         IReadOnlyList<DeckEntry> entries,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken,
+        bool hasAmbiguousIdentity)
     {
+        HashSet<SpellbookScanFailure>? scanFailures = null;
+        Dictionary<string, string>? pendingCanonicalNames = null;
+        if (_proofTargets is not null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            scanFailures = [];
+            if (hasAmbiguousIdentity)
+            {
+                scanFailures.Add(SpellbookScanFailure.AmbiguousIdentity);
+            }
+
+            pendingCanonicalNames = new(StringComparer.Ordinal);
+        }
+
         var commanders = entries
             .Where(e => string.Equals(e.Board, "commander", StringComparison.OrdinalIgnoreCase))
             .Select(e => ToSpellbookName(e.Name))
@@ -69,9 +99,10 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         IReadOnlyDictionary<string, string> sentNames;
         try
         {
-            sentNames = await ResolveSentNamesAsync(main, cancellationToken).ConfigureAwait(false);
+            sentNames = await ResolveSentNamesAsync(main, cancellationToken, scanFailures, pendingCanonicalNames)
+                .ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (scanFailures is null && cancellationToken.IsCancellationRequested)
         {
             // Why: Caller cancellation returns null, as it already does during the Spellbook POST.
             return null;
@@ -87,21 +118,52 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
 
         // Why: Results depend on sent names, so aliases share cached results and resolved calls bypass fail-open entries.
         var cacheKey = $"spellbook:{_includeAgentDetail}:{string.Join("|", commanders)}::{string.Join("|", main)}";
-        if (_memoryCache.TryGetValue<CommanderSpellbookResult>(cacheKey, out var cached) && cached is not null)
+        if (scanFailures is null && _memoryCache.TryGetValue<CommanderSpellbookResult>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }
 
-        var requestBody = BuildRequestJson(commanders, main);
+        IReadOnlyList<SpellbookSubmittedCard>? submission = null;
+        SpellbookSubmissionFailure? coverageFailure = null;
+        string? requestHash = null;
+        string requestBody;
+        if (scanFailures is null)
+        {
+            requestBody = BuildRequestJson(commanders, main);
+        }
+        else
+        {
+            // Why: Coverage and the wire body must use the same quantities and zone assignments.
+            (submission, coverageFailure) = BuildSubmission(entries, sentNames, commanders);
+            var requestBytes = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                commanders = submission.Where(card => card.Zone == "commanders")
+                    .Select(card => new { card = card.Name, quantity = card.Quantity }),
+                main = submission.Where(card => card.Zone == "main")
+                    .Select(card => new { card = card.Name, quantity = card.Quantity }),
+            });
+            requestHash = Convert.ToHexStringLower(SHA256.HashData(requestBytes));
+            requestBody = Encoding.UTF8.GetString(requestBytes);
+        }
+
         string? responseJson;
         try
         {
             responseJson = await _postJsonAsync(requestBody, cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (scanFailures is not null)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Commander Spellbook API call failed; continuing without combo data.");
             return null;
+        }
+
+        if (scanFailures is not null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         if (string.IsNullOrWhiteSpace(responseJson))
@@ -112,7 +174,37 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         CommanderSpellbookResult? result;
         try
         {
-            result = ParseResponse(responseJson, main, _includeAgentDetail);
+            if (scanFailures is null)
+            {
+                result = ParseResponse(responseJson, main, _includeAgentDetail);
+            }
+            else
+            {
+                var candidates = new List<SpellbookProofCandidate>();
+                result = ParseResponseCore(responseJson, main, _includeAgentDetail, cancellationToken,
+                    submission, _proofTargets, scanFailures, candidates);
+                if (result is not null)
+                {
+                    result = result with
+                    {
+                        Proof = new CommanderSpellbookProof
+                        {
+                            RequestHash = requestHash!,
+                            Submission = submission!,
+                            HasFullCoverage = coverageFailure is null,
+                            CoverageFailure = coverageFailure,
+                            ScanState = scanFailures.Count == 0 ? SpellbookScanState.Complete : SpellbookScanState.Incomplete,
+                            ScanFailures = scanFailures.ToArray(),
+                            // Why: Rows cannot witness a package when the submitted deck identity is ambiguous.
+                            Candidates = hasAmbiguousIdentity ? [] : candidates.ToArray(),
+                        },
+                    };
+                }
+            }
+        }
+        catch (OperationCanceledException) when (scanFailures is not null)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -120,7 +212,19 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return null;
         }
 
-        if (result is not null)
+        if (pendingCanonicalNames is not null)
+        {
+            // Why: A cancelled proof scan must leave the caches untouched.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!hasAmbiguousIdentity)
+            {
+                foreach (var (key, canonical) in pendingCanonicalNames)
+                {
+                    _memoryCache.Set(key, canonical, CacheDuration);
+                }
+            }
+        }
+        else if (result is not null)
         {
             _memoryCache.Set(cacheKey, result, CacheDuration);
         }
@@ -130,7 +234,9 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
 
     private async Task<IReadOnlyDictionary<string, string>> ResolveSentNamesAsync(
         IReadOnlyList<string> main,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HashSet<SpellbookScanFailure>? scanFailures,
+        Dictionary<string, string>? pendingCanonicalNames)
     {
         var names = main.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -138,7 +244,9 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         foreach (var name in names)
         {
             // Why: Per-name entries let decks that differ by a few cards (Cut Lab decide) reuse earlier resolutions instead of calling Scryfall.
-            if (_memoryCache.TryGetValue<string>(CanonicalNameCacheKey(name), out var canonical))
+            // Why: A proof lookup retries negative name-cache entries.
+            if (_memoryCache.TryGetValue<string>(CanonicalNameCacheKey(name), out var canonical)
+                && (scanFailures is null || !string.IsNullOrWhiteSpace(canonical)))
             {
                 if (!string.IsNullOrEmpty(canonical))
                 {
@@ -162,10 +270,24 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             foreach (var name in misses)
             {
                 resolved.TryGetValue(name, out var canonical);
-                _memoryCache.Set(CanonicalNameCacheKey(name), canonical ?? string.Empty, CacheDuration);
+                var cacheKey = CanonicalNameCacheKey(name);
+                if (pendingCanonicalNames is null)
+                {
+                    _memoryCache.Set(cacheKey, canonical ?? string.Empty, CacheDuration);
+                }
+                else
+                {
+                    pendingCanonicalNames[cacheKey] = canonical ?? string.Empty;
+                }
+
                 if (!string.IsNullOrEmpty(canonical))
                 {
                     result[name] = canonical;
+                }
+
+                if (scanFailures is not null && !string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(canonical))
+                {
+                    scanFailures.Add(SpellbookScanFailure.UnresolvedName);
                 }
             }
 
@@ -177,10 +299,61 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         }
         catch (Exception ex)
         {
+            scanFailures?.Add(SpellbookScanFailure.ResolverFailure);
             // Why: A Scryfall outage must not hide combos; null still means Spellbook is unavailable.
             _logger.LogWarning(ex, "Card-name canonicalization failed; sending {CardCount} Commander Spellbook names unresolved.", misses.Count);
             return result;
         }
+    }
+
+    private static (IReadOnlyList<SpellbookSubmittedCard> Cards, SpellbookSubmissionFailure? Failure) BuildSubmission(
+        IReadOnlyList<DeckEntry> entries, IReadOnlyDictionary<string, string> sentNames, IReadOnlyList<string> commanders)
+    {
+        var names = StringComparer.OrdinalIgnoreCase;
+        var main = new Dictionary<string, List<DeckEntry>>(names);
+        var command = new Dictionary<string, List<DeckEntry>>(names);
+        SpellbookSubmissionFailure? failure = null;
+        foreach (var entry in entries)
+        {
+            var isCommander = names.Equals(entry.Board, "commander");
+            if (!isCommander && !names.Equals(entry.Board, "mainboard"))
+            {
+                failure = SpellbookSubmissionFailure.UnrepresentableBoard;
+                continue;
+            }
+
+            var name = ToSpellbookName(entry.Name);
+            if (sentNames.TryGetValue(name, out var canonical) && !string.IsNullOrWhiteSpace(canonical))
+            {
+                name = canonical;
+            }
+
+            if (string.IsNullOrWhiteSpace(name) || (!isCommander && commanders.Contains(name, names)))
+            {
+                failure ??= SpellbookSubmissionFailure.EntryNotSent;
+                continue;
+            }
+
+            var zone = isCommander ? command : main;
+            if (!zone.TryGetValue(name, out var sources))
+            {
+                sources = [];
+                zone.Add(name, sources);
+            }
+
+            sources.Add(entry);
+        }
+
+        IEnumerable<SpellbookSubmittedCard> Cards(Dictionary<string, List<DeckEntry>> zone, string zoneName) =>
+            zone.OrderBy(pair => pair.Key, names).Select(pair => new SpellbookSubmittedCard
+            {
+                Name = pair.Key,
+                Zone = zoneName,
+                Quantity = pair.Value.Sum(entry => entry.Quantity),
+                EntryNames = pair.Value.Select(entry => entry.Name).Distinct(names).ToArray(),
+            });
+
+        return (Cards(command, "commanders").Concat(Cards(main, "main")).ToArray(), failure);
     }
 
     internal static string BuildRequestJson(IReadOnlyList<string> commanders, IReadOnlyList<string> main)
@@ -209,34 +382,104 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     /// <param name="deckCardNames">Raw owned card names, normalized internally with <see cref="CardNormalizer.Normalize"/>.</param>
     /// <param name="includeAgentDetail">Whether to build inventory details and count variants beyond the display caps.</param>
     internal static CommanderSpellbookResult? ParseResponse(
-        string json, IReadOnlyList<string> deckCardNames, bool includeAgentDetail = false)
+        string json, IReadOnlyList<string> deckCardNames, bool includeAgentDetail = false) =>
+        ParseResponseCore(json, deckCardNames, includeAgentDetail, CancellationToken.None, null, null, null, null);
+
+    private static CommanderSpellbookResult? ParseResponseCore(
+        string json, IReadOnlyList<string> deckCardNames, bool includeAgentDetail, CancellationToken cancellationToken,
+        IReadOnlyList<SpellbookSubmittedCard>? submission, IReadOnlyList<IReadOnlyList<string>>? proofTargets,
+        HashSet<SpellbookScanFailure>? scanFailures, List<SpellbookProofCandidate>? candidates)
     {
         var deckCardKeys = new HashSet<string>(deckCardNames.Select(CardNormalizer.Normalize), StringComparer.Ordinal);
+        cancellationToken.ThrowIfCancellationRequested();
         using var doc = JsonDocument.Parse(json);
-        if (!doc.RootElement.TryGetProperty("results", out var results))
+        cancellationToken.ThrowIfCancellationRequested();
+        var results = default(JsonElement);
+        var hasResults = (scanFailures is null || doc.RootElement.ValueKind == JsonValueKind.Object)
+            && doc.RootElement.TryGetProperty("results", out results);
+        if (!hasResults && scanFailures is null)
         {
             return null;
         }
 
+        // Why: Proof scans read one page and need paging information to know whether it is the last.
+        if (scanFailures is not null && doc.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            if (!doc.RootElement.TryGetProperty("next", out var next))
+            {
+                scanFailures.Add(SpellbookScanFailure.PaginationUnknown);
+            }
+            else if (next.ValueKind != JsonValueKind.Null)
+            {
+                scanFailures.Add(SpellbookScanFailure.MoreResults);
+            }
+        }
+
         var twoCardCombos = new List<TwoCardCombo>();
+        var entryNames = submission?.ToDictionary(card => card.Name, card => card.EntryNames, StringComparer.OrdinalIgnoreCase);
+        if (scanFailures is not null && results.ValueKind != JsonValueKind.Object)
+        {
+            results = default;
+        }
+
+        if (scanFailures is not null && (results.ValueKind != JsonValueKind.Object
+            || !results.TryGetProperty("included", out var bucket) || bucket.ValueKind != JsonValueKind.Array))
+        {
+            scanFailures.Add(SpellbookScanFailure.MissingBucket);
+        }
+
         var (included, includedTotal) = ParseCappedVariants<SpellbookCombo>(
             results, "included", MaxIncluded, includeAgentDetail, scanPastCap: true,
-            (variant, includeDisplayDetails) => ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos));
+            (variant, includeDisplayDetails) => scanFailures is null
+                ? ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos)
+                : ParseProofVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos,
+                    entryNames!, proofTargets!, scanFailures, candidates!), cancellationToken);
+        var malformedAlmost = false;
         var (almostIncluded, almostTotal) = ParseCappedVariants<SpellbookAlmostCombo>(
-            results, "almostIncluded", MaxAlmostIncluded, includeAgentDetail, scanPastCap: includeAgentDetail,
-            (variant, includeDisplayDetails) => ParseAlmostVariant(variant, deckCardKeys, includeDisplayDetails, includeAgentDetail));
+            results, "almostIncluded", MaxAlmostIncluded, includeAgentDetail,
+            scanPastCap: includeAgentDetail || scanFailures is not null,
+            (variant, includeDisplayDetails) =>
+            {
+                var eligible = false;
+                try
+                {
+                    var parsed = ParseAlmostVariant(variant, deckCardKeys, includeDisplayDetails, includeAgentDetail,
+                        proofMode: scanFailures is not null, out var malformed, out eligible);
+                    malformedAlmost |= scanFailures is not null && malformed;
+                    return parsed;
+                }
+                catch (Exception ex) when (scanFailures is not null && ex is not OperationCanceledException)
+                {
+                    malformedAlmost = true;
+                    // Why: Invalid overflow details do not erase an already established display cut.
+                    return (!includeDisplayDetails && eligible, null);
+                }
+            }, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        return new CommanderSpellbookResult(included, almostIncluded)
+        // Why: Preserve a proven display cut while tracking malformed rows separately from the included scan.
+        return new CommanderSpellbookResult(included,
+            malformedAlmost ? new IncompleteAlmostIncludedCombos(almostIncluded) : almostIncluded)
         {
             Truncation = new SpellbookResultTruncation
             {
                 IncludedTotal = includedTotal,
                 IncludedReturned = included.Length,
-                AlmostTotal = almostTotal,
+                // Why: A skipped malformed row leaves the total unknown unless read rows already establish a display cut.
+                AlmostTotal = malformedAlmost && almostTotal == almostIncluded.Length ? null : almostTotal,
                 AlmostReturned = almostIncluded.Length,
             },
             TwoCardCombos = twoCardCombos,
         };
+    }
+
+    /// <summary>Gets whether proof-mode parsing skipped a malformed almost-included row.</summary>
+    public static bool HasMalformedAlmostIncludedRows(CommanderSpellbookResult result) =>
+        result.AlmostIncludedCombos is IncompleteAlmostIncludedCombos;
+
+    private sealed class IncompleteAlmostIncludedCombos(SpellbookAlmostCombo[] combos)
+        : System.Collections.ObjectModel.ReadOnlyCollection<SpellbookAlmostCombo>(combos)
+    {
     }
 
     private static (T[] Returned, int? Total) ParseCappedVariants<T>(
@@ -245,9 +488,11 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         int cap,
         bool includeAgentDetail,
         bool scanPastCap,
-        Func<JsonElement, bool, (bool Eligible, T? Combo)> parse) where T : class
+        Func<JsonElement, bool, (bool Eligible, T? Combo)> parse,
+        CancellationToken cancellationToken) where T : class
     {
-        if (!results.TryGetProperty(propertyName, out var array) || array.ValueKind != JsonValueKind.Array)
+        if (results.ValueKind == JsonValueKind.Undefined
+            || !results.TryGetProperty(propertyName, out var array) || array.ValueKind != JsonValueKind.Array)
         {
             return ([], null);
         }
@@ -256,6 +501,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         var total = 0;
         foreach (var variant in array.EnumerateArray())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var includeDisplayDetails = returned.Count < cap;
             if (!includeDisplayDetails && !scanPastCap)
             {
@@ -288,8 +534,135 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         return (returned.ToArray(), includeAgentDetail ? total : null);
     }
 
+    private static (bool Eligible, SpellbookCombo? Combo) ParseProofVariant(
+        JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo> twoCardCombos,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> entryNames, IReadOnlyList<IReadOnlyList<string>> proofTargets,
+        HashSet<SpellbookScanFailure> failures, List<SpellbookProofCandidate> candidates)
+    {
+        try
+        {
+            var valid = ValidateProofRow(variant, failures);
+            if (!valid)
+            {
+                failures.Add(SpellbookScanFailure.MalformedRow);
+            }
+
+            var display = ParseVariant(variant, includeDisplayDetails, includeAgentDetail, twoCardCombos, proofMode: true);
+            if (!valid)
+            {
+                return display;
+            }
+
+            // Why: A row can lack display details past the cap and still affect proof completeness.
+            var hasUsableResults = display.Eligible || ExtractResults(variant, proofMode: true).Count > 0;
+            if (!hasUsableResults)
+            {
+                failures.Add(SpellbookScanFailure.MalformedRow);
+            }
+
+            var mapped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pieceNames = new List<IReadOnlyList<string>>();
+            var allBound = true;
+            foreach (var piece in variant.GetProperty("uses").EnumerateArray())
+            {
+                var name = piece.GetProperty("card").GetProperty("name").GetString()!;
+                if (entryNames.TryGetValue(name, out var names))
+                {
+                    mapped.UnionWith(names);
+                    pieceNames.Add(names);
+                }
+                else
+                {
+                    failures.Add(SpellbookScanFailure.UnboundName);
+                    allBound = false;
+                }
+            }
+
+            if (!allBound || mapped.Count == 0 || !hasUsableResults)
+            {
+                return display;
+            }
+
+            var hasSharedName = pieceNames.Any(names => names.Count > 1);
+            SpellbookCombo? detail = includeAgentDetail ? display.Combo : null;
+            for (var index = 0; index < proofTargets.Count; index++)
+            {
+                if (hasSharedName
+                    ? CouldMatchTarget(mapped, pieceNames, proofTargets[index])
+                    : mapped.SetEquals(proofTargets[index]))
+                {
+                    // Why: Only matching rows need uncapped inventory detail.
+                    detail ??= ParseVariant(variant, includeDisplayDetails: true, includeAgentDetail: true,
+                        twoCardCombos: null, proofMode: true).Combo;
+                    if (detail is null)
+                    {
+                        failures.Add(SpellbookScanFailure.MalformedRow);
+                        break;
+                    }
+
+                    candidates.Add(new SpellbookProofCandidate { TargetIndex = index, Combo = detail });
+                }
+            }
+
+            return display;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Why: Ill-typed included rows must not hide subsequent evidence or count toward display truncation.
+            failures.Add(SpellbookScanFailure.MalformedRow);
+            return (false, null);
+        }
+    }
+
+    private static bool CouldMatchTarget(HashSet<string> mapped, IReadOnlyList<IReadOnlyList<string>> pieceNames,
+        IReadOnlyList<string> target)
+    {
+        var names = new HashSet<string>(target, StringComparer.OrdinalIgnoreCase);
+        // Why: A shared piece can supply several target names, but every piece must supply at least one.
+        return mapped.IsSupersetOf(names) && pieceNames.All(choices => choices.Any(names.Contains));
+    }
+
+    private static bool ValidateProofRow(JsonElement variant, HashSet<SpellbookScanFailure> failures)
+    {
+        if (variant.ValueKind != JsonValueKind.Object
+            || !variant.TryGetProperty("uses", out var uses) || uses.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        var valid = uses.GetArrayLength() > 0;
+        foreach (var piece in uses.EnumerateArray())
+        {
+            if (piece.ValueKind != JsonValueKind.Object)
+            {
+                valid = false;
+                continue;
+            }
+
+            if (!piece.TryGetProperty("card", out var card) || ReadText(card, "name") is null)
+            {
+                failures.Add(SpellbookScanFailure.DroppedPiece);
+                valid = false;
+            }
+
+            valid &= ReadCount(piece, "quantity") is > 0
+                && piece.TryGetProperty("mustBeCommander", out var flag)
+                && flag.ValueKind is JsonValueKind.True or JsonValueKind.False;
+        }
+
+        return valid && variant.TryGetProperty("requires", out var requirements)
+            && requirements.ValueKind == JsonValueKind.Array
+            && requirements.EnumerateArray().All(requirement =>
+                requirement.ValueKind == JsonValueKind.Object
+                && ReadCount(requirement, "quantity") is > 0
+                && requirement.TryGetProperty("template", out var template)
+                && template.ValueKind == JsonValueKind.Object
+                && ReadText(template, "name") is not null);
+    }
+
     private static (bool Eligible, SpellbookCombo? Combo) ParseVariant(
-        JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo> twoCardCombos)
+        JsonElement variant, bool includeDisplayDetails, bool includeAgentDetail, List<TwoCardCombo>? twoCardCombos,
+        bool proofMode = false)
     {
         var cards = ExtractCardNames(variant);
         if (!includeDisplayDetails && !includeAgentDetail && cards.Count != 2)
@@ -297,7 +670,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return (false, null);
         }
 
-        var results = ExtractResults(variant);
+        var results = ExtractResults(variant, proofMode);
         if (cards.Count == 0 || results.Count == 0)
         {
             return (false, null);
@@ -309,7 +682,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             if (cards.Count == 2
                 && ExtractTemplateRequirements(variant, includeInventoryDetails: false).Requirements.Count == 0)
             {
-                twoCardCombos.Add(new TwoCardCombo(cards, results));
+                twoCardCombos?.Add(new TwoCardCombo(cards, results));
             }
 
             return (true, null);
@@ -341,7 +714,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         };
         if (SpellbookTwoCardCombos.CreateIfTwoCard(combo) is { } twoCardCombo)
         {
-            twoCardCombos.Add(twoCardCombo);
+            twoCardCombos?.Add(twoCardCombo);
         }
 
         return (true, combo);
@@ -426,11 +799,16 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     }
 
     private static (bool Eligible, SpellbookAlmostCombo? Combo) ParseAlmostVariant(
-        JsonElement variant, HashSet<string> deckCardNames, bool includeDisplayDetails, bool includeAgentDetail)
+        JsonElement variant, HashSet<string> deckCardNames, bool includeDisplayDetails, bool includeAgentDetail,
+        bool proofMode, out bool malformed, out bool eligible)
     {
+        eligible = false;
         var allCards = ExtractCardNames(variant);
-        var results = ExtractResults(variant);
-        if (allCards.Count == 0 || results.Count == 0)
+        var results = ExtractResults(variant, proofMode);
+        // Why: The shared name extractor omits unnamed pieces for standard lookups.
+        malformed = allCards.Count == 0 || results.Count == 0
+            || (proofMode && allCards.Count != variant.GetProperty("uses").GetArrayLength());
+        if (malformed)
         {
             return (false, null);
         }
@@ -449,7 +827,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return (false, null);
         }
 
-        if (!includeDisplayDetails)
+        eligible = true;
+        if (!includeDisplayDetails && !proofMode)
         {
             return (true, null);
         }
@@ -461,7 +840,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             inventoryDetails = ExtractInventoryDetails(variant, inventoryNames, hasDependencies);
         }
 
-        return (true, new SpellbookAlmostCombo(missing[0], inDeck, results, ExtractInstructions(variant))
+        var combo = new SpellbookAlmostCombo(missing[0], inDeck, results, ExtractInstructions(variant))
         {
             InventoryDetails = inventoryDetails,
             MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
@@ -469,7 +848,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 && identity.ValueKind == JsonValueKind.String
                 ? ParseColorIdentity(identity.GetString())
                 : null,
-        });
+        };
+        return (true, includeDisplayDetails ? combo : null);
     }
 
     // Commander Spellbook variant shape notes for the deferred candidate-matching phase:
@@ -496,16 +876,20 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             .ToList();
     }
 
-    private static IReadOnlyList<string> ExtractResults(JsonElement variant)
+    private static IReadOnlyList<string> ExtractResults(JsonElement variant, bool proofMode)
     {
         if (!variant.TryGetProperty("produces", out var produces) || produces.ValueKind != JsonValueKind.Array)
         {
             return [];
         }
 
+        // Why: Guard ill-typed items only for proof lookups to preserve standard parsing behavior.
         return produces.EnumerateArray()
-            .Select(p => p.TryGetProperty("feature", out var feature)
+            .Select(p => (!proofMode || p.ValueKind == JsonValueKind.Object)
+                && p.TryGetProperty("feature", out var feature)
+                && (!proofMode || feature.ValueKind == JsonValueKind.Object)
                 && feature.TryGetProperty("name", out var name)
+                && (!proofMode || name.ValueKind == JsonValueKind.String)
                 ? name.GetString() ?? string.Empty
                 : string.Empty)
             .Where(n => !string.IsNullOrWhiteSpace(n))

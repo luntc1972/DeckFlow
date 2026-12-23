@@ -5,6 +5,7 @@ using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using Polly.Timeout;
@@ -19,7 +20,6 @@ public sealed partial class AgentObservationSession
     internal const string Discover = "discover";
     private const string Spellbook = SpellbookObservationTool.Name;
     private const string KnowledgeUnavailable = "knowledge-unavailable";
-    private const int EvidenceSchemaVersion = 2;
     private static readonly TimeSpan RemoteReuseWindow = TimeSpan.FromMinutes(1);
 
     private readonly AgentRunStore _store;
@@ -218,18 +218,40 @@ public sealed partial class AgentObservationSession
             Entries = deckEntries,
             CardIds = names.Select(name => resolvedIdentities[name].CardId).ToArray(),
         };
+        var hasAmbiguousIdentity = names.Distinct(StringComparer.OrdinalIgnoreCase)
+            .GroupBy(name => resolvedIdentities[name].CardId)
+            .Any(group => group.Skip(1).Any());
         return ObserveAsync<SpellbookObservationData, ObservedSpellbook>(source, Spellbook, parameters, [],
-            (services, token) => SpellbookObservationTool.RunAsync(services, deckEntries, token),
+            InvokeSpellbookAsync,
             data => (data.Combos.IncludedCombos.Count == 0 && data.Combos.AlmostIncludedCombos.Count == 0,
-                data.Combos.Truncation switch
+                data.Combos.Proof is { } proof
+                    ? ClassifySpellbookProof(data.Combos.Truncation, proof)
+                    : data.Combos.Truncation switch
                 {
                     { IncludedTruncated: true } or { AlmostTruncated: true } => AgentEvidenceCompleteness.Partial,
                     { IncludedTruncated: false, AlmostTruncated: false } => AgentEvidenceCompleteness.Complete,
                     _ => AgentEvidenceCompleteness.Unknown,
                 }),
             cancellationToken,
-            (evidence, spec, revision) => ProjectSpellbookInventory(
-                evidence, spec, revision, deckEntries, resolvedIdentities));
+            (evidence, spec, revision, proof, packageIds, token) => ProjectSpellbookInventory(
+                evidence, spec, revision, deckEntries, resolvedIdentities, proof, packageIds, token),
+            getProofTargets: spec => GetSpellbookProofTargets(spec, deckEntries, resolvedIdentities),
+            hasAmbiguousSpellbookIdentity: hasAmbiguousIdentity);
+
+        async Task<AgentToolOutcome> InvokeSpellbookAsync(IServiceProvider services, CancellationToken token)
+        {
+            // Why: Spellbook receives names; the observation already knows which names share a card ID.
+            if (hasAmbiguousIdentity
+                && services.GetRequiredService<ICommanderSpellbookService>() is CommanderSpellbookService spellbook)
+            {
+                var combos = await spellbook.FindCombosAsync(deckEntries, token, hasAmbiguousIdentity);
+                return combos is null
+                    ? new AgentToolOutcome(null, null, [], "Spellbook combo data is unavailable.")
+                    : new AgentToolOutcome(new SpellbookObservationData(deckEntries, combos), null, [], null);
+            }
+
+            return await SpellbookObservationTool.RunAsync(services, deckEntries, token);
+        }
     }
 
     internal AgentObservationSession ForRevision(Guid revisionId)
@@ -264,7 +286,8 @@ public sealed partial class AgentObservationSession
         Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke,
         Func<TRaw, (bool Empty, AgentEvidenceCompleteness Completeness)> classify,
         CancellationToken cancellationToken,
-        Func<AgentEvidence<T>, AgentRunSpec, AgentDeckRevision, AgentComboInventory>? projectInventory = null,
+        Func<AgentEvidence<T>, AgentRunSpec, AgentDeckRevision, CommanderSpellbookProof?, IReadOnlyList<string>,
+            CancellationToken, AgentComboInventory>? projectInventory = null,
         Func<TRaw, T>? project = null,
         Action<IServiceCollection>? configureServices = null,
         string? settingsFingerprint = null,
@@ -272,7 +295,9 @@ public sealed partial class AgentObservationSession
         Func<TRaw, string?>? partialReason = null,
         bool requiresRuleset = false,
         Func<TRaw, bool>? canCache = null,
-        Func<TRaw, AgentRunState, TRaw>? filterBuildDiscovery = null)
+        Func<TRaw, AgentRunState, TRaw>? filterBuildDiscovery = null,
+        Func<AgentRunSpec, IReadOnlyList<(string PackageId, IReadOnlyList<string> EntryNames)>?>? getProofTargets = null,
+        bool hasAmbiguousSpellbookIdentity = false)
         where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Candidates or Spellbook or Goldfish) && !IsDeckTool(tool))
@@ -379,7 +404,7 @@ public sealed partial class AgentObservationSession
         var remote = discovers || usesSpellbook || usesEdhrec || usesDeckProviders || needsProductionKnowledge;
         var evidence = new AgentEvidence<T>
         {
-            SchemaVersion = EvidenceSchemaVersion,
+            SchemaVersion = AgentEvaluationEvidence.ObservationSchemaVersion,
             EvidenceId = reservation.ReservationId,
             Tool = tool,
             Provider = tool switch
@@ -391,10 +416,12 @@ public sealed partial class AgentObservationSession
                 _ => AgentProvider.Local,
             },
             DeckRevisionId = revision.RevisionId,
+            DeckHash = usesSpellbook ? revision.DeckHash : null,
             IntentRevisionId = revision.IntentRevisionId,
             ParameterHash = parameterHash,
             SolverVersion = goldfish ? AgentGoldfishSimulator.SimulatorVersion : null,
-            Settings = usesSpellbook && state.RunSpec.Mode == AgentMode.Analyze
+            // Why: Spellbook package provenance compares against the full sealed settings.
+            Settings = usesSpellbook
                 ? state.RunSpec.ToolSettings
                 : state.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() },
             ObservedAt = _clock.GetUtcNow(),
@@ -449,6 +476,20 @@ public sealed partial class AgentObservationSession
                 FlagsHash = flagsHash,
             });
 
+            var targets = getProofTargets?.Invoke(state.RunSpec);
+            var proofTargets = targets?.Select(target => target.EntryNames).ToArray();
+            var packageIds = targets?.Select(target => target.PackageId).ToArray() ?? [];
+            if (proofTargets is not null)
+            {
+                // Why: Legacy entries and entries for a different proof projection cannot satisfy this request.
+                key = AgentLocalFingerprint.Hash(new
+                {
+                    key,
+                    AgentSpellbookProof.CurrentProjectionVersion,
+                    Targets = targets!.Select(target => new { target.PackageId, target.EntryNames }).ToArray(),
+                });
+            }
+
             // Read again after reserving so a recent completion from another process can be reused.
             var latest = _store.Open(_runId);
             if (latest.Value is not { } current)
@@ -456,16 +497,26 @@ public sealed partial class AgentObservationSession
                 error = latest.Error!.Value;
                 evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, "Observation state could not be reopened.");
             }
+            // Why: Older Cut Lab observations could cache results with missing combo data as complete (ObservedCutLab test below).
+            // Why: A cached Spellbook proof can predate the check for ambiguous deck identities.
             else if (current.ObservationCache.TryGetValue(key, out var hash)
-                && ReadCached<T>(hash) is { SchemaVersion: EvidenceSchemaVersion } cached
-                // Older Cut Lab observations could cache results with missing combo data as complete.
+                && ReadCached<T>(hash) is { SchemaVersion: AgentEvaluationEvidence.ObservationSchemaVersion } cached
                 && cached.Result is not ObservedCutLab { ComboDataAvailable: false }
+                && (proofTargets is null || !hasAmbiguousSpellbookIdentity)
+                && (proofTargets is null || cached.ComboInventory?.Proof is
+                {
+                    ProjectionVersion: AgentSpellbookProof.CurrentProjectionVersion, Coverage: AgentSpellbookCoverage.Exact,
+                    Scan: AgentSpellbookScan.Complete
+                })
+                && (!usesSpellbook || cached.DeckHash is null || cached.DeckHash == revision.DeckHash)
                 && (!remote || (_clock.GetUtcNow() >= cached.ObservedAt && _clock.GetUtcNow() - cached.ObservedAt < RemoteReuseWindow)))
             {
                 evidence = cached with
                 {
                     EvidenceId = reservation.ReservationId,
                     ReusedEvidenceId = cached.EvidenceId,
+                    // Why: Older cached Spellbook results did not carry a deck hash.
+                    DeckHash = cached.DeckHash ?? evidence.DeckHash,
                     // Why: Older Spellbook evidence could claim completeness without any pre-cap counts.
                     Completeness = cached.Result is ObservedSpellbook { Truncation: null }
                         && cached.Completeness == AgentEvidenceCompleteness.Complete
@@ -483,6 +534,7 @@ public sealed partial class AgentObservationSession
                 {
                     RequiresKnowledge = false,
                     ConfigureServices = configureServices,
+                    SpellbookProofTargets = proofTargets,
                 };
                 var result = await _execute(invocation, invoke, requestBudget, token);
                 ThrowIfExpired(deadline);
@@ -534,25 +586,37 @@ public sealed partial class AgentObservationSession
                         completeness = AgentEvidenceCompleteness.Partial;
                     }
 
-                    var truncated = completeness == AgentEvidenceCompleteness.Partial;
+                    var proofData = proofTargets is not null && payload is SpellbookObservationData { Combos.Proof: not null } spellbook
+                        ? spellbook.Combos : null;
+                    var truncated = proofData is null
+                        ? completeness == AgentEvidenceCompleteness.Partial
+                        : proofData.Truncation is { IncludedTruncated: true } or { AlmostTruncated: true };
                     var suppression = suppressedInput?.Invoke();
-                    var missingData = partialReason?.Invoke(payload);
+                    var missingData = proofData is not null && completeness == AgentEvidenceCompleteness.Partial
+                        ? DescribePartialSpellbookResponse(proofData)
+                        : partialReason?.Invoke(payload);
                     var diagnostic = truncated ? "Provider evidence was truncated." : missingData ?? suppression;
-                    if (missingData is not null && suppression is not null)
+                    if (missingData is not null && (suppression is not null || (proofData is not null && truncated)))
                     {
-                        var combined = $"{missingData} {suppression}";
+                        var combined = suppression is null ? missingData : $"{missingData} {suppression}";
                         diagnostic = truncated ? $"{diagnostic} {combined}" : combined;
                     }
                     if (missingData is not null)
                     {
                         completeness = AgentEvidenceCompleteness.Partial;
-                        warnings = [.. warnings, missingData];
+                        if (proofData is null)
+                        {
+                            warnings = [.. warnings, missingData];
+                        }
                     }
 
                     if (suppression is not null)
                     {
                         completeness = AgentEvidenceCompleteness.Partial;
-                        warnings = [.. warnings, suppression];
+                        if (proofData is null)
+                        {
+                            warnings = [.. warnings, suppression];
+                        }
                     }
 
                     var safePayload = project is null
@@ -578,11 +642,49 @@ public sealed partial class AgentObservationSession
                         },
                         Truncated = truncated,
                         Diagnostic = diagnostic,
-                        Warnings = truncated ? [.. warnings, diagnostic!] : warnings,
+                        Warnings = truncated && proofData is null ? [.. warnings, diagnostic!] : warnings,
                         Fingerprint = remote
                             ? fingerprint with { ResponseHash = AgentLocalFingerprint.Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
                             : fingerprint,
                     };
+                    if (proofData is { Proof: { } proof })
+                    {
+                        var inventory = projectInventory!(evidence, state.RunSpec, revision, proof, packageIds, token);
+                        // Why: Projection can add causes to partial and unknown proof evidence.
+                        if (inventory.Proof is { } projectedProof
+                            && (evidence.Completeness is AgentEvidenceCompleteness.Partial or AgentEvidenceCompleteness.Unknown
+                                || (evidence.Completeness == AgentEvidenceCompleteness.Complete
+                                    && (projectedProof.Scan == AgentSpellbookScan.Incomplete
+                                        || projectedProof.Coverage != AgentSpellbookCoverage.Exact))))
+                        {
+                            var reason = string.Join(" ", new[]
+                            {
+                                truncated ? "Provider evidence was truncated." : null,
+                                DescribePartialSpellbookResponse(proofData, projectedProof),
+                                suppression,
+                            }.OfType<string>());
+                            if (reason.Length > 0)
+                            {
+                                // Why: A diagnostic cannot make a missing included bucket assessable.
+                                var completenessUnknown = evidence.Completeness == AgentEvidenceCompleteness.Unknown;
+                                evidence = evidence with
+                                {
+                                    Status = completenessUnknown ? evidence.Status : AgentEvidenceStatus.Partial,
+                                    Completeness = completenessUnknown ? evidence.Completeness : AgentEvidenceCompleteness.Partial,
+                                    Diagnostic = reason,
+                                    Warnings = [.. evidence.Warnings, reason],
+                                };
+                                if (!completenessUnknown)
+                                {
+                                    // Why: Inventory must assess absence using the downgraded evidence.
+                                    inventory = projectInventory!(evidence, state.RunSpec, revision, proof, packageIds, token);
+                                }
+                            }
+                        }
+
+                        evidence = evidence with { ComboInventory = inventory };
+                    }
+
                     var finalLocalHash = usesLocalKnowledge
                         ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
                     var finalFlagsHash = candidates ? null : await ReadLocalFingerprintAsync("feedback.db", token);
@@ -598,7 +700,9 @@ public sealed partial class AgentObservationSession
                     }
                     // Goldfish resolves current card facts on every call, reusing only the card-facts cache.
                     else if (!goldfish && flagsHash == finalFlagsHash && (canCache?.Invoke(payload) ?? true)
-                        && (evidence.CanAssessRequiredGoal() || (usesSpellbook && !commanderRowsTruncated)))
+                        && (proofTargets is not null
+                            ? evidence.ComboInventory?.Proof is { Coverage: AgentSpellbookCoverage.Exact, Scan: AgentSpellbookScan.Complete }
+                            : evidence.CanAssessRequiredGoal() || (usesSpellbook && !commanderRowsTruncated)))
                     {
                         // Why: A capped Spellbook result still records the combos the provider returned.
                         cacheKey = key;
@@ -606,9 +710,10 @@ public sealed partial class AgentObservationSession
                 }
             }
 
-            if (projectInventory is not null)
+            // Why: Only a fresh raw answer can be projected in proof mode. Reused proofs are already bound.
+            if (projectInventory is not null && (proofTargets is null || evidence.ComboInventory is null))
             {
-                evidence = evidence with { ComboInventory = projectInventory(evidence, state.RunSpec, revision) };
+                evidence = evidence with { ComboInventory = projectInventory(evidence, state.RunSpec, revision, null, [], token) };
             }
 
             ThrowIfExpired(deadline);
@@ -622,7 +727,7 @@ public sealed partial class AgentObservationSession
             evidence = Failed(evidence with { EvidenceId = reservation.ReservationId, ObservedAt = _clock.GetUtcNow() }, status, reason);
             if (projectInventory is not null)
             {
-                evidence = evidence with { ComboInventory = projectInventory(evidence, state.RunSpec, revision) };
+                evidence = evidence with { ComboInventory = projectInventory(evidence, state.RunSpec, revision, null, [], CancellationToken.None) };
             }
         }
 
@@ -654,8 +759,11 @@ public sealed partial class AgentObservationSession
             }
         }
 
+        // Why: Incomplete Spellbook proofs can carry a health reason while completeness stays unknown.
         var incident = evidence.Status is AgentEvidenceStatus.Unavailable or AgentEvidenceStatus.Partial
             or AgentEvidenceStatus.BudgetExpired or AgentEvidenceStatus.Stale
+            || (usesSpellbook && evidence is
+            { Completeness: AgentEvidenceCompleteness.Unknown, Diagnostic: not null, ComboInventory.Proof.Scan: AgentSpellbookScan.Incomplete })
             ? new AgentObservationHealth
             {
                 Source = context.Source,
@@ -676,6 +784,7 @@ public sealed partial class AgentObservationSession
                 || (entry.Tool == tool && entry.ParameterHash == parameterHash)
                 || entry.KnowledgeDependencies.Intersect(knowledgeDependencies, StringComparer.Ordinal).Any())
             .Select(entry => entry.Reason)
+            .Where(reason => !string.IsNullOrWhiteSpace(reason))
             .Distinct(StringComparer.Ordinal);
         evidence = evidence with
         {
@@ -701,7 +810,7 @@ public sealed partial class AgentObservationSession
             options => AgentToolHost.Build(options, budget, _sealedFeatureFlags, needsLocalKnowledge: invocation.Tool != Candidates
                 && (_sealedFeatureFlags is null || (invocation.Tool != Spellbook && invocation.Tool != Goldfish
                     && (!IsDeckTool(invocation.Tool) || UsesDeckToolKnowledge(invocation.Tool)))),
-                configureServices: invocation.ConfigureServices),
+                configureServices: invocation.ConfigureServices, proofTargets: invocation.SpellbookProofTargets),
             _sealedFeatureFlags is null ? CliFeatureFlagServices.InitializeFeatureFlagsAsync : (_, _) => Task.CompletedTask,
             name => name switch
             {
