@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
@@ -1168,7 +1169,10 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             {
                 _logger.LogInformation("re-distill kept existing output for {VideoId} reason={Reason}", naturalKey, classification.Reason);
                 progress?.Report($"kept existing output for {naturalKey}: classifier drop ({classification.Reason})");
-                return DistillVideoOutcome.KeptExisting(llmCalls, llmSpend, naturalKey, "classifier dropped the new distill");
+                var keptReason = string.IsNullOrWhiteSpace(classification.Reason)
+                    ? "classifier dropped the new distill"
+                    : Regex.Replace(classification.Reason.Trim(), @"\s+", " ");
+                return DistillVideoOutcome.KeptExisting(llmCalls, llmSpend, naturalKey, keptReason);
             }
 
             // Why: A targeted refresh keeps the published item even when the classifier advises dropping it.

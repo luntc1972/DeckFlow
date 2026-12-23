@@ -162,13 +162,16 @@ public sealed class ContentKbOrchestratorDistillTests
         var videoStore = new DistillTestVideoStore();
         videoStore.AddPending(SourceId, VideoId, YoutubeVideoId, Transcript);
         videoStore.SetDistillStatus(VideoId, DistillationValidation.DistillStatusDistilled);
-        var distiller = new ConfigurableDistillationService(clipCount: 3, verdict: "drop");
+        var distiller = new ConfigurableDistillationService(clipCount: 3, verdict: "drop")
+        {
+            ClassificationReason = "  off-topic\n\t  vlog  ",
+        };
 
         var result = await CreateOrchestrator(videoStore, distiller).DistillAsync(
             limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [NaturalKey]);
 
         Assert.True(result.Success);
-        Assert.Equal(new KeptDistillVideoResult(NaturalKey, "classifier dropped the new distill"),
+        Assert.Equal(new KeptDistillVideoResult(NaturalKey, "off-topic vlog"),
             Assert.Single(result.KeptVideos));
         Assert.Equal(0, result.VideosDistilled);
         Assert.Equal(0, result.VideosFiltered);
@@ -179,6 +182,27 @@ public sealed class ContentKbOrchestratorDistillTests
         Assert.Equal(0, distiller.CombinedCalls);
         Assert.False(videoStore.ClearDistillOutputCalled);
         Assert.Equal(DistillationValidation.DistillStatusDistilled, await videoStore.GetDistillStatusAsync(VideoId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \n\t ")]
+    public async Task DistillAsync_ClassifierDropsExplicitRedistillWithoutReason_ReportsFallback(string? reason)
+    {
+        var videoStore = new DistillTestVideoStore();
+        videoStore.AddPending(SourceId, VideoId, YoutubeVideoId, Transcript);
+        videoStore.SetDistillStatus(VideoId, DistillationValidation.DistillStatusDistilled);
+        var distiller = new ConfigurableDistillationService(clipCount: 3, verdict: "drop")
+        {
+            ClassificationReason = reason!,
+        };
+
+        var result = await CreateOrchestrator(videoStore, distiller).DistillAsync(
+            limit: 1, dryRun: false, isSubscriptionProvider: true, redistill: true, videoIds: [NaturalKey]);
+
+        Assert.Equal(new KeptDistillVideoResult(NaturalKey, "classifier dropped the new distill"),
+            Assert.Single(result.KeptVideos));
     }
 
     [Theory]

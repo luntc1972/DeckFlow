@@ -344,6 +344,8 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
 
     public int CombinedCalls { get; private set; }
 
+    public string ClassificationReason { get; init; } = "test";
+
     public IReadOnlyList<PrincipleItem> FirstAttemptPrinciples { get; init; } = [];
 
     public ConfigurableDistillationService(int clipCount, string verdict = "keep", bool throwOnClips = false, string? timeoutTranscript = null, int overCapAttempts = 0, string? combinedFailureMessage = null)
@@ -360,7 +362,7 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
         => Task.FromResult(new SummaryResult("summary", new TokenUsage(100, 10)));
 
     public Task<ClassificationResult> ClassifyAsync(string transcript, CancellationToken cancellationToken = default)
-        => Task.FromResult(new ClassificationResult(_verdict, "test"));
+        => Task.FromResult(new ClassificationResult(_verdict, ClassificationReason));
 
     /// <inheritdoc />
     public Task<PrinciplesResult> ExtractPrinciplesAsync(string transcript, CancellationToken cancellationToken = default)
