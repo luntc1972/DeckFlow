@@ -1143,7 +1143,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         bool explicitRedistill = false)
     {
         // Why: Explicit re-distill also delays replacing stored output until publication.
-        targeted |= explicitRedistill;
+        var stagedPublication = targeted || explicitRedistill;
         var naturalKey = GetContentNaturalKey(video);
         var sw = Stopwatch.StartNew();
         var llmCalls = 0;
@@ -1166,7 +1166,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             }
 
             // Why: A targeted refresh keeps the published item even when the classifier advises dropping it.
-            if (classifiedDrop && !targeted)
+            if (classifiedDrop && !stagedPublication)
             {
                 var (naturalKeyType, naturalKeyValue) = GetContentNaturalKeyInfo(video);
                 await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFiltered, classification.Reason, cancellationToken).ConfigureAwait(false);
@@ -1191,7 +1191,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             }
 
             // Why: Targeted distillation preserves the current output until its replacement is ready.
-            if (!targeted)
+            if (!stagedPublication)
             {
                 await _videoStore.ClearDistillOutputAsync(video.Id, cancellationToken).ConfigureAwait(false);
             }
@@ -1255,7 +1255,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             bracketTags = AddUnlimitedForCedh(bracketTags);
             var cardCategoryTags = FilterTags(ContentTagDimension.CardCategory, combined.CardCategory);
 
-            if (!targeted)
+            if (!stagedPublication)
             {
                 await _videoStore.InsertSummaryAsync(video.Id, combined.Summary, cancellationToken).ConfigureAwait(false);
                 var sortOrder = 0;
@@ -1304,7 +1304,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 clips.Clips.Select(clip => (clip.TimestampSeconds, clip.Excerpt)).ToArray(),
                 principles);
             // Why: First distills and scheduled runs keep writing files before the index and status.
-            if (!targeted)
+            if (!stagedPublication)
             {
                 ContentArtifactWriter.WriteFile(_artifactRoot, source.SourceSlug, naturalKey, artifactText);
             }
@@ -1316,7 +1316,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             // one for the same notes.
             var (_, promptBody) = ContentArtifactParser.SplitHeader(artifactText);
             var promptText = ContentKbPromptWrapper.Wrap(video.Title, source.DisplayName, video.VideoUrl, promptBody);
-            if (!targeted && !string.IsNullOrWhiteSpace(promptText))
+            if (!stagedPublication && !string.IsNullOrWhiteSpace(promptText))
             {
                 ContentArtifactWriter.WritePromptFile(_artifactRoot, source.SourceSlug, naturalKey, promptText);
             }
@@ -1342,7 +1342,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 BodySha256 = bodySha256,
             };
             // Why: The targeted path must keep the old revision until the whole publication succeeds.
-            if (targeted)
+            if (stagedPublication)
             {
                 var tags = new Dictionary<string, IReadOnlyList<string>>
                 {
@@ -1374,7 +1374,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             var (distilledKeyType, distilledKeyValue) = GetContentNaturalKeyInfo(video);
             return DistillVideoOutcome.Distilled(llmCalls, llmSpend, distilledKeyType, distilledKeyValue, clips.Clips.Count) with
             {
-                BracketTags = targeted ? bracketTags : null,
+                BracketTags = stagedPublication ? bracketTags : null,
                 ClassifierAdvisory = classifierAdvisory,
             };
         }
@@ -1394,7 +1394,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         {
             var reason = DistillationValidation.NormalizeReason(exception.Message, 300);
             // Why: A targeted failure keeps the previous status so a later preview can retry the item.
-            if (!targeted)
+            if (!stagedPublication)
             {
                 await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFailed, reason, cancellationToken).ConfigureAwait(false);
             }
