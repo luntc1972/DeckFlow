@@ -167,7 +167,9 @@ internal sealed class AgentToolRunner(
                     var preflight = await host.GetRequiredService<CategoryKnowledgePreflight>().RunAsync(cancellationToken);
                     if (!preflight.Ok)
                     {
-                        throw new CategoryKnowledgeUnavailableException(preflight.Reason ?? CategoryKnowledgeUnavailableReason.Unreachable, $"{preflight.Reason}: {preflight.Message}");
+                        var message = structured && preflight.Reason == CategoryKnowledgeUnavailableReason.Redirected
+                            ? preflight.Message : $"{preflight.Reason}: {preflight.Message}";
+                        throw new CategoryKnowledgeUnavailableException(preflight.Reason ?? CategoryKnowledgeUnavailableReason.Unreachable, message);
                     }
                 }
             }
@@ -181,7 +183,24 @@ internal sealed class AgentToolRunner(
             var outcome = await tool(scope.ServiceProvider, cancellationToken);
             if (health?.HasFailed == true)
             {
-                throw new CategoryKnowledgeUnavailableException(CategoryKnowledgeUnavailableReason.Unreachable, string.Join("; ", health.Failures));
+                var failures = health.Failures;
+                if (structured)
+                {
+                    // The analysis builder can consume the exception, leaving its diagnostic in the health latch.
+                    const string redirect = nameof(CategoryKnowledgeUnavailableReason.Redirected) + " (";
+                    foreach (var failure in failures)
+                    {
+                        var detail = failure.IndexOf(": ", StringComparison.Ordinal) + 2;
+                        if (detail > 1 && failure.AsSpan(detail).StartsWith(redirect, StringComparison.Ordinal)
+                            && failure.EndsWith(')'))
+                        {
+                            throw new CategoryKnowledgeUnavailableException(
+                                CategoryKnowledgeUnavailableReason.Redirected, failure[(detail + redirect.Length)..^1]);
+                        }
+                    }
+                }
+
+                throw new CategoryKnowledgeUnavailableException(CategoryKnowledgeUnavailableReason.Unreachable, string.Join("; ", failures));
             }
 
             envelope = envelope with
@@ -201,7 +220,13 @@ internal sealed class AgentToolRunner(
         }
         catch (CategoryKnowledgeUnavailableException exception)
         {
-            Fail("knowledge-unavailable", structured ? exception.Reason.ToString() : exception.Message, AgentToolExitCodes.KnowledgeUnavailable);
+            var message = !structured ? exception.Message : exception.Reason.ToString();
+            if (structured && exception.Reason == CategoryKnowledgeUnavailableReason.Redirected)
+            {
+                message += $": {exception.Message}";
+            }
+
+            Fail("knowledge-unavailable", message, AgentToolExitCodes.KnowledgeUnavailable);
         }
         catch (Exception exception) when (structured && exception is (OperationCanceledException or TimeoutException or TimeoutRejectedException))
         {

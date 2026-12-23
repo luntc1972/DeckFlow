@@ -93,10 +93,16 @@ public sealed class AgentCatalogRoleTests
     public async Task InitAsync_RoleAssignmentThrows_StoresCatalogWithUnassignedRoles()
     {
         using var run = new Run(onRoleAssignment: () => throw new InvalidOperationException("Role index failed."));
-        var catalog = await run.InitAsync();
+        using var api = new RoleApi("remote");
+        var catalog = await run.InitAsync(api: api);
 
         Assert.False(catalog.CardDetails!.CategoryDataAvailable);
         Assert.All(catalog.Cards.Values, card => Assert.Null(card.Roles));
+        using var reply = JsonDocument.Parse(api.Stdout.ToString());
+        var warning = Assert.Single(reply.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
+        Assert.Contains("Initial catalog role assignment failed.", warning);
+        Assert.Contains("DECKFLOW_AGENT_API_URL", warning);
+        api.AssertNoLeaks(run);
     }
 
     [Fact]
@@ -192,12 +198,50 @@ public sealed class AgentCatalogRoleTests
         Assert.Contains(CutLabRoleKeys.Ramp, catalog.Cards[Ramp].Roles!);
         Assert.DoesNotContain(CutLabRoleKeys.Recursion, catalog.Cards[Ramp].Roles!);
         Assert.Equal(requests, api.Requests.Count);
+        if (scenario == "redirect")
+        {
+            using var reply = JsonDocument.Parse(api.Stdout.ToString());
+            var warning = Assert.Single(reply.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
+            Assert.Contains("Initial catalog category lookup failed.", warning);
+            Assert.Contains("DECKFLOW_AGENT_API_URL", warning);
+        }
+
         if (scenario == "source-error")
         {
             Assert.Contains(api.Logs, line => line.Contains("Category data was unavailable for initial role assignment.",
                 StringComparison.Ordinal));
         }
         api.AssertBatchRequests();
+        api.AssertNoLeaks(run);
+    }
+
+    /// <summary>Verifies that an invalid URL warns only when an API key is configured.</summary>
+    [Theory]
+    [InlineData("http-key", true)]
+    [InlineData("http-no-key", false)]
+    public async Task InitAsync_DisallowedHttpUrl_UsesCardTextAndWarnsOnlyWithKey(string scenario, bool expectWarning)
+    {
+        using var run = new Run();
+        using var api = new RoleApi(scenario);
+
+        var catalog = await run.InitAsync(api: api);
+
+        Assert.False(catalog.CardDetails!.CategoryDataAvailable);
+        Assert.Contains(CutLabRoleKeys.Ramp, catalog.Cards[Ramp].Roles!);
+        Assert.Equal(0, api.HostsBuilt);
+        Assert.Empty(api.Requests);
+        using var reply = JsonDocument.Parse(api.Stdout.ToString());
+        if (expectWarning)
+        {
+            var warning = Assert.Single(reply.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
+            Assert.Contains("API was not used because the URL configured by DECKFLOW_AGENT_API_URL is not allowed", warning);
+            Assert.DoesNotContain("www.deckflow.gg", warning);
+        }
+        else
+        {
+            Assert.False(reply.RootElement.TryGetProperty("warnings", out _));
+        }
+
         api.AssertNoLeaks(run);
     }
 
@@ -494,7 +538,8 @@ public sealed class AgentCatalogRoleTests
         internal string? GetEnvironment(string name) => name switch
         {
             "DECKFLOW_AGENT_SUPERVISED" when _scenario == "supervised" => "1",
-            CategoryKnowledgeApiEnvironment.KeyFileEnvVar when _scenario is not ("no-key" or "old-local-no-key") => KeyPath,
+            CategoryKnowledgeApiEnvironment.KeyFileEnvVar when _scenario is not ("no-key" or "old-local-no-key" or "http-no-key") => KeyPath,
+            CategoryKnowledgeApiClientOptions.UrlEnvVar when _scenario is "http-key" or "http-no-key" => "http://www.deckflow.gg",
             CategoryKnowledgeApiClientOptions.UrlEnvVar => "https://deckflow.test",
             _ => null
         };
@@ -598,12 +643,18 @@ public sealed class AgentCatalogRoleTests
         }
     }
 
-    private sealed class CaptureLogger<T>(ConcurrentQueue<string>? lines) : ILogger<T>
+    private sealed class CaptureLogger<T>(ConcurrentQueue<string>? lines, LogLevel? level = null) : ILogger<T>
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => lines?.Enqueue($"{formatter(state, exception)} {exception}");
+            Func<TState, Exception?, string> formatter)
+        {
+            if (level is null || level == logLevel)
+            {
+                lines?.Enqueue($"{formatter(state, exception)} {exception}");
+            }
+        }
     }
 
     private sealed class RoleIndex : IOracleTagRoleIndexProvider

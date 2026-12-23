@@ -90,6 +90,32 @@ public sealed class AgentObservationTests : IDisposable
         AssertSecretFreeState(reopened);
     }
 
+    /// <summary>Verifies that remote redirect guidance reaches the owner through observation evidence.</summary>
+    [Fact]
+    public async Task ObserveDiscoverAsync_ProductionRedirect_ReportsTargetHostAndConfigurationVariable()
+    {
+        var store = CreateRun(AgentProvider.ProductionCategories);
+        var request = DiscoveryRequest("Atraxa");
+        var session = TransportSession(store, message => DiscoveryResponse(message, request.CommanderNames,
+            categoryResponse: () =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.Redirect);
+                response.Headers.Location = new Uri($"https://redirect.test/final?key={FakeApiKey}");
+                return response;
+            }));
+
+        var result = await session.ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
+
+        Assert.Equal(AgentErrorCode.ObservationFailed, result.Error);
+        Assert.Contains(result.Value!.Warnings, warning => warning.Contains("knowledge-unavailable: Redirected", StringComparison.Ordinal)
+            && warning.Contains("Set DECKFLOW_AGENT_API_URL to the final address", StringComparison.Ordinal)
+            && warning.Contains("redirect.test", StringComparison.Ordinal));
+        Assert.Equal(result.Value!.Diagnostic, result.Diagnostic);
+        Assert.Equal(result.Diagnostic, Assert.Single(store.Open(_runId).Value!.ObservationHealth).Reason);
+        Assert.DoesNotContain(FakeApiKey, JsonSerializer.Serialize(result));
+        AssertSecretFreeState(store);
+    }
+
     [Fact]
     public async Task Observe_Empty200_IsKnownEmpty()
     {

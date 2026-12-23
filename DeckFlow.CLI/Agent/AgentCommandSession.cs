@@ -107,7 +107,7 @@ internal sealed class AgentCommandSession(
             : getEnvironment;
         var (roles, categoryDataAvailable) = await new AgentCatalogRoleAssigner(
             apiEnvironment, apiRoleServices, spec.ToolSettings.FeatureFlags, clock).AssignAsync(
-            resolverServices, catalog, verifiedCards, input, PrivateDataDir()!, cancellationToken);
+            resolverServices, catalog, verifiedCards, input, PrivateDataDir()!, cancellationToken, request.Warnings.Add);
         if (roles is not null)
         {
             catalog = catalog with

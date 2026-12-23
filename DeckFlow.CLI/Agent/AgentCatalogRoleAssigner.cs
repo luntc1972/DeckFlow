@@ -26,7 +26,8 @@ internal sealed class AgentCatalogRoleAssigner(
         IReadOnlyDictionary<Guid, AgentCardFacts> verifiedCards,
         AgentCommandRunSpec input,
         string dataDir,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string>? warn = null)
     {
         ServiceProvider? apiHost = null;
         try
@@ -79,8 +80,7 @@ internal sealed class AgentCatalogRoleAssigner(
             var categoryDataAvailable = context.Classification.CategoryDataAvailable;
             if ((local is not null || apiHost is not null) && !categoryDataAvailable)
             {
-                services.GetService<ILogger<AgentCatalogRoleAssigner>>()?.LogWarning(
-                    "Initial catalog category lookup failed. Using card text.");
+                warn?.Invoke($"Initial catalog category lookup failed. Check {CategoryKnowledgeApiClientOptions.UrlEnvVar} if using the Category Knowledge API. Using card text.");
             }
 
             return (roles, categoryDataAvailable);
@@ -89,7 +89,7 @@ internal sealed class AgentCatalogRoleAssigner(
         {
             cancellationToken.ThrowIfCancellationRequested();
             // Why: Roles are display data and must never cost the owner a run (D-23).
-            services.GetService<ILogger<AgentCatalogRoleAssigner>>()?.LogWarning("Initial catalog role assignment failed.");
+            warn?.Invoke($"Initial catalog role assignment failed. Check {CategoryKnowledgeApiClientOptions.UrlEnvVar} if using the Category Knowledge API.");
             return (null, false);
         }
         finally
@@ -104,13 +104,38 @@ internal sealed class AgentCatalogRoleAssigner(
                 return null;
             }
 
-            CategoryKnowledgeApiClientOptions options;
-            try
+            var (options, refusedUrl) = await Task.Run<(CategoryKnowledgeApiClientOptions? Options, bool RefusedUrl)>(() =>
             {
-                options = await Task.Run(() => CategoryKnowledgeApiClientOptions.FromEnvironment(apiEnvironment), token)
-                    .WaitAsync(token).ConfigureAwait(false);
+                string? key;
+                try
+                {
+                    key = new CategoryKnowledgeApiEnvironment(apiEnvironment).GetVariable(CategoryKnowledgeApiClientOptions.KeyEnvVar);
+                }
+                catch (InvalidOperationException)
+                {
+                    return (null, false);
+                }
+
+                if (string.IsNullOrEmpty(key))
+                {
+                    return (null, false);
+                }
+
+                try
+                {
+                    return (CategoryKnowledgeApiClientOptions.FromResolvedKey(apiEnvironment, key), false);
+                }
+                catch (InvalidOperationException)
+                {
+                    return (null, true);
+                }
+            }, token).WaitAsync(token).ConfigureAwait(false);
+            if (refusedUrl)
+            {
+                warn?.Invoke($"Category Knowledge API was not used because the URL configured by {CategoryKnowledgeApiClientOptions.UrlEnvVar} is not allowed. Using card text.");
             }
-            catch (InvalidOperationException)
+
+            if (options is null)
             {
                 return null;
             }

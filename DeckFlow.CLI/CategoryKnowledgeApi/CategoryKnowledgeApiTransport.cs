@@ -73,9 +73,18 @@ internal static class CategoryKnowledgeApiTransport
             location = "https:" + location;
         }
 
-        var host = Uri.TryCreate(location, UriKind.Absolute, out var target)
+        var host = Uri.TryCreate(location, UriKind.Absolute, out var target) && target.Host.Length <= 253
             ? string.Concat(target.Host.Where(character => !char.IsControl(character)))
             : string.Empty;
+        var apiKey = response.Request?.Parameters
+            .FirstOrDefault(parameter => parameter.Type == ParameterType.HttpHeader
+                && string.Equals(parameter.Name, CategoryKnowledgeApiProtocol.AgentKeyHeaderName, StringComparison.OrdinalIgnoreCase))?
+            .Value?.ToString();
+        if (!string.IsNullOrEmpty(apiKey))
+        {
+            host = host.Replace(apiKey, "[redacted]", StringComparison.OrdinalIgnoreCase);
+        }
+
         var destination = host.Length == 0 ? string.Empty : $" to {host}";
         return $"the base URL redirected{destination}. Set {CategoryKnowledgeApiClientOptions.UrlEnvVar} to the final address";
     }

@@ -214,7 +214,7 @@ internal sealed class AgentCommands : Command
 
     private async Task<int> WriteAsync(string command, Request request, object? data, object? status, object? error, int exitCode)
     {
-        await _stdout.WriteLineAsync(JsonSerializer.Serialize(new
+        var reply = new
         {
             SchemaVersion = 1,
             Command = command,
@@ -226,7 +226,18 @@ internal sealed class AgentCommands : Command
             Data = data,
             Status = status,
             Error = error
-        }, AgentCommandJson.Output));
+        };
+        if (request.Warnings.Count > 0)
+        {
+            var replyWithWarnings = JsonSerializer.SerializeToNode(reply, AgentCommandJson.Output)!.AsObject();
+            replyWithWarnings["warnings"] = JsonSerializer.SerializeToNode(request.Warnings, AgentCommandJson.Output);
+            await _stdout.WriteLineAsync(replyWithWarnings.ToJsonString(AgentCommandJson.Output));
+        }
+        else
+        {
+            await _stdout.WriteLineAsync(JsonSerializer.Serialize(reply, AgentCommandJson.Output));
+        }
+
         return exitCode;
     }
 
@@ -251,5 +262,6 @@ internal sealed class AgentCommands : Command
         internal string? PreviewId { get; set; }
         internal AgentRunState? State { get; set; }
         internal object? FailureData { get; set; }
+        internal List<string> Warnings { get; } = [];
     }
 }

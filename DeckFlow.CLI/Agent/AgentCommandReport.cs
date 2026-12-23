@@ -39,7 +39,8 @@ internal static class AgentCommandReport
                     health.Tool,
                     health.Source,
                     health.Status,
-                    health.ObservedAt
+                    health.ObservedAt,
+                    health.Reason
                 }).ToArray()
             },
             UnmetRequirements = UnmetGoals(state, evaluation),
