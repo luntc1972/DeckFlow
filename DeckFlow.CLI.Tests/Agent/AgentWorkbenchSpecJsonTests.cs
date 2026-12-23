@@ -156,21 +156,60 @@ public sealed class AgentWorkbenchSpecJsonTests
     public void ReadSpec_ExcessiveNesting_ThrowsJsonException() =>
         AssertInvalidSpec(extraFields: ", \"goals\": " + new string('[', 33) + new string(']', 33));
 
-    private static void AssertInvalidSpec(string version = "1", string mode = "\"Analyze\"", string extraFields = "")
+    /// <summary>Checks null properties, collection entries, and dictionary values throughout a run spec.</summary>
+    [Theory]
+    [InlineData(""", "goals": null""", "{}")]
+    [InlineData(""", "goals": [null]""", "{}")]
+    [InlineData(""", "cardIntents": [null]""", "{}")]
+    [InlineData(""", "cardIntents": [{ "roles": [null] }]""", "{}")]
+    [InlineData(""", "providers": [null]""", "{}")]
+    [InlineData(""", "providers": [{ "approvedLocalPaths": [null] }]""", "{}")]
+    [InlineData(""", "candidateBoards": [null]""", "{}")]
+    [InlineData(""", "candidateBoards": [{ "kind": "Maybeboard", "cardIds": [null] }]""", "{}")]
+    [InlineData(""", "constraints": { "requiredPackages": null }""", "{}")]
+    [InlineData(""", "constraints": { "requiredPackages": [null] }""", "{}")]
+    [InlineData(""", "constraints": { "requiredPackages": [{ "cards": null }] }""", "{}")]
+    [InlineData(""", "constraints": { "requiredPackages": [{ "cards": [null] }] }""", "{}")]
+    [InlineData(""", "constraints": { "requiredPackages": [{ "requiredConditions": [null] }] }""", "{}")]
+    [InlineData(""", "toolSettings": { "parameters": { "name": null } }""", "{}")]
+    [InlineData("", "null")]
+    [InlineData("", """{ "15dd924a-599f-4258-b7b1-10210feb5722": null }""")]
+    [InlineData("", """{ "15dd924a-599f-4258-b7b1-10210feb5722": { "name": "Card", "categories": [null] } }""")]
+    public void ReadSpec_NullCollectionMember_ThrowsJsonException(string extraFields, string canonicalCards) =>
+        AssertInvalidSpec(extraFields: extraFields, canonicalCards: canonicalCards);
+
+    /// <summary>Checks that optional candidate boards may be omitted or null.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(""", "candidateBoards": null""")]
+    public void ReadSpec_NoCandidateBoards_ReturnsSpec(string extraFields)
     {
-        using var document = JsonDocument.Parse($$"""
+        using var document = ParseSpec("1", "\"Analyze\"", extraFields,
+            """{ "15dd924a-599f-4258-b7b1-10210feb5722": { "name": "Card", "categories": null } }""");
+        var spec = Assert.IsType<AgentWorkbenchRunSpec>(AgentWorkbenchSpecJson.ReadSpec(document.RootElement));
+
+        Assert.Null(spec.CandidateBoards);
+        Assert.Null(Assert.Single(spec.CanonicalCards).Value.Categories);
+    }
+
+    private static void AssertInvalidSpec(string version = "1", string mode = "\"Analyze\"",
+        string extraFields = "", string canonicalCards = "{}")
+    {
+        using var document = ParseSpec(version, mode, extraFields, canonicalCards);
+        Assert.Throws<JsonException>(() => AgentWorkbenchSpecJson.ReadSpec(document.RootElement));
+    }
+
+    private static JsonDocument ParseSpec(string version, string mode, string extraFields, string canonicalCards) =>
+        JsonDocument.Parse($$"""
             {
               "schemaVersion": {{version}},
               "mode": {{mode}},
               "commanders": [],
               "initialDeck": [],
               "knowledgeSource": "Local",
-              "canonicalCards": {}{{extraFields}}
+              "canonicalCards": {{canonicalCards}}{{extraFields}}
             }
             """);
-
-        Assert.Throws<JsonException>(() => AgentWorkbenchSpecJson.ReadSpec(document.RootElement));
-    }
 
     private static void AssertRoundTrip(AgentCommandRunSpec expected, JsonElement draft)
     {

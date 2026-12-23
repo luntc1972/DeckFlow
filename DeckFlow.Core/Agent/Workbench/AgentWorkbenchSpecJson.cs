@@ -22,17 +22,32 @@ internal static class AgentWorkbenchSpecJson
     internal static AgentWorkbenchRunSpec? ReadSpec(JsonElement spec)
     {
         var value = spec.Deserialize<AgentWorkbenchRunSpec>(Options);
-        if (value is not null && (value.SchemaVersion != 1 ||
-            value.Commanders.Any(commander => commander is null) ||
-            value.InitialDeck.Any(card => card is null) ||
-            value.ApprovedPool.Any(card => card is null) ||
-            value.Constraints.LockedCards.Any(card => card is null) ||
-            value.Constraints.LegalQuantityExceptions.Any(card => card is null)))
+        if (value is not null && (value.SchemaVersion != 1 || HasNullEntries(value)))
         {
-            throw new JsonException("The run spec contains an unsupported version or a null commander or card.");
+            throw new JsonException("The run spec contains an unsupported version or a null in a non-nullable member.");
         }
 
         return value;
+    }
+
+    private static bool HasNullEntries(AgentWorkbenchRunSpec spec)
+    {
+        static bool HasNull<T>(IEnumerable<T> entries, Func<T, bool>? hasNullChildren = null) where T : class =>
+            entries.Any(entry => entry is null || hasNullChildren?.Invoke(entry) == true);
+
+        return HasNull(spec.Commanders)
+            || HasNull(spec.InitialDeck)
+            || HasNull(spec.ApprovedPool)
+            || HasNull(spec.Goals)
+            || HasNull(spec.CardIntents, intent => HasNull(intent.Roles))
+            || HasNull(spec.Providers, provider => HasNull(provider.ApprovedLocalPaths))
+            || HasNull(spec.CandidateBoards ?? [])
+            || HasNull(spec.Constraints.LockedCards)
+            || HasNull(spec.Constraints.LegalQuantityExceptions)
+            || HasNull(spec.Constraints.RequiredPackages, package =>
+                HasNull(package.Cards) || HasNull(package.RequiredConditions))
+            || HasNull(spec.CanonicalCards.Values, card => HasNull(card.Categories ?? []))
+            || HasNull(spec.ToolSettings.Parameters.Values);
     }
 
     /// <summary>Serializes a run spec for the CLI input reader.</summary>
