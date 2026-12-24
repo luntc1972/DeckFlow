@@ -11,16 +11,17 @@ internal static class GoldfishOracle
     private const string ToBattlefield = @"onto the battlefield(?<tapped> tapped)?";
 
     private static readonly Regex LibrarySearch = Pattern(
-        @"^\s*(?:you may )?search your library for (?<query>[^,.\n]{1,120}),[^.\n]{0,40}?\bput\s+(?<put>[^.\n]{1,160})");
+        @"^\s*(?:you may )?search your library for (?<query>[^.\n]{1,120}?(?:\bcards?| or less)),[^.\n]{0,40}?\bput\s+(?<put>[^.\n]{1,160})");
     private static readonly Regex RampQuery = Pattern(
-        $@"^(?:up to )?(?<count>{Number}) (?<basic>basic )?land cards?$");
+        $@"^(?:up to )?(?<count>{Number}) (?:(?<basic>basic )?land|(?<types>(?:Plains|Island|Swamp|Mountain|Forest)(?:(?:, (?:or )?| or )(?:Plains|Island|Swamp|Mountain|Forest))*)) cards?$");
     private static readonly Regex RampBattlefield = Pattern(
         $@"^(?:it|them|that card|(?<count>{Number}) of them|(?<count>{Number})) {ToBattlefield}(?<hand> and (?:the other|the rest) into your hand)?(?:,? then shuffle)?$");
     private static readonly Regex TutorQuery = Pattern(
-        @"^an? (?:(?<type>instant or sorcery|creature|artifact|enchantment|instant|sorcery|land) )?card(?: with mana value (?<maximum>[0-9]{1,3}|X) or less)?$");
+        @"^an? (?:(?<type>instant or sorcery|artifact or enchantment|creature|artifact|enchantment|instant|sorcery|land) )?card(?: with mana value (?<maximum>[0-9]{1,3}|X) or less)?$");
     private static readonly Regex TutorDestination = Pattern(
         $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
     private static readonly Regex Draw = Pattern($@"^(?:you may )?draw (?<count>{Number}) cards?\b");
+    private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
     private static readonly Regex Tokens = Pattern(
         $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/[0-9]{{1,3}} [^.\n]{{0,90}}\bcreature tokens?\b");
     private static readonly Regex Drain = Pattern(
@@ -42,7 +43,7 @@ internal static class GoldfishOracle
     private static readonly Regex TriggeredOrActivated = Pattern(
         @"^(?:when\b|whenever\b|at\b|landfall\b)|^[^:.]{1,100}:");
 
-    internal static (int Battlefield, int Hand, bool Tapped, bool BasicsOnly) LandRamp(Match search)
+    internal static (int Battlefield, int Hand, bool Tapped, bool BasicsOnly, ManaColor Types) LandRamp(Match search)
     {
         Match query = RampQuery.Match(search.Groups["query"].Value);
         Match place = RampBattlefield.Match(search.Groups["put"].Value);
@@ -54,7 +55,26 @@ internal static class GoldfishOracle
         int total = Count(query.Groups["count"].Value);
         int battlefield = place.Groups["count"].Success ? Count(place.Groups["count"].Value) : total;
         return (battlefield, place.Groups["hand"].Success ? total - battlefield : 0,
-            place.Groups["tapped"].Success, query.Groups["basic"].Success);
+            place.Groups["tapped"].Success, query.Groups["basic"].Success, LandTypes(query.Groups["types"].Value));
+    }
+
+    internal static ManaColor LandTypes(string text)
+    {
+        ManaColor types = ManaColor.None;
+        foreach (string word in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            types |= word.ToLowerInvariant() switch
+            {
+                "plains" => ManaColor.White,
+                "island" => ManaColor.Blue,
+                "swamp" => ManaColor.Black,
+                "mountain" => ManaColor.Red,
+                "forest" => ManaColor.Green,
+                _ => ManaColor.None,
+            };
+        }
+
+        return types;
     }
 
     internal static Tutor? Search(Match search)
@@ -131,6 +151,12 @@ internal static class GoldfishOracle
     private static void AddEffect(List<Effect> effects, Trigger timing, string text)
     {
         Match draw = Draw.Match(text);
+        Match treasure = Treasure.Match(text);
+        if (treasure.Success)
+        {
+            effects.Add(new Effect(EffectKind.Treasure, timing, Count(treasure.Groups["count"].Value)));
+        }
+
         Match tokens = Tokens.Match(text);
         Match drain = Drain.Match(text);
         Match pump = Pump.Match(text);

@@ -220,6 +220,39 @@ public sealed class GoldfishCardProfilerTests
         Assert.Throws<InvalidOperationException>(() => new GoldfishDeck(deck.Commanders, Enumerable.Repeat(deck.Library[0], 100).ToArray(), []));
     }
 
+    [Fact]
+    public void ProfilesSignetsPetalTypedSearchesAndTreasure()
+    {
+        GoldfishDeck deck = Profile(
+            Card("Azorius Signet", "Artifact", "{1}, {T}: Add {W}{U}.", "{2}", 2),
+            Card("Lotus Petal", "Artifact", "{T}, Sacrifice this artifact: Add one mana of any color.", "{0}"),
+            Card("Farseek", "Sorcery",
+                "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.", "{1}{G}", 2),
+            Card("Nature's Lore", "Sorcery",
+                "Search your library for a Forest card, put that card onto the battlefield, then shuffle.", "{1}{G}", 2),
+            Card("Skyshroud Claim", "Sorcery",
+                "Search your library for up to two Forest cards, put them onto the battlefield, then shuffle.", "{3}{G}", 4),
+            Card("Enlightened Tutor", "Instant",
+                "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.", "{W}", 1),
+            Card("Big Score", "Instant",
+                "As an additional cost to cast this spell, discard a card. Draw two cards and create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")", "{3}{R}", 4),
+            Card("Captain Lannery Storm", "Legendary Creature — Human Pirate",
+                "Haste\nWhenever Captain Lannery Storm attacks, create a Treasure token.\nWhenever you sacrifice a Treasure, Captain Lannery Storm gets +1/+0 until end of turn.", "{2}{R}", 3));
+
+        Assert.Equal(new Mana(ColorMask.White | ColorMask.Blue, 1), deck.Library[0].PermanentMana);
+        Assert.Equal(0, deck.Library[1].PermanentMana.Amount);
+        Assert.Equal(1, deck.Library[1].SacrificeMana.Amount);
+        Assert.Equal(ColorMask.White | ColorMask.Blue | ColorMask.Black | ColorMask.Red, deck.Library[2].SearchedLandTypes);
+        Assert.True(deck.Library[2].SearchedLandsEnterTapped);
+        Assert.Equal(ColorMask.Green, deck.Library[3].SearchedLandTypes);
+        Assert.False(deck.Library[3].SearchesBasicLandsOnly);
+        Assert.Equal(2, deck.Library[4].LandsToBattlefield);
+        Assert.Equal(CardType.Artifact | CardType.Enchantment, deck.Library[5].Search?.Types);
+        Assert.Equal(Destination.LibraryTop, deck.Library[5].Search?.Destination);
+        Assert.Contains(new Effect(EffectKind.Treasure, Trigger.Resolution, 2), deck.Library[6].Effects);
+        Assert.Contains(new Effect(EffectKind.Treasure, Trigger.SelfAttack, 1), deck.Library[7].Effects);
+    }
+
     private static GoldfishDeck Profile(params ScryfallCardData[] cards)
     {
         var entries = cards.Select(card => new DeckCardEntry { Card = card, Quantity = 1 }).ToList();

@@ -12,6 +12,10 @@ public static class GoldfishCardProfiler
 {
     private static readonly Regex QuotedOrReminder = Pattern(
         @"""[^""]{0,2000}""|“[^”]{0,2000}”|\([^()]{0,1000}\)");
+    private static readonly Regex Signet = Pattern(
+        @"(?:^|\n)\s*\{(?<cost>[0-9]{1,3})\}, \{T\}: add (?<mana>(?:\{[WUBRGC]\})+)\.");
+    private static readonly Regex SacrificeForMana = Pattern(
+        @"(?:^|\n)\s*\{T\}, sacrifice this artifact: add one mana of any color\.");
     private static readonly Regex OwnTapMana = Pattern(
         @"(?:^|\n)\s*\{T\}:\s*add\b");
     private static readonly Regex BoardProtection = Pattern(
@@ -79,15 +83,34 @@ public static class GoldfishCardProfiler
         bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
         var abilities = GoldfishOracle.Abilities(text, fact.Name).ToArray();
         Match searchAbility = GoldfishOracle.FindSearch(abilities);
-        var (toBattlefield, toHand, tapped, basicsOnly) = GoldfishOracle.LandRamp(searchAbility);
+        var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) = GoldfishOracle.LandRamp(searchAbility);
         Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility);
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities);
-        bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines) || HasWord(type, "Equipment")
+        bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines)
             || DeckStatClassifier.IsProtectionCard(fact.Name, text));
         ColorMask colors = fact.ProducedMana.Aggregate(ColorMask.None,
             (mask, symbol) => mask | GoldfishCostParser.Color(symbol));
         Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
             ? new Mana(colors, text == fact.OracleText ? fact.ManaAmount : ManaProductionAmount.Parse(text))
+            : default;
+        Match signet = Signet.Match(text);
+        if (!isLand && permanent && signet.Success)
+        {
+            int amount = signet.Groups["mana"].Length / 3
+                - int.Parse(signet.Groups["cost"].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (amount > 0)
+            {
+                foreach (Match pip in Regex.Matches(signet.Groups["mana"].Value, @"\{([WUBRGC])\}", RegexOptions.IgnoreCase))
+                {
+                    colors |= GoldfishCostParser.Color(pip.Groups[1].Value.ToUpperInvariant());
+                }
+
+                permanentMana = new Mana(colors, amount);
+            }
+        }
+
+        Mana sacrificeMana = permanent && SacrificeForMana.IsMatch(text)
+            ? new Mana(ColorMask.White | ColorMask.Blue | ColorMask.Black | ColorMask.Red | ColorMask.Green, 1)
             : default;
         Mana ritualMana = ritual is null || permanent
             ? default : new Mana(Mask(ritual.ProducedColors), ritual.ProducedAmount);
@@ -120,6 +143,9 @@ public static class GoldfishCardProfiler
             LandsToHand = toHand,
             SearchedLandsEnterTapped = tapped,
             SearchesBasicLandsOnly = basicsOnly,
+            SearchedLandTypes = searchedTypes,
+            LandTypes = hasLandFace ? GoldfishOracle.LandTypes(fact.TypeLine.Split('—').Last()) : ColorMask.None,
+            SacrificeMana = sacrificeMana,
             IsPermanent = permanent,
             Types = types,
             IsInstantSpeed = instantSpeed,
@@ -136,7 +162,7 @@ public static class GoldfishCardProfiler
             HasTapAbility = TapAbility.IsMatch(text),
             Search = search,
             Effects = effects,
-            IsModelled = hasLandFace || creature || permanentMana.Amount > 0 || ritualMana.Amount > 0
+            IsModelled = hasLandFace || creature || permanentMana.Amount > 0 || ritualMana.Amount > 0 || sacrificeMana.Amount > 0
                 || toBattlefield + toHand > 0 || search is not null || effects.Count > 0
                 || targeted || sweeper || boardProtection || answers != Answer.None,
         };

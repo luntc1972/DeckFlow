@@ -24,6 +24,15 @@ public sealed record GoldfishCard
     /// <summary>Whether the land face is basic.</summary>
     public bool IsBasicLand { get; init; }
 
+    /// <summary>Basic land subtypes present on the land face.</summary>
+    public ManaColor LandTypes { get; init; }
+
+    /// <summary>Allowed basic land subtypes for a ramp search.</summary>
+    public ManaColor SearchedLandTypes { get; init; }
+
+    /// <summary>Mana available once by sacrificing this permanent.</summary>
+    public Mana SacrificeMana { get; init; }
+
     /// <summary>Mana available from the land face.</summary>
     public Mana LandMana { get; init; }
 
@@ -192,6 +201,9 @@ public sealed record GoldfishCard
 
         /// <summary>Adds power to creatures you control.</summary>
         TeamPump = 3,
+
+        /// <summary>Creates Treasure tokens that can each pay for one colored mana.</summary>
+        Treasure = 4,
     }
 
     /// <summary>When an effect applies.</summary>
