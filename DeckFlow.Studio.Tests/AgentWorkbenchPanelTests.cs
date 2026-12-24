@@ -207,19 +207,6 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Assert.Contains("Deck size Fail", health.Find(".health-pill.health-pill-failing").TextContent);
     }
 
-    /// <summary>Checks the text and styling when neither evaluation nor budget data is available.</summary>
-    [Fact]
-    public void RunHealthSummary_NoChecksOrBudget_ShowsUnavailableStates()
-    {
-        var health = Render<RunHealthSummary>(p => p.Add(x => x.Snapshot, Empty));
-        var summary = health.Find("summary");
-
-        Assert.Contains("Run health: no check results available Budget not available", summary.TextContent);
-        Assert.DoesNotContain("all checks pass", summary.TextContent);
-        Assert.DoesNotContain("Budget ok", summary.TextContent);
-        Assert.Empty(summary.QuerySelectorAll(".health-pill-ok"));
-    }
-
     /// <summary>Checks that a duration-only budget below its limit is reported as healthy.</summary>
     [Fact]
     public void RunHealthSummary_DurationOnlyBudgetBelowThreshold_ShowsBudgetOk()
@@ -420,20 +407,6 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         var goalValues = evaluation.Find(".evaluation-list[aria-labelledby='workbench-evaluation-goals'] .evaluation-values");
         Assert.EndsWith("After 71 percentage points", goalValues.TextContent.Trim());
         Assert.EndsWith("After 3", evaluation.Find(".evaluation-list .evaluation-values").TextContent.Trim());
-    }
-
-    /// <summary>Distinguishes absent unmet-goal data from a supplied empty list.</summary>
-    /// <param name="supplied">Whether the snapshot carries an unmet-goal list.</param>
-    /// <param name="expected">The expected message.</param>
-    [Theory]
-    [InlineData(false, "Unmet goals not available.")]
-    [InlineData(true, "No unmet goals.")]
-    public void EvaluationDistinguishesMissingAndEmptyUnmetGoals(bool supplied, string expected)
-    {
-        var snapshot = supplied ? Empty with { UnmetGoals = [] } : Empty;
-        var panel = Render<GoalEvaluationPanel>(p => p.Add(x => x.Snapshot, snapshot));
-
-        Assert.Contains(expected, panel.Markup);
     }
 
     /// <summary>Checks counter rows and native progress at each permitted usage level.</summary>

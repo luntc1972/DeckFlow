@@ -140,6 +140,45 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     [Fact]
     public void WorkbenchLayout_ShortViewport_PreservesWorkspaceHeightAndPageScroll()
     {
+        var css = ReadWorkbenchCss();
+
+        Assert.Matches(@"(?m)^\.workspace\s*\{[^}]*\bmin-height:\s*320px\s*;", css);
+        Assert.Matches(@"(?m)^\.workbench-open\s*\{[^}]*\boverflow-y:\s*visible\s*;", css);
+    }
+
+    [Fact]
+    public void WorkbenchLayout_PhoneWidth_WorkspaceFitsPanels()
+    {
+        var css = ReadWorkbenchCss();
+        var media = Regex.Match(css, @"@media\s*\(max-width:\s*767\.98px\)\s*\{");
+        Assert.True(media.Success, "Expected the phone-width media block.");
+
+        var phoneCss = ReadBlock(css, media.Index + media.Length - 1);
+        Assert.Matches(@"\.workspace\s*\{[^}]*\bflex:\s*0 0 auto\s*;", phoneCss);
+        Assert.Matches(@"\.workspace-panel\s*\{[^}]*\boverflow:\s*visible\s*;", phoneCss);
+        Assert.Matches(@"(?m)^\.workspace\s*\{[^}]*\bflex:\s*1 0 320px\s*;", css[..media.Index]);
+
+        static string ReadBlock(string source, int openingBrace)
+        {
+            var depth = 1;
+            for (var index = openingBrace + 1; index < source.Length; index++)
+            {
+                if (source[index] == '{')
+                {
+                    depth++;
+                }
+                else if (source[index] == '}' && --depth == 0)
+                {
+                    return source[(openingBrace + 1)..index];
+                }
+            }
+
+            throw new InvalidOperationException("Expected a closing brace for the phone-width media block.");
+        }
+    }
+
+    private static string ReadWorkbenchCss()
+    {
         DirectoryInfo? root = new(AppContext.BaseDirectory);
         while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "DeckFlow.Studio")))
         {
@@ -147,10 +186,7 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         }
 
         var source = Assert.IsType<DirectoryInfo>(root);
-        var css = File.ReadAllText(Path.Combine(source.FullName, "DeckFlow.Studio", "Pages", "AgentWorkbench.razor.css"));
-
-        Assert.Matches(@"(?m)^\.workspace\s*\{[^}]*\bmin-height:\s*320px\s*;", css);
-        Assert.Matches(@"(?m)^\.workbench-open\s*\{[^}]*\boverflow-y:\s*visible\s*;", css);
+        return File.ReadAllText(Path.Combine(source.FullName, "DeckFlow.Studio", "Pages", "AgentWorkbench.razor.css"));
     }
 
     [Fact]

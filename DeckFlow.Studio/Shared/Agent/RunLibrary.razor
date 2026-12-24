@@ -41,6 +41,10 @@
     @if (Failure is null && VisibleRuns.Length == 0)
     {
         <p>@(Runs.Count == 0 ? "No runs found." : "No runs match these filters.")</p>
+        @if (Runs.Count == 0)
+        {
+            <p>Select New run to start one.</p>
+        }
     }
     else if (Failure is null)
     {

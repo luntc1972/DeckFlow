@@ -1,6 +1,10 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
 
+@{
+    var nothingToJudge = Snapshot.Goals.Count == 0 && Snapshot.UnmetGoals is { Count: 0 };
+}
+
 <h3 id="workbench-evaluation-gates">Constraints</h3>
 @if (Snapshot.Gates.Count > 0)
 {
@@ -34,14 +38,14 @@ else if (Snapshot.UnmetGoals is { Count: > 0 } unmetGoals)
         }
     </ul>
 }
-else
+else if (!nothingToJudge)
 {
     <p>No unmet goals.</p>
 }
 <h3 id="workbench-evaluation-goals">Goals</h3>
 @if (Snapshot.Goals.Count == 0)
 {
-    <p>Goal measurements not available.</p>
+    <p>@(nothingToJudge ? "There are no goal measurements to judge." : "Goal measurements not available.")</p>
 }
 else
 {

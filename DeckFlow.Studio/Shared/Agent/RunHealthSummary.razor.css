@@ -17,6 +17,31 @@
     overflow: auto;
 }
 
+@media (max-width: 767.98px) {
+    .run-health[open] {
+        max-height: none;
+        overflow: visible;
+    }
+}
+
+.run-health > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-1) var(--sp-2);
+}
+
+/* Flex layout removes the native disclosure marker. */
+.run-health > summary::before {
+    content: "";
+    border-block: var(--sp-1) solid transparent;
+    border-inline-start: var(--sp-1) solid currentColor;
+}
+
+.run-health[open] > summary::before {
+    transform: rotate(90deg);
+}
+
 .health-pill {
     display: inline-block;
     border: 1px solid var(--studio-control-border);

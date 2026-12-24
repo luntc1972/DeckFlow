@@ -130,7 +130,7 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
         Assert.Equal("Accept", Assert.Single(panel.FindAll("article button.btn-primary")).TextContent);
         var disclosures = panel.FindAll("article > details");
         Assert.Equal(new[] { "Unknowns (1)", "Evidence (0)", "Trade-offs (0)",
-            "Gates and required packages (0 of 0 passed)", "Technical details" },
+            "Gates and required packages (nothing to check)", "Technical details" },
             disclosures.Select(details => details.QuerySelector("summary")!.TextContent.Trim()));
         Assert.NotNull(disclosures[0].PreviousElementSibling!.QuerySelector("button.btn-primary"));
         Assert.True(disclosures[0].HasAttribute("open"));

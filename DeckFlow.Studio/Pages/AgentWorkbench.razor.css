@@ -1,5 +1,5 @@
 .workbench-open {
-    height: calc(100dvh - 2 * var(--sp-4));
+    min-height: calc(100dvh - 2 * var(--sp-4));
     overflow-y: visible;
     display: flex;
     flex-direction: column;
@@ -10,8 +10,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
     gap: var(--sp-3);
-    flex: 1 1 auto;
+    flex: 1 0 320px;
     min-height: 320px;
+    grid-template-rows: minmax(0, 1fr);
 }
 
 .workspace-panel {
@@ -19,6 +20,22 @@
     background-color: var(--studio-surface);
     border: 1px solid var(--studio-border);
     padding: var(--sp-3);
+}
+
+@media (max-width: 767.98px) {
+    .workbench-open {
+        min-height: 0;
+    }
+
+    .workspace {
+        flex: 0 0 auto;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto;
+    }
+
+    .workspace-panel {
+        overflow: visible;
+    }
 }
 
 .stage-actions,

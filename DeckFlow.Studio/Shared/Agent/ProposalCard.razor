@@ -50,7 +50,9 @@
         @Entries(Proposal.TradeOffs)
     </details>
     <details>
-        <summary>Gates and required packages (@(Proposal.Gates.Count(gate => gate.Status == AgentDisplayStatus.Pass)) of @Proposal.Gates.Count passed)</summary>
+        <summary>Gates and required packages (@(Proposal.Gates.Count == 0
+            ? "nothing to check"
+            : $"{Proposal.Gates.Count(gate => gate.Status == AgentDisplayStatus.Pass)} of {Proposal.Gates.Count} passed"))</summary>
         @Entries(Proposal.Gates.Select(gate => $"{gate.Label}: {AgentDisplayText.Format(gate.Status)}").ToArray())
     </details>
     <details>

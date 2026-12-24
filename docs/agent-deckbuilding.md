@@ -57,6 +57,15 @@ The agent runs the CLI from the checkout with `dotnet run --project DeckFlow.CLI
 
 Both the private folder and the run root must exist. Studio builds the command from path text without checking whether either folder exists. The launcher checks that the private folder exists and validates its resolved real path only when you run the command. The CLI checks that the run root exists.
 
+The run page shows a deadline or budget banner when either limit ends the run. Before the
+agent's first recorded action, **Launch the agent** shows the command and a line that
+reports whether Studio is still waiting for that action.
+
+In the deck panel, group cards by **Type** or **Role**. **My categories** is available when
+the deck has owner categories. A card can appear in multiple role groups. When category
+data was unavailable at initialization, role assignments come from card text only. Older
+runs that predate stored card details show an ungrouped deck list.
+
 ### Native Linux run storage
 
 The Linux CLI checks the filesystem of the mount that contains `MTG_DATA_DIR`. It accepts ext4, xfs, and btrfs. The allow-list limits support to filesystem types covered by tests. It rejects network and FUSE filesystems and other local types, including overlay, tmpfs, ext2, ext3, f2fs, zfs, ntfs3, vfat, and exfat. This rules out the default Docker container layer and WSL Windows-drive mounts such as `/mnt/c`. Use a directory on the Linux filesystem under WSL.
