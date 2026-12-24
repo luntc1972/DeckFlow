@@ -167,6 +167,17 @@ internal sealed partial class GoldfishPlayer
     internal void TakeTurn()
     {
         BeginTriggerTurn();
+        StartOwnTurn();
+        if (!Driver.Finished)
+        {
+            PlayOwnTurn();
+            EndTurnState();
+            DiscardToHandSize();
+        }
+    }
+
+    internal void StartOwnTurn()
+    {
         AfterCombat = false;
         _lastTurn = Driver.Turn;
         foreach (Permanent permanent in Board)
@@ -175,11 +186,10 @@ internal sealed partial class GoldfishPlayer
         }
 
         Fire(Trigger.TurnStart);
-        if (Driver.Finished)
-        {
-            return;
-        }
+    }
 
+    internal void PlayOwnTurn()
+    {
         Draw(1);
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
         while (!Driver.Finished)
@@ -222,7 +232,10 @@ internal sealed partial class GoldfishPlayer
             Policy.Cycle(landPlays > 0);
             Fire(Trigger.EndStep);
         }
+    }
 
+    internal void EndTurnState()
+    {
         _playableExile?.Clear();
         AfterCombat = false;
         for (int i = Board.Count - 1; i >= 0; i--)
@@ -237,7 +250,10 @@ internal sealed partial class GoldfishPlayer
                 permanent.TemporaryPower = 0;
             }
         }
+    }
 
+    internal void DiscardToHandSize()
+    {
         while (Hand.Count > PodRules.HandSize)
         {
             Policy.Discard();

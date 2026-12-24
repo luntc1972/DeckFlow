@@ -15,6 +15,11 @@ internal sealed partial class GoldfishPlayer
     internal void BeginTriggerTurn()
     {
         _triggers?.BeginTurn();
+        BeginTurnState();
+    }
+
+    internal void BeginTurnState()
+    {
         if (_hasFirstChargeEvents)
         {
             _chargeEventTurn++;
