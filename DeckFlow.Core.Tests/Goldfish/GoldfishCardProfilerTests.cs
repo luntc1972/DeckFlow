@@ -199,7 +199,9 @@ public sealed class GoldfishCardProfilerTests
         Assert.Equal(new Effect(EffectKind.TeamPump, Trigger.Continuous, 1), Assert.Single(deck.Library[3].Effects));
         Assert.Equal(new Effect(EffectKind.TeamPump, Trigger.Resolution, 2, UntilEndOfTurn: true), Assert.Single(deck.Library[4].Effects));
         Assert.Equal(new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 2) { GainLifeLost = true }, Assert.Single(deck.Library[5].Effects));
-        Assert.Equal(new Effect(EffectKind.Tokens, Trigger.SelfAttack, 2, TokenPower: 1), Assert.Single(deck.Library[6].Effects));
+        Assert.Equal(2, deck.Library[6].Effects.Count);
+        Assert.Contains(new Effect(EffectKind.BattleCry, Trigger.Continuous, 1), deck.Library[6].Effects);
+        Assert.Contains(new Effect(EffectKind.Tokens, Trigger.SelfAttack, 2, TokenPower: 1), deck.Library[6].Effects);
         Assert.Empty(deck.Library[7].Effects);
         Assert.Equal(new Effect(EffectKind.Draw, Trigger.Resolution, 2), Assert.Single(deck.Library[8].Effects));
         Assert.Empty(deck.Library[9].Effects);
