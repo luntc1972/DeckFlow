@@ -14,6 +14,9 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 - **CLI goldfish:** `tool goldfish` runs one Commander deck against bracket 3, 4, or 5 pods and compares those results with the deck’s solo clock. The JSON output includes per-line reading gaps and a Markdown report you can share when asking for deck advice. The report shows coverage by nonland copies and flags win rates when coverage is below 85% or a commander has incomplete coverage. The simulator now plays common life and death triggers, draw with life loss, drains, mana-paid activations, discover, and land-name power and extra land plays. Added reveal-to-battlefield and exile-to-battlefield effects, first-charge play from exile, creature-tap costs for Spacecraft search and legendary mana, deployment from hand with land-based counters, scry followed by land or draw, and effects that make lands enter untapped. Added Cycling, Kicker and Multikicker cast unkicked, Convoke, Investigate, Proliferate, and Explore.
   Infinite triggers and infinite mana count when the deck has a supported payoff. The report names skipped combos and explains why.
+  The CLI now offers `--ai-brief` for a no-simulation card-reading packet, `--ai-cards <file>` to validate and save a reading file, and `--no-ai-
+  cards` to ignore saved readings. Reports list applied AI readings separately and show matched win rates with and without them. Spacecraft readings
+  inherit the charge threshold of their Oracle line.
 
 - **CLI primer:** `tool primer` now sends the bracket's preset primer sections by default and accepts `--sections` to choose sections. Previously, its prompt listed no sections.
 - **Card identity collision repair:** The CLI previews affected live decks, re-queues eligible decks for a fresh harvest and reports the outcome for each re-queued deck. See the [repair runbook](ops/card-identity-collision-repair.md).
