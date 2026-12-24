@@ -27,7 +27,13 @@ public sealed class GoldfishGameTests
         GoldfishCard tutor = Spell("Tutor", 0) with { Search = new Tutor(CardType.None, null, Destination.Hand) };
         var combo = new GoldfishCombo([piece.Name, payoff.Name]);
         GoldfishDeck fast = Deck([Blank], [Land, Land, Land, piece, tutor, Blank, Blank, Blank, payoff], combo);
-        GoldfishCard creature = Spell("Creature", 1) with { IsPermanent = true, IsCreature = true, Power = 12 };
+        GoldfishCard creature = Spell("Creature", 1) with
+        {
+            IsPermanent = true,
+            IsCreature = true,
+            Types = CardType.Creature,
+            Power = 12,
+        };
 
         GoldfishGame game = Play(fast);
         Assert.Equal(Outcome.Combo, game.Result);
@@ -151,14 +157,127 @@ public sealed class GoldfishGameTests
     }
 
     [Fact]
-    public void RitualCanPayImmediatelyButCannotFloatToTheNextTurn()
+    public void RitualWaitsForAnOtherwiseUnaffordableSpell()
     {
         GoldfishCard ritual = Spell("Ritual", 1) with { RitualMana = new Mana(ManaColor.Black, 3) };
         GoldfishCard payoff = Spell("Drain", 3) with { Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40)] };
 
         Assert.Equal(1, Play(Deck([Blank], [Land, ritual, payoff])).Turn);
         GoldfishGame delayed = Play(Deck([Blank], [Land, ritual, Blank, Blank, Blank, Blank, Blank, Blank, payoff]));
-        Assert.Equal(Outcome.None, delayed.Result);
+        Assert.Equal(Outcome.Drain, delayed.Result);
+        Assert.Equal(2, delayed.Turn);
+    }
+
+    [Fact]
+    public void RitualWithoutAFollowUpStaysInHand()
+    {
+        GoldfishCard ritual = Spell("Ritual", 1) with { RitualMana = new Mana(ManaColor.Black, 3) };
+        GoldfishPlayer player = Play(Deck([Blank], [Land, ritual])).Player!;
+
+        Assert.Contains(player.Hand, id => player.Card(id) == ritual);
+    }
+
+    [Fact]
+    public void CounteredRitualDoesNotPayForItsFollowUp()
+    {
+        GoldfishCard ritual = Spell("Ritual", 3) with { RitualMana = new Mana(ManaColor.Black, 5) };
+        GoldfishCard payoff = Spell("Drain", 5) with
+        {
+            Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40)],
+        };
+        var stats = new GoldfishStatistics();
+        var game = new GoldfishGame(Deck([Blank], [Land, Land, Land, ritual, payoff]),
+            PodProfile.ForBracket(3), 1, 0, stats,
+            Script with { RivalAnswers = [[RivalAnswer.Counterspell], [], []] });
+
+        game.Play();
+
+        Assert.Equal(1, stats.Counters);
+        Assert.Equal(Outcome.None, game.Result);
+    }
+
+    [Fact]
+    public void TwoRitualsCanPayForAComboDrawnOnTurnSix()
+    {
+        GoldfishCard first = Spell("First ritual", 1) with { RitualMana = new Mana(ManaColor.Black, 3) };
+        GoldfishCard second = Spell("Second ritual", 3) with { RitualMana = new Mana(ManaColor.Black, 5) };
+        GoldfishCard piece = Spell("Engine", 2);
+        GoldfishCard payoff = Spell("Payoff", 3);
+        GoldfishGame game = Play(Deck([Blank],
+            [Land, first, second, piece, .. Enumerable.Repeat(Blank, 8), payoff],
+            new GoldfishCombo([piece.Name, payoff.Name])));
+
+        Assert.Equal(Outcome.Combo, game.Result);
+        Assert.Equal(6, game.Turn);
+    }
+
+    [Fact]
+    public void RemovalCreatureAndCommanderAreCast()
+    {
+        GoldfishCard creature = Spell("Reclamation Sage", 0) with
+        {
+            IsPermanent = true,
+            IsCreature = true,
+            IsTargetedRemoval = true,
+            Types = CardType.Creature,
+            Power = 1,
+        };
+        var commander = creature with { Name = "Removal commander" };
+        GoldfishPlayer player = Play(Deck([commander], [creature])).Player!;
+
+        Assert.Contains(player.Board, permanent => permanent.Card == commander);
+        Assert.Contains(player.Board, permanent => permanent.Card == creature);
+    }
+
+    [Fact]
+    public void SweeperPermanentCastsWithoutKillingCreatures()
+    {
+        GoldfishCard creature = Spell("Creature", 0) with
+        {
+            IsPermanent = true,
+            IsCreature = true,
+            Types = CardType.Creature,
+            Power = 1,
+        };
+        var sweeper = creature with { Name = "Sweeper permanent", IsSweeper = true };
+        GoldfishPlayer player = Play(Deck([creature], [sweeper]), PodProfile.ForBracket(3)).Player!;
+
+        Assert.Contains(player.Board, permanent => permanent.Card == creature);
+        Assert.Contains(player.Board, permanent => permanent.Card == sweeper);
+    }
+
+    [Fact]
+    public void AttackersCanKillTwoOpponentsOnTheSameTurn()
+    {
+        GoldfishCard attacker = Spell("Attacker", 0) with
+        {
+            IsPermanent = true,
+            IsCreature = true,
+            HasHaste = true,
+            Types = CardType.Creature,
+            Power = 40,
+        };
+        GoldfishGame game = Play(Deck([Blank], [attacker, attacker]));
+
+        Assert.Equal(Outcome.Combat, game.Result);
+        Assert.Equal(2, game.Turn);
+    }
+
+    [Fact]
+    public void ManaRockAndLandRampAreCastWhenDrawnAfterTurnFive()
+    {
+        GoldfishCard rock = Spell("Rock", 0) with
+        {
+            IsPermanent = true,
+            Types = CardType.Artifact,
+            PermanentMana = new Mana(ManaColor.Colorless, 1),
+        };
+        GoldfishCard ramp = Spell("Ramp", 0) with { LandsToBattlefield = 1 };
+        GoldfishPlayer player = Play(Deck([Blank],
+            [.. Enumerable.Repeat(Blank, 12), rock, ramp, .. Enumerable.Repeat(Blank, 40), Land])).Player!;
+
+        Assert.Contains(player.Board, permanent => permanent.Card == rock);
+        Assert.Contains(player.Board, permanent => permanent.Land);
     }
 
     [Fact]

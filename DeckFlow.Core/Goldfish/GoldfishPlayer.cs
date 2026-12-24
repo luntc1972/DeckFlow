@@ -173,13 +173,16 @@ internal sealed class GoldfishPlayer
         Fire(Trigger.Landfall);
     }
 
-    internal void Cast(int id)
+    internal bool Cast(int id)
     {
         TakeFromOrigin(id);
-        if (!Game.Counter(Card(id), id < CommanderCount))
+        if (Game.Counter(Card(id), id < CommanderCount))
         {
-            Resolve(id);
+            return false;
         }
+
+        Resolve(id);
+        return true;
     }
 
     internal void TakeFromOrigin(int id)
@@ -223,7 +226,7 @@ internal sealed class GoldfishPlayer
         Mana.Float(card.RitualMana);
         GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent);
         Policy.Search.Resolve(card);
-        if (card.IsSweeper && !Game.Finished)
+        if (!card.IsPermanent && card.IsSweeper && !Game.Finished)
         {
             Game.Sweep();
         }
@@ -235,7 +238,8 @@ internal sealed class GoldfishPlayer
         foreach (int id in Hand)
         {
             GoldfishCard card = Card(id);
-            if (((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
+            if (!card.IsPermanent
+                && ((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
                 && (best < 0 || Policy.Compare(id, best) < 0)
                 && Mana.Pay(card.CastingCost, spend: false))
             {

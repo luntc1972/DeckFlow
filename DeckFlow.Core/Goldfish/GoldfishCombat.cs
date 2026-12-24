@@ -8,43 +8,64 @@ internal static class GoldfishCombat
     internal static void Attack(GoldfishPlayer player)
     {
         player.Fire(Trigger.CombatStart);
-        if (player.Game.Finished || Target(player) is not { } target)
+        if (player.Game.Finished)
         {
             return;
         }
 
-        // Declare attackers together before resolving attack triggers and damage.
-        int count = player.Board.Count;
-        Span<bool> attacks = count <= 256 ? stackalloc bool[count] : new bool[count];
-        bool attacking = false;
-        for (int i = 0; i < count; i++)
+        var attackers = player.Board.Where(creature => creature.Creature && !creature.Tapped && player.Ready(creature))
+            .OrderByDescending(creature => GoldfishEffects.Power(player, creature)).ToArray();
+        if (attackers.Length == 0)
         {
-            var creature = player.Board[i];
-            attacks[i] = creature.Creature && !creature.Tapped && player.Ready(creature);
-            if (attacks[i])
+            return;
+        }
+
+        var rivals = player.Game.Rivals.Where(rival => rival.Alive).OrderBy(rival => rival.Life)
+            .ThenBy(_ => player.PolicyRandom.Next()).ToArray();
+        if (rivals.Length == 0)
+        {
+            return;
+        }
+
+        // Lock in targets and finish declaring before any trigger can change power or create tokens.
+        var targets = new GoldfishRival[attackers.Length];
+        int targetIndex = 0;
+        int assignedPower = 0;
+        for (int i = 0; i < attackers.Length; i++)
+        {
+            var creature = attackers[i];
+            creature.Tapped = true;
+            var target = rivals[targetIndex];
+            targets[i] = target;
+            assignedPower += Math.Max(0, GoldfishEffects.Power(player, creature));
+            if (assignedPower >= target.Life && targetIndex < rivals.Length - 1)
             {
-                creature.Tapped = true;
-                attacking = true;
-                GoldfishEffects.Apply(player, creature.Card, Trigger.SelfAttack, creature);
+                targetIndex++;
+                assignedPower = 0;
             }
         }
 
-        if (!attacking)
+        foreach (var creature in attackers)
         {
-            return;
+            if (player.Game.Finished)
+            {
+                return;
+            }
+
+            GoldfishEffects.Apply(player, creature.Card, Trigger.SelfAttack, creature);
         }
 
-        player.Fire(Trigger.TeamAttack);
+        if (!player.Game.Finished)
+        {
+            player.Fire(Trigger.TeamAttack);
+        }
+
         Outcome method = Outcome.Combat;
         bool passive = player.Game.Profile is null;
-        for (int i = count - 1; i >= 0 && !player.Game.Finished; i--)
+        for (int i = 0; i < attackers.Length && !player.Game.Finished; i++)
         {
-            if (!attacks[i])
-            {
-                continue;
-            }
-
-            var creature = player.Board[i];
+            var creature = attackers[i];
+            var target = targets[i];
             double fail = creature.Card.IsEvasive ? PodRules.EvasiveAttackFailure : PodRules.GroundAttackFailure;
             if (target.Alive && (passive || player.CombatRoll() >= fail))
             {
@@ -73,28 +94,4 @@ internal static class GoldfishCombat
         }
     }
 
-    private static GoldfishRival? Target(GoldfishPlayer player)
-    {
-        GoldfishRival? best = null;
-        int ties = 0;
-        foreach (GoldfishRival rival in player.Game.Rivals)
-        {
-            if (!rival.Alive)
-            {
-                continue;
-            }
-
-            if (best is null || rival.Life < best.Life)
-            {
-                best = rival;
-                ties = 1;
-            }
-            else if (rival.Life == best.Life && player.PolicyRandom.Next(++ties) == 0)
-            {
-                best = rival;
-            }
-        }
-
-        return best;
-    }
 }

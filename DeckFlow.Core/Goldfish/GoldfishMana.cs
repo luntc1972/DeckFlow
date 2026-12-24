@@ -6,9 +6,9 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 {
     internal const ManaColor AnyColor = ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green;
 
-    private readonly Mana[] _sources = new Mana[104];
-    private readonly GoldfishPlayer.Permanent?[] _owners = new GoldfishPlayer.Permanent?[104];
-    private readonly int[] _spent = new int[104];
+    private Mana[] _sources = new Mana[104];
+    private GoldfishPlayer.Permanent?[] _owners = new GoldfishPlayer.Permanent?[104];
+    private int[] _spent = new int[104];
     private readonly List<Mana> _floating = [];
     private int _sourceCount;
 
@@ -50,10 +50,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default)
     {
         Refresh(unavailable);
-        if (cost.Generic + cost.Symbols.Count + tax > Total()
-            || !ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost,
-                _spent.AsSpan(0, _sourceCount), (int)Math.Ceiling(player.Game.Life) - 1, tax)
-            || (reserve is not null && !LeavesAnswer(reserve, cost.Life)))
+        if (!CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Game.Life) - 1))
         {
             return false;
         }
@@ -100,7 +97,86 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return true;
     }
 
-    private bool LeavesAnswer(Cost cost, int lifeSpent)
+    internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1)
+    {
+        if (!cost.IsPayable || !player.Hand.Any(id => player.Card(id).RitualMana.Amount > 0))
+        {
+            return null;
+        }
+
+        Refresh(unavailable);
+        int life = (int)Math.Ceiling(player.Game.Life) - 1;
+        if (CanPay(cost, tax, reserve, life))
+        {
+            return null;
+        }
+
+        // Spend only scratch mana until a hand-order sequence pays for the follow-up.
+        List<int> plan = [];
+        int floatingCount = _floating.Count;
+        foreach (int id in player.Hand)
+        {
+            GoldfishCard card = player.Card(id);
+            if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id)
+                || !CanPay(card.CastingCost, 0, null, life))
+            {
+                continue;
+            }
+
+            plan.Add(id);
+            for (int i = 0; i < _sourceCount; i++)
+            {
+                _sources[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
+            }
+
+            // Match real payment order: floating mana, Treasure, then untapped permanents.
+            for (int i = floatingCount + 1; i < _sourceCount; i++)
+            {
+                if (_spent[i] == 0)
+                {
+                    continue;
+                }
+
+                Mana remaining = _sources[i];
+                Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, i - floatingCount);
+                _sources[floatingCount++] = remaining;
+            }
+
+            Add(default);
+            Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
+            _sources[floatingCount++] = card.RitualMana;
+            life -= card.CastingCost.Life;
+            if (CanPay(cost, tax, reserve, life))
+            {
+                return plan;
+            }
+        }
+
+        return null;
+    }
+
+    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default)
+    {
+        foreach (int id in rituals)
+        {
+            if (player.Game.Finished || !Pay(player.Card(id).CastingCost, unavailable: unavailable)
+                || !player.Cast(id))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool CanPay(Cost cost, int tax, Cost? reserve, int life) =>
+        cost.Generic + cost.Symbols.Count + tax <= Total()
+        && ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost,
+            _spent.AsSpan(0, _sourceCount), life, tax)
+        && (reserve is null || LeavesAnswer(reserve, life - cost.Life));
+
+    private bool LeavesAnswer(Cost cost, int life)
     {
         if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal())
         {
@@ -114,7 +190,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             remaining[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
         }
 
-        return ManaPayment.TryPay(remaining, cost, spent, (int)Math.Ceiling(player.Game.Life) - 1 - lifeSpent);
+        return ManaPayment.TryPay(remaining, cost, spent, life);
     }
 
     private void Refresh(ReadOnlySpan<int> unavailable = default)
@@ -145,6 +221,13 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
     private void Add(Mana mana, GoldfishPlayer.Permanent? owner = null)
     {
+        if (_sourceCount == _sources.Length)
+        {
+            Array.Resize(ref _sources, _sourceCount * 2);
+            Array.Resize(ref _owners, _sources.Length);
+            Array.Resize(ref _spent, _sources.Length);
+        }
+
         _sources[_sourceCount] = mana;
         _owners[_sourceCount++] = owner;
     }

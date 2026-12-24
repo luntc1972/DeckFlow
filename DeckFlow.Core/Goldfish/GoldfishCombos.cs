@@ -129,10 +129,28 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 pending[handPieces++] = id;
             }
 
-            if (!ready || !player.Mana.Pay(new Cost { Generic = generic, Symbols = _symbols, Life = life },
-                unavailable: tapPieces[..tapCount]))
+            if (!ready)
             {
                 continue;
+            }
+
+            var cost = new Cost
+            {
+                Generic = generic,
+                Symbols = _symbols,
+                Life = life,
+            };
+            if (!player.Mana.Pay(cost, unavailable: tapPieces[..tapCount]))
+            {
+                var rituals = player.Mana.PlanRituals(cost, unavailable: tapPieces[..tapCount],
+                    pending: pending[..handPieces]);
+                if (rituals is null)
+                {
+                    continue;
+                }
+
+                player.Mana.CastRituals(rituals, tapPieces[..tapCount]);
+                return true;
             }
 
             _lastAttempt = player.Game.Turn;
