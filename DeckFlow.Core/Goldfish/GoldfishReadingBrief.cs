@@ -7,12 +7,18 @@ public static class GoldfishReadingBrief
 {
     private const string Examples = """
         [
-          {"card":"Field Notes","line":"Draw a card.","outcome":"effects","effects":[{"kind":"draw","trigger":"resolution","amount":1}]},
-          {"card":"Herbal Tonic","line":"You gain 2 life.","outcome":"effects","effects":[{"kind":"lifeGain","trigger":"resolution","amount":2}]},
-          {"card":"Coin Press","line":"{T}: Create a Treasure token.","outcome":"effects","effects":[{"kind":"treasure","trigger":"activation","amount":1,"manaCost":0,"taps":true}]},
-          {"card":"Night Toll","line":"Each opponent loses 2 life.","outcome":"effects","effects":[{"kind":"drain","trigger":"resolution","amount":2,"opponents":"each"}]},
-          {"card":"Seed Plot","line":"Create two 1/1 creature tokens.","outcome":"effects","effects":[{"kind":"tokens","trigger":"resolution","count":2,"power":1}]},
-          {"card":"Rally Call","line":"Creatures you control get +2/+2 until end of turn.","outcome":"effects","effects":[{"kind":"teamPump","trigger":"resolution","amount":2,"duration":"until end of turn","excludesSource":false}]}
+          {"card":"Field Notes","line":"Draw a card. Choose a color.","outcome":"effects",
+           "effects":[{"kind":"draw","trigger":"resolution","amount":1}]},
+          {"card":"Herbal Tonic","line":"You gain 2 life. Choose a color.","outcome":"effects",
+           "effects":[{"kind":"lifeGain","trigger":"resolution","amount":2}]},
+          {"card":"Coin Press","line":"{T}: Create a Treasure token. Choose a color.","outcome":"effects",
+           "effects":[{"kind":"treasure","trigger":"activation","amount":1,"manaCost":0,"taps":true}]},
+          {"card":"Night Toll","line":"Each opponent loses 2 life. Choose a color.","outcome":"effects",
+           "effects":[{"kind":"drain","trigger":"resolution","amount":2,"opponents":"each"}]},
+          {"card":"Seed Plot","line":"Create two 1/1 creature tokens. Choose a color.","outcome":"effects",
+           "effects":[{"kind":"tokens","trigger":"resolution","count":2,"power":1}]},
+          {"card":"Rally Call","line":"Creatures you control get +2/+2 until end of turn. Choose a color.","outcome":"effects",
+           "effects":[{"kind":"teamPump","trigger":"resolution","amount":2,"duration":"until end of turn","excludesSource":false}]}
         ]
         """;
 
