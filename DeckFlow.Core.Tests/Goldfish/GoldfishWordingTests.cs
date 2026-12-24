@@ -396,6 +396,7 @@ public sealed class GoldfishWordingTests
     [Theory]
     [InlineData("Scry 1.", GoldfishCardStatus.Full)]
     [InlineData("Surveil 2.", GoldfishCardStatus.Full)]
+    [InlineData("Draw a card, then surveil 2.", GoldfishCardStatus.Full)]
     [InlineData("Look at the top three cards of your library and put them back in any order.", GoldfishCardStatus.Full)]
     [InlineData("You have no maximum hand size.", GoldfishCardStatus.Full)]
     [InlineData("If you search your library this way, shuffle.", GoldfishCardStatus.Full)]

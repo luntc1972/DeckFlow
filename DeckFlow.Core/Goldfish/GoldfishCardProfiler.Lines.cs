@@ -14,7 +14,7 @@ public static partial class GoldfishCardProfiler
     // Only ignore instructions that cannot change this model: library ordering is abstracted,
     // searches already shuffle, colors come from the deck, and rivals do not use cards or mana.
     private static readonly Regex NeutralRider = Pattern(
-        @"^(?:(?:then )?shuffle(?: (?:your|their|that player's) library)?|if you search your library this way, shuffle(?: your library)?"
+        @"^(?:then )?(?:shuffle(?: (?:your|their|that player's) library)?|if you search your library this way, shuffle(?: your library)?"
         + @"|activate only as a sorcery|reveal it|(?:scry|surveil) [0-9]+|you have no maximum hand size"
         + @"|look at the top (?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten) cards? of your library and put (?:it|them) back in any order"
         + @"|in your commander's color identity"
