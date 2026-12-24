@@ -108,6 +108,26 @@ public sealed class AgentRunHeaderTests : BunitContext
         Assert.Equal(snapshot.Run.State, header.Find(".run-state-pill").TextContent);
     }
 
+    /// <summary>Checks that budget counters render as separate spans with unchanged combined text.</summary>
+    [Fact]
+    public void RunHeader_ReportedBudget_RendersOneSpanPerCounter()
+    {
+        var snapshot = Snapshot with
+        {
+            Budget = [new("Observations", 0, 30, 30, false),
+                new("Proposals", 9, 10, 1, false),
+                new("Accepted revisions", 0, 0, 0, false)]
+        };
+        var header = Render<RunHeader>(parameters => parameters.Add(x => x.Snapshot, snapshot));
+
+        var group = Assert.Single(header.FindAll(".run-meta > div"), entry =>
+            entry.QuerySelector("dt")?.TextContent == "Budget left");
+        var budget = group.QuerySelector("dd")!;
+        Assert.Equal(new[] { "30 observations left", "1 proposal left", "accepted revisions not allowed" },
+            budget.QuerySelectorAll("span.budget-entry").Select(entry => entry.TextContent));
+        Assert.Equal(AgentBudgetText.FormatHeader(snapshot.Budget), budget.TextContent);
+    }
+
     /// <summary>Checks the existing metadata and Razor's encoding of untrusted fields.</summary>
     [Fact]
     public void RunHeader_RunMetadataIncludesMarkup_DisplaysLiteralText()

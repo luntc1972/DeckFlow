@@ -6,6 +6,10 @@
     gap: var(--sp-1);
 }
 
+.card-inspector-values .mana-cost {
+    justify-content: flex-start;
+}
+
 .mana-symbol {
     --mana-neutral: #d9d9d9;
     --mana-white: #fff6d5;

@@ -59,6 +59,10 @@ header details[open] {
     white-space: nowrap;
 }
 
+.budget-entry {
+    white-space: nowrap;
+}
+
 @media (min-width: 1280px) {
     .run-line {
         flex-wrap: nowrap;

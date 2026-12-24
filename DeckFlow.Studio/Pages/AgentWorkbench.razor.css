@@ -36,6 +36,14 @@
     .workspace-panel {
         overflow: visible;
     }
+
+    .deck-panel ::deep .workbench-marker {
+        display: inline-block;
+        white-space: nowrap;
+        padding-inline: var(--sp-2);
+        border: 1px solid var(--studio-accent);
+        border-radius: var(--sp-3);
+    }
 }
 
 .stage-actions,

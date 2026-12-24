@@ -22,7 +22,17 @@
                 }
                 @if (Snapshot.Budget.Count > 0)
                 {
-                    <div><dt class="visually-hidden">Budget left</dt><dd>@AgentBudgetText.FormatHeader(Snapshot.Budget)</dd></div>
+                    var budgetEntries = AgentBudgetText.FormatHeaderEntries(Snapshot.Budget);
+                    <div><dt class="visually-hidden">Budget left</dt><dd>
+                        @for (var index = 0; index < budgetEntries.Count; index++)
+                        {
+                            if (index > 0)
+                            {
+                                <text>@AgentBudgetText.HeaderSeparator</text>
+                            }
+                            <span class="budget-entry">@budgetEntries[index]</span>
+                        }
+                    </dd></div>
                 }
                 @if (Snapshot.StoppingReason is { } stoppingReason)
                 {

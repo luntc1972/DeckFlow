@@ -153,31 +153,113 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         var media = Regex.Match(css, @"@media\s*\(max-width:\s*767\.98px\)\s*\{");
         Assert.True(media.Success, "Expected the phone-width media block.");
 
-        var phoneCss = ReadBlock(css, media.Index + media.Length - 1);
-        Assert.Matches(@"\.workspace\s*\{[^}]*\bflex:\s*0 0 auto\s*;", phoneCss);
+        var phoneCss = StripCssCommentsAndStrings(ReadBlock(css, media.Index + media.Length - 1));
+        var workspace = Regex.Match(phoneCss, @"\.workspace\s*\{([^}]*)\}");
+        Assert.True(workspace.Success, "Expected a phone-width workspace rule.");
+        var flex = Assert.Single(Regex.Matches(workspace.Groups[1].Value,
+            @"(?:^|(?<=;))\s*(flex(?:-grow|-shrink|-basis)?\s*:[^;]*)"));
+        Assert.Matches(@"^flex:\s*0 0 auto\s*$", flex.Groups[1].Value);
         Assert.Matches(@"\.workspace-panel\s*\{[^}]*\boverflow:\s*visible\s*;", phoneCss);
         Assert.Matches(@"(?m)^\.workspace\s*\{[^}]*\bflex:\s*1 0 320px\s*;", css[..media.Index]);
-
-        static string ReadBlock(string source, int openingBrace)
-        {
-            var depth = 1;
-            for (var index = openingBrace + 1; index < source.Length; index++)
-            {
-                if (source[index] == '{')
-                {
-                    depth++;
-                }
-                else if (source[index] == '}' && --depth == 0)
-                {
-                    return source[(openingBrace + 1)..index];
-                }
-            }
-
-            throw new InvalidOperationException("Expected a closing brace for the phone-width media block.");
-        }
     }
 
-    private static string ReadWorkbenchCss()
+    [Fact]
+    public void DeckCardMarkers_PhoneWidth_RenderAsSeparatePills()
+    {
+        var css = ReadWorkbenchCss();
+        var phoneCss = ReadMediaBlock(css, @"@media\s*\(max-width:\s*767\.98px\)\s*\{");
+        var marker = Regex.Match(phoneCss, @"\.deck-panel ::deep \.workbench-marker\s*\{([^}]*)\}");
+        Assert.True(marker.Success, "Expected a phone-width deck card marker rule.");
+
+        var declarations = marker.Groups[1].Value;
+        Assert.Matches(@"\bdisplay:\s*inline-block\s*;", declarations);
+        Assert.Matches(@"\bwhite-space:\s*nowrap\s*;", declarations);
+        Assert.Matches(@"\bpadding-inline:\s*var\(--sp-2\)\s*;", declarations);
+        Assert.Matches(@"\bborder:\s*1px solid var\(--studio-accent\)\s*;", declarations);
+        Assert.Matches(@"\bborder-radius:\s*var\(--sp-3\)\s*;", declarations);
+    }
+
+    private static string ReadMediaBlock(string css, string pattern)
+    {
+        var media = Regex.Match(css, pattern);
+        Assert.True(media.Success, $"Expected a media block matching {pattern}.");
+        return ReadBlock(css, media.Index + media.Length - 1);
+    }
+
+    private static string ReadBlock(string source, int openingBrace)
+    {
+        var depth = 1;
+        for (var index = openingBrace + 1; index < source.Length; index++)
+        {
+            if (source[index] == '{')
+            {
+                depth++;
+            }
+            else if (source[index] == '}' && --depth == 0)
+            {
+                return source[(openingBrace + 1)..index];
+            }
+        }
+
+        throw new InvalidOperationException("Expected a closing brace for the CSS block.");
+    }
+
+    [Fact]
+    public void RunHeaderLayout_DesktopWidth_KeepsZeroMetadataFlexBasis()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+
+        var desktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        var metadata = Regex.Match(desktopCss, @"(?m)^\s*\.run-meta\s*\{([^}]*)\}");
+        var flex = Assert.Single(Regex.Matches(metadata.Groups[1].Value,
+            @"(?:^|(?<=;))\s*(?:flex(?:-basis|-grow|-shrink)?|all)\s*:[^;]+"));
+        Assert.Matches(@"^\s*flex\s*:\s*1\s+1\s+0\s*$", flex.Value);
+    }
+
+    /// <summary>Checks that the budget entry rule keeps each counter on one line.</summary>
+    [Fact]
+    public void RunHeaderLayout_BudgetEntries_KeepNoWrap()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+
+        var entry = Regex.Match(css, @"(?m)^\.budget-entry\s*\{([^}]*)\}");
+        var wrapping = Assert.Single(Regex.Matches(entry.Groups[1].Value,
+            @"(?:^|(?<=;))\s*(?:white-space|text-wrap(?:-mode)?|all)\s*:[^;]+", RegexOptions.IgnoreCase));
+        Assert.Matches(@"^\s*white-space\s*:\s*nowrap\s*$", wrapping.Value);
+    }
+
+    [Fact]
+    public void ManaCostLayout_InspectorAndDeckList_AlignToTheirRespectiveEdges()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "ManaCost.razor.css");
+
+        Assert.Matches(@"(?m)^\.card-inspector-values \.mana-cost\s*\{[^}]*\bjustify-content:\s*flex-start\s*;", css);
+        Assert.Matches(@"(?m)^\.mana-cost\s*\{[^}]*\bjustify-content:\s*flex-end\s*;", css);
+    }
+
+    [Fact]
+    public void ManaCostStyles_SymbolColors_PreserveWhiteAndForcedColors()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "ManaCost.razor.css");
+        Assert.Matches(@"(?m)^\.mana-symbol\s*\{[^}]*--mana-white:\s*#fff6d5\s*;", css);
+
+        var forcedColors = ReadMediaBlock(css, @"@media\s*\(forced-colors:\s*active\)\s*\{");
+        var symbol = Regex.Match(forcedColors, @"\.mana-symbol\s*\{([^}]*)\}");
+        Assert.True(symbol.Success, "Expected the forced-colors mana symbol rule.");
+
+        var declarations = symbol.Groups[1].Value;
+        Assert.Matches(@"(?:^|;)\s*background:\s*Canvas\s*;", declarations);
+        Assert.Matches(@"(?:^|;)\s*color:\s*CanvasText\s*;", declarations);
+        Assert.Matches(@"(?:^|;)\s*border-color:\s*CanvasText\s*;", declarations);
+    }
+
+    private static string ReadWorkbenchCss() =>
+        ReadStudioCss("Pages", "AgentWorkbench.razor.css");
+
+    private static string ReadStudioCss(params string[] path) =>
+        File.ReadAllText(Path.Combine([GetStudioDirectory(), .. path]));
+
+    private static string GetStudioDirectory()
     {
         DirectoryInfo? root = new(AppContext.BaseDirectory);
         while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "DeckFlow.Studio")))
@@ -186,36 +268,56 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         }
 
         var source = Assert.IsType<DirectoryInfo>(root);
-        return File.ReadAllText(Path.Combine(source.FullName, "DeckFlow.Studio", "Pages", "AgentWorkbench.razor.css"));
+        return Path.Combine(source.FullName, "DeckFlow.Studio");
     }
 
     [Fact]
     public void StudioScopedCss_CustomPropertyReferences_AreDefinedInStudio()
     {
-        DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "DeckFlow.Studio")))
-        {
-            root = root.Parent;
-        }
-
-        var studio = Path.Combine(Assert.IsType<DirectoryInfo>(root).FullName, "DeckFlow.Studio");
+        var studio = GetStudioDirectory();
         var css = Directory.EnumerateFiles(studio, "*.css", SearchOption.AllDirectories)
             .Where(path => !Path.GetRelativePath(studio, path).Split(Path.DirectorySeparatorChar)
                 .Any(part => part is "bin" or "obj"))
-            .ToDictionary(path => path, File.ReadAllText);
-        var defined = css.Values.SelectMany(source => Regex.Matches(source, @"(--[\w-]+)\s*:"))
-            .Select(match => match.Groups[1].Value)
-            .ToHashSet(StringComparer.Ordinal);
+            .ToDictionary(path => path, path => StripCssCommentsAndStrings(File.ReadAllText(path)));
+        var defined = css.Values.SelectMany(FindCssCustomPropertyDefinitions).ToHashSet(StringComparer.Ordinal);
 
         foreach (var (path, source) in css.Where(file => file.Key.EndsWith(".razor.css", StringComparison.Ordinal)))
         {
-            foreach (Match reference in Regex.Matches(source, @"var\(\s*(--[\w-]+)"))
+            foreach (var property in FindCssCustomPropertiesWithoutFallback(source))
             {
-                var property = reference.Groups[1].Value;
                 Assert.True(defined.Contains(property), $"{Path.GetRelativePath(studio, path)} references undefined property {property}.");
             }
         }
     }
+
+    [Fact]
+    public void StudioScopedCss_CustomPropertySyntax_DistinguishesDeclarationsAndFallbacks()
+    {
+        var css = StripCssCommentsAndStrings("""
+            .btn--panel:hover {
+                /* --commented: red; color: var(--commented-reference); */
+                --defined: red;
+                color: var(--defined);
+                background: var(--optional, red);
+                border-color: var(--nested, var(--required));
+            }
+            """);
+
+        Assert.Equal(new[] { "--defined" }, FindCssCustomPropertyDefinitions(css));
+        Assert.Equal(new[] { "--defined", "--required" }, FindCssCustomPropertiesWithoutFallback(css));
+    }
+
+    private static string StripCssCommentsAndStrings(string css) =>
+        Regex.Replace(css, """/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""",
+            match => match.Value.StartsWith("/*", StringComparison.Ordinal) ? " " : "\"\"", RegexOptions.Singleline);
+
+    private static IEnumerable<string> FindCssCustomPropertyDefinitions(string css) =>
+        Regex.Matches(css, @"(?:\{|;)\s*(--[\w-]+)\s*:")
+            .Select(match => match.Groups[1].Value);
+
+    private static IEnumerable<string> FindCssCustomPropertiesWithoutFallback(string css) =>
+        Regex.Matches(css, @"var\(\s*(--[\w-]+)\s*\)")
+            .Select(match => match.Groups[1].Value);
 
     private static void AssertDisplayText<T>(Func<T, string> format) where T : struct, Enum
     {

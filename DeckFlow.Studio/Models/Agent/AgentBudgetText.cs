@@ -18,8 +18,15 @@ internal static class AgentBudgetText
     internal static State GetDurationState(AgentWorkbenchSnapshot snapshot) =>
         GetState(snapshot.DurationUsed.Ticks, snapshot.DurationLimit.Ticks);
 
+    /// <summary>Separates counters in the run header.</summary>
+    internal const string HeaderSeparator = " · ";
+
     internal static string FormatHeader(IReadOnlyList<AgentBudgetCounter> counters) =>
-        string.Join(" · ", counters.Select(FormatRemaining));
+        string.Join(HeaderSeparator, FormatHeaderEntries(counters));
+
+    /// <summary>Formats one run header entry per counter in display order.</summary>
+    internal static IReadOnlyList<string> FormatHeaderEntries(IReadOnlyList<AgentBudgetCounter> counters) =>
+        counters.Select(FormatRemaining).ToArray();
 
     internal static string FormatCounter(AgentBudgetCounter counter) =>
         GetState(counter) == State.NotAllowed
