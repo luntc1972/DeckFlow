@@ -105,6 +105,9 @@ public sealed record GoldfishCard
     /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
     public bool IsModelled { get; init; }
 
+    /// <summary>Whether the number of lands searched for is X.</summary>
+    public bool SearchesXLands { get; init; }
+
     /// <summary>Printed Station thresholds and the threshold for becoming a creature.</summary>
     public StationProfile? Station { get; init; }
 
@@ -230,6 +233,9 @@ public sealed record GoldfishCard
 
         /// <summary>Adds charge counters to the source.</summary>
         Charge = 5,
+
+        /// <summary>Reveals the top card and plays it or draws it.</summary>
+        RevealTop = 6,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -270,6 +276,9 @@ public sealed record GoldfishCard
 
         /// <summary>When the source deals combat damage to a player.</summary>
         CombatDamage = 11,
+
+        /// <summary>When the source enters or attacks.</summary>
+        EntersOrAttacks = 12,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -303,7 +312,20 @@ public sealed record GoldfishCard
     /// <param name="MaximumManaValue">Maximum mana value, if restricted.</param>
     /// <param name="Destination">Where the found card goes.</param>
     /// <param name="EntersTapped">Whether a card put onto the battlefield enters tapped.</param>
-    public sealed record Tutor(CardType Types, int? MaximumManaValue, Destination Destination, bool EntersTapped = false);
+    public sealed record Tutor(CardType Types, int? MaximumManaValue, Destination Destination, bool EntersTapped = false)
+    {
+        /// <summary>Exact name of a card that the search can find.</summary>
+        public string? CardName { get; init; }
+
+        /// <summary>Whether the search can find a basic land.</summary>
+        public bool BasicLand { get; init; }
+
+        /// <summary>When the search takes place.</summary>
+        public Trigger Trigger { get; init; }
+
+        /// <summary>Charge counters required before this search can occur.</summary>
+        public int MinimumCharge { get; init; }
+    }
 
     /// <summary>A supported effect and when it applies.</summary>
     /// <param name="Kind">The change to make.</param>
@@ -324,5 +346,8 @@ public sealed record GoldfishCard
 
         /// <summary>Whether the amount equals the combat damage dealt.</summary>
         public bool AmountFromDamage { get; init; }
+
+        /// <summary>Whether this amount is zero when the spell was cast for free.</summary>
+        public bool AmountFromX { get; init; }
     }
 }

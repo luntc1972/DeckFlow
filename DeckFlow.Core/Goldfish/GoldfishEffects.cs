@@ -7,17 +7,21 @@ internal static class GoldfishEffects
 {
     private static GoldfishCard Token { get; } = new() { Name = "Creature token", IsCreature = true };
 
-    internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0)
+    internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
     {
         foreach (Effect effect in card.Effects)
         {
-            if (effect.Trigger != trigger || player.Game.Finished || (source?.Charge ?? 0) < effect.MinimumCharge)
+            if (!Matches(effect.Trigger, trigger) || player.Game.Finished
+                || (source?.Charge ?? 0) < effect.MinimumCharge || (free && effect.AmountFromX))
             {
                 continue;
             }
 
             switch (effect.Kind)
             {
+                case EffectKind.RevealTop:
+                    player.RevealTop();
+                    break;
                 case EffectKind.Draw:
                     player.Draw(effect.AmountFromDamage ? damage : effect.Amount);
                     break;
@@ -66,6 +70,9 @@ internal static class GoldfishEffects
             }
         }
     }
+
+    internal static bool Matches(Trigger ability, Trigger trigger) =>
+        ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack);
 
     internal static int Power(GoldfishPlayer player, GoldfishPlayer.Permanent attacker)
     {

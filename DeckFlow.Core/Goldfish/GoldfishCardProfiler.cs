@@ -89,9 +89,10 @@ public static class GoldfishCardProfiler
         bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
         bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
         var abilities = GoldfishOracle.Abilities(text, fact.Name, spacecraft).ToArray();
-        Match searchAbility = GoldfishOracle.FindSearch(abilities);
-        var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) = GoldfishOracle.LandRamp(searchAbility);
-        Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility);
+        var (searchAbility, searchTiming, searchCharge) = GoldfishOracle.FindSearch(abilities);
+        var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) =
+            searchTiming == Trigger.Resolution && searchCharge == 0 ? GoldfishOracle.LandRamp(searchAbility) : default;
+        Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility, searchTiming, searchCharge);
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name);
         bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines)
             || DeckStatClassifier.IsProtectionCard(fact.Name, text));
@@ -150,6 +151,7 @@ public static class GoldfishCardProfiler
             LandsToHand = toHand,
             SearchedLandsEnterTapped = tapped,
             SearchesBasicLandsOnly = basicsOnly,
+            SearchesXLands = GoldfishOracle.SearchesXLands(searchAbility),
             SearchedLandTypes = searchedTypes,
             LandTypes = hasLandFace ? GoldfishOracle.LandTypes(fact.TypeLine.Split('—').Last()) : ColorMask.None,
             SacrificeMana = sacrificeMana,

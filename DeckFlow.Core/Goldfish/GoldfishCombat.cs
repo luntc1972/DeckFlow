@@ -53,6 +53,7 @@ internal static class GoldfishCombat
             }
 
             GoldfishEffects.Apply(player, creature.Card, Trigger.SelfAttack, creature);
+            player.Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
         }
 
         if (!player.Game.Finished)
@@ -67,6 +68,11 @@ internal static class GoldfishCombat
             var creature = attackers[i];
             var target = targets[i];
             double fail = creature.Card.IsEvasive ? PodRules.EvasiveAttackFailure : PodRules.GroundAttackFailure;
+            if (creature.Removed)
+            {
+                continue;
+            }
+
             if (target.Alive && (passive || player.CombatRoll() >= fail))
             {
                 int power = Math.Max(0, GoldfishEffects.Power(player, creature));
@@ -75,6 +81,7 @@ internal static class GoldfishCombat
                 {
                     GoldfishEffects.Apply(player, creature.Card, Trigger.CombatDamage, creature, power);
                 }
+
                 if (creature.Id >= 0 && creature.Id < player.CommanderCount)
                 {
                     int damage = target.CommanderDamage[creature.Id] += power;

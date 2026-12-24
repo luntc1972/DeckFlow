@@ -65,6 +65,21 @@ public sealed class GoldfishStationTests
         }
     }
 
+    [Theory]
+    [InlineData(false, 4)]
+    [InlineData(true, 3)]
+    public void NewlyChargedShipWinsOneTurnEarlierWithHaste(bool haste, int turn)
+    {
+        GoldfishDeck deck = Deck([Ship() with { Power = 40, HasHaste = haste }], [Creature(5)]);
+        var game = new GoldfishGame(deck, null, 1, 0, null,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true });
+
+        game.Play();
+
+        Assert.Equal(GoldfishStatistics.Outcome.Combat, game.Result);
+        Assert.Equal(turn, game.Turn);
+    }
+
     [Fact]
     public void StationSkipsTappedZeroPowerAndItselfAndStopsAtUsefulTier()
     {
@@ -126,8 +141,14 @@ public sealed class GoldfishStationTests
     public void EntryChargeMultiplierAndSpacecraftAnthemStack()
     {
         var player = Player(Ship());
-        Add(player, Creature(0) with { SpacecraftEntryCharge = 2 });
-        var sulu = Add(player, Creature(1) with { StationMultiplier = 3 });
+        var profiles = Profile(
+            Card("Zefram Cochrane, Warp Pioneer", "Legendary Creature — Human Pilot",
+                "Spacecraft you control enter with two additional charge counters on them."),
+            Card("Sulu", "Legendary Creature — Human Pilot",
+                "Sulu stations Spacecraft as though his power were tripled.") with { Power = "1" }).Library;
+        Add(player, Assert.Single(profiles, card => card.Name == "Zefram Cochrane, Warp Pioneer"));
+        var sulu = Add(player, Assert.Single(profiles, card => card.Name == "Sulu"));
+        Assert.Equal(3, sulu.Card.StationMultiplier);
         Add(player, Creature(0) with
         {
             Effects = [new Effect(EffectKind.TeamPump, Trigger.Continuous, 3) { SpacecraftOnly = true }],

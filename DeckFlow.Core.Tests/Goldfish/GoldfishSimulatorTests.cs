@@ -89,7 +89,7 @@ public sealed class GoldfishSimulatorTests
     }
 
     // Include tuple fields when comparing every published value, including the interval and outcome counts.
-    private static string Snapshot<T>(T value) => JsonSerializer.Serialize(value, new JsonSerializerOptions { IncludeFields = true });
+    internal static string Snapshot<T>(T value) => JsonSerializer.Serialize(value, new JsonSerializerOptions { IncludeFields = true });
 
     private static GoldfishDeck Midrange()
     {

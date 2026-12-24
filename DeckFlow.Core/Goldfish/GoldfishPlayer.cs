@@ -12,6 +12,7 @@ internal sealed class GoldfishPlayer
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
         internal int Charge { get; set; }
+        internal bool Removed { get; set; }
         internal bool Creature => !Land && (Card.IsCreature
             || (Card.Station?.CreatureTier is int tier && Charge >= tier));
         internal int Power { get; set; } = power;
@@ -171,13 +172,37 @@ internal sealed class GoldfishPlayer
         }
     }
 
+    internal void RevealTop()
+    {
+        if (_remaining == 0)
+        {
+            return;
+        }
+
+        int id = _library[_remaining - 1];
+        GoldfishCard card = Card(id);
+        if (card.IsLand)
+        {
+            _remaining--;
+            EnterLand(id, tapped: true);
+        }
+        else
+        {
+            Draw(1);
+            if (Policy.WantsFreeCast(id, card) && card.ManaValue <= Policy.DistinctLandNames())
+            {
+                Cast(id, free: true);
+            }
+        }
+    }
+
     internal void EnterLand(int id, bool tapped)
     {
         Board.Add(new Permanent(Card(id), id, Game.Turn, true, tapped, 0));
         Fire(Trigger.Landfall);
     }
 
-    internal bool Cast(int id)
+    internal bool Cast(int id, bool free = false)
     {
         TakeFromOrigin(id);
         if (Game.Counter(Card(id), id < CommanderCount))
@@ -185,7 +210,7 @@ internal sealed class GoldfishPlayer
             return false;
         }
 
-        Resolve(id);
+        Resolve(id, free: free);
         return true;
     }
 
@@ -213,7 +238,7 @@ internal sealed class GoldfishPlayer
         }
     }
 
-    internal void Resolve(int id, bool entersTapped = false)
+    internal void Resolve(int id, bool entersTapped = false, bool free = false)
     {
         GoldfishCard card = Card(id);
         Permanent? permanent = null;
@@ -229,8 +254,8 @@ internal sealed class GoldfishPlayer
         }
 
         Mana.Float(card.RitualMana);
-        GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent);
-        Policy.Search.Resolve(card);
+        GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
+        Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
         if (!card.IsPermanent && card.IsSweeper && !Game.Finished)
         {
             Game.Sweep();
@@ -312,6 +337,7 @@ internal sealed class GoldfishPlayer
     internal void Remove(Permanent permanent)
     {
         Board.Remove(permanent);
+        permanent.Removed = true;
         if (permanent.Id >= 0 && permanent.Id < CommanderCount)
         {
             CommanderInPlay[permanent.Id] = false;

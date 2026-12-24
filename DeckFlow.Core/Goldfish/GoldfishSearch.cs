@@ -7,7 +7,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
 {
     private GoldfishGame Game => _player.Game;
 
-    internal void Resolve(GoldfishCard spell)
+    internal void Resolve(GoldfishCard spell, Trigger trigger = Trigger.Resolution, int charge = 0, bool free = false)
     {
         if (Game.Finished)
         {
@@ -16,7 +16,12 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
 
         if (spell.Search is { } tutor)
         {
-            int index = BestTutorTarget(tutor);
+            if (!GoldfishEffects.Matches(tutor.Trigger, trigger) || tutor.MinimumCharge > charge)
+            {
+                return;
+            }
+
+            int index = tutor.BasicLand || tutor.CardName is not null ? BasicOrNamed(tutor) : BestTutorTarget(tutor);
             if (index >= 0)
             {
                 int id = _player.Library[index];
@@ -32,6 +37,11 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             return;
         }
 
+        if (trigger != Trigger.Resolution || (free && spell.SearchesXLands))
+        {
+            return;
+        }
+
         int count = spell.LandsToBattlefield + spell.LandsToHand;
         if (count == 0)
         {
@@ -43,7 +53,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         int found = 0;
         while (found < count)
         {
-            int index = BestLand(spell, colors);
+            int index = BestLand(colors, spell.SearchesBasicLandsOnly, spell.SearchedLandTypes);
             if (index < 0)
             {
                 break;
@@ -70,7 +80,60 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         }
     }
 
-    private int BestLand(GoldfishCard spell, ManaColor colors)
+    private int BasicOrNamed(Tutor tutor)
+    {
+        int bestBasic = tutor.BasicLand ? BestLand(_policy.LandColors(), basicsOnly: true) : -1;
+        if (tutor.CardName is not { } name)
+        {
+            return bestBasic;
+        }
+
+        int lands = 0;
+        foreach (var permanent in _player.Board)
+        {
+            if (permanent.Land)
+            {
+                lands++;
+            }
+
+            if (tutor.BasicLand && permanent.Card.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return bestBasic;
+            }
+        }
+
+        bool hasLand = false;
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            if (tutor.BasicLand && card.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return bestBasic;
+            }
+
+            hasLand |= card.HasLandFace || card.IsLand;
+        }
+
+        if (bestBasic >= 0 && lands < 5 && !hasLand)
+        {
+            return bestBasic;
+        }
+
+        ReadOnlySpan<int> library = _player.Library;
+        for (int i = library.Length - 1; i >= 0; i--)
+        {
+            GoldfishCard target = _player.Card(library[i]);
+            if (target.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                && (tutor.Destination != Destination.Battlefield || target.IsLand || target.IsPermanent))
+            {
+                return i;
+            }
+        }
+
+        return bestBasic;
+    }
+
+    private int BestLand(ManaColor colors, bool basicsOnly, ManaColor types = ManaColor.None)
     {
         int bestIndex = -1;
         int bestId = -1;
@@ -80,8 +143,8 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         {
             int id = library[i];
             GoldfishCard land = _player.Card(id);
-            if (!land.IsLand || (spell.SearchesBasicLandsOnly && !land.IsBasicLand)
-                || (spell.SearchedLandTypes != ManaColor.None && (land.LandTypes & spell.SearchedLandTypes) == 0))
+            if (!land.IsLand || (basicsOnly && !land.IsBasicLand)
+                || (types != ManaColor.None && (land.LandTypes & types) == 0))
             {
                 continue;
             }

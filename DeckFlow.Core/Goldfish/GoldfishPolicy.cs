@@ -183,9 +183,8 @@ internal sealed class GoldfishPolicy
     {
         GoldfishCard card = _player.Card(id);
         int tax = _player.Tax(id);
-        if (card.IsLand || card.RitualMana.Amount > 0
-            || (!useRituals && card.ManaValue + tax > available + card.CastingCost.Life / 2.0)
-            || IsHeldAnswer(card) || (IsPiece(id) && !card.IsPermanent))
+        if (!CanConsider(id, card)
+            || (!useRituals && card.ManaValue + tax > available + card.CastingCost.Life / 2.0))
         {
             return;
         }
@@ -204,6 +203,12 @@ internal sealed class GoldfishPolicy
             rituals = plan;
         }
     }
+
+    internal bool WantsFreeCast(int id, GoldfishCard card) =>
+        card.IsModelled && CanConsider(id, card) && Score(id, card) > 0;
+
+    private bool CanConsider(int id, GoldfishCard card) =>
+        !card.IsLand && card.RitualMana.Amount == 0 && !IsHeldAnswer(card) && (!IsPiece(id) || card.IsPermanent);
 
     private int Score(int id, GoldfishCard card)
     {
@@ -308,6 +313,33 @@ internal sealed class GoldfishPolicy
         }
 
         return colors;
+    }
+
+    internal int DistinctLandNames()
+    {
+        int names = 0;
+        for (int i = 0; i < _player.Board.Count; i++)
+        {
+            Permanent land = _player.Board[i];
+            if (!land.Land)
+            {
+                continue;
+            }
+
+            int earlier = 0;
+            while (earlier < i && (!_player.Board[earlier].Land
+                || !land.Card.Name.Equals(_player.Board[earlier].Card.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                earlier++;
+            }
+
+            if (earlier == i)
+            {
+                names++;
+            }
+        }
+
+        return names;
     }
 
     private static bool IsMana(GoldfishCard card) => card.PermanentMana.Amount > 0 || card.RitualMana.Amount > 0
