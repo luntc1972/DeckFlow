@@ -610,7 +610,7 @@ public sealed class GoldfishWordingTests
     public void ExaltedOnlyChoosesALoneAttackerWhenLethal(int rivalLife, bool lone)
     {
         var exalted = Read("Exalted attacker", "Creature", "Exalted", power: "2");
-        var ally = Read("Ally", "Creature", "");
+        var ally = Read("Ally", "Creature", "", power: lone ? "0" : "1");
         var player = Player([exalted, ally], []);
         AddReady(player, exalted);
         var other = AddReady(player, ally);
@@ -620,6 +620,25 @@ public sealed class GoldfishWordingTests
 
         Assert.Equal(!lone, other.Tapped);
         Assert.Equal(lone ? 0 : 1, player.Game.Rivals[0].Life);
+    }
+
+    [Fact]
+    public void ExaltedKeepsWideAttackWhenItCanDefeatMultipleRivals()
+    {
+        var exalted = Read("Exalted attacker", "Creature", "Exalted", power: "3");
+        var ally = Read("Ally", "Creature", "", power: "3");
+        var player = Player([exalted, ally], []);
+        AddReady(player, exalted);
+        var other = AddReady(player, ally);
+        player.Game.Rivals[0].Life = 3;
+        player.Game.Rivals[1].Life = 3;
+        player.Game.Rivals[2].Life = 40;
+
+        GoldfishCombat.Attack(player);
+
+        Assert.True(other.Tapped);
+        Assert.Equal(0, player.Game.Rivals[0].Life);
+        Assert.Equal(0, player.Game.Rivals[1].Life);
     }
 
     [Fact]

@@ -36,7 +36,7 @@ internal static class GoldfishCombat
                 exalted += Keyword(source, EffectKind.Exalted);
             }
 
-            if (exalted > 0 && attackers.Length > 1)
+            if (exalted > 0 && attackers.Length > 1 && !FullAttackIsLethal(player, attackers, rivals[0]))
             {
                 foreach (var attacker in attackers)
                 {
@@ -230,6 +230,26 @@ internal static class GoldfishCombat
                 }
             }
         }
+    }
+
+    private static bool FullAttackIsLethal(GoldfishPlayer player, GoldfishPlayer.Permanent[] attackers, GoldfishRival target)
+    {
+        int life = 0;
+        int poison = target.Poison;
+        foreach (var attacker in attackers)
+        {
+            var (lifeDamage, poisonDamage, damage) = DamageEstimate(attacker, Math.Max(0, GoldfishEffects.Power(player, attacker)));
+            life += lifeDamage;
+            poison += poisonDamage;
+            if (life >= target.Life || poison >= GoldfishRival.LethalPoison
+                || (attacker.Id >= 0 && attacker.Id < player.CommanderCount
+                    && damage + target.CommanderDamage[attacker.Id] >= PodRules.CommanderDamage))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal static bool IsLethal(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, GoldfishRival rival, int power)
