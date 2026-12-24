@@ -335,6 +335,33 @@ public sealed class AgentPackageEvidenceWriteTests
         Assert.Equal(artifactBytes, File.ReadAllBytes(artifactPath));
     }
 
+    [Fact]
+    public void Apply_PreviouslyRejectedPackageCompletion_ReassessesAndKeepsRejectArtifact()
+    {
+        using var fixture = new Fixture(AgentMode.Tune, preAttachmentArtifact: true, completePackage: true);
+        const string oldReason = "No measured improvement or supported qualitative benefit was found.";
+        Assert.Equal(AgentEvaluationDecision.ExplorationOnly, fixture.Preview.Evaluation.Decision);
+        Assert.Equal(oldReason, fixture.Preview.Evaluation.Reason);
+        Require(fixture.Workflow.Reject(fixture.RunId, fixture.Preview.Id, oldReason));
+        var rejected = Assert.Single(fixture.State.Decisions, decision => decision.Operation == AgentOperation.Reject);
+        var rejectedHash = Assert.Single(rejected.EvidenceHashes);
+        Assert.Equal(fixture.State.RevisionPreviews[fixture.Preview.Id], rejectedHash);
+
+        var applied = fixture.Apply(fixture.Preview.Id);
+
+        Assert.Equal(AgentEvaluationDecision.Accepted, applied.Evaluation.Decision);
+        Assert.Contains($"Required package '{Fixture.PackageId}'", applied.Evaluation.Reason);
+        Assert.Equal(fixture.Preview.Candidate.Revision.RevisionId, fixture.State.CurrentRevisionId);
+        Assert.Equal(JsonSerializer.Serialize(rejected), JsonSerializer.Serialize(
+            Assert.Single(fixture.State.Decisions, decision => decision.Operation == AgentOperation.Reject)));
+        var rejectedArtifact = AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(fixture.RunDirectory, rejectedHash);
+        Assert.Equal(JsonSerializer.Serialize(fixture.Preview), JsonSerializer.Serialize(rejectedArtifact));
+        Assert.NotEqual(rejectedHash, fixture.State.RevisionPreviews[fixture.Preview.Id]);
+        Assert.Equal(fixture.Preview.Id, fixture.Stored.Id);
+        Assert.Equal(AgentEvaluationDecision.Accepted, fixture.Stored.Evaluation.Decision);
+        Assert.Equal(applied.Evaluation.Reason, fixture.Stored.Evaluation.Reason);
+    }
+
     private static void AssertPin(AgentRevisionPreview preview, Guid evidenceId)
     {
         Assert.Equal(evidenceId, preview.Candidate.PackageEvidence?.EvidenceId);
@@ -357,7 +384,7 @@ public sealed class AgentPackageEvidenceWriteTests
 
     private sealed class Fixture : IDisposable
     {
-        private const string PackageId = "required-package";
+        internal const string PackageId = "required-package";
         private static readonly AgentCardQuantity PackageCard = AgentRunReaderFixture.Card(AgentRunReaderFixture.First);
         private readonly string _root = Directory.CreateTempSubdirectory("deckflow-package-writes-").FullName;
         private readonly Clock _clock;
@@ -371,14 +398,15 @@ public sealed class AgentPackageEvidenceWriteTests
             [AgentRunReaderFixture.Second] = "Fixture Second"
         };
 
-        internal Fixture(AgentMode mode = AgentMode.Trim, bool preAttachmentArtifact = false, bool cutPackageCard = false)
+        internal Fixture(AgentMode mode = AgentMode.Trim, bool preAttachmentArtifact = false, bool cutPackageCard = false, bool completePackage = false)
         {
             var cut = AgentRunReaderFixture.Card(AgentRunReaderFixture.Second);
-            var deck = AgentRunReaderFixture.Deck(mode == AgentMode.Analyze ? 100 : 101, PackageCard, cut);
+            var deck = completePackage ? AgentRunReaderFixture.Deck(100, cut)
+                : AgentRunReaderFixture.Deck(mode == AgentMode.Analyze ? 100 : 101, PackageCard, cut);
             using var seed = new AgentRunReaderFixture(deck, mode == AgentMode.Analyze ? AgentMode.Tune : mode,
                 constraints: new()
                 {
-                    RequiredPackages = [new() { Id = PackageId, Cards = [PackageCard], RequiresSpellbookEvidence = true }]
+                    RequiredPackages = [new() { Id = PackageId, Cards = [PackageCard], RequiresSpellbookEvidence = !completePackage }]
                 });
             var spec = seed.State.RunSpec;
             _spec = spec with
@@ -398,28 +426,30 @@ public sealed class AgentPackageEvidenceWriteTests
             Require(Store.Create(_spec, seed.Initial, []));
             Workflow = NewWorkflow(Store);
             var removed = cutPackageCard ? PackageCard : cut;
-            var changes = mode == AgentMode.Analyze
+            var changes = completePackage || mode == AgentMode.Analyze
                 ? new AgentRevisionChangeSet
                 {
                     BaseRevisionId = seed.Initial.RevisionId,
                     Removes = [cut],
-                    Adds = [AgentRunReaderFixture.Card(AgentRunReaderFixture.Land)]
+                    Adds = [completePackage ? PackageCard : AgentRunReaderFixture.Card(AgentRunReaderFixture.Land)]
                 }
                 : new AgentRevisionChangeSet { BaseRevisionId = seed.Initial.RevisionId, Removes = [removed] };
             Preview = preAttachmentArtifact
-                ? WritePreAttachmentArtifact(seed.Initial, changes, deck.Where(card => card != removed).ToArray())
+                ? WritePreAttachmentArtifact(seed.Initial, changes,
+                    completePackage ? [.. deck.Where(card => card != cut), PackageCard] : deck.Where(card => card != removed).ToArray(),
+                    completePackage)
                 : Require(Workflow.Preview(RunId, changes));
         }
 
         private AgentRevisionPreview WritePreAttachmentArtifact(
-            AgentDeckRevision initial, AgentRevisionChangeSet changes, AgentCardQuantity[] entries)
+            AgentDeckRevision initial, AgentRevisionChangeSet changes, AgentCardQuantity[] entries, bool completePackage)
         {
             // Why: Seed the old persisted shape directly so the new workflow only opens and replays it.
             var reservation = Require(Store.Reserve(RunId, AgentOperation.Preview));
             var baseline = new AgentEvaluationRevision
             {
                 Revision = initial,
-                Validation = new() { Status = AgentDeckValidationStatus.Pass, TotalCardCount = 101, Failures = [], Unknowns = [] }
+                Validation = new() { Status = AgentDeckValidationStatus.Pass, TotalCardCount = completePackage ? 100 : 101, Failures = [], Unknowns = [] }
             };
             var candidate = baseline with
             {
@@ -438,7 +468,12 @@ public sealed class AgentPackageEvidenceWriteTests
                 Changes = changes,
                 Baseline = baseline,
                 Candidate = candidate,
-                Evaluation = new() { Decision = AgentEvaluationDecision.Accepted, Reason = "Stored evaluation.", Gates = [] }
+                Evaluation = new()
+                {
+                    Decision = completePackage ? AgentEvaluationDecision.ExplorationOnly : AgentEvaluationDecision.Accepted,
+                    Reason = completePackage ? "No measured improvement or supported qualitative benefit was found." : "Stored evaluation.",
+                    Gates = []
+                }
             }, reservation.ReservationId));
         }
 

@@ -63,6 +63,56 @@ public sealed partial class AgentCommandTests
         Assert.Equal(2, run.State.GetChargedCost().Observations);
     }
 
+    /// <summary>Completes a constraint-only Tune package when Spellbook verifies it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PackageEvidence_TuneCompletesConstraintOnlyPackage_RequiresWitness(bool listed)
+    {
+        var ring = Guid.NewGuid();
+        var key = Guid.NewGuid();
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = CreatePackageEvidenceFixture(ring, key, requests,
+            configureSpec: spec => spec with
+            {
+                Mode = AgentMode.Tune,
+                Goals = [],
+                PoolMode = AgentPoolMode.AllLegal,
+                ApproveAllLegal = true,
+                InitialDeck = spec.InitialDeck.Where(card => card.CardId != key).ToArray()
+            },
+            spellbookResponse: listed ? null : () => Response(AgentComboInventoryTests.ProofResponse([])));
+        await run.InitAsync();
+        Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
+
+        var input = Change(run.InitialId, adds: [Card(key)], removes: [Card(Cut)]);
+        var preview = await PreviewPackageStatusAsync(run, input, listed ? "Verified" : "NotListed");
+        var previewId = Text(preview, "previewId");
+        var evaluation = preview.GetProperty("data").GetProperty("evaluation");
+        if (!listed)
+        {
+            Assert.Equal(nameof(AgentEvaluationDecision.ExplorationOnly), Text(evaluation, "decision"));
+            AssertError(await run.InvokeAsync("", "apply", run.RunId, previewId),
+                "apply", nameof(AgentErrorCode.RevisionEvidenceMissing), AgentCommandExitCodes.Rejected);
+            Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
+            return;
+        }
+
+        AssertPackageGatePassed(preview);
+        Assert.Equal(nameof(AgentEvaluationDecision.Accepted), Text(evaluation, "decision"));
+        Assert.Contains("Required package 'ring-and-key'", Text(evaluation, "reason"));
+        var charges = run.State.GetChargedCost();
+        var replay = await PreviewPackageStatusAsync(run, input, "Verified");
+        Assert.Equal(previewId, Text(replay, "previewId"));
+        Assert.Equal(charges, run.State.GetChargedCost());
+        Assert.Equal(1, SpellbookRequestCount(requests));
+        Assert.Equal(nameof(AgentEvaluationDecision.Accepted), Text(replay.GetProperty("data").GetProperty("evaluation"), "decision"));
+
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, previewId), "apply");
+        Assert.NotEqual(run.InitialId, run.State.CurrentRevisionId);
+        Assert.Equal(preview.GetProperty("revisionId").GetGuid(), run.State.CurrentRevisionId);
+    }
+
     /// <summary>Declines an otherwise successful witness when submission omits an unrelated main-deck entry.</summary>
     [Fact]
     public async Task PackageEvidence_InexactCoverage_BlocksApplyAndRetries()

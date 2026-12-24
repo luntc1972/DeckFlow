@@ -721,6 +721,249 @@ public sealed class AgentEvaluationPolicyTests
         Assert.False(AgentEvaluationPolicy.IsSatisfied(goal, hasCandidate: true));
     }
 
+    private const string NoPackageBenefit = "No measured improvement or supported qualitative benefit was found.";
+    private const string EngineCompletion = "Required package 'engine' had incomplete cards in the baseline and is verified on the candidate.";
+
+    [Fact]
+    public void Evaluate_TuneCompletesConstraintOnlyPackage_Accepts()
+    {
+        var result = Decide(PackageSwap(), AgentEvaluationDecision.Accepted, EngineCompletion);
+        Assert.Empty(result.Goals);
+    }
+
+    [Theory]
+    [InlineData(AgentGoalDirection.Increase)]
+    [InlineData(AgentGoalDirection.Decrease)]
+    [InlineData(AgentGoalDirection.Maintain)]
+    public void Evaluate_TuneCompletesPackageGoal_AssessesAndAccepts(AgentGoalDirection direction)
+    {
+        var result = Decide(PackageSwap(PackageGoal() with { Direction = direction }),
+            AgentEvaluationDecision.Accepted, EngineCompletion);
+        var goal = Assert.Single(result.Goals);
+        Assert.Equal(AgentGoalEvaluationStatus.Assessed, goal.Status);
+        Assert.Equal(EngineCompletion, goal.Reason);
+        Assert.Equal(goal.Reason, result.Reason);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Evaluate_TunePackageAlreadyHeld_NoBenefit(bool hasGoal, bool surplus)
+    {
+        var request = PackageSwap(hasGoal ? [PackageGoal()] : []);
+        var spec = request.Spec;
+        var before = Deck(97, PackageCard, LockedCard);
+        if (surplus)
+        {
+            var package = spec.Constraints.RequiredPackages[0] with { Cards = [Entry(Land) with { Quantity = 97 }] };
+            spec = spec with { Constraints = new() { RequiredPackages = [package] } };
+            before = Deck(98, PackageCard, IntentCard);
+        }
+
+        var result = Decide(CompareDecks(spec, before, Deck(97, PackageCard, IntentCard)),
+            AgentEvaluationDecision.ExplorationOnly, NoPackageBenefit);
+        if (hasGoal)
+        {
+            Assert.Equal(AgentGoalEvaluationStatus.Assessed, Assert.Single(result.Goals).Status);
+        }
+    }
+
+    [Fact]
+    public void Evaluate_TuneWitnessesPackageAlreadyHeld_NoBenefit()
+    {
+        var request = PackageSwap(PackageGoal());
+        var package = request.Spec.Constraints.RequiredPackages[0] with { RequiresSpellbookEvidence = true };
+        var spec = request.Spec with { Constraints = new() { RequiredPackages = [package] } };
+        request = CompareDecks(spec, Deck(97, PackageCard, LockedCard), Deck(97, PackageCard, IntentCard));
+        var candidate = Assert.IsType<AgentEvaluationRevision>(request.Candidate);
+        var evidence = new AgentEvidence<System.Text.Json.JsonElement>
+        {
+            EvidenceId = Guid.NewGuid(),
+            Tool = "spellbook",
+            Provider = AgentProvider.Spellbook,
+            DeckRevisionId = candidate.Revision.RevisionId,
+            IntentRevisionId = candidate.Revision.IntentRevisionId,
+            ParameterHash = "fixture-parameters",
+            Settings = spec.ToolSettings,
+            ObservedAt = ObservedAt,
+            Fingerprint = new AgentSourceFingerprint { Source = "fixture", LocalContentHash = "fixture-snapshot" },
+            Status = AgentEvidenceStatus.Available,
+            Freshness = AgentEvidenceFreshness.Fresh,
+            Completeness = AgentEvidenceCompleteness.Complete
+        };
+        var inventory = AgentComboInventory.Build(evidence, spec, candidate.Revision.Entries, [], [],
+            proof: new AgentSpellbookProofInput
+            {
+                RequestHash = "request",
+                Scan = AgentSpellbookScan.Complete,
+                Candidates =
+                [
+                    new()
+                    {
+                        PackageId = package.Id,
+                        Path = new()
+                        {
+                            Id = "witness",
+                            Pieces = [new() { CardId = PackageCard, DeckZone = AgentZone.MainDeck, Quantity = 1 }]
+                        }
+                    }
+                ]
+            });
+        Assert.Equal(AgentSpellbookPackageStatus.Witnessed, Assert.Single(inventory.Proof!.PackageResults).Status);
+        Assert.Null(request.Baseline.PackageEvidence);
+        var result = Decide(request with { Candidate = candidate with { PackageEvidence = AgentPackageEvidence.FromObservation(evidence, inventory) } },
+            AgentEvaluationDecision.ExplorationOnly, NoPackageBenefit);
+        Assert.All(result.Gates, gate => Assert.Equal(AgentEvaluationGateStatus.Passed, gate.Status));
+        Assert.Equal(AgentGoalEvaluationStatus.Assessed, Assert.Single(result.Goals).Status);
+    }
+
+    [Fact]
+    public void Evaluate_TuneAddsPackageCardsWithoutWitness_Blocks()
+    {
+        var request = PackageSwap();
+        var package = request.Spec.Constraints.RequiredPackages[0] with { RequiresSpellbookEvidence = true };
+        var spec = request.Spec with { Constraints = new() { RequiredPackages = [package] } };
+        var result = Decide(request with { Spec = spec }, AgentEvaluationDecision.ExplorationOnly,
+            "Required package 'engine' lacks verification.");
+        var gate = Assert.Single(result.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.RequiredPackage);
+        Assert.Equal(AgentEvaluationGateStatus.Unknown, gate.Status);
+    }
+
+    [Fact]
+    public void Evaluate_TuneCompletesPackageWithExcessRegression_Rejects()
+    {
+        var request = Observe(PackageSwap(Castability()), 0, Measured(80), Measured(79));
+        var result = Decide(request, AgentEvaluationDecision.Rejected, "exceeds sealed tolerance");
+        Assert.Equal(AgentGoalEvaluationStatus.RegressionBeyondTolerance, Assert.Single(result.Goals).Status);
+    }
+
+    [Theory]
+    [InlineData(true, 2, AgentEvaluationDecision.Accepted, EngineCompletion)]
+    [InlineData(true, 0, AgentEvaluationDecision.ExplorationOnly, "priorities do not put a benefit ahead")]
+    [InlineData(false, 2, AgentEvaluationDecision.ExplorationOnly, "priorities do not put a benefit ahead")]
+    public void Evaluate_TunePackageAndToleratedRegression_UsesSealedPriority(
+        bool hasGoal, int regressionPriority, AgentEvaluationDecision decision, string reason)
+    {
+        var regression = Castability() with { Priority = regressionPriority, RegressionTolerance = 1 };
+        var request = Observe(PackageSwap(hasGoal ? [regression, PackageGoal() with { Priority = 1 }] : [regression]),
+            0, Measured(80), Measured(79));
+        var result = Decide(request, decision, reason);
+        Assert.Equal(AgentGoalEvaluationStatus.ToleratedRegression, Assert.Single(result.Goals, goal => goal.Goal == regression).Status);
+    }
+
+    [Fact]
+    public void Evaluate_TuneCompletesPackageWithUnknownGoal_Explores()
+    {
+        var result = Decide(PackageSwap(Castability()), AgentEvaluationDecision.ExplorationOnly, "Goal evidence is incomplete.");
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(result.Goals).Status);
+    }
+
+    [Fact]
+    public void Evaluate_TuneCompletesOnlyOneOfTwoRequiredPackages_Rejects()
+    {
+        var request = PackageSwap();
+        var spec = request.Spec with
+        {
+            Constraints = new()
+            {
+                RequiredPackages = [request.Spec.Constraints.RequiredPackages[0], new() { Id = "other", Cards = [Entry(IntentCard)] }]
+            }
+        };
+        var result = Decide(CompareDecks(spec, request.Baseline.Revision.Entries.ToArray(), Deck(98, PackageCard)),
+            AgentEvaluationDecision.Rejected, "RequiredPackage. other:");
+        Assert.Contains(result.Gates, gate => gate is
+        { ValidationReason: AgentDeckValidationReason.RequiredPackage, Status: AgentEvaluationGateStatus.Failed });
+    }
+
+    [Theory]
+    [InlineData(AgentMode.Analyze, false)]
+    [InlineData(AgentMode.Tune, true)]
+    public void Evaluate_PackageCompletionOutsideTuneProgress_Explores(AgentMode mode, bool modelRollback)
+    {
+        var request = PackageSwap(PackageGoal());
+        var result = Decide(request with { Spec = request.Spec with { Mode = mode }, IsModelRollback = modelRollback },
+            AgentEvaluationDecision.ExplorationOnly, NoPackageBenefit);
+        Assert.Equal(NoPackageBenefit, result.Reason);
+        var goal = Assert.Single(result.Goals);
+        Assert.Equal(AgentGoalEvaluationStatus.Assessed, goal.Status);
+        Assert.Equal("Required package 'engine' is verified on the evaluated revision.", goal.Reason);
+    }
+
+    [Theory]
+    [InlineData(false, null, AgentEvaluationDecision.Accepted)]
+    [InlineData(false, 3, AgentEvaluationDecision.Accepted)]
+    [InlineData(false, 0, AgentEvaluationDecision.ExplorationOnly)]
+    [InlineData(true, 2, AgentEvaluationDecision.Accepted)]
+    [InlineData(true, 0, AgentEvaluationDecision.ExplorationOnly)]
+    public void Evaluate_TunePackageAndMeasuredBenefit_UsesMeasuredGoalFirst(
+        bool hasPackageGoal, int? regressionPriority, AgentEvaluationDecision decision)
+    {
+        var goals = new List<AgentGoal> { RoleCount() with { Priority = 1 } };
+        if (regressionPriority is { } priority)
+        {
+            goals.Add(Castability() with { Priority = priority, RegressionTolerance = 1 });
+        }
+
+        if (hasPackageGoal)
+        {
+            goals.Add(PackageGoal() with { Priority = 3 });
+        }
+
+        var request = Observe(PackageSwap(goals.ToArray()), 0, Measured(1), Measured(2));
+        if (regressionPriority is not null)
+        {
+            request = Observe(request, 1, Measured(80), Measured(79));
+        }
+
+        var result = Decide(request, decision, decision == AgentEvaluationDecision.Accepted
+            ? "Progress 1 meets sealed minimum improvement"
+            : "priorities do not put a benefit ahead");
+        var improved = Assert.Single(result.Goals, goal => goal.Status == AgentGoalEvaluationStatus.Improved);
+        if (decision == AgentEvaluationDecision.Accepted)
+        {
+            Assert.StartsWith(improved.Reason, result.Reason);
+            Assert.DoesNotContain(EngineCompletion, result.Reason);
+        }
+    }
+
+    [Fact]
+    public void Evaluate_TuneConstraintOnlyPackageWithConformProgress_NamesBothInOrder()
+    {
+        var result = Decide(PackageSwap() with { ConformProgress = true }, AgentEvaluationDecision.Accepted,
+            EngineCompletion + " The proposal strictly reduces inherited violating quantities while preserving the hard requirements.");
+        Assert.Empty(result.Goals);
+    }
+
+    [Fact]
+    public void Evaluate_TunePackageGoalAndConstraintOnlyPackage_UsesGoalReason()
+    {
+        var request = PackageSwap(PackageGoal());
+        var spec = request.Spec with
+        {
+            Constraints = new()
+            {
+                RequiredPackages = [request.Spec.Constraints.RequiredPackages[0], new() { Id = "other", Cards = [Entry(IntentCard)] }]
+            }
+        };
+        var result = Decide(CompareDecks(spec, Deck(98, LockedCard), Deck(97, PackageCard, IntentCard)),
+            AgentEvaluationDecision.Accepted, EngineCompletion);
+        Assert.Equal(Assert.Single(result.Goals).Reason, result.Reason);
+    }
+
+    private static AgentGoal PackageGoal() => new() { Kind = AgentGoalKind.RequiredPackage, Subject = "engine" };
+
+    private static AgentEvaluationRequest PackageSwap(params AgentGoal[] goals)
+    {
+        var before = Deck(98, LockedCard);
+        var spec = Spec(AgentMode.Tune, before, goals) with
+        {
+            Constraints = new() { RequiredPackages = [new() { Id = "engine", Cards = [Entry(PackageCard)] }] }
+        };
+        return CompareDecks(spec, before, Deck(98, PackageCard));
+    }
+
     private static void AssertUnknownComparison(AgentEvaluationRequest request, string reason)
     {
         var result = Decide(request, AgentEvaluationDecision.ExplorationOnly, reason);

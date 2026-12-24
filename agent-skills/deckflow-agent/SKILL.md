@@ -68,6 +68,8 @@ Preview and user-authorized import automatically measure sealed RoleCount, Casta
 
 Supply strategic judgments for the baseline and candidate through `strategicAssessments` on preview only for goal indexes whose `kind` in `data.goals` from `status <runId>` is `StrategicAssessment`. If the run has no such goal, omit the field and put strategic judgments in the report instead. Judgments are free and never count as measured success. A complete Build preview requires a `Favorable` candidate judgment for every strategic goal. Build finish checks the latest judgments for the applied deck. Use the preview report’s reasons to explain omitted measurements. See [goal evidence in the command reference](references/commands.md#goal-evidence-and-budget) for measurement details.
 
+A Tune swap that completes a required package does not need a strategic judgment to be accepted.
+
 When a required package needs Spellbook evidence, let preview check the candidate. Keep one Observation in reserve per planned preview. Read `data.packageVerification` and the evaluation before deciding whether to apply. Outside Analyze, `observe spellbook` requires the current stored revision, so use preview for the candidate. See [package verification](references/commands.md#preview-package-verification).
 
 ## Analyze workflow
