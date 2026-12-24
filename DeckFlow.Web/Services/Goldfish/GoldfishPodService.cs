@@ -55,16 +55,26 @@ public sealed class GoldfishPodService(
 
     /// <inheritdoc />
     public async Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null)
     {
-        var loaded = await LoadDeckAsync(deckSource, commander, cancellationToken).ConfigureAwait(false);
-        var report = await Task.Run(() => GoldfishSimulator.Run(loaded.Deck, options, cancellationToken),
-            cancellationToken).ConfigureAwait(false);
-        return new GoldfishPodResult(report, loaded.Warnings, loaded.SkippedCombos);
+        var prepared = await PrepareAsync(deckSource, commander, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(prepared, options, cancellationToken, readings).ConfigureAwait(false);
     }
 
-    private async Task<(GoldfishDeck Deck, IReadOnlyList<string> Warnings, IReadOnlyList<GoldfishSkippedCombo> SkippedCombos)> LoadDeckAsync(
-        string deckSource, string? commander, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async Task<GoldfishPodResult> RunAsync(GoldfishPreparedDeck prepared, GoldfishOptions options,
+        CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null)
+    {
+        var applied = readings is null ? null : GoldfishReadingApplicator.Apply(prepared.Deck, readings);
+        var report = await Task.Run(() => GoldfishSimulator.Run(applied?.Deck ?? prepared.Deck, options, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        var warnings = applied is null ? prepared.Warnings : prepared.Warnings.Concat(applied.Warnings).ToArray();
+        return new GoldfishPodResult(report, warnings, prepared.SkippedCombos);
+    }
+
+    /// <inheritdoc />
+    public async Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(deckSource))
         {
@@ -231,7 +241,7 @@ public sealed class GoldfishPodService(
             skipped.Add(new GoldfishSkippedCombo(names, reason!));
         }
 
-        return (combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos), warnings, skipped);
+        return new GoldfishPreparedDeck(combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos), warnings, skipped);
     }
 
     private static bool IsBoard(DeckEntry entry, string board) =>
