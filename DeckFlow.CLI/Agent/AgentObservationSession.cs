@@ -253,11 +253,11 @@ public sealed partial class AgentObservationSession
                 data.Combos.Proof is { } proof
                     ? ClassifySpellbookProof(data.Combos.Truncation, proof)
                     : data.Combos.Truncation switch
-                {
-                    { IncludedTruncated: true } or { AlmostTruncated: true } => AgentEvidenceCompleteness.Partial,
-                    { IncludedTruncated: false, AlmostTruncated: false } => AgentEvidenceCompleteness.Complete,
-                    _ => AgentEvidenceCompleteness.Unknown,
-                }),
+                    {
+                        { IncludedTruncated: true } or { AlmostTruncated: true } => AgentEvidenceCompleteness.Partial,
+                        { IncludedTruncated: false, AlmostTruncated: false } => AgentEvidenceCompleteness.Complete,
+                        _ => AgentEvidenceCompleteness.Unknown,
+                    }),
             cancellationToken,
             (evidence, spec, revision, proof, packageIds, token) => ProjectSpellbookInventory(
                 evidence, spec, revision, deckEntries, resolvedIdentities, proof, packageIds, token),
