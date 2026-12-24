@@ -1,0 +1,285 @@
+using System.Numerics;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed class GoldfishPolicy
+{
+    private readonly GoldfishPlayer _player;
+    private readonly GoldfishCombos _combos;
+    private GoldfishGame Game => _player.Game;
+
+    internal GoldfishPolicy(GoldfishPlayer player, IReadOnlyList<GoldfishCombo> combos)
+    {
+        _player = player;
+        _combos = new GoldfishCombos(player, combos);
+        Search = new GoldfishSearch(player, this, _combos);
+    }
+
+    internal GoldfishSearch Search { get; }
+
+    internal bool IsPiece(int id) => id >= 0 && _combos.IsPiece(_player.Card(id).Name);
+
+    internal bool KeepOpeningHand()
+    {
+        int halfLands = 0;
+        bool earlySpell = false;
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            if (card.HasLandFace)
+            {
+                halfLands += 2;
+            }
+            else if (card.ManaValue <= 2 && IsMana(card))
+            {
+                halfLands++;
+            }
+
+            earlySpell |= !card.IsLand && card.CastingCost.IsPayable && card.ManaValue <= 3;
+        }
+
+        return halfLands is >= 4 and <= 10 && earlySpell;
+    }
+
+    internal int Discard()
+    {
+        int lands = 0;
+        foreach (int id in _player.Hand)
+        {
+            if (_player.Card(id).HasLandFace)
+            {
+                lands++;
+            }
+        }
+
+        int worst = -1;
+        int worstScore = int.MaxValue;
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            int score = card.HasLandFace ? (lands <= 3 ? 80 : 5)
+                : IsPiece(id) ? 100 : card.IsModelled ? 40 - (int)card.ManaValue : 0;
+            if (score < worstScore || (score == worstScore && Compare(id, worst) > 0))
+            {
+                worst = id;
+                worstScore = score;
+            }
+        }
+
+        _player.Hand.Remove(worst);
+        return worst;
+    }
+
+    internal void PlayLand()
+    {
+        int best = -1;
+        int score = -1;
+        ManaColor colors = LandColors();
+        Mana previous = default;
+        bool enables = false;
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            if (!card.HasLandFace)
+            {
+                continue;
+            }
+
+            if (card.EntersUntapped && card.LandMana != previous)
+            {
+                previous = card.LandMana;
+                enables = EnablesSpell(previous);
+            }
+
+            int value = (card.IsLand ? 100 : 0)
+                + (card.EntersUntapped && enables ? 40 : 0)
+                + 2 * BitOperations.PopCount((uint)(card.LandMana.Colors & ~colors))
+                + (card.EntersUntapped ? 1 : 0);
+            if (value > score || (value == score && Compare(id, best) < 0))
+            {
+                best = id;
+                score = value;
+            }
+        }
+
+        if (best >= 0)
+        {
+            _player.Hand.Remove(best);
+            _player.EnterLand(best, !_player.Card(best).EntersUntapped);
+        }
+    }
+
+    internal bool CastNext()
+    {
+        if (_combos.TryWin())
+        {
+            return true;
+        }
+
+        int available = _player.Mana.Available;
+        Cost? reserve = Reserve(available);
+        int best = -1;
+        int bestScore = 0;
+        for (int id = 0; id < _player.CommanderCount; id++)
+        {
+            if (!_player.CommanderInPlay[id])
+            {
+                Consider(id, available, reserve, ref best, ref bestScore);
+            }
+        }
+
+        foreach (int id in _player.Hand)
+        {
+            Consider(id, available, reserve, ref best, ref bestScore);
+        }
+
+        if (best < 0 || !_player.Mana.Pay(_player.Card(best).CastingCost, _player.Tax(best)))
+        {
+            return false;
+        }
+
+        _player.Cast(best);
+        return true;
+    }
+
+    internal int Compare(int left, int right)
+    {
+        if (left == right)
+        {
+            return 0;
+        }
+
+        string leftName = left < 0 ? "Creature token" : _player.Card(left).Name;
+        string rightName = right < 0 ? "Creature token" : _player.Card(right).Name;
+        int names = StringComparer.OrdinalIgnoreCase.Compare(leftName, rightName);
+        return names != 0 ? names : left.CompareTo(right);
+    }
+
+    private void Consider(int id, int available, Cost? reserve, ref int best, ref int bestScore)
+    {
+        GoldfishCard card = _player.Card(id);
+        int tax = _player.Tax(id);
+        if (card.IsLand || card.ManaValue + tax > available + card.CastingCost.Life / 2.0
+            || IsHeldAnswer(card) || (IsPiece(id) && !card.IsPermanent))
+        {
+            return;
+        }
+
+        int score = Score(id, card);
+        if (score > 0 && (score > bestScore || (score == bestScore && Compare(id, best) < 0))
+            && _player.Mana.Pay(card.CastingCost, tax, spend: false, reserve: reserve))
+        {
+            best = id;
+            bestScore = score;
+        }
+    }
+
+    private int Score(int id, GoldfishCard card)
+    {
+        if (card.IsSweeper)
+        {
+            return _player.CreatureCount <= 1 && Game.CanSweep ? 800 : 0;
+        }
+
+        if (Game.Turn <= 5 && IsMana(card))
+        {
+            return 700 + card.PermanentMana.Amount + card.LandsToBattlefield;
+        }
+
+        if (id < _player.CommanderCount)
+        {
+            return 600;
+        }
+
+        foreach (Effect effect in card.Effects)
+        {
+            if (effect.Kind == EffectKind.Draw)
+            {
+                return 500;
+            }
+        }
+
+        if (card.Search is not null)
+        {
+            return 400;
+        }
+
+        return IsPiece(id) ? 350 : Threat(card);
+    }
+
+    internal static int Threat(GoldfishCard card)
+    {
+        int score = card.IsCreature ? 10 + card.Power * 3 + (card.IsEvasive ? 2 : 0) + (card.HasHaste ? 1 : 0) : 0;
+        foreach (Effect effect in card.Effects)
+        {
+            score += effect.Kind switch
+            {
+                EffectKind.Tokens => 10 + effect.Amount * effect.TokenPower * 3,
+                EffectKind.OpponentLifeLoss => 10 + effect.Amount * 5,
+                EffectKind.TeamPump => 10 + effect.Amount * 3,
+                EffectKind.Treasure => effect.Amount * 5,
+                _ => 0,
+            };
+        }
+
+        return Math.Min(349, score);
+    }
+
+    private Cost? Reserve(int available)
+    {
+        if (Game.Profile is not { } profile || Game.Turn < profile.WinTurns.Mode - 2)
+        {
+            return null;
+        }
+
+        Cost? cost = null;
+        int reserve = int.MaxValue;
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            int amount = card.CastingCost.Generic + card.CastingCost.Symbols.Count;
+            if (IsHeldAnswer(card) && card.IsInstantSpeed && amount < reserve && amount <= available - 2
+                && _player.Mana.Pay(card.CastingCost, spend: false))
+            {
+                reserve = amount;
+                cost = card.CastingCost;
+            }
+        }
+
+        return cost;
+    }
+
+    private bool EnablesSpell(Mana land)
+    {
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            if (!card.IsLand && card.IsModelled && _player.Mana.Enables(card.CastingCost, land))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal ManaColor LandColors()
+    {
+        ManaColor colors = ManaColor.None;
+        foreach (var permanent in _player.Board)
+        {
+            if (permanent.Land)
+            {
+                colors |= permanent.Card.LandMana.Colors;
+            }
+        }
+
+        return colors;
+    }
+
+    private static bool IsMana(GoldfishCard card) => card.PermanentMana.Amount > 0 || card.RitualMana.Amount > 0
+        || card.SacrificeMana.Amount > 0 || card.LandsToBattlefield + card.LandsToHand > 0;
+
+    private static bool IsHeldAnswer(GoldfishCard card) => card.Answers != Answer.None || card.IsTargetedRemoval;
+}

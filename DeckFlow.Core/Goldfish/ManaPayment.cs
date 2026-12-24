@@ -8,9 +8,15 @@ internal static class ManaPayment
     // Each result element is the number of units spent from the corresponding source.
     internal static int[]? Pay(ReadOnlySpan<Mana> sources, Cost cost, int life = 0, int extraGeneric = 0)
     {
+        Span<int> spent = sources.Length <= 128 ? stackalloc int[sources.Length] : new int[sources.Length];
+        return TryPay(sources, cost, spent, life, extraGeneric) ? spent.ToArray() : null;
+    }
+
+    internal static bool TryPay(ReadOnlySpan<Mana> sources, Cost cost, Span<int> spent, int life, int extraGeneric = 0)
+    {
         if (!cost.IsPayable || (cost.Life > 0 && cost.Life > life))
         {
-            return null;
+            return false;
         }
 
         long generic = (long)cost.Generic + extraGeneric;
@@ -23,9 +29,8 @@ internal static class ManaPayment
             }
         }
 
-        Span<int> spent = sources.Length <= 128 ? stackalloc int[sources.Length] : new int[sources.Length];
         spent.Clear();
-        return Match(sources, cost.Symbols, spent, 0, generic, available) ? spent.ToArray() : null;
+        return Match(sources, cost.Symbols, spent, 0, generic, available);
     }
 
     private static bool Match(

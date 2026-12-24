@@ -1,0 +1,28 @@
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Solo results and bracket comparisons for one Commander deck.</summary>
+public sealed class GoldfishReport
+{
+    internal GoldfishReport(PodResult solo, PodResult[] pods, IReadOnlyList<string> unmodelledCardNames)
+    {
+        Solo = solo;
+        Pods = Array.AsReadOnly(pods);
+        UnmodelledCardNames = unmodelledCardNames;
+    }
+
+    /// <summary>Results against three passive opponents.</summary>
+    public PodResult Solo { get; }
+
+    /// <summary>Results in the requested bracket order.</summary>
+    public IReadOnlyList<PodResult> Pods { get; }
+
+    /// <summary>Names of cards without a supported profile.</summary>
+    public IReadOnlyList<string> UnmodelledCardNames { get; }
+
+    /// <summary>Assumptions available to consumers that present the results.</summary>
+    public string Assumptions { get; } =
+        "Bracket 5 models a cEDH-leaning table. Rivals are timers with answers. Combo prerequisites beyond "
+        + "holding, playing and paying for pieces are unchecked, so combo results are optimistic. Infinite mill, "
+        + "combat and turns count as wins. Stax, graveyard recursion, extra turns, extra combats and activated "
+        + "abilities beyond mana are outside the model. Use win rates to compare decks and brackets. Individual pods can depart from these rates.";
+}

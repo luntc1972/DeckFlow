@@ -1,0 +1,343 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed class GoldfishPlayer
+{
+    internal sealed class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power)
+    {
+        internal GoldfishCard Card { get; } = card;
+        internal int Id { get; } = id;
+        internal int Entered { get; } = turn;
+        internal bool Land { get; } = land;
+        internal bool Tapped { get; set; } = tapped;
+        internal bool Creature => !Land && Card.IsCreature;
+        internal int Power { get; set; } = power;
+        internal int TemporaryPower { get; set; }
+    }
+
+    private readonly GoldfishCard[] _cards;
+    private readonly int[] _library;
+    private readonly int[] _casts;
+    private readonly Random _shuffle;
+    private readonly GoldfishScript? _script;
+    private int _remaining;
+    private int _lastTurn;
+
+    internal GoldfishPlayer(GoldfishGame game, GoldfishDeck deck, Random shuffle, Random policy, GoldfishScript? script)
+    {
+        Game = game;
+        _cards = deck.Commanders.Concat(deck.Library).ToArray();
+        _casts = new int[deck.Commanders.Count];
+        _library = new int[deck.Library.Count];
+        _shuffle = shuffle;
+        _script = script;
+        PolicyRandom = policy;
+        Mana = new GoldfishMana(this);
+        Policy = new GoldfishPolicy(this, deck.Combos);
+    }
+
+    internal GoldfishGame Game { get; }
+    internal Random PolicyRandom { get; }
+    internal GoldfishMana Mana { get; }
+    internal GoldfishPolicy Policy { get; }
+    internal List<int> Hand { get; } = new(12);
+    internal List<Permanent> Board { get; } = new(24);
+    internal int CommanderCount => _casts.Length;
+    internal bool[] CommanderInPlay { get; } = new bool[2];
+    internal int CreatureCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (Permanent permanent in Board)
+            {
+                if (permanent.Creature)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    internal bool Ahead
+    {
+        get
+        {
+            int power = 0;
+            foreach (Permanent permanent in Board)
+            {
+                if (permanent.Creature)
+                {
+                    power += permanent.Power;
+                }
+            }
+
+            return power >= 8;
+        }
+    }
+
+    internal GoldfishCard Card(int id) => _cards[id];
+    internal int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
+    internal bool Ready(Permanent permanent) => !permanent.Creature
+        || permanent.Card.HasHaste || permanent.Entered < _lastTurn;
+    internal double CombatRoll() => _script?.CombatRoll?.Invoke() ?? PolicyRandom.NextDouble();
+
+    internal void Open()
+    {
+        for (int mulligans = 0; ; mulligans++)
+        {
+            _remaining = _library.Length;
+            for (int i = 0; i < _library.Length; i++)
+            {
+                _library[i] = CommanderCount + _library.Length - i - 1;
+            }
+
+            Shuffle();
+            Hand.Clear();
+            Draw(PodRules.HandSize);
+            int bottoms = Math.Max(0, mulligans - 1);
+            if (_script?.KeepOpeningHand == true || PodRules.HandSize - bottoms == PodRules.MinimumHand
+                || Policy.KeepOpeningHand())
+            {
+                for (int i = 0; i < bottoms; i++)
+                {
+                    int id = Policy.Discard();
+                    Array.Copy(_library, 0, _library, 1, _remaining++);
+                    _library[0] = id;
+                }
+
+                return;
+            }
+        }
+    }
+
+    internal void TakeTurn()
+    {
+        _lastTurn = Game.Turn;
+        foreach (Permanent permanent in Board)
+        {
+            permanent.Tapped = false;
+        }
+
+        Fire(Trigger.TurnStart);
+        if (Game.Finished)
+        {
+            return;
+        }
+
+        Draw(1);
+        Policy.PlayLand();
+        while (!Game.Finished)
+        {
+            if (!Policy.CastNext())
+            {
+                break;
+            }
+        }
+
+        if (!Game.Finished)
+        {
+            GoldfishCombat.Attack(this);
+        }
+
+        if (!Game.Finished)
+        {
+            Fire(Trigger.EndStep);
+        }
+
+        foreach (Permanent permanent in Board)
+        {
+            permanent.TemporaryPower = 0;
+        }
+
+        while (Hand.Count > PodRules.HandSize)
+        {
+            Policy.Discard();
+        }
+    }
+
+    internal void Draw(int count)
+    {
+        for (int i = 0; i < count && _remaining > 0; i++)
+        {
+            Hand.Add(_library[--_remaining]);
+        }
+    }
+
+    internal void EnterLand(int id, bool tapped)
+    {
+        Board.Add(new Permanent(Card(id), id, Game.Turn, true, tapped, 0));
+        Fire(Trigger.Landfall);
+    }
+
+    internal void Cast(int id)
+    {
+        TakeFromOrigin(id);
+        if (!Game.Counter(Card(id), id < CommanderCount))
+        {
+            Resolve(id);
+        }
+    }
+
+    internal void TakeFromOrigin(int id)
+    {
+        if (id < CommanderCount)
+        {
+            _casts[id]++;
+        }
+        else
+        {
+            Hand.Remove(id);
+        }
+
+        Fire(Trigger.SpellCast);
+        CardType types = Card(id).Types;
+        if ((types & (CardType.Instant | CardType.Sorcery)) != 0)
+        {
+            Fire(Trigger.InstantOrSorceryCast);
+        }
+
+        if (!Card(id).IsCreature)
+        {
+            Fire(Trigger.NoncreatureCast);
+        }
+    }
+
+    internal void Resolve(int id, bool entersTapped = false)
+    {
+        GoldfishCard card = Card(id);
+        Permanent? permanent = null;
+        if (card.IsPermanent)
+        {
+            permanent = new Permanent(card, id, Game.Turn, false, entersTapped, card.Power);
+            Board.Add(permanent);
+            if (id >= 0 && id < CommanderCount)
+            {
+                CommanderInPlay[id] = true;
+            }
+        }
+
+        Mana.Float(card.RitualMana);
+        GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent);
+        Policy.Search.Resolve(card);
+        if (card.IsSweeper && !Game.Finished)
+        {
+            Game.Sweep();
+        }
+    }
+
+    internal bool Protect(Answer allowed, bool stopWin = false)
+    {
+        int best = -1;
+        foreach (int id in Hand)
+        {
+            GoldfishCard card = Card(id);
+            if (((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
+                && (best < 0 || Policy.Compare(id, best) < 0)
+                && Mana.Pay(card.CastingCost, spend: false))
+            {
+                best = id;
+            }
+        }
+
+        if (best < 0)
+        {
+            return false;
+        }
+
+        GoldfishCard answer = Card(best);
+        if ((answer.Answers & allowed) == 0
+            && PolicyRandom.NextDouble() >= PodRules.ComboRemovalChance)
+        {
+            return false;
+        }
+
+        if (!Mana.Pay(answer.CastingCost))
+        {
+            return false;
+        }
+
+        TakeFromOrigin(best);
+        Resolve(best);
+        return true;
+    }
+
+    internal void Fire(Trigger trigger)
+    {
+        // A token created by an effect was not present when the event occurred.
+        int count = Board.Count;
+        for (int i = 0; i < count && !Game.Finished; i++)
+        {
+            Permanent source = Board[i];
+            if (!source.Land)
+            {
+                GoldfishEffects.Apply(this, source.Card, trigger, source);
+            }
+        }
+    }
+
+    internal Permanent? RemovalTarget()
+    {
+        Permanent? best = null;
+        foreach (Permanent permanent in Board)
+        {
+            if (permanent.Land || (!permanent.Creature && permanent.Card.PermanentMana.Amount == 0
+                && permanent.Card.Effects.Count == 0 && !Policy.IsPiece(permanent.Id)))
+            {
+                continue;
+            }
+
+            if (best is null || permanent.Power > best.Power
+                || (permanent.Power == best.Power && Policy.Compare(permanent.Id, best.Id) < 0))
+            {
+                best = permanent;
+            }
+        }
+
+        return best;
+    }
+
+    internal void Remove(Permanent permanent)
+    {
+        Board.Remove(permanent);
+        if (permanent.Id >= 0 && permanent.Id < CommanderCount)
+        {
+            CommanderInPlay[permanent.Id] = false;
+            if (Game.Statistics is { } stats)
+            {
+                stats.CommanderRemovals++;
+            }
+        }
+    }
+
+    internal void SweepCreatures()
+    {
+        for (int i = Board.Count - 1; i >= 0; i--)
+        {
+            if (Board[i].Creature)
+            {
+                Remove(Board[i]);
+            }
+        }
+    }
+
+    internal ReadOnlySpan<int> Library => _library.AsSpan(0, _remaining);
+
+    internal void SetAside(int index)
+    {
+        Array.Copy(_library, index + 1, _library, index, --_remaining - index);
+    }
+
+    internal void PutOnTop(int id) => _library[_remaining++] = id;
+
+    internal void Shuffle()
+    {
+        if (_script?.KeepDeckOrder != true)
+        {
+            _shuffle.Shuffle(_library.AsSpan(0, _remaining));
+        }
+    }
+}
