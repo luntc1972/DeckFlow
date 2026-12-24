@@ -463,7 +463,7 @@ public sealed class GoldfishWordingTests
     public void RelicUsesASummoningSickLegendAfterCombat()
     {
         var relic = Read("Relic of Legends", "Artifact",
-            "{T}: Add one mana of any color.\nTap an untapped legendary creature you control: Add one mana of any color.") with { ProducedMana = ["W", "U", "B", "R", "G"] };
+            "{T}: Add one mana of any color.\nTap an untapped legendary creature you control: Add one mana of any color.") with { PermanentMana = new Mana(GoldfishMana.AnyColor, 1) };
         var legend = Read("Legend", "Legendary Creature", "");
         var spell = Read("Cadet", "Creature", "When this creature enters, you gain 2 life.", cost: "{U}{U}");
         var player = Player([relic], [spell, Blank]);
