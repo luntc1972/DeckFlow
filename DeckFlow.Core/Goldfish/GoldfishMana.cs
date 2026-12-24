@@ -47,10 +47,11 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life);
     }
 
-    internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default)
+    internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default, int effectLife = 0)
     {
         Refresh(unavailable);
-        if (!CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Game.Life) - 1))
+        if ((effectLife > 0 && player.Game.Life <= effectLife)
+            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Game.Life) - 1 - effectLife))
         {
             return false;
         }
@@ -98,7 +99,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     }
 
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1)
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0)
     {
         if (!cost.IsPayable || !player.Hand.Any(id => player.Card(id).RitualMana.Amount > 0))
         {
@@ -107,7 +108,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         Refresh(unavailable);
         int life = (int)Math.Ceiling(player.Game.Life) - 1;
-        if (CanPay(cost, tax, reserve, life))
+        if (life < effectLife || CanPay(cost, tax, reserve, life - effectLife))
         {
             return null;
         }
@@ -119,7 +120,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         {
             GoldfishCard card = player.Card(id);
             if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id)
-                || !CanPay(card.CastingCost, 0, null, life))
+                || life < GoldfishPolicy.LifeLoss(card)
+                || !CanPay(card.CastingCost, 0, null, life - GoldfishPolicy.LifeLoss(card)))
             {
                 continue;
             }
@@ -146,8 +148,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             Add(default);
             Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
             _sources[floatingCount++] = card.RitualMana;
-            life -= card.CastingCost.Life;
-            if (CanPay(cost, tax, reserve, life))
+            life -= card.CastingCost.Life + GoldfishPolicy.LifeLoss(card);
+            if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife))
             {
                 return plan;
             }
@@ -160,7 +162,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     {
         foreach (int id in rituals)
         {
-            if (player.Game.Finished || !Pay(player.Card(id).CastingCost, unavailable: unavailable)
+            if (player.Game.Finished || !Pay(player.Card(id).CastingCost, unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
                 || !player.Cast(id))
             {
                 return false;

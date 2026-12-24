@@ -17,57 +17,71 @@ internal static class GoldfishEffects
                 continue;
             }
 
-            switch (effect.Kind)
-            {
-                case EffectKind.RevealTop:
-                    player.RevealTop();
-                    break;
-                case EffectKind.Draw:
-                    player.Draw(effect.AmountFromDamage ? damage : effect.Amount);
-                    break;
-                case EffectKind.Charge:
-                    if (source is not null)
-                    {
-                        source.Charge += effect.Amount;
-                    }
-                    break;
-                case EffectKind.Tokens:
-                    for (int i = 0; i < effect.Amount; i++)
-                    {
-                        player.Board.Add(new GoldfishPlayer.Permanent(Token, -1, player.Game.Turn, false, false, effect.TokenPower));
-                    }
-                    break;
-                case EffectKind.Treasure:
-                    player.Mana.Treasure += effect.Amount;
-                    break;
-                case EffectKind.OpponentLifeLoss:
-                    foreach (GoldfishRival rival in player.Game.Rivals)
-                    {
-                        if (rival.Alive)
-                        {
-                            rival.Life -= effect.Amount;
-                        }
-                    }
+            ApplyEffect(player, effect, source, damage);
+        }
+    }
 
-                    player.Game.CheckOpponents(Outcome.Drain);
-                    break;
-                case EffectKind.TeamPump:
-                    foreach (var permanent in player.Board)
+    internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0)
+    {
+        int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : effect.Amount;
+        switch (effect.Kind)
+        {
+            case EffectKind.RevealTop:
+                player.RevealTop();
+                break;
+            case EffectKind.Draw:
+                player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
+                break;
+            case EffectKind.Charge:
+                if (source is not null)
+                {
+                    source.Charge += effect.Amount;
+                }
+                break;
+            case EffectKind.Tokens:
+                for (int i = 0; i < effect.Amount; i++)
+                {
+                    var token = new GoldfishPlayer.Permanent(Token, -1, player.Game.Turn, false, false, effect.TokenPower);
+                    player.Board.Add(token);
+                    player.CreatureEntered(token);
+                }
+                break;
+            case EffectKind.Treasure:
+                player.Mana.Treasure += effect.Amount;
+                break;
+            case EffectKind.LifeGain:
+                player.GainLife(amount);
+                break;
+            case EffectKind.LifeLoss:
+                player.Game.Life -= amount;
+                player.Game.CheckLife();
+                break;
+            case EffectKind.OpponentLifeLoss:
+            case EffectKind.TargetOpponentLifeLoss:
+                player.Drain(effect, amount);
+                break;
+            case EffectKind.RevealLandOrDraw:
+                player.RevealTop(allowFreeCast: false);
+                break;
+            case EffectKind.Discover:
+                player.Discover(amount);
+                break;
+            case EffectKind.TeamPump:
+                foreach (var permanent in player.Board)
+                {
+                    if (permanent.Creature && PumpApplies(effect, permanent, source))
                     {
-                        if (permanent.Creature && PumpApplies(effect, permanent, source))
+                        if (effect.UntilEndOfTurn)
                         {
-                            if (effect.UntilEndOfTurn)
-                            {
-                                permanent.TemporaryPower += effect.Amount;
-                            }
-                            else
-                            {
-                                permanent.Power += effect.Amount;
-                            }
+                            permanent.TemporaryPower += effect.Amount;
+                        }
+                        else
+                        {
+                            permanent.Power += effect.Amount;
                         }
                     }
-                    break;
-            }
+                }
+                break;
         }
     }
 
@@ -77,6 +91,11 @@ internal static class GoldfishEffects
     internal static int Power(GoldfishPlayer player, GoldfishPlayer.Permanent attacker)
     {
         int power = attacker.Power + attacker.TemporaryPower;
+        if (attacker.Card.PowerFromLandNames)
+        {
+            power += player.Policy.DistinctLandNames();
+        }
+
         foreach (var permanent in player.Board)
         {
             if (permanent.Land)

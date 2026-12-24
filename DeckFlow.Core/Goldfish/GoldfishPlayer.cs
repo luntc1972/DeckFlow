@@ -2,7 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-internal sealed class GoldfishPlayer
+internal sealed partial class GoldfishPlayer
 {
     internal sealed class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power)
     {
@@ -31,6 +31,18 @@ internal sealed class GoldfishPlayer
     {
         Game = game;
         _cards = deck.Commanders.Concat(deck.Library).ToArray();
+        if (_cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
+            || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
+                && effect.Trigger is not (Trigger.Resolution or Trigger.Activation)))))
+        {
+            _pendingTriggers = new();
+            _triggerPaths = new();
+        }
+
+        _hasAdditionalLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
+        HasActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
+        BatchDeaths = _cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
         _casts = new int[deck.Commanders.Count];
         _library = new int[deck.Library.Count];
         _shuffle = shuffle;
@@ -100,7 +112,7 @@ internal sealed class GoldfishPlayer
 
             Shuffle();
             Hand.Clear();
-            Draw(PodRules.HandSize);
+            Draw(PodRules.HandSize, opening: true);
             int bottoms = Math.Max(0, mulligans - 1);
             if (_script?.KeepOpeningHand == true || PodRules.HandSize - bottoms == PodRules.MinimumHand
                 || Policy.KeepOpeningHand())
@@ -119,6 +131,7 @@ internal sealed class GoldfishPlayer
 
     internal void TakeTurn()
     {
+        BeginTriggerTurn();
         _lastTurn = Game.Turn;
         foreach (Permanent permanent in Board)
         {
@@ -132,10 +145,11 @@ internal sealed class GoldfishPlayer
         }
 
         Draw(1);
-        Policy.PlayLand();
+        int landPlays = !Game.Finished && Policy.PlayLand() ? 1 : 0;
         while (!Game.Finished)
         {
-            if (!Policy.CastNext())
+            PlayAdditionalLands(ref landPlays);
+            if (Game.Finished || !Policy.CastNext())
             {
                 break;
             }
@@ -143,13 +157,20 @@ internal sealed class GoldfishPlayer
 
         if (!Game.Finished)
         {
+            Policy.Activate();
+        }
+
+        if (!Game.Finished)
+        {
             GoldfishStation.Play(this, beforeCombat: true);
+            PlayAdditionalLands(ref landPlays);
             GoldfishCombat.Attack(this);
         }
 
         if (!Game.Finished)
         {
             GoldfishStation.Play(this, beforeCombat: false);
+            PlayAdditionalLands(ref landPlays);
             Fire(Trigger.EndStep);
         }
 
@@ -164,15 +185,28 @@ internal sealed class GoldfishPlayer
         }
     }
 
-    internal void Draw(int count)
+    internal void Draw(int count, bool opening = false, int lifeLoss = 0)
     {
         for (int i = 0; i < count && _remaining > 0; i++)
         {
             Hand.Add(_library[--_remaining]);
+            if (!opening && _pendingTriggers is not null)
+            {
+                bool second = ++_cardsDrawn == 2;
+                QueueTrigger(second ? Trigger.SecondCardDrawn : Trigger.CardDrawn);
+            }
         }
+
+        if (lifeLoss > 0)
+        {
+            Game.Life -= lifeLoss;
+            Game.CheckLife();
+        }
+
+        ResolveTriggers();
     }
 
-    internal void RevealTop()
+    internal void RevealTop(bool allowFreeCast = true)
     {
         if (_remaining == 0)
         {
@@ -189,7 +223,7 @@ internal sealed class GoldfishPlayer
         else
         {
             Draw(1);
-            if (Policy.WantsFreeCast(id, card) && card.ManaValue <= Policy.DistinctLandNames())
+            if (allowFreeCast && Policy.WantsFreeCast(id, card) && card.ManaValue <= Policy.DistinctLandNames())
             {
                 Cast(id, free: true);
             }
@@ -204,8 +238,13 @@ internal sealed class GoldfishPlayer
 
     internal bool Cast(int id, bool free = false)
     {
+        if (Game.Finished || Game.Life <= GoldfishPolicy.LifeLoss(Card(id)))
+        {
+            return false;
+        }
+
         TakeFromOrigin(id);
-        if (Game.Counter(Card(id), id < CommanderCount))
+        if (Game.Finished || Game.Counter(Card(id), id < CommanderCount))
         {
             return false;
         }
@@ -225,9 +264,19 @@ internal sealed class GoldfishPlayer
             Hand.Remove(id);
         }
 
-        Fire(Trigger.SpellCast);
         CardType types = Card(id).Types;
-        if ((types & (CardType.Instant | CardType.Sorcery)) != 0)
+        bool instantOrSorcery = (types & (CardType.Instant | CardType.Sorcery)) != 0;
+        if (_pendingTriggers is not null)
+        {
+            Trigger trigger = Card(id).IsCreature ? Trigger.CreatureCast
+                : (types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
+                : instantOrSorcery ? Trigger.InstantOrSorceryCast : Trigger.NoncreatureCast;
+            Fire(trigger);
+            return;
+        }
+
+        Fire(Trigger.SpellCast);
+        if (instantOrSorcery)
         {
             Fire(Trigger.InstantOrSorceryCast);
         }
@@ -253,6 +302,11 @@ internal sealed class GoldfishPlayer
             }
         }
 
+        if (permanent?.Creature == true)
+        {
+            CreatureEntered(permanent);
+        }
+
         Mana.Float(card.RitualMana);
         GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
         Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
@@ -271,7 +325,7 @@ internal sealed class GoldfishPlayer
             if (!card.IsPermanent
                 && ((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
                 && (best < 0 || Policy.Compare(id, best) < 0)
-                && Mana.Pay(card.CastingCost, spend: false))
+                && Mana.Pay(card.CastingCost, spend: false, effectLife: GoldfishPolicy.LifeLoss(card)))
             {
                 best = id;
             }
@@ -289,7 +343,7 @@ internal sealed class GoldfishPlayer
             return false;
         }
 
-        if (!Mana.Pay(answer.CastingCost))
+        if (!Mana.Pay(answer.CastingCost, effectLife: GoldfishPolicy.LifeLoss(answer)))
         {
             return false;
         }
@@ -301,6 +355,18 @@ internal sealed class GoldfishPlayer
 
     internal void Fire(Trigger trigger)
     {
+        if (_pendingTriggers is not null)
+        {
+            QueueTrigger(trigger);
+            ResolveTriggers();
+            return;
+        }
+
+        if (trigger >= Trigger.CreatureDies)
+        {
+            return;
+        }
+
         // A token created by an effect was not present when the event occurred.
         int count = Board.Count;
         for (int i = 0; i < count && !Game.Finished; i++)
@@ -336,6 +402,18 @@ internal sealed class GoldfishPlayer
 
     internal void Remove(Permanent permanent)
     {
+        if (BatchDeaths && permanent.Creature)
+        {
+            RemoveCreatures([permanent]);
+        }
+        else
+        {
+            RemoveFromBoard(permanent);
+        }
+    }
+
+    private void RemoveFromBoard(Permanent permanent)
+    {
         Board.Remove(permanent);
         permanent.Removed = true;
         if (permanent.Id >= 0 && permanent.Id < CommanderCount)
@@ -350,6 +428,12 @@ internal sealed class GoldfishPlayer
 
     internal void SweepCreatures()
     {
+        if (BatchDeaths)
+        {
+            RemoveCreatures(Board.Where(permanent => permanent.Creature).ToArray());
+            return;
+        }
+
         for (int i = Board.Count - 1; i >= 0; i--)
         {
             if (Board[i].Creature)

@@ -11,9 +11,17 @@ public static partial class GoldfishCardProfiler
     private static readonly Regex ManaInstruction = Pattern(
         @"^(?:\{T\}:\s*)?add (?:\{[WUBRGC]\}(?:\s*(?:,|or)?\s*\{[WUBRGC]\})*|(?:one|two|three|four|five|six|[1-6]) mana of any (?:one )?color)");
 
-    // Supported searches already shuffle. Revealing has no effect on target selection, and mana is spent on our turn.
+    // Only ignore instructions that cannot change this model: library ordering is abstracted,
+    // searches already shuffle, colors come from the deck, and rivals do not use cards or mana.
     private static readonly Regex NeutralRider = Pattern(
-        @"^(?:(?:then )?shuffle|activate only as a sorcery|reveal it)$");
+        @"^(?:(?:then )?shuffle(?: (?:your|their|that player's) library)?|if you search your library this way, shuffle(?: your library)?"
+        + @"|activate only as a sorcery|reveal it|(?:scry|surveil) [0-9]+|you have no maximum hand size"
+        + @"|look at the top (?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten) cards? of your library and put (?:it|them) back in any order"
+        + @"|in your commander's color identity"
+        + @"|(?:its controller|that player|an opponent) (?:may )?(?:draws? (?:a|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+) cards?"
+        + @"|gains? (?:one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+) life|adds? (?:(?:\{[WUBRGC]\})+|(?:one|[0-9]+) mana)(?: of any color)?"
+        + @"|creates? (?:a|an|one|two|three|[0-9]+) (?:[0-9]+/[0-9]+ )?(?:(?!(?:and|then|you)\b)[a-z]+ )+tokens?"
+        + @"|(?:searches|search) (?:their|that player's) library for (?:a|one) (?:basic )?land card, (?:puts|put) (?:it|that card) onto the battlefield(?: tapped)?,? (?:then )?shuffles?))$");
 
     private static string[] OracleLines(string text) =>
         text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -41,7 +49,7 @@ public static partial class GoldfishCardProfiler
             int sentenceStart = line.IndexOf(sentence, offset, StringComparison.Ordinal);
             offset = sentenceStart + sentence.Length;
             string clause = sentence.Trim();
-            if ((!backFace && ReadsSentence(card, type, clause)) || (read && NeutralRider.IsMatch(clause)))
+            if ((!backFace && ReadsSentence(card, type, clause)) || NeutralRider.IsMatch(clause))
             {
                 read = true;
                 continue;
@@ -129,6 +137,7 @@ public static partial class GoldfishCardProfiler
         || (card.HasBoardProtection && DeckStatClassifier.IsProtectionCard(string.Empty, sentence))
         || (card.IsEvasive && Unblockable.IsMatch(sentence + "."))
         || (card.StationMultiplier > 1 && GoldfishStation.Multiplier(sentence) > 1)
+        || (card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(sentence))
         || (card.SpacecraftEntryCharge > 0 && GoldfishStation.EntryCharge(sentence) > 0);
 
     private static bool IsCoveredKeyword(string text) =>

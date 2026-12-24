@@ -325,7 +325,7 @@ public sealed class GoldfishCardProfilerTests
             "(Reminder text.)\nDraw a card and create a Treasure token.\nScry 1.\nEach opponent loses 2 life.", "{1}", 1)).Library[0];
 
         Assert.Equal(new[] { 0, 0, 2 }, card.EffectLineIndexes);
-        Assert.Equal(new[] { GoldfishLineStatus.Read, GoldfishLineStatus.Unread, GoldfishLineStatus.Read },
+        Assert.Equal(new[] { GoldfishLineStatus.Read, GoldfishLineStatus.Read, GoldfishLineStatus.Read },
             card.Lines.Select(line => line.Status));
     }
 

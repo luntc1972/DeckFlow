@@ -71,7 +71,7 @@ internal sealed class GoldfishPolicy
         return worst;
     }
 
-    internal void PlayLand()
+    internal bool PlayLand()
     {
         int best = -1;
         int score = -1;
@@ -108,6 +108,8 @@ internal sealed class GoldfishPolicy
             _player.Hand.Remove(best);
             _player.EnterLand(best, !_player.Card(best).EntersUntapped);
         }
+
+        return best >= 0;
     }
 
     internal bool CastNext()
@@ -129,13 +131,13 @@ internal sealed class GoldfishPolicy
             }
 
             if (rituals is not null && !_player.Mana.Pay(_player.Card(best).CastingCost,
-                _player.Tax(best), spend: false, reserve: reserve))
+                _player.Tax(best), spend: false, reserve: reserve, effectLife: LifeLoss(_player.Card(best))))
             {
                 return true;
             }
         }
 
-        if (best < 0 || !_player.Mana.Pay(_player.Card(best).CastingCost, _player.Tax(best)))
+        if (best < 0 || !_player.Mana.Pay(_player.Card(best).CastingCost, _player.Tax(best), effectLife: LifeLoss(_player.Card(best))))
         {
             return false;
         }
@@ -195,8 +197,9 @@ internal sealed class GoldfishPolicy
             return;
         }
 
-        List<int>? plan = useRituals ? _player.Mana.PlanRituals(card.CastingCost, tax, reserve, excluded: id) : null;
-        if (useRituals ? plan is not null : _player.Mana.Pay(card.CastingCost, tax, spend: false, reserve: reserve))
+        int lifeLoss = LifeLoss(card);
+        List<int>? plan = useRituals ? _player.Mana.PlanRituals(card.CastingCost, tax, reserve, excluded: id, effectLife: lifeLoss) : null;
+        if (useRituals ? plan is not null : _player.Mana.Pay(card.CastingCost, tax, spend: false, reserve: reserve, effectLife: lifeLoss))
         {
             best = id;
             bestScore = score;
@@ -208,7 +211,83 @@ internal sealed class GoldfishPolicy
         card.IsModelled && CanConsider(id, card) && Score(id, card) > 0;
 
     private bool CanConsider(int id, GoldfishCard card) =>
-        !card.IsLand && card.RitualMana.Amount == 0 && !IsHeldAnswer(card) && (!IsPiece(id) || card.IsPermanent);
+        !card.IsLand && Game.Life > LifeLoss(card) && card.RitualMana.Amount == 0 && !IsHeldAnswer(card) && (!IsPiece(id) || card.IsPermanent);
+
+    internal static int LifeLoss(GoldfishCard card)
+    {
+        // A permanent's resolution effects represent its entry triggers.
+        if (card.IsPermanent)
+        {
+            return 0;
+        }
+
+        int loss = 0;
+        foreach (Effect effect in card.Effects)
+        {
+            if (effect.Trigger == Trigger.Resolution)
+            {
+                loss += LifeLoss(effect);
+            }
+        }
+
+        return loss;
+    }
+
+    private static int LifeLoss(Effect effect) =>
+        effect.Kind == EffectKind.LifeLoss ? effect.Amount : effect.DrawLifeLoss;
+
+    internal void Activate()
+    {
+        if (!_player.HasActivations)
+        {
+            return;
+        }
+
+        Cost? reserve = Reserve(_player.Mana.Available);
+        foreach (var permanent in _player.Board.ToArray())
+        {
+            int used = 0;
+            foreach (Effect effect in permanent.Card.Effects)
+            {
+                if (effect.ActivationCost is not { } cost || permanent.Charge < effect.MinimumCharge)
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
+                while (used < 5 && !Game.Finished && !permanent.Removed
+                    && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent) && !WouldAttackForLethal(permanent))))
+                {
+                    reserve ??= Reserve(_player.Mana.Available);
+                    if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
+                    {
+                        break;
+                    }
+
+                    used++;
+                    if (effect.ActivationTaps)
+                    {
+                        permanent.Tapped = true;
+                    }
+
+                    GoldfishEffects.ApplyEffect(_player, effect, permanent);
+                }
+            }
+        }
+    }
+
+    private bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent)
+    {
+        if (!permanent.Creature)
+        {
+            return false;
+        }
+
+        int power = GoldfishEffects.Power(_player, permanent);
+        return Game.Rivals.Any(rival => rival.Alive && (power >= rival.Life
+            || (permanent.Id >= 0 && permanent.Id < _player.CommanderCount
+                && power + rival.CommanderDamage[permanent.Id] >= PodRules.CommanderDamage)));
+    }
 
     private int Score(int id, GoldfishCard card)
     {
@@ -253,7 +332,11 @@ internal sealed class GoldfishPolicy
             score += effect.Kind switch
             {
                 EffectKind.Tokens => 10 + effect.Amount * effect.TokenPower * 3,
-                EffectKind.OpponentLifeLoss => 10 + effect.Amount * 5,
+                EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss => 10 + effect.Amount * 5,
+                EffectKind.LifeGain => effect.Amount,
+                EffectKind.Discover => 10 + effect.Amount,
+                EffectKind.RevealLandOrDraw => 15,
+                EffectKind.AdditionalLand => 15,
                 EffectKind.TeamPump => 10 + effect.Amount * 3,
                 EffectKind.Treasure => effect.Amount * 5,
                 _ => 0,

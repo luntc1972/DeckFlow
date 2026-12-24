@@ -84,6 +84,9 @@ public sealed record GoldfishCard
     /// <summary>Creature power used in combat.</summary>
     public int Power { get; init; }
 
+    /// <summary>Whether base power tracks the number of differently named lands.</summary>
+    public bool PowerFromLandNames { get; init; }
+
     /// <summary>Whether the creature has a modeled form of evasion.</summary>
     public bool IsEvasive { get; init; }
 
@@ -249,6 +252,24 @@ public sealed record GoldfishCard
 
         /// <summary>Reveals the top card and plays it or draws it.</summary>
         RevealTop = 6,
+
+        /// <summary>Adds life to your life total.</summary>
+        LifeGain,
+
+        /// <summary>Subtracts life from your life total.</summary>
+        LifeLoss,
+
+        /// <summary>Subtracts life from one opponent.</summary>
+        TargetOpponentLifeLoss,
+
+        /// <summary>Plays the top land tapped or draws the top card.</summary>
+        RevealLandOrDraw,
+
+        /// <summary>Finds a spell to cast or keep.</summary>
+        Discover,
+
+        /// <summary>Allows an additional land play.</summary>
+        AdditionalLand,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -292,6 +313,39 @@ public sealed record GoldfishCard
 
         /// <summary>When the source enters or attacks.</summary>
         EntersOrAttacks = 12,
+
+        /// <summary>When a creature you control dies.</summary>
+        CreatureDies,
+
+        /// <summary>When another creature you control dies.</summary>
+        OtherCreatureDies,
+
+        /// <summary>When a creature enters under your control.</summary>
+        CreatureEnters,
+
+        /// <summary>When another creature enters under your control.</summary>
+        OtherCreatureEnters,
+
+        /// <summary>When you draw a card.</summary>
+        CardDrawn,
+
+        /// <summary>When you draw your second card this turn.</summary>
+        SecondCardDrawn,
+
+        /// <summary>When you gain life.</summary>
+        LifeGained,
+
+        /// <summary>When you cast a creature spell.</summary>
+        CreatureCast,
+
+        /// <summary>When you cast a creature or Spacecraft spell.</summary>
+        CreatureOrSpacecraftCast,
+
+        /// <summary>When you pay to activate the ability.</summary>
+        Activation,
+
+        /// <summary>When an opponent loses life.</summary>
+        OpponentLifeLost,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -359,6 +413,24 @@ public sealed record GoldfishCard
 
         /// <summary>Whether the amount equals the combat damage dealt.</summary>
         public bool AmountFromDamage { get; init; }
+
+        /// <summary>Whether the amount comes from the event that triggered the ability.</summary>
+        public bool AmountFromLifeEvent { get; init; }
+
+        /// <summary>Life gained as part of a fixed drain, or zero for no fixed gain.</summary>
+        public int DrainLifeGain { get; init; }
+
+        /// <summary>Whether the drain gains the total life lost.</summary>
+        public bool GainLifeLost { get; init; }
+
+        /// <summary>Mandatory life loss after drawing the cards.</summary>
+        public int DrawLifeLoss { get; init; }
+
+        /// <summary>Mana cost of an activated effect.</summary>
+        public Cost? ActivationCost { get; init; }
+
+        /// <summary>Whether activating the effect taps its source.</summary>
+        public bool ActivationTaps { get; init; }
 
         /// <summary>Whether this amount comes from X in the mana cost and is zero on a free cast.</summary>
         public bool AmountFromX { get; init; }

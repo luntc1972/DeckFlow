@@ -17,13 +17,13 @@ public sealed class GoldfishCoverageTests
     private static readonly GoldfishCard None = new()
     {
         Name = "Unread Spell",
-        Lines = [new("Scry 1.", GoldfishLineStatus.Unread)],
+        Lines = [new("Annihilator 2.", GoldfishLineStatus.Unread)],
     };
 
     [Fact]
     public void CoverageCountsCopiesAndListsOnlyIncompleteLines()
     {
-        GoldfishDeck deck = Deck(Commander, Partial, Partial, None);
+        GoldfishDeck deck = Deck(Commander, Partial, Partial, None, Land with { Lines = None.Lines });
         GoldfishCoverage coverage = deck.Coverage;
 
         Assert.Equal(4, coverage.NonlandCopies);

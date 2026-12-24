@@ -11,14 +11,14 @@ public sealed class GoldfishCoverage
         GoldfishCard[] cards = commanders.Concat(library).ToArray();
         NonlandCopies = cards.Count(card => !card.IsLand);
         FullCopies = cards.Count(card => !card.IsLand && card.ReadingStatus == GoldfishCardStatus.Full);
-        var incomplete = cards.Where(card => card.ReadingStatus != GoldfishCardStatus.Full)
+        var incomplete = cards.Where(card => !card.IsLand && card.ReadingStatus != GoldfishCardStatus.Full)
             .DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase)
             .Select(card => new Card(card.Name, card.ReadingStatus,
                 Array.AsReadOnly(card.Lines.Where(line => line.Status != GoldfishLineStatus.Read).ToArray())))
             .ToArray();
         PartialCards = Array.AsReadOnly(incomplete.Where(card => card.Status == GoldfishCardStatus.Partial).ToArray());
         NoneCards = Array.AsReadOnly(incomplete.Where(card => card.Status == GoldfishCardStatus.None).ToArray());
-        IncompleteCommanders = Array.AsReadOnly(commanders.Where(card => card.ReadingStatus != GoldfishCardStatus.Full)
+        IncompleteCommanders = Array.AsReadOnly(commanders.Where(card => !card.IsLand && card.ReadingStatus != GoldfishCardStatus.Full)
             .Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
     }
 

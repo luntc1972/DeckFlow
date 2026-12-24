@@ -23,9 +23,24 @@ internal static class GoldfishOracle
     private static readonly Regex RevealTop = Pattern(
         @"^reveal the top card of your library\. You may cast that card without paying its mana cost if that spell's mana value is equal to or less than the number of differently named lands you control\. If it's a land card, you may put it onto the battlefield tapped\. If that card is still on top of your library, draw a card\.$");
 
+    private static readonly Regex Activation = Pattern(
+        @"^(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
+    private static readonly Regex RevealLandOrDraw = Pattern(
+        @"^scry [0-9]+(?:\. |, then )(?<reveal>reveal the top card of your library\. If it's a land card, put it onto the battlefield tapped\. Otherwise, draw a card\.?)$");
+    private static readonly Regex LifeGain = Pattern($@"^(?:you )?gain (?<count>{Number}) life\b");
+    private static readonly Regex DrawLifeLoss = Pattern($@"^ and you lose (?<count>{Number}) life\b");
+    private static readonly Regex LifeLoss = Pattern($@"^you lose (?<count>{Number}) life\b");
+    private static readonly Regex TargetDrain = Pattern($@"^target opponent loses (?<count>{Number}) life\b");
+    private static readonly Regex DrainGain = Pattern($@"^ and (?:you )?gain (?:(?<count>{Number}) life|(?<lost>life equal to the life lost this way))\b");
+    private static readonly Regex GainLifeLost = Pattern(@"^(?:you )?gain life equal to the life lost this way$");
+    private static readonly Regex Discover = Pattern($@"^discover (?<count>{Number})\b");
+    private static readonly Regex AdditionalLand = Pattern(@"^you may play an additional land on each of your turns$");
+    internal static readonly Regex LandNamePower = Pattern(
+        @"^.+(?:'|’)s power is equal to the number of differently named lands you control\.?$");
+
     private static readonly Regex TutorDestination = Pattern(
         $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
-    private static readonly Regex Draw = Pattern($@"^(?:you may )?draw (?<count>{Number}) cards?\b");
+    private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
     private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
     private static readonly Regex Tokens = Pattern(
         $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/[0-9]{{1,3}} [^.\n]{{0,90}}\bcreature tokens?\b");
@@ -39,7 +54,7 @@ internal static class GoldfishOracle
     private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards\b");
 
     internal static readonly Regex ActionBoundary = Pattern(
-        @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put)\b)");
+        @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put|reveal|you draw)\b)");
     private static readonly Regex CounterPump = Pattern(
         $@"^put (?<count>{Number}) \+1/\+1 counters? on each creature you control\b");
 
@@ -146,6 +161,43 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex) in abilities)
         {
+            if (timing == Trigger.Activation)
+            {
+                Match activation = Activation.Match(text);
+                Cost cost = GoldfishCostParser.Parse(activation.Groups["cost"].Value);
+                if (!cost.IsPayable)
+                {
+                    continue;
+                }
+
+                Group instruction = activation.Groups["effect"];
+                Match reveal = RevealLandOrDraw.Match(instruction.Value);
+                var selected = new List<Effect>(1);
+                string action = instruction.Value.TrimEnd('.');
+                int length = reveal.Success
+                    ? action.Length
+                    : AddEffect(selected, timing, action, cardName, hasXCost: false);
+                if (reveal.Success)
+                {
+                    selected.Add(new Effect(EffectKind.RevealLandOrDraw, timing, 0));
+                }
+
+                if (selected.Count == 1 && selected[0].Trigger == timing && length == action.Length)
+                {
+                    effects.Add(selected[0] with
+                    {
+                        MinimumCharge = charge,
+                        ActivationCost = cost,
+                        ActivationTaps = activation.Groups["tap"].Success,
+                    });
+                    indexes.Add(lineIndex);
+                    int start = reveal.Success ? instruction.Index + reveal.Groups["reveal"].Index : 0;
+                    reads.Add(lineIndex, [(start, instruction.Index + length)]);
+                }
+
+                continue;
+            }
+
             if (timing == Trigger.EntersOrAttacks && RevealTop.IsMatch(text))
             {
                 effects.Add(new Effect(EffectKind.RevealTop, timing, 0) { MinimumCharge = charge });
@@ -167,7 +219,17 @@ internal static class GoldfishOracle
 
                 int start = text.IndexOf(action, offset, StringComparison.Ordinal);
                 offset = start + action.Length;
-                int length = AddEffect(effects, timing, action, cardName, hasXCost);
+                int length;
+                if (effects.Count > first && GainLifeLost.IsMatch(action)
+                    && effects[^1].Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss)
+                {
+                    effects[^1] = effects[^1] with { GainLifeLost = true };
+                    length = action.Length;
+                }
+                else
+                {
+                    length = AddEffect(effects, timing, action, cardName, hasXCost);
+                }
                 if (length > 0)
                 {
                     spans.Add((start, start + length));
@@ -191,7 +253,7 @@ internal static class GoldfishOracle
     }
 
     internal static IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex)> Abilities(
-        IReadOnlyList<string> lines, string cardName, bool spacecraft)
+        IReadOnlyList<string> lines, string cardName, bool spacecraft, bool permanent)
     {
         int charge = 0;
         for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
@@ -202,6 +264,12 @@ internal static class GoldfishOracle
             {
                 charge = threshold;
                 ability = tierText;
+            }
+
+            if (permanent && Activation.IsMatch(ability))
+            {
+                yield return (Trigger.Activation, ability, charge, lineIndex);
+                continue;
             }
 
             Match trigger = TriggerPrefix.Match(ability);
@@ -222,7 +290,27 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost)
     {
+        Match lifeLoss = LifeLoss.Match(text);
+        Match lifeGain = LifeGain.Match(text);
+        Match targetDrain = TargetDrain.Match(text);
+        Match discover = Discover.Match(text);
+        if (lifeLoss.Success || lifeGain.Success || discover.Success)
+        {
+            Match match = lifeLoss.Success ? lifeLoss : lifeGain.Success ? lifeGain : discover;
+            EffectKind kind = lifeLoss.Success ? EffectKind.LifeLoss : lifeGain.Success ? EffectKind.LifeGain : EffectKind.Discover;
+            effects.Add(new Effect(kind, timing, Count(match.Groups["count"].Value)));
+            return match.Length;
+        }
+
+        if (timing == Trigger.Resolution && AdditionalLand.IsMatch(text))
+        {
+            effects.Add(new Effect(EffectKind.AdditionalLand, Trigger.Continuous, 1));
+            return text.Length;
+        }
+
         Match draw = Draw.Match(text);
+        Match drawLoss = draw.Success ? DrawLifeLoss.Match(text[draw.Length..]) : Match.Empty;
+        int drawEnd = draw.Length + drawLoss.Length;
         Match treasure = Treasure.Match(text);
         int readEnd = treasure.Length;
         if (treasure.Success)
@@ -247,10 +335,11 @@ internal static class GoldfishOracle
             }
             else if (draw.Success)
             {
-                effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value)));
+                effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value))
+                { DrawLifeLoss = drawLoss.Success ? Count(drawLoss.Groups["count"].Value) : 0 });
             }
 
-            return Math.Max(readEnd, Math.Max(damageDraw.Length, draw.Length));
+            return Math.Max(readEnd, Math.Max(damageDraw.Length, drawEnd));
         }
 
         int charge = GoldfishStation.SelfCharge(text, cardName, out int chargeEnd);
@@ -261,7 +350,11 @@ internal static class GoldfishOracle
         Match counters = CounterPump.Match(text);
         if (draw.Success)
         {
-            effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(draw, "count") });
+            effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value))
+            {
+                AmountFromX = hasXCost && IsX(draw, "count"),
+                DrawLifeLoss = drawLoss.Success ? Count(drawLoss.Groups["count"].Value) : 0,
+            });
         }
 
         if (tokens.Success)
@@ -271,9 +364,23 @@ internal static class GoldfishOracle
             { AmountFromX = hasXCost && IsX(tokens, "count") });
         }
 
+        if (targetDrain.Success)
+        {
+            drain = targetDrain;
+        }
+
+        int drainEnd = drain.Index + drain.Length;
         if (drain.Success)
         {
-            effects.Add(new Effect(EffectKind.OpponentLifeLoss, timing, Count(drain.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(drain, "count") });
+            Match gain = DrainGain.Match(text[drainEnd..]);
+            effects.Add(new Effect(targetDrain.Success ? EffectKind.TargetOpponentLifeLoss : EffectKind.OpponentLifeLoss,
+                timing, Count(drain.Groups["count"].Value))
+            {
+                AmountFromX = hasXCost && IsX(drain, "count"),
+                DrainLifeGain = gain.Groups["count"].Success ? Count(gain.Groups["count"].Value) : 0,
+                GainLifeLost = gain.Groups["lost"].Success,
+            });
+            drainEnd += gain.Length;
         }
 
         if (counters.Success)
@@ -291,8 +398,8 @@ internal static class GoldfishOracle
             { ExcludesSource = pump.Groups["other"].Success, SpacecraftOnly = pump.Groups["ship"].Success, AmountFromX = hasXCost && IsX(pump, "power") });
         }
 
-        return Math.Max(Math.Max(Math.Max(readEnd, chargeEnd), Math.Max(draw.Length, tokens.Length)),
-            Math.Max(Math.Max(drain.Index + drain.Length, counters.Length), pump.Length));
+        return Math.Max(Math.Max(Math.Max(readEnd, chargeEnd), Math.Max(drawEnd, tokens.Length)),
+            Math.Max(Math.Max(drainEnd, counters.Length), pump.Length));
     }
 
     private static Trigger? GetTrigger(string prefix, string condition, string cardName)
@@ -320,6 +427,11 @@ internal static class GoldfishOracle
             return Trigger.EntersOrAttacks;
         }
 
+        if (self && condition.EndsWith(" or another creature you control dies", StringComparison.Ordinal))
+        {
+            return Trigger.CreatureDies;
+        }
+
         if (self && Entry.IsMatch(condition))
         {
             return Trigger.Resolution;
@@ -338,6 +450,17 @@ internal static class GoldfishOracle
         return condition switch
         {
             "you attack" or "one or more creatures you control attack" or "a creature you control attacks" => Trigger.TeamAttack,
+            "a creature you control dies" => Trigger.CreatureDies,
+            "another creature you control dies" => Trigger.OtherCreatureDies,
+            "a creature you control enters" or "a creature enters" or "a creature enters the battlefield"
+                or "a creature enters under your control" or "a creature enters the battlefield under your control" => Trigger.CreatureEnters,
+            "another creature you control enters" or "another creature enters" or "another creature enters the battlefield"
+                or "another creature enters under your control" or "another creature enters the battlefield under your control" => Trigger.OtherCreatureEnters,
+            "you draw a card" => Trigger.CardDrawn,
+            "you draw your second card each turn" => Trigger.SecondCardDrawn,
+            "you gain life" => Trigger.LifeGained,
+            "you cast a creature spell" => Trigger.CreatureCast,
+            "you cast a creature or spacecraft spell" => Trigger.CreatureOrSpacecraftCast,
             "you cast a spell" => Trigger.SpellCast,
             "you cast an instant or sorcery spell" => Trigger.InstantOrSorceryCast,
             "you cast a noncreature spell" => Trigger.NoncreatureCast,

@@ -49,6 +49,7 @@ internal sealed class GoldfishGame
                 }
                 else
                 {
+                    _player?.BeginTriggerTurn();
                     RivalTurn(rivalSeat++);
                 }
 
@@ -129,6 +130,14 @@ internal sealed class GoldfishGame
         }
 
         _player?.SweepCreatures();
+    }
+
+    internal void CheckLife()
+    {
+        if (Life <= 0)
+        {
+            Result = Outcome.LifeTotal;
+        }
     }
 
     internal void CheckOpponents(Outcome method)
@@ -292,9 +301,9 @@ internal sealed class GoldfishGame
 
         Life -= damage * (_player?.Ahead == true ? PodRules.AheadPressureMultiplier : 1)
             * (_player?.CreatureCount >= 3 ? PodRules.WideBoardPressureMultiplier : 1);
-        if (Life <= 0 && _player is not null)
+        if (_player is not null)
         {
-            Result = Outcome.LifeTotal;
+            CheckLife();
         }
     }
 }

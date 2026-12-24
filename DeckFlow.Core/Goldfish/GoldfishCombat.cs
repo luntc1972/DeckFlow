@@ -62,6 +62,7 @@ internal static class GoldfishCombat
         }
 
         Outcome method = Outcome.Combat;
+        List<GoldfishPlayer.Permanent>? deaths = player.BatchDeaths ? new() : null;
         bool passive = player.Game.Profile is null;
         for (int i = 0; i < attackers.Length && !player.Game.Finished; i++)
         {
@@ -95,13 +96,25 @@ internal static class GoldfishCombat
 
             if (!passive && player.CombatRoll() < PodRules.AttackerDeath)
             {
-                player.Remove(creature);
+                if (deaths is not null)
+                {
+                    deaths.Add(creature);
+                }
+                else
+                {
+                    player.Remove(creature);
+                }
             }
         }
 
         if (!player.Game.Finished)
         {
             player.Game.CheckOpponents(method);
+        }
+
+        if (deaths is { Count: > 0 })
+        {
+            player.RemoveCreatures(deaths);
         }
     }
 

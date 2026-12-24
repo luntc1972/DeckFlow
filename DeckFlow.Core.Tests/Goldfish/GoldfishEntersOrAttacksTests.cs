@@ -232,7 +232,9 @@ public sealed class GoldfishEntersOrAttacksTests
     public void FeatureFreeDeckKeepsItsEstablishedSoloReport()
     {
         var commander = Spell("Commander", 0) with { IsCreature = true, IsPermanent = true, Power = 21 };
-        GoldfishDeck deck = Deck([commander], []);
+        var neutral = Assert.Single(Profile(Card("Neutral fixture", "Enchantment", "Scry 1.")).Library,
+            card => card.Name == "Neutral fixture");
+        GoldfishDeck deck = Deck([commander], [neutral]);
         var expected = new GoldfishStatistics();
         for (int game = 0; game < 100; game++)
         {

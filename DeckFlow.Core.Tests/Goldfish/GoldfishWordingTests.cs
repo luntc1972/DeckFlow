@@ -1,0 +1,455 @@
+using DeckFlow.Core.Goldfish;
+using Xunit;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+public sealed class GoldfishWordingTests
+{
+    private static GoldfishCard Whisper => Read("Night's Whisper", "Sorcery", "You draw two cards and you lose 2 life.", "{1}{B}");
+    private static GoldfishCard Cutthroat => Read("Zulaport Cutthroat", "Creature — Human Rogue Ally",
+        "Whenever Zulaport Cutthroat or another creature you control dies, each opponent loses 1 life and you gain 1 life.");
+    private static GoldfishCard Warden => Read("Soul Warden", "Creature — Human Cleric",
+        "Whenever another creature enters, you gain 1 life.");
+    private static GoldfishCard Sheoldred => Read("Sheoldred, the Apocalypse", "Legendary Creature — Phyrexian Praetor",
+        "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life.");
+    private static GoldfishCard Thrasios => Read("Thrasios, Triton Hero", "Legendary Creature — Merfolk Wizard",
+        "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner");
+    private static GoldfishCard Exploration => Read("Exploration", "Enchantment",
+        "You may play an additional land on each of your turns.");
+
+    [Fact]
+    public void ReadsSupportedOracleAndReportsUnsupportedClauses()
+    {
+        Assert.All(new[] { Whisper, Cutthroat, Warden, Exploration }, card => Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus));
+        Assert.Equal(GoldfishCardStatus.Partial, Sheoldred.ReadingStatus);
+        Assert.Equal("Whenever an opponent draws a card, they lose 2 life.",
+            Assert.Single(Sheoldred.Lines.Where(line => line.Status != GoldfishLineStatus.Read)).Text);
+        Assert.Equal(GoldfishCardStatus.Partial, Thrasios.ReadingStatus);
+        Assert.Contains(Thrasios.Lines, line => line.Status == GoldfishLineStatus.PartlyRead);
+    }
+
+    [Fact]
+    public void DrawLifeLossIsGuardedForCastsAndActivationsButNotTriggers()
+    {
+        var activation = Read("Painful engine", "Artifact", "{1}: You draw two cards and you lose 2 life.");
+        GoldfishPlayer player = Player([activation], [Whisper, Blank, Blank]);
+        player.Resolve(0);
+        player.Hand.Add(8);
+        player.Mana.Float(new Mana(ManaColor.Black, 3));
+        player.Game.Life = 2;
+        Assert.False(player.Policy.CastNext());
+        player.Policy.Activate();
+        Assert.Single(player.Hand);
+        Assert.Equal(2, player.Game.Life);
+
+        player.Game.Life = 3;
+        Assert.True(player.Policy.CastNext());
+        Assert.Equal(2, player.Hand.Count);
+        Assert.Equal(1, player.Game.Life);
+
+        var trigger = Read("Painful upkeep", "Enchantment", "At the beginning of your upkeep, you draw two cards and you lose 2 life.");
+        player = Player([trigger], [Blank, Blank]);
+        player.Resolve(0);
+        player.Game.Life = 2;
+        player.Fire(Trigger.TurnStart);
+        Assert.Equal(2, player.Hand.Count);
+        Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, player.Game.Result);
+    }
+
+    [Fact]
+    public void ACreatureCanBeCastEvenIfItsEntryTriggerCostsTheRestOfYourLife()
+    {
+        var creature = Read("Painful creature", "Creature",
+            "When this creature enters, you draw two cards and you lose 2 life.");
+        GoldfishPlayer player = Player([creature], [Blank, Blank]);
+        player.Game.Life = 2;
+
+        Assert.True(player.Policy.CastNext());
+        Assert.Single(player.Board);
+        Assert.Equal(2, player.Hand.Count);
+        Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, player.Game.Result);
+    }
+
+    [Fact]
+    public void OpeningDrawsDoNotTriggerAndTurnDrawCountsTowardSecondCard()
+    {
+        var second = Read("Second draw", "Artifact", "Whenever you draw your second card each turn, you gain 5 life.");
+        GoldfishPlayer player = Player([Sheoldred, second], [Blank, Blank, Blank], open: false);
+        player.Resolve(0);
+        player.Resolve(1);
+        player.Open();
+        Assert.Equal(40, player.Game.Life);
+        player.TakeTurn();
+        Assert.Equal(42, player.Game.Life);
+        player.Draw(2);
+        Assert.Equal(51, player.Game.Life);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADeadPayoffSeesTheWholeSweepRegardlessOfBoardOrder(bool reverse)
+    {
+        GoldfishPlayer player = Player([Cutthroat, Warden], []);
+        player.Resolve(reverse ? 1 : 0);
+        player.Resolve(reverse ? 0 : 1);
+        player.Game.Life = 40;
+        player.SweepCreatures();
+
+        Assert.Empty(player.Board);
+        Assert.Equal(42, player.Game.Life);
+        Assert.All(player.Game.Rivals, rival => Assert.Equal(38, rival.Life));
+        Assert.All(player.CommanderInPlay, inPlay => Assert.False(inPlay));
+    }
+
+    [Fact]
+    public void CombatAndCommanderRemovalBothCauseDeaths()
+    {
+        var creature = Spell("Attacker", 0) with { IsCreature = true, IsPermanent = true, Power = 1 };
+        GoldfishPlayer player = Player([Cutthroat, creature], [], profile: PodProfile.ForBracket(3));
+        player.Resolve(0, entersTapped: true);
+        player.Board.Add(new GoldfishPlayer.Permanent(creature, 1, -1, false, false, creature.Power));
+        GoldfishCombat.Attack(player);
+        Assert.Single(player.Board);
+        Assert.Equal(41, player.Game.Life);
+
+        player.Remove(Assert.Single(player.Board));
+        Assert.Equal(42, player.Game.Life);
+        Assert.False(player.CommanderInPlay[0]);
+    }
+
+    [Fact]
+    public void TokensCountAsOtherCreaturesEnteringAndDying()
+    {
+        var listener = Read("Other creature listener", "Creature",
+            "Whenever another creature you control dies, you gain 2 life.");
+        var tokens = Read("Tokens", "Sorcery", "Create two 1/1 white Human creature tokens.");
+        GoldfishPlayer player = Player([listener, Warden], [tokens]);
+        player.Resolve(0);
+        player.Resolve(1);
+        player.Resolve(9);
+        Assert.Equal(42, player.Game.Life);
+        player.SweepCreatures();
+        Assert.Equal(48, player.Game.Life);
+    }
+
+    [Theory]
+    [InlineData(40, false)]
+    [InlineData(1, true)]
+    public void SelfFeedingDataTriggersRepeatOnlyOnIndependentPaths(int lastRivalLife, bool lethal)
+    {
+        var source = new GoldfishCard
+        {
+            Name = "Drain listener",
+            Effects = [new Effect(EffectKind.TargetOpponentLifeLoss, Trigger.LifeGained, 0) { AmountFromLifeEvent = true }],
+        };
+        var reply = new GoldfishCard
+        {
+            Name = "Gain listener",
+            Effects = [new Effect(EffectKind.LifeGain, Trigger.OpponentLifeLost, 0) { AmountFromLifeEvent = true }],
+        };
+        GoldfishPlayer player = Player([source, reply], []);
+        Add(player, source);
+        Add(player, reply);
+        if (lethal)
+        {
+            player.Game.Rivals[1].Life = player.Game.Rivals[2].Life = 0;
+        }
+
+        player.Game.Rivals[0].Life = lastRivalLife;
+        player.GainLife(1);
+        Assert.Equal(lastRivalLife - 1, player.Game.Rivals[0].Life);
+        Assert.Equal(lethal, player.Game.Finished);
+        Assert.Equal(lethal ? 41 : 42, player.Game.Life);
+        if (!lethal)
+        {
+            player.GainLife(1);
+            Assert.Equal(38, player.Game.Rivals[0].Life);
+            Assert.Equal(44, player.Game.Life);
+        }
+    }
+
+    [Fact]
+    public void AFiniteChainOfDifferentAbilitiesCanWin()
+    {
+        var first = Read("Life listener", "Enchantment", "Whenever you gain life, target opponent loses 1 life.");
+        var last = new GoldfishCard
+        {
+            Name = "Drain listener",
+            Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.OpponentLifeLost, 2)],
+        };
+        GoldfishPlayer player = Player([first, last], []);
+        player.Resolve(0);
+        Add(player, last);
+        foreach (GoldfishRival rival in player.Game.Rivals)
+        {
+            rival.Life = 2;
+        }
+
+        player.GainLife(1);
+
+        Assert.Equal(GoldfishStatistics.Outcome.Drain, player.Game.Result);
+        Assert.All(player.Game.Rivals, rival => Assert.False(rival.Alive));
+    }
+
+    [Fact]
+    public void DrainTargetsLowestLivingSeatAndCanGainTotalLifeLost()
+    {
+        var target = Read("Targeted drain", "Sorcery", "Target opponent loses 2 life.");
+        var each = Read("Life lost drain", "Sorcery", "Each opponent loses 3 life. You gain life equal to the life lost this way.");
+        GoldfishPlayer player = Player([target, each], []);
+        player.Game.Rivals[0].Life = 0;
+        player.Game.Rivals[1].Life = player.Game.Rivals[2].Life = 10;
+        player.Resolve(0);
+        Assert.Equal(8, player.Game.Rivals[1].Life);
+        Assert.Equal(10, player.Game.Rivals[2].Life);
+        player.Resolve(1);
+        Assert.Equal(46, player.Game.Life);
+    }
+
+    [Fact]
+    public void TriggerEventsStopAtTheTurnBudget()
+    {
+        var listener = Read("Draw listener", "Enchantment", "Whenever you draw a card, you gain 1 life.");
+        GoldfishPlayer player = Player([listener], []);
+        player.Resolve(0);
+        for (int i = 0; i < 1_010; i++)
+        {
+            player.PutOnTop(1);
+            player.Draw(1);
+        }
+
+        Assert.Equal(540, player.Game.Life);
+    }
+
+    [Fact]
+    public void ActivationsRespectColoredCostsTapReadinessAndCap()
+    {
+        var engine = Read("Engine", "Artifact", "{2}: Draw a card.");
+        var tap = Read("Creature engine", "Creature", "{B}, {T}: You gain 1 life.");
+        GoldfishPlayer player = Player([engine, tap], []);
+        player.Resolve(0);
+        player.Resolve(1);
+        player.Mana.Float(new Mana(ManaColor.White, 20));
+        player.Policy.Activate();
+        Assert.Equal(5, player.Hand.Count);
+        Assert.Equal(40, player.Game.Life);
+
+        GoldfishPlayer ready = Player([tap], []);
+        var permanent = new GoldfishPlayer.Permanent(tap, 0, -1, false, false, 1);
+        ready.Board.Add(permanent);
+        ready.Mana.Float(new Mana(ManaColor.White, 2));
+        ready.Policy.Activate();
+        Assert.False(permanent.Tapped);
+        ready.Mana.Float(new Mana(ManaColor.Black, 2));
+        ready.Policy.Activate();
+        Assert.True(permanent.Tapped);
+        Assert.Equal(41, ready.Game.Life);
+    }
+
+    [Fact]
+    public void AReadyLethalAttackerSkipsItsTapActivation()
+    {
+        var creature = Read("Lethal creature", "Creature", "{B}, {T}: You gain 1 life.", power: "40");
+        GoldfishPlayer player = Player([creature], []);
+        player.Board.Add(new GoldfishPlayer.Permanent(creature, 0, -1, false, false, 40));
+        player.Mana.Float(new Mana(ManaColor.Black, 1));
+        player.Policy.Activate();
+        Assert.False(player.Board[0].Tapped);
+        Assert.Equal(40, player.Game.Life);
+        GoldfishCombat.Attack(player);
+        Assert.Equal(2, player.Game.Rivals.Count(rival => rival.Alive));
+    }
+
+    [Fact]
+    public void DrawActivationLeavesManaForAHeldAnswer()
+    {
+        var engine = Read("Engine", "Artifact", "{2}: Draw a card.");
+        var answer = Spell("Held answer", 2) with { IsInstantSpeed = true, Answers = Answer.Counterspell };
+        GoldfishPlayer player = null!;
+        int handAtCombat = 0;
+        var script = new GoldfishScript
+        {
+            KeepDeckOrder = true,
+            KeepOpeningHand = true,
+            RivalAnswers = [[], [], []],
+            RivalWinTurn = 4,
+            CombatRoll = () =>
+            {
+                if (player.Game.Turn == 3)
+                {
+                    handAtCombat = player.Hand.Count;
+                }
+
+                return .99;
+            },
+        };
+        player = new GoldfishGame(Deck([engine], [answer]), PodProfile.ForBracket(5), 1, 0, null, script).Player!;
+        player.Resolve(0);
+        Add(player, Spell("Attacker", 0) with { IsCreature = true, Power = 1 });
+        for (int i = 0; i < 4; i++)
+        {
+            player.Board.Add(new GoldfishPlayer.Permanent(Land, -1, 0, true, false, 0));
+        }
+
+        player.Game.Play();
+        Assert.Equal(9, handAtCombat);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThrasiosDrawsOrPlaysATappedLandWithLandfall(bool land)
+    {
+        var landfall = Read("Landfall engine", "Enchantment", "Whenever a land you control enters, you gain 2 life.");
+        GoldfishPlayer player = Player([Thrasios, landfall], [land ? Land : Blank]);
+        player.Resolve(0);
+        player.Resolve(1);
+        player.Mana.Float(new Mana(ManaColor.Blue, 4));
+        player.Policy.Activate();
+        Assert.Equal(land ? 42 : 40, player.Game.Life);
+        Assert.Equal(land ? 0 : 1, player.Hand.Count);
+        if (land)
+        {
+            Assert.True(Assert.Single(player.Board.Where(permanent => permanent.Land)).Tapped);
+        }
+    }
+
+    [Fact]
+    public void DiscoverUsesTheFreeCastPolicyAndBottomsSkippedCards()
+    {
+        var ship = Read("U.S.S. Discovery, at Black Alert", "Legendary Artifact — Spacecraft",
+            "Whenever U.S.S. Discovery enters or attacks, discover 5.\nStation\n6+ | Flying", "{3}{G}{G}", "5");
+        Assert.Equal(Trigger.EntersOrAttacks, Assert.Single(ship.Effects).Trigger);
+        var eligible = Read("Find", "Sorcery", "You gain 3 life.", "{2}{G}");
+        var declined = Spell("Held answer", 2) with { IsInstantSpeed = true, Answers = Answer.Counterspell };
+        foreach (GoldfishCard card in new[] { eligible, declined })
+        {
+            GoldfishPlayer player = Player([ship], [Land, Spell("Too expensive", 6), card, Blank]);
+            player.Resolve(0);
+            Assert.Equal(card == eligible ? 43 : 40, player.Game.Life);
+            Assert.Equal(card == declined, player.Hand.Contains(10));
+            int[] expected = [8, 9];
+            PodRules.Stream(1, 0, 0).Shuffle(expected.AsSpan());
+            Assert.Equal(expected, player.Library[..2].ToArray());
+        }
+    }
+
+    [Fact]
+    public void LandNamePowerUpdatesLiveAndExplorationPlaysAnExtraLand()
+    {
+        var traveler = Read("The Traveler", "Legendary Creature — Scout",
+            "Reach, vigilance\nStrange new worlds — The Traveler's power is equal to the number of differently named lands you control.", "{G}{U}", "*");
+        GoldfishPlayer player = Player([traveler, Exploration], [Blank, Land, Land, Land with { Name = "Island" }]);
+        player.Resolve(0);
+        player.Resolve(1);
+        player.Hand.AddRange([10, 11]);
+        var source = player.Board[0];
+        Assert.Equal(0, GoldfishEffects.Power(player, source));
+        player.TakeTurn();
+        Assert.Equal(2, player.Board.Count(permanent => permanent.Land));
+        Assert.Equal(1, GoldfishEffects.Power(player, source));
+        player.Hand.Clear();
+        player.Hand.Add(12);
+        player.TakeTurn();
+        Assert.Equal(2, GoldfishEffects.Power(player, source));
+    }
+
+    [Fact]
+    public void CastTriggersDistinguishCreaturesAndSpacecraft()
+    {
+        var listener = Read("Cast listener", "Enchantment",
+            "Whenever you cast a creature spell, you gain 1 life.\nWhenever you cast a creature or Spacecraft spell, you gain 2 life.");
+        var creature = Read("Vanilla", "Creature", "");
+        var spacecraft = Read("Ship", "Artifact — Spacecraft", "Station");
+        GoldfishPlayer player = Player([listener], [creature, spacecraft, Blank]);
+        player.Resolve(0);
+        player.Cast(8, free: true);
+        player.Cast(9, free: true);
+        player.Cast(10, free: true);
+        Assert.Equal(45, player.Game.Life);
+    }
+
+    [Fact]
+    public void AdditionalLandRequiresItsStationTier()
+    {
+        var spacecraft = Read("Land ship", "Artifact — Spacecraft",
+            "Station\n3+ | You may play an additional land on each of your turns.");
+        var deck = Deck([spacecraft], [Land, Land, Land]);
+        var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
+        var player = new GoldfishGame(deck, null, 1, 0, null, script).Player!;
+        player.Open();
+        player.Resolve(0);
+        var permanent = Assert.Single(player.Board);
+        permanent.Charge = 2;
+
+        player.TakeTurn();
+        Assert.Single(player.Board.Where(item => item.Land));
+
+        permanent.Charge = 3;
+        player.TakeTurn();
+        Assert.Equal(3, player.Board.Count(item => item.Land));
+    }
+
+    [Theory]
+    [InlineData("Scry 1.", GoldfishCardStatus.Full)]
+    [InlineData("Surveil 2.", GoldfishCardStatus.Full)]
+    [InlineData("Look at the top three cards of your library and put them back in any order.", GoldfishCardStatus.Full)]
+    [InlineData("You have no maximum hand size.", GoldfishCardStatus.Full)]
+    [InlineData("If you search your library this way, shuffle.", GoldfishCardStatus.Full)]
+    [InlineData("Its controller draws a card.", GoldfishCardStatus.Full)]
+    [InlineData("That player gains 2 life.", GoldfishCardStatus.Full)]
+    [InlineData("An opponent creates a Treasure token.", GoldfishCardStatus.Full)]
+    [InlineData("Draw three cards, then put two cards from your hand on top of your library in any order.", GoldfishCardStatus.Partial)]
+    [InlineData("As this land enters, you may pay 2 life. If you don't, it enters tapped.", GoldfishCardStatus.None)]
+    public void NeutralWordingDoesNotHideCostsOrReturningCards(string text, GoldfishCardStatus expected)
+    {
+        Assert.Equal(expected, Read("Fixture", "Enchantment", text).ReadingStatus);
+    }
+
+    [Fact]
+    public void TalismanDamageAndShockLandPaymentsRemainUnread()
+    {
+        var talisman = GoldfishCardProfilerTests.Card("Talisman of Progress", "Artifact",
+            "{T}: Add {C}.\n{T}: Add {W} or {U}. Talisman of Progress deals 1 damage to you.", "{2}", 2)
+            with
+            {
+                ProducedMana = ["C", "W", "U"],
+            };
+        var shock = GoldfishCardProfilerTests.Card("Hallowed Fountain", "Land — Plains Island",
+            "As this land enters, you may pay 2 life. If you don't, it enters tapped.");
+        var deck = GoldfishCardProfilerTests.Profile(talisman, shock);
+
+        Assert.Contains(deck.Library[0].Lines, line => line.Status != GoldfishLineStatus.Read && line.Text.Contains("damage to you"));
+        Assert.Contains(deck.Library[1].Lines, line => line.Status != GoldfishLineStatus.Read && line.Text.Contains("pay 2 life"));
+        Assert.DoesNotContain(deck.Coverage.PartialCards, card => card.Name == shock.Name);
+        Assert.DoesNotContain(deck.Coverage.NoneCards, card => card.Name == shock.Name);
+    }
+
+    private static GoldfishCard Read(string name, string type, string text, string cost = "{0}", string power = "1") =>
+        Assert.Single(GoldfishCardProfilerTests.Profile(
+            GoldfishCardProfilerTests.Card(name, type, text, cost, System.Text.RegularExpressions.Regex.Matches(cost, @"\{[^}]+\}").Count)
+            with
+            {
+                Power = power,
+            }).Library, card => card.Name == name);
+
+    private static GoldfishPlayer Player(GoldfishCard[] commanders, GoldfishCard[] top, PodProfile? profile = null, bool open = true)
+    {
+        var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true, RivalRoll = _ => 0, CombatRoll = () => 0 };
+        var player = new GoldfishGame(Deck(commanders, Enumerable.Repeat(Blank, 7).Concat(top).ToArray()),
+            profile, 1, 0, new GoldfishStatistics(), script).Player!;
+        if (open)
+        {
+            player.Open();
+            player.Hand.Clear();
+        }
+
+        return player;
+    }
+
+    private static void Add(GoldfishPlayer player, GoldfishCard card) =>
+        player.Board.Add(new GoldfishPlayer.Permanent(card, -1, 0, false, false, card.Power));
+}

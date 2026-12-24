@@ -89,7 +89,9 @@ public static partial class GoldfishCardProfiler
         bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
         bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
         string[] frontLines = OracleLines(text);
-        var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft).ToArray();
+        bool powerFromLandNames = creature && (card.Power ?? card.CardFaces?.FirstOrDefault()?.Power) == "*"
+            && frontLines.Any(line => GoldfishOracle.LandNamePower.IsMatch(line));
+        var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft, permanent).ToArray();
         var (searchAbility, searchTiming, searchCharge, searchLine) = GoldfishOracle.FindSearch(abilities);
         var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) =
             searchTiming == Trigger.Resolution && searchCharge == 0 ? GoldfishOracle.LandRamp(searchAbility) : default;
@@ -191,7 +193,8 @@ public static partial class GoldfishCardProfiler
             Answers = answers,
             HasBoardProtection = boardProtection,
             IsCreature = creature,
-            Power = creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
+            Power = powerFromLandNames ? 0 : creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
+            PowerFromLandNames = powerFromLandNames,
             Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
             StationMultiplier = GoldfishStation.Multiplier(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
