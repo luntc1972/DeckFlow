@@ -587,7 +587,7 @@ public sealed partial class AgentWorkbench
         StopDeadlineTimer();
         _deadlineSnapshot = snapshot;
         if (snapshot is null || snapshot.IsPreview || _renderedDeadline
-            || snapshot.Run.RunState is AgentWorkbenchRunState.Finalized or AgentWorkbenchRunState.DeadlineExpired
+            || snapshot.Run.RunState is AgentWorkbenchRunState.DeadlineExpired
             || snapshot.Run.Deadline is not { } deadline)
         {
             return;

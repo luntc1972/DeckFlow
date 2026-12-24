@@ -68,12 +68,20 @@
     /// <inheritdoc />
     protected override void OnParametersSet() => UpdateClock();
 
-    private void UpdateClock()
+    private void UpdateClock(bool fromTimer = false)
     {
         var run = Snapshot.Run;
         var now = Clock.GetUtcNow();
-        _clockText = AgentRunClockText.Format(run.Deadline, run.RunState, now, Clock.LocalTimeZone);
+        var clockText = AgentRunClockText.Format(run.Deadline, run.RunState, now, Clock.LocalTimeZone);
         var delay = AgentRunClockText.GetRefreshDelay(run.Deadline, run.RunState, now);
+        var minimumDelay = TimeSpan.FromMilliseconds(1);
+        // Why: Back off an early callback that leaves the text unchanged while preserving tick-precise countdown boundaries.
+        if (fromTimer && clockText == _clockText && delay > TimeSpan.Zero && delay < minimumDelay)
+        {
+            delay = minimumDelay;
+        }
+
+        _clockText = clockText;
 
         if (_timer is not null)
         {
@@ -101,7 +109,7 @@
                     return;
                 }
 
-                UpdateClock();
+                UpdateClock(fromTimer: true);
                 StateHasChanged();
             });
         }

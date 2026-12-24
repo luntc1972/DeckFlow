@@ -12,6 +12,7 @@ using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentFirstActionCheckTests;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
 using AgentDeckGroupMode = DeckFlow.Studio.Models.Agent.AgentDeckGroupMode;
@@ -629,7 +630,6 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         run.RecordAction();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var pollRead = run.StateReads + 1;
         var timeout = TimeSpan.FromSeconds(5);
         run.BeforeStateRead = reads =>
@@ -640,19 +640,19 @@ public sealed class AgentWorkbenchPageTests : BunitContext
                 release.Task.WaitAsync(timeout).GetAwaiter().GetResult();
             }
         };
-        run.AfterStateRead = reads =>
+        var component = page.Instance;
+        var timer = (ITimer)GetPageField("_firstActionTimer").GetValue(component)!;
+        var version = (int)GetPageField("_firstActionVersion").GetValue(component)!;
+        await page.InvokeAsync(() =>
         {
-            if (reads == pollRead)
-            {
-                finished.SetResult();
-            }
-        };
-
+            // Consume the one-shot schedule and keep the callback task so its continuation can be awaited.
+            timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            run.Clock.Advance(TimeSpan.FromSeconds(5));
+        });
+        var poll = InvokePageTask(component, "PollFirstActionAsync", version);
         try
         {
-            var advance = page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
             await started.Task.WaitAsync(timeout);
-            await advance.WaitAsync(timeout);
 
             await FindButton(page, "Activity").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs())
                 .WaitAsync(timeout);
@@ -664,7 +664,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
             if (dispose)
             {
-                await page.InvokeAsync(page.Instance.Dispose);
+                await page.InvokeAsync(() =>
+                {
+                    component.Dispose();
+                    // Keep the version equal so the post-read disposal check must reject the result.
+                    GetPageField("_firstActionVersion").SetValue(component, version);
+                });
             }
             else
             {
@@ -679,9 +684,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             release.TrySetResult();
         }
 
-        await finished.Task.WaitAsync(timeout);
+        await poll.WaitAsync(timeout);
         if (dispose)
         {
+            Assert.Equal(WaitingForAction, GetPageField("_firstActionStatus").GetValue(component));
             await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5))).WaitAsync(timeout);
             Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
             Assert.Single(run.Runner.Invocations);
@@ -695,6 +701,97 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
 
         Assert.DoesNotContain(ActionDetected, page.Markup);
+    }
+
+    [Fact]
+    public async Task FirstActionPoll_StateReadThrows_LogsWarningAndRetries()
+    {
+        ComponentFactories.AddStub<RunHeader>();
+        using var run = new FirstActionRun(Services);
+        var logger = new FakeLogger<AgentWorkbench>();
+        Services.AddSingleton<ILogger<AgentWorkbench>>(logger);
+        run.QueueStatus(used: 0);
+        var page = OpenRun(run.State.RunId.ToString());
+        var pollInterval = TimeSpan.FromSeconds(5);
+        var initialStateReads = run.StateReads;
+        var reads = 0;
+        run.Clock.OnReadUtcNow = () =>
+        {
+            // The first clock read checks poll eligibility; the second starts the store read.
+            if (Interlocked.Increment(ref reads) == 2)
+            {
+                throw new InvalidOperationException("State read failed.");
+            }
+        };
+
+        try
+        {
+            await page.InvokeAsync(() => run.Clock.Advance(pollInterval));
+            await run.Clock.WaitForTimerAsync(pollInterval, count: 2).WaitAsync(pollInterval);
+            await page.InvokeAsync(() =>
+            {
+                Assert.Equal("Studio could not read the run. It will try again.", WaitingLine(page).TextContent);
+                Assert.Contains((LogLevel.Warning, "First-action read failed with InvalidOperationException."), logger.Entries);
+                Assert.True(run.Clock.IsTimerArmedAt(run.Clock.GetUtcNow() + pollInterval));
+            });
+        }
+        finally
+        {
+            run.Clock.OnReadUtcNow = null;
+        }
+
+        await page.InvokeAsync(() => run.Clock.Advance(pollInterval));
+        await run.Clock.WaitForTimerAsync(pollInterval, count: 3).WaitAsync(pollInterval);
+        await page.InvokeAsync(() =>
+        {
+            Assert.Equal(initialStateReads + 1, run.StateReads);
+            Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PollFirstActionAsync_CallbackThrows_SuppressesExceptionOnlyAfterDisposal(bool canceled, bool dispose)
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: 0);
+        var page = OpenRun(run.State.RunId.ToString());
+        var component = page.Instance;
+        var version = (int)GetPageField("_firstActionVersion").GetValue(component)!;
+        Exception expected = canceled ? new OperationCanceledException() : new ObjectDisposedException("poll");
+        run.Clock.OnReadUtcNow = () =>
+        {
+            if (dispose)
+            {
+                component.Dispose();
+            }
+
+            throw expected;
+        };
+
+        try
+        {
+            var actual = await Record.ExceptionAsync(() => InvokePageTask(component, "PollFirstActionAsync", version));
+            if (dispose)
+            {
+                Assert.Null(actual);
+            }
+            else if (canceled)
+            {
+                Assert.IsAssignableFrom<OperationCanceledException>(actual);
+            }
+            else
+            {
+                Assert.Same(expected, actual);
+            }
+        }
+        finally
+        {
+            run.Clock.OnReadUtcNow = null;
+        }
     }
 
     private const string WaitingForAction = "Waiting for the agent's first recorded action.";
@@ -725,7 +822,6 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         internal AgentRunState State { get; }
         internal int StateReads { get; private set; }
         internal Action<int>? BeforeStateRead { get; set; }
-        internal Action<int>? AfterStateRead { get; set; }
 
         internal void RecordAction() =>
             Assert.Null(Store.Reserve(State.RunId.ToString(), AgentOperation.Observe).Error);
@@ -747,15 +843,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             if (Path.GetFileName(path) == "state.json")
             {
                 var read = ++StateReads;
-                try
-                {
-                    BeforeStateRead?.Invoke(read);
-                    return AgentRunStore.ReadSharedBytes(path);
-                }
-                finally
-                {
-                    AfterStateRead?.Invoke(read);
-                }
+                BeforeStateRead?.Invoke(read);
             }
 
             return AgentRunStore.ReadSharedBytes(path);
@@ -980,6 +1068,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             Assert.EndsWith($"/agent-workbench?run={agent.RunId}", navigation.Uri);
             Assert.Null(session.Draft);
             Assert.Equal(1, agent.StatusRequests);
+
+            var testNavigation = (Bunit.TestDoubles.BunitNavigationManager)navigation;
+            var navigationCount = testNavigation.History.Count;
+            var setup = Services.GetRequiredService<AgentRunSetupCoordinator>();
+            draft.InitializePhase = AgentRunInitializePhase.Unknown;
+            session.Draft = (draft, 0);
+            await page.InvokeAsync(() => setup.RecordLibraryCheck(true));
+            Assert.True(draft.LibraryChecked);
+            Assert.Equal(navigationCount, testNavigation.History.Count);
         }
         else
         {
@@ -2443,15 +2540,17 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(title, OpenRun(agent.RunId.ToString()).Find(".run-limit-banner h2").TextContent);
     }
 
-    [Fact]
-    public async Task DeadlineTimer_FiresEarly_RearmsUntilDeadline()
+    [Theory]
+    [InlineData(50_000)]
+    [InlineData(1)]
+    public async Task DeadlineTimer_FiresEarly_RearmsUntilDeadline(int remainingTicks)
     {
         var clock = UseDeadlineClock();
         var agent = Connect(AgentMode.Tune);
         // Why: RunHeader can schedule a refresh at the deadline. Stub it to isolate the page timer.
         ComponentFactories.AddStub<RunHeader>();
         var delay = TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(13);
-        var remaining = TimeSpan.FromMilliseconds(5);
+        var remaining = TimeSpan.FromTicks(remainingTicks);
         var deadline = clock.GetUtcNow() + delay;
         agent.Deadline = deadline;
         var available = new AgentBudgetCounterSnapshot
@@ -2475,9 +2574,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         Assert.Empty(page.FindAll(".run-limit-banner"));
         Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
-        Assert.True(clock.IsTimerArmedAt(deadline));
+        var rearmDelay = remainingTicks == 1 ? TimeSpan.FromMilliseconds(1) : remaining;
+        Assert.True(clock.IsTimerArmedAt(deadline - remaining + rearmDelay));
 
-        await page.InvokeAsync(() => clock.Advance(remaining));
+        await page.InvokeAsync(() => clock.Advance(rearmDelay));
 
         Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
         AssertLimitHint(page, "Accept", "The deadline passed at 00:10.");
@@ -2584,6 +2684,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.True(clock.IsTimerArmedAt(clampedDeadline));
         Assert.False(clock.IsTimerArmedAt(deadline));
 
+        await page.InvokeAsync(() => clock.FireOneShotTimerAt(clampedDeadline));
+        Assert.True(clock.IsTimerArmedAt(clampedDeadline));
+        Assert.False(clock.IsTimerArmedAt(deadline));
+
         await page.InvokeAsync(() => clock.Advance(maximumDelay));
 
         Assert.False(clock.IsTimerArmedAt(clampedDeadline));
@@ -2610,10 +2714,153 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public async Task DeadlineTimer_RunNoLongerLoaded_DoesNotRearmExpiredSnapshot()
+    public async Task RunHeader_RefreshFiresJustBeforeExpiry_RearmsOnceWithMinimumDelay()
     {
         var clock = UseDeadlineClock();
         var agent = Connect(AgentMode.Tune);
+        var delay = TimeSpan.FromSeconds(10);
+        var deadline = clock.GetUtcNow() + delay;
+        agent.Deadline = deadline;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        var header = Render<RunHeader>(parameters => parameters.Add(component => component.Snapshot, snapshot!));
+        var earlyBy = TimeSpan.FromTicks(1);
+
+        await header.InvokeAsync(() => clock.Advance(delay - earlyBy));
+        await header.InvokeAsync(() => clock.FireOneShotTimerAt(deadline));
+        var renders = header.RenderCount;
+        var rearmedUntil = deadline - earlyBy + TimeSpan.FromMilliseconds(1);
+        Assert.True(clock.IsTimerArmedAt(rearmedUntil));
+
+        await header.InvokeAsync(() => clock.Advance(earlyBy));
+        Assert.Equal(renders, header.RenderCount);
+
+        await header.InvokeAsync(() => clock.Advance(TimeSpan.FromMilliseconds(1) - earlyBy));
+        Assert.Equal(renders + 1, header.RenderCount);
+        Assert.Contains("Ended 00:00", header.Markup);
+        Assert.False(clock.IsTimerArmedAt(rearmedUntil));
+    }
+
+    [Theory]
+    [InlineData("_deadlineSnapshot")]
+    [InlineData("_snapshot")]
+    [InlineData("_disposed")]
+    public async Task RefreshDeadlineAsync_CallbackIsStale_DoesNotReadClock(string guardFieldName)
+    {
+        ComponentFactories.AddStub<RunHeader>();
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var deadline = clock.GetUtcNow().AddHours(1);
+        agent.Deadline = deadline;
+        var page = OpenRun(agent.RunId.ToString());
+        var component = page.Instance;
+        var snapshot = GetPageField("_snapshot").GetValue(component);
+        var guardField = GetPageField(guardFieldName);
+        var original = guardField.GetValue(component);
+        var reads = 0;
+        clock.OnReadUtcNow = () => reads++;
+        Task callback = Task.CompletedTask;
+
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                // Queue the callback while the renderer is busy so the guard changes before its work starts.
+                callback = Task.Run<Task>(() => InvokePageTask(component, "RefreshDeadlineAsync", snapshot, deadline))
+                    .GetAwaiter().GetResult();
+                Assert.False(callback.IsCompleted);
+                guardField.SetValue(component, guardFieldName == "_disposed" ? true : null);
+
+                if (guardFieldName == "_disposed")
+                {
+                    var afterDisposal = Task.Run<Task>(() => InvokePageTask(component, "RefreshDeadlineAsync", snapshot, deadline))
+                        .GetAwaiter().GetResult();
+                    Assert.True(afterDisposal.IsCompletedSuccessfully);
+                }
+            });
+            await callback;
+            Assert.Equal(0, reads);
+            Assert.True(clock.IsTimerArmedAt(deadline));
+        }
+        finally
+        {
+            guardField.SetValue(component, original);
+            clock.OnReadUtcNow = null;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshDeadlineAsync_CallbackThrows_SuppressesExceptionOnlyAfterDisposal(bool dispose)
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var deadline = clock.GetUtcNow().AddHours(1);
+        agent.Deadline = deadline;
+        var page = OpenRun(agent.RunId.ToString());
+        var component = page.Instance;
+        var snapshot = GetPageField("_snapshot").GetValue(component);
+        var expected = new ObjectDisposedException("deadline");
+        clock.OnReadUtcNow = () =>
+        {
+            if (dispose)
+            {
+                component.Dispose();
+            }
+
+            throw expected;
+        };
+
+        try
+        {
+            var actual = await Record.ExceptionAsync(() => InvokePageTask(component, "RefreshDeadlineAsync", snapshot, deadline));
+            Assert.Same(dispose ? null : expected, actual);
+        }
+        finally
+        {
+            clock.OnReadUtcNow = null;
+        }
+    }
+
+    private const System.Reflection.BindingFlags PageMembers =
+        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+    private static System.Reflection.FieldInfo GetPageField(string name) =>
+        typeof(AgentWorkbench).GetField(name, PageMembers)!;
+
+    private static Task InvokePageTask(AgentWorkbench page, string name, params object?[] arguments) =>
+        (Task)typeof(AgentWorkbench).GetMethod(name, PageMembers)!.Invoke(page, arguments)!;
+
+    [Fact]
+    public async Task DeadlineTimer_FinalizedRun_DisablesComparisonAtDeadline()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.HasFinalRevision = true;
+        agent.CurrentRevisionParentId = agent.OlderRevisionId;
+        var delay = TimeSpan.FromHours(1);
+        agent.Deadline = clock.GetUtcNow() + delay;
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+
+        FindButton(page, "History").Click();
+        FindButton(page, "Older").Click();
+        Assert.False(FindButton(page, "Compare versions").HasAttribute("disabled"));
+
+        await page.InvokeAsync(() => clock.Advance(delay));
+
+        AssertLimitHint(page, "Compare versions", "The deadline passed at 01:00.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeadlineTimer_RunNoLongerLoaded_DoesNotRearmExpiredSnapshot(bool finalized)
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.HasFinalRevision = finalized;
         var delay = TimeSpan.FromMinutes(10);
         var deadline = clock.GetUtcNow() + delay;
         agent.Deadline = deadline;
@@ -2626,11 +2873,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Null(await coordinator.LoadAsync(runId));
         Assert.Null(coordinator.GetSnapshot(runId));
 
+        var timer = typeof(AgentWorkbench).GetField("_deadlineTimer",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         await page.InvokeAsync(() => clock.Advance(delay));
         Assert.False(clock.IsTimerArmedAt(deadline));
+        Assert.Null(timer.GetValue(page.Instance));
 
         page.Render();
         Assert.False(clock.IsTimerArmedAt(deadline));
+        Assert.Null(timer.GetValue(page.Instance));
         Assert.NotNull(page.Find(".workspace"));
     }
 
@@ -2862,7 +3113,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             health => Assert.Contains("run-health", health.ClassList));
     }
 
-    /// <summary>Checks that switching runs replaces the armed deadline timer.</summary>
+    /// <summary>Checks that opening the wizard disarms the deadline timer and reopening the run re-arms it.</summary>
     [Fact]
     public void DeadlineTimer_WizardOpensAndCloses_DisarmsAndRearmsDeadline()
     {
@@ -2903,6 +3154,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Budget exhausted", page.Find(".run-limit-banner h2").TextContent);
     }
 
+    /// <summary>Checks that switching runs replaces the armed deadline timer.</summary>
     [Fact]
     public async Task DeadlineTimer_SwitchingRuns_OnlyNewDeadlineRenders()
     {
