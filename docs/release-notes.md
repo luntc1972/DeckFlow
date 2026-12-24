@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Agent CLI:** A Tune proposal that adds the missing cards of a required package is now accepted as progress by itself. It was previously refused with `RevisionExplorationOnly`.
 - **Agent CLI:** The `bracket` observation assesses a stored deck revision and reports the Commander ruleset ID, bracket floor, target tier, constraint reasons, and ban findings. The observation is partial when combo data is unavailable.
 - **Cut Lab:** After a card quantity change, the lands summary now shows the same cEDH land target as the page. Conditional rituals such as Songs of the Damned, Rain of Filth and Culling the Weak previously lowered only the summary target by up to half a land each.
 - **Card identity collision repair:** The CLI previews affected live decks, re-queues eligible decks for a fresh harvest and reports the outcome for each re-queued deck. See the [repair runbook](ops/card-identity-collision-repair.md).

@@ -238,6 +238,11 @@ public sealed record AgentComboInventory
             deck.Where(entry => entry.CardId == card.CardId && entry.Zone == card.Zone)
                 .Sum(entry => (long)entry.Quantity) == card.Quantity);
 
+    // Why: A surplus also fails the exact quantity check, but cutting it completes nothing.
+    internal static bool HasRequiredCardShortage(IReadOnlyList<AgentCardQuantity> deck, AgentRequiredPackage package) =>
+        package.Cards.Any(card => deck.Where(entry => entry.CardId == card.CardId && entry.Zone == card.Zone)
+            .Sum(entry => (long)entry.Quantity) < card.Quantity);
+
     private static AgentComboPath FromUser(AgentRequiredPackage package, IReadOnlyList<AgentCardQuantity> deck) =>
         new()
         {

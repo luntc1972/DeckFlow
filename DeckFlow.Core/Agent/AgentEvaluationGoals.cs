@@ -5,9 +5,9 @@ internal static class AgentEvaluationGoals
 {
     internal static AgentGoalEvaluation Assess(
         AgentEvaluationRequest request, AgentGoal goal, int index, IReadOnlyList<string> packageBlockers,
-        bool reportAllEvidenceProblems = false)
+        bool reportAllEvidenceProblems = false, IReadOnlySet<string>? completedPackages = null)
     {
-        var result = AssessGoal(request, goal, index, packageBlockers, reportAllEvidenceProblems);
+        var result = AssessGoal(request, goal, index, packageBlockers, reportAllEvidenceProblems, completedPackages);
         var reason = result.Reason;
         var evaluated = request.Candidate ?? request.Baseline;
         if (evaluated.GoalEvidenceReuseNotices?.GetValueOrDefault(index) is { } evaluatedNotice)
@@ -25,6 +25,9 @@ internal static class AgentEvaluationGoals
         return reason == result.Reason ? result : result with { Reason = reason };
     }
 
+    internal static string PackageCompletionReason(string packageId) =>
+        $"Required package '{packageId}' had incomplete cards in the baseline and is verified on the candidate.";
+
     internal static string AppendReuseNotice(string? reason, string notice)
     {
         // Why: A reuse notice can be the whole reason and needs no separator on its own.
@@ -33,7 +36,7 @@ internal static class AgentEvaluationGoals
 
     private static AgentGoalEvaluation AssessGoal(
         AgentEvaluationRequest request, AgentGoal goal, int index, IReadOnlyList<string> packageBlockers,
-        bool reportAllEvidenceProblems)
+        bool reportAllEvidenceProblems, IReadOnlySet<string>? completedPackages)
     {
         var result = new AgentGoalEvaluation
         {
@@ -60,7 +63,9 @@ internal static class AgentEvaluationGoals
             return result with
             {
                 Status = AgentGoalEvaluationStatus.Assessed,
-                Reason = $"Required package '{package.Id}' is verified on the evaluated revision.",
+                Reason = completedPackages?.Contains(package.Id) == true
+                    ? PackageCompletionReason(package.Id)
+                    : $"Required package '{package.Id}' is verified on the evaluated revision.",
                 EvidenceIds = package.RequiresSpellbookEvidence && current.PackageEvidence is { } evidence
                     ? [evidence.ReusedEvidenceId ?? evidence.EvidenceId] : []
             };

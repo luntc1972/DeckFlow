@@ -18,8 +18,9 @@ public static class AgentEvaluationPolicy
         // Why: Build drafts have incomparable measurements. Final goals use only the completed deck.
         var goalRequest = isBuild ? request with { Baseline = current, Candidate = null } : request;
         IReadOnlyList<string> packageBlockers = buildDraft ? [] : AgentEvaluationGates.PackageBlockers(request, current);
+        var completedPackages = CompletedPackages(request, packageBlockers);
         AgentGoalEvaluation[] goals = buildDraft ? [] : request.Spec.Goals
-            .Select((goal, index) => AgentEvaluationGoals.Assess(goalRequest, goal, index, packageBlockers))
+            .Select((goal, index) => AgentEvaluationGoals.Assess(goalRequest, goal, index, packageBlockers, completedPackages: completedPackages))
             .OrderBy(result => result.Goal.Priority).ToArray();
         var gateRequest = gateBaseline is null ? request : request with { Baseline = gateBaseline };
         var gates = AgentEvaluationGates.Check(gateRequest, current, packageBlockers);
@@ -149,8 +150,12 @@ public static class AgentEvaluationPolicy
             return Result(AgentEvaluationDecision.ExplorationOnly, $"Goal evidence is incomplete. {unknownGoal.Reason}", searchStop);
         }
 
-        var benefit = goals.FirstOrDefault(IsBenefit);
-        if (benefit is null && !trimProgress && !request.ConformProgress)
+        var benefit = goals.FirstOrDefault(goal => IsBenefit(goal)
+            || (goal.Goal.Kind == AgentGoalKind.RequiredPackage && goal.Goal.Subject is { } subject
+                && completedPackages.Contains(subject)));
+        var packageProgress = completedPackages.Where(package => !goals.Any(goal =>
+            goal.Goal.Kind == AgentGoalKind.RequiredPackage && goal.Goal.Subject == package)).ToArray();
+        if (benefit is null && !trimProgress && !request.ConformProgress && packageProgress.Length == 0)
         {
             return Result(AgentEvaluationDecision.ExplorationOnly,
                 "No measured improvement or supported qualitative benefit was found.", searchStop);
@@ -166,9 +171,16 @@ public static class AgentEvaluationPolicy
                 $"The sealed priorities do not put a benefit ahead of the regression. {blockingDownside.Reason}", searchStop);
         }
 
-        var reason = benefit?.Reason ?? (request.ConformProgress
-            ? "The proposal strictly reduces inherited violating quantities while preserving the hard requirements."
-            : "The trim proposal reduces the count toward the target while preserving the hard requirements.");
+        const string conformReason = "The proposal strictly reduces inherited violating quantities while preserving the hard requirements.";
+        var progressReason = request.ConformProgress ? conformReason
+            : "The trim proposal reduces the count toward the target while preserving the hard requirements.";
+        if (packageProgress.Length > 0)
+        {
+            var packageReason = string.Join(" ", packageProgress.Select(AgentEvaluationGoals.PackageCompletionReason));
+            progressReason = request.ConformProgress ? $"{packageReason} {conformReason}" : packageReason;
+        }
+
+        var reason = benefit?.Reason ?? progressReason;
         if (downside is not null)
         {
             reason += downside.Goal.Priority == benefit?.Goal.Priority
@@ -179,6 +191,21 @@ public static class AgentEvaluationPolicy
         AgentEvaluationStoppingReason? stop = satisfied ? AgentEvaluationStoppingReason.Satisfied
             : request.SearchExhausted ? AgentEvaluationStoppingReason.Exhausted : null;
         return Result(AgentEvaluationDecision.Accepted, reason, stop);
+    }
+
+    private static HashSet<string> CompletedPackages(AgentEvaluationRequest request, IReadOnlyList<string> packageBlockers)
+    {
+        // Why: Model rollbacks can proceed without progress and must keep their original assessment.
+        if (request.Spec.Mode != AgentMode.Tune || request.Candidate is null || request.IsModelRollback)
+        {
+            return [];
+        }
+
+        // The package gate already checks the candidate's exact quantities and any required witness.
+        return request.Spec.Constraints.RequiredPackages
+            .Where(package => !packageBlockers.Contains(package.Id, StringComparer.Ordinal)
+                && AgentComboInventory.HasRequiredCardShortage(request.Baseline.Revision.Entries, package))
+            .Select(package => package.Id).ToHashSet(StringComparer.Ordinal);
     }
 
     private static bool IsBenefit(AgentGoalEvaluation goal) =>
