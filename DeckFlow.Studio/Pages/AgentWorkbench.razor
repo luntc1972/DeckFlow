@@ -78,9 +78,19 @@ else if (RenderedRun is { } snapshot)
     {
         <p role="status">Still running: @command.Command (started @command.StartedAt.ToLocalTime().ToString("HH:mm:ss")). Studio will show the result from the run status when it ends.</p>
     }
-    <RunLimitBanner Snapshot="snapshot" Limit="@(showLimitBanner ? limit!.RunState : null)"
-                    ProposalsRanOutAt="@(limit?.ProposalsRanOutAt)" AcceptedRevisionsRanOutAt="@(limit?.AcceptedRevisionsRanOutAt)"
-                    OnStartNewRun="ShowSetup" />
+    @if (showLimitBanner)
+    {
+        <RunLimitBanner Snapshot="snapshot" Limit="@(limit!.RunState)"
+                        ProposalsRanOutAt="@(limit!.ProposalsRanOutAt)" AcceptedRevisionsRanOutAt="@(limit!.AcceptedRevisionsRanOutAt)"
+                        OnStartNewRun="ShowSetup" />
+    }
+    else if (ShowLaunchBlock(snapshot, limit))
+    {
+        var options = WorkbenchOptions.CurrentValue;
+        <RunLaunchBlock RunId="@snapshot.Run.RunId" RunRoot="@(_setup!.RunRootDisplay)"
+                        PrivateDir="@options.AgentPrivateDir" CheckoutPath="@options.CheckoutPath"
+                        InitiallyOpen="_launchInitiallyOpen" WaitingStatus="@_firstActionStatus" @key="(typeof(RunLaunchBlock), snapshot.Run.RunId)" />
+    }
     <RunHealthSummary Snapshot="snapshot" ShowLimitBanner="showLimitBanner" @key="snapshot.Run.RunId" />
 
     <div class="workspace">

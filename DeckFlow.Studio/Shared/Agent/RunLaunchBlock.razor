@@ -1,0 +1,93 @@
+@using DeckFlow.Studio.Services.Agent
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IJSRuntime JS
+@inject TimeProvider Clock
+
+@{
+    var (command, message) = AgentLaunchCommand.Build(RunId, RunRoot, PrivateDir);
+    var checkout = string.IsNullOrWhiteSpace(CheckoutPath)
+        ? "your DeckFlow checkout"
+        : AgentLaunchCommand.ToWslPath(CheckoutPath) ?? CheckoutPath;
+}
+<details class="run-launch-block" open="@InitiallyOpen">
+    <summary>Launch command</summary>
+    <h2>Launch the agent</h2>
+    <p>Run this in a WSL terminal from @(checkout).</p>
+    @if (command is not null)
+    {
+        <pre tabindex="0" aria-label="Launch command"><code>@command</code></pre>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => CopyAsync(command)">Copy command</button>
+        <span role="status">@_copyStatus</span>
+    }
+    <div role="status">@message</div>
+    <p class="run-launch-waiting" role="status">@WaitingStatus</p>
+</details>
+
+@code {
+    /// <summary>Gets or sets the ID passed to the launcher.</summary>
+    [Parameter, EditorRequired] public string RunId { get; set; } = "";
+
+    /// <summary>Gets or sets the run root path as text.</summary>
+    [Parameter, EditorRequired] public string RunRoot { get; set; } = "";
+
+    /// <summary>Gets or sets the private folder path as text.</summary>
+    [Parameter] public string? PrivateDir { get; set; }
+
+    /// <summary>Gets or sets the checkout path as text.</summary>
+    [Parameter] public string? CheckoutPath { get; set; }
+
+    /// <summary>Gets or sets whether the launch command starts expanded.</summary>
+    [Parameter] public bool InitiallyOpen { get; set; } = true;
+
+    /// <summary>Gets or sets the first-action status message.</summary>
+    [Parameter] public string? WaitingStatus { get; set; }
+
+    private CancellationTokenSource? _copyAttempt;
+    private string? _copyStatus;
+
+    private async Task CopyAsync(string command)
+    {
+        _copyAttempt?.Cancel();
+        using var attempt = new CancellationTokenSource();
+        _copyAttempt = attempt;
+        _copyStatus = null;
+
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", attempt.Token, command);
+            if (attempt.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _copyStatus = "Copied";
+            StateHasChanged();
+            await Task.Delay(TimeSpan.FromSeconds(2), Clock, attempt.Token);
+            if (!attempt.IsCancellationRequested)
+            {
+                _copyStatus = null;
+            }
+        }
+        catch (OperationCanceledException) when (attempt.IsCancellationRequested)
+        {
+        }
+        catch (JSException)
+        {
+            if (!attempt.IsCancellationRequested)
+            {
+                _copyStatus = "Copy failed. Select the command and copy it yourself.";
+            }
+        }
+        finally
+        {
+            if (_copyAttempt == attempt)
+            {
+                _copyAttempt = null;
+            }
+        }
+    }
+
+    /// <summary>Cancels clipboard feedback when the block is removed.</summary>
+    public void Dispose() => _copyAttempt?.Cancel();
+}

@@ -14,4 +14,10 @@ internal sealed class AgentWorkbenchOptions
 
     /// <summary>Gets or sets the key file path passed as text to CLI init. Studio never opens the file.</summary>
     public string? ApiKeyFile { get; set; }
+
+    /// <summary>Gets or sets the private folder path as text. Studio never opens the folder.</summary>
+    public string? AgentPrivateDir { get; set; }
+
+    /// <summary>Gets or sets the DeckFlow checkout path as text. Studio never opens the checkout.</summary>
+    public string? CheckoutPath { get; set; }
 }

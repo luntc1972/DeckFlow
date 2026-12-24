@@ -37,9 +37,20 @@ public sealed partial class AgentWorkbench
     private TimeProvider Clock { get; set; } = default!;
 
     private AgentWorkbenchSnapshot? _snapshot;
+    private (AgentWorkbenchSnapshot Snapshot, AgentRunLimitState? State)? _firstRenderLimit;
     private AgentWorkbenchSnapshot? _deadlineSnapshot;
     private ITimer? _deadlineTimer;
     private bool _renderedDeadline;
+    private static readonly TimeSpan FirstActionInterval = TimeSpan.FromSeconds(5);
+    private const string FirstActionDetected = "The agent recorded its first action.";
+    [Inject]
+    private ILogger<AgentWorkbench> Logger { get; set; } = default!;
+
+    private ITimer? _firstActionTimer;
+    private Task<bool?>? _firstActionRead;
+    private int _firstActionVersion;
+    private string? _firstActionStatus;
+    private bool _launchInitiallyOpen = true;
     private AgentView _agentView;
     private string? _agentViewRunId;
     private bool _loading = true;
@@ -125,6 +136,10 @@ public sealed partial class AgentWorkbench
         var version = ++_loadVersion;
         var cancellationToken = Cts.Token;
         _loading = true;
+        StopFirstActionTimer();
+        _firstActionStatus = null;
+        _firstRenderLimit = null;
+        _launchInitiallyOpen = true;
         StopDeadlineTimer();
         _snapshot = null;
         _operationMessage = null;
@@ -148,7 +163,12 @@ public sealed partial class AgentWorkbench
 
         if (version == _loadVersion && !cancellationToken.IsCancellationRequested && _requestedRunId == runId)
         {
-            SetLoadedSnapshot(snapshot);
+            await SetLoadedSnapshotAsync(snapshot);
+            if (_disposed || version != _loadVersion)
+            {
+                return;
+            }
+
             _historicalRevision = null;
             _selectedExport = null;
             if (snapshot is null && runId is not null && Session.LastRunId == runId)
@@ -222,7 +242,12 @@ public sealed partial class AgentWorkbench
                     return;
                 }
 
-                SetLoadedSnapshot(snapshot);
+                await SetLoadedSnapshotAsync(snapshot);
+                if (_disposed || version != _loadVersion || _runCompletion != completion)
+                {
+                    return;
+                }
+
                 StateHasChanged();
             }
             while (completion.Pending);
@@ -257,13 +282,14 @@ public sealed partial class AgentWorkbench
     public override void Dispose()
     {
         _disposed = true;
+        StopFirstActionTimer();
         StopDeadlineTimer();
         SetupCoordinator.Changed -= OnSetupChanged;
         DisposeRunCompletion();
         base.Dispose();
     }
 
-    private void SetLoadedSnapshot(AgentWorkbenchSnapshot? snapshot)
+    private async Task SetLoadedSnapshotAsync(AgentWorkbenchSnapshot? snapshot)
     {
         if (snapshot is not null && _agentViewRunId != snapshot.Run.RunId)
         {
@@ -280,10 +306,18 @@ public sealed partial class AgentWorkbench
         {
             Session.LastRunId = snapshot.Run.RunId;
         }
+
+        if (_firstActionTimer is not null)
+        {
+            StopFirstActionTimer();
+        }
+
+        await UpdateFirstActionAsync(snapshot);
     }
 
     private Task OpenLibrary()
     {
+        StopFirstActionTimer();
         Session.SetupVisible = false;
         Session.LastRunId = null;
         if (RunId is not null)
@@ -297,6 +331,7 @@ public sealed partial class AgentWorkbench
 
     private void ShowSetup()
     {
+        StopFirstActionTimer();
         StopDeadlineTimer();
         Session.SetupVisible = true;
         Session.LastRunId = null;
@@ -364,7 +399,164 @@ public sealed partial class AgentWorkbench
         {
             _snapshot = Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot;
             _operationMessage = message;
+            await UpdateFirstActionAsync(_snapshot);
         }
+    }
+
+    private static bool ShowLaunchBlock(AgentWorkbenchSnapshot? snapshot, AgentRunLimitState? limit) =>
+        snapshot is { IsPreview: false, Run.RunState: AgentWorkbenchRunState.Active }
+        && limit?.Kind is null or AgentRunLimitState.LimitKind.None;
+
+    private async Task UpdateFirstActionAsync(AgentWorkbenchSnapshot? snapshot)
+    {
+        if (snapshot is null || !ShowLaunchBlock(snapshot, limit: null))
+        {
+            StopFirstActionTimer();
+            return;
+        }
+
+        var limit = Coordinator.GetLimitState(snapshot);
+        _firstRenderLimit = (snapshot, limit);
+        if (!ShowLaunchBlock(snapshot, limit))
+        {
+            StopFirstActionTimer();
+            return;
+        }
+
+        if (_firstActionTimer is null && _firstActionStatus != FirstActionDetected)
+        {
+            if (_firstActionRead is { IsCompleted: false } pending)
+            {
+                var version = _firstActionVersion;
+                await pending;
+                if (_disposed || version != _firstActionVersion || !ReferenceEquals(_snapshot, snapshot)
+                    || !ShowLaunchBlock(snapshot, Coordinator.GetLimitState(snapshot)))
+                {
+                    return;
+                }
+            }
+
+            await ApplyFirstActionAsync(snapshot, ReadFirstAction(snapshot.Run.RunId), initial: _firstActionStatus is null);
+        }
+    }
+
+    private bool? ReadFirstAction(string runId)
+    {
+        try
+        {
+            return Coordinator.ReadFirstAction(runId);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("First-action read failed with {ExceptionType}.", exception.GetType().Name);
+            return null;
+        }
+    }
+
+    private async Task ApplyFirstActionAsync(AgentWorkbenchSnapshot snapshot, bool? action, bool initial)
+    {
+        var used = snapshot.Budget.Any(counter => counter.Used > 0);
+        if (action == true)
+        {
+            _launchInitiallyOpen = !initial;
+            _firstActionStatus = FirstActionDetected;
+            StopFirstActionTimer();
+            if (!used)
+            {
+                var version = _firstActionVersion;
+                var token = Cts.Token;
+                if (!initial)
+                {
+                    StateHasChanged();
+                }
+
+                var refreshed = await Coordinator.RefreshAfterFirstActionAsync(snapshot.Run.RunId, token);
+                if (!_disposed && version == _firstActionVersion && ReferenceEquals(_snapshot, snapshot))
+                {
+                    _firstRenderLimit = null;
+                    _snapshot = refreshed ?? snapshot;
+                }
+            }
+
+            return;
+        }
+
+        _firstActionStatus = action is null
+            ? "Studio could not read the run. It will try again."
+            : "Waiting for the agent's first recorded action.";
+        if (_firstActionTimer is null)
+        {
+            var version = _firstActionVersion;
+            _firstActionTimer = Clock.CreateTimer(state => _ = PollFirstActionAsync(version), null,
+                FirstActionInterval, Timeout.InfiniteTimeSpan);
+        }
+        else
+        {
+            _firstActionTimer.Change(FirstActionInterval, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private async Task PollFirstActionAsync(int version)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed || version != _firstActionVersion)
+                {
+                    return;
+                }
+
+                if (RenderedRun is not { } snapshot || !ShowLaunchBlock(snapshot, Coordinator.GetLimitState(snapshot)))
+                {
+                    StopFirstActionTimer();
+                    return;
+                }
+
+                var runId = snapshot.Run.RunId;
+                var read = Task.Run(() => ReadFirstAction(runId));
+                _firstActionRead = read;
+                var action = await read;
+                if (_disposed || version != _firstActionVersion || RenderedRun is not { } current
+                    || current.Run.RunId != runId)
+                {
+                    return;
+                }
+
+                if (!ShowLaunchBlock(current, Coordinator.GetLimitState(current)))
+                {
+                    StopFirstActionTimer();
+                    return;
+                }
+
+                var previous = _firstActionStatus;
+                var poll = ApplyFirstActionAsync(current, action, initial: false);
+                var currentVersion = _firstActionVersion;
+                await poll;
+                if (!_disposed && currentVersion == _firstActionVersion && previous != _firstActionStatus)
+                {
+                    StateHasChanged();
+                }
+            });
+        }
+        catch (ObjectDisposedException) when (_disposed)
+        {
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
+        }
+    }
+
+    private void StopFirstActionTimer()
+    {
+        _firstActionVersion++;
+        _firstActionTimer?.Dispose();
+        _firstActionTimer = null;
     }
 
     private (bool Visible, bool Enabled) Availability(AgentWorkbenchSnapshot snapshot,
@@ -374,7 +566,10 @@ public sealed partial class AgentWorkbench
 
     private AgentRunLimitState? ReadRenderLimit(AgentWorkbenchSnapshot snapshot)
     {
-        var limit = Coordinator.GetLimitState(snapshot);
+        // Use the same limit decision for the initial check and the first render of that snapshot.
+        var limit = _firstRenderLimit is { } initial && ReferenceEquals(initial.Snapshot, snapshot)
+            ? initial.State : Coordinator.GetLimitState(snapshot);
+        _firstRenderLimit = null;
         _renderedDeadline = limit?.Kind == AgentRunLimitState.LimitKind.Deadline;
         return limit;
     }
@@ -428,6 +623,11 @@ public sealed partial class AgentWorkbench
                     {
                         _deadlineTimer?.Change(ClampDeadlineDelay(remaining), Timeout.InfiniteTimeSpan);
                         return;
+                    }
+
+                    if (_firstActionTimer is not null)
+                    {
+                        StopFirstActionTimer();
                     }
 
                     StopDeadlineTimer();

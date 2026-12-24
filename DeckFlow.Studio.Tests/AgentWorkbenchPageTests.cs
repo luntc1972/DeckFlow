@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Bunit;
 using DeckFlow.Studio.Services;
 using DeckFlow.Core.Agent;
@@ -11,6 +12,8 @@ using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using static DeckFlow.Studio.Tests.Services.Agent.AgentFirstActionCheckTests;
+using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
 using AgentDisplayText = DeckFlow.Studio.Models.Agent.AgentDisplayText;
 
 namespace DeckFlow.Studio.Tests;
@@ -242,6 +245,431 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains("Check the deck source and select Draft deck again.", page.Markup);
         Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
         AssertHint(page, "Continue");
+    }
+
+    /// <summary>Checks that a newly initialized run exposes its launch command.</summary>
+    [Fact]
+    public async Task InitializeRun_CreatedActiveRun_ShowsLaunchCommand()
+    {
+        var agent = Connect(AgentMode.Tune);
+        Services.Configure<AgentWorkbenchOptions>(options => options.AgentPrivateDir = "/home/owner/private");
+        var page = OpenReviewedDraft();
+
+        await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        var launch = page.Find(".run-launch-block");
+        Assert.Equal("Launch the agent", launch.QuerySelector("h2")!.TextContent);
+        var command = launch.QuerySelector("pre[aria-label='Launch command']")!.TextContent;
+        Assert.StartsWith("MTG_DATA_DIR='/mnt/c/fake-runs' ", command);
+        Assert.EndsWith($"launch.sh {agent.RunId:D} --private-dir '/home/owner/private'", command);
+        Assert.Equal(1, agent.StatusRequests);
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+    }
+
+    [Fact]
+    public async Task InitializeRun_AgentRecordsFirstAction_RefreshesOpenRun()
+    {
+        using var run = new FirstActionRun(Services);
+        var agent = Connect(AgentMode.Tune);
+        agent.RunId = run.State.RunId;
+        agent.Deadline = run.State.RunSpec.Authorization.Budget.Deadline;
+        var page = OpenReviewedDraft();
+
+        await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        Assert.Equal(1, agent.StatusRequests);
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
+        await run.Clock.WaitForTimerAsync(TimeSpan.FromSeconds(5), count: 2).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, agent.StatusRequests);
+
+        run.RecordAction();
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal(ActionDetected, WaitingLine(page).TextContent);
+            Assert.Equal(2, agent.StatusRequests);
+        });
+        Assert.True(page.Find("details.run-launch-block").HasAttribute("open"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstActionPoll_RecordedAction_RefreshesStatusOnceAndStops(bool refreshFails)
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: 0);
+        var page = OpenRun(run.State.RunId.ToString());
+        Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        Assert.Empty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+
+        var pollInterval = TimeSpan.FromSeconds(5);
+        var initialReads = run.StateReads;
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(4)));
+        Assert.Equal(initialReads, run.StateReads);
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(1)));
+        await run.Clock.WaitForTimerAsync(pollInterval, count: 2).WaitAsync(pollInterval);
+        Assert.Equal(initialReads + 1, run.StateReads);
+        Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        Assert.Single(run.Runner.Invocations);
+
+        var statePath = StatePath(run.Root, run.State.RunId);
+        var original = File.ReadAllBytes(statePath);
+        File.WriteAllText(statePath, "garbage");
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
+        await run.Clock.WaitForTimerAsync(pollInterval, count: 3).WaitAsync(pollInterval);
+        page.WaitForAssertion(() => Assert.Equal("Studio could not read the run. It will try again.", WaitingLine(page).TextContent));
+        Assert.Single(run.Runner.Invocations);
+
+        File.WriteAllBytes(statePath, original);
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
+        await run.Clock.WaitForTimerAsync(pollInterval, count: 4).WaitAsync(pollInterval);
+        page.WaitForAssertion(() => Assert.Equal(WaitingForAction, WaitingLine(page).TextContent));
+        Assert.Single(run.Runner.Invocations);
+
+        run.RecordAction();
+        if (refreshFails)
+        {
+            run.Runner.Enqueue(CliResult(AgentCliCompletion.Exited, 1));
+        }
+        else
+        {
+            run.QueueStatus(used: 1);
+        }
+
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal(ActionDetected, WaitingLine(page).TextContent);
+            if (refreshFails)
+            {
+                Assert.Contains("the latest read failed", page.Markup);
+                Assert.DoesNotContain("Observations 1 / 1", page.Find(".run-health").TextContent);
+            }
+            else
+            {
+                Assert.Contains("Observations 1 / 1", page.Find(".run-health").TextContent);
+            }
+        });
+        Assert.True(page.Find("details.run-launch-block").HasAttribute("open"));
+        Assert.Equal(2, run.Runner.Invocations.Count);
+        Assert.All(run.Runner.Invocations, invocation => Assert.Contains("status", invocation.Arguments));
+        Assert.Empty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+
+        var detectedReads = run.StateReads;
+        Assert.False(run.Clock.IsTimerArmedAt(run.Clock.GetUtcNow().AddSeconds(5)));
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(10)));
+        Assert.Equal(detectedReads, run.StateReads);
+        Assert.Equal(2, run.Runner.Invocations.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenRun_ActionRecordedBeforeFirstCheck_ClosesCommandAndRefreshesOnlyMissingCounters(bool statusHasAction)
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: statusHasAction ? 1 : 0);
+        if (statusHasAction)
+        {
+            run.RecordAction();
+        }
+        else
+        {
+            run.BeforeStateRead = reads =>
+            {
+                if (reads == 2)
+                {
+                    run.RecordAction();
+                }
+            };
+            run.QueueStatus(used: 1);
+        }
+
+        var page = OpenRun(run.State.RunId.ToString());
+
+        Assert.Equal(ActionDetected, WaitingLine(page).TextContent);
+        Assert.False(page.Find("details.run-launch-block").HasAttribute("open"));
+        Assert.Equal("Launch command", page.Find("details.run-launch-block > summary").TextContent);
+        Assert.Contains("Observations 1 / 1", page.Find(".run-health").TextContent);
+        Assert.Equal(statusHasAction ? 1 : 2, run.Runner.Invocations.Count);
+        Assert.False(run.Clock.IsTimerArmedAt(run.Clock.GetUtcNow().AddSeconds(5)));
+    }
+
+    [Theory]
+    [InlineData("deadline")]
+    [InlineData("switch")]
+    [InlineData("library")]
+    [InlineData("dispose")]
+    public async Task FirstActionPoll_RunLeavesWaiting_DisarmsTimer(string exit)
+    {
+        using var run = new FirstActionRun(Services);
+        var now = run.Clock.GetUtcNow();
+        run.QueueStatus(used: 0, deadline: now.AddSeconds(3));
+        var page = OpenRun(run.State.RunId.ToString());
+        var oldDue = now.AddSeconds(5);
+        Assert.True(run.Clock.IsTimerArmedAt(oldDue));
+
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(1)));
+        switch (exit)
+        {
+            case "deadline":
+                Assert.True(run.Clock.IsTimerArmedAt(now.AddSeconds(3)));
+                await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(2)));
+                Assert.NotEmpty(page.FindAll(".run-limit-banner"));
+                break;
+            case "switch":
+                var next = CreateRun(run.Store, run.Clock, Guid.NewGuid());
+                run.QueueStatus(used: 0, state: next);
+                await page.InvokeAsync(() => Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo($"/agent-workbench?run={next.RunId}"));
+                Assert.True(run.Clock.IsTimerArmedAt(now.AddSeconds(6)));
+                break;
+            case "library":
+                await FindButton(page, "Run library").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+                Assert.NotEmpty(page.FindAll("#run-library-heading"));
+                break;
+            case "dispose":
+                await page.InvokeAsync(() => page.Instance.Dispose());
+                break;
+        }
+
+        Assert.False(run.Clock.IsTimerArmedAt(oldDue));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(AgentWorkbenchRunState.Finalized)]
+    [InlineData(AgentWorkbenchRunState.BudgetExhausted)]
+    public void FirstActionPoll_IneligibleRun_DoesNotArmTimer(AgentWorkbenchRunState? state)
+    {
+        var clock = UseDeadlineClock();
+        var runId = "sample-tune";
+        if (state is { } reported)
+        {
+            var agent = Connect(AgentMode.Tune);
+            agent.Deadline = clock.GetUtcNow().AddMinutes(10);
+            agent.ReportedState = reported;
+            runId = agent.RunId.ToString();
+        }
+
+        var page = OpenRun(runId);
+
+        Assert.Empty(page.FindAll(".run-launch-waiting"));
+        Assert.False(clock.IsTimerArmedAt(clock.GetUtcNow().AddSeconds(5)));
+    }
+
+    [Fact]
+    public void FirstActionPoll_DeadlineAlreadyPassed_ShowsBannerWithoutArmingPoll()
+    {
+        using var run = new FirstActionRun(Services);
+        var now = run.Clock.GetUtcNow();
+        run.QueueStatus(used: 0, deadline: now.AddSeconds(-1));
+
+        var page = OpenRun(run.State.RunId.ToString());
+
+        Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+        Assert.Empty(page.FindAll(".run-launch-waiting"));
+        Assert.False(run.Clock.IsTimerArmedAt(now.AddSeconds(5)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstActionPoll_ReadInFlight_ClickCompletesAndLateResultIsIgnored(bool dispose)
+    {
+        using var run = new FirstActionRun(Services);
+        var now = run.Clock.GetUtcNow();
+        run.QueueStatus(used: 0);
+        var page = OpenRun(run.State.RunId.ToString());
+        run.RecordAction();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pollRead = run.StateReads + 1;
+        var timeout = TimeSpan.FromSeconds(5);
+        run.BeforeStateRead = reads =>
+        {
+            if (reads == pollRead)
+            {
+                started.SetResult();
+                release.Task.WaitAsync(timeout).GetAwaiter().GetResult();
+            }
+        };
+        run.AfterStateRead = reads =>
+        {
+            if (reads == pollRead)
+            {
+                finished.SetResult();
+            }
+        };
+
+        try
+        {
+            var advance = page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
+            await started.Task.WaitAsync(timeout);
+            await advance.WaitAsync(timeout);
+
+            await FindButton(page, "Activity").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs())
+                .WaitAsync(timeout);
+            Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
+            await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5))).WaitAsync(timeout);
+            Assert.Equal(pollRead, run.StateReads);
+            Assert.Single(run.Runner.Invocations);
+            Assert.False(run.Clock.IsTimerArmedAt(now.AddSeconds(15)));
+
+            if (dispose)
+            {
+                await page.InvokeAsync(page.Instance.Dispose);
+            }
+            else
+            {
+                var next = CreateRun(run.Store, run.Clock, Guid.NewGuid());
+                run.QueueStatus(used: 0, state: next);
+                await page.InvokeAsync(() => Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo($"/agent-workbench?run={next.RunId}")).WaitAsync(timeout);
+            }
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await finished.Task.WaitAsync(timeout);
+        if (dispose)
+        {
+            await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5))).WaitAsync(timeout);
+            Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
+            Assert.Single(run.Runner.Invocations);
+            Assert.False(run.Clock.IsTimerArmedAt(now.AddSeconds(20)));
+        }
+        else
+        {
+            page.WaitForAssertion(() => Assert.Equal(WaitingForAction, WaitingLine(page).TextContent));
+            Assert.True(run.Clock.IsTimerArmedAt(now.AddSeconds(15)));
+            Assert.Equal(2, run.Runner.Invocations.Count);
+        }
+
+        Assert.DoesNotContain(ActionDetected, page.Markup);
+    }
+
+    private const string WaitingForAction = "Waiting for the agent's first recorded action.";
+    private const string ActionDetected = "The agent recorded its first action.";
+
+    private static AngleSharp.Dom.IElement WaitingLine(IRenderedComponent<AgentWorkbench> page) =>
+        page.Find(".run-launch-waiting[role='status']");
+
+    private sealed class FirstActionRun : IDisposable
+    {
+        internal FirstActionRun(IServiceCollection services)
+        {
+            services.AddStoreBackedAgentWorkbench(Root);
+            services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<IAgentCliRunner>(Runner);
+            services.AddSingleton(provider => new AgentRunStoreReader(Root,
+                provider.GetRequiredService<IAgentRunRootProbe>(), Clock, ReadBytes, retryCount: 0));
+            // Resolve the same root probe implementation without freezing the page's registrations.
+            using var provider = services.BuildServiceProvider();
+            Store = new AgentRunStore(Root, provider.GetRequiredService<IAgentRunRootProbe>(), Clock, retryCount: 0);
+            State = CreateRun(Store, Clock, Guid.NewGuid());
+        }
+
+        internal string Root { get; } = Directory.CreateTempSubdirectory().FullName;
+        internal ManualAgentTimeProvider Clock { get; } = new() { Zone = TimeZoneInfo.Utc };
+        internal FakeAgentCliRunner Runner { get; } = new();
+        internal AgentRunStore Store { get; }
+        internal AgentRunState State { get; }
+        internal int StateReads { get; private set; }
+        internal Action<int>? BeforeStateRead { get; set; }
+        internal Action<int>? AfterStateRead { get; set; }
+
+        internal void RecordAction() =>
+            Assert.Null(Store.Reserve(State.RunId.ToString(), AgentOperation.Observe).Error);
+
+        internal void QueueStatus(int used, DateTimeOffset? deadline = null, AgentRunState? state = null)
+        {
+            state ??= State;
+            var reply = JsonNode.Parse(StatusReply(state.RunId, state.CurrentRevisionId))!;
+            var status = reply["status"]!;
+            status["state"] = "Active";
+            status["deadline"] = (deadline ?? state.RunSpec.Authorization.Budget.Deadline).ToString("O");
+            status["budget"]!["used"]!["observations"] = used;
+            status["budget"]!["remaining"]!["observations"] = 1 - used;
+            Runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, reply.ToJsonString()));
+        }
+
+        private byte[] ReadBytes(string path)
+        {
+            if (Path.GetFileName(path) == "state.json")
+            {
+                var read = ++StateReads;
+                try
+                {
+                    BeforeStateRead?.Invoke(read);
+                    return AgentRunStore.ReadSharedBytes(path);
+                }
+                finally
+                {
+                    AfterStateRead?.Invoke(read);
+                }
+            }
+
+            return AgentRunStore.ReadSharedBytes(path);
+        }
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+
+    [Fact]
+    public void Render_SwitchingActiveConnectedRuns_ShowsLaunchCommandAndHealthSummary()
+    {
+        var agent = Connect(AgentMode.Tune);
+        Services.Configure<AgentWorkbenchOptions>(options => options.AgentPrivateDir = "/home/owner/private");
+        var firstRunId = agent.RunId;
+        var page = OpenRun(firstRunId.ToString());
+        const string commandSelector = ".run-launch-block pre[aria-label='Launch command']";
+
+        Assert.Contains(firstRunId.ToString("D"), page.Find(commandSelector).TextContent);
+        Assert.Single(page.FindAll(".run-health"));
+
+        agent.RunId = Guid.NewGuid();
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
+
+        page.WaitForAssertion(() =>
+        {
+            var command = Assert.Single(page.FindAll(commandSelector)).TextContent;
+            Assert.Contains(agent.RunId.ToString("D"), command);
+            Assert.DoesNotContain(firstRunId.ToString("D"), command);
+            Assert.Single(page.FindAll(".run-health"));
+        });
+    }
+
+    /// <summary>Checks that preview data never offers a launch command.</summary>
+    [Fact]
+    public void Render_PreviewRun_HidesLaunchBlock()
+    {
+        var page = OpenRun("sample-tune");
+
+        Assert.Equal("Sample Tune run", page.Find("h1").TextContent.Trim());
+        Assert.Empty(page.FindAll(".run-launch-block"));
+    }
+
+    /// <summary>Checks that only active runs offer a launch command.</summary>
+    [Theory]
+    [InlineData(AgentWorkbenchRunState.Finalized)]
+    [InlineData(AgentWorkbenchRunState.DeadlineExpired)]
+    [InlineData(AgentWorkbenchRunState.BudgetExhausted)]
+    public void Render_InactiveConnectedRun_HidesLaunchBlock(AgentWorkbenchRunState state)
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.ReportedState = state;
+        var page = OpenRun(agent.RunId.ToString());
+
+        Assert.NotNull(page.Find("h1"));
+        Assert.Equal(1, agent.StatusRequests);
+        Assert.Empty(page.FindAll(".run-launch-block"));
     }
 
     [Fact]
@@ -829,9 +1257,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         foreach (var root in page.Nodes.OfType<AngleSharp.Dom.IElement>())
         {
             var display = (AngleSharp.Dom.IElement)root.Clone(true);
-            foreach (var export in display.QuerySelectorAll(".workbench-export textarea"))
+            foreach (var payload in display.QuerySelectorAll(".workbench-export textarea, .run-launch-block pre[aria-label='Launch command']"))
             {
-                export.Remove();
+                payload.Remove();
             }
 
             Assert.DoesNotMatch(@"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", display.TextContent);

@@ -36,7 +36,7 @@ Build candidates are limited to approved cards from sealed candidate boards and 
 
 Supported setup: DeckFlow Studio on Windows, the agent's launch.sh session in WSL driving the Windows DeckFlow CLI, and a run root on a local NTFS drive outside any Git worktree.
 
-Use the same `MTG_DATA_DIR` for Studio and the `launch.sh` session. For example, use `%LOCALAPPDATA%\DeckFlow` on a local NTFS drive outside every Git worktree. The store adds `agent-runs`, so runs land in `%LOCALAPPDATA%\DeckFlow\agent-runs\<run id>`. Leave `agent-runs` out of the configured value. Forward `MTG_DATA_DIR` from WSL to Windows through `WSLENV` as described in the [runtime boundary](../agent-skills/deckflow-agent/references/runtime-boundary.md).
+Use the same `MTG_DATA_DIR` for Studio and the `launch.sh` session. For example, use `%LOCALAPPDATA%\DeckFlow` on a local NTFS drive outside every Git worktree. The store adds `agent-runs`, so runs land in `%LOCALAPPDATA%\DeckFlow\agent-runs\<run id>`. Leave `agent-runs` out of the configured value. Studio's launch command forwards `MTG_DATA_DIR` from WSL to Windows through `WSLENV`. See the [runtime boundary](../agent-skills/deckflow-agent/references/runtime-boundary.md).
 
 Studio resolves the CLI as follows:
 
@@ -48,6 +48,14 @@ The setup panel shows the run root, detected volume, supported setup, CLI path a
 The message “The agent CLI and Studio do not match” appears when the CLI reports an envelope schema version other than the one Studio expects, or when Studio gets no usable JSON envelope because the output is empty, is not JSON, or lacks a schema version. In the second case the received version is shown as `none`. Check that the CLI path in the message points to the intended file, and rebuild or republish Studio and the CLI from compatible builds.
 
 Studio never reads the API key file or the private directory. It starts the CLI with only `MTG_DATA_DIR`, `SystemRoot`, `TEMP`, `TMP`, and `windir` in its environment and passes no proxy variables.
+
+1. In Agent Workbench, choose **New run** and import your deck. Use **Continue** to set the mode and scope, goals and constraints, then budget, knowledge and permissions.
+2. Choose **Initialize run** to create and open the run.
+3. In **Launch the agent**, choose **Copy command**. Paste the command into a WSL terminal from your DeckFlow checkout and run it. If the command contains the private folder placeholder, replace it with your quoted WSL path before running it, or configure the setting and restart Studio. See [Agent Workbench settings](../DeckFlow.Studio/STUDIO-SETUP.md#agent-workbench-settings).
+
+The agent runs the CLI from the checkout with `dotnet run --project DeckFlow.CLI`. That version can differ from the CLI shipped with Studio. Windows drives used by the command must be mounted under `/mnt` in WSL.
+
+Both the private folder and the run root must exist. Studio builds the command from path text without checking whether either folder exists. The launcher checks that the private folder exists and validates its resolved real path only when you run the command. The CLI checks that the run root exists.
 
 ### Native Linux run storage
 

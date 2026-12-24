@@ -40,6 +40,16 @@ variable. Keep it out of `appsettings.json` because the repository is public.
 `scripts/run-studio.sh` forwards the environment variable unchanged. A Windows
 CLI needs a Windows path, for example `C:\Private\credentials.txt`.
 
+`AgentWorkbench:AgentPrivateDir` supplies the private folder path in the launch command.
+Set it in Studio user secrets or use the `AgentWorkbench__AgentPrivateDir` environment
+variable. Without it, the copied command contains a placeholder to replace before running it.
+
+`AgentWorkbench:CheckoutPath` supplies the DeckFlow checkout path shown in the launch
+instructions. Set it in Studio user secrets or use the `AgentWorkbench__CheckoutPath`
+environment variable. Both settings accept absolute Windows drive paths or absolute WSL
+paths. `scripts/run-studio.sh` forwards both environment variables unchanged. Restart Studio
+after changing either setting.
+
 ## Requests that Studio refuses
 
 Studio answers only at `localhost`, `127.0.0.1` and `[::1]`. Requests with a different Host receive HTTP 400:

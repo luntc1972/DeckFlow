@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
@@ -139,6 +140,34 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
 
         Assert.Matches(@"(?m)^\.workspace\s*\{[^}]*\bmin-height:\s*320px\s*;", css);
         Assert.Matches(@"(?m)^\.workbench-open\s*\{[^}]*\boverflow-y:\s*visible\s*;", css);
+    }
+
+    [Fact]
+    public void StudioScopedCss_CustomPropertyReferences_AreDefinedInStudio()
+    {
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "DeckFlow.Studio")))
+        {
+            root = root.Parent;
+        }
+
+        var studio = Path.Combine(Assert.IsType<DirectoryInfo>(root).FullName, "DeckFlow.Studio");
+        var css = Directory.EnumerateFiles(studio, "*.css", SearchOption.AllDirectories)
+            .Where(path => !Path.GetRelativePath(studio, path).Split(Path.DirectorySeparatorChar)
+                .Any(part => part is "bin" or "obj"))
+            .ToDictionary(path => path, File.ReadAllText);
+        var defined = css.Values.SelectMany(source => Regex.Matches(source, @"(--[\w-]+)\s*:"))
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var (path, source) in css.Where(file => file.Key.EndsWith(".razor.css", StringComparison.Ordinal)))
+        {
+            foreach (Match reference in Regex.Matches(source, @"var\(\s*(--[\w-]+)"))
+            {
+                var property = reference.Groups[1].Value;
+                Assert.True(defined.Contains(property), $"{Path.GetRelativePath(studio, path)} references undefined property {property}.");
+            }
+        }
     }
 
     private static void AssertDisplayText<T>(Func<T, string> format) where T : struct, Enum

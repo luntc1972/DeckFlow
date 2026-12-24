@@ -147,6 +147,14 @@ public sealed class AgentWorkbenchCoordinator(
         return library;
     }
 
+    private readonly AgentFirstActionCheck _firstAction = new(storeReader);
+
+    internal bool? ReadFirstAction(string runId) =>
+        Guid.TryParse(runId, out var id) ? _firstAction.Read(id) : null;
+
+    internal Task<AgentWorkbenchSnapshot?> RefreshAfterFirstActionAsync(string runId, CancellationToken token) =>
+        LoadAsync(runId, token, refresh: true);
+
     /// <summary>Loads the Workbench snapshot for the requested run.</summary>
     /// <param name="runId">The identifier from the run library or URL.</param>
     /// <param name="cancellationToken">Cancels loading the run snapshot.</param>
