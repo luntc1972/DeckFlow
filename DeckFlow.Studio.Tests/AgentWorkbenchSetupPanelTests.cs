@@ -28,6 +28,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
     {
         Services.AddScoped<NavRailState>();
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
+        Services.AddSingleton<TimeProvider>(RunClock);
     }
 
     /// <summary>Gates the Workbench and explains both CLI location sources.</summary>

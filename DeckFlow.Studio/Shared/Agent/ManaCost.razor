@@ -26,6 +26,10 @@
         }
     </span>
 }
+else if (!string.IsNullOrWhiteSpace(Value))
+{
+    @Value
+}
 
 @code {
     /// <summary>Gets the stored mana cost, including both faces when present.</summary>

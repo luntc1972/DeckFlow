@@ -27,6 +27,7 @@
 </label>
 @if (CardDetailState == AgentCardDetailState.Available)
 {
+    @* bUnit checks that the grouping switch remains rendered. Focus retention requires a browser. *@
     <label>Group by
         <select class="form-select" name="deck-group-mode"
                 @bind:get="EffectiveGroupMode.ToString()" @bind:set="(string value) => GroupModeChanged.InvokeAsync(value)">
@@ -40,6 +41,7 @@
     </label>
 }
 </div>
+<div aria-live="polite">
 @if (CardDetailState == AgentCardDetailState.Available)
 {
     @if (EffectiveGroupMode == AgentDeckGroupMode.Role)
@@ -64,6 +66,7 @@ else
         ? "This run was created before card details were stored, so the list is not grouped."
         : "Card details could not be read, so the list is not grouped.")</p>
 }
+</div>
 @{
     var visible = Cards.Where(card => card.Name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase)
         && MatchesMarker(card)).ToArray();

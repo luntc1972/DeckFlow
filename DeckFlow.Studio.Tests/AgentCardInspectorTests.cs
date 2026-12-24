@@ -71,6 +71,29 @@ public sealed class AgentCardInspectorTests : BunitContext
         Assert.Empty(inspector.FindAll("dl"));
     }
 
+    [Fact]
+    public void Inspector_IncompleteManaToken_ShowsRawCost()
+    {
+        const string cost = "{W";
+        var card = new AgentDeckCardRow("Card", 1, AgentZone.MainDeck, "Creature", cost, false, false, false);
+        var inspector = Render<CardInspector>(p => p.Add(x => x.Card, card));
+
+        Assert.Equal(cost, Value(inspector, "Mana cost"));
+    }
+
+    [Fact]
+    public void Inspector_CategoriesDifferOnlyByCase_ShowsEachCategoryOnce()
+    {
+        var card = new AgentDeckCardRow("Card", 1, AgentZone.MainDeck, "Creature", "", false, false, false)
+        {
+            Categories = ["Elves", "ELVES", "Utility"]
+        };
+        var inspector = Render<CardInspector>(p => p.Add(x => x.Card, card).Add(x => x.HasOwnerCategories, true));
+
+        Assert.Equal(new[] { "Elves", "Utility" }, Value(inspector, "My categories").Split(", "),
+            StringComparer.OrdinalIgnoreCase);
+    }
+
     private static string Value(IRenderedComponent<CardInspector> inspector, string label) =>
         Assert.Single(inspector.FindAll(".card-inspector-values dt"), term => term.TextContent == label)
             .NextElementSibling!.TextContent.Trim();

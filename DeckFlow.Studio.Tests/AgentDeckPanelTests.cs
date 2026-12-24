@@ -184,6 +184,21 @@ public sealed class AgentDeckPanelTests : BunitContext
         Assert.Empty(GroupTitles(panel));
     }
 
+    [Fact]
+    public void DeckPanel_ModeChangesToRole_RendersGroupingNotesInPoliteLiveRegion()
+    {
+        var panel = Render<DeckPanel>(p => p.Add(x => x.CardDetailState, AgentCardDetailState.Available)
+            .Add(x => x.GroupMode, "Type")
+            .Add(x => x.Cards, [Row("Echo", AgentZone.MainDeck, 1)]));
+        Assert.Empty(panel.FindAll(".deck-group-note"));
+
+        panel.Render(p => p.Add(x => x.GroupMode, "Role"));
+
+        Assert.NotEmpty(panel.FindAll(".deck-group-note"));
+        Assert.All(panel.FindAll(".deck-group-note"), note =>
+            Assert.NotNull(note.Closest("[aria-live='polite']")));
+    }
+
     /// <summary>Checks that imported category and card names render as text.</summary>
     [Fact]
     public void DeckPanel_ImportedMarkupInCategoryAndName_EncodesBothAsText()
@@ -243,6 +258,19 @@ public sealed class AgentDeckPanelTests : BunitContext
         }]));
 
         Assert.Empty(panel.FindAll(".deck-card-cost, .mana-cost"));
+    }
+
+    [Fact]
+    public void ManaCost_IncompleteToken_ShowsRawTextWithoutEmptyWrapper()
+    {
+        const string cost = "{W";
+        var panel = Render<DeckPanel>(p => p.Add(x => x.Cards,
+            [Row("Card", AgentZone.MainDeck, 1) with { ManaCost = cost }]));
+        var row = panel.Find(".deck-card-row");
+
+        Assert.Contains(cost, row.TextContent);
+        Assert.All(row.QuerySelectorAll(".deck-card-cost, .mana-cost"), wrapper =>
+            Assert.False(string.IsNullOrWhiteSpace(wrapper.TextContent)));
     }
 
     /// <summary>Checks that markup characters in an unknown token only appear as text.</summary>
@@ -332,6 +360,23 @@ public sealed class AgentDeckPanelTests : BunitContext
         Assert.Equal("Creature — Bird", Assert.Single(labels, label => label.TextContent == "Type").NextElementSibling!.TextContent);
         Assert.Equal("Other", Assert.Single(labels, label => label.TextContent == "Roles").NextElementSibling!.TextContent);
         Assert.Equal("Favorites", Assert.Single(labels, label => label.TextContent == "My categories").NextElementSibling!.TextContent);
+    }
+
+    [Fact]
+    public void Inspector_SelectedCardLeavesDeck_ShowsSelectionPrompt()
+    {
+        var selected = Row("Selected card", AgentZone.MainDeck, 1);
+        var remaining = Row("Remaining card", AgentZone.MainDeck, 1);
+        var panel = Render<DeckPanel>(p => p.Add(x => x.Cards, [selected, remaining]));
+        Assert.Single(panel.FindAll("button.deck-card-button"),
+            button => button.TextContent.Contains(selected.Name)).Click();
+        Assert.Equal(selected.Name, panel.Find(".card-inspector-name").TextContent);
+
+        panel.Render(p => p.Add(x => x.Cards, [remaining]));
+
+        Assert.Contains("Select a card to inspect it.", panel.Markup);
+        Assert.Empty(panel.FindAll(".card-inspector-name"));
+        Assert.Equal("false", panel.Find("button.deck-card-button").GetAttribute("aria-pressed"));
     }
 
     private static AngleSharp.Dom.IElement CommanderList(IRenderedComponent<DeckPanel> panel) =>

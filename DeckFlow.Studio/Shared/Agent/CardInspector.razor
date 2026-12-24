@@ -57,7 +57,8 @@ else
 
     private static string FormatCategories(IReadOnlyList<string>? categories)
     {
-        var names = string.Join(", ", (categories ?? []).Where(category => !string.IsNullOrWhiteSpace(category)));
+        var names = string.Join(", ", (categories ?? []).Where(category => !string.IsNullOrWhiteSpace(category))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
         return names.Length == 0 ? "Uncategorized" : names;
     }
 }

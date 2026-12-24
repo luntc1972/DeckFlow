@@ -1,5 +1,6 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
+@inject TimeProvider Clock
 
 <section aria-labelledby="run-library-heading">
     <h2 id="run-library-heading">Run library</h2>
@@ -54,7 +55,7 @@
                 <li>
                     <a href="@($"agent-workbench?run={Uri.EscapeDataString(run.RunId)}")">@run.DisplayName</a>
                     <span>@string.Join(", ", run.Commanders) · @AgentDisplayText.Format(run.Mode) · @run.CurrentRevisionLabel · @run.State</span>
-                    <time datetime="@run.LastActivity.ToString("O")">@(run.LastActivityLabel ?? run.LastActivity.ToString("u"))</time>
+                    <time datetime="@run.LastActivity.ToString("O")">@(run.LastActivityLabel ?? AgentRunClockText.FormatLocalTime(run.LastActivity, Clock.GetUtcNow(), Clock.LocalTimeZone))</time>
                     @if (run.StaleSince is { } staleSince)
                     {
                         <span>(last read @staleSince.ToLocalTime().ToString("HH:mm:ss"); the latest read failed)</span>

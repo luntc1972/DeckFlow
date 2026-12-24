@@ -34,7 +34,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     private const string DeckGroupSelect = "select[name=deck-group-mode]";
     private const string DeckGroupStorageKey = "deckflow-studio-deck-group-mode";
 
-    /// <summary>Checks that selecting a mode preserves the select and restores the mode across circuits.</summary>
+    /// <summary>Checks that the grouping switch remains rendered and the chosen mode is restored across circuits. Focus retention is browser-only.</summary>
     [Fact]
     public async Task DeckGrouping_ChangedThenReopened_RestoresWithinStudioAndAcrossCircuits()
     {
@@ -89,6 +89,35 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             : new InvalidOperationException("Storage unavailable"));
 
         Assert.Equal("Type", DeckGroupingValue(OpenRun("sample-tune")));
+    }
+
+    [Fact]
+    public async Task DeckGrouping_FailedStorageRead_ReopenDoesNotRetry()
+    {
+        JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey)
+            .SetException(new Microsoft.JSInterop.JSException("Storage unavailable"));
+        Assert.Equal("Type", DeckGroupingValue(OpenRun("sample-tune")));
+
+        await DisposeComponentsAsync();
+        Assert.Equal("Type", DeckGroupingValue(OpenRun("sample-analyze")));
+
+        Assert.Single(JSInterop.Invocations["sessionStorage.getItem"]);
+    }
+
+    [Fact]
+    public async Task DeckGrouping_FailedStorageWrite_ReopenKeepsOwnerChoice()
+    {
+        JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey).SetResult(null);
+        JSInterop.SetupVoid("sessionStorage.setItem", DeckGroupStorageKey, "Role")
+            .SetException(new Microsoft.JSInterop.JSException("Storage unavailable"));
+        var page = OpenRun("sample-tune");
+
+        await page.Find(DeckGroupSelect).ChangeAsync(new ChangeEventArgs { Value = "Role" });
+
+        Assert.Equal("Role", DeckGroupingValue(page));
+        Assert.Single(JSInterop.Invocations["sessionStorage.setItem"]);
+        await DisposeComponentsAsync();
+        Assert.Equal("Role", DeckGroupingValue(OpenRun("sample-analyze")));
     }
 
     /// <summary>Checks that a cancelled read preserves the circuit preference.</summary>
@@ -167,6 +196,66 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             Assert.Equal(note, page.Find("#workbench-deck .deck-group-note").TextContent);
             Assert.Equal("Commander", page.Find("#workbench-deck .deck-card-list .workbench-marker").TextContent);
         }
+    }
+
+    [Fact]
+    public async Task DeckGrouping_HistoricalRevision_UsesCategoryFlagAndSavesMode()
+    {
+        StubFocusInterop();
+        JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey).SetResult(null);
+        JSInterop.SetupVoid("sessionStorage.setItem", DeckGroupStorageKey, "Role").SetVoidResult();
+        var agent = Connect(AgentMode.Tune);
+        agent.DeckDetailState = AgentCardDetailState.Available;
+        agent.CategoryDataAvailable = true;
+        agent.RevisionDeck =
+        [
+            new()
+            {
+                CardId = Guid.NewGuid(),
+                Name = "Leader",
+                Quantity = 1,
+                Zone = AgentZone.CommandZone,
+                TypeLine = "Legendary Creature",
+                Categories = ["Added category"]
+            }
+        ];
+        var page = OpenRun(agent.RunId.ToString());
+        FindButton(page, "History").Click();
+        FindButton(page, "Historical").Click();
+        Assert.Contains("Selected revision Historical", page.Find("#workbench-deck").TextContent);
+
+        Assert.True(page.FindComponent<DeckPanel>().Instance.CategoryDataAvailable);
+        await page.Find(DeckGroupSelect).ChangeAsync(new ChangeEventArgs { Value = "Role" });
+
+        Assert.Equal("Role", DeckGroupingValue(page));
+        Assert.Single(JSInterop.Invocations["sessionStorage.setItem"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Proposal_MissingGoalChanges_ShowsUnavailableOnlyWhenRunHasGoals(bool hasGoals)
+    {
+        StubFocusInterop();
+        var agent = Connect(AgentMode.Tune);
+        if (hasGoals)
+        {
+            agent.RevisionGoal = new()
+            {
+                GoalIndex = 0,
+                Goal = new(),
+                Status = AgentGoalEvaluationStatus.Unknown,
+                Reason = "Goal is unknown"
+            };
+        }
+
+        await SeedEligibleProposalAsync(agent);
+        var page = OpenRun(agent.RunId.ToString());
+        FindProposalsButton(page).Click();
+        var unavailable = page.Find(".proposal-card").QuerySelectorAll("p")
+            .Any(paragraph => paragraph.TextContent.Trim() == "Goal changes unavailable.");
+
+        Assert.Equal(hasGoals, unavailable);
     }
 
     private static string DeckGroupingValue(IRenderedComponent<AgentWorkbench> page) =>
@@ -1430,7 +1519,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         FindButton(page, "Initialize run").Click();
 
         Assert.Contains("not connected", page.Find("[role='alert']").TextContent);
-        Assert.DoesNotContain("not connected", page.Find("[aria-live='polite']").TextContent);
+        Assert.DoesNotContain("not connected", page.Find("[role='status'][aria-live='polite']").TextContent);
         Assert.Contains("Review run policy", page.Markup);
         Assert.Contains("No run was created. Fix the problem shown above, then select Initialize run again.", page.Markup);
         Assert.False(FindButton(page, "Initialize run").HasAttribute("disabled"));
@@ -1441,7 +1530,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         FindButton(page, "Back").Click();
         Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
         FindButton(page, "Draft deck").Click();
-        Assert.DoesNotContain("not connected", page.Find("[aria-live='polite']").TextContent);
+        Assert.DoesNotContain("not connected", page.Find("[role='status'][aria-live='polite']").TextContent);
         Assert.Contains("not connected", page.Find("[role='alert']").TextContent);
     }
 
@@ -1777,7 +1866,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains("Current", evidence);
         Assert.DoesNotContain(agent.CurrentRevisionId.ToString(), evidence);
         Assert.Contains("Provisional", evidence);
-        Assert.Contains("Compared revisions", page.Find("[aria-live='polite']").TextContent);
+        Assert.Contains("Compared revisions", page.Find("[role='status'][aria-live='polite']").TextContent);
 
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         await coordinator.ObserveAsync(new()
@@ -1940,7 +2029,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             await click;
         }
 
-        Assert.Equal("Finished", page.Find("[aria-live='polite']").TextContent);
+        Assert.Equal("Finished", page.Find("[role='status'][aria-live='polite']").TextContent);
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
         StubFocusInterop();
         ClickAndWait(FindButton(page, "Export"));
@@ -2200,7 +2289,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         page.Find("#workbench-message").Input("Keep this draft");
         ClickAndWait(FindButton(page, "Send"));
 
-        Assert.Contains("not connected", page.Find("[aria-live='polite']").TextContent);
+        Assert.Contains("not connected", page.Find("[role='status'][aria-live='polite']").TextContent);
         Assert.Equal("Keep this draft", ((AngleSharp.Html.Dom.IHtmlTextAreaElement)page.Find("#workbench-message")).Value);
     }
 
@@ -3688,6 +3777,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal Task PreviewRelease { get; set; } = Task.CompletedTask;
     internal AgentGoalEvaluation? RevisionGoal { get; set; }
     internal string? HistoricalLabel { get; set; } = "Historical";
+    internal bool CategoryDataAvailable { get; set; }
     internal AgentCardDetailState DeckDetailState { get; set; }
     internal IReadOnlyList<AgentRunDeckEntry> RevisionDeck { get; set; } = [];
     internal Guid? PreviewCandidateId { get; set; }
@@ -3766,6 +3856,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         return Success(new AgentRunRevisionDetail
         {
             Lineage = new() { RevisionId = revisionId },
+            CategoryDataAvailable = CategoryDataAvailable,
             CardDetailState = DeckDetailState,
             Decklist = RevisionDeck,
             Evaluation = new()

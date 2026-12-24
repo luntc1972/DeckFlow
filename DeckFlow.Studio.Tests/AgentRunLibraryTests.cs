@@ -16,6 +16,21 @@ public sealed class AgentRunLibraryTests : BunitContext
     private const string EmptyHeading = "No runs found.";
     private const string EmptyBody = "Select New run to start one.";
 
+    [Fact]
+    public void RunLibrary_StoredActivityTime_UsesRunPageLocalTimeFormat()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("UTC+03:00", TimeSpan.FromHours(3), "UTC+03:00", "UTC+03:00");
+        var clock = new ManualAgentTimeProvider { Zone = zone };
+        Services.AddSingleton<TimeProvider>(clock);
+        var activity = DateTimeOffset.UnixEpoch.AddHours(12).AddMinutes(34);
+        var run = new DeckFlow.Studio.Models.Agent.AgentRunSummary(
+            "run", "Stored run", [], AgentMode.Tune, "Initial", "Active", activity);
+
+        var library = Render<DeckFlow.Studio.Shared.Agent.RunLibrary>(p => p.Add(x => x.Runs, [run]));
+
+        Assert.Equal("15:34", library.Find(".run-library time").TextContent);
+    }
+
     /// <summary>Lists two stored runs and reopens the older one from its library URL.</summary>
     [Fact]
     public async Task RunLibrary_TwoStoredRuns_ListsBothAndOpensOlderRun()

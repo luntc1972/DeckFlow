@@ -116,7 +116,8 @@ else if (RenderedRun is { } snapshot)
                                         @onclick="() => MoveProposal(snapshot, 1)">Next</button>
                             </div>
                         }
-                        <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze" ShowActions="false" />
+                        <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze" ShowActions="false"
+                                      ShowMissingGoalChanges="@(snapshot.Goals.Count > 0 || snapshot.UnmetGoals is not { Count: 0 })" />
                     }
                     break;
                 case AgentView.Chat:

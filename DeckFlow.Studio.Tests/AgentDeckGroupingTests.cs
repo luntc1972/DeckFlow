@@ -78,6 +78,37 @@ public sealed class AgentDeckGroupingTests
         Assert.Equal(uncategorized, Assert.Single(groups[3].Rows));
     }
 
+    [Fact]
+    public void Build_CategoriesWithMixedCase_SortsIgnoringCase()
+    {
+        var row = Row("Alpha") with { Categories = ["Zoo", "elves"] };
+
+        var groups = AgentDeckGrouping.Build([row], AgentDeckGroupMode.Categories, AgentCardDetailState.Available);
+
+        Assert.Equal(new[] { "elves", "Zoo" }, groups.Select(group => group.Title));
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("sv-SE")]
+    public void Build_CategoriesUnderDifferentCultures_SortsOrdinally(string cultureName)
+    {
+        var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(cultureName);
+            var row = Row("Alpha") with { Categories = ["äther", "zoo"] };
+
+            var groups = AgentDeckGrouping.Build([row], AgentDeckGroupMode.Categories, AgentCardDetailState.Available);
+
+            Assert.Equal(new[] { "zoo", "äther" }, groups.Select(group => group.Title));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
+
     /// <summary>Checks that the tie-breakers produce the same order regardless of input order.</summary>
     [Fact]
     public void Build_EqualNames_SortsByZoneAndCardIdAcrossCalls()

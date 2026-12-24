@@ -26,9 +26,16 @@ else if (Draft.InitializePhase == AgentRunInitializePhase.Unknown)
             <p>It may still be running. Wait, then check the run library before you try again. Trying again can create a second run.</p>
         }
     </div>
-    @if (Draft.InitializeResult?.ErrorReplyReceived == true && Draft.InitializeFailure is { } failure)
+    @if (Draft.InitializeResult is { ErrorReplyReceived: true } result)
     {
-        <AgentCliFailureNotice Failure="failure" />
+        @if (Draft.InitializeFailure is { } failure)
+        {
+            <AgentCliFailureNotice Failure="failure" />
+        }
+        else
+        {
+            <p role="alert">@result.Message</p>
+        }
     }
     <button type="button" class="btn btn-outline-secondary" @onclick="OnOpenLibrary">Open run library</button>
     <label>

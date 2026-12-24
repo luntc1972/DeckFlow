@@ -11,11 +11,11 @@
     </p>
     <RevisionChanges Adds="Proposal.Adds" Removes="Proposal.Removes" />
     <h5>Affected goals</h5>
-    @if (Proposal.Goals.Count == 0)
+    @if (Proposal.Goals.Count == 0 && ShowMissingGoalChanges)
     {
         <p>Goal changes unavailable.</p>
     }
-    else
+    else if (Proposal.Goals.Count > 0)
     {
         <ul>
             @foreach (var goal in Proposal.Goals)
@@ -68,6 +68,8 @@
 @code {
     /// <summary>The proposal to review.</summary>
     [Parameter] public AgentWorkbenchProposal Proposal { get; init; } = default!;
+    /// <summary>Whether to show a notice when goal changes are missing.</summary>
+    [Parameter] public bool ShowMissingGoalChanges { get; init; } = true;
     /// <summary>Whether the proposal is a saved Analyze alternative.</summary>
     [Parameter] public bool Analyze { get; init; }
     /// <summary>Page-supplied availability for acceptance.</summary>
