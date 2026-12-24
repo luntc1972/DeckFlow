@@ -23,6 +23,10 @@ public sealed class GoldfishReport
     /// <summary>Oracle reading coverage for the simulated deck.</summary>
     public GoldfishCoverage Coverage { get; }
 
+    /// <summary>Code-only win rates and AI readings when readings are in force.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GoldfishReadingComparison? ReadingComparison { get; internal set; }
+
     /// <summary>Assumptions available to consumers that present the results.</summary>
     public string Assumptions { get; internal init; } =
         "Bracket 5 models a cEDH-leaning table. Rivals are timers with answers. Combo prerequisites beyond "

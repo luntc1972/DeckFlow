@@ -31,6 +31,30 @@ public static class GoldfishSimulator
             : report;
     }
 
+    /// <summary>Runs a matched comparison when at least one validated reading takes effect.</summary>
+    public static GoldfishReport RunWithReadings(GoldfishDeck deck, GoldfishReadingApplication application,
+        GoldfishOptions options, CancellationToken cancellationToken = default)
+    {
+        if (application.AppliedReadings.Count == 0)
+        {
+            return Run(deck, options, cancellationToken);
+        }
+
+        var report = Run(application.Deck, options, cancellationToken);
+        var baseline = Run(deck, options, cancellationToken);
+        var aiCards = application.Deck.Commanders.Concat(application.Deck.Library)
+            .Where(card => card.Lines.Any(line => line.Status == GoldfishLineStatus.AiRead))
+            .ToArray();
+        int aiReadFullCopies = aiCards.Count(card => !card.IsLand && card.ReadingStatus == GoldfishCardStatus.Full);
+        report.ReadingComparison = new(
+            baseline.Solo.WinRate,
+            Array.AsReadOnly(baseline.Pods.Select(pod => pod.WinRate).ToArray()),
+            Array.AsReadOnly(application.AppliedReadings.Select(GoldfishReadingDescription.Describe).ToArray()),
+            Array.AsReadOnly(aiCards.Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()),
+            report.Coverage.FullCopies - aiReadFullCopies);
+        return report;
+    }
+
     private static PodResult Simulate(
         GoldfishDeck deck, GoldfishOptions options, PodProfile? profile, CancellationToken cancellationToken)
     {

@@ -66,7 +66,9 @@ public sealed class GoldfishPodService(
         CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null)
     {
         var applied = readings is null ? null : GoldfishReadingApplicator.Apply(prepared.Deck, readings);
-        var report = await Task.Run(() => GoldfishSimulator.Run(applied?.Deck ?? prepared.Deck, options, cancellationToken),
+        var report = await Task.Run(() => applied is null
+            ? GoldfishSimulator.Run(prepared.Deck, options, cancellationToken)
+            : GoldfishSimulator.RunWithReadings(prepared.Deck, applied, options, cancellationToken),
             cancellationToken).ConfigureAwait(false);
         var warnings = applied is null ? prepared.Warnings : prepared.Warnings.Concat(applied.Warnings).ToArray();
         return new GoldfishPodResult(report, warnings, prepared.SkippedCombos);

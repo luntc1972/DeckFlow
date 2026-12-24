@@ -33,19 +33,30 @@ public static class GoldfishReportText
         text.AppendLine();
         text.AppendLine("Each row shows your results against three simulated opponents. Your typical win turn counts only games you won. The table's clock is when the first opponent typically wins if you do nothing. For that clock, a game with no winner by turn 20 counts as turn 21.");
         text.AppendLine();
-        text.AppendLine("| Bracket | Games | Win rate (95% interval) | Your typical win turn (middle half) | Table's clock | No winner by turn 20 |");
-        text.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: |");
-        foreach (var pod in report.Pods)
+        var comparison = report.ReadingComparison;
+        string winHeader = comparison is null ? "Win rate (95% interval)" : "Win rate with AI readings (95% interval)";
+        text.Append($"| Bracket | Games | {winHeader} | Your typical win turn (middle half) | Table's clock | No winner by turn 20 |")
+            .AppendLine(comparison is null ? "" : " Win rate without AI readings |");
+        text.Append("| --- | ---: | ---: | ---: | ---: | ---: |").AppendLine(comparison is null ? "" : " ---: |");
+        for (int index = 0; index < report.Pods.Count; index++)
         {
+            var pod = report.Pods[index];
             var (lower, upper) = pod.WinRateInterval;
-            text.AppendLine(FormattableString.Invariant(
-                $"| {pod.Bracket} | {pod.Games} | {pod.WinRate:0.0%} ({lower:0.0%}–{upper:0.0%}) | {WinTurns(pod)} | {pod.PodClock:0.#} | {pod.NoResultRate:0.0%} |"));
+            text.Append(FormattableString.Invariant(
+                $"| {pod.Bracket} | {pod.Games} | {pod.WinRate:0.0%} ({lower:0.0%}–{upper:0.0%}) | {WinTurns(pod)} |"));
+            text.Append(FormattableString.Invariant($" {pod.PodClock:0.#} | {pod.NoResultRate:0.0%} |"));
+            text.AppendLine(comparison is null ? "" : FormattableString.Invariant($" {comparison.PodWinRatesWithoutReadings[index]:0.0%} |"));
         }
 
         text.AppendLine();
         text.AppendLine("## Solo clock");
         text.AppendLine(FormattableString.Invariant(
             $"Against three opponents who do nothing, you won {report.Solo.WinRate:0.0%} of {report.Solo.Games} games. Typical win turn (middle half) — {WinTurns(report.Solo)}."));
+        if (comparison is not null)
+        {
+            text.AppendLine(FormattableString.Invariant($"Solo win rate without AI readings — {comparison.SoloWinRateWithoutReadings:0.0%}."));
+        }
+
         text.AppendLine();
         text.AppendLine("## What beat you");
         foreach (var pod in report.Pods)
@@ -69,6 +80,18 @@ public static class GoldfishReportText
             $"Fully read nonland copies — {coverage.FullCopies}/{coverage.NonlandCopies} ({coverage.Share:P1})."));
         text.AppendLine($"Partial — {CardNames(coverage.PartialCards)}.");
         text.AppendLine($"None — {CardNames(coverage.NoneCards)}.");
+        if (comparison is not null)
+        {
+            text.AppendLine($"Fully code-read nonland copies — {comparison.CodeReadFullCopies}.");
+            text.AppendLine($"AI-read cards — {string.Join(", ", comparison.AiReadCards)}.");
+            text.AppendLine();
+            text.AppendLine("## AI readings in force");
+            foreach (string description in comparison.AppliedReadings)
+            {
+                text.Append("- ").AppendLine(description);
+            }
+        }
+
         text.AppendLine();
         text.AppendLine("## Assumptions and limits");
         text.AppendLine(report.Assumptions);
