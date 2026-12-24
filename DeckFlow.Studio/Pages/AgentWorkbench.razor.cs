@@ -47,7 +47,6 @@ public sealed partial class AgentWorkbench
     private ILogger<AgentWorkbench> Logger { get; set; } = default!;
 
     private ITimer? _firstActionTimer;
-    private Task<bool?>? _firstActionRead;
     private int _firstActionVersion;
     private string? _firstActionStatus;
     private bool _launchInitiallyOpen = true;
@@ -163,12 +162,6 @@ public sealed partial class AgentWorkbench
 
         if (version == _loadVersion && !cancellationToken.IsCancellationRequested && _requestedRunId == runId)
         {
-            await SetLoadedSnapshotAsync(snapshot);
-            if (_disposed || version != _loadVersion)
-            {
-                return;
-            }
-
             _historicalRevision = null;
             _selectedExport = null;
             if (snapshot is null && runId is not null && Session.LastRunId == runId)
@@ -178,6 +171,25 @@ public sealed partial class AgentWorkbench
 
             _library = library;
             _loading = false;
+            var update = SetLoadedSnapshotAsync(snapshot);
+            if (!update.IsCompleted)
+            {
+                // Why: Yield to the parameter render for a synchronous load. An asynchronous load
+                // needs an explicit render to show the snapshot while the first-action read is pending.
+                await Task.Yield();
+                if (!update.IsCompleted && version == _loadVersion && !_disposed
+                    && _firstRenderLimit is { } initial && ReferenceEquals(initial.Snapshot, snapshot))
+                {
+                    StateHasChanged();
+                }
+            }
+
+            await update;
+            if (_disposed || version != _loadVersion)
+            {
+                return;
+            }
+
             if (completion is not null)
             {
                 if (completion.Pending)
@@ -425,18 +437,15 @@ public sealed partial class AgentWorkbench
 
         if (_firstActionTimer is null && _firstActionStatus != FirstActionDetected)
         {
-            if (_firstActionRead is { IsCompleted: false } pending)
+            var version = ++_firstActionVersion;
+            var action = await Task.Run(() => ReadFirstAction(snapshot.Run.RunId));
+            if (_disposed || version != _firstActionVersion || !ReferenceEquals(_snapshot, snapshot)
+                || !ShowLaunchBlock(snapshot, Coordinator.GetLimitState(snapshot)))
             {
-                var version = _firstActionVersion;
-                await pending;
-                if (_disposed || version != _firstActionVersion || !ReferenceEquals(_snapshot, snapshot)
-                    || !ShowLaunchBlock(snapshot, Coordinator.GetLimitState(snapshot)))
-                {
-                    return;
-                }
+                return;
             }
 
-            await ApplyFirstActionAsync(snapshot, ReadFirstAction(snapshot.Run.RunId), initial: _firstActionStatus is null);
+            await ApplyFirstActionAsync(snapshot, action, initial: _firstActionStatus is null);
         }
     }
 
@@ -519,9 +528,7 @@ public sealed partial class AgentWorkbench
                 }
 
                 var runId = snapshot.Run.RunId;
-                var read = Task.Run(() => ReadFirstAction(runId));
-                _firstActionRead = read;
-                var action = await read;
+                var action = await Task.Run(() => ReadFirstAction(runId));
                 if (_disposed || version != _firstActionVersion || RenderedRun is not { } current
                     || current.Run.RunId != runId)
                 {

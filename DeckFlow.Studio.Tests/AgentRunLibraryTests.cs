@@ -166,7 +166,9 @@ public sealed class AgentRunLibraryTests : BunitContext
     private IRenderedComponent<AgentWorkbench> OpenWorkbench(string path = "agent-workbench")
     {
         Navigation.NavigateTo(path);
-        return Render<AgentWorkbench>();
+        var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
+        return page;
     }
 
     private static string RunLink(Guid runId) => $"agent-workbench?run={runId:D}";

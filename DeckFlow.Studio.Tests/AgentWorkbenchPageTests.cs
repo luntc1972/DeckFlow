@@ -420,7 +420,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
-        Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        page.WaitForAssertion(() => Assert.Equal(WaitingForAction, WaitingLine(page).TextContent));
         Assert.Equal(1, agent.StatusRequests);
         await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
         await run.Clock.WaitForTimerAsync(TimeSpan.FromSeconds(5), count: 2).WaitAsync(TimeSpan.FromSeconds(5));
@@ -568,7 +568,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
                 run.QueueStatus(used: 0, state: next);
                 await page.InvokeAsync(() => Services.GetRequiredService<NavigationManager>()
                     .NavigateTo($"/agent-workbench?run={next.RunId}"));
-                Assert.True(run.Clock.IsTimerArmedAt(now.AddSeconds(6)));
+                page.WaitForAssertion(() => Assert.True(run.Clock.IsTimerArmedAt(now.AddSeconds(6))));
                 break;
             case "library":
                 await FindButton(page, "Run library").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
@@ -677,6 +677,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
                 run.QueueStatus(used: 0, state: next);
                 await page.InvokeAsync(() => Services.GetRequiredService<NavigationManager>()
                     .NavigateTo($"/agent-workbench?run={next.RunId}")).WaitAsync(timeout);
+                page.WaitForAssertion(() =>
+                {
+                    Assert.Equal(next.RunId.ToString("D"), page.FindComponent<RunLaunchBlock>().Instance.RunId);
+                    Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+                });
+                Assert.False(poll.IsCompleted);
             }
         }
         finally
@@ -701,6 +707,219 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
 
         Assert.DoesNotContain(ActionDetected, page.Markup);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstActionRead_LoadOrCommandRefresh_ProcessesClickBeforeApplyingResult(bool afterCommand)
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: 1);
+        var page = afterCommand ? OpenRun(run.State.RunId.ToString()) : Render<AgentWorkbench>();
+        // Loading reads state for status, revision history, and revision detail before checking for a first action.
+        var heldRead = run.StateReads + (afterCommand ? 1 : 4);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeout = TimeSpan.FromSeconds(5);
+        run.BeforeStateRead = reads =>
+        {
+            if (reads == heldRead)
+            {
+                started.SetResult();
+                release.Task.WaitAsync(timeout + timeout).GetAwaiter().GetResult();
+            }
+        };
+
+        var reading = Task.Run(() => page.InvokeAsync(() =>
+        {
+            if (afterCommand)
+            {
+                // Exercise the post-command read when no poll is scheduled.
+                var component = page.Instance;
+                typeof(AgentWorkbench).GetMethod("StopFirstActionTimer", PageMembers)!.Invoke(component, null);
+                return InvokePageTask(component, "ShowResultAsync",
+                    (Func<CancellationToken, Task<string>>)(_ => Task.FromResult("Command completed.")));
+            }
+
+            Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.State.RunId}");
+            return Task.CompletedTask;
+        }));
+
+        try
+        {
+            await started.Task.WaitAsync(timeout);
+            await page.InvokeAsync(() => FindButton(page, "Activity")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs())).WaitAsync(timeout);
+            Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
+            Assert.DoesNotContain(ActionDetected, page.Markup);
+            run.RecordAction();
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await reading.WaitAsync(timeout);
+        if (afterCommand)
+        {
+            // Reflection invokes the handler directly, so trigger a render through a real event.
+            await FindButton(page, "Chat").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        }
+
+        page.WaitForAssertion(() => Assert.Equal(ActionDetected, WaitingLine(page).TextContent));
+    }
+
+    [Theory]
+    [InlineData(false, "_disposed")]
+    [InlineData(false, "_firstActionVersion")]
+    [InlineData(false, "_snapshot")]
+    [InlineData(true, "_disposed")]
+    [InlineData(true, "_firstActionVersion")]
+    [InlineData(true, "_snapshot")]
+    public async Task FirstActionRead_LoadOrCommandBecomesStale_IgnoresLateResult(bool afterCommand, string guard)
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: 1);
+        var runId = run.State.RunId;
+        var page = afterCommand ? OpenRun(runId.ToString()) : Render<AgentWorkbench>();
+        var component = page.Instance;
+        var snapshotField = GetPageField("_snapshot");
+        var versionField = GetPageField("_firstActionVersion");
+        var previousRefresh = component.CompletionRefresh;
+        using var held = run.HoldStateRead(afterCommand ? 1 : 4);
+        var reading = Task.Run(() => page.InvokeAsync(() =>
+        {
+            if (afterCommand)
+            {
+                typeof(AgentWorkbench).GetMethod("StopFirstActionTimer", PageMembers)!.Invoke(component, null);
+                return InvokePageTask(component, "ShowResultAsync",
+                    (Func<CancellationToken, Task<string>>)(_ => Task.FromResult("Command completed.")));
+            }
+
+            return LoadRunAsync(runId);
+        }));
+
+        int invocationsBeforeRelease;
+        try
+        {
+            await held.Started;
+            await page.InvokeAsync(async () =>
+            {
+                var snapshot = snapshotField.GetValue(component);
+                var version = versionField.GetValue(component);
+                if (!afterCommand)
+                {
+                    // A pending completion makes continuing past the load guard observable.
+                    var subscription = GetPageField("_runCompletion").GetValue(component)!;
+                    subscription.GetType().GetProperty("Pending")!.SetValue(subscription, true);
+                }
+
+                if (guard == "_disposed")
+                {
+                    component.Dispose();
+                }
+                else
+                {
+                    var next = CreateRun(run.Store, run.Clock, Guid.NewGuid());
+                    run.QueueStatus(used: 0, state: next);
+                    await LoadRunAsync(next.RunId);
+                    var current = Assert.IsType<DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot>(snapshotField.GetValue(component));
+                    Assert.Equal(next.RunId.ToString(), current.Run.RunId);
+                    Assert.Equal(WaitingForAction, GetPageField("_firstActionStatus").GetValue(component));
+                    if (!afterCommand)
+                    {
+                        run.QueueStatus(used: 1);
+                    }
+                }
+
+                // Neutralize the other predicates changed by disposal or navigation.
+                if (guard != "_firstActionVersion")
+                {
+                    versionField.SetValue(component, version);
+                }
+
+                if (guard == "_firstActionVersion")
+                {
+                    snapshotField.SetValue(component, snapshot);
+                }
+
+                run.RecordAction();
+            }).WaitAsync(FirstActionTestTimeout);
+            invocationsBeforeRelease = run.Runner.Invocations.Count;
+        }
+        finally
+        {
+            held.Dispose();
+        }
+
+        await reading.WaitAsync(FirstActionTestTimeout);
+        Assert.Equal(guard == "_disposed" && !afterCommand ? null : WaitingForAction,
+            GetPageField("_firstActionStatus").GetValue(component));
+        Assert.Equal(invocationsBeforeRelease, run.Runner.Invocations.Count);
+        Assert.Same(previousRefresh, component.CompletionRefresh);
+
+        Task LoadRunAsync(Guid id)
+        {
+            typeof(AgentWorkbench).GetProperty(nameof(AgentWorkbench.RunId))!.SetValue(component, id.ToString());
+            return InvokePageTask(component, "LoadAsync", false);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_SnapshotArrivesAsynchronously_RendersRunBeforeFirstActionReadCompletes()
+    {
+        using var run = new FirstActionRun(Services);
+        var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        run.Runner.Enqueue(status.Task);
+        using var held = run.HoldStateRead(4);
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.State.RunId}");
+        var page = Render<AgentWorkbench>();
+        Assert.Contains("Loading workbench…", page.Markup);
+
+        try
+        {
+            status.SetResult(run.Status(used: 0));
+            await held.Started;
+            page.WaitForAssertion(() =>
+                Assert.Equal(run.State.RunId.ToString(), page.FindComponent<RunLaunchBlock>().Instance.RunId));
+        }
+        finally
+        {
+            held.Dispose();
+        }
+
+        page.WaitForAssertion(() => Assert.Equal(WaitingForAction, WaitingLine(page).TextContent));
+    }
+
+    [Fact]
+    public async Task RefreshOnCompletionAsync_FirstActionReadPending_ProcessesClickBeforeReadCompletes()
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: 0);
+        var runId = run.State.RunId;
+        var page = OpenRun(runId.ToString());
+        run.QueueStatus(used: 0);
+        using var reservation = Services.GetRequiredService<AgentCliInFlightRegistry>()
+            .TryBegin(new(Guid.NewGuid(), runId, "propose", run.Clock.GetUtcNow()), out _)!;
+        using var held = run.HoldStateRead(4);
+        var notify = Task.Run(() => page.InvokeAsync(reservation.Dispose));
+
+        try
+        {
+            await held.Started;
+            await page.InvokeAsync(() => FindButton(page, "Activity")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs())).WaitAsync(FirstActionTestTimeout);
+            Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
+            Assert.False(page.Instance.CompletionRefresh.IsCompleted);
+        }
+        finally
+        {
+            held.Dispose();
+        }
+
+        await notify.WaitAsync(FirstActionTestTimeout);
+        await page.Instance.CompletionRefresh.WaitAsync(FirstActionTestTimeout);
     }
 
     [Fact]
@@ -800,6 +1019,24 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     private static AngleSharp.Dom.IElement WaitingLine(IRenderedComponent<AgentWorkbench> page) =>
         page.Find(".run-launch-waiting[role='status']");
 
+    private static readonly TimeSpan FirstActionTestTimeout = TimeSpan.FromSeconds(5);
+
+    private sealed class HeldStateRead : IDisposable
+    {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal Task Started => _started.Task.WaitAsync(FirstActionTestTimeout);
+
+        internal void Hold()
+        {
+            _started.SetResult();
+            _release.Task.WaitAsync(FirstActionTestTimeout + FirstActionTestTimeout).GetAwaiter().GetResult();
+        }
+
+        public void Dispose() => _release.TrySetResult();
+    }
+
     private sealed class FirstActionRun : IDisposable
     {
         internal FirstActionRun(IServiceCollection services)
@@ -826,7 +1063,24 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         internal void RecordAction() =>
             Assert.Null(Store.Reserve(State.RunId.ToString(), AgentOperation.Observe).Error);
 
-        internal void QueueStatus(int used, DateTimeOffset? deadline = null, AgentRunState? state = null)
+        internal HeldStateRead HoldStateRead(int offset)
+        {
+            var held = new HeldStateRead();
+            var target = StateReads + offset;
+            BeforeStateRead = read =>
+            {
+                if (read == target)
+                {
+                    held.Hold();
+                }
+            };
+            return held;
+        }
+
+        internal void QueueStatus(int used, DateTimeOffset? deadline = null, AgentRunState? state = null) =>
+            Runner.Enqueue(Status(used, deadline, state));
+
+        internal AgentCliRunResult Status(int used, DateTimeOffset? deadline = null, AgentRunState? state = null)
         {
             state ??= State;
             var reply = JsonNode.Parse(StatusReply(state.RunId, state.CurrentRevisionId))!;
@@ -835,7 +1089,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             status["deadline"] = (deadline ?? state.RunSpec.Authorization.Budget.Deadline).ToString("O");
             status["budget"]!["used"]!["observations"] = used;
             status["budget"]!["remaining"]!["observations"] = 1 - used;
-            Runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, reply.ToJsonString()));
+            return CliResult(AgentCliCompletion.Exited, 0, reply.ToJsonString());
         }
 
         private byte[] ReadBytes(string path)
@@ -2446,6 +2700,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
 
         var page = OpenRun(agent.RunId.ToString());
+        await page.InvokeAsync(() => typeof(AgentWorkbench).GetMethod("StopFirstActionTimer", PageMembers)!.Invoke(page.Instance, null));
         Assert.Equal(setupVisible, session.SetupVisible);
         Assert.True(clock.IsTimerArmedAt(deadline));
         var statusReads = agent.StatusRequests;
@@ -2962,26 +3217,81 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var reads = 0;
         clock.OnReadUtcNow = () =>
         {
-            if (++reads == 2)
+            if (Interlocked.Increment(ref reads) == 2)
             {
                 clock.Advance(TimeSpan.FromTicks(1));
             }
         };
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
-
-        Assert.True(reads >= 2);
-        Assert.Empty(page.FindAll(".run-limit-banner"));
-        foreach (var label in new[] { "Finish run", "Accept", "Compare", "Request more observations", "Reject…" })
+        await page.InvokeAsync(() =>
         {
-            var button = FindButton(page, label);
-            Assert.False(button.HasAttribute("disabled"));
-            Assert.False(button.HasAttribute("aria-describedby"));
-        }
+            Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
+            Assert.Empty(page.FindAll(".run-limit-banner"));
+            foreach (var label in new[] { "Finish run", "Accept", "Compare", "Request more observations", "Reject…" })
+            {
+                var button = FindButton(page, label);
+                Assert.False(button.HasAttribute("disabled"));
+                Assert.False(button.HasAttribute("aria-describedby"));
+            }
+            Assert.True(reads >= 2);
+        });
 
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
         Assert.Equal("This action is unavailable.", await coordinator.AcceptAsync(snapshot));
+    }
+
+    [Fact]
+    public async Task Render_FirstActionReadCompletesAfterDeadline_ShowsLimitAndDisablesActions()
+    {
+        using var run = new FirstActionRun(Services);
+        var agent = Connect(AgentMode.Tune);
+        agent.RunId = run.State.RunId;
+        var delay = TimeSpan.FromMinutes(10);
+        agent.Deadline = run.Clock.GetUtcNow() + delay;
+        var available = new AgentBudgetCounterSnapshot { Limit = 10, Used = 1, Remaining = 9 };
+        agent.ReportedBudget = new() { Observations = available, Proposals = available, AcceptedRevisions = available };
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        var page = Render<AgentWorkbench>();
+        run.RecordAction();
+        run.Clock.Advance(delay - TimeSpan.FromTicks(1));
+        using var held = run.HoldStateRead(1);
+        var initialRenderCount = 0;
+
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
+                Assert.Empty(page.FindAll(".run-limit-banner"));
+                initialRenderCount = page.RenderCount;
+            });
+
+            await held.Started;
+            await page.InvokeAsync(() =>
+            {
+                // The parameter render has consumed the saved limit, so the yield must not cause another render.
+                Assert.Equal(initialRenderCount, page.RenderCount);
+                // The deadline timer is clamped to at least one millisecond.
+                run.Clock.Advance(TimeSpan.FromTicks(1));
+                Assert.Empty(page.FindAll(".run-limit-banner"));
+            });
+        }
+        finally
+        {
+            held.Dispose();
+        }
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+            foreach (var label in new[] { "Accept", "Compare", "Request more observations" })
+            {
+                AssertLimitHint(page, label, "The deadline passed at 00:10.");
+            }
+        });
+        Assert.Null(GetPageField("_firstActionStatus").GetValue(page.Instance));
     }
 
     [Fact]
@@ -3243,10 +3553,27 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         return clock;
     }
 
+    private static readonly TimeSpan WorkbenchLoadTimeout = TimeSpan.FromSeconds(10);
+
     private IRenderedComponent<AgentWorkbench> OpenRun(string runId)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}");
-        return Render<AgentWorkbench>();
+        var page = Render<AgentWorkbench>();
+        WaitForWorkbenchLoad(page);
+        return page;
+    }
+
+    internal static void WaitForWorkbenchLoad(IRenderedComponent<AgentWorkbench> page)
+    {
+        page.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("Loading workbench…", page.Markup);
+            if (page.FindAll(".run-launch-block").Count > 0)
+            {
+                Assert.NotEmpty(WaitingLine(page).TextContent);
+            }
+        }, WorkbenchLoadTimeout);
+        page.InvokeAsync(() => { }).WaitAsync(WorkbenchLoadTimeout).GetAwaiter().GetResult();
     }
 
     [Fact]

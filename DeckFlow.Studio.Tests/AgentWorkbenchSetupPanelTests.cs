@@ -135,6 +135,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
     {
         Services.AddPreviewAgentWorkbench();
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
         AssertRoot(page, Root);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");
         page.WaitForAssertion(() => Assert.Equal("Sample Tune run", page.Find("h1").TextContent));
@@ -151,6 +152,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         service.Reject(run.RunId, 2, Reject("Status failed."));
         Navigate(run.RunId);
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
         Services.GetRequiredService<AgentWorkbenchReadStatus>().MarkStale(run.RunId, "history", ReadAt);
 
         using var command = Reserve(run.RunId);
@@ -171,6 +173,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Services.GetRequiredService<AgentWorkbenchReadStatus>().SetSkipped(2);
 
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
         Assert.Equal(message, page.Find("[role='alert']").TextContent.Trim());
         Assert.DoesNotContain("No runs found.", page.Markup);
@@ -179,6 +182,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
 
         service.ListFailure = null;
         var retry = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(retry);
         Assert.Empty(retry.FindAll("[role='alert']"));
         Assert.Contains("No runs found.", retry.Markup);
     }
@@ -200,6 +204,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Navigate(run.RunId);
 
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
         Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent);
         Assert.Contains("Island", page.Find("#workbench-deck").TextContent);
@@ -256,6 +261,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
             Navigate(runId);
             var page = Render<AgentWorkbench>();
+            AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
             page.Find("button.run-library-link").Click();
             page.WaitForAssertion(() => Assert.NotNull(page.Find("#run-library-heading")));
 
@@ -284,6 +290,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             runner.Enqueue(pending.Task.WaitAsync(TestTimeout));
             Navigate(runId);
             var page = Render<AgentWorkbench>();
+            AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
             page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
             AssertUnreadableHistory(page);
 
@@ -323,6 +330,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             runner.Enqueue(CliResult(AgentCliCompletion.TimedOut));
             Navigate(runId);
             var page = Render<AgentWorkbench>();
+            AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
             var finish = page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run");
             var click = finish.ClickAsync(new MouseEventArgs());
             try
@@ -366,6 +374,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             runner.Enqueue(WithCard(status, "New Card"));
             Navigate(runId);
             var page = Render<AgentWorkbench>();
+            AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
             using var command = Reserve(runId);
             var click = Task.CompletedTask;
             try
@@ -405,6 +414,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Navigate(run.RunId);
 
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
         Assert.Equal(1, service.ListCalls);
         Assert.Equal("Run library", page.Find("#run-library-heading").TextContent);
@@ -494,11 +504,13 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             Navigate(runId);
 
             var first = Render<AgentWorkbench>();
+            AgentWorkbenchPageTests.WaitForWorkbenchLoad(first);
             Assert.Contains("Island", first.Find("#workbench-deck").TextContent);
             Assert.DoesNotContain(StaleNote, first.Markup);
             await DisposeComponentsAsync();
 
             var reopened = Render<AgentWorkbench>();
+            AgentWorkbenchPageTests.WaitForWorkbenchLoad(reopened);
             Assert.Contains("Island", reopened.Find("#workbench-deck").TextContent);
             Assert.Contains(StaleNote, reopened.Markup);
             Assert.Contains("The saved agent run state could not be read.",
@@ -521,6 +533,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         using var reservation = Reserve(run.RunId);
         Navigate(run.RunId);
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
         Assert.Equal(1, service.Count(run.RunId));
         Assert.Contains($"Still running: propose (started {ReadAt.ToLocalTime():HH:mm:ss}). Studio will show the result from the run status when it ends.",
@@ -545,6 +558,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         service.Throw(run.RunId, 2);
         Navigate(run.RunId);
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
         using var first = Reserve(run.RunId);
         await page.InvokeAsync(first.Dispose).WaitAsync(TestTimeout);
@@ -573,6 +587,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
 
         Navigate(run.RunId);
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
         using var command = Reserve(run.RunId);
         if (failLoad)
         {
@@ -597,6 +612,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         var service = ArrangeRuns(run);
         Navigate(run.RunId);
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
         using var command = Reserve(run.RunId);
         using var dispatched = new ManualResetEventSlim();
 
@@ -625,6 +641,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Services.GetRequiredService<AgentWorkbenchReadStatus>().SetSkipped(2);
 
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
         Assert.Equal(2, page.FindComponent<RunLibrary>().Instance.SkippedCount);
         Assert.Contains("2 run folders could not be read and were skipped.", page.Markup);
@@ -674,6 +691,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         using var reservation = Reserve(runA.RunId);
         Navigate(runA.RunId);
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
         Assert.Equal(runA.RunId.ToString(), page.Find("h1").TextContent);
         try
         {
@@ -795,6 +813,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         session.SetupVisible = true;
         var version = draft.SourceVersion;
         var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
         page.Find("input[type=url]").Input("https://archidekt.com/decks/1234");
 
