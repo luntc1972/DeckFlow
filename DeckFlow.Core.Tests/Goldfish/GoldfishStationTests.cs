@@ -15,7 +15,8 @@ public sealed class GoldfishStationTests
             Card("U.S.S. Defiant, Tough Little Ship", "Legendary Artifact — Spacecraft",
                 "When U.S.S. Defiant enters, destroy up to one target artifact or enchantment.\n"
                 + "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 5+.)\n"
-                + "5+ | Flying, hexproof") with { Power = "6" },
+                + "5+ | Flying, hexproof") with
+            { Power = "6" },
             Card("S.S. Botany Bay", "Legendary Artifact — Spacecraft", "Station\n8+ | Flying") with { Power = "5" },
             Card("Deep Space 9", "Legendary Artifact — Spacecraft",
                 "When Deep Space 9 enters and at the beginning of your upkeep, exile the top four cards of your library. Put all permanent cards exiled this way onto the battlefield.\n"
@@ -23,7 +24,8 @@ public sealed class GoldfishStationTests
             Card("Starship Enterprise", "Legendary Artifact — Spacecraft",
                 "Landfall — Whenever a land you control enters, put four charge counters on Starship Enterprise.\n"
                 + "Station\n16+ | Flying\nWhenever Starship Enterprise deals combat damage to a player, draw that many cards.")
-                with { Power = "6" }).Library;
+                with
+            { Power = "6" }).Library;
 
         var defiant = Assert.Single(cards, card => card.Name.StartsWith("U.S.S. Defiant", StringComparison.Ordinal));
         var bay = Assert.Single(cards, card => card.Name == "S.S. Botany Bay");
@@ -145,7 +147,8 @@ public sealed class GoldfishStationTests
             Card("Zefram Cochrane, Warp Pioneer", "Legendary Creature — Human Pilot",
                 "Spacecraft you control enter with two additional charge counters on them."),
             Card("Sulu", "Legendary Creature — Human Pilot",
-                "Sulu stations Spacecraft as though his power were tripled.") with { Power = "1" }).Library;
+                "Sulu stations Spacecraft as though his power were tripled.") with
+            { Power = "1" }).Library;
         Add(player, Assert.Single(profiles, card => card.Name == "Zefram Cochrane, Warp Pioneer"));
         var sulu = Add(player, Assert.Single(profiles, card => card.Name == "Sulu"));
         Assert.Equal(3, sulu.Card.StationMultiplier);

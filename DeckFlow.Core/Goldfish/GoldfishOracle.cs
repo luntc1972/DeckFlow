@@ -235,7 +235,8 @@ internal static class GoldfishOracle
         if (tokens.Success)
         {
             effects.Add(new Effect(EffectKind.Tokens, timing, Count(tokens.Groups["count"].Value),
-                TokenPower: Count(tokens.Groups["power"].Value)) { AmountFromX = hasXCost && IsX(tokens, "count") });
+                TokenPower: Count(tokens.Groups["power"].Value))
+            { AmountFromX = hasXCost && IsX(tokens, "count") });
         }
 
         if (drain.Success)
