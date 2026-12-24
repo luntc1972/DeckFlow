@@ -152,6 +152,22 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(9, player.Library[^1]);
     }
 
+    [Fact]
+    public void FreeCastAppliesDevotionBasedLifeLoss()
+    {
+        var spock = ProfileCreature("Commander Spock", SpockText);
+        var merchant = Assert.Single(Profile(Card("Gray Merchant of Asphodel", "Creature — Zombie",
+            "When this creature enters, each opponent loses X life, where X is your devotion to black.",
+            "{3}{B}{B}", 5) with { Power = "2" }).Library, card => card.Name == "Gray Merchant of Asphodel");
+        var player = Player(spock, [merchant, Land]);
+        AddLands(player, ["Plains", "Island", "Swamp", "Mountain", "Forest"]);
+
+        player.Resolve(0);
+
+        Assert.Single(player.Board, permanent => permanent.Card.Name == merchant.Name);
+        Assert.All(player.Game.Rivals, rival => Assert.Equal(38d, rival.Life));
+    }
+
     [Theory]
     [InlineData(3, false, false, 8)]
     [InlineData(5, false, false, 10)]

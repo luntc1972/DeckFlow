@@ -93,7 +93,8 @@ public static class GoldfishCardProfiler
         var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) =
             searchTiming == Trigger.Resolution && searchCharge == 0 ? GoldfishOracle.LandRamp(searchAbility) : default;
         Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility, searchTiming, searchCharge);
-        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name);
+        bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
+        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost);
         bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines)
             || DeckStatClassifier.IsProtectionCard(fact.Name, text));
         ColorMask colors = fact.ProducedMana.Aggregate(ColorMask.None,
@@ -151,7 +152,7 @@ public static class GoldfishCardProfiler
             LandsToHand = toHand,
             SearchedLandsEnterTapped = tapped,
             SearchesBasicLandsOnly = basicsOnly,
-            SearchesXLands = GoldfishOracle.SearchesXLands(searchAbility),
+            SearchesXLands = GoldfishOracle.SearchesXLands(searchAbility, hasXCost),
             SearchedLandTypes = searchedTypes,
             LandTypes = hasLandFace ? GoldfishOracle.LandTypes(fact.TypeLine.Split('—').Last()) : ColorMask.None,
             SacrificeMana = sacrificeMana,

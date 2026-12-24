@@ -36,7 +36,7 @@ internal static class GoldfishOracle
 
     private static readonly Regex TeamPump = Pattern(
         @"^(?<other>other )?creatures you control get \+(?<power>[0-9]{1,3}|X)/[+-]?[0-9X]{1,3}(?<temporary> until end of turn)?");
-    private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards");
+    private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards\b");
 
     private static readonly Regex ActionBoundary = Pattern(
         @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put)\b)");
@@ -86,8 +86,8 @@ internal static class GoldfishOracle
         return types;
     }
 
-    internal static bool SearchesXLands(Match search) =>
-        RampQuery.Match(search.Groups["query"].Value).Groups["count"].Value.Equals("X", StringComparison.OrdinalIgnoreCase);
+    internal static bool SearchesXLands(Match search, bool hasXCost) =>
+        hasXCost && IsX(RampQuery.Match(search.Groups["query"].Value), "count");
 
     internal static Tutor? Search(Match search, Trigger timing, int charge)
     {
@@ -136,7 +136,7 @@ internal static class GoldfishOracle
         return (Match.Empty, Trigger.Resolution, 0);
     }
 
-    internal static IReadOnlyList<Effect> Effects(IEnumerable<(Trigger Timing, string Text, int Charge)> abilities, string cardName)
+    internal static IReadOnlyList<Effect> Effects(IEnumerable<(Trigger Timing, string Text, int Charge)> abilities, string cardName, bool hasXCost)
     {
         var effects = new List<Effect>();
         foreach (var (timing, text, charge) in abilities)
@@ -150,7 +150,7 @@ internal static class GoldfishOracle
             int first = effects.Count;
             foreach (string instruction in ActionBoundary.Split(text))
             {
-                AddEffect(effects, timing, instruction.Trim(), cardName);
+                AddEffect(effects, timing, instruction.Trim(), cardName, hasXCost);
             }
 
             for (int i = first; charge > 0 && i < effects.Count; i++)
@@ -190,13 +190,13 @@ internal static class GoldfishOracle
         }
     }
 
-    private static void AddEffect(List<Effect> effects, Trigger timing, string text, string cardName)
+    private static void AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost)
     {
         Match draw = Draw.Match(text);
         Match treasure = Treasure.Match(text);
         if (treasure.Success)
         {
-            effects.Add(new Effect(EffectKind.Treasure, timing, Count(treasure.Groups["count"].Value)) { AmountFromX = IsX(treasure, "count") });
+            effects.Add(new Effect(EffectKind.Treasure, timing, Count(treasure.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(treasure, "count") });
         }
 
         Match tokens = Tokens.Match(text);
@@ -229,23 +229,23 @@ internal static class GoldfishOracle
         Match counters = CounterPump.Match(text);
         if (draw.Success)
         {
-            effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value)) { AmountFromX = IsX(draw, "count") });
+            effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(draw, "count") });
         }
 
         if (tokens.Success)
         {
             effects.Add(new Effect(EffectKind.Tokens, timing, Count(tokens.Groups["count"].Value),
-                TokenPower: Count(tokens.Groups["power"].Value)) { AmountFromX = IsX(tokens, "count") });
+                TokenPower: Count(tokens.Groups["power"].Value)) { AmountFromX = hasXCost && IsX(tokens, "count") });
         }
 
         if (drain.Success)
         {
-            effects.Add(new Effect(EffectKind.OpponentLifeLoss, timing, Count(drain.Groups["count"].Value)) { AmountFromX = IsX(drain, "count") });
+            effects.Add(new Effect(EffectKind.OpponentLifeLoss, timing, Count(drain.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(drain, "count") });
         }
 
         if (counters.Success)
         {
-            effects.Add(new Effect(EffectKind.TeamPump, timing, Count(counters.Groups["count"].Value)) { AmountFromX = IsX(counters, "count") });
+            effects.Add(new Effect(EffectKind.TeamPump, timing, Count(counters.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(counters, "count") });
         }
 
         if (pump.Success)
@@ -255,7 +255,7 @@ internal static class GoldfishOracle
             Trigger pumpTiming = timing == Trigger.Resolution && !temporary ? Trigger.Continuous : timing;
             effects.Add(new Effect(EffectKind.TeamPump, pumpTiming, Count(pump.Groups["power"].Value),
                 UntilEndOfTurn: temporary)
-            { ExcludesSource = pump.Groups["other"].Success, SpacecraftOnly = pump.Groups["ship"].Success, AmountFromX = IsX(pump, "power") });
+            { ExcludesSource = pump.Groups["other"].Success, SpacecraftOnly = pump.Groups["ship"].Success, AmountFromX = hasXCost && IsX(pump, "power") });
         }
     }
 

@@ -320,7 +320,7 @@ internal sealed class GoldfishPolicy
         int names = 0;
         for (int i = 0; i < _player.Board.Count; i++)
         {
-            Permanent land = _player.Board[i];
+            GoldfishPlayer.Permanent land = _player.Board[i];
             if (!land.Land)
             {
                 continue;

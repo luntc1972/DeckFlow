@@ -105,7 +105,7 @@ public sealed record GoldfishCard
     /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
     public bool IsModelled { get; init; }
 
-    /// <summary>Whether the number of lands searched for is X.</summary>
+    /// <summary>Whether the number of lands searched for comes from X in the mana cost.</summary>
     public bool SearchesXLands { get; init; }
 
     /// <summary>Printed Station thresholds and the threshold for becoming a creature.</summary>
@@ -347,7 +347,7 @@ public sealed record GoldfishCard
         /// <summary>Whether the amount equals the combat damage dealt.</summary>
         public bool AmountFromDamage { get; init; }
 
-        /// <summary>Whether this amount is zero when the spell was cast for free.</summary>
+        /// <summary>Whether this amount comes from X in the mana cost and is zero on a free cast.</summary>
         public bool AmountFromX { get; init; }
     }
 }
