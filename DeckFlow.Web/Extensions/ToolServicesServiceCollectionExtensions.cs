@@ -6,6 +6,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Web.Services.Goldfish;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Scryfall;
@@ -76,6 +77,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddDeckFlowManabaseServices();
         services.AddScoped<IManabaseRunService, ManabaseRunService>();
         services.AddDeckFlowBracketClassification();
+        services.AddScoped<IGoldfishPodService, GoldfishPodService>();
 
         return services;
     }

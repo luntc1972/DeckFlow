@@ -1,0 +1,59 @@
+using System.Globalization;
+using System.Text;
+
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Formats simulation results as Markdown for a Commander player.</summary>
+public static class GoldfishReportText
+{
+    /// <summary>Writes the pod results, solo clock, outcomes, and assumptions.</summary>
+    public static string Format(GoldfishReport report, int skippedCombos)
+    {
+        var text = new StringBuilder();
+        text.AppendLine("# Commander goldfish report");
+        text.AppendLine();
+        text.AppendLine("Each row shows your results against three simulated opponents. Your typical win turn counts only games you won. The table's clock is when the first opponent typically wins if you do nothing. For that clock, a game with no winner by turn 20 counts as turn 21.");
+        text.AppendLine();
+        text.AppendLine("| Bracket | Games | Win rate (95% interval) | Your typical win turn (middle half) | Table's clock | No winner by turn 20 |");
+        text.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: |");
+        foreach (var pod in report.Pods)
+        {
+            var (lower, upper) = pod.WinRateInterval;
+            text.AppendLine(FormattableString.Invariant(
+                $"| {pod.Bracket} | {pod.Games} | {pod.WinRate:P1} ({lower:P1}–{upper:P1}) | {WinTurns(pod)} | {pod.PodClock:0.#} | {pod.NoResultRate:P1} |"));
+        }
+
+        text.AppendLine();
+        text.AppendLine("## Solo clock");
+        text.AppendLine(FormattableString.Invariant(
+            $"Against three opponents who do nothing, you won {report.Solo.WinRate:P1} of {report.Solo.Games} games. Typical win turn (middle half) — {WinTurns(report.Solo)}."));
+        text.AppendLine();
+        text.AppendLine("## What beat you");
+        foreach (var pod in report.Pods)
+        {
+            var (rivalWin, lifeTotal) = pod.Losses;
+            var (combo, combat, commanderDamage, drain) = pod.Wins;
+            text.AppendLine(FormattableString.Invariant(
+                $"- Bracket {pod.Bracket} — {rivalWin} losses to an opponent's win attempt and {lifeTotal} to your life total reaching zero. Your wins included {combo} by combo, {combat} by combat, {commanderDamage} by commander damage, and {drain} by direct damage or life loss."));
+            text.AppendLine(FormattableString.Invariant(
+                $"  Per game, opponents countered {pod.SpellsCountered:0.00} of your spells, removed your commander {pod.CommanderRemovals:0.00} times, swept the board {pod.SweepersTaken:0.00} times, and stopped {pod.WinAttemptsStopped:0.00} of your win attempts. You stopped {pod.RivalWinsStopped:0.00} of theirs."));
+        }
+
+        text.AppendLine();
+        text.AppendLine("## Cards the simulator could not read");
+        text.AppendLine(report.UnmodelledCardNames.Count == 0
+            ? "None flagged."
+            : string.Join(", ", report.UnmodelledCardNames));
+        text.AppendLine();
+        text.AppendLine("## Assumptions and limits");
+        text.AppendLine(report.Assumptions);
+        text.AppendLine(FormattableString.Invariant($"Commander Spellbook combos excluded from these games — {skippedCombos}."));
+        text.AppendLine();
+        text.AppendLine("What changes to the deck or how I play it would most improve my chances at the bracket I want to play?");
+        return text.ToString();
+    }
+
+    private static string WinTurns(PodResult result) => result.WinTurns is { } turns
+        ? string.Create(CultureInfo.InvariantCulture, $"{turns.Median:0.#} ({turns.First:0.#}–{turns.Third:0.#})")
+        : "No wins";
+}

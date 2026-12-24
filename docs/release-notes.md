@@ -8,6 +8,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **CLI goldfish:** `tool goldfish` runs one Commander deck against bracket 3, 4, or 5 pods and compares those results with the deck’s solo clock. The JSON output includes a Markdown report you can share when asking for deck advice.
+
 - **CLI primer:** `tool primer` now sends the bracket's preset primer sections by default and accepts `--sections` to choose sections. Previously, its prompt listed no sections.
 - **Card identity collision repair:** The CLI previews affected live decks, re-queues eligible decks for a fresh harvest and reports the outcome for each re-queued deck. See the [repair runbook](ops/card-identity-collision-repair.md).
 - **Deck History:** **Start over** now also appears beside **Add a new version** in the results, so you can clear a loaded history while the intake form is collapsed. It clears the saved Deck name, Label, Notes and deck text.
