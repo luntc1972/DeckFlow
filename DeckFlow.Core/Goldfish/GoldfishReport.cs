@@ -3,11 +3,12 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Solo results and bracket comparisons for one Commander deck.</summary>
 public sealed class GoldfishReport
 {
-    internal GoldfishReport(PodResult solo, PodResult[] pods, IReadOnlyList<string> unmodelledCardNames)
+    internal GoldfishReport(PodResult solo, PodResult[] pods, IReadOnlyList<string> unmodelledCardNames, GoldfishCoverage coverage)
     {
         Solo = solo;
         Pods = Array.AsReadOnly(pods);
         UnmodelledCardNames = unmodelledCardNames;
+        Coverage = coverage;
     }
 
     /// <summary>Results against three passive opponents.</summary>
@@ -18,6 +19,9 @@ public sealed class GoldfishReport
 
     /// <summary>Names of cards without a supported profile.</summary>
     public IReadOnlyList<string> UnmodelledCardNames { get; }
+
+    /// <summary>Oracle reading coverage for the simulated deck.</summary>
+    public GoldfishCoverage Coverage { get; }
 
     /// <summary>Assumptions available to consumers that present the results.</summary>
     public string Assumptions { get; } =

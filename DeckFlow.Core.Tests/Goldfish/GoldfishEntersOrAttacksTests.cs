@@ -239,7 +239,7 @@ public sealed class GoldfishEntersOrAttacksTests
             expected.Add(GoldfishStatistics.Outcome.CommanderDamage, 4);
         }
 
-        var baseline = new GoldfishReport(new PodResult(null, expected, null), [], deck.UnmodelledCardNames);
+        var baseline = new GoldfishReport(new PodResult(null, expected, null), [], deck.UnmodelledCardNames, deck.Coverage);
         var result = GoldfishSimulator.Run(deck, new GoldfishOptions { Games = 100, Seed = 17, Brackets = [] });
 
         Assert.Equal(Snapshot(baseline), Snapshot(result));

@@ -14,6 +14,9 @@ internal sealed class GoldfishData(GoldfishReport report, int skippedCombos)
     /// <summary>The names of cards the simulator could not read.</summary>
     public IReadOnlyList<string> UnmodelledCardNames { get; } = report.UnmodelledCardNames;
 
+    /// <summary>Oracle reading coverage for the simulated deck.</summary>
+    public GoldfishCoverage Coverage { get; } = report.Coverage;
+
     /// <summary>The simulation assumptions and limits.</summary>
     public string Assumptions { get; } = report.Assumptions;
 

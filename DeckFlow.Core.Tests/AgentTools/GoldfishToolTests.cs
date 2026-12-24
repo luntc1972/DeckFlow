@@ -27,6 +27,13 @@ public sealed class GoldfishToolTests
         Assert.Equal(new[] { 3, 4, 5 }, data.GetProperty("pods").EnumerateArray()
             .Select(pod => pod.GetProperty("bracket").GetInt32()));
         var packet = json.RootElement.GetProperty("packet").GetString()!;
+        JsonElement coverage = data.GetProperty("coverage");
+        Assert.Equal(1, coverage.GetProperty("nonlandCopies").GetInt32());
+        Assert.Equal(1, coverage.GetProperty("fullCopies").GetInt32());
+        Assert.Equal(1d, coverage.GetProperty("share").GetDouble());
+        Assert.Empty(coverage.GetProperty("partialCards").EnumerateArray());
+        Assert.Empty(coverage.GetProperty("noneCards").EnumerateArray());
+        Assert.Contains("Oracle text coverage", packet);
         Assert.Contains("Solo clock", packet);
         Assert.Contains("What beat you", packet);
         Assert.Contains("Cards the simulator could not read", packet);
@@ -100,6 +107,24 @@ public sealed class GoldfishToolTests
     }
 
     [Fact]
+    public async Task CoverageJsonIncludesUnreadLinesAndThePacketWarnsFirst()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true };
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+
+        using var json = fixture.ReadResult();
+        JsonElement coverage = json.RootElement.GetProperty("data").GetProperty("coverage");
+        Assert.Equal(0.5, coverage.GetProperty("share").GetDouble());
+        JsonElement card = Assert.Single(coverage.GetProperty("noneCards").EnumerateArray());
+        Assert.Equal("Combo Piece", card.GetProperty("name").GetString());
+        JsonElement line = Assert.Single(card.GetProperty("lines").EnumerateArray());
+        Assert.Equal("Scry 1.", line.GetProperty("text").GetString());
+        Assert.Equal("Unread", line.GetProperty("status").GetString());
+        Assert.StartsWith("**Win rates are not reliable for this deck.**",
+            json.RootElement.GetProperty("packet").GetString()!);
+    }
+
+    [Fact]
     public async Task UnresolvedLibraryCardStillCountsTowardSixtyCards()
     {
         using var fixture = new Fixture { IncludeUnknown = true };
@@ -156,7 +181,7 @@ public sealed class GoldfishToolTests
         private static readonly ScryfallCard Island = new(
             "Island", null, "Basic Land — Island", "({T}: Add {U}.)", null, null, [], ["U"], null, null, null);
         private static readonly ScryfallCard ComboPiece = new(
-            "Combo Piece", "{0}", "Sorcery", null, null, null, [], [], null, null, null);
+            "Combo Piece", "{0}", "Sorcery", "Scry 1.", null, null, [], [], null, null, null);
 
         private readonly StringWriter _stdout = new();
         private readonly StringWriter _stderr = new();

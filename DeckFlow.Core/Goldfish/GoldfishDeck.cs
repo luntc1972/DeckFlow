@@ -23,6 +23,7 @@ public sealed record GoldfishDeck
         Commanders = Array.AsReadOnly(commanders.ToArray());
         Library = Array.AsReadOnly(library.ToArray());
         Combos = Array.AsReadOnly(combos.ToArray());
+        Coverage = new GoldfishCoverage(Commanders, Library);
         UnmodelledCardNames = Array.AsReadOnly(Commanders.Concat(Library)
             .Where(card => !card.IsModelled)
             .Select(card => card.Name)
@@ -41,4 +42,7 @@ public sealed record GoldfishDeck
 
     /// <summary>Distinct names of cards with no supported gameplay profile.</summary>
     public IReadOnlyList<string> UnmodelledCardNames { get; }
+
+    /// <summary>Oracle reading coverage for this deck.</summary>
+    public GoldfishCoverage Coverage { get; }
 }

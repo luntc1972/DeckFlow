@@ -24,7 +24,7 @@ public static class GoldfishSimulator
             pods[i] = Simulate(deck, options, profiles[i], cancellationToken);
         }
 
-        return new GoldfishReport(solo, pods, deck.UnmodelledCardNames);
+        return new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage);
     }
 
     private static PodResult Simulate(

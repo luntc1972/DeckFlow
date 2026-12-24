@@ -10,6 +10,25 @@ public static class GoldfishReportText
     public static string Format(GoldfishReport report, int skippedCombos)
     {
         var text = new StringBuilder();
+        GoldfishCoverage coverage = report.Coverage;
+        var reasons = new List<string>();
+        if (coverage.Share < GoldfishCoverage.ReliableShare)
+        {
+            reasons.Add(FormattableString.Invariant(
+                $"Only {coverage.Share:P1} of nonland copies are fully read."));
+        }
+
+        if (coverage.IncompleteCommanders.Count > 0)
+        {
+            reasons.Add($"Commander text is incompletely read for {string.Join(", ", coverage.IncompleteCommanders)}.");
+        }
+
+        if (reasons.Count > 0)
+        {
+            text.AppendLine($"**Win rates are not reliable for this deck.** {string.Join(" ", reasons)}");
+            text.AppendLine();
+        }
+
         text.AppendLine("# Commander goldfish report");
         text.AppendLine();
         text.AppendLine("Each row shows your results against three simulated opponents. Your typical win turn counts only games you won. The table's clock is when the first opponent typically wins if you do nothing. For that clock, a game with no winner by turn 20 counts as turn 21.");
@@ -45,6 +64,12 @@ public static class GoldfishReportText
             ? "None flagged."
             : string.Join(", ", report.UnmodelledCardNames));
         text.AppendLine();
+        text.AppendLine("## Oracle text coverage");
+        text.AppendLine(FormattableString.Invariant(
+            $"Fully read nonland copies — {coverage.FullCopies}/{coverage.NonlandCopies} ({coverage.Share:P1})."));
+        text.AppendLine($"Partial — {CardNames(coverage.PartialCards)}.");
+        text.AppendLine($"None — {CardNames(coverage.NoneCards)}.");
+        text.AppendLine();
         text.AppendLine("## Assumptions and limits");
         text.AppendLine(report.Assumptions);
         text.AppendLine("Spacecraft limits — Activated charge abilities such as Warp Core are omitted, as are unsupported ship abilities such as discover, free casts, phasing and reveal-until effects. Searches cover the library only because the simulator has no graveyard.");
@@ -53,6 +78,9 @@ public static class GoldfishReportText
         text.AppendLine("What changes to the deck or how I play it would most improve my chances at the bracket I want to play?");
         return text.ToString();
     }
+
+    private static string CardNames(IReadOnlyList<GoldfishCoverage.Card> cards) =>
+        cards.Count == 0 ? "none" : string.Join(", ", cards.Select(card => card.Name));
 
     private static string WinTurns(PodResult result) => result.WinTurns is { } turns
         ? string.Create(CultureInfo.InvariantCulture, $"{turns.Median:0.#} ({turns.First:0.#}–{turns.Third:0.#})")
