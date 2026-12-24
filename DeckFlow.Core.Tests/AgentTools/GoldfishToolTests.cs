@@ -2,12 +2,17 @@ using System.CommandLine;
 using System.Net;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Commands;
+using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Tests.Goldfish;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Goldfish;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using RestSharp;
 using Xunit;
 
@@ -284,10 +289,308 @@ public sealed class GoldfishToolTests
         }
     }
 
+    private const string DrawReading = """
+        [{"card":"Combo Piece","line":"You get a poison counter.","outcome":"effects",
+          "effects":[{"kind":"draw","trigger":"resolution","amount":1}]}]
+        """;
+
+    private const string NoReadingInForce = """
+        [{"card":"Combo Piece","line":"You get a poison counter.","outcome":"cannot be expressed"}]
+        """;
+
+    [Fact]
+    public async Task ImportedReadingsAreSavedReusedAndComparedAtTheSameSeed()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, DrawReading);
+
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3 --seed 100 --no-ai-cards"));
+        using var baseline = fixture.ReadResult();
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --seed 100 --ai-cards \"{path}\""));
+        using var imported = fixture.ReadResult();
+        Assert.True(File.Exists(fixture.SavedPath));
+        File.Delete(path);
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3 --seed 100"));
+        using var reused = fixture.ReadResult();
+        Assert.Equal(imported.RootElement.GetRawText(), reused.RootElement.GetRawText());
+
+        var data = imported.RootElement.GetProperty("data");
+        var baseData = baseline.RootElement.GetProperty("data");
+        Assert.Equal(baseData.GetProperty("solo").GetProperty("winRate").GetDouble(),
+            data.GetProperty("solo").GetProperty("winRateWithoutReadings").GetDouble());
+        Assert.Equal(Assert.Single(baseData.GetProperty("pods").EnumerateArray()).GetProperty("winRate").GetDouble(),
+            Assert.Single(data.GetProperty("pods").EnumerateArray()).GetProperty("winRateWithoutReadings").GetDouble());
+        Assert.Equal("Combo Piece", Assert.Single(data.GetProperty("aiReadCards").EnumerateArray()).GetString());
+        Assert.Equal(1, data.GetProperty("codeReadFullCopies").GetInt32());
+        Assert.Equal(2, data.GetProperty("coverage").GetProperty("fullCopies").GetInt32());
+        string description = Assert.Single(data.GetProperty("appliedReadings").EnumerateArray()).GetString()!;
+        Assert.StartsWith("Combo Piece: ", description);
+        string packet = imported.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains("Win rate without AI readings", packet);
+        Assert.Contains("AI-read cards — Combo Piece", packet);
+        Assert.Contains(description, packet);
+
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3 --seed 100 --no-ai-cards"));
+        using var ignored = fixture.ReadResult();
+        Assert.Equal(baseline.RootElement.GetRawText(), ignored.RootElement.GetRawText());
+    }
+
+    [Fact]
+    public async Task NoReadingInForceKeepsMarkdownAndJsonByteIdentical()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true };
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+        using var baseline = fixture.ReadResult();
+
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, NoReadingInForce);
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var imported = fixture.ReadResult();
+        Assert.True(File.Exists(fixture.SavedPath));
+        Assert.Equal(baseline.RootElement.GetProperty("packet").GetString(), imported.RootElement.GetProperty("packet").GetString());
+        Assert.Equal(baseline.RootElement.GetProperty("data").GetRawText(), imported.RootElement.GetProperty("data").GetRawText());
+        var data = imported.RootElement.GetProperty("data");
+        Assert.False(data.TryGetProperty("appliedReadings", out _));
+        Assert.False(data.GetProperty("solo").TryGetProperty("winRateWithoutReadings", out _));
+    }
+
+    [Theory]
+    [InlineData("malformed")]
+    [InlineData("oversized")]
+    [InlineData("null")]
+    [InlineData("duplicate")]
+    public async Task InvalidImportsStopTheRunAndSaveNothing(string kind)
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true, PrepareOnly = true };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        string contents = kind switch
+        {
+            "oversized" => new string(' ', GoldfishReadingReader.MaxCharacters + 1),
+            "null" => "[null]",
+            "duplicate" => "[" + DrawReading[1..^1] + "," + DrawReading[1..^1] + "]",
+            _ => "[{",
+        };
+        await File.WriteAllTextAsync(path, contents);
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync($"--ai-cards \"{path}\""));
+        using var json = fixture.ReadResult();
+        Assert.Equal("input", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+        Assert.Contains("Invalid AI card readings", fixture.Error);
+        Assert.False(File.Exists(fixture.SavedPath));
+    }
+
+    [Theory]
+    [InlineData("malformed")]
+    [InlineData("oversized")]
+    [InlineData("null")]
+    [InlineData("duplicate")]
+    public async Task InvalidSavedFileIsIgnoredAndPreservedByteForByte(string kind)
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true };
+        string entry = $$"""{"oracleHash":"{{new string('A', 64)}}","reading":{{DrawReading[1..^1]}}}""";
+        string contents = kind switch
+        {
+            "oversized" => new string(' ', GoldfishReadingReader.MaxCharacters + 1),
+            "null" => $$"""[{"oracleHash":"{{new string('A', 64)}}","reading":null}]""",
+            "duplicate" => $"[{entry},{entry}]",
+            _ => "[{",
+        };
+        await File.WriteAllTextAsync(fixture.SavedPath, contents);
+        byte[] original = await File.ReadAllBytesAsync(fixture.SavedPath);
+
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+        using var ignored = fixture.ReadResult();
+        Assert.Contains("Saved AI card readings were ignored", Warning(ignored));
+        Assert.False(ignored.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
+
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, DrawReading);
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var imported = fixture.ReadResult();
+        Assert.Contains("New AI card readings were not saved.", fixture.Error);
+        Assert.True(imported.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
+        Assert.Equal(original, await File.ReadAllBytesAsync(fixture.SavedPath));
+    }
+
+    [Fact]
+    public async Task ChangedOracleTextMakesSavedReadingStaleEvenWhenItsLineStillMatches()
+    {
+        using var first = new Fixture { IncludeComboPiece = true };
+        string path = Path.Combine(first.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, DrawReading);
+        Assert.Equal(0, await first.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+
+        using var changed = new Fixture { IncludeComboPiece = true, ComboOracleText = "You get a poison counter.\nMark the next signal." };
+        File.Copy(first.SavedPath, changed.SavedPath);
+        Assert.Equal(0, await changed.InvokeAsync("--bracket 3"));
+        using var stale = changed.ReadResult();
+        Assert.Contains("saved AI card reading is stale", Warning(stale));
+        Assert.False(stale.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
+        Assert.Equal(await File.ReadAllBytesAsync(first.SavedPath), await File.ReadAllBytesAsync(changed.SavedPath));
+    }
+
+    [Fact]
+    public async Task ImportedReadingWithAnObsoleteLineWarnsAndIsNotSaved()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true, ComboOracleText = "Mark the next signal." };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, DrawReading);
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var json = fixture.ReadResult();
+        Assert.Contains("Found 0", Warning(json));
+        Assert.False(json.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
+        Assert.False(File.Exists(fixture.SavedPath));
+    }
+
+    [Theory]
+    [InlineData("--ai-brief --no-ai-cards")]
+    [InlineData("--ai-brief --ai-cards unused.json")]
+    [InlineData("--no-ai-cards --ai-cards unused.json")]
+    public async Task ReadingOptionsAreMutuallyExclusive(string arguments)
+    {
+        using var fixture = new Fixture { PrepareOnly = true };
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(arguments));
+        using var json = fixture.ReadResult();
+        Assert.Equal("input", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+        Assert.Contains("mutually exclusive", fixture.Error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BriefUsesOnlyPreparationAndLabelsKeywordLookups(bool allFail)
+    {
+        const string line = "Mark the signals for flying, prowess, kicker, flash, and proliferate.";
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            ComboOracleText = line,
+            PrepareOnly = true,
+            Lookup = allFail ? null : name => name switch
+            {
+                "Flying" => Rule(name, "702.9", "Exact rules section"),
+                "Prowess" => Rule(name, "702.108", "Glossary entry"),
+                "Kicker" => Rule(name, "702.33", "Referenced in rule text"),
+                "Flash" => Rule(name, "0.0", "Exact rules section"),
+                _ => throw new InvalidOperationException("Invented lookup failure."),
+            },
+        };
+        Assert.Equal(0, await fixture.InvokeAsync("--ai-brief"));
+        using var json = fixture.ReadResult();
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("data").ValueKind);
+        string packet = json.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains(line, packet);
+        Assert.Contains("JSON schema", packet);
+        Assert.Contains("Spacecraft charge requirements", packet);
+        Assert.Contains("Proliferate (701.34) — background; defining rule missing", packet);
+        Assert.Equal(new[] { "Flash", "Flying", "Kicker", "Proliferate", "Prowess" }, fixture.LookupRequests.Order().ToArray());
+        if (allFail)
+        {
+            Assert.Contains("Flying (702.9) — background; defining rule missing", packet);
+        }
+        else
+        {
+            Assert.Contains("Flying (702.9) — defining rule", packet);
+            Assert.Contains("Prowess (702.108) — background; defining rule missing", packet);
+            Assert.Contains("Kicker (702.33) — background; defining rule missing", packet);
+            Assert.Contains("Flash (0.0) — background; defining rule missing", packet);
+        }
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.DataDirectory));
+    }
+
+    [Fact]
+    public async Task BriefPropagatesCancellationDuringLookup()
+    {
+        var deck = GoldfishCardProfilerTests.Profile(
+            GoldfishCardProfilerTests.Card("Signals", "Sorcery", "Mark the signals for flying and prowess."));
+        using var cancellation = new CancellationTokenSource();
+        using var fixture = new Fixture
+        {
+            Lookup = _ =>
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("Expected cancellation.");
+            },
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            GoldfishBrief.BuildAsync(deck, fixture, NullLogger.Instance, cancellation.Token));
+        Assert.Single(fixture.LookupRequests);
+    }
+
+    [Fact]
+    public async Task WebServiceAppliesReadingsWithoutWritingFiles()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true };
+        var result = await fixture.RunServiceAsync();
+        Assert.Single(result.Report.ReadingComparison!.AppliedReadings);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.DataDirectory));
+    }
+
+    [Fact]
+    public async Task ImportReplacesTheSameNormalizedLineAndPreservesOtherReadings()
+    {
+        const string first = "Mark the first signal.";
+        const string second = "Mark the second signal.";
+        using var fixture = new Fixture { IncludeComboPiece = true, ComboOracleText = $"{first}\n{second}" };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, $"[{DrainReading(first, 1)},{DrainReading(second, 2)}]");
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+
+        await File.WriteAllTextAsync(path, $"[{DrainReading("Mark  the first signal.", 3)}]");
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(fixture.SavedPath));
+        Assert.Equal(new[] { 2, 3 }, saved.RootElement.EnumerateArray().Select(entry =>
+            Assert.Single(entry.GetProperty("reading").GetProperty("effects").EnumerateArray()).GetProperty("amount").GetInt32()).Order());
+        using var json = fixture.ReadResult();
+        Assert.Equal(2, json.RootElement.GetProperty("data").GetProperty("appliedReadings").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task MergeRejectsACombinedSetThatExceedsTheCardLimit()
+    {
+        const string first = "Mark the first signal.";
+        const string second = "Mark the second signal.";
+        using var fixture = new Fixture { IncludeComboPiece = true, ComboOracleText = $"{first}\n{second}" };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, $"[{DrainReading(first, 3)}]");
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        byte[] before = await File.ReadAllBytesAsync(fixture.SavedPath);
+
+        await File.WriteAllTextAsync(path, $"[{DrainReading(second, 3)}]");
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        Assert.Contains("Merged AI card readings are invalid", fixture.Error);
+        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.SavedPath));
+    }
+
+    private static string DrainReading(string line, int amount) => $$"""
+        {"card":"Combo Piece","line":"{{line}}","outcome":"effects",
+         "effects":[{"kind":"drain","trigger":"resolution","amount":{{amount}},"opponents":"each"}]}
+        """;
+
+    private static MechanicLookupResult Rule(string name, string number, string matchType) =>
+        new(name, true, name, number, matchType, "Invented rule text.", "Invented summary.", "https://example.test", null);
+
+    private sealed class PreparationOnly(GoldfishPodService service) : IGoldfishPodService
+    {
+        public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default) =>
+            service.PrepareAsync(deckSource, commander, cancellationToken);
+
+        public Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
+            CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>
+            throw new InvalidOperationException("The simulator must not start.");
+
+        public Task<GoldfishPodResult> RunAsync(GoldfishPreparedDeck prepared, GoldfishOptions options,
+            CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>
+            throw new InvalidOperationException("The simulator must not start.");
+    }
+
     private static string Warning(JsonDocument json) =>
         Assert.Single(json.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
 
-    private sealed class Fixture : IDisposable, IDeckEntryLoader, IScryfallCardResolver, ICommanderSpellbookService
+    private sealed class Fixture : IDisposable, IDeckEntryLoader, IScryfallCardResolver, ICommanderSpellbookService, IMechanicLookupService
     {
         private static readonly ScryfallCard Commander = new(
             "Test Commander", "{0}", "Legendary Creature — Fish", null, "0", "1", [], [], null, null, null);
@@ -298,6 +601,13 @@ public sealed class GoldfishToolTests
 
         private readonly StringWriter _stdout = new();
         private readonly StringWriter _stderr = new();
+        public string DataDirectory { get; } = Directory.CreateTempSubdirectory("goldfish-tests-").FullName;
+        public string SavedPath => Path.Combine(DataDirectory, "goldfish-card-readings.json");
+        public bool PrepareOnly { get; init; }
+        public string? ComboOracleText { get; init; }
+        public Func<string, MechanicLookupResult>? Lookup { get; init; }
+        public List<string> LookupRequests { get; } = [];
+
         public string Error => _stdout.ToString() + _stderr;
         public bool OmitCommander { get; init; }
         public bool OmitCommanderFromLookup { get; init; }
@@ -312,14 +622,31 @@ public sealed class GoldfishToolTests
 
         public async Task<int> InvokeAsync(string arguments = "", int? games = 100)
         {
+            _stdout.GetStringBuilder().Clear();
+            _stderr.GetStringBuilder().Clear();
             using var stdin = new StringReader("60 Island");
             var root = new RootCommand
             {
                 AgentToolCommands.Build(BuildHost, (_, _) => Task.CompletedTask,
-                    name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null, _stdout, _stderr, stdin),
+                    name => name == "MTG_DATA_DIR" ? DataDirectory : null, _stdout, _stderr, stdin),
             };
             string gameOption = games is int count ? $"--games {count}" : "";
             return await root.InvokeAsync($"tool goldfish --knowledge-source local --deck - {gameOption} {arguments}");
+        }
+
+        public Task<MechanicLookupResult> LookupAsync(string mechanicName, CancellationToken cancellationToken = default)
+        {
+            LookupRequests.Add(mechanicName);
+            return Task.FromResult(Lookup?.Invoke(mechanicName) ?? throw new InvalidOperationException("Invented lookup failure."));
+        }
+
+        public async Task<GoldfishPodResult> RunServiceAsync()
+        {
+            await using var host = BuildHost(new(AgentKnowledgeSource.Local, DataDirectory, AgentToolInvocation.DefaultContentRoot, null));
+            await using var scope = host.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<IGoldfishPodService>();
+            return await service.RunAsync("60 Island", new GoldfishOptions { Brackets = [3], Games = 100 },
+                readings: GoldfishReadingReader.Read(DrawReading));
         }
 
         public JsonDocument ReadResult() => JsonDocument.Parse(_stdout.ToString());
@@ -332,6 +659,12 @@ public sealed class GoldfishToolTests
             services.AddSingleton<IDeckEntryLoader>(this);
             services.AddSingleton<IScryfallCardResolver>(this);
             services.AddSingleton<ICommanderSpellbookService>(this);
+            services.AddSingleton<IMechanicLookupService>(this);
+            if (PrepareOnly)
+            {
+                services.AddSingleton<IGoldfishPodService>(provider =>
+                    new PreparationOnly(ActivatorUtilities.CreateInstance<GoldfishPodService>(provider)));
+            }
             return services.BuildServiceProvider();
         }
 
@@ -377,7 +710,7 @@ public sealed class GoldfishToolTests
 
             if (IncludeComboPiece)
             {
-                cards.Add(ComboPiece);
+                cards.Add(ComboOracleText is null ? ComboPiece : ComboPiece with { OracleText = ComboOracleText });
             }
 
             if (Payoff is not null)
@@ -421,6 +754,7 @@ public sealed class GoldfishToolTests
         {
             _stdout.Dispose();
             _stderr.Dispose();
+            Directory.Delete(DataDirectory, recursive: true);
         }
 
         private static DeckEntry Entry(string name, int quantity, string board = "mainboard") => new()

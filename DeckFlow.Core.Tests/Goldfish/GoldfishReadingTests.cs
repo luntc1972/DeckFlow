@@ -186,12 +186,17 @@ public sealed class GoldfishReadingTests
     [Fact]
     public void AppliedDeckProducesTheSameReportAtTheSameSeed()
     {
-        var applied = Apply(MixedDeck(), Reading("Fixture", MixedLine, "effects", DrawEffect));
+        GoldfishDeck deck = MixedDeck();
+        var applied = Apply(deck, Reading("Fixture", MixedLine, "effects", DrawEffect));
         Assert.Single(applied.AppliedReadings);
         var options = new GoldfishOptions { Brackets = [3], Games = 100, Seed = 123 };
-        string first = GoldfishReportText.Format(GoldfishSimulator.Run(applied.Deck, options), []);
-        string second = GoldfishReportText.Format(GoldfishSimulator.Run(applied.Deck, options), []);
-        Assert.Equal(first, second);
+        var first = GoldfishSimulator.RunWithReadings(deck, applied, options);
+        var second = GoldfishSimulator.RunWithReadings(deck, applied, options);
+        Assert.Equal(GoldfishReportText.Format(first, []), GoldfishReportText.Format(second, []));
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(second));
+        var baseline = GoldfishSimulator.Run(deck, options);
+        Assert.Equal(baseline.Solo.WinRate, first.ReadingComparison!.SoloWinRateWithoutReadings);
+        Assert.Equal(Assert.Single(baseline.Pods).WinRate, Assert.Single(first.ReadingComparison.PodWinRatesWithoutReadings));
     }
 
     private static GoldfishDeck MixedDeck() => Profile(Card("Fixture", "Sorcery", MixedLine + "\n" + FullLine));
