@@ -53,6 +53,8 @@ public sealed class GoldfishCardProfilerTests
         Assert.False(recovery.EntersUntapped);
         Assert.Equal(new Mana(ColorMask.Green, 1), recovery.LandMana);
         Assert.Equal(0, recovery.PermanentMana.Amount);
+        Assert.Equal(new[] { GoldfishLineStatus.Unread, GoldfishLineStatus.Read, GoldfishLineStatus.Read },
+            recovery.Lines.Select(line => line.Status));
         Assert.Equal(2, recovery.CastingCost.Generic);
         Assert.Equal(ColorMask.Green, Assert.Single(recovery.CastingCost.Symbols).Colors);
     }
@@ -251,6 +253,80 @@ public sealed class GoldfishCardProfilerTests
         Assert.Equal(Destination.LibraryTop, deck.Library[5].Search?.Destination);
         Assert.Contains(new Effect(EffectKind.Treasure, Trigger.Resolution, 2), deck.Library[6].Effects);
         Assert.Contains(new Effect(EffectKind.Treasure, Trigger.SelfAttack, 1), deck.Library[7].Effects);
+    }
+
+    [Theory]
+    [InlineData("", GoldfishCardStatus.Full)]
+    [InlineData("Flying, reach", GoldfishCardStatus.Full)]
+    [InlineData("Flying, annihilator 2", GoldfishCardStatus.Partial)]
+    [InlineData("Annihilator 2", GoldfishCardStatus.None)]
+    [InlineData("(Draw a card.)", GoldfishCardStatus.Full)]
+    public void CreatureReadingStatusIgnoresReminderText(string text, GoldfishCardStatus expected)
+    {
+        var creature = Profile(Card("Test Creature", "Creature", text, "{1}", 1)).Library[0];
+
+        Assert.Equal(expected, creature.ReadingStatus);
+        if (expected == GoldfishCardStatus.Full && text != "Flying, reach")
+        {
+            Assert.Empty(creature.Lines);
+        }
+    }
+
+    [Theory]
+    [InlineData("Draw a card, then discard a card.")]
+    [InlineData("Destroy target creature. Discard a card.")]
+    public void ReadingOneInstructionDoesNotClaimItsRiders(string text)
+    {
+        var card = Profile(Card("Test Spell", "Sorcery", text, "{1}", 1)).Library[0];
+
+        Assert.Equal(GoldfishCardStatus.Partial, card.ReadingStatus);
+        Assert.Equal(GoldfishLineStatus.PartlyRead, Assert.Single(card.Lines).Status);
+    }
+
+    [Fact]
+    public void ExistingReadersCoverSupportedInstructions()
+    {
+        var rock = Card("Test Rock", "Artifact", "{T}: Add {C}.", "{1}", 1)
+            with
+        {
+            ProducedMana = ["C"],
+        };
+        var deck = Profile(
+            Card("Test Removal", "Instant", "Destroy target creature.", "{1}{B}", 2),
+            rock,
+            Card("Test Tutor", "Sorcery", "Search your library for a creature card, reveal it, put it into your hand, then shuffle.", "{1}{G}", 2),
+            Card("Test Ship", "Artifact — Spacecraft", "Station (Tap a creature you control.)\n3+ | Flying\n6+ | Haste, vigilance", "{3}", 3));
+        Assert.All(deck.Library.Take(4), card =>
+        {
+            Assert.NotEmpty(card.Lines);
+            Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
+        });
+    }
+
+    [Fact]
+    public void LandEntryAndSupportedLandfallAreRead()
+    {
+        var land = Card("Test Gate", "Land", "This land enters tapped.\n{T}: Add {G}.", "", 0)
+            with
+        {
+            ProducedMana = ["G"],
+        };
+        var deck = Profile(land, Card("Test Landfall", "Enchantment",
+            "Landfall — Whenever a land you control enters, draw a card.", "{1}{G}", 2));
+
+        Assert.All(deck.Library.Take(2), card => Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus));
+        Assert.Equal(Trigger.Landfall, Assert.Single(deck.Library[1].Effects).Trigger);
+    }
+
+    [Fact]
+    public void EffectsKeepTheirSourceLineIndexes()
+    {
+        var card = Profile(Card("Test Spell", "Sorcery",
+            "(Reminder text.)\nDraw a card and create a Treasure token.\nScry 1.\nEach opponent loses 2 life.", "{1}", 1)).Library[0];
+
+        Assert.Equal(new[] { 0, 0, 2 }, card.EffectLineIndexes);
+        Assert.Equal(new[] { GoldfishLineStatus.Read, GoldfishLineStatus.Unread, GoldfishLineStatus.Read },
+            card.Lines.Select(line => line.Status));
     }
 
     internal static GoldfishDeck Profile(params ScryfallCardData[] cards)

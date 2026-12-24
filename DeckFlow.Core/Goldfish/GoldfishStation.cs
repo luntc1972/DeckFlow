@@ -36,14 +36,16 @@ internal static class GoldfishStation
         return new StationProfile(tiers.AsReadOnly(), power.HasValue && tiers.Count > 0 ? tiers.Max() : null);
     }
 
-    internal static int SelfCharge(string text, string cardName)
+    internal static int SelfCharge(string text, string cardName, out int readEnd)
     {
         Match match = Charge.Match(text);
         string target = match.Groups["target"].Value;
-        return target.StartsWith("this ", StringComparison.OrdinalIgnoreCase)
+        int amount = target.StartsWith("this ", StringComparison.OrdinalIgnoreCase)
             || target.Equals(cardName, StringComparison.OrdinalIgnoreCase)
             || target.Equals(cardName.Split(',')[0], StringComparison.OrdinalIgnoreCase)
             ? GoldfishOracle.Count(match.Groups["count"].Value) : 0;
+        readEnd = amount > 0 ? match.Index + match.Length : 0;
+        return amount;
     }
 
     internal static int EntryCharge(string text)

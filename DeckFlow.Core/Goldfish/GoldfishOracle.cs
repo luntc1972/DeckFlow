@@ -38,7 +38,7 @@ internal static class GoldfishOracle
         @"^(?<other>other )?creatures you control get \+(?<power>[0-9]{1,3}|X)/[+-]?[0-9X]{1,3}(?<temporary> until end of turn)?");
     private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards\b");
 
-    private static readonly Regex ActionBoundary = Pattern(
+    internal static readonly Regex ActionBoundary = Pattern(
         @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put)\b)");
     private static readonly Regex CounterPump = Pattern(
         $@"^put (?<count>{Number}) \+1/\+1 counters? on each creature you control\b");
@@ -118,39 +118,66 @@ internal static class GoldfishOracle
         };
     }
 
-    internal static (Match Match, Trigger Timing, int Charge) FindSearch(
-        IEnumerable<(Trigger Timing, string Text, int Charge)> abilities)
+    internal static (Match Match, Trigger Timing, int Charge, int LineIndex) FindSearch(
+        IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex)> abilities)
     {
-        foreach (var (timing, text, charge) in abilities)
+        foreach (var (timing, text, charge, lineIndex) in abilities)
         {
             if (timing is Trigger.Resolution or Trigger.EntersOrAttacks)
             {
                 Match search = LibrarySearch.Match(text);
                 if (search.Success)
                 {
-                    return (search, timing, charge);
+                    return (search, timing, charge, lineIndex);
                 }
             }
         }
 
-        return (Match.Empty, Trigger.Resolution, 0);
+        return (Match.Empty, Trigger.Resolution, 0, -1);
     }
 
-    internal static IReadOnlyList<Effect> Effects(IEnumerable<(Trigger Timing, string Text, int Charge)> abilities, string cardName, bool hasXCost)
+    internal static IReadOnlyList<Effect> Effects(
+        IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex)> abilities,
+        string cardName, bool hasXCost, out IReadOnlyList<int> lineIndexes,
+        out Dictionary<int, List<(int Start, int End)>> reads)
     {
         var effects = new List<Effect>();
-        foreach (var (timing, text, charge) in abilities)
+        var indexes = new List<int>();
+        reads = new();
+        foreach (var (timing, text, charge, lineIndex) in abilities)
         {
             if (timing == Trigger.EntersOrAttacks && RevealTop.IsMatch(text))
             {
                 effects.Add(new Effect(EffectKind.RevealTop, timing, 0) { MinimumCharge = charge });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
                 continue;
             }
 
             int first = effects.Count;
+            int offset = 0;
+            var spans = new List<(int Start, int End)>();
             foreach (string instruction in ActionBoundary.Split(text))
             {
-                AddEffect(effects, timing, instruction.Trim(), cardName, hasXCost);
+                string action = instruction.Trim();
+                if (action.Length == 0)
+                {
+                    continue;
+                }
+
+                int start = text.IndexOf(action, offset, StringComparison.Ordinal);
+                offset = start + action.Length;
+                int length = AddEffect(effects, timing, action, cardName, hasXCost);
+                if (length > 0)
+                {
+                    spans.Add((start, start + length));
+                }
+            }
+
+            if (effects.Count > first)
+            {
+                reads.Add(lineIndex, spans);
+                indexes.AddRange(Enumerable.Repeat(lineIndex, effects.Count - first));
             }
 
             for (int i = first; charge > 0 && i < effects.Count; i++)
@@ -159,14 +186,17 @@ internal static class GoldfishOracle
             }
         }
 
+        lineIndexes = indexes.AsReadOnly();
         return effects.AsReadOnly();
     }
 
-    internal static IEnumerable<(Trigger Timing, string Text, int Charge)> Abilities(string text, string cardName, bool spacecraft)
+    internal static IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex)> Abilities(
+        IReadOnlyList<string> lines, string cardName, bool spacecraft)
     {
         int charge = 0;
-        foreach (string line in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
+            string line = lines[lineIndex];
             string ability = line;
             if (spacecraft && GoldfishStation.TryTier(line, out int threshold, out string tierText))
             {
@@ -185,15 +215,16 @@ internal static class GoldfishOracle
                 : Trigger.Resolution;
             if (timing is not null)
             {
-                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge);
+                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge, lineIndex);
             }
         }
     }
 
-    private static void AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost)
+    private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost)
     {
         Match draw = Draw.Match(text);
         Match treasure = Treasure.Match(text);
+        int readEnd = treasure.Length;
         if (treasure.Success)
         {
             effects.Add(new Effect(EffectKind.Treasure, timing, Count(treasure.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(treasure, "count") });
@@ -209,7 +240,8 @@ internal static class GoldfishOracle
 
         if (timing == Trigger.CombatDamage)
         {
-            if (DamageDraw.IsMatch(text))
+            Match damageDraw = DamageDraw.Match(text);
+            if (damageDraw.Success)
             {
                 effects.Add(new Effect(EffectKind.Draw, timing, 0) { AmountFromDamage = true });
             }
@@ -218,10 +250,10 @@ internal static class GoldfishOracle
                 effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value)));
             }
 
-            return;
+            return Math.Max(readEnd, Math.Max(damageDraw.Length, draw.Length));
         }
 
-        int charge = GoldfishStation.SelfCharge(text, cardName);
+        int charge = GoldfishStation.SelfCharge(text, cardName, out int chargeEnd);
         if (charge > 0)
         {
             effects.Add(new Effect(EffectKind.Charge, timing, charge));
@@ -258,6 +290,9 @@ internal static class GoldfishOracle
                 UntilEndOfTurn: temporary)
             { ExcludesSource = pump.Groups["other"].Success, SpacecraftOnly = pump.Groups["ship"].Success, AmountFromX = hasXCost && IsX(pump, "power") });
         }
+
+        return Math.Max(Math.Max(Math.Max(readEnd, chargeEnd), Math.Max(draw.Length, tokens.Length)),
+            Math.Max(Math.Max(drain.Index + drain.Length, counters.Length), pump.Length));
     }
 
     private static Trigger? GetTrigger(string prefix, string condition, string cardName)

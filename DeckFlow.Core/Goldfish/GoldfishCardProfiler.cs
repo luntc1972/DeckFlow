@@ -8,7 +8,7 @@ using ColorMask = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Builds gameplay profiles from resolved and unresolved deck entries.</summary>
-public static class GoldfishCardProfiler
+public static partial class GoldfishCardProfiler
 {
     private static readonly Regex QuotedOrReminder = Pattern(
         @"""[^""]{0,2000}""|“[^”]{0,2000}”|\([^()]{0,1000}\)");
@@ -88,13 +88,39 @@ public static class GoldfishCardProfiler
         bool counterspell = DeckStatClassifier.IsCounterspellCard(text);
         bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
         bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
-        var abilities = GoldfishOracle.Abilities(text, fact.Name, spacecraft).ToArray();
-        var (searchAbility, searchTiming, searchCharge) = GoldfishOracle.FindSearch(abilities);
+        string[] frontLines = OracleLines(text);
+        var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft).ToArray();
+        var (searchAbility, searchTiming, searchCharge, searchLine) = GoldfishOracle.FindSearch(abilities);
         var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) =
             searchTiming == Trigger.Resolution && searchCharge == 0 ? GoldfishOracle.LandRamp(searchAbility) : default;
         Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility, searchTiming, searchCharge);
         bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
-        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost);
+        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
+            out IReadOnlyList<int> effectLineIndexes, out var reads);
+        if (search is not null || toBattlefield + toHand > 0)
+        {
+            if (!reads.TryGetValue(searchLine, out var spans))
+            {
+                reads.Add(searchLine, spans = new());
+            }
+
+            spans.Add((searchAbility.Index, searchAbility.Index + searchAbility.Length));
+        }
+
+        foreach (var ability in abilities)
+        {
+            if (!reads.TryGetValue(ability.LineIndex, out var spans))
+            {
+                continue;
+            }
+
+            int prefixLength = frontLines[ability.LineIndex].Length - ability.Text.Length;
+            for (int index = 0; index < spans.Count; index++)
+            {
+                var (start, end) = spans[index];
+                spans[index] = (start == 0 ? 0 : start + prefixLength, end + prefixLength);
+            }
+        }
         bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines)
             || DeckStatClassifier.IsProtectionCard(fact.Name, text));
         ColorMask colors = fact.ProducedMana.Aggregate(ColorMask.None,
@@ -135,7 +161,7 @@ public static class GoldfishCardProfiler
             answers |= Answer.Destroy;
         }
 
-        return new GoldfishCard
+        var profile = new GoldfishCard
         {
             Name = fact.Name,
             ManaValue = fact.ManaValue,
@@ -175,10 +201,24 @@ public static class GoldfishCardProfiler
             HasTapAbility = TapAbility.IsMatch(text),
             Search = search,
             Effects = effects,
+            EffectLineIndexes = effectLineIndexes,
             IsModelled = hasLandFace || creature || spacecraft || permanentMana.Amount > 0 || ritualMana.Amount > 0 || sacrificeMana.Amount > 0
                 || toBattlefield + toHand > 0 || search is not null || effects.Count > 0
                 || targeted || sweeper || boardProtection || answers != Answer.None,
         };
+        var lines = frontLines.Select((line, index) =>
+            ReadLine(profile, fact.TypeLine, line, reads.GetValueOrDefault(index), land is not null && isLand));
+        if (fact.FaceOracleTexts.Count > 1)
+        {
+            lines = lines.Concat(fact.FaceOracleTexts.Skip(1).SelectMany((face, index) =>
+            {
+                bool landFace = index == 0 && !isLand && land is not null && fact.LandFaceOracleText is not null;
+                return OracleLines(QuotedOrReminder.Replace(face, ""))
+                    .Select(line => ReadLine(profile, fact.TypeLine, line, null, landFace, backFace: true));
+            }));
+        }
+
+        return profile with { Lines = Array.AsReadOnly(lines.ToArray()) };
     }
 
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>

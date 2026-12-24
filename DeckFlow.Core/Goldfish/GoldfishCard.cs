@@ -102,6 +102,19 @@ public sealed record GoldfishCard
     /// <summary>Supported effects and their triggers.</summary>
     public IReadOnlyList<Effect> Effects { get; init; } = Array.Empty<Effect>();
 
+    /// <summary>Zero-based source line indexes, in the same order as <see cref="Effects"/>.</summary>
+    public IReadOnlyList<int> EffectLineIndexes { get; init; } = Array.Empty<int>();
+
+    /// <summary>Oracle lines and their reading status.</summary>
+    public IReadOnlyList<GoldfishOracleLine> Lines { get; init; } = Array.Empty<GoldfishOracleLine>();
+
+    /// <summary>Reading status derived from the card's Oracle lines.</summary>
+    public GoldfishCardStatus ReadingStatus => Lines.All(line => line.Status == GoldfishLineStatus.Read)
+        ? GoldfishCardStatus.Full
+        : Lines.All(line => line.Status == GoldfishLineStatus.Unread)
+            ? GoldfishCardStatus.None
+            : GoldfishCardStatus.Partial;
+
     /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
     public bool IsModelled { get; init; }
 
