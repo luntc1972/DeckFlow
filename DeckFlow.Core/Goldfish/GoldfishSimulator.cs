@@ -24,7 +24,11 @@ public static class GoldfishSimulator
             pods[i] = Simulate(deck, options, profiles[i], cancellationToken);
         }
 
-        return new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage);
+        var report = new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage);
+        return deck.Commanders.Concat(deck.Library).Any(card => card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.Proliferate))
+            ? new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage)
+                { Assumptions = report.Assumptions + " Proliferate does not model loyalty counters." }
+            : report;
     }
 
     private static PodResult Simulate(

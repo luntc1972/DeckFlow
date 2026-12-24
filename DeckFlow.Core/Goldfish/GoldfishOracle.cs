@@ -25,6 +25,11 @@ internal static class GoldfishOracle
 
     private static readonly Regex Activation = Pattern(
         @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
+    private static readonly Regex LegendaryCreatureMana = Pattern(
+        @"^tap an untapped legendary creature you control: add one mana of any color\.?$");
+    internal static readonly Regex Cycling = Pattern(@"^cycling (?<cost>(?:\{[0-9WUBRGC/]+\})+)\.?$");
+    internal static readonly Regex Kicker = Pattern(@"^(?:multi)?kicker (?:\{[0-9WUBRGC/]+\})+\.?$");
+    internal static readonly Regex KickedRider = Pattern(@"^if (?:this spell|it) was kicked, .+$");
     private static readonly Regex TapCreatures = Pattern(
         $@"^tap (?<count>{Number}) untapped (?<subtype>[a-z]+)s you control: search your library for a spacecraft card, put it onto the battlefield with (?<charge>{Number}) charge counters on it, then shuffle\.?$");
     private static readonly Regex DeployFromHand = Pattern(
@@ -77,7 +82,7 @@ internal static class GoldfishOracle
     private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards\b");
 
     internal static readonly Regex ActionBoundary = Pattern(
-        @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put|reveal|you draw|you may put)\b)");
+        @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put|reveal|you draw|you may put|investigate|proliferate)\b)");
     private static readonly Regex CounterPump = Pattern(
         $@"^put (?<count>{Number}) \+1/\+1 counters? on each creature you control\b");
 
@@ -200,6 +205,14 @@ internal static class GoldfishOracle
                     continue;
                 }
 
+                if (LegendaryCreatureMana.IsMatch(text))
+                {
+                    effects.Add(new Effect(EffectKind.LegendaryCreatureMana, Trigger.Continuous, 1) { MinimumCharge = charge });
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, text.Length)]);
+                    continue;
+                }
+
                 Match activation = Activation.Match(text);
                 Cost cost = GoldfishCostParser.Parse(activation.Groups["cost"].Value);
                 if (!cost.IsPayable)
@@ -234,9 +247,9 @@ internal static class GoldfishOracle
                 {
                     Match separator = ActionBoundary.Match(action, length);
                     if (separator.Success && separator.Index == length
-                        && LandPlacement(action[(separator.Index + separator.Length)..], timing) is { } lands)
+                        && LandPlacement(action[(separator.Index + separator.Length)..], timing) is { } placement)
                     {
-                        selected[0] = selected[0] with { LandFollowup = lands };
+                        selected[0] = selected[0] with { LandFollowup = placement };
                         length = action.Length;
                     }
                 }
@@ -352,7 +365,8 @@ internal static class GoldfishOracle
                 ability = tierText;
             }
 
-            if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability)))
+            if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability)
+                || LegendaryCreatureMana.IsMatch(ability)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
                 continue;
@@ -367,7 +381,7 @@ internal static class GoldfishOracle
             Trigger? timing = trigger.Success
                 ? GetTrigger(trigger.Groups["prefix"].Value, trigger.Groups["condition"].Value, cardName)
                 : Trigger.Resolution;
-            if (timing is not null)
+            if (timing is not null && !KickedRider.IsMatch(trigger.Success ? trigger.Groups["effect"].Value : ability))
             {
                 yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge, lineIndex, trigger.Success && timing == Trigger.Resolution);
             }
@@ -438,6 +452,33 @@ internal static class GoldfishOracle
         {
             effects.Add(new Effect(EffectKind.UntappedLands, Trigger.Continuous, 0));
             return text.Length;
+        }
+
+        if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
+        {
+            EffectKind kind = text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
+                ? EffectKind.Investigate : EffectKind.Proliferate;
+            effects.Add(new Effect(kind, timing, 1));
+            return text.Length;
+        }
+
+        if (timing == Trigger.Resolution && text.Equals("If you would proliferate, proliferate twice instead", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.DoubleProliferate, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
+        string explorerName = cardName.Split(',')[0];
+        if (timing != Trigger.Resolution || sourceEnters)
+        {
+            if (text.Equals("this creature explores", StringComparison.OrdinalIgnoreCase)
+                || text.Equals(explorerName + " explores", StringComparison.OrdinalIgnoreCase)
+                || (sourceEnters && text.Equals("it explores", StringComparison.OrdinalIgnoreCase)))
+            {
+                effects.Add(new Effect(EffectKind.Explore, timing, 1));
+                return text.Length;
+            }
         }
 
         Match targetCharge = TargetCharge.Match(text);
@@ -546,7 +587,7 @@ internal static class GoldfishOracle
             {
                 AmountFromX = hasXCost && IsX(tokens, "count"),
                 TokenSubtypes = TypedToken.Match(tokens.Value[(tokens.Groups["power"].Index - tokens.Index)..]).Groups["types"]
-                    .Value.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                    .Value,
             });
         }
 
@@ -607,6 +648,11 @@ internal static class GoldfishOracle
         bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
             || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
             || condition.StartsWith("this ", StringComparison.Ordinal);
+        if (condition == "you sacrifice a clue")
+        {
+            return Trigger.ClueSacrificed;
+        }
+
         if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
         {
             return Trigger.CommanderEntersOrAttacks;

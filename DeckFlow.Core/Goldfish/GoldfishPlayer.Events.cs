@@ -126,6 +126,83 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    internal void UseClues()
+    {
+        for (int used = 0; used < 5 && Clues > 0 && !Game.Finished && _triggerEvents < TriggerEventLimit; used++)
+        {
+            if (TopCard < 0 || !Mana.Pay(ClueCost))
+            {
+                break;
+            }
+
+            Clues--;
+            Fire(Trigger.ClueSacrificed);
+            if (!Game.Finished)
+            {
+                Draw(1);
+            }
+        }
+    }
+
+    private static readonly Cost ClueCost = new() { Generic = 2 };
+
+    internal void Proliferate()
+    {
+        int repetitions = 1;
+        foreach (var source in Board)
+        {
+            if (source.Card.Effects.Any(effect => effect.Kind == EffectKind.DoubleProliferate
+                && source.Charge >= effect.MinimumCharge))
+            {
+                repetitions *= 2;
+                if (repetitions >= TriggerEventLimit)
+                {
+                    repetitions = TriggerEventLimit;
+                    break;
+                }
+            }
+        }
+
+        for (int i = 0; i < repetitions && !Game.Finished; i++)
+        {
+            foreach (var permanent in Board)
+            {
+                if ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
+                {
+                    AddCharge(permanent, 1);
+                }
+
+                if (permanent.Creature && permanent.PowerCounters > 0)
+                {
+                    GoldfishEffects.AddPowerCounters(permanent, 1);
+                }
+            }
+
+            foreach (var rival in Game.Rivals)
+            {
+                if (rival.Alive && rival.Poison > 0)
+                {
+                    rival.Poison++;
+                }
+            }
+            Game.CheckOpponents(GoldfishStatistics.Outcome.Combat);
+        }
+    }
+
+    internal void Explore(Permanent creature)
+    {
+        int id = TopCard;
+        if (id >= 0 && Card(id).IsLand)
+        {
+            RemoveTop();
+            Hand.Add(id);
+        }
+        else
+        {
+            GoldfishEffects.AddPowerCounters(creature, 1);
+        }
+    }
+
     internal void CommanderEnteredOrAttacked(Permanent commander)
     {
         if (_hasCommanderEvents && commander.Id >= 0 && commander.Id < CommanderCount)

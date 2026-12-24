@@ -4,6 +4,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishMana(GoldfishPlayer player)
 {
+    private const ManaColor GenericConvoke = (ManaColor)64;
     internal const ManaColor AnyColor = ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green;
 
     private Mana[] _sources = new Mana[104];
@@ -47,11 +48,26 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life);
     }
 
-    internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default, int effectLife = 0)
+    internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
+        int effectLife = 0, bool convoke = false)
     {
         Refresh(unavailable);
+        int manaSources = _sourceCount;
+        if (convoke)
+        {
+            foreach (var creature in player.Board)
+            {
+                if (creature.Creature && !creature.Tapped && (player.AfterCombat || !player.Ready(creature))
+                    && !unavailable.Contains(creature.Id) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
+                {
+                    ManaColor colors = creature.Card.CreatureColors;
+                    Add(new Mana(colors == ManaColor.None ? GenericConvoke : colors, 1), creature);
+                }
+            }
+        }
+
         if ((effectLife > 0 && player.Game.Life <= effectLife)
-            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Game.Life) - 1 - effectLife))
+            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Game.Life) - 1 - effectLife, manaSources))
         {
             return false;
         }
@@ -81,6 +97,12 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             }
             else if (_owners[i] is { } owner)
             {
+                if (i >= manaSources)
+                {
+                    owner.Tapped = true;
+                    continue;
+                }
+
                 if (owner.Card.SacrificeMana.Amount > 0 && owner.Card.PermanentMana.Amount == 0 && !owner.Land)
                 {
                     player.Remove(owner);
@@ -172,28 +194,32 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return true;
     }
 
-    private bool CanPay(Cost cost, int tax, Cost? reserve, int life) =>
+    private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1) =>
         cost.Generic + cost.Symbols.Count + tax <= Total()
         && ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost,
             _spent.AsSpan(0, _sourceCount), life, tax)
-        && (reserve is null || LeavesAnswer(reserve, life - cost.Life));
+        && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources));
 
-    private bool LeavesAnswer(Cost cost, int life)
+    private bool LeavesAnswer(Cost cost, int life, int manaSources)
     {
         if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal())
         {
             return false;
         }
 
-        Span<Mana> remaining = stackalloc Mana[_sourceCount];
-        Span<int> spent = stackalloc int[_sourceCount];
-        for (int i = 0; i < _sourceCount; i++)
+        Span<Mana> remaining = stackalloc Mana[manaSources];
+        Span<int> spent = stackalloc int[manaSources];
+        for (int i = 0; i < manaSources; i++)
         {
             remaining[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
         }
 
         return ManaPayment.TryPay(remaining, cost, spent, life);
     }
+
+    internal bool CanTapLegendaryCreature => player.AfterCombat && player.HasLegendaryCreatureMana
+        && player.Board.Exists(source => source.Card.Effects.Any(effect =>
+            effect.Kind == EffectKind.LegendaryCreatureMana && source.Charge >= effect.MinimumCharge));
 
     private void Refresh(ReadOnlySpan<int> unavailable = default)
     {
@@ -204,9 +230,10 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         Add(new Mana(AnyColor, Treasure));
+        bool canTapLegendary = CanTapLegendaryCreature;
         foreach (var permanent in player.Board)
         {
-            if (permanent.Tapped || !player.Ready(permanent) || unavailable.Contains(permanent.Id))
+            if (permanent.Tapped || unavailable.Contains(permanent.Id))
             {
                 continue;
             }
@@ -214,7 +241,12 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             GoldfishCard card = permanent.Card;
             Mana mana = permanent.Land ? card.LandMana
                 : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana;
-            if (mana.Amount > 0)
+            if (canTapLegendary && permanent.Creature && card.IsLegendary && card.SacrificeMana.Amount == 0
+                && (mana.Amount <= 1 || !player.Ready(permanent)))
+            {
+                Add(new Mana(AnyColor, 1), permanent);
+            }
+            else if (mana.Amount > 0 && player.Ready(permanent))
             {
                 Add(mana, permanent);
             }

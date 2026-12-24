@@ -99,6 +99,18 @@ public sealed record GoldfishCard
     /// <summary>Creature subtypes given by the type line or token instruction.</summary>
     public IReadOnlyList<string> CreatureSubtypes { get; init; } = [];
 
+    /// <summary>The mana cost to cycle this card from hand.</summary>
+    public Cost? CyclingCost { get; init; }
+
+    /// <summary>Untapped creatures may help pay to cast this spell.</summary>
+    public bool HasConvoke { get; init; }
+
+    /// <summary>Whether the permanent has the legendary supertype.</summary>
+    public bool IsLegendary { get; init; }
+
+    /// <summary>Colors used when this creature convokes a spell.</summary>
+    public ManaColor CreatureColors { get; init; }
+
     /// <summary>Whether the front face has a tap ability.</summary>
     public bool HasTapAbility { get; init; }
 
@@ -336,6 +348,21 @@ public sealed record GoldfishCard
 
         /// <summary>Put a creature or Spacecraft from hand into play with land-based counters.</summary>
         DeployFromHand,
+
+        /// <summary>Create a Clue.</summary>
+        Investigate,
+
+        /// <summary>Add counters to permanents and opponents that already have them.</summary>
+        Proliferate,
+
+        /// <summary>Double proliferate while the source is on the battlefield.</summary>
+        DoubleProliferate,
+
+        /// <summary>Reveal the next card and give the exploring creature a counter or a land.</summary>
+        Explore,
+
+        /// <summary>Untapped legendary creatures can be tapped for mana.</summary>
+        LegendaryCreatureMana,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -419,6 +446,9 @@ public sealed record GoldfishCard
         CommanderEntersOrAttacks,
         /// <summary>The source receives charge counters for the first time this turn.</summary>
         FirstCharge,
+
+        /// <summary>A Clue is sacrificed.</summary>
+        ClueSacrificed,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -515,7 +545,7 @@ public sealed record GoldfishCard
         public int ActivationCreatures { get; init; }
 
         /// <summary>Explicit creature subtypes for the created token.</summary>
-        public IReadOnlyList<string> TokenSubtypes { get; init; } = [];
+        public string TokenSubtypes { get; init; } = "";
 
         /// <summary>Whether activating the effect taps its source.</summary>
         public bool ActivationTaps { get; init; }

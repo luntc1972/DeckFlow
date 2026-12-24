@@ -81,6 +81,9 @@ public static partial class GoldfishCardProfiler
         bool permanent = isLand || creature || spacecraft || types.HasFlag(CardType.Artifact)
             || types.HasFlag(CardType.Enchantment) || HasWord(type, "Planeswalker") || HasWord(type, "Battle");
         string text = QuotedOrReminder.Replace(fact.FrontOracleText, "");
+        Cost? cyclingCost = text.Split('\n').Select(line => GoldfishOracle.Cycling.Match(line.Trim()))
+            .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
+            .FirstOrDefault(cost => cost.IsPayable);
         string keywords = string.Join(", ", card.Keywords ?? Array.Empty<string>());
         string keywordLines = keywords + "\n" + string.Join("\n", text.Split('\n')
             .Select(line => spacecraft && GoldfishStation.TryTier(line.Trim(), out _, out string tierText) ? tierText : line)
@@ -97,6 +100,7 @@ public static partial class GoldfishCardProfiler
         var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) =
             searchTiming == Trigger.Resolution && searchCharge == 0 ? GoldfishOracle.LandRamp(searchAbility) : default;
         Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility, searchTiming, searchCharge);
+        Cost castingCost = GoldfishCostParser.Parse(fact.ManaCost);
         bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
             out IReadOnlyList<int> effectLineIndexes, out var reads);
@@ -168,7 +172,11 @@ public static partial class GoldfishCardProfiler
         {
             Name = fact.Name,
             ManaValue = fact.ManaValue,
-            CastingCost = GoldfishCostParser.Parse(fact.ManaCost),
+            CastingCost = castingCost,
+            HasConvoke = HasWord(keywordLines, "Convoke"),
+            CreatureColors = creature && !HasWord(keywordLines, "Devoid")
+                ? castingCost.Symbols.Aggregate(GoldfishCard.ManaColor.None, (colors, symbol) => colors | symbol.Colors) & GoldfishMana.AnyColor
+                : GoldfishCard.ManaColor.None,
             IsLand = isLand,
             HasLandFace = hasLandFace,
             EntersUntapped = land?.EntersUntapped ?? false,
@@ -194,6 +202,8 @@ public static partial class GoldfishCardProfiler
             Answers = answers,
             HasBoardProtection = boardProtection,
             IsCreature = creature,
+            IsLegendary = HasWord(type, "Legendary"),
+            CyclingCost = cyclingCost,
             CreatureSubtypes = creature && subtypeStart >= 0
                 ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [],
             Power = powerFromLandNames ? 0 : creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,

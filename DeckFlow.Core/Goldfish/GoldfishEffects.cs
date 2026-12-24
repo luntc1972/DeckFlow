@@ -56,8 +56,19 @@ internal static class GoldfishEffects
                 var commander = player.Board.Find(permanent => permanent.Id == eventAmount);
                 if (commander is not null)
                 {
-                    commander.Power += amount;
-                    commander.PowerCounters += amount;
+                    AddPowerCounters(commander, amount);
+                }
+                break;
+            case EffectKind.Investigate:
+                player.Clues += amount;
+                break;
+            case EffectKind.Proliferate:
+                player.Proliferate();
+                break;
+            case EffectKind.Explore:
+                if (source is { Creature: true, Removed: false })
+                {
+                    player.Explore(source);
                 }
                 break;
             case EffectKind.RevealTop:
@@ -79,7 +90,7 @@ internal static class GoldfishEffects
             case EffectKind.SourceCounter:
                 if (source is { Removed: false })
                 {
-                    source.Power += amount;
+                    AddPowerCounters(source, amount);
                 }
                 break;
             case EffectKind.LandsFromHand:
@@ -98,9 +109,10 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Tokens:
+                string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 for (int i = 0; i < effect.Amount; i++)
                 {
-                    CreateToken(player, effect.TokenPower, subtypes: effect.TokenSubtypes);
+                    CreateToken(player, effect.TokenPower, subtypes: subtypes);
                 }
                 break;
             case EffectKind.Prowess:
@@ -131,7 +143,7 @@ internal static class GoldfishEffects
                     }
                     else
                     {
-                        source.Power += amount;
+                        AddPowerCounters(source, amount);
                     }
                 }
                 break;
@@ -166,12 +178,18 @@ internal static class GoldfishEffects
                         }
                         else
                         {
-                            permanent.Power += effect.Amount;
+                            AddPowerCounters(permanent, effect.Amount);
                         }
                     }
                 }
                 break;
         }
+    }
+
+    internal static void AddPowerCounters(GoldfishPlayer.Permanent creature, int amount)
+    {
+        creature.PowerCounters += amount;
+        creature.Power += amount;
     }
 
     internal static bool Matches(Trigger ability, Trigger trigger) =>

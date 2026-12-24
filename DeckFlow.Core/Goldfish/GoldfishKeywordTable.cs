@@ -63,11 +63,11 @@ public static class GoldfishKeywordTable
         new("Phasing", "702.26", Section.Ability, Status.NotPlayed),
         new("Buyback", "702.27", Section.Ability, Status.NotPlayed),
         new("Shadow", "702.28", Section.Ability, Status.Played, "Uses the lower attack failure chance in pods."),
-        new("Cycling", "702.29", Section.Ability, Status.NotPlayed),
+        new("Cycling", "702.29", Section.Ability, Status.Played, "Uses leftover mana to cycle expensive cards or spare lands for a draw, excluding landcycling."),
         new("Echo", "702.30", Section.Ability, Status.NotPlayed),
         new("Horsemanship", "702.31", Section.Ability, Status.Played, "Uses the lower attack failure chance in pods."),
         new("Fading", "702.32", Section.Ability, Status.NotPlayed),
-        new("Kicker", "702.33", Section.Ability, Status.NotPlayed),
+        new("Kicker", "702.33", Section.Ability, Status.Played, "Casts spells with kicker or multikicker unkicked."),
         new("Flashback", "702.34", Section.Ability, Status.NotPlayed),
         new("Madness", "702.35", Section.Ability, Status.NotPlayed),
         new("Fear", "702.36", Section.Ability, Status.Played, "Uses the lower attack failure chance in pods."),
@@ -85,7 +85,7 @@ public static class GoldfishKeywordTable
         new("Offering", "702.48", Section.Ability, Status.NotPlayed),
         new("Ninjutsu", "702.49", Section.Ability, Status.NotPlayed),
         new("Epic", "702.50", Section.Ability, Status.NotPlayed),
-        new("Convoke", "702.51", Section.Ability, Status.NotPlayed),
+        new("Convoke", "702.51", Section.Ability, Status.Played, "Taps creatures to help pay for the spell, saving planned attackers before combat."),
         new("Dredge", "702.52", Section.Ability, Status.NotPlayed),
         new("Transmute", "702.53", Section.Ability, Status.NotPlayed),
         new("Bloodthirst", "702.54", Section.Ability, Status.NotPlayed),
@@ -245,7 +245,7 @@ public static class GoldfishKeywordTable
         new("Exile", "701.13", Section.Action, Status.Played, "Recognizes supported exile removal."),
         new("Fight", "701.14", Section.Action, Status.NotPlayed),
         new("Goad", "701.15", Section.Action, Status.NotPlayed),
-        new("Investigate", "701.16", Section.Action, Status.NotPlayed),
+        new("Investigate", "701.16", Section.Action, Status.Played, "Creates Clues and spends spare mana to sacrifice up to five per turn for cards."),
         new("Mill", "701.17", Section.Action, Status.NotPlayed),
         new("Play", "701.18", Section.Action, Status.Played, "Plays lands and casts spells from supported zones."),
         new("Regenerate", "701.19", Section.Action, Status.NotPlayed),
@@ -263,7 +263,7 @@ public static class GoldfishKeywordTable
         new("Planeswalk", "701.31", Section.Action, Status.NotPlayed),
         new("Set in Motion", "701.32", Section.Action, Status.NotPlayed),
         new("Abandon", "701.33", Section.Action, Status.NotPlayed),
-        new("Proliferate", "701.34", Section.Action, Status.NotPlayed),
+        new("Proliferate", "701.34", Section.Action, Status.Played, "Adds to existing charge, +1/+1, and poison counters only."),
         new("Detain", "701.35", Section.Action, Status.NotPlayed),
         new("Populate", "701.36", Section.Action, Status.NotPlayed),
         new("Monstrosity", "701.37", Section.Action, Status.NotPlayed),
@@ -273,7 +273,7 @@ public static class GoldfishKeywordTable
         new("Support", "701.41", Section.Action, Status.NotPlayed),
         new("Meld", "701.42", Section.Action, Status.NotPlayed),
         new("Exert", "701.43", Section.Action, Status.NotPlayed),
-        new("Explore", "701.44", Section.Action, Status.NotPlayed),
+        new("Explore", "701.44", Section.Action, Status.Played, "Puts a revealed land into hand or adds a +1/+1 counter and leaves the nonland card on top."),
         new("Assemble", "701.45", Section.Action, Status.NotPlayed),
         new("Adapt", "701.46", Section.Action, Status.NotPlayed),
         new("Amass", "701.47", Section.Action, Status.NotPlayed),
@@ -315,6 +315,8 @@ public static class GoldfishKeywordTable
     internal static Row? Find(string keyword)
     {
         string name = keyword.Trim();
+        if (name.StartsWith("Multikicker", StringComparison.OrdinalIgnoreCase))
+            name = "Kicker" + name["Multikicker".Length..];
         if (name.StartsWith("Partner with ", StringComparison.OrdinalIgnoreCase))
             name = "Partner";
         return ByName.GetValueOrDefault(name) ?? ByName.GetValueOrDefault(Parameter.Replace(name, ""));

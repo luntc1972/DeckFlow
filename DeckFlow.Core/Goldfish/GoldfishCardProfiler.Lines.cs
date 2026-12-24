@@ -121,6 +121,14 @@ public static partial class GoldfishCardProfiler
                     }
                 }
 
+                if (!backFace && (GoldfishOracle.Kicker.IsMatch(action)
+                    || GoldfishOracle.KickedRider.IsMatch(action)
+                    || (action.Contains(',') && GoldfishOracle.KickedRider.IsMatch(action[(action.IndexOf(',') + 1)..].TrimStart()))
+                    || (card.CyclingCost is not null && GoldfishOracle.Cycling.IsMatch(action))))
+                {
+                    claimedEnd = end;
+                }
+
                 if (claimedEnd >= end || ((read || claimedEnd > start)
                     && NeutralRider.IsMatch(line[claimedEnd..end].Trim(' ', ',', ';'))))
                 {

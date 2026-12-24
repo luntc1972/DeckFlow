@@ -26,7 +26,7 @@ public sealed class GoldfishKeywordTableTests
     [InlineData("Ward—Pay 3 life", Status.Played)]
     [InlineData("Crew 3", Status.NotPlayed)]
     [InlineData("Protection from red", Status.Played)]
-    [InlineData("Cycling {2}", Status.NotPlayed)]
+    [InlineData("Cycling {2}", Status.Played)]
     [InlineData("Reach", Status.NoEffectHere)]
     [InlineData("An unlisted keyword", Status.NotPlayed)]
     public void LookupAcceptsParametersAndUnknownKeywords(string keyword, Status expected)

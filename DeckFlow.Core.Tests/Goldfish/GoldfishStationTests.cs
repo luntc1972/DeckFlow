@@ -35,7 +35,11 @@ public sealed class GoldfishStationTests
         Assert.Equal(8, bay.Station!.CreatureTier);
         Assert.True(bay.IsEvasive);
         Assert.Null(station.Station!.CreatureTier);
-        Assert.Equal(9, Assert.Single(station.Effects).MinimumCharge);
+        Assert.Equal(2, station.Effects.Count);
+        var exile = Assert.Single(station.Effects, effect => effect.Kind == EffectKind.ExilePermanents);
+        Assert.Equal(Trigger.EntersAndUpkeep, exile.Trigger);
+        Assert.Equal(4, exile.Amount);
+        Assert.Single(station.Effects, effect => effect.MinimumCharge == 9);
         Assert.Equal(16, enterprise.Station!.CreatureTier);
         Assert.Contains(enterprise.Effects, effect => effect.Kind == EffectKind.Charge
             && effect.Trigger == Trigger.Landfall && effect.Amount == 4);

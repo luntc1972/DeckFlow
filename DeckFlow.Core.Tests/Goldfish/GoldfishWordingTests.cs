@@ -324,12 +324,13 @@ public sealed class GoldfishWordingTests
         var landfall = Read("Landfall engine", "Enchantment", "Whenever a land you control enters, you gain 2 life.");
         var player = Player([voyager, landfall], [Blank, Land, Land, Blank]);
         player.Resolve(1);
+        int libraryBefore = player.Library.Length;
 
         player.Resolve(0);
 
         Assert.Equal(2, player.Board.Count(permanent => permanent.Land && permanent.Tapped));
         Assert.Equal(44, player.Game.Life);
-        Assert.Equal(2, player.Library.Length);
+        Assert.Equal(libraryBefore - 2, player.Library.Length);
     }
 
     [Fact]
@@ -357,6 +358,7 @@ public sealed class GoldfishWordingTests
         var caster = Read("Cast listener", "Enchantment", "Whenever you cast a creature spell, you gain 2 life.");
         var player = Player([station, caster], [Land, Blank, creature, Blank, Land, Blank, creature, Blank, Land]);
         player.Resolve(1);
+        int libraryBefore = player.Library.Length;
         player.Resolve(0);
 
         Assert.Equal(42, player.Game.Life);
@@ -370,7 +372,7 @@ public sealed class GoldfishWordingTests
             player.Fire(Trigger.EndStep);
         }
         player.Fire(Trigger.TurnStart);
-        Assert.Equal(1, player.Library.Length);
+        Assert.Equal(libraryBefore - 8, player.Library.Length);
     }
 
     [Theory]
@@ -384,13 +386,14 @@ public sealed class GoldfishWordingTests
         var player = Player([ship], [land ? Land : creature, Blank]);
         player.Resolve(0);
         var source = Assert.Single(player.Board);
+        int libraryBefore = player.Library.Length;
 
         player.AddCharge(source, 1);
         player.AddCharge(source, 2);
 
         Assert.Equal(3, source.Charge);
         Assert.Single(player.PlayableExile);
-        Assert.Equal(1, player.Library.Length);
+        Assert.Equal(libraryBefore - 1, player.Library.Length);
         Assert.True(land ? player.Policy.PlayLand() : player.Policy.CastNext(exileOnly: true));
         Assert.Empty(player.PlayableExile);
         Assert.Equal(land ? 40 : 42, player.Game.Life);
@@ -454,6 +457,133 @@ public sealed class GoldfishWordingTests
         player.Remove(Assert.Single(player.Board, permanent => permanent.Card == source));
         player.RevealTop();
         Assert.Single(player.Board, permanent => permanent.Land && permanent.Tapped);
+    }
+
+    [Fact]
+    public void RelicUsesASummoningSickLegendAfterCombat()
+    {
+        var relic = Read("Relic of Legends", "Artifact",
+            "{T}: Add one mana of any color.\nTap an untapped legendary creature you control: Add one mana of any color.") with { ProducedMana = ["W", "U", "B", "R", "G"] };
+        var legend = Read("Legend", "Legendary Creature", "");
+        var spell = Read("Cadet", "Creature", "When this creature enters, you gain 2 life.", cost: "{U}{U}");
+        var player = Player([relic], [spell, Blank]);
+        player.Resolve(0);
+        player.Board.Add(new GoldfishPlayer.Permanent(legend, -1, player.Game.Turn, false, false, 1));
+
+        player.TakeTurn();
+
+        Assert.True(Assert.Single(player.Board, permanent => permanent.Card == legend).Tapped);
+        Assert.Equal(42, player.Game.Life);
+    }
+
+    [Fact]
+    public void InvestigateCreatesCluesAndTrackerGainsCountersUpToTheActivationLimit()
+    {
+        var tracker = Read("Tireless Tracker", "Creature — Human Scout",
+            "Whenever a land you control enters, investigate.\nWhenever you sacrifice a Clue, put a +1/+1 counter on this creature.");
+        var player = Player([tracker], Enumerable.Repeat(Blank, 7).ToArray());
+        player.Resolve(0);
+        for (int i = 0; i < 6; i++)
+        {
+            player.Fire(Trigger.Landfall);
+        }
+        player.Mana.Float(new Mana(ManaColor.Green, 12));
+
+        player.UseClues();
+
+        Assert.Equal(1, player.Clues);
+        Assert.Equal(5, player.Hand.Count);
+        Assert.Equal(5, Assert.Single(player.Board).PowerCounters);
+    }
+
+    [Fact]
+    public void ProliferateDoublesExistingCountersButNotATokensBasePower()
+    {
+        var doubleCounters = Read("Counter engine", "Enchantment", "If you would proliferate, proliferate twice instead.");
+        var spell = Read("Counter spell", "Sorcery", "Draw a card, then proliferate.");
+        var ship = Read("Ship", "Artifact — Spacecraft", "Station");
+        var player = Player([doubleCounters, spell], [ship, Blank]);
+        player.Resolve(0);
+        player.Draw(1);
+        player.Cast(Assert.Single(player.Hand), free: true);
+        var source = Assert.Single(player.Board, permanent => permanent.Card == ship);
+        player.AddCharge(source, 1);
+        var creature = GoldfishEffects.CreateToken(player, 1);
+        GoldfishEffects.AddPowerCounters(creature, 1);
+        var plain = GoldfishEffects.CreateToken(player, 2);
+        player.Game.Rivals[0].Poison = 1;
+
+        player.Resolve(1);
+
+        Assert.Equal(3, source.Charge);
+        Assert.Equal(3, creature.PowerCounters);
+        Assert.Equal(2, plain.Power);
+        Assert.Equal(0, plain.PowerCounters);
+        Assert.Equal(3, player.Game.Rivals[0].Poison);
+        Assert.Equal(0, player.Game.Rivals[1].Poison);
+    }
+
+    [Fact]
+    public void ConvokeSpendsCreatureColorAndGenericWithoutTappingReadyAttackers()
+    {
+        var spell = Read("Convoke spell", "Creature", "Convoke", cost: "{1}{G}");
+        var helper = Read("Helper", "Creature", "", cost: "{G}");
+        var player = Player([spell], []);
+        var attacker = AddReady(player, helper);
+        var sick = new GoldfishPlayer.Permanent(helper, -1, player.Game.Turn, false, false, 1);
+        player.Board.Add(sick);
+        var colorless = GoldfishEffects.CreateToken(player, 1);
+
+        Assert.True(player.Policy.CastNext());
+
+        Assert.False(attacker.Tapped);
+        Assert.True(sick.Tapped);
+        Assert.True(colorless.Tapped);
+        Assert.Single(player.Board, permanent => permanent.Card == spell);
+    }
+
+    [Theory]
+    [InlineData("Kicker")]
+    [InlineData("Multikicker")]
+    public void KickerReadsTheRiderAndCastsUnkicked(string keyword)
+    {
+        var spell = Read("Kicked spell", "Sorcery", keyword + " {2}\nDraw a card. If this spell was kicked, draw two cards.");
+        var player = Player([spell], [Blank, Blank, Blank]);
+
+        Assert.True(player.Policy.CastNext());
+
+        Assert.All(spell.Lines, line => Assert.Equal(GoldfishLineStatus.Read, line.Status));
+        Assert.Single(player.Hand);
+    }
+
+    [Fact]
+    public void CyclingSpendsLeftoverManaOnAHighCostCard()
+    {
+        var expensive = Read("Expensive card", "Creature", "Cycling {2}", cost: "{8}");
+        var player = Player([Blank], [expensive, Blank]);
+        player.Draw(1);
+        player.Mana.Float(new Mana(ManaColor.Blue, 2));
+
+        player.Policy.Cycle(usedLandDrop: false);
+
+        Assert.Equal(Blank.Name, player.Card(Assert.Single(player.Hand)).Name);
+        Assert.Equal(0, player.Mana.Available);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExploreTakesALandOrAddsACounterAndLeavesTheCardOnTop(bool land)
+    {
+        var explorer = Read("Explorer", "Creature", "When this creature enters, it explores.");
+        var player = Player([explorer], [land ? Land : Blank]);
+        int libraryBefore = player.Library.Length;
+
+        player.Resolve(0);
+
+        Assert.Equal(land ? 1 : 0, player.Hand.Count);
+        Assert.Equal(libraryBefore - (land ? 1 : 0), player.Library.Length);
+        Assert.Equal(land ? 0 : 1, Assert.Single(player.Board).PowerCounters);
     }
 
     [Fact]

@@ -47,7 +47,7 @@ internal sealed partial class GoldfishPlayer
 
         if (_cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
-                or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge
+                or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.ClueSacrificed
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation)))))
         {
@@ -57,6 +57,9 @@ internal sealed partial class GoldfishPlayer
 
         _hasAdditionalLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
         _hasUntappedLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.UntappedLands));
+        HasLegendaryCreatureMana = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LegendaryCreatureMana));
+        HasConvoke = _cards.Any(card => card.HasConvoke);
+        HasCycling = _cards.Any(card => card.CyclingCost is not null);
         HasCreatureTapActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
         _hasLandsFromTop = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
         HasCombatKeywords = _cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
@@ -119,6 +122,11 @@ internal sealed partial class GoldfishPlayer
     internal int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
     internal bool HasCombatKeywords { get; }
     internal bool HasCreatureTapActivations { get; }
+    internal bool HasCycling { get; }
+    internal bool HasConvoke { get; }
+    internal bool HasLegendaryCreatureMana { get; }
+    internal bool AfterCombat { get; private set; }
+    internal int Clues { get; set; }
 
     internal bool Ready(Permanent permanent) => !permanent.Creature
         || permanent.Card.HasHaste || permanent.Entered < _lastTurn;
@@ -156,6 +164,7 @@ internal sealed partial class GoldfishPlayer
     internal void TakeTurn()
     {
         BeginTriggerTurn();
+        AfterCombat = false;
         _lastTurn = Game.Turn;
         foreach (Permanent permanent in Board)
         {
@@ -194,16 +203,25 @@ internal sealed partial class GoldfishPlayer
         if (!Game.Finished)
         {
             GoldfishStation.Play(this, beforeCombat: false);
+            AfterCombat = true;
             Policy.ActivateCreatureTaps();
+            while (!Game.Finished && ((HasLegendaryCreatureMana && Mana.CanTapLegendaryCreature && Policy.CastNext())
+                || (HasConvoke && Policy.CastNext(convokeOnly: true))))
+            {
+                PlayAdditionalLands(ref landPlays);
+            }
             PlayAdditionalLands(ref landPlays);
             while (_playableExile is { Count: > 0 } && !Game.Finished && Policy.CastNext(exileOnly: true))
             {
                 PlayAdditionalLands(ref landPlays);
             }
+            UseClues();
+            Policy.Cycle(landPlays > 0);
             Fire(Trigger.EndStep);
         }
 
         _playableExile?.Clear();
+        AfterCombat = false;
         for (int i = Board.Count - 1; i >= 0; i--)
         {
             Permanent permanent = Board[i];

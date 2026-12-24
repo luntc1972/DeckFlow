@@ -135,19 +135,19 @@ internal sealed class GoldfishPolicy
         return best >= 0;
     }
 
-    internal bool CastNext(bool exileOnly = false)
+    internal bool CastNext(bool exileOnly = false, bool convokeOnly = false)
     {
-        if (!exileOnly && _combos.TryWin())
+        if (!exileOnly && !convokeOnly && _combos.TryWin())
         {
             return true;
         }
 
         int available = _player.Mana.Available;
         Cost? reserve = Reserve(available);
-        int best = FindSpell(available, reserve, useRituals: false, out _, exileOnly);
+        int best = FindSpell(available, reserve, useRituals: false, out _, exileOnly, convokeOnly);
         if (best < 0 && _player.Hand.Any(id => _player.Card(id).RitualMana.Amount > 0))
         {
-            best = FindSpell(available, reserve, useRituals: true, out var rituals, exileOnly);
+            best = FindSpell(available, reserve, useRituals: true, out var rituals, exileOnly, convokeOnly);
             if (rituals is not null && (!_player.Mana.CastRituals(rituals) || Game.Finished))
             {
                 return true;
@@ -160,7 +160,8 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        if (best < 0 || !_player.Mana.Pay(_player.Card(best).CastingCost, _player.Tax(best), effectLife: LifeLoss(_player.Card(best))))
+        if (best < 0 || !_player.Mana.Pay(_player.Card(best).CastingCost, _player.Tax(best), effectLife: LifeLoss(_player.Card(best)),
+            convoke: _player.Card(best).HasConvoke))
         {
             return false;
         }
@@ -169,7 +170,7 @@ internal sealed class GoldfishPolicy
         return true;
     }
 
-    private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals, bool exileOnly)
+    private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals, bool exileOnly, bool convokeOnly)
     {
         int best = -1;
         int bestScore = 0;
@@ -180,20 +181,20 @@ internal sealed class GoldfishPolicy
             {
                 if (!_player.CommanderInPlay[id])
                 {
-                    Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals);
+                    Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly);
                 }
             }
 
             foreach (int id in _player.Hand)
             {
-                Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals);
+                Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly);
             }
         }
 
         IReadOnlyList<int> exiled = _player.PlayableExile;
         for (int i = 0; i < exiled.Count; i++)
         {
-            Consider(exiled[i], available, reserve, useRituals, ref best, ref bestScore, ref rituals);
+            Consider(exiled[i], available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly);
         }
 
         return best;
@@ -213,12 +214,12 @@ internal sealed class GoldfishPolicy
     }
 
     private void Consider(int id, int available, Cost? reserve, bool useRituals,
-        ref int best, ref int bestScore, ref List<int>? rituals)
+        ref int best, ref int bestScore, ref List<int>? rituals, bool convokeOnly)
     {
         GoldfishCard card = _player.Card(id);
         int tax = _player.Tax(id);
-        if (!CanConsider(id, card)
-            || (!useRituals && card.ManaValue + tax > available + card.CastingCost.Life / 2.0))
+        if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
+            || (!card.HasConvoke && !useRituals && card.ManaValue + tax > available + card.CastingCost.Life / 2.0))
         {
             return;
         }
@@ -231,7 +232,7 @@ internal sealed class GoldfishPolicy
 
         int lifeLoss = LifeLoss(card);
         List<int>? plan = useRituals ? _player.Mana.PlanRituals(card.CastingCost, tax, reserve, excluded: id, effectLife: lifeLoss) : null;
-        if (useRituals ? plan is not null : _player.Mana.Pay(card.CastingCost, tax, spend: false, reserve: reserve, effectLife: lifeLoss))
+        if (useRituals ? plan is not null : _player.Mana.Pay(card.CastingCost, tax, spend: false, reserve: reserve, effectLife: lifeLoss, convoke: card.HasConvoke))
         {
             best = id;
             bestScore = score;
@@ -382,6 +383,54 @@ internal sealed class GoldfishPolicy
         }
 
         return best;
+    }
+
+    internal void Cycle(bool usedLandDrop)
+    {
+        if (!_player.HasCycling || Game.Finished || _player.TopCard < 0)
+        {
+            return;
+        }
+
+        int lands = 0;
+        int nextMana = _player.Mana.Treasure;
+        foreach (var source in _player.Board)
+        {
+            if (source.Land)
+            {
+                lands++;
+                nextMana += source.Card.LandMana.Amount;
+            }
+            else
+            {
+                nextMana += Math.Max(source.Card.PermanentMana.Amount, source.Card.SacrificeMana.Amount);
+            }
+        }
+        nextMana += _player.Hand.Any(id => _player.Card(id).HasLandFace) ? 1 : 0;
+
+        for (int used = 0; used < 5 && !Game.Finished && _player.TopCard >= 0; used++)
+        {
+            int index = _player.Hand.FindIndex(id =>
+            {
+                GoldfishCard card = _player.Card(id);
+                return card.CyclingCost is { } cost
+                    && (card.IsLand ? usedLandDrop && lands >= 5 : !card.CastingCost.IsPayable || card.ManaValue > nextMana)
+                    && _player.Mana.Pay(cost, spend: false);
+            });
+            if (index < 0)
+            {
+                break;
+            }
+
+            int target = _player.Hand[index];
+            if (!_player.Mana.Pay(_player.Card(target).CyclingCost!))
+            {
+                break;
+            }
+
+            _player.Hand.Remove(target);
+            _player.Draw(1);
+        }
     }
 
     private bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent)

@@ -24,7 +24,7 @@ public sealed class GoldfishReport
     public GoldfishCoverage Coverage { get; }
 
     /// <summary>Assumptions available to consumers that present the results.</summary>
-    public string Assumptions { get; } =
+    public string Assumptions { get; internal init; } =
         "Bracket 5 models a cEDH-leaning table. Rivals are timers with answers. Combo prerequisites beyond "
         + "holding, playing and paying for pieces are unchecked, so combo results are optimistic. Infinite mill, "
         + "combat and turns count as wins. Stax, graveyard recursion, extra turns, extra combats and activated "
