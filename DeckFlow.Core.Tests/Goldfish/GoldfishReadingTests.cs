@@ -184,6 +184,32 @@ public sealed class GoldfishReadingTests
     }
 
     [Fact]
+    public void FirstChargeReadingCreatesTreasureOncePerTurnWithoutPlayExiledTop()
+    {
+        const string line = "Note the first signal.";
+        GoldfishDeck deck = Profile(Card("Signal Ship", "Artifact — Spacecraft", $"Station\n{line}"));
+        var applied = Apply(deck, Reading("Signal Ship", line, "effects",
+            """[{"kind":"treasure","trigger":"firstCharge","amount":1}]"""));
+        Assert.Empty(applied.Warnings);
+        Assert.Single(applied.AppliedReadings);
+
+        GoldfishPlayer player = Open(applied.Deck);
+        Resolve(player, "Signal Ship");
+        var ship = Assert.Single(player.Board);
+        player.BeginTriggerTurn();
+
+        player.AddCharge(ship, 1);
+        Assert.Equal(1, player.Mana.Treasure);
+
+        player.AddCharge(ship, 1);
+        Assert.Equal(1, player.Mana.Treasure);
+
+        player.BeginTriggerTurn();
+        player.AddCharge(ship, 1);
+        Assert.Equal(2, player.Mana.Treasure);
+    }
+
+    [Fact]
     public void AppliedDeckProducesTheSameReportAtTheSameSeed()
     {
         GoldfishDeck deck = MixedDeck();
