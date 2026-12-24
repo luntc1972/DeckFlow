@@ -155,8 +155,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(agent.RunId.ToString());
         AssertFlatDeck();
 
-        FindButton(page, "History").Click();
-        FindButton(page, "Previous deck").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Previous deck"));
 
         Assert.Contains("Selected revision Previous deck", page.Find("#workbench-deck").TextContent);
         AssertFlatDeck();
@@ -366,7 +366,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("true", initial.GetAttribute("aria-pressed"));
         Assert.Contains("dock-selected", FindProposalsButton(page).ClassList);
 
-        FindButton(page, "History").Click();
+        ClickAndWait(FindButton(page, "History"));
 
         var selected = Assert.Single(page.FindAll(".stage-dock .dock-selected"));
         Assert.Equal("true", selected.GetAttribute("aria-pressed"));
@@ -1287,7 +1287,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun("unavailable-run");
         var navigation = Services.GetRequiredService<NavigationManager>();
 
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
 
         Assert.EndsWith("/agent-workbench", navigation.Uri);
         Assert.True(Services.GetRequiredService<AgentWorkbenchSessionState>().SetupVisible);
@@ -1671,7 +1671,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun("sample-analyze");
 
         Assert.Equal("Sample Analyze run", page.Find("header h1").TextContent);
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         Assert.NotNull(FindButton(page, "Reject…"));
         Assert.DoesNotContain(page.FindAll("button"), button =>
             button.TextContent.Trim() is "Finish run" or "Rollback" or "Accept");
@@ -1687,7 +1687,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.True(Assert.Single(snapshot.Proposals).IsStale);
 
         var page = OpenRun("sample-tune");
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
         Assert.True(FindButton(page, "Finish run").HasAttribute("disabled"));
     }
@@ -1722,13 +1722,13 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         var page = OpenRun(agent.RunId.ToString());
         Assert.Equal(current, page.FindAll("header dt").Single(term => term.TextContent == "Revision").NextElementSibling!.TextContent);
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         Assert.Equal(new[] { current, historical }, page.FindAll(".proposal-id").Skip(1).Select(item => item.TextContent.Trim()));
-        FindButton(page, "History").Click();
+        ClickAndWait(FindButton(page, "History"));
         Assert.Contains(page.FindAll(".revision-history-list button"), button => button.TextContent.Trim().StartsWith(current, StringComparison.Ordinal));
-        FindButton(page, historical).Click();
+        ClickAndWait(FindButton(page, historical));
         Assert.Contains($"Selected revision {historical}.", page.Markup);
-        FindButton(page, "Compare versions").Click();
+        ClickAndWait(FindButton(page, "Compare versions"));
         Assert.Equal($"{current} → {historical}", page.Find("#workbench-stage article h3").TextContent.Trim());
         Assert.Contains($"{current}: Inherited", page.Find("#workbench-stage article").TextContent);
         Assert.Contains($"{historical}: Inherited", page.Find("#workbench-stage article").TextContent);
@@ -1765,9 +1765,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var agent = Connect(AgentMode.Tune);
         var page = OpenRun(agent.RunId.ToString());
 
-        FindButton(page, "History").Click();
-        FindButton(page, "Older").Click();
-        FindButton(page, "Compare versions").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Older"));
+        ClickAndWait(FindButton(page, "Compare versions"));
 
         Assert.Equal((agent.RunId, agent.CurrentRevisionId, agent.OlderRevisionId),
             Assert.Single(agent.RevisionComparisons));
@@ -1802,8 +1802,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var agent = Connect(AgentMode.Analyze);
         var page = OpenRun(agent.RunId.ToString());
 
-        FindButton(page, "History").Click();
-        FindButton(page, "Compare versions").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Compare versions"));
 
         Assert.Equal(agent.RunId, Assert.Single(agent.AnalyzeComparisons));
         Assert.Empty(agent.RevisionComparisons);
@@ -1834,7 +1834,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         });
 
         var page = OpenRun(agent.RunId.ToString());
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
 
         Assert.Contains(stale ? "Stale preview" : "Unknown goal preview", page.Find("#workbench-stage").TextContent);
         var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
@@ -1869,7 +1869,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         });
 
         var page = OpenRun(agent.RunId.ToString());
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
 
         Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
         Assert.Contains("Required gate", page.Find("#workbench-stage").TextContent);
@@ -1888,15 +1888,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         });
 
         var page = OpenRun(agent.RunId.ToString());
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
         focus.SetVoidResult();
-        FindButton(page, "Reject…").Click();
+        ClickAndWait(FindButton(page, "Reject…"));
         var reason = ".stage-actions input[required][maxlength=2048]";
         Assert.Single(focus.Invocations).Arguments[0].ShouldBeElementReferenceTo(page.Find(reason));
         page.Find(reason).Input("   ");
         Assert.True(FindButton(page, "Reject").HasAttribute("disabled"));
-        FindButton(page, "Reject").Click();
+        ClickAndWait(FindButton(page, "Reject"));
 
         Assert.Empty(agent.RejectRequests);
         Assert.Equal("   ", ((AngleSharp.Html.Dom.IHtmlInputElement)page.Find(reason)).Value);
@@ -1908,7 +1908,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.False(FindButton(page, "Reject").HasAttribute("disabled"));
         Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Accept");
 
-        FindButton(page, "Reject").Click();
+        ClickAndWait(FindButton(page, "Reject"));
 
         Assert.Equal(rationale, Assert.Single(agent.RejectRequests).Rationale);
     }
@@ -1943,7 +1943,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Finished", page.Find("[aria-live='polite']").TextContent);
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
         StubFocusInterop();
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "Export"));
         Assert.Contains("Selected final revision Older differs from current revision Current",
             page.Find("#workbench-stage").TextContent);
     }
@@ -1962,7 +1962,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         var page = OpenRun("sample-tune");
 
-        FindButton(page, "Activity").Click();
+        ClickAndWait(FindButton(page, "Activity"));
         Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("true", FindButton(page, "Activity").GetAttribute("aria-pressed"));
 
@@ -2196,9 +2196,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     public void DisconnectedSendRetainsMessage()
     {
         var page = OpenRun("sample-tune");
-        FindButton(page, "Chat").Click();
+        ClickAndWait(FindButton(page, "Chat"));
         page.Find("#workbench-message").Input("Keep this draft");
-        FindButton(page, "Send").Click();
+        ClickAndWait(FindButton(page, "Send"));
 
         Assert.Contains("not connected", page.Find("[aria-live='polite']").TextContent);
         Assert.Equal("Keep this draft", ((AngleSharp.Html.Dom.IHtmlTextAreaElement)page.Find("#workbench-message")).Value);
@@ -2209,13 +2209,13 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     public void DisabledSampleActionsHaveVisibleDescriptions()
     {
         var page = OpenRun("sample-tune");
-        FindButton(page, "Chat").Click();
+        ClickAndWait(FindButton(page, "Chat"));
         AssertHint(page, "Send");
         AssertHint(page, "Finish run");
-        FindButton(page, "History").Click();
+        ClickAndWait(FindButton(page, "History"));
         AssertHint(page, "Compare versions");
         AssertHint(page, "Rollback");
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         AssertHint(page, "Accept");
         AssertHint(page, "Reject…");
         AssertHint(page, "Compare");
@@ -2226,8 +2226,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Not connected to the agent",
             Assert.Single(reasons, hint => !hint.ClassList.Contains("visually-hidden")).TextContent.Trim());
 
-        FindButton(page, "Run library").Click();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "Run library"));
+        ClickAndWait(FindButton(page, "New run"));
         AssertHint(page, "Draft deck");
         AssertHint(page, "Continue");
     }
@@ -2237,8 +2237,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     public void HistoryMarksSelectedRevisionAndContainsRollback()
     {
         var page = OpenRun("sample-tune");
-        FindButton(page, "History").Click();
-        FindButton(page, "Revision 01").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Revision 01"));
         var history = page.Find(".revision-history-list");
         var selected = history.QuerySelector("li button[aria-pressed='true']");
         Assert.NotNull(selected);
@@ -2255,7 +2255,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         StubFocusInterop();
         var agent = Connect(AgentMode.Analyze);
         var page = OpenRun(agent.RunId.ToString());
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "Export"));
         var panel = page.Find(".workbench-export");
         Assert.Equal("Export deck", panel.QuerySelector("h3")?.TextContent.Trim());
         Assert.Contains("Current · Status:", panel.TextContent);
@@ -2278,7 +2278,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var invocation = JSInterop.SetupVoid(focus, _ => true);
         invocation.SetVoidResult();
         var page = OpenRun("sample-tune");
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "Export"));
         Assert.Single(invocation.Invocations).Arguments[0]
             .ShouldBeElementReferenceTo(page.Find("#workbench-export-heading"));
 
@@ -2288,7 +2288,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
         else
         {
-            FindButton(page, "Close").Click();
+            ClickAndWait(FindButton(page, "Close"));
         }
 
         Assert.Empty(page.FindAll(".workbench-export"));
@@ -2304,15 +2304,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         var agent = Connect(AgentMode.Tune);
         var page = OpenRun(agent.RunId.ToString());
-        FindButton(page, "History").Click();
-        FindButton(page, "Older").Click();
-        FindButton(page, "Compare versions").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Older"));
+        ClickAndWait(FindButton(page, "Compare versions"));
         var comparison = page.Find("#workbench-stage article");
         Assert.Contains("not available for this comparison", comparison.TextContent);
         Assert.DoesNotContain(comparison.QuerySelectorAll("p"), paragraph => paragraph.TextContent.Trim() == "Unavailable.");
         Assert.Equal("Back to chat", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
         StubFocusInterop();
-        FindButton(page, "Back to chat").Click();
+        ClickAndWait(FindButton(page, "Back to chat"));
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
     }
 
@@ -2341,12 +2341,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(agent.RunId.ToString());
         var requests = agent.ReadRequests;
 
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "Export"));
 
         Assert.True(page.Find(".workbench-export textarea").HasAttribute("readonly"));
         Assert.DoesNotContain("final", page.Find(".workbench-export").TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("best", page.Find(".workbench-export").TextContent, StringComparison.OrdinalIgnoreCase);
-        FindButton(page, "Close").Click();
+        ClickAndWait(FindButton(page, "Close"));
         Assert.Empty(page.FindAll(".workbench-export"));
         Assert.Equal(requests, agent.ReadRequests);
         Assert.Empty(agent.AnalyzeComparisons);
@@ -2359,9 +2359,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         StubFocusInterop();
         var page = OpenRun("sample-tune");
-        FindButton(page, "History").Click();
-        FindButton(page, "Revision 01").Click();
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Revision 01"));
+        ClickAndWait(FindButton(page, "Export"));
 
         var panel = page.Find(".workbench-export");
         Assert.Contains("Revision 01", panel.TextContent);
@@ -2399,12 +2399,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Single(write.Invocations);
         Assert.Contains(page.FindAll(headings), heading => heading.TextContent == "Role not available (100)");
 
-        FindButton(page, "History").Click();
-        FindButton(page, "Revision 01").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Revision 01"));
         Assert.Contains("Sample Earlier Creature", page.Find("#workbench-deck").TextContent);
         Assert.Contains(page.FindAll(headings), heading => heading.TextContent == "Role not available (100)");
 
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         Assert.Contains("Sample Creature B", page.Find("#workbench-deck").TextContent);
         Assert.Contains(page.FindAll(headings), heading => heading.TextContent == "Role not available (100)");
     }
@@ -2415,9 +2415,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         StubFocusInterop();
         var page = OpenRun("sample-tune");
-        FindButton(page, "History").Click();
-        FindButton(page, "Revision 01").Click();
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Revision 01"));
+        ClickAndWait(FindButton(page, "Export"));
 
         var deck = page.Find("#workbench-deck");
         Assert.Contains("Selected revision Revision 01. Run health shows the current revision.", deck.TextContent);
@@ -2435,7 +2435,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         StubFocusInterop();
         var page = OpenRun("sample-tune");
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "Export"));
 
         var deck = page.Find("#workbench-deck");
         Assert.Contains("Sample Creature B", deck.TextContent);
@@ -2454,7 +2454,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Proposal review", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("true", FindButton(page, "Proposal (1)").GetAttribute("aria-pressed"));
 
-        FindButton(page, "Activity").Click();
+        ClickAndWait(FindButton(page, "Activity"));
         page.Render();
         Assert.Equal("Activity", page.Find("#workbench-stage h2").TextContent);
 
@@ -2471,7 +2471,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(agent.RunId.ToString());
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("Proposal (0)", FindProposalsButton(page).TextContent.Trim());
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         Assert.Contains("No proposals to review", page.Find("#workbench-stage").TextContent);
     }
 
@@ -2503,10 +2503,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         const string historicalCard = "Sample Earlier Creature";
         var page = OpenRun("sample-tune");
         const string deck = "#workbench-deck";
-        FindButton(page, "History").Click();
-        FindButton(page, revision).Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, revision));
 
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
 
         var markers = page.FindAll(deck + " .proposal-marker").Select(marker => marker.TextContent);
         Assert.Contains("← IN", markers);
@@ -2517,12 +2517,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             button => button.TextContent.Contains(historicalCard, StringComparison.Ordinal));
         Assert.DoesNotContain("Selected revision", page.Find(deck).TextContent);
 
-        FindButton(page, "Chat").Click();
+        ClickAndWait(FindButton(page, "Chat"));
 
         Assert.Contains("← IN", page.FindAll(deck + " .proposal-marker").Select(marker => marker.TextContent));
         Assert.DoesNotContain("Selected revision", page.Find(deck).TextContent);
 
-        FindButton(page, "History").Click();
+        ClickAndWait(FindButton(page, "History"));
 
         Assert.Contains(historicalCard, page.Find(deck).TextContent);
         Assert.DoesNotContain("Sample Creature B", page.Find(deck).TextContent);
@@ -2580,17 +2580,17 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(runId);
         if (fromProposal)
         {
-            FindButton(page, "Compare").Click();
+            ClickAndWait(FindButton(page, "Compare"));
         }
         else
         {
-            FindButton(page, "History").Click();
-            FindButton(page, "Older").Click();
-            FindButton(page, "Compare versions").Click();
+            ClickAndWait(FindButton(page, "History"));
+            ClickAndWait(FindButton(page, "Older"));
+            ClickAndWait(FindButton(page, "Compare versions"));
         }
 
         Assert.Empty(focus.Invocations);
-        FindButton(page, fromProposal ? "Back to proposal" : "Back to chat").Click();
+        ClickAndWait(FindButton(page, fromProposal ? "Back to proposal" : "Back to chat"));
 
         Assert.Equal("true", (fromProposal ? FindProposalsButton(page) : FindButton(page, "Chat")).GetAttribute("aria-pressed"));
         Assert.Single(focus.Invocations);
@@ -2613,10 +2613,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         });
 
         var page = OpenRun(runId);
-        FindButton(page, "Compare").Click();
+        ClickAndWait(FindButton(page, "Compare"));
         Assert.Empty(focus.Invocations);
 
-        FindButton(page, "Back to proposal").Click();
+        ClickAndWait(FindButton(page, "Back to proposal"));
 
         Assert.Single(focus.Invocations);
         Assert.Equal("Proposal review", page.Find("#workbench-stage-heading").TextContent);
@@ -2648,7 +2648,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(runId);
         if (reject)
         {
-            FindButton(page, "Reject…").Click();
+            ClickAndWait(FindButton(page, "Reject…"));
             page.Find(".stage-actions input[required]").Input("Keep the current deck");
         }
 
@@ -2656,7 +2656,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var label = reject ? "Reject" : "Accept";
         var decision = FindButton(page, label);
         Assert.False(decision.HasAttribute("disabled"));
-        decision.Click();
+        ClickAndWait(decision);
 
         Assert.Equal("true", FindProposalsButton(page).GetAttribute("aria-pressed"));
         Assert.Equal(!succeeds, page.FindAll(".stage-actions button").Any(button => button.TextContent.Trim() == label));
@@ -2729,26 +2729,26 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var compareHint = AssertLimitHint(page, "Compare", deadlineReason);
         Assert.Equal(compareHint, AssertLimitHint(page, "Request more observations", deadlineReason));
 
-        FindButton(page, "Reject…").Click();
+        ClickAndWait(FindButton(page, "Reject…"));
         agent.RejectSucceeds = true;
         const string rationale = "Keep the current revision";
         page.Find(".stage-actions input[required][maxlength=2048]").Input(rationale);
         Assert.False(FindButton(page, "Reject").HasAttribute("disabled"));
-        FindButton(page, "Reject").Click();
+        ClickAndWait(FindButton(page, "Reject"));
         Assert.Equal(rationale, Assert.Single(agent.RejectRequests).Rationale);
 
-        FindButton(page, "Chat").Click();
+        ClickAndWait(FindButton(page, "Chat"));
         Assert.Equal("Enter a message.", page.Find("#workbench-send-hint").TextContent.Trim());
         page.Find("#workbench-message").Input("Review this deck");
         Assert.False(FindButton(page, "Send").HasAttribute("disabled"));
 
-        FindButton(page, "History").Click();
+        ClickAndWait(FindButton(page, "History"));
         Assert.Contains("The deadline passed at 00:10.", page.Find("#workbench-compare-hint").TextContent);
-        FindButton(page, "Older").Click();
+        ClickAndWait(FindButton(page, "Older"));
         Assert.True(FindButton(page, "Compare versions").HasAttribute("disabled"));
         AssertHint(page, "Rollback");
         Assert.Equal("The deadline passed at 00:10.", page.Find("#workbench-rollback-hint").TextContent.Trim());
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "Export"));
         Assert.False(page.Find("a[download='decklist.txt']").HasAttribute("aria-describedby"));
     }
 
@@ -2779,19 +2779,19 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.False(FindButton(page, "Finish run").HasAttribute("disabled"));
         Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
         Assert.NotNull(page.Find("#workbench-deck"));
-        FindButton(page, "History").Click();
-        FindButton(page, "Older").Click();
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Older"));
+        ClickAndWait(FindButton(page, "Export"));
         Assert.NotNull(page.Find("a[download='decklist.txt']"));
 
         var statusReads = agent.StatusRequests;
-        page.Find(".run-limit-banner button").Click();
+        ClickAndWait(page.Find(".run-limit-banner button"));
         Assert.EndsWith("/agent-workbench", Services.GetRequiredService<NavigationManager>().Uri);
         var library = Render<AgentWorkbench>();
         Assert.Contains("Step 1 of 4", library.Markup);
         Assert.Empty(library.FindAll(".run-limit-banner"));
         Assert.Equal(statusReads, agent.StatusRequests);
-        FindButton(library, "Cancel").Click();
+        ClickAndWait(FindButton(library, "Cancel"));
         Assert.Equal(title, OpenRun(agent.RunId.ToString()).Find(".run-limit-banner h2").TextContent);
     }
 
@@ -3099,8 +3099,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
 
-        FindButton(page, "History").Click();
-        FindButton(page, "Older").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Older"));
         Assert.False(FindButton(page, "Compare versions").HasAttribute("disabled"));
 
         await page.InvokeAsync(() => clock.Advance(delay));
@@ -3159,7 +3159,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         await SeedEligibleProposalAsync(agent, stale);
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
 
         Assert.Empty(page.FindAll(".run-limit-banner"));
         Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
@@ -3180,9 +3180,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(2, page.FindAll(".stage-actions [id]").Count(element => element.TextContent.Trim() == reason));
         Assert.DoesNotContain("No proposal is eligible to accept.", page.Markup);
 
-        FindButton(page, "History").Click();
+        ClickAndWait(FindButton(page, "History"));
         AssertLimitHint(page, "Compare versions", reason);
-        FindButton(page, "Older").Click();
+        ClickAndWait(FindButton(page, "Older"));
         AssertLimitHint(page, "Rollback", reason);
     }
 
@@ -3192,7 +3192,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         UseDeadlineClock();
         var page = OpenRun("sample-tune");
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
 
         Assert.Empty(page.FindAll(".run-limit-banner"));
         AssertLimitHint(page, "Accept", "Not connected to the agent");
@@ -3311,9 +3311,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         Assert.NotNull(await coordinator.LoadAsync(runId));
 
-        FindButton(page, "History").Click();
-        FindButton(page, "Older").Click();
-        FindButton(page, "Compare versions").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Older"));
+        ClickAndWait(FindButton(page, "Compare versions"));
 
         Assert.False(clock.IsTimerArmedAt(oldDeadline));
         Assert.True(clock.IsTimerArmedAt(newDeadline));
@@ -3334,7 +3334,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         await SeedEligibleProposalAsync(agent);
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
 
         AssertLimitHint(page, "Request more observations", "No observations left in this run.");
         var compare = FindButton(page, "Compare");
@@ -3352,7 +3352,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         await SeedEligibleProposalAsync(agent, stale: true);
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
         AssertLimitHint(page, "Accept", "No proposal is eligible to accept.");
 
         await page.InvokeAsync(() => clock.Advance(delay));
@@ -3373,8 +3373,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         StubFocusInterop();
         var runId = agent.RunId.ToString();
         var page = OpenRun(runId);
-        FindButton(page, "History").Click();
-        FindButton(page, "Older").Click();
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Older"));
         Assert.False(FindButton(page, "Rollback").HasAttribute("disabled"));
         Assert.False(FindButton(page, "Compare versions").HasAttribute("disabled"));
 
@@ -3506,7 +3506,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
 
-        FindButton(page, "Start a new run").Click();
+        ClickAndWait(FindButton(page, "Start a new run"));
         var library = Render<AgentWorkbench>();
 
         Assert.Contains("Step 2 of 4", library.Markup);
@@ -3610,7 +3610,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         // The coordinator currently projects one stored proposal. Supply the additional summary only to the page.
         typeof(AgentWorkbench).GetField("_snapshot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(page.Instance, snapshot with { Proposals = [stored, alternative] });
-        FindProposalsButton(page).Click();
+        ClickAndWait(FindProposalsButton(page));
 
         Assert.Contains("Proposal 1 of 2", page.Find("#workbench-stage [role=status]").TextContent);
         Assert.Empty(page.FindAll("#workbench-stage article button"));
@@ -3618,7 +3618,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
         Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
 
-        FindButton(page, "Next").Click();
+        ClickAndWait(FindButton(page, "Next"));
         Assert.Contains("Proposal 2 of 2", page.Find("#workbench-stage [role=status]").TextContent);
         Assert.Contains(alternative.Rationale, page.Find("#workbench-stage article").TextContent);
         AssertHint(page, "Accept");
@@ -3626,15 +3626,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains("not the current decision target", page.Find(".stage-actions").TextContent);
         Assert.Empty(agent.RejectRequests);
 
-        FindButton(page, "Previous").Click();
-        FindButton(page, "Compare").Click();
+        ClickAndWait(FindButton(page, "Previous"));
+        ClickAndWait(FindButton(page, "Compare"));
         Assert.Equal("Comparison", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("Back to proposal", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
         StubFocusInterop();
-        FindButton(page, "Back to proposal").Click();
+        ClickAndWait(FindButton(page, "Back to proposal"));
         Assert.Equal("Proposal review", page.Find("#workbench-stage h2").TextContent);
 
-        FindButton(page, "Chat").Click();
+        ClickAndWait(FindButton(page, "Chat"));
         Assert.Equal("Send", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
     }
 
@@ -3652,13 +3652,18 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Finish run", finish.TextContent.Trim());
         Assert.True(finish.HasAttribute("disabled"));
         Assert.Empty(page.FindAll("#workbench-versions, #workbench-comparison-heading, .workbench-footer, .agent-tabs"));
-        FindButton(page, "History").Click();
+        ClickAndWait(FindButton(page, "History"));
         Assert.NotNull(page.Find("#workbench-stage .revision-history-list"));
-        FindButton(page, "Export").Click();
+        ClickAndWait(FindButton(page, "Export"));
         Assert.NotNull(page.Find("#workbench-stage .workbench-export"));
-        FindButton(page, "Close").Click();
+        ClickAndWait(FindButton(page, "Close"));
         Assert.Equal("History", page.Find("#workbench-stage h2").TextContent);
     }
+
+    // Why: bUnit's synchronous Click can return while the dispatcher still has the event queued.
+    internal static void ClickAndWait(AngleSharp.Dom.IElement button) =>
+        button.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs())
+            .WaitAsync(WorkbenchLoadTimeout).GetAwaiter().GetResult();
 
     private static AngleSharp.Dom.IElement FindProposalsButton(IRenderedComponent<AgentWorkbench> page) =>
         page.FindAll(".stage-dock button").Single(button => button.TextContent.Trim().StartsWith("Proposal (", StringComparison.Ordinal));

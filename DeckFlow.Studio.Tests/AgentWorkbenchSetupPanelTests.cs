@@ -210,7 +210,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.Contains("Island", page.Find("#workbench-deck").TextContent);
         Assert.Equal(new[] { historyFailure, detailFailure }.Distinct(),
             page.FindAll("[role='alert']").Select(alert => alert.TextContent.Trim()));
-        page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+        AgentWorkbenchPageTests.ClickAndWait(page.FindAll("button").Single(button => button.TextContent.Trim() == "History"));
         Assert.DoesNotContain("No revisions to display.", page.Markup);
 
         Navigate(other.RunId);
@@ -267,7 +267,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
 
             Navigate(runId);
             page.WaitForAssertion(() => Assert.Contains("the latest read failed", page.Markup));
-            page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+            AgentWorkbenchPageTests.ClickAndWait(page.FindAll("button").Single(button => button.TextContent.Trim() == "History"));
 
             AssertUnreadableHistory(page);
         }
@@ -291,7 +291,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             Navigate(runId);
             var page = Render<AgentWorkbench>();
             AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
-            page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+            AgentWorkbenchPageTests.ClickAndWait(page.FindAll("button").Single(button => button.TextContent.Trim() == "History"));
             AssertUnreadableHistory(page);
 
             var finish = page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run");
@@ -351,7 +351,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             Assert.Equal(3, runner.Invocations.Count);
             Assert.Contains("New Card", page.Find("#workbench-deck").TextContent);
             Assert.Single(page.FindComponents<AgentCliFailureNotice>());
-            page.FindAll("button").Single(button => button.TextContent.Trim() == "History").Click();
+            AgentWorkbenchPageTests.ClickAndWait(page.FindAll("button").Single(button => button.TextContent.Trim() == "History"));
             AssertUnreadableHistory(page);
         }
         finally
