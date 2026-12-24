@@ -181,8 +181,8 @@ public sealed class GoldfishPodService(
         }
 
         GoldfishDeck deck = GoldfishCardProfiler.Profile(resolved);
-        var cards = deck.Commanders.Concat(deck.Library).ToArray();
-        var deckNames = cards.Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var deckCards = deck.Commanders.Concat(deck.Library).ToArray();
+        var deckNames = deckCards.Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var groups = (comboResult?.IncludedCombos ?? []).Select(combo =>
         {
             var names = combo.CardNames.Select(name =>
@@ -218,7 +218,7 @@ public sealed class GoldfishPodService(
                 }
 
                 var combo = new GoldfishCombo(names, results);
-                if (results.HasFlag(Win) || (payoffResult is not null && combo.HasPayoff(cards)))
+                if (results.HasFlag(Win) || (payoffResult is not null && combo.HasPayoff(deckCards)))
                 {
                     combos.Add(combo);
                     continue;

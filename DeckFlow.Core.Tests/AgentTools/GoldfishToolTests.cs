@@ -292,7 +292,7 @@ public sealed class GoldfishToolTests
         private static readonly ScryfallCard Commander = new(
             "Test Commander", "{0}", "Legendary Creature — Fish", null, "0", "1", [], [], null, null, null);
         private static readonly ScryfallCard Island = new(
-            "Island", null, "Basic Land — Island", "({T}: Add {U}.)", null, null, [], ["U"], null, null, null);
+            "Island", null, "Basic Land — Island", "({T}: Add {U}.)", null, null, [], ["U"], null, null, null, ProducedMana: ["U"]);
         private static readonly ScryfallCard ComboPiece = new(
             "Combo Piece", "{0}", "Sorcery", "You get a poison counter.", null, null, [], [], null, null, null);
 

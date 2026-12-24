@@ -54,8 +54,8 @@ public sealed class GoldfishGameTests
         GoldfishCard piece = Spell("Engine", 0);
         GoldfishCard payoff = DrainPayoff(Trigger.CreatureDies);
         var combo = new GoldfishCombo([piece.Name], GoldfishComboResult.CreatureDies);
-        GoldfishDeck deck = Deck([Blank], [Land, piece, .. Enumerable.Repeat(Blank, 6), payoff], combo);
-        RivalAnswer[] answers = [.. new RivalAnswer[7], RivalAnswer.Removal];
+        GoldfishDeck deck = Deck([Blank], [Land, piece, payoff], combo);
+        RivalAnswer[] answers = [RivalAnswer.Removal];
         var stats = new GoldfishStatistics();
         var game = new GoldfishGame(deck, PodProfile.ForBracket(3), 1, 0, stats,
             Script with { RivalAnswers = [answers, [], []] });
