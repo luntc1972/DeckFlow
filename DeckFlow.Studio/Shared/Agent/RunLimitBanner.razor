@@ -52,5 +52,5 @@
     }
 
     private string TimeText(DateTimeOffset time, DateTimeOffset now) =>
-        AgentRunClockText.Format(time, AgentWorkbenchRunState.DeadlineExpired, now, Clock.LocalTimeZone)!["Ended ".Length..];
+        AgentRunClockText.FormatLocalTime(time, now, Clock.LocalTimeZone);
 }

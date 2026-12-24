@@ -147,14 +147,40 @@ public sealed class AgentLaunchCommandTests
     }
 
     [Theory]
-    [InlineData('\u202e')]
+    [InlineData('\u061c')]
+    [InlineData('\u200e')]
     [InlineData('\u200f')]
+    [InlineData('\u202a')]
+    [InlineData('\u202b')]
+    [InlineData('\u202c')]
+    [InlineData('\u202d')]
+    [InlineData('\u202e')]
     [InlineData('\u2066')]
-    public void Build_FormatCharacterInPath_ReturnsRefusalWithoutCommand(char character)
+    [InlineData('\u2067')]
+    [InlineData('\u2068')]
+    [InlineData('\u2069')]
+    public void Build_BidirectionalControlInPath_ReturnsRefusalWithoutCommand(char character)
     {
         Build_RefusedPrivateFolderCharacter_ReturnsReasonWithoutCommand(character);
         Build_InvalidPath_ReturnsReasonWithoutCommand($"/run{character}root", "/private",
             "Studio cannot turn this run folder into a WSL path");
+    }
+
+    [Theory]
+    [InlineData('\u200c')]
+    [InlineData('\u200d')]
+    [InlineData('\u00ad')]
+    public void Build_NonBidirectionalFormatCharacterInPaths_PreservesBothPaths(char character)
+    {
+        var runRoot = $"/run{character}root";
+        var privateDir = $"/private{character}folder";
+
+        var (command, message) = AgentLaunchCommand.Build(RunId, runRoot, privateDir);
+
+        Assert.Null(message);
+        Assert.NotNull(command);
+        Assert.StartsWith($"MTG_DATA_DIR='{runRoot}' ", command);
+        Assert.EndsWith($" --private-dir '{privateDir}'", command);
     }
 
     [Fact]

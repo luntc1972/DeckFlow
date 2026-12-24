@@ -36,6 +36,32 @@ public sealed class AgentRunLimitBannerTests : BunitContext
         Assert.False(banner.Find("[role='status']").HasAttribute("aria-live"));
     }
 
+    [Fact]
+    public void StudioSource_DeadlineFormatting_DoesNotSliceEndedPrefix()
+    {
+        var studio = GetStudioDirectory();
+        var sources = Directory.EnumerateFiles(studio, "*", SearchOption.AllDirectories)
+            .Where(path => Path.GetExtension(path) is ".razor" or ".cs");
+
+        foreach (var source in sources)
+        {
+            Assert.False(File.ReadAllText(source).Contains("\"Ended \".Length", StringComparison.Ordinal),
+                $"{source} slices the formatted deadline prefix. Use AgentRunClockText.FormatLocalTime.");
+        }
+    }
+
+    private static string GetStudioDirectory()
+    {
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "DeckFlow.Studio")))
+        {
+            root = root.Parent;
+        }
+
+        var source = Assert.IsType<DirectoryInfo>(root);
+        return Path.Combine(source.FullName, "DeckFlow.Studio");
+    }
+
     /// <summary>Checks known, unknown, and zero-limit budget copy.</summary>
     [Theory]
     [InlineData(1, true, 1, true, "Proposals ran out at 16:00. Accepted revisions ran out at 30 Dec 16:00.")]

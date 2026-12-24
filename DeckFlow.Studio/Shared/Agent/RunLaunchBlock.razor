@@ -5,15 +5,21 @@
 @inject TimeProvider Clock
 
 @{
-    var (command, message) = AgentLaunchCommand.Build(RunId, RunRoot, PrivateDir);
-    var checkout = string.IsNullOrWhiteSpace(CheckoutPath)
-        ? "your DeckFlow checkout"
-        : AgentLaunchCommand.ToWslPath(CheckoutPath) ?? CheckoutPath;
+    var checkoutRefused = CheckoutPath is not null && AgentLaunchCommand.HasRefusedCharacter(CheckoutPath);
+    var (command, message) = checkoutRefused
+        ? (Command: (string?)null, Message: "The checkout path contains a character the launcher does not accept. Change AgentWorkbench:CheckoutPath and restart Studio.")
+        : AgentLaunchCommand.Build(RunId, RunRoot, PrivateDir);
 }
 <details class="run-launch-block" open="@InitiallyOpen">
     <summary>Launch command</summary>
     <h2>Launch the agent</h2>
-    <p>Run this in a WSL terminal from @(checkout).</p>
+    @if (!checkoutRefused)
+    {
+        var checkout = string.IsNullOrWhiteSpace(CheckoutPath)
+            ? "your DeckFlow checkout"
+            : AgentLaunchCommand.ToWslPath(CheckoutPath) ?? CheckoutPath;
+        <p>Run this in a WSL terminal from @(checkout).</p>
+    }
     @if (command is not null)
     {
         <pre tabindex="0" aria-label="Launch command"><code>@command</code></pre>

@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text;
-
 namespace DeckFlow.Studio.Services.Agent;
 
 internal static class AgentLaunchCommand
@@ -59,11 +56,12 @@ internal static class AgentLaunchCommand
         return path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal) ? path : null;
     }
 
-    private static bool HasRefusedCharacter(string value)
+    internal static bool HasRefusedCharacter(string value)
     {
-        foreach (var character in value.EnumerateRunes())
+        foreach (var character in value)
         {
-            if (Rune.GetUnicodeCategory(character) is UnicodeCategory.Control or UnicodeCategory.Format)
+            if (char.IsControl(character) || character is '\u061c' or '\u200e' or '\u200f'
+                or (>= '\u202a' and <= '\u202e') or (>= '\u2066' and <= '\u2069'))
             {
                 return true;
             }

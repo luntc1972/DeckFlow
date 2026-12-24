@@ -91,6 +91,29 @@ public sealed class AgentRunLaunchBlockTests : BunitContext
         Assert.Empty(JSInterop.Invocations);
     }
 
+    /// <summary>Checks that a checkout with a refused character cannot be used to launch the agent.</summary>
+    [Fact]
+    public void Render_RefusedCheckoutCharacter_ShowsStatusWithoutPathOrCommand()
+    {
+        var block = RenderBlock(checkout: "/checkout/a\u202eb");
+
+        Assert.DoesNotContain("\u202e", block.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202e", block.Find(".run-launch-block").TextContent, StringComparison.Ordinal);
+        AssertLaunchUnavailable(block,
+            "The checkout path contains a character the launcher does not accept. Change AgentWorkbench:CheckoutPath and restart Studio.");
+    }
+
+    /// <summary>Checks that an unsupported checkout format still displays the configured path and command.</summary>
+    [Fact]
+    public void Render_UnsupportedCheckoutFormat_ShowsConfiguredPathAndCommand()
+    {
+        var block = RenderBlock(checkout: @"\\host\share");
+
+        Assert.Equal(@"Run this in a WSL terminal from \\host\share.", block.Find("p").TextContent);
+        Assert.Single(block.FindAll("pre[aria-label='Launch command'] > code"));
+        Assert.Equal("Copy command", CopyButton(block).TextContent);
+    }
+
     /// <summary>Checks that a missing private folder leaves a copyable placeholder.</summary>
     [Theory]
     [InlineData(null)]
