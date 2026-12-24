@@ -672,6 +672,55 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PollFirstActionAsync_PageDisposed_SkipsDispatchOrStateRead(bool disposeBeforeDispatch)
+    {
+        using var run = new FirstActionRun(Services);
+        var logger = new FakeLogger<AgentWorkbench>();
+        Services.AddSingleton<ILogger<AgentWorkbench>>(logger);
+        run.QueueStatus(used: 0);
+        var page = OpenRun(run.State.RunId.ToString());
+        var component = page.Instance;
+        var versionField = GetPageField("_firstActionVersion");
+        var version = (int)versionField.GetValue(component)!;
+        Assert.True(run.Clock.IsTimerArmedAt(run.Clock.GetUtcNow().AddSeconds(5)));
+
+        var reads = run.StateReads;
+        var logs = logger.Entries.Count;
+        var renders = page.RenderCount;
+        Task callback = Task.CompletedTask;
+        var completedWhileRendererBusy = false;
+
+        await page.InvokeAsync(() =>
+        {
+            if (disposeBeforeDispatch)
+            {
+                component.Dispose();
+            }
+
+            // Keep the renderer busy while starting the callback with the armed timer's version.
+            callback = Task.Run<Task>(() => InvokePageTask(component, "PollFirstActionAsync", version))
+                .GetAwaiter().GetResult();
+            completedWhileRendererBusy = callback.IsCompletedSuccessfully;
+
+            if (!disposeBeforeDispatch)
+            {
+                component.Dispose();
+            }
+
+            // Isolate the disposal checks from the version change caused by disarming the timer.
+            versionField.SetValue(component, version);
+        });
+
+        await callback.WaitAsync(FirstActionTestTimeout);
+        Assert.Equal(disposeBeforeDispatch, completedWhileRendererBusy);
+        Assert.Equal(reads, run.StateReads);
+        Assert.Equal(logs, logger.Entries.Count);
+        Assert.Equal(renders, page.RenderCount);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(AgentWorkbenchRunState.Finalized)]
     [InlineData(AgentWorkbenchRunState.BudgetExhausted)]
@@ -796,6 +845,44 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
 
         Assert.DoesNotContain(ActionDetected, page.Markup);
+    }
+
+    [Fact]
+    public async Task PollFirstActionAsync_SameRunReloaded_IgnoresLateResult()
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: 0);
+        var runId = run.State.RunId.ToString();
+        var page = OpenRun(runId);
+        var component = page.Instance;
+        var version = (int)GetPageField("_firstActionVersion").GetValue(component)!;
+        using var held = run.HoldStateRead(1);
+
+        var poll = InvokePageTask(component, "PollFirstActionAsync", version);
+        try
+        {
+            await held.Started;
+            run.QueueStatus(used: 0);
+            await page.InvokeAsync(() => InvokePageTask(component, "LoadAsync", true)).WaitAsync(FirstActionTestTimeout);
+            // Invoking LoadAsync directly bypasses the lifecycle render after it completes.
+            page.Render();
+            Assert.Equal(runId, page.FindComponent<RunLaunchBlock>().Instance.RunId);
+            Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+            Assert.False(poll.IsCompleted);
+            Assert.Equal(2, run.Runner.Invocations.Count);
+
+            run.RecordAction();
+            run.QueueStatus(used: 1);
+        }
+        finally
+        {
+            held.Dispose();
+        }
+
+        await poll.WaitAsync(FirstActionTestTimeout);
+        Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        Assert.DoesNotContain(ActionDetected, page.Markup);
+        Assert.Equal(2, run.Runner.Invocations.Count);
     }
 
     [Theory]
