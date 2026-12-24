@@ -68,6 +68,29 @@ internal sealed class ManualAgentTimeProvider : TimeProvider
         }
     }
 
+    /// <summary>Checks whether a live timer is scheduled for the specified UTC time.</summary>
+    public bool IsTimerArmedAt(DateTimeOffset dueTime)
+    {
+        lock (_gate)
+        {
+            return _timers.Any(timer => timer.Due == (dueTime - DateTimeOffset.UnixEpoch).Ticks);
+        }
+    }
+
+    /// <summary>Fires the one-shot timer scheduled for the given UTC time without advancing the clock.</summary>
+    public void FireOneShotTimerAt(DateTimeOffset dueTime)
+    {
+        ManualTimer timer;
+        lock (_gate)
+        {
+            timer = Assert.Single(_timers, timer => timer.Due == (dueTime - DateTimeOffset.UnixEpoch).Ticks
+                && timer.Period == Timeout.InfiniteTimeSpan);
+            timer.Due = long.MaxValue;
+        }
+
+        timer.Fire();
+    }
+
     /// <summary>Advances time and invokes callbacks for timers that have become due.</summary>
     public void Advance(TimeSpan elapsed)
     {

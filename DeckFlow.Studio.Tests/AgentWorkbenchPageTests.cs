@@ -1716,6 +1716,672 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("sample-analyze", session.LastRunId);
     }
 
+    /// <summary>Checks deadline transitions with a manual clock and a loaded proposal.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeadlineTimer_ClockReachesDeadline_DisablesActionsWithoutReadingStatus(bool setupVisible)
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var delay = TimeSpan.FromMinutes(10);
+        var deadline = clock.GetUtcNow() + delay;
+        agent.Deadline = deadline;
+        var available = new AgentBudgetCounterSnapshot { Limit = 10, Remaining = 10 };
+        agent.ReportedBudget = new() { Observations = available, Proposals = available, AcceptedRevisions = available };
+        await SeedEligibleProposalAsync(agent);
+        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        focus.SetVoidResult();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        if (setupVisible)
+        {
+            session.SetupVisible = true;
+            session.Draft = (new AgentRunDraftState(), 2);
+        }
+
+        var page = OpenRun(agent.RunId.ToString());
+        Assert.Equal(setupVisible, session.SetupVisible);
+        Assert.True(clock.IsTimerArmedAt(deadline));
+        var statusReads = agent.StatusRequests;
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+        Assert.Contains("Budget ok", page.Markup);
+        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
+
+        await page.InvokeAsync(() => clock.Advance(delay - TimeSpan.FromTicks(1)));
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
+
+        var focusCalls = focus.Invocations.Count;
+        await page.InvokeAsync(() => clock.Advance(TimeSpan.FromTicks(1)));
+
+        Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+        Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.True(FindButton(page, "Request more observations").HasAttribute("disabled"));
+        Assert.True(FindButton(page, "Compare").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Finish run").HasAttribute("disabled"));
+        Assert.DoesNotContain("Budget ok", page.Markup);
+        Assert.Equal(statusReads, agent.StatusRequests);
+        Assert.Equal(focusCalls, focus.Invocations.Count);
+        const string deadlineReason = "The deadline passed at 00:10.";
+        AssertLimitHint(page, "Accept", deadlineReason);
+        var compareHint = AssertLimitHint(page, "Compare", deadlineReason);
+        Assert.Equal(compareHint, AssertLimitHint(page, "Request more observations", deadlineReason));
+
+        FindButton(page, "Reject…").Click();
+        agent.RejectSucceeds = true;
+        const string rationale = "Keep the current revision";
+        page.Find(".stage-actions input[required][maxlength=2048]").Input(rationale);
+        Assert.False(FindButton(page, "Reject").HasAttribute("disabled"));
+        FindButton(page, "Reject").Click();
+        Assert.Equal(rationale, Assert.Single(agent.RejectRequests).Rationale);
+
+        FindButton(page, "Chat").Click();
+        Assert.Equal("Enter a message.", page.Find("#workbench-send-hint").TextContent.Trim());
+        page.Find("#workbench-message").Input("Review this deck");
+        Assert.False(FindButton(page, "Send").HasAttribute("disabled"));
+
+        FindButton(page, "History").Click();
+        Assert.Contains("The deadline passed at 00:10.", page.Find("#workbench-compare-hint").TextContent);
+        FindButton(page, "Older").Click();
+        Assert.True(FindButton(page, "Compare versions").HasAttribute("disabled"));
+        AssertHint(page, "Rollback");
+        Assert.Equal("The deadline passed at 00:10.", page.Find("#workbench-rollback-hint").TextContent.Trim());
+        FindButton(page, "Export").Click();
+        Assert.False(page.Find("a[download='decklist.txt']").HasAttribute("aria-describedby"));
+    }
+
+    /// <summary>Checks reading and starting over from both reported limit states.</summary>
+    [Theory]
+    [InlineData(AgentWorkbenchRunState.DeadlineExpired, "Deadline passed")]
+    [InlineData(AgentWorkbenchRunState.BudgetExhausted, "Budget exhausted")]
+    public async Task RunLimitBanner_ReportedLimit_PreservesReadingAndOpensSetup(AgentWorkbenchRunState state, string title)
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.Deadline = clock.GetUtcNow().AddHours(1);
+        await SeedEligibleProposalAsync(agent);
+        agent.ReportedState = state;
+        if (state == AgentWorkbenchRunState.BudgetExhausted)
+        {
+            agent.ReportedBudget = new()
+            {
+                Observations = new(),
+                Proposals = new() { Limit = 1, Used = 1, Exhausted = true },
+                AcceptedRevisions = new() { Limit = 1, Used = 1, Exhausted = true }
+            };
+        }
+
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+        Assert.Equal(title, page.Find(".run-limit-banner h2").TextContent);
+        Assert.False(FindButton(page, "Finish run").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+        Assert.NotNull(page.Find("#workbench-deck"));
+        FindButton(page, "History").Click();
+        FindButton(page, "Older").Click();
+        FindButton(page, "Export").Click();
+        Assert.NotNull(page.Find("a[download='decklist.txt']"));
+
+        var statusReads = agent.StatusRequests;
+        page.Find(".run-limit-banner button").Click();
+        Assert.EndsWith("/agent-workbench", Services.GetRequiredService<NavigationManager>().Uri);
+        var library = Render<AgentWorkbench>();
+        Assert.Contains("Step 1 of 4", library.Markup);
+        Assert.Empty(library.FindAll(".run-limit-banner"));
+        Assert.Equal(statusReads, agent.StatusRequests);
+        FindButton(library, "Cancel").Click();
+        Assert.Equal(title, OpenRun(agent.RunId.ToString()).Find(".run-limit-banner h2").TextContent);
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_FiresEarly_RearmsUntilDeadline()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        // Why: RunHeader can schedule a refresh at the deadline. Stub it to isolate the page timer.
+        ComponentFactories.AddStub<RunHeader>();
+        var delay = TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(13);
+        var remaining = TimeSpan.FromMilliseconds(5);
+        var deadline = clock.GetUtcNow() + delay;
+        agent.Deadline = deadline;
+        var available = new AgentBudgetCounterSnapshot
+        {
+            Limit = 10,
+            Remaining = 10
+        };
+        agent.ReportedBudget = new()
+        {
+            Observations = available,
+            Proposals = available,
+            AcceptedRevisions = available
+        };
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+
+        await page.InvokeAsync(() => clock.Advance(delay - remaining));
+        Assert.True(clock.IsTimerArmedAt(deadline));
+        await page.InvokeAsync(() => clock.FireOneShotTimerAt(deadline));
+
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.True(clock.IsTimerArmedAt(deadline));
+
+        await page.InvokeAsync(() => clock.Advance(remaining));
+
+        Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+        AssertLimitHint(page, "Accept", "The deadline passed at 00:10.");
+    }
+
+    [Fact]
+    public void RunLimitBanner_DistinctStoredRunOutTimes_ShowsEachTimeInItsCounterSentence()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            Services.AddStoreBackedAgentWorkbench(root.FullName);
+            var clock = UseDeadlineClock();
+            var agent = Connect(AgentMode.Tune);
+            var startedAt = clock.GetUtcNow();
+            var deadline = startedAt.AddMinutes(10);
+            agent.Deadline = deadline;
+            agent.ReportedState = AgentWorkbenchRunState.BudgetExhausted;
+            var spent = new AgentBudgetCounterSnapshot
+            {
+                Limit = 1,
+                Used = 1,
+                Exhausted = true
+            };
+            agent.ReportedBudget = new()
+            {
+                Observations = new(),
+                Proposals = spent,
+                AcceptedRevisions = spent
+            };
+
+            var store = new AgentRunStore(
+                root.FullName, Services.GetRequiredService<IAgentRunRootProbe>(), clock, retryCount: 0);
+            var initial = new AgentDeckRevision
+            {
+                RevisionId = Guid.NewGuid(),
+                DeckHash = Guid.NewGuid().ToString("D"),
+                IntentRevisionId = Guid.NewGuid(),
+                CreatedAt = startedAt
+            };
+            var spec = new AgentRunSpec
+            {
+                RunId = agent.RunId,
+                Mode = AgentMode.Tune,
+                InitialDeckHash = initial.DeckHash,
+                Authorization = new()
+                {
+                    AuthorizedBy = AgentAuthority.User,
+                    RunFamilyId = agent.RunId,
+                    Mode = AgentMode.Tune,
+                    InputHash = initial.DeckHash,
+                    KnowledgeSource = AgentProvider.ProductionCategories,
+                    Budget = new()
+                    {
+                        Limits = new()
+                        {
+                            Observations = 1,
+                            Proposals = 1,
+                            AcceptedRevisions = 1,
+                            Duration = deadline - startedAt
+                        },
+                        StartedAt = startedAt,
+                        Deadline = deadline
+                    }
+                }
+            };
+            Assert.Null(store.Create(spec, initial).Error);
+
+            var runId = agent.RunId.ToString();
+            clock.Advance(TimeSpan.FromMinutes(1));
+            var revision = initial with
+            {
+                RevisionId = agent.CurrentRevisionId,
+                BaseRevisionId = initial.RevisionId,
+                DeckHash = Guid.NewGuid().ToString("D"),
+                CreatedAt = clock.GetUtcNow()
+            };
+            Assert.Null(store.Apply(runId, initial.RevisionId, revision).Error);
+            clock.Advance(TimeSpan.FromMinutes(1));
+            Assert.Null(store.Reserve(runId, AgentOperation.Preview).Error);
+
+            var page = OpenRun(runId);
+
+            Assert.Equal("Proposals ran out at 00:02. Accepted revisions ran out at 00:01.",
+                page.Find(".run-limit-banner p").TextContent.Trim());
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_DeadlineExceedsTimerRange_RearmsAfterMaximumDelay()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var maximumDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+        var clampedDeadline = clock.GetUtcNow() + maximumDelay;
+        var deadline = clampedDeadline.AddMinutes(10);
+        agent.Deadline = deadline;
+        var page = OpenRun(agent.RunId.ToString());
+
+        Assert.True(clock.IsTimerArmedAt(clampedDeadline));
+        Assert.False(clock.IsTimerArmedAt(deadline));
+
+        await page.InvokeAsync(() => clock.Advance(maximumDelay));
+
+        Assert.False(clock.IsTimerArmedAt(clampedDeadline));
+        Assert.True(clock.IsTimerArmedAt(deadline));
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+    }
+
+    /// <summary>Checks that disposal ends deadline updates.</summary>
+    [Fact]
+    public async Task DeadlineTimer_PageDisposed_DisarmsDeadline()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var delay = TimeSpan.FromMinutes(10);
+        var deadline = clock.GetUtcNow() + delay;
+        agent.Deadline = deadline;
+        OpenRun(agent.RunId.ToString());
+        Assert.True(clock.IsTimerArmedAt(deadline));
+
+        await DisposeComponentsAsync();
+
+        Assert.False(clock.IsTimerArmedAt(deadline));
+        Assert.Null(Record.Exception(() => clock.Advance(delay + TimeSpan.FromTicks(1))));
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_RunNoLongerLoaded_DoesNotRearmExpiredSnapshot()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var delay = TimeSpan.FromMinutes(10);
+        var deadline = clock.GetUtcNow() + delay;
+        agent.Deadline = deadline;
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+        Assert.True(clock.IsTimerArmedAt(deadline));
+
+        agent.StatusMissing = true;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        Assert.Null(await coordinator.LoadAsync(runId));
+        Assert.Null(coordinator.GetSnapshot(runId));
+
+        await page.InvokeAsync(() => clock.Advance(delay));
+        Assert.False(clock.IsTimerArmedAt(deadline));
+
+        page.Render();
+        Assert.False(clock.IsTimerArmedAt(deadline));
+        Assert.NotNull(page.Find(".workspace"));
+    }
+
+    /// <summary>Checks one spent counter and the priority of a limit over stale-revision hints.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task ProposalActions_SpentRevisionsOrStaleCandidate_ShowsOnlyApplicableReasons(bool stale, bool spent)
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.Deadline = clock.GetUtcNow().AddHours(1);
+        agent.ReportedBudget = new()
+        {
+            Observations = new() { Limit = 3, Remaining = 3 },
+            Proposals = new() { Limit = 3, Remaining = 3 },
+            AcceptedRevisions = new() { Limit = 1, Used = spent ? 1 : 0, Remaining = spent ? 0 : 1, Exhausted = spent }
+        };
+        await SeedEligibleProposalAsync(agent, stale);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+        FindProposalsButton(page).Click();
+
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Finish run").HasAttribute("disabled"));
+        if (!spent)
+        {
+            Assert.Equal("Action unavailable for this proposal.", DescribeButton(page, "Compare").TextContent.Trim());
+            AssertLimitHint(page, "Accept", "No proposal is eligible to accept.");
+            Assert.Contains("visually-hidden", DescribeButton(page, "Compare").ClassList);
+            Assert.False(FindButton(page, "Request more observations").HasAttribute("disabled"));
+            return;
+        }
+
+        const string reason = "No accepted revisions left in this run.";
+        AssertLimitHint(page, "Accept", reason);
+        var compareHint = AssertLimitHint(page, "Compare", reason);
+        Assert.Equal(compareHint, AssertLimitHint(page, "Request more observations", reason));
+        Assert.Equal(2, page.FindAll(".stage-actions [id]").Count(element => element.TextContent.Trim() == reason));
+        Assert.DoesNotContain("No proposal is eligible to accept.", page.Markup);
+
+        FindButton(page, "History").Click();
+        AssertLimitHint(page, "Compare versions", reason);
+        FindButton(page, "Older").Click();
+        AssertLimitHint(page, "Rollback", reason);
+    }
+
+    /// <summary>Checks that preview actions retain their existing explanation.</summary>
+    [Fact]
+    public void ProposalActions_PreviewRun_RetainsExistingHints()
+    {
+        UseDeadlineClock();
+        var page = OpenRun("sample-tune");
+        FindProposalsButton(page).Click();
+
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+        AssertLimitHint(page, "Accept", "Not connected to the agent");
+        Assert.Equal("Not connected to the agent", DescribeButton(page, "Compare").TextContent.Trim());
+        Assert.Equal("Not connected to the agent", DescribeButton(page, "Request more observations").TextContent.Trim());
+    }
+
+    /// <summary>Checks that a render uses one limit state and dispatch uses a fresh one.</summary>
+    [Fact]
+    public async Task Render_ClockCrossesDeadlineOnSecondRead_KeepsRenderConsistentAndRefusesDispatch()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var delay = TimeSpan.FromMinutes(10);
+        agent.Deadline = clock.GetUtcNow() + delay;
+        var available = new AgentBudgetCounterSnapshot { Limit = 10, Remaining = 10 };
+        agent.ReportedBudget = new() { Observations = available, Proposals = available, AcceptedRevisions = available };
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        var page = Render<AgentWorkbench>();
+        clock.Advance(delay - TimeSpan.FromTicks(1));
+        var reads = 0;
+        clock.OnReadUtcNow = () =>
+        {
+            if (++reads == 2)
+            {
+                clock.Advance(TimeSpan.FromTicks(1));
+            }
+        };
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
+
+        Assert.True(reads >= 2);
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+        foreach (var label in new[] { "Finish run", "Accept", "Compare", "Request more observations", "Reject…" })
+        {
+            var button = FindButton(page, label);
+            Assert.False(button.HasAttribute("disabled"));
+            Assert.False(button.HasAttribute("aria-describedby"));
+        }
+
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
+        Assert.Equal("This action is unavailable.", await coordinator.AcceptAsync(snapshot));
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_SameRunGetsLaterSnapshot_ReplacesArmedDeadline()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var oldDeadline = clock.GetUtcNow().AddMinutes(10);
+        var newDeadline = oldDeadline.AddMinutes(10);
+        agent.Deadline = oldDeadline;
+        StubFocusInterop();
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+        Assert.True(clock.IsTimerArmedAt(oldDeadline));
+
+        agent.Deadline = newDeadline;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        Assert.NotNull(await coordinator.LoadAsync(runId));
+
+        FindButton(page, "History").Click();
+        FindButton(page, "Older").Click();
+        FindButton(page, "Compare versions").Click();
+
+        Assert.False(clock.IsTimerArmedAt(oldDeadline));
+        Assert.True(clock.IsTimerArmedAt(newDeadline));
+    }
+
+    [Fact]
+    public async Task ProposalActions_OnlyObservationsSpent_ShowsObserveReasonAndEnablesCompare()
+    {
+        UseDeadlineClock();
+        var agent = Connect(AgentMode.Analyze);
+        var available = new AgentBudgetCounterSnapshot { Limit = 3, Remaining = 3 };
+        agent.ReportedBudget = new()
+        {
+            Observations = new() { Limit = 1, Used = 1, Exhausted = true },
+            Proposals = available,
+            AcceptedRevisions = available
+        };
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+        FindProposalsButton(page).Click();
+
+        AssertLimitHint(page, "Request more observations", "No observations left in this run.");
+        var compare = FindButton(page, "Compare");
+        Assert.False(compare.HasAttribute("disabled"));
+        Assert.False(compare.HasAttribute("aria-describedby"));
+    }
+
+    [Fact]
+    public async Task ProposalActions_DeadlineAndStalePreviewBlockAccept_ShowsDeadlineReason()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var delay = TimeSpan.FromMinutes(10);
+        agent.Deadline = clock.GetUtcNow() + delay;
+        await SeedEligibleProposalAsync(agent, stale: true);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+        FindProposalsButton(page).Click();
+        AssertLimitHint(page, "Accept", "No proposal is eligible to accept.");
+
+        await page.InvokeAsync(() => clock.Advance(delay));
+
+        AssertLimitHint(page, "Accept", "The deadline passed at 00:10.");
+    }
+
+    [Fact]
+    public async Task History_ClockCrossesDeadlineOnSecondRead_ActionsAndBannerUseFirstReading()
+    {
+        // Exclude the header clock so a second read tests repeated limit evaluation.
+        ComponentFactories.AddStub<RunHeader>();
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.CurrentRevisionParentId = agent.OlderRevisionId;
+        var now = clock.GetUtcNow();
+        agent.Deadline = now.AddHours(1).AddSeconds(1);
+        StubFocusInterop();
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+        FindButton(page, "History").Click();
+        FindButton(page, "Older").Click();
+        Assert.False(FindButton(page, "Rollback").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Compare versions").HasAttribute("disabled"));
+
+        // The visible snapshot retains its original timer while the coordinator has a nearer deadline.
+        agent.Deadline = now.AddTicks(1);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        Assert.NotNull(await coordinator.LoadAsync(runId));
+        var reads = 0;
+        clock.OnReadUtcNow = () =>
+        {
+            if (++reads == 2)
+            {
+                clock.Advance(TimeSpan.FromTicks(1));
+            }
+        };
+
+        page.Render();
+
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+        Assert.False(FindButton(page, "Rollback").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Compare versions").HasAttribute("disabled"));
+
+        Assert.Null(FindButton(page, "Rollback").GetAttribute("aria-describedby"));
+        Assert.Null(FindButton(page, "Compare versions").GetAttribute("aria-describedby"));
+        Assert.Equal(1, reads);
+
+        clock.OnReadUtcNow = null;
+        clock.Advance(TimeSpan.FromTicks(1));
+        page.Render();
+
+        Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+        AssertLimitHint(page, "Rollback", "The deadline passed at 00:00.");
+        AssertLimitHint(page, "Compare versions", "The deadline passed at 00:00.");
+    }
+
+    [Fact]
+    public void RunLimitBanner_LimitedRun_PrecedesHealthSummary()
+    {
+        UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.ReportedState = AgentWorkbenchRunState.DeadlineExpired;
+        var page = OpenRun(agent.RunId.ToString());
+
+        Assert.Collection(page.FindAll(".run-limit-banner, .run-health"),
+            banner => Assert.Contains("run-limit-banner", banner.ClassList),
+            health => Assert.Contains("run-health", health.ClassList));
+    }
+
+    /// <summary>Checks that switching runs replaces the armed deadline timer.</summary>
+    [Fact]
+    public void DeadlineTimer_WizardOpensAndCloses_DisarmsAndRearmsDeadline()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        // Offset from a whole minute to distinguish the workbench timer from the header refresh.
+        var deadline = clock.GetUtcNow().AddMinutes(20).AddSeconds(17);
+        agent.Deadline = deadline;
+        agent.ReportedState = AgentWorkbenchRunState.BudgetExhausted;
+        var spent = new AgentBudgetCounterSnapshot
+        {
+            Limit = 1,
+            Used = 1,
+            Exhausted = true
+        };
+        agent.ReportedBudget = new()
+        {
+            Observations = new(),
+            Proposals = spent,
+            AcceptedRevisions = spent
+        };
+        StubFocusInterop();
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+        Assert.True(clock.IsTimerArmedAt(deadline));
+
+        FindButton(page, "Start a new run").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Step 1 of 4", page.Markup));
+        Assert.False(clock.IsTimerArmedAt(deadline));
+
+        FindButton(page, "Cancel").Click();
+        page.WaitForAssertion(() => Assert.Equal("Run library", page.Find("#run-library-heading").TextContent));
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}");
+
+        page.WaitForAssertion(() => Assert.True(clock.IsTimerArmedAt(deadline)));
+        Assert.Empty(page.FindAll(".wizard-navigation"));
+        Assert.Equal("Budget exhausted", page.Find(".run-limit-banner h2").TextContent);
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_SwitchingRuns_OnlyNewDeadlineRenders()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        // Why: Both delays exceed one minute, so the header's initial refresh cannot share either due time.
+        var oldDelay = TimeSpan.FromMinutes(10);
+        var newDelay = TimeSpan.FromMinutes(20);
+        var oldDeadline = clock.GetUtcNow() + oldDelay;
+        var newDeadline = clock.GetUtcNow() + newDelay;
+        agent.Deadline = oldDeadline;
+        var page = OpenRun(agent.RunId.ToString());
+        Assert.True(clock.IsTimerArmedAt(oldDeadline));
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+
+        agent.RunId = Guid.NewGuid();
+        agent.Deadline = newDeadline;
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
+        page.WaitForAssertion(() => Assert.True(clock.IsTimerArmedAt(newDeadline)));
+        Assert.False(clock.IsTimerArmedAt(oldDeadline));
+
+        await page.InvokeAsync(() => clock.Advance(oldDelay));
+        Assert.Empty(page.FindAll(".run-limit-banner"));
+
+        await page.InvokeAsync(() => clock.Advance(newDelay - oldDelay));
+        Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+    }
+
+    /// <summary>Checks that starting from the banner resumes the existing wizard step.</summary>
+    [Fact]
+    public void RunLimitBanner_ExistingDraft_ResumesItsStep()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.Deadline = clock.GetUtcNow().AddMinutes(-1);
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = new AgentRunDraftState();
+        session.Draft = (draft, 2);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+
+        FindButton(page, "Start a new run").Click();
+        var library = Render<AgentWorkbench>();
+
+        Assert.Contains("Step 2 of 4", library.Markup);
+        Assert.Same(draft, session.Draft?.Fields);
+        Assert.Empty(library.FindAll(".run-limit-banner"));
+        Assert.DoesNotContain("The deadline passed at", library.Markup);
+    }
+
+    private static string AssertLimitHint(IRenderedComponent<AgentWorkbench> page, string label, string text)
+    {
+        var hint = DescribeButton(page, label);
+        Assert.Equal(text, hint.TextContent.Trim());
+        Assert.False(hint.HasAttribute("hidden"));
+        Assert.DoesNotContain("visually-hidden", hint.ClassList);
+        return Assert.IsType<string>(hint.Id);
+    }
+
+    private static AngleSharp.Dom.IElement DescribeButton(IRenderedComponent<AgentWorkbench> page, string label)
+    {
+        var button = FindButton(page, label);
+        Assert.True(button.HasAttribute("disabled"));
+        var description = button.GetAttribute("aria-describedby");
+        Assert.False(string.IsNullOrWhiteSpace(description));
+        return page.Find($"#{description}");
+    }
+
+    private async Task SeedEligibleProposalAsync(FakeAgentServices agent, bool stale = false)
+    {
+        agent.PreviewCandidateId = stale ? Guid.NewGuid() : agent.HistoricalRevisionId;
+        agent.PreviewEvaluation = new() { Decision = AgentEvaluationDecision.Accepted, Reason = "Meets goals" };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = stale ? agent.HistoricalRevisionId : agent.CurrentRevisionId }
+        });
+    }
+
+    private ManualAgentTimeProvider UseDeadlineClock()
+    {
+        var clock = new ManualAgentTimeProvider { Zone = TimeZoneInfo.Utc };
+        Services.AddSingleton<TimeProvider>(clock);
+        return clock;
+    }
+
     private IRenderedComponent<AgentWorkbench> OpenRun(string runId)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}");
@@ -1819,6 +2485,9 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal int StatusRequests { get; private set; }
     internal bool StatusMissing { get; set; }
     internal bool HasFinalRevision { get; set; }
+    internal DateTimeOffset? Deadline { get; set; }
+    internal AgentWorkbenchRunState? ReportedState { get; set; }
+    internal AgentBudgetSnapshot? ReportedBudget { get; set; }
     internal bool CompareFails { get; set; }
     internal bool RejectSucceeds { get; set; }
     internal Guid? MissingRevisionId { get; set; }
@@ -1831,10 +2500,11 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal List<AgentRejectRequest> RejectRequests { get; } = [];
     internal AgentEvaluationResult? PreviewEvaluation { get; set; }
 
-    public Guid RunId { get; } = Guid.NewGuid();
+    public Guid RunId { get; internal set; } = Guid.NewGuid();
     public Guid CurrentRevisionId { get; } = Guid.NewGuid();
     public Guid HistoricalRevisionId { get; } = Guid.NewGuid();
     public Guid OlderRevisionId { get; } = Guid.NewGuid();
+    public Guid? CurrentRevisionParentId { get; set; }
 
     public List<(Guid RunId, Guid RevisionId, Guid AgainstRevisionId)> RevisionComparisons { get; } = [];
     public List<Guid> AnalyzeComparisons { get; } = [];
@@ -1867,11 +2537,11 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
             Goldfish = new() { IsValid = false },
             Status = new()
             {
-                State = HasFinalRevision ? AgentWorkbenchRunState.Finalized : AgentWorkbenchRunState.Active,
+                State = ReportedState ?? (HasFinalRevision ? AgentWorkbenchRunState.Finalized : AgentWorkbenchRunState.Active),
                 CurrentRevisionId = CurrentRevisionId,
                 SelectedRevisionId = HasFinalRevision ? CurrentRevisionId : null,
-                Deadline = DateTimeOffset.UtcNow.AddDays(1),
-                Budget = new() { Observations = new(), Proposals = new(), AcceptedRevisions = new() }
+                Deadline = Deadline ?? DateTimeOffset.UtcNow.AddDays(1),
+                Budget = ReportedBudget ?? new() { Observations = new(), Proposals = new(), AcceptedRevisions = new() }
             }
         });
     }
@@ -1879,7 +2549,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(Guid runId,
         CancellationToken cancellationToken = default) => Success<IReadOnlyList<AgentRunRevisionLineageEntry>>(
         [
-            new() { RevisionId = CurrentRevisionId, Label = "Current" },
+            new() { RevisionId = CurrentRevisionId, ParentRevisionId = CurrentRevisionParentId, Label = "Current" },
             new() { RevisionId = HistoricalRevisionId, Label = HistoricalLabel },
             new() { RevisionId = OlderRevisionId, Label = "Older" }
         ]);

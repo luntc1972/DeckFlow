@@ -49,7 +49,7 @@
         {
             <span class="health-pill">Budget not available</span>
         }
-        else if (counters.Length == 0 && (Snapshot.DurationLimit > TimeSpan.Zero
+        else if (!ShowLimitBanner && counters.Length == 0 && (Snapshot.DurationLimit > TimeSpan.Zero
             || Snapshot.Budget.Any(item => item.Limit > 0)))
         {
             <span class="health-pill health-pill-ok">Budget ok</span>
@@ -67,6 +67,9 @@
 @code {
     /// <summary>Gets or sets the workbench snapshot.</summary>
     [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+
+    /// <summary>Whether the page is displaying a run limit banner.</summary>
+    [Parameter] public bool ShowLimitBanner { get; init; }
 
     private static string StatusIcon(AgentDisplayStatus status) => status switch
     {

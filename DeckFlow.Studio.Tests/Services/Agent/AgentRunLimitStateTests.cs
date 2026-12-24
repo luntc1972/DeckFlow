@@ -85,6 +85,23 @@ public sealed class AgentRunLimitStateTests
         Assert.Equal(hasBanner ? AgentRunLimitState.LimitKind.Budget : AgentRunLimitState.LimitKind.None, state.Kind);
     }
 
+    /// <summary>Checks that a spent budget before the deadline does not surface a banner for finalized or preview runs.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Kind_FinalizedOrPreviewWithSpentBudgetBeforeDeadline_ReturnsNone(bool preview)
+    {
+        var status = Status(1, 1, 1) with
+        {
+            State = preview ? AgentWorkbenchRunState.BudgetExhausted : AgentWorkbenchRunState.Finalized
+        };
+        var clock = new ManualAgentTimeProvider { Zone = TimeZoneInfo.Utc };
+        clock.Advance(Deadline.AddMinutes(-1) - clock.GetUtcNow());
+        var state = Evaluate(status, clock.GetUtcNow(), clock.LocalTimeZone, preview);
+
+        Assert.Equal(AgentRunLimitState.LimitKind.None, state.Kind);
+    }
+
     /// <summary>Suppresses banners without changing the deadline rule for operations.</summary>
     [Theory]
     [InlineData(false)]

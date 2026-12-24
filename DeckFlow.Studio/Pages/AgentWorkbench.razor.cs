@@ -33,14 +33,20 @@ public sealed partial class AgentWorkbench
         [AgentView.Proposal, AgentView.Chat, AgentView.Activity, AgentView.History, AgentView.Export];
 
     private IReadOnlyList<AgentRunSummary> _library = [];
+    [Inject]
+    private TimeProvider Clock { get; set; } = default!;
+
     private AgentWorkbenchSnapshot? _snapshot;
+    private AgentWorkbenchSnapshot? _deadlineSnapshot;
+    private ITimer? _deadlineTimer;
+    private bool _renderedDeadline;
     private AgentView _agentView;
     private string? _agentViewRunId;
     private bool _loading = true;
     private string? _operationMessage;
     private string? _requestedRunId;
     private int _loadVersion;
-    private bool _disposed;
+    private volatile bool _disposed;
     private AgentSetupResult? _setup;
     private RunCompletionSubscription? _runCompletion;
 
@@ -119,6 +125,7 @@ public sealed partial class AgentWorkbench
         var version = ++_loadVersion;
         var cancellationToken = Cts.Token;
         _loading = true;
+        StopDeadlineTimer();
         _snapshot = null;
         _operationMessage = null;
         _historicalRevision = null;
@@ -250,6 +257,7 @@ public sealed partial class AgentWorkbench
     public override void Dispose()
     {
         _disposed = true;
+        StopDeadlineTimer();
         SetupCoordinator.Changed -= OnSetupChanged;
         DisposeRunCompletion();
         base.Dispose();
@@ -289,6 +297,7 @@ public sealed partial class AgentWorkbench
 
     private void ShowSetup()
     {
+        StopDeadlineTimer();
         Session.SetupVisible = true;
         Session.LastRunId = null;
         Session.Draft ??= (new AgentRunDraftState(), 1);
@@ -359,8 +368,85 @@ public sealed partial class AgentWorkbench
     }
 
     private (bool Visible, bool Enabled) Availability(AgentWorkbenchSnapshot snapshot,
-        AgentWorkbenchOperation operation, string? revision = null) =>
-        (Coordinator.IsVisible(snapshot, operation), Coordinator.IsEnabled(snapshot, operation, revision));
+        AgentWorkbenchOperation operation, AgentRunLimitState? limit, string? revision = null) =>
+        (Coordinator.IsVisible(snapshot, operation),
+            Coordinator.IsEnabledForRender(snapshot, operation, limit, revision));
+
+    private AgentRunLimitState? ReadRenderLimit(AgentWorkbenchSnapshot snapshot)
+    {
+        var limit = Coordinator.GetLimitState(snapshot);
+        _renderedDeadline = limit?.Kind == AgentRunLimitState.LimitKind.Deadline;
+        return limit;
+    }
+
+    private AgentWorkbenchSnapshot? RenderedRun => _setup is { IsReady: false } || _loading ? null : _snapshot;
+
+    private void UpdateDeadlineTimer()
+    {
+        var snapshot = RenderedRun;
+        if (_disposed || ReferenceEquals(_deadlineSnapshot, snapshot))
+        {
+            return;
+        }
+
+        StopDeadlineTimer();
+        _deadlineSnapshot = snapshot;
+        if (snapshot is null || snapshot.IsPreview || _renderedDeadline
+            || snapshot.Run.RunState is AgentWorkbenchRunState.Finalized or AgentWorkbenchRunState.DeadlineExpired
+            || snapshot.Run.Deadline is not { } deadline)
+        {
+            return;
+        }
+
+        var delay = deadline - Clock.GetUtcNow();
+        _deadlineTimer = Clock.CreateTimer(state => _ = RefreshDeadlineAsync(snapshot, deadline), null,
+            ClampDeadlineDelay(delay), Timeout.InfiniteTimeSpan);
+    }
+
+    private static TimeSpan ClampDeadlineDelay(TimeSpan delay)
+    {
+        var minimumDelay = TimeSpan.FromMilliseconds(1);
+        var maximumDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+        return delay < minimumDelay ? minimumDelay : delay > maximumDelay ? maximumDelay : delay;
+    }
+
+    private async Task RefreshDeadlineAsync(AgentWorkbenchSnapshot snapshot, DateTimeOffset deadline)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (!_disposed && ReferenceEquals(_deadlineSnapshot, snapshot) && ReferenceEquals(RenderedRun, snapshot))
+                {
+                    var remaining = deadline - Clock.GetUtcNow();
+                    if (remaining > TimeSpan.Zero)
+                    {
+                        _deadlineTimer?.Change(ClampDeadlineDelay(remaining), Timeout.InfiniteTimeSpan);
+                        return;
+                    }
+
+                    StopDeadlineTimer();
+                    _deadlineSnapshot = snapshot;
+                    StateHasChanged();
+                }
+            });
+        }
+        catch (ObjectDisposedException) when (_disposed)
+        {
+        }
+    }
+
+    private void StopDeadlineTimer()
+    {
+        _deadlineSnapshot = null;
+        _deadlineTimer?.Dispose();
+        _deadlineTimer = null;
+    }
 
     private void CloseExport()
     {
@@ -371,6 +457,7 @@ public sealed partial class AgentWorkbench
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        UpdateDeadlineTimer();
         if (_dockFocus is { } view)
         {
             _dockFocus = null;

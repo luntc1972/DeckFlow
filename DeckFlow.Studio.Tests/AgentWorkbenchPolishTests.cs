@@ -125,6 +125,22 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         return Render<AgentWorkbench>();
     }
 
+    [Fact]
+    public void WorkbenchLayout_ShortViewport_PreservesWorkspaceHeightAndPageScroll()
+    {
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "DeckFlow.Studio")))
+        {
+            root = root.Parent;
+        }
+
+        var source = Assert.IsType<DirectoryInfo>(root);
+        var css = File.ReadAllText(Path.Combine(source.FullName, "DeckFlow.Studio", "Pages", "AgentWorkbench.razor.css"));
+
+        Assert.Matches(@"(?m)^\.workspace\s*\{[^}]*\bmin-height:\s*320px\s*;", css);
+        Assert.Matches(@"(?m)^\.workbench-open\s*\{[^}]*\boverflow-y:\s*visible\s*;", css);
+    }
+
     private static void AssertDisplayText<T>(Func<T, string> format) where T : struct, Enum
     {
         foreach (var value in Enum.GetValues<T>())

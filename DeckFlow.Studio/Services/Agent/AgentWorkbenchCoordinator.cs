@@ -461,6 +461,11 @@ public sealed class AgentWorkbenchCoordinator(
     public bool IsEnabled(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision = null)
         => !_pending.ContainsKey((snapshot.Run.RunId, operation)) && CanDispatch(snapshot, operation, historicalRevision);
 
+    internal bool IsEnabledForRender(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation,
+        AgentRunLimitState? limit, string? historicalRevision = null) =>
+        !_pending.ContainsKey((snapshot.Run.RunId, operation))
+        && CanDispatch(snapshot, operation, historicalRevision, _runs.GetValueOrDefault(snapshot.Run.RunId), limit);
+
     internal AgentRunLimitState? GetLimitState(AgentWorkbenchSnapshot snapshot) =>
         GetLimitState(snapshot, _runs.GetValueOrDefault(snapshot.Run.RunId));
 
@@ -479,9 +484,15 @@ public sealed class AgentWorkbenchCoordinator(
     private bool CanDispatch(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision)
     {
         var view = _runs.GetValueOrDefault(snapshot.Run.RunId);
+        return CanDispatch(snapshot, operation, historicalRevision, view, GetLimitState(snapshot, view));
+    }
+
+    private bool CanDispatch(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation,
+        string? historicalRevision, RunView? view, AgentRunLimitState? limit)
+    {
         return view?.Status is not null && !snapshot.IsPreview && IsVisible(snapshot, operation)
             && view.Snapshot.CurrentRevisionId == snapshot.CurrentRevisionId
-            && GetLimitState(snapshot, view)?.IsBlocked(operation) == false
+            && limit?.IsBlocked(operation) == false
             && (operation != AgentWorkbenchOperation.Apply || view.Snapshot.Proposals.Any(proposal => proposal.IsEligible))
             && (operation != AgentWorkbenchOperation.Reject || view.Proposal is not null)
             && (operation != AgentWorkbenchOperation.Rollback || IsAncestor(snapshot, historicalRevision))

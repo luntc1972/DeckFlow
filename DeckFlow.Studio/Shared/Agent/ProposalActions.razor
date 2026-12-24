@@ -2,7 +2,7 @@
     <div class="d-flex flex-wrap gap-2">
         @if (Observe.Visible)
         {
-            <button type="button" class="btn btn-outline-secondary" disabled="@(!Observe.Enabled)" aria-describedby="@Description(Observe)" @onclick="OnObserve">Request more observations</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Observe.Enabled)" aria-describedby="@Description(Observe, hintId: VisibleObserveLimitReason is null ? null : ObserveLimitHintId)" @onclick="OnObserve">Request more observations</button>
         }
         @if (Explanation.Visible)
         {
@@ -10,7 +10,7 @@
         }
         @if (Compare.Visible)
         {
-            <button type="button" class="btn btn-outline-secondary" disabled="@(!Compare.Enabled)" aria-describedby="@Description(Compare)" @onclick="OnCompare">Compare</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Compare.Enabled)" aria-describedby="@Description(Compare, hintId: VisibleCompareLimitReason is null ? null : CompareLimitHintId)" @onclick="OnCompare">Compare</button>
         }
     </div>
     <div class="d-flex flex-wrap align-items-end gap-2">
@@ -39,7 +39,7 @@
 </div>
 @if (!Analyze && Accept.Visible && !Accept.Enabled)
 {
-    <DisabledControlHint Id="@_acceptHintId" Text="@(DecisionTargetReason ?? (NoEligibleProposal ? "No proposal is eligible to accept." : DisabledReason))" />
+    <DisabledControlHint Id="@_acceptHintId" Text="@(AcceptLimitReason ?? DecisionTargetReason ?? (NoEligibleProposal ? "No proposal is eligible to accept." : DisabledReason))" />
 }
 @if (Explanation.Visible && !Explanation.Enabled)
 {
@@ -49,11 +49,13 @@
 {
     <span id="@_decisionHintId" class="@(!Analyze && Accept.Visible ? "visually-hidden" : "workbench-meta")">@DecisionTargetReason</span>
 }
-@if ((Reject.Visible && !Reject.Enabled && DecisionTargetReason is null) || (Compare.Visible && !Compare.Enabled)
-    || (Observe.Visible && !Observe.Enabled))
+@if ((Reject.Visible && !Reject.Enabled && DecisionTargetReason is null) || (Compare.Visible && !Compare.Enabled && VisibleCompareLimitReason is null)
+    || (Observe.Visible && !Observe.Enabled && VisibleObserveLimitReason is null))
 {
     <span id="@_hintId" class="@(PrimaryHintOnly ? "visually-hidden" : "workbench-meta")">@DisabledReason</span>
 }
+<DisabledControlHint Id="@CompareLimitHintId" Text="@VisibleCompareLimitReason" />
+<DisabledControlHint Id="@ObserveLimitHintId" Text="@(ObserveLimitHintId == CompareLimitHintId ? null : VisibleObserveLimitReason)" />
 @if (_rejectOpen && Reject.Enabled && string.IsNullOrWhiteSpace(_reason))
 {
     <span id="@_rejectHintId" class="visually-hidden">Enter a rejection reason.</span>
@@ -96,6 +98,21 @@
 
     /// <summary>Whether only the primary action's disabled reason is visible.</summary>
     [Parameter] public bool PrimaryHintOnly { get; init; }
+
+    /// <summary>Explains which run limit prevents accepting the proposal.</summary>
+    [Parameter] public string? AcceptLimitReason { get; init; }
+
+    /// <summary>Explains which run limit prevents comparing the proposal.</summary>
+    [Parameter] public string? CompareLimitReason { get; init; }
+
+    /// <summary>Explains which run limit prevents requesting observations.</summary>
+    [Parameter] public string? ObserveLimitReason { get; init; }
+
+    private string? VisibleCompareLimitReason => Compare.Visible && !Compare.Enabled ? CompareLimitReason : null;
+    private string? VisibleObserveLimitReason => Observe.Visible && !Observe.Enabled ? ObserveLimitReason : null;
+    private string CompareLimitHintId => $"{_hintId}-compare-limit";
+    private string ObserveLimitHintId => VisibleCompareLimitReason is not null && VisibleCompareLimitReason == VisibleObserveLimitReason
+        ? CompareLimitHintId : $"{_hintId}-observe-limit";
 
     private readonly string _hintId = $"workbench-proposal-hint-{Guid.NewGuid():N}";
     private string _acceptHintId => $"{_hintId}-accept";

@@ -26,15 +26,17 @@ else if (_loading)
 {
     <p role="status">Loading workbench…</p>
 }
-else if (_snapshot is { } snapshot)
+else if (RenderedRun is { } snapshot)
 {
     var compare = Coordinator.CompareOperation(snapshot);
+    var limit = ReadRenderLimit(snapshot);
+    var showLimitBanner = limit is { Kind: not AgentRunLimitState.LimitKind.None };
     var unavailable = snapshot.IsPreview ? "Not connected to the agent" : "Action unavailable for this run.";
-    var compareHint = Coordinator.IsEnabled(snapshot, compare, _historicalRevision) ? null
+    var compareHint = limit?.GetReason(compare) ?? (Coordinator.IsEnabledForRender(snapshot, compare, limit, _historicalRevision) ? null
         : !snapshot.IsPreview && compare == AgentWorkbenchOperation.CompareRevisions
             && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
-            ? "Select an earlier revision to compare." : unavailable;
-    var finishEnabled = Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Finish);
+            ? "Select an earlier revision to compare." : unavailable);
+    var finishEnabled = Coordinator.IsEnabledForRender(snapshot, AgentWorkbenchOperation.Finish, limit);
 
     var historyView = _agentView == AgentView.History
         || (_agentView == AgentView.Comparison && _comparisonReturnView == AgentView.History);
@@ -76,7 +78,10 @@ else if (_snapshot is { } snapshot)
     {
         <p role="status">Still running: @command.Command (started @command.StartedAt.ToLocalTime().ToString("HH:mm:ss")). Studio will show the result from the run status when it ends.</p>
     }
-    <RunHealthSummary Snapshot="snapshot" @key="snapshot.Run.RunId" />
+    <RunLimitBanner Snapshot="snapshot" Limit="@(showLimitBanner ? limit!.RunState : null)"
+                    ProposalsRanOutAt="@(limit?.ProposalsRanOutAt)" AcceptedRevisionsRanOutAt="@(limit?.AcceptedRevisionsRanOutAt)"
+                    OnStartNewRun="ShowSetup" />
+    <RunHealthSummary Snapshot="snapshot" ShowLimitBanner="showLimitBanner" @key="snapshot.Run.RunId" />
 
     <div class="workspace">
         <section class="workspace-panel" id="workbench-stage" aria-labelledby="workbench-stage-heading">
@@ -114,9 +119,9 @@ else if (_snapshot is { } snapshot)
                 case AgentView.History:
                 <RevisionTimeline Revisions="snapshot.Revisions" ReadFailed="@(revisionFailures.History is not null)" Analyze="IsAnalyze" Current="@snapshot.CurrentRevisionId"
                                   Selected="@(_historicalRevision ?? snapshot.CurrentRevisionId)" OnSelect="SelectRevisionAsync"
-                                  Rollback="Availability(snapshot, AgentWorkbenchOperation.Rollback, _historicalRevision)"
-                                  RollbackReason="@(!snapshot.IsPreview && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
-                                      ? "Select an earlier revision to roll back to." : unavailable)"
+                                  Rollback="Availability(snapshot, AgentWorkbenchOperation.Rollback, limit, _historicalRevision)"
+                                  RollbackReason="@(limit?.GetReason(AgentWorkbenchOperation.Rollback) ?? (!snapshot.IsPreview && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
+                                      ? "Select an earlier revision to roll back to." : unavailable))"
                                   OnRollback="() => ShowResultAsync(token => Coordinator.RollbackAsync(snapshot, _historicalRevision, token))" />
                     break;
                 case AgentView.Comparison:
@@ -168,15 +173,18 @@ else if (_snapshot is { } snapshot)
         {
             // The coordinator can only dispatch a decision to its single stored proposal.
             var targetsStoredProposal = snapshot.IsPreview || TargetsStoredProposal(snapshot, proposal);
-            var accept = Availability(snapshot, AgentWorkbenchOperation.Apply);
-            var reject = Availability(snapshot, AgentWorkbenchOperation.Reject);
+            var accept = Availability(snapshot, AgentWorkbenchOperation.Apply, limit);
+            var reject = Availability(snapshot, AgentWorkbenchOperation.Reject, limit);
             <ProposalActions @key="proposal.PreviewId" Analyze="IsAnalyze"
                              Accept="(accept.Visible, accept.Enabled && targetsStoredProposal)"
                              Reject="(reject.Visible, reject.Enabled && targetsStoredProposal)"
-                             Compare="Availability(snapshot, compare, proposal.CandidateRevisionId)"
-                             Explanation="(true, false)" ExplanationReason="@unavailable" Observe="Availability(snapshot, AgentWorkbenchOperation.Observe)"
+                             Compare="Availability(snapshot, compare, limit, proposal.CandidateRevisionId)"
+                             Explanation="(true, false)" ExplanationReason="@unavailable" Observe="Availability(snapshot, AgentWorkbenchOperation.Observe, limit)"
                              OnAccept="() => DecideAsync(snapshot, proposal, token => Coordinator.AcceptAsync(snapshot, token))"
                              OnReject="reason => DecideAsync(snapshot, proposal, token => Coordinator.RejectAsync(snapshot, reason, token))"
+                             AcceptLimitReason="@(limit?.GetReason(AgentWorkbenchOperation.Apply))"
+                             CompareLimitReason="@(limit?.GetReason(compare))"
+                             ObserveLimitReason="@(limit?.GetReason(AgentWorkbenchOperation.Observe))"
                              NoEligibleProposal="@(!snapshot.IsPreview && !proposal.IsEligible)"
                              DecisionTargetReason="@(targetsStoredProposal ? null : WrongDecisionTarget)"
                              DisabledReason="@(snapshot.IsPreview ? unavailable : "Action unavailable for this proposal.")"

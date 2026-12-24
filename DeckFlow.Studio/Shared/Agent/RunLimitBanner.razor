@@ -1,0 +1,56 @@
+@using DeckFlow.Core.Agent.Workbench
+@using DeckFlow.Studio.Models.Agent
+@inject TimeProvider Clock
+
+<div role="status">
+    @if (Limit is AgentWorkbenchRunState.DeadlineExpired or AgentWorkbenchRunState.BudgetExhausted)
+    {
+        var now = Clock.GetUtcNow();
+        <section class="alert alert-warning run-limit-banner">
+            @if (Limit == AgentWorkbenchRunState.DeadlineExpired)
+            {
+                <h2>Deadline passed</h2>
+                <p>@(Snapshot.Run.Deadline is { } deadline
+                    ? $"This run reached its deadline at {TimeText(deadline, now)}."
+                    : "This run reached its deadline.")</p>
+            }
+            else
+            {
+                <h2>Budget exhausted</h2>
+                <p>@BudgetSentence("Proposals", ProposalsRanOutAt, now) @BudgetSentence("Accepted revisions", AcceptedRevisionsRanOutAt, now)</p>
+            }
+            <p>You can still read the deck and revisions.</p>
+            <button type="button" class="btn btn-primary" @onclick="OnStartNewRun">Start a new run</button>
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>Gets the run and budget details displayed in the banner.</summary>
+    [Parameter] public AgentWorkbenchSnapshot Snapshot { get; init; } = default!;
+
+    /// <summary>Gets the evaluated limit to display, if any.</summary>
+    [Parameter] public AgentWorkbenchRunState? Limit { get; init; }
+
+    /// <summary>Gets the time when proposals ran out, if known.</summary>
+    [Parameter] public DateTimeOffset? ProposalsRanOutAt { get; init; }
+
+    /// <summary>Gets the time when accepted revisions ran out, if known.</summary>
+    [Parameter] public DateTimeOffset? AcceptedRevisionsRanOutAt { get; init; }
+
+    /// <summary>Gets the callback that opens the new run wizard.</summary>
+    [Parameter] public EventCallback OnStartNewRun { get; init; }
+
+    private string BudgetSentence(string label, DateTimeOffset? ranOutAt, DateTimeOffset now)
+    {
+        if (Snapshot.Budget.Any(counter => counter.Label == label && counter.Limit == 0))
+        {
+            return $"{label} are not allowed in this run.";
+        }
+
+        return ranOutAt is { } time ? $"{label} ran out at {TimeText(time, now)}." : $"{label} are used up.";
+    }
+
+    private string TimeText(DateTimeOffset time, DateTimeOffset now) =>
+        AgentRunClockText.Format(time, AgentWorkbenchRunState.DeadlineExpired, now, Clock.LocalTimeZone)!["Ended ".Length..];
+}
