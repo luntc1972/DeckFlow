@@ -30,6 +30,7 @@ public static class GoldfishReadingBrief
             Read the listed partly read and unread Oracle lines for this goldfish simulator.
             Reply with one JSON array using the schema below. Copy each card name and eligible line.
             Each reading replaces all modeled effects from that line. Preserve any already recognized clause when it belongs in the replacement.
+            The simulator applies Spacecraft charge requirements from the line and its tier automatically.
             Use "cannot be expressed" when the simulator cannot faithfully express a line. Do not stretch an effect to fit.
             Use "no effect that matters" when the line has no effect on this simulation.
             Leave fully read lines, mana production, searches, Station, and answer roles alone.

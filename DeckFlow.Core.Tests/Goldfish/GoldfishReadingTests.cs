@@ -188,7 +188,7 @@ public sealed class GoldfishReadingTests
     {
         var applied = Apply(MixedDeck(), Reading("Fixture", MixedLine, "effects", DrawEffect));
         Assert.Single(applied.AppliedReadings);
-        var options = new GoldfishOptions { Brackets = [3], Games = 10, Seed = 123 };
+        var options = new GoldfishOptions { Brackets = [3], Games = 100, Seed = 123 };
         string first = GoldfishReportText.Format(GoldfishSimulator.Run(applied.Deck, options), []);
         string second = GoldfishReportText.Format(GoldfishSimulator.Run(applied.Deck, options), []);
         Assert.Equal(first, second);

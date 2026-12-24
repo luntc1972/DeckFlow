@@ -129,7 +129,7 @@ public static class GoldfishReadingApplicator
         {
             lines[index] = lines[index] with { Status = GoldfishLineStatus.AiRead };
             IReadOnlyList<GoldfishCard.Effect> newEffects = replacements[index].Effects;
-            effects.AddRange(newEffects);
+            effects.AddRange(newEffects.Select(effect => effect with { MinimumCharge = lines[index].MinimumCharge }));
             indexes.AddRange(Enumerable.Repeat(index, newEffects.Count));
         }
     }

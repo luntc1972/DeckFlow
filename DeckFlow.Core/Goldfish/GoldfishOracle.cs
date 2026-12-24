@@ -357,13 +357,7 @@ internal static class GoldfishOracle
         int charge = 0;
         for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
-            string line = lines[lineIndex];
-            string ability = line;
-            if (spacecraft && GoldfishStation.TryTier(line, out int threshold, out string tierText))
-            {
-                charge = threshold;
-                ability = tierText;
-            }
+            string ability = ReadTier(lines[lineIndex], spacecraft, ref charge);
 
             if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability)
                 || LegendaryCreatureMana.IsMatch(ability)))
@@ -386,6 +380,17 @@ internal static class GoldfishOracle
                 yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge, lineIndex, trigger.Success && timing == Trigger.Resolution);
             }
         }
+    }
+
+    internal static string ReadTier(string line, bool spacecraft, ref int charge)
+    {
+        if (spacecraft && GoldfishStation.TryTier(line, out int threshold, out string tierText))
+        {
+            charge = threshold;
+            return tierText;
+        }
+
+        return line;
     }
 
     private static readonly Regex CombatKeyword = Pattern(

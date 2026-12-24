@@ -219,8 +219,17 @@ public static partial class GoldfishCardProfiler
             Effects = effects,
             EffectLineIndexes = effectLineIndexes,
         };
-        var lines = frontLines.Select((line, index) =>
-            ReadLine(profile, fact.TypeLine, line, reads.GetValueOrDefault(index), land is not null && isLand));
+        var frontProfiledLines = new List<GoldfishOracleLine>(frontLines.Length);
+        int minimumCharge = 0;
+        for (int index = 0; index < frontLines.Length; index++)
+        {
+            string line = frontLines[index];
+            GoldfishOracle.ReadTier(line, spacecraft, ref minimumCharge);
+            frontProfiledLines.Add(ReadLine(profile, fact.TypeLine, line, reads.GetValueOrDefault(index), land is not null && isLand)
+                with { MinimumCharge = minimumCharge });
+        }
+
+        IEnumerable<GoldfishOracleLine> lines = frontProfiledLines;
         if (fact.FaceOracleTexts.Count > 1)
         {
             lines = lines.Concat(fact.FaceOracleTexts.Skip(1).SelectMany((face, index) =>
