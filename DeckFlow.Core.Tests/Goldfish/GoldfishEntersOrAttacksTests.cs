@@ -158,7 +158,8 @@ public sealed class GoldfishEntersOrAttacksTests
         var spock = ProfileCreature("Commander Spock", SpockText);
         var merchant = Assert.Single(Profile(Card("Gray Merchant of Asphodel", "Creature — Zombie",
             "When this creature enters, each opponent loses X life, where X is your devotion to black.",
-            "{3}{B}{B}", 5) with { Power = "2" }).Library, card => card.Name == "Gray Merchant of Asphodel");
+            "{3}{B}{B}", 5) with
+        { Power = "2" }).Library, card => card.Name == "Gray Merchant of Asphodel");
         var player = Player(spock, [merchant, Land]);
         AddLands(player, ["Plains", "Island", "Swamp", "Mountain", "Forest"]);
 
@@ -246,7 +247,8 @@ public sealed class GoldfishEntersOrAttacksTests
 
     private static GoldfishCard ProfileCreature(string name, string text) =>
         Assert.Single(Profile(Card(name, "Legendary Creature — Human Officer", text, "{2}{U}", 3)
-            with { Power = "2" }).Library, card => card.Name == name);
+            with
+        { Power = "2" }).Library, card => card.Name == name);
 
     private static GoldfishPlayer Player(GoldfishCard commander, GoldfishCard[] top, bool counter = false)
     {
