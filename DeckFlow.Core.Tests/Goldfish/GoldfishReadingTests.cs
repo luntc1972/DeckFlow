@@ -158,6 +158,31 @@ public sealed class GoldfishReadingTests
         });
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(16, 7)]
+    public void ReadingsRespectSpacecraftChargeTiers(int charge, int treasure)
+    {
+        const string first = "Note the first signal.";
+        const string tier = "16+ | Note the second signal.";
+        const string continuation = "Note the third signal.";
+        GoldfishDeck deck = Profile(Card("Signal Ship", "Artifact — Spacecraft",
+            $"Station\n{first}\n{tier}\n{continuation}"));
+        string readings = "[" + string.Join(",", new[] { first, tier, continuation }.Select((line, index) =>
+            Reading("Signal Ship", line, "effects",
+                $$"""[{"kind":"treasure","trigger":"lifeGained","amount":{{1 << index}}}]""")[1..^1])) + "]";
+        var applied = Apply(deck, readings);
+        Assert.Empty(applied.Warnings);
+        Assert.Equal(3, applied.AppliedReadings.Count);
+
+        GoldfishPlayer player = Open(applied.Deck);
+        Resolve(player, "Signal Ship");
+        Assert.Single(player.Board).Charge = charge;
+        player.BeginTriggerTurn();
+        player.GainLife(1);
+        Assert.Equal(treasure, player.Mana.Treasure);
+    }
+
     [Fact]
     public void AppliedDeckProducesTheSameReportAtTheSameSeed()
     {
