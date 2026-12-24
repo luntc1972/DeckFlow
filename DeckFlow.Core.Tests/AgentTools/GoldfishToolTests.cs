@@ -118,7 +118,7 @@ public sealed class GoldfishToolTests
         JsonElement card = Assert.Single(coverage.GetProperty("noneCards").EnumerateArray());
         Assert.Equal("Combo Piece", card.GetProperty("name").GetString());
         JsonElement line = Assert.Single(card.GetProperty("lines").EnumerateArray());
-        Assert.Equal("Scry 1.", line.GetProperty("text").GetString());
+        Assert.Equal("You get a poison counter.", line.GetProperty("text").GetString());
         Assert.Equal("Unread", line.GetProperty("status").GetString());
         Assert.StartsWith("**Win rates are not reliable for this deck.**",
             json.RootElement.GetProperty("packet").GetString()!);
@@ -181,7 +181,7 @@ public sealed class GoldfishToolTests
         private static readonly ScryfallCard Island = new(
             "Island", null, "Basic Land — Island", "({T}: Add {U}.)", null, null, [], ["U"], null, null, null);
         private static readonly ScryfallCard ComboPiece = new(
-            "Combo Piece", "{0}", "Sorcery", "Scry 1.", null, null, [], [], null, null, null);
+            "Combo Piece", "{0}", "Sorcery", "You get a poison counter.", null, null, [], [], null, null, null);
 
         private readonly StringWriter _stdout = new();
         private readonly StringWriter _stderr = new();

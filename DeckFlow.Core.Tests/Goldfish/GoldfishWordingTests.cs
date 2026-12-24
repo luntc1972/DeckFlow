@@ -25,7 +25,7 @@ public sealed class GoldfishWordingTests
         Assert.All(new[] { Whisper, Cutthroat, Warden, Exploration }, card => Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus));
         Assert.Equal(GoldfishCardStatus.Partial, Sheoldred.ReadingStatus);
         Assert.Equal("Whenever an opponent draws a card, they lose 2 life.",
-            Assert.Single(Sheoldred.Lines.Where(line => line.Status != GoldfishLineStatus.Read)).Text);
+            Assert.Single(Sheoldred.Lines, line => line.Status != GoldfishLineStatus.Read).Text);
         Assert.Equal(GoldfishCardStatus.Partial, Thrasios.ReadingStatus);
         Assert.Contains(Thrasios.Lines, line => line.Status == GoldfishLineStatus.PartlyRead);
     }
@@ -313,7 +313,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(land ? 0 : 1, player.Hand.Count);
         if (land)
         {
-            Assert.True(Assert.Single(player.Board.Where(permanent => permanent.Land)).Tapped);
+            Assert.True(Assert.Single(player.Board, permanent => permanent.Land).Tapped);
         }
     }
 
@@ -331,17 +331,20 @@ public sealed class GoldfishWordingTests
             player.Resolve(0);
             Assert.Equal(card == eligible ? 43 : 40, player.Game.Life);
             Assert.Equal(card == declined, player.Hand.Contains(10));
-            int[] expected = [8, 9];
+            int[] expected = [9, 8];
             PodRules.Stream(1, 0, 0).Shuffle(expected.AsSpan());
             Assert.Equal(expected, player.Library[..2].ToArray());
         }
     }
 
-    [Fact]
-    public void LandNamePowerUpdatesLiveAndExplorationPlaysAnExtraLand()
+    [Theory]
+    [InlineData("The Traveler", "Strange new worlds — The Traveler's power is equal to the number of differently named lands you control.")]
+    [InlineData("Captain Pike, Fullness of Time", "Strange new worlds — Captain Pike's power and toughness are each equal to the number of differently named lands you control.")]
+    [InlineData("Lt. Arex, Ever-Adapting", "Lt. Arex's power and toughness are each equal to the number of differently named lands you control.")]
+    public void LandNamePowerUpdatesLiveAndExplorationPlaysAnExtraLand(string name, string wording)
     {
-        var traveler = Read("The Traveler", "Legendary Creature — Scout",
-            "Reach, vigilance\nStrange new worlds — The Traveler's power is equal to the number of differently named lands you control.", "{G}{U}", "*");
+        var traveler = Read(name, "Legendary Creature — Scout", "Reach, vigilance\n" + wording, "{G}{U}", "*");
+        Assert.Equal(GoldfishLineStatus.Read, Assert.Single(traveler.Lines, line => line.Text == wording).Status);
         GoldfishPlayer player = Player([traveler, Exploration], [Blank, Land, Land, Land with { Name = "Island" }]);
         player.Resolve(0);
         player.Resolve(1);
@@ -386,7 +389,7 @@ public sealed class GoldfishWordingTests
         permanent.Charge = 2;
 
         player.TakeTurn();
-        Assert.Single(player.Board.Where(item => item.Land));
+        Assert.Single(player.Board, item => item.Land);
 
         permanent.Charge = 3;
         player.TakeTurn();
@@ -429,9 +432,20 @@ public sealed class GoldfishWordingTests
         Assert.DoesNotContain(deck.Coverage.NoneCards, card => card.Name == shock.Name);
     }
 
+    [Theory]
+    [InlineData("Ponder", "Sorcery", "Look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.")]
+    [InlineData("Wrath of God", "Sorcery", "Destroy all creatures. They can't be regenerated.")]
+    [InlineData("Partner creature", "Creature", "Partner")]
+    [InlineData("Named partner creature", "Creature", "Partner with Toothy, Imaginary Friend")]
+    public void ReadsNeutralRidersAndPartner(string name, string type, string wording)
+    {
+        Assert.Equal(GoldfishCardStatus.Full, Read(name, type, wording).ReadingStatus);
+    }
+
     private static GoldfishCard Read(string name, string type, string text, string cost = "{0}", string power = "1") =>
         Assert.Single(GoldfishCardProfilerTests.Profile(
-            GoldfishCardProfilerTests.Card(name, type, text, cost, System.Text.RegularExpressions.Regex.Matches(cost, @"\{[^}]+\}").Count)
+            GoldfishCardProfilerTests.Card(name, type, text, cost, System.Text.RegularExpressions.Regex.Matches(cost, @"\{([^}]+)\}")
+                .Sum(symbol => int.TryParse(symbol.Groups[1].Value, out int amount) ? amount : symbol.Groups[1].Value == "X" ? 0 : 1))
             with
             {
                 Power = power,
