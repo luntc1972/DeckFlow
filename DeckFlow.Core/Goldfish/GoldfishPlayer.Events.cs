@@ -52,6 +52,11 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
+            if (effect.Kind == EffectKind.Afterlife && source != subject)
+            {
+                continue;
+            }
+
             bool matches = GoldfishEffects.Matches(effect.Trigger, trigger)
                 || (effect.Trigger, trigger) is
                     (Trigger.CardDrawn, Trigger.SecondCardDrawn)
@@ -228,6 +233,11 @@ internal sealed partial class GoldfishPlayer
 
     private void PlayAdditionalLands(ref int landPlays)
     {
+        if (landPlays == 0 && !Game.Finished && CanPlayLandFromTop() && Policy.PlayLand())
+        {
+            landPlays++;
+        }
+
         if (!_hasAdditionalLands)
         {
             return;

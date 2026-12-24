@@ -7,6 +7,18 @@ internal static class GoldfishEffects
 {
     private static GoldfishCard Token { get; } = new() { Name = "Creature token", IsCreature = true };
 
+    private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true };
+
+    internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
+        bool attacking = false)
+    {
+        var token = new GoldfishPlayer.Permanent(evasive ? EvasiveToken : Token, -1, player.Game.Turn, false, attacking, power)
+        { LeavesAtEndOfTurn = attacking };
+        player.Board.Add(token);
+        player.CreatureEntered(token);
+        return token;
+    }
+
     internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
     {
         foreach (Effect effect in card.Effects)
@@ -49,8 +61,12 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.LandsFromHand:
-                for (int i = 0; i < amount && !player.Game.Finished && player.Policy.PutLandFromHand(effect.LandsEnterTapped); i++)
+                for (int i = 0; i < amount && !player.Game.Finished; i++)
                 {
+                    if (!player.Policy.PutLandFromHand(effect.LandsEnterTapped))
+                    {
+                        break;
+                    }
                 }
                 break;
             case EffectKind.Charge:
@@ -62,9 +78,39 @@ internal static class GoldfishEffects
             case EffectKind.Tokens:
                 for (int i = 0; i < effect.Amount; i++)
                 {
-                    var token = new GoldfishPlayer.Permanent(Token, -1, player.Game.Turn, false, false, effect.TokenPower);
-                    player.Board.Add(token);
-                    player.CreatureEntered(token);
+                    CreateToken(player, effect.TokenPower);
+                }
+                break;
+            case EffectKind.Prowess:
+                if (source is { Creature: true, Removed: false })
+                {
+                    source.TemporaryPower += amount;
+                }
+                break;
+            case EffectKind.Afterlife:
+                for (int i = 0; i < amount && !player.Game.Finished; i++)
+                {
+                    CreateToken(player, 1, evasive: true);
+                }
+                break;
+            case EffectKind.Fabricate:
+                if (source is { Removed: false })
+                {
+                    bool tokens = player.Board.Any(permanent => permanent.Creature && permanent != source)
+                        || player.Board.Any(permanent => !permanent.Land && permanent.Card.Effects.Any(payoff =>
+                            payoff.MinimumCharge <= permanent.Charge
+                            && payoff.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters));
+                    if (tokens)
+                    {
+                        for (int i = 0; i < amount && !player.Game.Finished; i++)
+                        {
+                            CreateToken(player, 1);
+                        }
+                    }
+                    else
+                    {
+                        source.Power += amount;
+                    }
                 }
                 break;
             case EffectKind.Treasure:

@@ -8,6 +8,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Goldfish combat:** Double strike, lifelink, infect, toxic, prowess, exalted, battle cry, myriad, mobilize, afterlife, and fabricate can affect simulated games. Poison victories count as combat wins.
+
 - **Goldfish ship decks:** Targeted charge effects advance eligible Spacecraft. The simulator plays supported source-counter abilities, puts lands onto the battlefield from hand, and can play lands from the top of the library.
 
 - **CLI goldfish:** `tool goldfish` runs one Commander deck against bracket 3, 4, or 5 pods and compares those results with the deck’s solo clock. The JSON output includes per-line reading gaps and a Markdown report you can share when asking for deck advice. The report shows coverage by nonland copies and flags win rates when coverage is below 85% or a commander has incomplete coverage. The simulator now plays common life and death triggers, draw with life loss, drains, mana-paid activations, discover, and land-name power and extra land plays.

@@ -469,6 +469,18 @@ public sealed class GoldfishWordingTests
     }
 
     [Fact]
+    public void TriggeredChargePicksAnEligibleShip()
+    {
+        var source = Read("Charge source", "Artifact", "When this artifact enters, put two charge counters on target artifact.");
+        var ship = Read("Ship", "Artifact — Spacecraft", "Station\n2+ | Flying", power: "2");
+        var player = Player([source, ship], []);
+        player.Resolve(1);
+        player.Resolve(0);
+
+        Assert.Equal(2, player.Board[0].Charge);
+    }
+
+    [Fact]
     public void DrawGrowsDataPermanently()
     {
         var data = Read("Data, New Life", "Legendary Artifact Creature",
@@ -499,6 +511,21 @@ public sealed class GoldfishWordingTests
     }
 
     [Fact]
+    public void ActivatedDrawAndLandPlacementPayOnlyOnce()
+    {
+        var source = Read("Land engine", "Artifact", "{1}: Draw a card. You may put a land card from your hand onto the battlefield tapped.");
+        var player = Player([source], [Land]);
+        player.Resolve(0);
+        player.Mana.Float(new Mana(ManaColor.White, 1));
+
+        player.Policy.Activate();
+
+        Assert.Empty(player.Hand);
+        Assert.True(Assert.Single(player.Board, permanent => permanent.Land).Tapped);
+        Assert.Equal(0, player.Mana.Available);
+    }
+
+    [Fact]
     public void LandPlayPrefersTheTopOfTheLibraryToAnEquivalentLandInHand()
     {
         var augur = Read("Augur of Autumn", "Creature — Human Druid",
@@ -513,6 +540,180 @@ public sealed class GoldfishWordingTests
         Assert.Equal(handLand, Assert.Single(player.Hand));
         Assert.NotEqual(handLand, Assert.Single(player.Board, permanent => permanent.Land).Id);
         Assert.All(augur.Lines, line => Assert.Equal(GoldfishLineStatus.Read, line.Status));
+    }
+
+    [Fact]
+    public void DoubleStrikeDealsCommanderDamageAndFiresDamageAndLifelinkTriggersTwice()
+    {
+        var attacker = Read("Double-striking commander", "Creature", "Double strike, lifelink\nWhenever this creature deals combat damage to a player, draw a card.", power: "3");
+        var listener = Read("Life listener", "Enchantment", "Whenever you gain life, draw a card.");
+        var player = Player([attacker, listener], [Blank, Blank, Blank, Blank]);
+        AddReady(player, attacker, id: 0);
+        player.Resolve(1);
+        player.Game.Rivals[0].Life = 39;
+
+        GoldfishCombat.Attack(player);
+
+        Assert.Equal(33, player.Game.Rivals[0].Life);
+        Assert.Equal(6, player.Game.Rivals[0].CommanderDamage[0]);
+        Assert.Equal(46, player.Game.Life);
+        Assert.Equal(4, player.Hand.Count);
+        Assert.Equal(2, attacker.Effects.Count(effect => effect.Kind is EffectKind.DoubleStrike or EffectKind.Lifelink));
+    }
+
+    [Theory]
+    [InlineData("Infect", 10, 40)]
+    [InlineData("Toxic 2", 2, 38)]
+    public void PoisonBeatsEachRivalAndAttackAssignmentsCountLethalPoison(string keyword, int power, int lifeAfter)
+    {
+        var attacker = Read("Poison attacker", "Creature", keyword, power: power.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var player = Player([attacker], []);
+        foreach (var rival in player.Game.Rivals)
+        {
+            rival.Poison = keyword == "Infect" ? 0 : 8;
+            AddReady(player, attacker);
+        }
+
+        GoldfishCombat.Attack(player);
+
+        Assert.All(player.Game.Rivals, rival =>
+        {
+            Assert.Equal(10, rival.Poison);
+            Assert.Equal(lifeAfter, rival.Life);
+            Assert.False(rival.Alive);
+        });
+        Assert.Equal(GoldfishStatistics.Outcome.Combat, player.Game.Result);
+    }
+
+    [Fact]
+    public void StationTierProwessCountsNoncreatureCastsAndResetsAtEndOfTurn()
+    {
+        var ship = Read("Prowess ship", "Artifact — Spacecraft", "Station\n3+ | Prowess", power: "2");
+        var noncreature = Read("Noncreature spell", "Artifact", "");
+        var player = Player([ship, noncreature], []);
+        var source = AddReady(player, ship, id: 0);
+        player.TakeFromOrigin(1);
+        Assert.Equal(2, GoldfishEffects.Power(player, source));
+
+        source.Charge = 3;
+        player.TakeFromOrigin(1);
+        player.TakeFromOrigin(1);
+        Assert.Equal(4, GoldfishEffects.Power(player, source));
+
+        player.TakeTurn();
+        Assert.Equal(2, GoldfishEffects.Power(player, source));
+    }
+
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    public void ExaltedOnlyChoosesALoneAttackerWhenLethal(int rivalLife, bool lone)
+    {
+        var exalted = Read("Exalted attacker", "Creature", "Exalted", power: "2");
+        var ally = Read("Ally", "Creature", "");
+        var player = Player([exalted, ally], []);
+        AddReady(player, exalted);
+        var other = AddReady(player, ally);
+        player.Game.Rivals[0].Life = rivalLife;
+
+        GoldfishCombat.Attack(player);
+
+        Assert.Equal(!lone, other.Tapped);
+        Assert.Equal(lone ? 0 : 1, player.Game.Rivals[0].Life);
+    }
+
+    [Fact]
+    public void BattleCryBuffsOtherAttackersAndMobilizedTokensVanishWithoutDeathTriggers()
+    {
+        var leader = Read("Mobilizing leader", "Creature", "Battle cry, mobilize 2");
+        var ally = Read("Death listener", "Creature", "Whenever another creature you control dies, each opponent loses 1 life.");
+        var player = Player([leader, ally], []);
+        AddReady(player, leader, id: 0);
+        AddReady(player, ally, id: 1);
+        player.Game.Rivals[0].Life = 39;
+        player.CommanderInPlay[0] = player.CommanderInPlay[1] = true;
+
+        player.TakeTurn();
+
+        Assert.Equal(32, player.Game.Rivals[0].Life);
+        Assert.Equal(2, player.Board.Count);
+    }
+
+    [Fact]
+    public void AfterlifeCreatesEvasiveTokensOnlyWhenTheSourceDies()
+    {
+        var source = Read("Afterlife creature", "Creature", "Afterlife 2");
+        var player = Player([source], []);
+        player.Resolve(0);
+        var another = AddReady(player, Read("Other creature", "Creature", ""));
+
+        player.Remove(another);
+        Assert.Single(player.Board);
+        player.Remove(Assert.Single(player.Board));
+
+        Assert.Equal(2, player.Board.Count);
+        Assert.All(player.Board, creature =>
+        {
+            Assert.Equal(1, creature.Power);
+            Assert.True(creature.Card.IsEvasive);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void FabricateChoosesTokensWithAnAllyOrAnEntryPayoff(bool ally, bool payoff)
+    {
+        var source = Read("Fabricate creature", "Creature", "Fabricate 2");
+        var warden = Read("Soul Warden", "Creature — Human Cleric", "Whenever another creature enters, you gain 1 life.");
+        var enchantment = Read("Entry payoff", "Enchantment", "Whenever a creature you control enters, you gain 1 life.");
+        var player = Player([source, enchantment], []);
+        if (ally)
+        {
+            AddReady(player, warden);
+        }
+
+        if (payoff)
+        {
+            player.Resolve(1);
+        }
+
+        player.Resolve(0);
+
+        var fabricated = Assert.Single(player.Board, permanent => permanent.Id == 0);
+        Assert.Equal(ally || payoff ? 1 : 3, fabricated.Power);
+        Assert.Equal(ally || payoff ? 2 : 0, player.Board.Count(permanent => permanent.Card.Name == "Creature token"));
+    }
+
+    [Fact]
+    public void StationTierMyriadCopiesAttackTheOtherRivalsAndVanishWithoutDeaths()
+    {
+        var ship = Read("Myriad ship", "Artifact — Spacecraft", "Station\n3+ | Myriad", power: "2");
+        var listener = Read("Death listener", "Enchantment", "Whenever a creature you control dies, each opponent loses 1 life.");
+        var player = Player([ship, listener], []);
+        var original = AddReady(player, ship, id: 0);
+        original.Charge = 3;
+        original.Power = 3;
+        player.Resolve(1);
+        player.Game.Rivals[0].Life = 39;
+
+        GoldfishCombat.Attack(player);
+
+        Assert.Equal(36, player.Game.Rivals[0].Life);
+        Assert.All(player.Game.Rivals.Skip(1), rival =>
+        {
+            Assert.Equal(38, rival.Life);
+            Assert.Equal(0, rival.CommanderDamage[0]);
+        });
+        Assert.Equal(2, player.Board.Count);
+    }
+
+    private static GoldfishPlayer.Permanent AddReady(GoldfishPlayer player, GoldfishCard card, int id = -1)
+    {
+        var permanent = new GoldfishPlayer.Permanent(card, id, -1, false, false, card.Power);
+        player.Board.Add(permanent);
+        return permanent;
     }
 
     private static GoldfishCard Read(string name, string type, string text, string cost = "{0}", string power = "1") =>

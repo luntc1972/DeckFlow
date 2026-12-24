@@ -312,9 +312,7 @@ internal sealed class GoldfishPolicy
         }
 
         int power = GoldfishEffects.Power(_player, permanent);
-        return Game.Rivals.Any(rival => rival.Alive && (power >= rival.Life
-            || (permanent.Id >= 0 && permanent.Id < _player.CommanderCount
-                && power + rival.CommanderDamage[permanent.Id] >= PodRules.CommanderDamage)));
+        return Game.Rivals.Any(rival => rival.Alive && GoldfishCombat.IsLethal(_player, permanent, rival, power));
     }
 
     private int Score(int id, GoldfishCard card)

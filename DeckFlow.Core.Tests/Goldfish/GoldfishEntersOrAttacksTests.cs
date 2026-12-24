@@ -245,6 +245,7 @@ public sealed class GoldfishEntersOrAttacksTests
         var result = GoldfishSimulator.Run(deck, new GoldfishOptions { Games = 100, Seed = 17, Brackets = [] });
 
         Assert.Equal(Snapshot(baseline), Snapshot(result));
+        Assert.Equal(GoldfishReportText.Format(baseline, []), GoldfishReportText.Format(result, []));
     }
 
     private static GoldfishCard ProfileCreature(string name, string text) =>

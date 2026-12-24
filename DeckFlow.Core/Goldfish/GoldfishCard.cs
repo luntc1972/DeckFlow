@@ -282,6 +282,39 @@ public sealed record GoldfishCard
 
         /// <summary>Allows land plays from the top of the library.</summary>
         LandsFromTop,
+
+        /// <summary>Deals combat damage in both damage steps.</summary>
+        DoubleStrike,
+
+        /// <summary>Gains life equal to the damage dealt.</summary>
+        Lifelink,
+
+        /// <summary>Deals damage to rivals as poison counters.</summary>
+        Infect,
+
+        /// <summary>Adds poison counters when combat damage is dealt.</summary>
+        Toxic,
+
+        /// <summary>Adds temporary power when you cast a noncreature spell.</summary>
+        Prowess,
+
+        /// <summary>Adds temporary power to a lone attacker.</summary>
+        Exalted,
+
+        /// <summary>Adds temporary power to each other attacker.</summary>
+        BattleCry,
+
+        /// <summary>Creates temporary attacking tokens.</summary>
+        Mobilize,
+
+        /// <summary>Creates temporary attacking copies against the other rivals.</summary>
+        Myriad,
+
+        /// <summary>Creates evasive creature tokens when the source dies.</summary>
+        Afterlife,
+
+        /// <summary>Chooses between source counters and creature tokens on entry.</summary>
+        Fabricate,
     }
 
     /// <summary>When an effect applies.</summary>

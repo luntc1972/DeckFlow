@@ -13,10 +13,12 @@ internal sealed partial class GoldfishPlayer
         internal bool Tapped { get; set; } = tapped;
         internal int Charge { get; set; }
         internal bool Removed { get; set; }
-        internal bool Creature => !Land && (Card.IsCreature
+        internal bool Creature => !Land && (LeavesAfterCombat || Card.IsCreature
             || (Card.Station?.CreatureTier is int tier && Charge >= tier));
         internal int Power { get; set; } = power;
         internal int TemporaryPower { get; set; }
+        internal bool LeavesAtEndOfTurn { get; init; }
+        internal bool LeavesAfterCombat { get; init; }
     }
 
     private readonly GoldfishCard[] _cards;
@@ -43,6 +45,7 @@ internal sealed partial class GoldfishPlayer
 
         _hasAdditionalLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
         _hasLandsFromTop = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
+        HasCombatKeywords = _cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = _cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
         _casts = new int[deck.Commanders.Count];
@@ -100,6 +103,8 @@ internal sealed partial class GoldfishPlayer
 
     internal GoldfishCard Card(int id) => _cards[id];
     internal int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
+    internal bool HasCombatKeywords { get; }
+
     internal bool Ready(Permanent permanent) => !permanent.Creature
         || permanent.Card.HasHaste || permanent.Entered < _lastTurn;
     internal double CombatRoll() => _script?.CombatRoll?.Invoke() ?? PolicyRandom.NextDouble();
@@ -178,9 +183,17 @@ internal sealed partial class GoldfishPlayer
             Fire(Trigger.EndStep);
         }
 
-        foreach (Permanent permanent in Board)
+        for (int i = Board.Count - 1; i >= 0; i--)
         {
-            permanent.TemporaryPower = 0;
+            Permanent permanent = Board[i];
+            if (permanent.LeavesAtEndOfTurn)
+            {
+                RemoveFromBoard(permanent);
+            }
+            else
+            {
+                permanent.TemporaryPower = 0;
+            }
         }
 
         while (Hand.Count > PodRules.HandSize)
@@ -320,6 +333,18 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    internal Permanent CopyAttacking(Permanent original)
+    {
+        GoldfishCard card = original.Card;
+        var copy = new Permanent(card, -1, Game.Turn, false, true, card.Power) { LeavesAfterCombat = true };
+        GoldfishStation.AddEntryCharge(this, copy);
+        Board.Add(copy);
+        CreatureEntered(copy);
+        GoldfishEffects.Apply(this, card, Trigger.Resolution, copy);
+        Policy.Search.Resolve(card, charge: copy.Charge);
+        return copy;
+    }
+
     internal bool Protect(Answer allowed, bool stopWin = false)
     {
         int best = -1;
@@ -416,7 +441,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    private void RemoveFromBoard(Permanent permanent)
+    internal void RemoveFromBoard(Permanent permanent)
     {
         Board.Remove(permanent);
         permanent.Removed = true;
