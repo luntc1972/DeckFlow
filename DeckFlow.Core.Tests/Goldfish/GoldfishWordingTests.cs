@@ -1027,6 +1027,24 @@ public sealed class GoldfishWordingTests
         Assert.Single(player.Board, permanent => permanent.Id == landId && permanent.Land);
     }
 
+    [Fact]
+    public void ProliferateFinishesWhenFirstChargeCreatesAToken()
+    {
+        var ship = Read("Token ship", "Artifact — Spacecraft", "Station") with
+        {
+            Effects = [new Effect(EffectKind.Tokens, Trigger.FirstCharge, 1, TokenPower: 1)],
+        };
+        var player = Player([FirstChargeExileShip()], [ship]);
+        player.Resolve(0);
+        var source = AddReady(player, ship);
+        source.Charge = 1;
+
+        player.Proliferate();
+
+        Assert.Equal(2, source.Charge);
+        Assert.Single(player.Board, permanent => permanent.Creature);
+    }
+
     private static GoldfishCard FirstChargeExileShip() => Read(
         "U.S.S. Enterprise-D, Galaxy-Class", "Legendary Artifact — Spacecraft",
         "Whenever one or more charge counters are put on U.S.S. Enterprise-D for the first time each turn, exile the top card of your library. You may play that card this turn.\nStation");

@@ -148,8 +148,9 @@ internal sealed partial class GoldfishPlayer
 
     internal void Proliferate()
     {
+        var permanents = Board.ToArray();
         int repetitions = 1;
-        foreach (var source in Board)
+        foreach (var source in permanents)
         {
             if (source.Card.Effects.Any(effect => effect.Kind == EffectKind.DoubleProliferate
                 && source.Charge >= effect.MinimumCharge))
@@ -165,14 +166,19 @@ internal sealed partial class GoldfishPlayer
 
         for (int i = 0; i < repetitions && !Game.Finished; i++)
         {
-            foreach (var permanent in Board)
+            foreach (var permanent in permanents)
             {
+                if (!Board.Contains(permanent))
+                {
+                    continue;
+                }
+
                 if ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
                 {
                     AddCharge(permanent, 1);
                 }
 
-                if (permanent.Creature && permanent.PowerCounters > 0)
+                if (permanent.Creature && permanent.PowerCounters > 0 && Board.Contains(permanent))
                 {
                     GoldfishEffects.AddPowerCounters(permanent, 1);
                 }
