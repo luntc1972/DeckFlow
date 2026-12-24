@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Oracle reading coverage for a deck and its commanders.</summary>
@@ -11,10 +13,11 @@ public sealed class GoldfishCoverage
         GoldfishCard[] cards = commanders.Concat(library).ToArray();
         NonlandCopies = cards.Count(card => !card.IsLand);
         FullCopies = cards.Count(card => !card.IsLand && card.ReadingStatus == GoldfishCardStatus.Full);
+        AiReadLineCopies = cards.Where(card => !card.IsLand).Sum(card => card.Lines.Count(line => line.Status == GoldfishLineStatus.AiRead));
         var incomplete = cards.Where(card => !card.IsLand && card.ReadingStatus != GoldfishCardStatus.Full)
             .DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase)
             .Select(card => new Card(card.Name, card.ReadingStatus,
-                Array.AsReadOnly(card.Lines.Where(line => line.Status != GoldfishLineStatus.Read).ToArray())))
+                Array.AsReadOnly(card.Lines.Where(line => line.NeedsReading).ToArray())))
             .ToArray();
         PartialCards = Array.AsReadOnly(incomplete.Where(card => card.Status == GoldfishCardStatus.Partial).ToArray());
         NoneCards = Array.AsReadOnly(incomplete.Where(card => card.Status == GoldfishCardStatus.None).ToArray());
@@ -27,6 +30,10 @@ public sealed class GoldfishCoverage
 
     /// <summary>Number of nonland copies with fully read text.</summary>
     public int FullCopies { get; }
+
+    /// <summary>AI-read Oracle lines across all nonland copies, including commanders.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int AiReadLineCopies { get; }
 
     /// <summary>Share of nonland copies with fully read text.</summary>
     public double Share => NonlandCopies == 0 ? 1 : (double)FullCopies / NonlandCopies;

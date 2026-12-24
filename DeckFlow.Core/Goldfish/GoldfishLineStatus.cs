@@ -9,4 +9,6 @@ public enum GoldfishLineStatus
     PartlyRead,
     /// <summary>No instruction on the line is covered.</summary>
     Unread,
+    /// <summary>Read by a validated AI interpretation.</summary>
+    AiRead,
 }

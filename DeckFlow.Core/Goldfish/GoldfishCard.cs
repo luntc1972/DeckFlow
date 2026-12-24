@@ -126,8 +126,10 @@ public sealed record GoldfishCard
     /// <summary>Oracle lines and their reading status.</summary>
     public IReadOnlyList<GoldfishOracleLine> Lines { get; init; } = Array.Empty<GoldfishOracleLine>();
 
+    internal string OracleText { get; init; } = "";
+
     /// <summary>Reading status derived from the card's Oracle lines.</summary>
-    public GoldfishCardStatus ReadingStatus => Lines.All(line => line.Status == GoldfishLineStatus.Read)
+    public GoldfishCardStatus ReadingStatus => Lines.All(line => !line.NeedsReading)
         ? GoldfishCardStatus.Full
         : Lines.All(line => line.Status == GoldfishLineStatus.Unread)
             ? GoldfishCardStatus.None

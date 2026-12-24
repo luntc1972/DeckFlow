@@ -234,7 +234,11 @@ public static partial class GoldfishCardProfiler
             }));
         }
 
-        return profile with { Lines = Array.AsReadOnly(lines.ToArray()) };
+        return profile with
+        {
+            Lines = Array.AsReadOnly(lines.ToArray()),
+            OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
+        };
     }
 
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>
