@@ -14,6 +14,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentFirstActionCheckTests;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
+using AgentDeckGroupMode = DeckFlow.Studio.Models.Agent.AgentDeckGroupMode;
 using AgentDisplayText = DeckFlow.Studio.Models.Agent.AgentDisplayText;
 
 namespace DeckFlow.Studio.Tests;
@@ -28,6 +29,147 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Services.AddPreviewAgentWorkbench();
         Services.AddScoped<NavRailState>();
     }
+
+    private const string DeckGroupSelect = "select[name=deck-group-mode]";
+    private const string DeckGroupStorageKey = "deckflow-studio-deck-group-mode";
+
+    /// <summary>Checks that selecting a mode preserves the select and restores the mode across circuits.</summary>
+    [Fact]
+    public async Task DeckGrouping_ChangedThenReopened_RestoresWithinStudioAndAcrossCircuits()
+    {
+        JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey).SetResult(null);
+        JSInterop.SetupVoid("sessionStorage.setItem", DeckGroupStorageKey, "Role").SetVoidResult();
+        var page = OpenRun("sample-tune");
+        var select = Assert.Single(page.FindAll(DeckGroupSelect));
+        await select.ChangeAsync(new ChangeEventArgs { Value = "Role" });
+
+        Assert.Single(page.FindAll(DeckGroupSelect));
+        Assert.Equal("Role", DeckGroupingValue(page));
+        var write = Assert.Single(JSInterop.Invocations["sessionStorage.setItem"]);
+        var stored = Assert.IsType<string>(write.Arguments[1]);
+
+        await DisposeComponentsAsync();
+        var reopened = OpenRun("sample-analyze");
+        Assert.Equal("Role", DeckGroupingValue(reopened));
+        Assert.Single(JSInterop.Invocations["sessionStorage.getItem"]);
+
+        using var newCircuit = new BunitContext();
+        newCircuit.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
+        newCircuit.Services.AddPreviewAgentWorkbench();
+        newCircuit.Services.AddScoped<NavRailState>();
+        newCircuit.JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey).SetResult(stored);
+        newCircuit.Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");
+        var restored = newCircuit.Render<AgentWorkbench>();
+
+        Assert.Equal("Role", DeckGroupingValue(restored));
+    }
+
+    /// <summary>Checks that storage accepts only exact mode names.</summary>
+    [Theory]
+    [InlineData("1")]
+    [InlineData("role")]
+    [InlineData("Unknown")]
+    public void DeckGrouping_UnknownStoredName_UsesType(string stored)
+    {
+        JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey).SetResult(stored);
+
+        Assert.Equal("Type", DeckGroupingValue(OpenRun("sample-tune")));
+    }
+
+    /// <summary>Checks fallback for JavaScript and other storage exceptions.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DeckGrouping_StorageReadThrows_UsesTypeWithoutError(bool jsException)
+    {
+        Services.GetRequiredService<AgentWorkbenchSessionState>().DeckGroupMode = AgentDeckGroupMode.Role;
+        JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey).SetException<Exception>(jsException
+            ? new Microsoft.JSInterop.JSException("Storage unavailable")
+            : new InvalidOperationException("Storage unavailable"));
+
+        Assert.Equal("Type", DeckGroupingValue(OpenRun("sample-tune")));
+    }
+
+    /// <summary>Checks that a cancelled read preserves the circuit preference.</summary>
+    [Fact]
+    public void DeckGrouping_CancelledStorageRead_KeepsSessionRoleWithoutError()
+    {
+        Services.GetRequiredService<AgentWorkbenchSessionState>().DeckGroupMode = AgentDeckGroupMode.Role;
+        JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey).SetException(new OperationCanceledException());
+
+        Assert.Equal("Role", DeckGroupingValue(OpenRun("sample-tune")));
+        Assert.Single(JSInterop.Invocations["sessionStorage.getItem"]);
+    }
+
+    /// <summary>Checks that a late read triggers a render.</summary>
+    [Fact]
+    public void DeckGrouping_LateStorageAnswer_RendersStoredRoleWithoutUserEvent()
+    {
+        var pending = JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey);
+        var page = OpenRun("sample-tune");
+        Assert.Equal("Type", DeckGroupingValue(page));
+
+        pending.SetResult("Role");
+
+        page.WaitForAssertion(() => Assert.Equal("Role", DeckGroupingValue(page)));
+    }
+
+    /// <summary>Checks that a late read cannot replace an explicit selection.</summary>
+    [Fact]
+    public async Task DeckGrouping_OwnerChangesBeforeStorageAnswers_KeepsOwnerChoice()
+    {
+        var pending = JSInterop.Setup<string?>("sessionStorage.getItem", DeckGroupStorageKey);
+        JSInterop.SetupVoid("sessionStorage.setItem", DeckGroupStorageKey, "Role").SetVoidResult();
+        var page = OpenRun("sample-tune");
+
+        await page.Find(DeckGroupSelect).ChangeAsync(new ChangeEventArgs { Value = "Role" });
+        await page.InvokeAsync(() => { pending.SetResult("Type"); });
+        await page.InvokeAsync(() => Assert.Equal("Role", DeckGroupingValue(page)));
+        Assert.Equal(AgentDeckGroupMode.Role, Services.GetRequiredService<AgentWorkbenchSessionState>().DeckGroupMode);
+    }
+
+    /// <summary>Checks that both revision views honor the detail state even when a card has details.</summary>
+    [Theory]
+    [InlineData(AgentCardDetailState.NotStored, "This run was created before card details were stored, so the list is not grouped.")]
+    [InlineData(AgentCardDetailState.Unreadable, "Card details could not be read, so the list is not grouped.")]
+    public void DeckGrouping_UnavailableDetailsOnCurrentAndHistoricalRevisions_UsesFlatList(
+        AgentCardDetailState state, string note)
+    {
+        StubFocusInterop();
+        var agent = Connect(AgentMode.Tune);
+        agent.DeckDetailState = state;
+        agent.HistoricalLabel = "Previous deck";
+        agent.RevisionDeck =
+        [
+            new()
+            {
+                CardId = Guid.NewGuid(),
+                Name = "Leader",
+                Quantity = 1,
+                Zone = AgentZone.CommandZone,
+                TypeLine = "Legendary Creature",
+                Categories = ["Added category"]
+            }
+        ];
+        var page = OpenRun(agent.RunId.ToString());
+        AssertFlatDeck();
+
+        FindButton(page, "History").Click();
+        FindButton(page, "Previous deck").Click();
+
+        Assert.Contains("Selected revision Previous deck", page.Find("#workbench-deck").TextContent);
+        AssertFlatDeck();
+
+        void AssertFlatDeck()
+        {
+            Assert.Empty(page.FindAll("#workbench-deck select[name=deck-group-mode], #workbench-deck h3.deck-group-heading"));
+            Assert.Equal(note, page.Find("#workbench-deck .deck-group-note").TextContent);
+            Assert.Equal("Commander", page.Find("#workbench-deck .deck-card-list .workbench-marker").TextContent);
+        }
+    }
+
+    private static string DeckGroupingValue(IRenderedComponent<AgentWorkbench> page) =>
+        Assert.IsType<string>(Assert.IsAssignableFrom<AngleSharp.Html.Dom.IHtmlSelectElement>(page.Find(DeckGroupSelect)).Value);
 
     [Fact]
     public void NavMenuLinksToAgentWorkbench()
@@ -1877,6 +2019,45 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains("Provisional", panel.TextContent);
     }
 
+    /// <summary>Checks that a remembered Role choice is applied on the first render.</summary>
+    [Fact]
+    public void DeckGrouping_RememberedRole_RestoresRoleGrouping()
+    {
+        JSInterop.Setup<string>("sessionStorage.getItem", DeckGroupStorageKey).SetResult("Role");
+
+        var page = OpenRun("sample-tune");
+
+        Assert.Contains(page.FindAll("#workbench-deck .deck-group-heading"),
+            heading => heading.TextContent == "Role not available (100)");
+    }
+
+    /// <summary>Checks that the switch updates both revision views and writes the choice to browser storage.</summary>
+    [Fact]
+    public void DeckGrouping_ChangedOnCurrentRevision_AppliesToBothRevisionViews()
+    {
+        StubFocusInterop();
+        JSInterop.Setup<string>("sessionStorage.getItem", DeckGroupStorageKey).SetResult("invalid");
+        var write = JSInterop.SetupVoid("sessionStorage.setItem", DeckGroupStorageKey, "Role");
+        write.SetVoidResult();
+        var page = OpenRun("sample-tune");
+        const string groupBy = "#workbench-deck select[name=deck-group-mode]";
+        const string headings = "#workbench-deck .deck-group-heading";
+
+        Assert.Contains(page.FindAll(headings), heading => heading.TextContent == "Creature (2)");
+        page.Find(groupBy).Change("Role");
+        Assert.Single(write.Invocations);
+        Assert.Contains(page.FindAll(headings), heading => heading.TextContent == "Role not available (100)");
+
+        FindButton(page, "History").Click();
+        FindButton(page, "Revision 01").Click();
+        Assert.Contains("Sample Earlier Creature", page.Find("#workbench-deck").TextContent);
+        Assert.Contains(page.FindAll(headings), heading => heading.TextContent == "Role not available (100)");
+
+        FindProposalsButton(page).Click();
+        Assert.Contains("Sample Creature B", page.Find("#workbench-deck").TextContent);
+        Assert.Contains(page.FindAll(headings), heading => heading.TextContent == "Role not available (100)");
+    }
+
     /// <summary>Checks that the deck pane matches an earlier revision being exported.</summary>
     [Fact]
     public void ExportShowsSelectedRevisionDeckWithoutProposalMarkers()
@@ -2923,6 +3104,8 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal Task PreviewRelease { get; set; } = Task.CompletedTask;
     internal AgentGoalEvaluation? RevisionGoal { get; set; }
     internal string? HistoricalLabel { get; set; } = "Historical";
+    internal AgentCardDetailState DeckDetailState { get; set; }
+    internal IReadOnlyList<AgentRunDeckEntry> RevisionDeck { get; set; } = [];
     internal Guid? PreviewCandidateId { get; set; }
     internal AgentDeckValidationReason? RevisionValidationReason { get; set; }
     internal List<AgentRejectRequest> RejectRequests { get; } = [];
@@ -2962,6 +3145,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
             Pool = AgentPoolMode.OriginalOnly,
             KnowledgeSource = AgentProvider.ProductionCategories,
             DecklistRevisionId = CurrentRevisionId,
+            Decklist = RevisionDeck,
             Goldfish = new() { IsValid = false },
             Status = new()
             {
@@ -2998,6 +3182,8 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         return Success(new AgentRunRevisionDetail
         {
             Lineage = new() { RevisionId = revisionId },
+            CardDetailState = DeckDetailState,
+            Decklist = RevisionDeck,
             Evaluation = new()
             {
                 Decision = AgentEvaluationDecision.Accepted,

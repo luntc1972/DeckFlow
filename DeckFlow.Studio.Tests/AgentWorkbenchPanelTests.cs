@@ -346,25 +346,26 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
     }
 
     [Fact]
-    public void DeckFiltersCardsAndEscapesNames()
+    public void DeckPanel_FilterWithMarkupInCardName_RendersTextAndFiltersCards()
     {
         var rows = new AgentDeckCardRow[]
         {
             new("<strong>Finder</strong>", 2, AgentZone.MainDeck, "Creature", "", true, true, false),
             new("Other", 1, AgentZone.MainDeck, "Land", "", false, false, false)
         };
-        var deck = Render<DeckPanel>(p => p.Add(x => x.Cards, rows));
+        var deck = Render<DeckPanel>(p => p.Add(x => x.Cards, rows)
+            .Add(x => x.CardDetailState, AgentCardDetailState.Available));
 
         Assert.Contains("3 of 3 cards", deck.Markup);
         Assert.Contains("Creature (2)", deck.Markup);
-        Assert.Contains("Protected", deck.Find("li").TextContent);
-        Assert.Contains("Required package", deck.Find("li").TextContent);
-        Assert.Contains("<strong>Finder</strong>", deck.Find("button").TextContent);
+        Assert.Contains("Protected", deck.Find(".deck-card-row").TextContent);
+        Assert.Contains("Required package", deck.Find(".deck-card-row").TextContent);
+        Assert.Contains("<strong>Finder</strong>", deck.Find(".deck-card-button").TextContent);
         Assert.Empty(deck.FindAll("strong"));
-        deck.Find("input").Input("finder");
+        deck.Find("input[type=search]").Input("finder");
         Assert.Contains("2 of 3 cards", deck.Markup);
         Assert.Single(deck.FindAll("li"));
-        deck.Find("button").Click();
+        deck.Find(".deck-card-button").Click();
         Assert.Contains("Not available", deck.Find("dl").TextContent);
     }
 

@@ -1,3 +1,5 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Core.Agent.Workbench
 @using DeckFlow.Studio.Models.Agent
 
 @if (ProposalAdds.Count > 0)
@@ -13,6 +15,7 @@
     </section>
 }
 
+<div class="deck-group-controls">
 <label>Filter cards <input class="form-control" type="search" @bind="_filter" @bind:event="oninput" /></label>
 <label>Card markers
     <select class="form-select" @bind="_marker">
@@ -22,28 +25,69 @@
         <option value="Changed">Changed</option>
     </select>
 </label>
+@if (CardDetailState == AgentCardDetailState.Available)
+{
+    <label>Group by
+        <select class="form-select" name="deck-group-mode"
+                @bind:get="EffectiveGroupMode.ToString()" @bind:set="(string value) => GroupModeChanged.InvokeAsync(value)">
+            <option value="Role">Role</option>
+            @if (HasOwnerCategories)
+            {
+                <option value="Categories">My categories</option>
+            }
+            <option value="Type">Type</option>
+        </select>
+    </label>
+}
+</div>
+@if (CardDetailState == AgentCardDetailState.Available)
+{
+    @if (EffectiveGroupMode == AgentDeckGroupMode.Role)
+    {
+        @if (Cards.Any(card => card.Roles is { Count: > 0 }))
+        {
+            <p class="deck-group-note">Cards can appear in more than one role, so group counts can add up to more than the deck size.</p>
+            @if (!CategoryDataAvailable)
+            {
+                <p class="deck-group-note">Roles come from card text only and may be incomplete.</p>
+            }
+        }
+        else
+        {
+            <p class="deck-group-note">Roles are not available for this run.</p>
+        }
+    }
+}
+else
+{
+    <p class="deck-group-note">@(CardDetailState == AgentCardDetailState.NotStored
+        ? "This run was created before card details were stored, so the list is not grouped."
+        : "Card details could not be read, so the list is not grouped.")</p>
+}
 @{
     var visible = Cards.Where(card => card.Name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase)
         && MatchesMarker(card)).ToArray();
+    var groups = AgentDeckGrouping.Build(visible, EffectiveGroupMode, CardDetailState);
 }
 <p>@visible.Sum(card => card.Quantity) of @Cards.Sum(card => card.Quantity) cards</p>
 @if (visible.Length == 0)
 {
     <p>@(Cards.Count == 0 ? "No cards to display." : "No cards match the filter.")</p>
 }
-@foreach (var zone in visible.GroupBy(card => card.Zone))
+@foreach (var group in groups)
 {
-    <h3>@AgentDisplayText.Format(zone.Key) (@zone.Sum(card => card.Quantity))</h3>
-    @foreach (var type in zone.GroupBy(card => string.IsNullOrWhiteSpace(card.TypeGroup) ? "Type not available" : card.TypeGroup))
+    @if (group.Title is { } title)
     {
-        <h4>@type.Key (@type.Sum(card => card.Quantity))</h4>
+        <h3 class="deck-group-heading">@title (@group.Count)</h3>
+    }
         <ul class="deck-card-list">
-            @foreach (var card in type)
+            @foreach (var card in group.Rows)
             {
+                var showCommanderMarker = AgentDeckGrouping.IsCommander(card) && group.Title != "Commander";
                 <li class="deck-card-row">
-                    <button class="deck-card-button" type="button" aria-pressed="@(SelectedCard == card ? "true" : "false")"
-                            @onclick="() => _selected = card">
-                        <span class="deck-card-quantity">@card.Quantity ×</span> @card.Name
+                    <button class="deck-card-button" type="button" aria-pressed="@(_selected == AgentDeckGrouping.Identity(card) ? "true" : "false")"
+                            @onclick="() => _selected = AgentDeckGrouping.Identity(card)">
+                        <span class="deck-card-quantity">@card.Quantity ×</span> <span>@card.Name</span>
                     </button>
                     @if (!string.IsNullOrWhiteSpace(card.ManaCost))
                     {
@@ -54,9 +98,13 @@
                     {
                         <span class="proposal-marker proposal-marker-out">→ OUT</span>
                     }
-                    @if (card.IsProtected is true || card.IsRequired is true || card.IsChanged)
+                    @if (card.IsProtected is true || card.IsRequired is true || card.IsChanged || showCommanderMarker)
                     {
                         <div class="deck-card-markers">
+                            @if (showCommanderMarker)
+                            {
+                                <span class="workbench-marker">Commander</span>@(" ")
+                            }
                             @if (card.IsProtected is true)
                             {
                                 <span class="workbench-marker">Protected</span>@(" ")
@@ -74,7 +122,6 @@
                 </li>
             }
         </ul>
-    }
 }
 <CardInspector Card="SelectedCard" />
 
@@ -87,9 +134,28 @@
     /// <summary>Gets or sets the cards in the current deck.</summary>
     [Parameter] public IReadOnlyList<AgentDeckCardRow> Cards { get; set; } = [];
 
+    /// <summary>Gets the availability of stored deck card details.</summary>
+    [Parameter] public AgentCardDetailState CardDetailState { get; init; }
+
+    /// <summary>Gets whether owner category data was available when the run started.</summary>
+    [Parameter] public bool CategoryDataAvailable { get; init; }
+
+    /// <summary>Gets the name of the requested deck grouping mode.</summary>
+    [Parameter] public string? GroupMode { get; init; }
+
+    /// <summary>Reports a change to the selected grouping.</summary>
+    [Parameter] public EventCallback<string> GroupModeChanged { get; init; }
+
     private string _filter = "";
     private string _marker = "";
-    private AgentDeckCardRow? _selected;
+    private (AgentZone Zone, Guid? Id, string? Name)? _selected;
+    private bool HasOwnerCategories => Cards.Any(AgentDeckGrouping.HasOwnerCategories);
+
+    private AgentDeckGroupMode EffectiveGroupMode =>
+        GroupMode == nameof(AgentDeckGroupMode.Categories) && !HasOwnerCategories
+            ? AgentDeckGroupMode.Type
+            : AgentDeckGrouping.ParseMode(GroupMode);
+
     private bool MatchesMarker(AgentDeckCardRow card) => _marker switch
     {
         "Protected" => card.IsProtected is true,
@@ -98,5 +164,7 @@
         _ => true
     };
 
-    private AgentDeckCardRow? SelectedCard => _selected is { } card && Cards.Contains(card) ? card : null;
+    private AgentDeckCardRow? SelectedCard => _selected is { } identity
+        ? Cards.FirstOrDefault(card => AgentDeckGrouping.Identity(card) == identity)
+        : null;
 }

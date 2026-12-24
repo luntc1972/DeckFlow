@@ -654,6 +654,57 @@ public sealed partial class AgentWorkbench
         _dockFocus = AgentView.Export;
     }
 
+    private const string DeckGroupingStorageKey = "deckflow-studio-deck-group-mode";
+
+    [Inject] private IJSRuntime DeckGroupingStorage { get; set; } = default!;
+
+    private async Task RestoreDeckGroupingAsync(CancellationToken cancellationToken)
+    {
+        string? value = null;
+        try
+        {
+            value = await DeckGroupingStorage.InvokeAsync<string?>(
+                "sessionStorage.getItem", cancellationToken, DeckGroupingStorageKey);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // Browser storage is optional. Use Type when it cannot be read.
+        }
+
+        if (_disposed || cancellationToken.IsCancellationRequested || Session.DeckGroupModeInitialized)
+        {
+            return;
+        }
+
+        Session.DeckGroupModeInitialized = true;
+        var mode = AgentDeckGrouping.ParseMode(value);
+        if (Session.DeckGroupMode != mode)
+        {
+            Session.DeckGroupMode = mode;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveDeckGroupingAsync(string value)
+    {
+        var mode = AgentDeckGrouping.ParseMode(value);
+        Session.DeckGroupMode = mode;
+        Session.DeckGroupModeInitialized = true;
+        try
+        {
+            await DeckGroupingStorage.InvokeVoidAsync(
+                "sessionStorage.setItem", Cts.Token, DeckGroupingStorageKey, mode.ToString());
+        }
+        catch (Exception)
+        {
+            // Keep the choice for this circuit when browser storage is unavailable.
+        }
+    }
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -684,6 +735,11 @@ public sealed partial class AgentWorkbench
                     // Why: Renderer shutdown may cancel the focus request.
                 }
             }
+        }
+
+        if (firstRender && !_disposed && !Session.DeckGroupModeInitialized)
+        {
+            await RestoreDeckGroupingAsync(Cts.Token);
         }
     }
 

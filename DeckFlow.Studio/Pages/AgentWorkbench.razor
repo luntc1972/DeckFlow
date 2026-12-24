@@ -158,7 +158,9 @@ else if (RenderedRun is { } snapshot)
                 <p>Selected revision @(RevisionLabel(snapshot, selected) ?? "Revision not available"). Run health shows the current revision.</p>
                 @if (_selectedExport is { } historical)
                 {
-                    <DeckPanel Cards="historical.Deck" @key="selected" />
+                    <DeckPanel Cards="historical.Deck" CardDetailState="historical.CardDetailState"
+                               CategoryDataAvailable="historical.CategoryDataAvailable" GroupMode="@Session.DeckGroupMode.ToString()"
+                               GroupModeChanged="SaveDeckGroupingAsync" @key="selected" />
                 }
                 else
                 {
@@ -172,7 +174,9 @@ else if (RenderedRun is { } snapshot)
             else
             {
                 <DeckPanel Cards="snapshot.Deck" ProposalAdds="@(deckProposal?.Adds ?? [])"
-                           ProposalRemoves="@(deckProposal?.Removes ?? [])" @key="snapshot.Run.RunId" />
+                           ProposalRemoves="@(deckProposal?.Removes ?? [])" CardDetailState="snapshot.CardDetailState"
+                           CategoryDataAvailable="snapshot.CategoryDataAvailable" GroupMode="@Session.DeckGroupMode.ToString()"
+                           GroupModeChanged="SaveDeckGroupingAsync" @key="snapshot.Run.RunId" />
             }
         </section>
 
