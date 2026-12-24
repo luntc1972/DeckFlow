@@ -4,12 +4,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishPlayer
 {
-    private const int TriggerEventLimit = 1_000;
-
-    private readonly Queue<(Permanent Source, int EffectIndex, int Amount, int Parent)>? _pendingTriggers;
-    private readonly List<(Permanent Source, int EffectIndex, int Parent)>? _triggerPaths;
-    private int _triggerPath = -1;
-    private int _triggerEvents;
+    private readonly GoldfishTriggerQueue? _triggers;
     private int _chargeEventTurn;
     private readonly bool _hasAdditionalLands;
     private int _cardsDrawn;
@@ -19,7 +14,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void BeginTriggerTurn()
     {
-        _triggerEvents = 0;
+        _triggers?.BeginTurn();
         if (_hasFirstChargeEvents)
         {
             _chargeEventTurn++;
@@ -30,17 +25,11 @@ internal sealed partial class GoldfishPlayer
 
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0)
     {
-        if (_pendingTriggers is null || Driver.Finished)
+        if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
             return;
         }
 
-        if (_triggerEvents >= TriggerEventLimit)
-        {
-            return;
-        }
-
-        _triggerEvents++;
         foreach (Permanent source in Board)
         {
             QueueListener(source, trigger, subject, amount);
@@ -70,64 +59,30 @@ internal sealed partial class GoldfishPlayer
                     or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
                 || (source != subject && (effect.Trigger, trigger) is
                     (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
-            if (matches && source.Charge >= effect.MinimumCharge && !OnTriggerPath(source, index))
+            if (matches && source.Charge >= effect.MinimumCharge)
             {
-                _pendingTriggers!.Enqueue((source, index, amount, _triggerPath));
+                _triggers!.Enqueue(this, source, index, subject, amount);
             }
         }
     }
 
-    private bool OnTriggerPath(Permanent source, int index)
-    {
-        for (int path = _triggerPath; path >= 0;)
-        {
-            var ability = _triggerPaths![path];
-            if (source == ability.Source && index == ability.EffectIndex)
-            {
-                return true;
-            }
-
-            path = ability.Parent;
-        }
-
-        return false;
-    }
-
-    private void ResolveTriggers()
-    {
-        if (_pendingTriggers is null || _triggerPaths is null || _triggerPath >= 0)
-        {
-            return;
-        }
-
-        while (!Driver.Finished && _pendingTriggers.TryDequeue(out var pending))
-        {
-            _triggerPath = _triggerPaths.Count;
-            _triggerPaths.Add((pending.Source, pending.EffectIndex, pending.Parent));
-            GoldfishEffects.ApplyEffect(this, pending.Source.Card.Effects[pending.EffectIndex], pending.Source, pending.Amount);
-        }
-
-        _triggerPath = -1;
-        _triggerPaths.Clear();
-        _pendingTriggers.Clear();
-    }
+    private void ResolveTriggers() => _triggers?.Resolve();
 
     private void FireSourceEvent(Permanent source, Trigger trigger)
     {
-        if (_pendingTriggers is null || _triggerEvents >= TriggerEventLimit || Driver.Finished
-            || !source.Card.Effects.Any(effect => effect.Trigger == trigger))
+        if (_triggers is null || Driver.Finished
+            || !source.Card.Effects.Any(effect => effect.Trigger == trigger) || !_triggers.BeginEvent())
         {
             return;
         }
 
-        _triggerEvents++;
         QueueListener(source, trigger, source);
         ResolveTriggers();
     }
 
     internal void UseClues()
     {
-        for (int used = 0; used < 5 && Clues > 0 && !Driver.Finished && _triggerEvents < TriggerEventLimit; used++)
+        for (int used = 0; used < 5 && Clues > 0 && !Driver.Finished && _triggers?.HasRoom != false; used++)
         {
             if (TopCard < 0 || !Mana.Pay(ClueCost))
             {
@@ -322,7 +277,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void RemoveCreatures(IReadOnlyList<Permanent> dying)
     {
-        if (_triggerEvents < TriggerEventLimit && !Driver.Finished)
+        if (_triggers?.HasRoom != false && !Driver.Finished)
         {
             // Queue every listener before anything leaves, including the creatures about to die.
             Comparison<Permanent> byCard = (left, right) => Policy.Compare(left.Id, right.Id);
@@ -332,12 +287,11 @@ internal sealed partial class GoldfishPlayer
             Array.Sort(subjects, byCard);
             foreach (Permanent subject in subjects)
             {
-                if (_triggerEvents == TriggerEventLimit)
+                if (_triggers?.BeginEvent() == false)
                 {
                     break;
                 }
 
-                _triggerEvents++;
                 foreach (Permanent source in listeners)
                 {
                     QueueListener(source, Trigger.CreatureDies, subject);

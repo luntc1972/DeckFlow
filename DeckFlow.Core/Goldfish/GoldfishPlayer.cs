@@ -36,7 +36,8 @@ internal sealed partial class GoldfishPlayer
     private int _remaining;
     private int _lastTurn;
 
-    internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, GoldfishScript? script)
+    internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, GoldfishScript? script,
+        GoldfishTriggerQueue? triggers = null)
     {
         Driver = driver;
         _cards = deck.Commanders.Concat(deck.Library).ToArray();
@@ -47,14 +48,14 @@ internal sealed partial class GoldfishPlayer
             _playableExile = new();
         }
 
-        if (_cards.Any(card => card.Effects.Any(effect =>
+        _triggers = triggers;
+        if (_triggers is null && _cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.ClueSacrificed
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation)))))
         {
-            _pendingTriggers = new();
-            _triggerPaths = new();
+            _triggers = new();
         }
 
         _hasAdditionalLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
@@ -248,7 +249,7 @@ internal sealed partial class GoldfishPlayer
         for (int i = 0; i < count && _remaining > 0; i++)
         {
             Hand.Add(_library[--_remaining]);
-            if (!opening && _pendingTriggers is not null)
+            if (!opening && _triggers is not null)
             {
                 bool second = ++_cardsDrawn == 2;
                 QueueTrigger(second ? Trigger.SecondCardDrawn : Trigger.CardDrawn);
@@ -330,7 +331,7 @@ internal sealed partial class GoldfishPlayer
 
         CardType types = Card(id).Types;
         bool instantOrSorcery = (types & (CardType.Instant | CardType.Sorcery)) != 0;
-        if (_pendingTriggers is not null)
+        if (_triggers is not null)
         {
             Trigger trigger = Card(id).IsCreature ? Trigger.CreatureCast
                 : (types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
@@ -445,7 +446,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void Fire(Trigger trigger)
     {
-        if (_pendingTriggers is not null)
+        if (_triggers is not null)
         {
             QueueTrigger(trigger);
             ResolveTriggers();
