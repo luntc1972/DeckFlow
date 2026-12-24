@@ -133,6 +133,90 @@ public sealed class PrimerToolTests
         Assert.Equal(string.Empty, fixture.Request.DeckText);
     }
 
+    [Fact]
+    public async Task Primer_NoSectionsOption_SendsBracketPreset()
+    {
+        using var fixture = new PrimerFixture();
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 4"));
+        var request = Assert.IsType<DeckPrimerRequest>(fixture.Request);
+        Assert.NotEmpty(request.SelectedSectionIds);
+        Assert.Equal(PrimerSectionCatalog.GetPresetForBracket(request.TargetCommanderBracket, cedhIntent: false),
+            request.SelectedSectionIds);
+    }
+
+    [Fact]
+    public async Task Primer_NoSectionsOptionWithCedhIntent_SendsCedhPreset()
+    {
+        using var fixture = new PrimerFixture();
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 5 --cedh-intent"));
+        var request = Assert.IsType<DeckPrimerRequest>(fixture.Request);
+        Assert.NotEmpty(request.SelectedSectionIds);
+        Assert.Equal(PrimerSectionCatalog.GetPresetForBracket(request.TargetCommanderBracket, cedhIntent: true),
+            request.SelectedSectionIds);
+    }
+
+    [Fact]
+    public async Task Primer_SectionsOption_CommaSeparated_SendsRequestedIds()
+    {
+        using var fixture = new PrimerFixture();
+        var bracket = CommanderBracketCatalog.FindByNumber(4)!;
+        var preset = PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false);
+        var ids = PrimerSectionCatalog.AllSections.Select(section => section.Id).Where(preset.Contains).Take(2).ToArray();
+
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 4 --sections {ids[0]},{ids[1]}"));
+        var request = Assert.IsType<DeckPrimerRequest>(fixture.Request);
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        Assert.Equal(ids.Order(comparer), request.SelectedSectionIds.Order(comparer), comparer);
+    }
+
+    [Fact]
+    public async Task Primer_SectionsOption_RepeatedAndCaseInsensitive_SendsRequestedIds()
+    {
+        using var fixture = new PrimerFixture();
+        var id1 = PrimerSectionCatalog.AllSections[0].Id;
+        var id2 = PrimerSectionCatalog.AllSections[1].Id;
+
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 4 --sections {id1} --sections {id2.ToUpperInvariant()}"));
+        var request = Assert.IsType<DeckPrimerRequest>(fixture.Request);
+        Assert.Equal(2, request.SelectedSectionIds.Count);
+        Assert.Contains(id1, request.SelectedSectionIds, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(id2, request.SelectedSectionIds, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Primer_SectionsOption_UnknownId_Exit4InputError()
+    {
+        using var fixture = new PrimerFixture();
+        var id = PrimerSectionCatalog.AllSections[0].Id;
+
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket 4 --sections {id},not-a-section"));
+        AssertError(fixture, "input", "not-a-section");
+        Assert.Null(fixture.Request);
+    }
+
+    [Fact]
+    public async Task Primer_SectionsOption_CedhOnlyIdAtTierFour_Exit4InputError()
+    {
+        using var fixture = new PrimerFixture();
+        var cedhOnlyId = PrimerSectionCatalog.CedhOnlySectionIds.First();
+        var availableId = PrimerSectionCatalog.AllSections[0].Id;
+
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket 4 --sections {cedhOnlyId},{availableId}"));
+        AssertError(fixture, "input", cedhOnlyId);
+        Assert.Null(fixture.Request);
+    }
+
+    [Fact]
+    public async Task Primer_SectionsOption_CasualOnlyIdWithCedhIntent_Exit4InputError()
+    {
+        using var fixture = new PrimerFixture();
+        var casualOnlyId = PrimerSectionCatalog.CasualOnlySectionIds.First();
+
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket 5 --cedh-intent --sections {casualOnlyId}"));
+        AssertError(fixture, "input", casualOnlyId);
+        Assert.Null(fixture.Request);
+    }
+
     private static void AssertError(PrimerFixture fixture, string code, string message)
     {
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());

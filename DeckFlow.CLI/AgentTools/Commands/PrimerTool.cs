@@ -20,12 +20,17 @@ internal static class PrimerTool
         var platform = AgentToolOptions.Platform();
         var format = new Option<string>("--format", () => "Commander", "Target Magic format.");
         var deckName = new Option<string?>("--deck-name", "Optional deck name.");
+        var sections = new Option<string[]>("--sections", "Primer section ids, comma-separated or repeated (default: the bracket's preset).")
+        {
+            AllowMultipleArgumentsPerToken = true
+        };
         command.AddOption(deck);
         command.AddOption(bracket);
         command.AddOption(cedhIntent);
         command.AddOption(platform);
         command.AddOption(format);
         command.AddOption(deckName);
+        command.AddOption(sections);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
             var selectedBracket = AgentToolOptions.RequireBracket(parsed.GetValueForOption(bracket));
@@ -47,6 +52,7 @@ internal static class PrimerTool
                 TargetCommanderBracketTier = selectedBracket.Number,
                 CommanderRulesetId = AgentToolOptions.Ruleset.RulesetId,
                 CedhIntent = hasCedhIntent,
+                SelectedSectionIds = ResolveSectionIds(parsed.GetValueForOption(sections), selectedBracket.Value, hasCedhIntent),
                 TargetAiPlatform = platformKey,
                 Format = parsed.GetValueForOption(format)!,
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,
@@ -56,6 +62,41 @@ internal static class PrimerTool
             return Map(result, platformKey);
         });
         return command;
+    }
+
+    /// <summary>Validates and canonicalizes section IDs, using the bracket preset when none are supplied.</summary>
+    private static List<string> ResolveSectionIds(string[]? tokens, string bracketValue, bool cedhIntent)
+    {
+        var ids = (tokens ?? Array.Empty<string>())
+            .SelectMany(token => token.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (ids.Count == 0)
+        {
+            // Why: Without sections, the service builds a prompt with an empty SECTION DIRECTIVES block.
+            return PrimerSectionCatalog.GetPresetForBracket(bracketValue, cedhIntent).ToList();
+        }
+
+        var catalogIds = PrimerSectionCatalog.AllSections.ToDictionary(section => section.Id, StringComparer.OrdinalIgnoreCase);
+        var unknownIds = ids.Where(id => !catalogIds.ContainsKey(id)).ToList();
+        if (unknownIds.Count > 0)
+        {
+            throw new AgentToolInputException($"Unknown primer section: {string.Join(", ", unknownIds)}. Valid values: {string.Join(", ", catalogIds.Keys)}.");
+        }
+
+        var requestedIds = ids.Select(id => catalogIds[id].Id).ToList();
+
+        // Why: The service silently drops gated IDs, which can leave the prompt with no sections.
+        var available = PrimerSectionCatalog.NormalizeSelections(requestedIds, bracketValue, cedhIntent);
+        var unavailableIds = requestedIds.Except(available, StringComparer.OrdinalIgnoreCase).ToList();
+        if (unavailableIds.Count > 0)
+        {
+            throw new AgentToolInputException(
+                $"Primer section not available for this bracket: {string.Join(", ", unavailableIds)}. " +
+                "cEDH-only sections need --bracket 5 --cedh-intent; casual-only sections are not available with --cedh-intent.");
+        }
+
+        return requestedIds;
     }
 
     internal static AgentToolOutcome Map(DeckPrimerPacketResult result, string platformKey)
