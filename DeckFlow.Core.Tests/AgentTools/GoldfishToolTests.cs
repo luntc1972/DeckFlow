@@ -427,6 +427,15 @@ public sealed class GoldfishToolTests
         Assert.Contains("saved AI card reading is stale", Warning(stale));
         Assert.False(stale.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
         Assert.Equal(await File.ReadAllBytesAsync(first.SavedPath), await File.ReadAllBytesAsync(changed.SavedPath));
+
+        Assert.Equal(0, await changed.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var replaced = changed.ReadResult();
+        Assert.Contains("saved AI card reading is stale", Warning(replaced));
+        Assert.Single(replaced.RootElement.GetProperty("data").GetProperty("appliedReadings").EnumerateArray());
+        Assert.Equal(0, await changed.InvokeAsync("--bracket 3"));
+        using var reused = changed.ReadResult();
+        Assert.Empty(reused.RootElement.GetProperty("warnings").EnumerateArray());
+        Assert.Single(reused.RootElement.GetProperty("data").GetProperty("appliedReadings").EnumerateArray());
     }
 
     [Fact]

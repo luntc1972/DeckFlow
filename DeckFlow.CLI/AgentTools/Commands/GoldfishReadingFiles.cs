@@ -60,6 +60,11 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             }
         }
 
+        foreach (var entry in saved.Where(entry => cards.ContainsKey(entry.Reading.Card) && !MatchesCurrentText(entry)))
+        {
+            warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed.");
+        }
+
         var merged = saved.ToDictionary(entry => entry.Key);
         foreach (var entry in imported)
         {
@@ -82,23 +87,12 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             }
         }
 
-        var active = new List<JsonElement>();
-        foreach (var entry in merged.Values)
-        {
-            if (cards.TryGetValue(entry.Reading.Card, out string? currentHash))
-            {
-                if (string.Equals(entry.OracleHash, currentHash, StringComparison.OrdinalIgnoreCase))
-                {
-                    active.Add(entry.Json);
-                }
-                else
-                {
-                    warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed.");
-                }
-            }
-        }
-
+        var active = merged.Values.Where(MatchesCurrentText).Select(entry => entry.Json);
         return new(RequireValid(ReadingsJson(active)), newContents, original);
+
+        bool MatchesCurrentText(Entry entry) =>
+            cards.TryGetValue(entry.Reading.Card, out string? currentHash)
+            && string.Equals(entry.OracleHash, currentHash, StringComparison.OrdinalIgnoreCase);
     }
 
     internal async Task SaveAsync(Selection selection, List<string> warnings, CancellationToken cancellationToken)
