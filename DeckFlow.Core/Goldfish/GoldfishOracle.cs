@@ -36,7 +36,7 @@ internal static class GoldfishOracle
     private static readonly Regex Discover = Pattern($@"^discover (?<count>{Number})\b");
     private static readonly Regex AdditionalLand = Pattern(@"^you may play an additional land on each of your turns$");
     internal static readonly Regex LandNamePower = Pattern(
-        @"^.+(?:'|’)s power is equal to the number of differently named lands you control\.?$");
+        @"^.+(?:'|’)s (?:power is|power and toughness are each) equal to the number of differently named lands you control\.?$");
 
     private static readonly Regex TutorDestination = Pattern(
         $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");

@@ -14,10 +14,10 @@ public static partial class GoldfishCardProfiler
     // Only ignore instructions that cannot change this model: library ordering is abstracted,
     // searches already shuffle, colors come from the deck, and rivals do not use cards or mana.
     private static readonly Regex NeutralRider = Pattern(
-        @"^(?:then )?(?:shuffle(?: (?:your|their|that player's) library)?|if you search your library this way, shuffle(?: your library)?"
+        @"^(?:then )?(?:(?:you may )?shuffle(?: (?:your|their|that player's) library)?|if you search your library this way, shuffle(?: your library)?"
         + @"|activate only as a sorcery|reveal it|(?:scry|surveil) [0-9]+|you have no maximum hand size"
-        + @"|look at the top (?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten) cards? of your library and put (?:it|them) back in any order"
-        + @"|in your commander's color identity"
+        + @"|look at the top (?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten) cards? of your library(?: and|, then) put (?:it|them) back in any order"
+        + @"|(?:they|it) can['’]t be regenerated|in your commander's color identity"
         + @"|(?:its controller|that player|an opponent) (?:may )?(?:draws? (?:a|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+) cards?"
         + @"|gains? (?:one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+) life|adds? (?:(?:\{[WUBRGC]\})+|(?:one|[0-9]+) mana)(?: of any color)?"
         + @"|creates? (?:a|an|one|two|three|[0-9]+) (?:[0-9]+/[0-9]+ )?(?:(?!(?:and|then|you)\b)[a-z]+ )+tokens?"
@@ -29,6 +29,11 @@ public static partial class GoldfishCardProfiler
     private static GoldfishOracleLine ReadLine(GoldfishCard card, string type, string line,
         List<(int Start, int End)>? spans, bool land, bool backFace = false)
     {
+        if (!backFace && card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(line))
+        {
+            return new GoldfishOracleLine(line, GoldfishLineStatus.Read);
+        }
+
         bool spacecraft = !backFace && card.Station is not null;
         string text = line;
         bool read = spacecraft && GoldfishStation.TryTier(line, out _, out text);
@@ -57,6 +62,12 @@ public static partial class GoldfishCardProfiler
 
             if (!backFace && !clause.Contains(':'))
             {
+                if (GoldfishKeywordTable.Find(clause) is { Name: "Partner" })
+                {
+                    read = true;
+                    continue;
+                }
+
                 string[] keywords = clause.Split(',');
                 if (keywords.Any(IsCoveredKeyword))
                 {

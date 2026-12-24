@@ -158,7 +158,7 @@ public static class GoldfishKeywordTable
         new("Melee", "702.121", Section.Ability, Status.NotPlayed),
         new("Crew", "702.122", Section.Ability, Status.NotPlayed),
         new("Fabricate", "702.123", Section.Ability, Status.NotPlayed),
-        new("Partner", "702.124", Section.Ability, Status.NotPlayed),
+        new("Partner", "702.124", Section.Ability, Status.NoEffectHere),
         new("Undaunted", "702.125", Section.Ability, Status.NotPlayed),
         new("Improvise", "702.126", Section.Ability, Status.NotPlayed),
         new("Aftermath", "702.127", Section.Ability, Status.NotPlayed),
@@ -315,6 +315,8 @@ public static class GoldfishKeywordTable
     internal static Row? Find(string keyword)
     {
         string name = keyword.Trim();
+        if (name.StartsWith("Partner with ", StringComparison.OrdinalIgnoreCase))
+            name = "Partner";
         return ByName.GetValueOrDefault(name) ?? ByName.GetValueOrDefault(Parameter.Replace(name, ""));
     }
 }
