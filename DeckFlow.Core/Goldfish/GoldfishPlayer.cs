@@ -26,6 +26,7 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishCard[] _cards;
     private readonly int[] _library;
     private readonly bool _hasLandsFromTop;
+    private readonly bool _hasUntappedLands;
     private readonly bool _hasCommanderEvents;
     private readonly List<int>? _playableExile;
     private readonly int[] _casts;
@@ -55,6 +56,8 @@ internal sealed partial class GoldfishPlayer
         }
 
         _hasAdditionalLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
+        _hasUntappedLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.UntappedLands));
+        HasCreatureTapActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
         _hasLandsFromTop = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
         HasCombatKeywords = _cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
@@ -115,6 +118,7 @@ internal sealed partial class GoldfishPlayer
     internal GoldfishCard Card(int id) => _cards[id];
     internal int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
     internal bool HasCombatKeywords { get; }
+    internal bool HasCreatureTapActivations { get; }
 
     internal bool Ready(Permanent permanent) => !permanent.Creature
         || permanent.Card.HasHaste || permanent.Entered < _lastTurn;
@@ -190,6 +194,7 @@ internal sealed partial class GoldfishPlayer
         if (!Game.Finished)
         {
             GoldfishStation.Play(this, beforeCombat: false);
+            Policy.ActivateCreatureTaps();
             PlayAdditionalLands(ref landPlays);
             while (_playableExile is { Count: > 0 } && !Game.Finished && Policy.CastNext(exileOnly: true))
             {
@@ -265,6 +270,12 @@ internal sealed partial class GoldfishPlayer
 
     internal void EnterLand(int id, bool tapped)
     {
+        if (tapped && _hasUntappedLands && Board.Exists(source => source.Card.Effects.Any(effect =>
+            effect.Kind == EffectKind.UntappedLands && source.Charge >= effect.MinimumCharge)))
+        {
+            tapped = false;
+        }
+
         Board.Add(new Permanent(Card(id), id, Game.Turn, true, tapped, 0));
         Fire(Trigger.Landfall);
     }
@@ -321,13 +332,16 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void Resolve(int id, bool entersTapped = false, bool free = false)
+    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0)
     {
         GoldfishCard card = Card(id);
         Permanent? permanent = null;
         if (card.IsPermanent)
         {
             permanent = new Permanent(card, id, Game.Turn, false, entersTapped, card.Power);
+            permanent.Charge = charge;
+            permanent.PowerCounters = powerCounters;
+            permanent.Power += powerCounters;
             GoldfishStation.AddEntryCharge(this, permanent);
             Board.Add(permanent);
             if (id >= 0 && id < CommanderCount)

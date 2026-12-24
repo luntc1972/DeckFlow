@@ -10,9 +10,14 @@ internal static class GoldfishEffects
     private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true };
 
     internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
-        bool attacking = false)
+        bool attacking = false, IReadOnlyList<string>? subtypes = null)
     {
-        var token = new GoldfishPlayer.Permanent(evasive ? EvasiveToken : Token, -1, player.Game.Turn, false, attacking, power)
+        GoldfishCard card = evasive ? EvasiveToken : Token;
+        if (subtypes is { Count: > 0 })
+        {
+            card = card with { CreatureSubtypes = subtypes };
+        }
+        var token = new GoldfishPlayer.Permanent(card, -1, player.Game.Turn, false, attacking, power)
         { LeavesAtEndOfTurn = attacking };
         player.Board.Add(token);
         player.CreatureEntered(token);
@@ -95,7 +100,7 @@ internal static class GoldfishEffects
             case EffectKind.Tokens:
                 for (int i = 0; i < effect.Amount; i++)
                 {
-                    CreateToken(player, effect.TokenPower);
+                    CreateToken(player, effect.TokenPower, subtypes: effect.TokenSubtypes);
                 }
                 break;
             case EffectKind.Prowess:

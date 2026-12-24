@@ -295,6 +295,12 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    int deploy = effect.Kind == EffectKind.DeployFromHand ? ChooseDeployment(cost.Generic + cost.Symbols.Count) : -1;
+                    if (effect.Kind == EffectKind.DeployFromHand && deploy < 0)
+                    {
+                        break;
+                    }
+
                     reserve ??= Reserve(_player.Mana.Available);
                     if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
                     {
@@ -307,10 +313,75 @@ internal sealed class GoldfishPolicy
                         permanent.Tapped = true;
                     }
 
-                    GoldfishEffects.ApplyEffect(_player, effect, permanent);
+                    if (deploy >= 0)
+                    {
+                        GoldfishCard card = _player.Card(deploy);
+                        int counters = DistinctLandNames();
+                        _player.Hand.Remove(deploy);
+                        _player.Resolve(deploy, charge: (card.Types & CardType.Spacecraft) != 0 ? counters : 0,
+                            powerCounters: card.IsCreature ? counters : 0);
+                    }
+                    else
+                    {
+                        GoldfishEffects.ApplyEffect(_player, effect, permanent);
+                    }
                 }
             }
         }
+    }
+
+    internal void ActivateCreatureTaps()
+    {
+        if (!_player.HasCreatureTapActivations)
+        {
+            return;
+        }
+
+        foreach (var source in _player.Board.ToArray())
+        {
+            foreach (Effect effect in source.Card.Effects)
+            {
+                if (effect.ActivationSubtype is not { } subtype || source.Charge < effect.MinimumCharge)
+                {
+                    continue;
+                }
+
+                for (int used = 0; used < 5 && !Game.Finished && !source.Removed; used++)
+                {
+                    var crew = _player.Board.Where(creature => creature.Creature && !creature.Tapped
+                        && creature.Card.CreatureSubtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase))
+                        .Take(effect.ActivationCreatures).ToArray();
+                    int target = crew.Length == effect.ActivationCreatures ? Search.FindSpacecraft() : -1;
+                    if (target < 0)
+                    {
+                        break;
+                    }
+
+                    foreach (var creature in crew)
+                    {
+                        creature.Tapped = true;
+                    }
+                    Search.PutChargedSpacecraft(target, effect.Amount);
+                }
+            }
+        }
+    }
+
+    private int ChooseDeployment(int activationMana)
+    {
+        int best = -1;
+        double bestValue = activationMana;
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            if ((card.IsCreature || (card.Types & CardType.Spacecraft) != 0) && card.ManaValue > bestValue)
+            {
+                best = id;
+                bestValue = card.ManaValue;
+            }
+        }
+
+        return best;
     }
 
     private bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent)

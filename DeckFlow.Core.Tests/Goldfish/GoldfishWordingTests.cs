@@ -26,8 +26,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishCardStatus.Partial, Sheoldred.ReadingStatus);
         Assert.Equal("Whenever an opponent draws a card, they lose 2 life.",
             Assert.Single(Sheoldred.Lines, line => line.Status != GoldfishLineStatus.Read).Text);
-        Assert.Equal(GoldfishCardStatus.Partial, Thrasios.ReadingStatus);
-        Assert.Contains(Thrasios.Lines, line => line.Status == GoldfishLineStatus.PartlyRead);
+        Assert.Equal(GoldfishLineStatus.Read, Thrasios.Lines[0].Status);
     }
 
     [Fact]
@@ -395,6 +394,66 @@ public sealed class GoldfishWordingTests
         Assert.True(land ? player.Policy.PlayLand() : player.Policy.CastNext(exileOnly: true));
         Assert.Empty(player.PlayableExile);
         Assert.Equal(land ? 40 : 42, player.Game.Life);
+    }
+
+    [Theory]
+    [InlineData(7, 1)]
+    [InlineData(42, 5)]
+    public void PicardTapsOfficersAfterCombatUpToTheActivationLimit(int officers, int ships)
+    {
+        var picard = Read("Captain Jean-Luc Picard", "Legendary Creature — Human Officer",
+            "Other creatures you control get +1/+1.\nWhenever you cast a creature or Spacecraft spell, create a 1/1 red Officer creature token.\nTap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.");
+        var officer = Read("Cadet", "Creature — Officer", "");
+        var ship = Read("Ship", "Artifact — Spacecraft", "Station");
+        var player = Player([picard], Enumerable.Repeat(ship, 6).ToArray());
+        var source = AddReady(player, picard, 0);
+        var attacker = AddReady(player, officer);
+        for (int i = 0; i < officers; i++)
+        {
+            player.Board.Add(new GoldfishPlayer.Permanent(officer, -1, player.Game.Turn, false, false, 1));
+        }
+
+        GoldfishCombat.Attack(player);
+        player.Policy.ActivateCreatureTaps();
+
+        Assert.True(source.Tapped);
+        Assert.True(attacker.Tapped);
+        Assert.Equal(ships, player.Board.Count(permanent => permanent.Card == ship && permanent.Charge == 7));
+        Assert.Equal(ships * 7 + 2, player.Board.Count(permanent => permanent.Tapped));
+    }
+
+    [Fact]
+    public void ScottDeploysTheHighestManaValueCreatureWithDistinctLandCounters()
+    {
+        var scott = Read("Chief Montgomery Scott", "Legendary Creature — Human Artificer",
+            "Strange new worlds — {6}, {T}: You may put a creature or Spacecraft card from your hand onto the battlefield. It enters with X additional +1/+1 counters on it if it's a creature and X additional charge counters on it if it's a Spacecraft, where X is the number of differently named lands you control.");
+        var lesser = Read("Lesser", "Creature", "", cost: "{7}");
+        var greater = Read("Greater", "Creature", "", cost: "{8}");
+        var player = Player([scott], [Land, Land with { Name = "Other land" }, lesser, greater]);
+        player.RevealTop();
+        player.RevealTop();
+        player.Draw(2);
+        var source = AddReady(player, scott, 0);
+        player.Mana.Float(new Mana(ManaColor.Blue, 6));
+
+        player.Policy.Activate();
+
+        Assert.True(source.Tapped);
+        Assert.Equal(2, Assert.Single(player.Board, permanent => permanent.Card == greater).PowerCounters);
+        Assert.Equal(lesser, player.Card(Assert.Single(player.Hand)));
+    }
+
+    [Fact]
+    public void UntappedLandEffectAppliesWhileItsSourceIsOnTheBattlefield()
+    {
+        var source = Read("Land engine", "Enchantment", "Lands you control enter untapped.");
+        var player = Player([source], [Land, Land]);
+        player.Resolve(0);
+        player.RevealTop();
+        Assert.False(Assert.Single(player.Board, permanent => permanent.Land).Tapped);
+        player.Remove(Assert.Single(player.Board, permanent => permanent.Card == source));
+        player.RevealTop();
+        Assert.Single(player.Board, permanent => permanent.Land && permanent.Tapped);
     }
 
     [Fact]

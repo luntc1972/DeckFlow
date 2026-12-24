@@ -161,6 +161,16 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         return bestIndex;
     }
 
+    internal int FindSpacecraft() => BestTutorTarget(new Tutor(CardType.Spacecraft, null, Destination.Battlefield));
+
+    internal void PutChargedSpacecraft(int index, int charge)
+    {
+        int id = _player.Library[index];
+        _player.SetAside(index);
+        _player.Resolve(id, charge: charge);
+        _player.Shuffle();
+    }
+
     private int BestTutorTarget(Tutor tutor)
     {
         ReadOnlySpan<int> library = _player.Library;

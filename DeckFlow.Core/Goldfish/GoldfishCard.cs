@@ -96,6 +96,9 @@ public sealed record GoldfishCard
     /// <summary>Whether the creature has vigilance.</summary>
     public bool HasVigilance { get; init; }
 
+    /// <summary>Creature subtypes given by the type line or token instruction.</summary>
+    public IReadOnlyList<string> CreatureSubtypes { get; init; } = [];
+
     /// <summary>Whether the front face has a tap ability.</summary>
     public bool HasTapAbility { get; init; }
 
@@ -324,6 +327,15 @@ public sealed record GoldfishCard
         PlayExiledTop,
         /// <summary>Put a +1/+1 counter on the commander that caused the event.</summary>
         CommanderCounter,
+
+        /// <summary>Lands enter untapped while the source is on the battlefield.</summary>
+        UntappedLands,
+
+        /// <summary>Search for a Spacecraft that enters with charge counters.</summary>
+        ChargedSpacecraftSearch,
+
+        /// <summary>Put a creature or Spacecraft from hand into play with land-based counters.</summary>
+        DeployFromHand,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -495,6 +507,15 @@ public sealed record GoldfishCard
 
         /// <summary>Mana cost of an activated effect.</summary>
         public Cost? ActivationCost { get; init; }
+
+        /// <summary>The subtype of untapped creatures tapped to pay the cost.</summary>
+        public string? ActivationSubtype { get; init; }
+
+        /// <summary>The number of creatures tapped to pay the cost.</summary>
+        public int ActivationCreatures { get; init; }
+
+        /// <summary>Explicit creature subtypes for the created token.</summary>
+        public IReadOnlyList<string> TokenSubtypes { get; init; } = [];
 
         /// <summary>Whether activating the effect taps its source.</summary>
         public bool ActivationTaps { get; init; }

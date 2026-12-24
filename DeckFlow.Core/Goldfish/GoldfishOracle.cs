@@ -24,7 +24,13 @@ internal static class GoldfishOracle
         @"^reveal the top card of your library\. You may cast that card without paying its mana cost if that spell's mana value is equal to or less than the number of differently named lands you control\. If it's a land card, you may put it onto the battlefield tapped\. If that card is still on top of your library, draw a card\.$");
 
     private static readonly Regex Activation = Pattern(
-        @"^(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
+        @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
+    private static readonly Regex TapCreatures = Pattern(
+        $@"^tap (?<count>{Number}) untapped (?<subtype>[a-z]+)s you control: search your library for a spacecraft card, put it onto the battlefield with (?<charge>{Number}) charge counters on it, then shuffle\.?$");
+    private static readonly Regex DeployFromHand = Pattern(
+        @"^(?:strange new worlds — )?you may put a creature or spacecraft card from your hand onto the battlefield\. it enters with x additional \+1/\+1 counters on it if it's a creature and x additional charge counters on it if it's a spacecraft, where x is the number of differently named lands you control\.?$");
+    private static readonly Regex TypedToken = Pattern(
+        @"^\d+/\d+ (?:(?:white|blue|black|red|green|colorless) )?(?<types>[a-z]+(?: [a-z]+)*) creature tokens?$");
     private static readonly Regex RevealLands = Pattern(
         $@"^reveal cards from the top of your library until you reveal (?<count>{Number}) land cards?\. put (?:those land cards|that card) onto the battlefield(?<tapped> tapped)? and (?:put )?the rest on the bottom of your library in a random order\.?$");
     private static readonly Regex ExilePermanents = Pattern(
@@ -180,6 +186,20 @@ internal static class GoldfishOracle
         {
             if (timing == Trigger.Activation)
             {
+                Match tapCreatures = TapCreatures.Match(text);
+                if (tapCreatures.Success)
+                {
+                    effects.Add(new Effect(EffectKind.ChargedSpacecraftSearch, timing, Count(tapCreatures.Groups["charge"].Value))
+                    {
+                        MinimumCharge = charge,
+                        ActivationSubtype = tapCreatures.Groups["subtype"].Value,
+                        ActivationCreatures = Count(tapCreatures.Groups["count"].Value),
+                    });
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, text.Length)]);
+                    continue;
+                }
+
                 Match activation = Activation.Match(text);
                 Cost cost = GoldfishCostParser.Parse(activation.Groups["cost"].Value);
                 if (!cost.IsPayable)
@@ -196,12 +216,18 @@ internal static class GoldfishOracle
                 {
                     action = action[..sorcery.Index];
                 }
-                int length = reveal.Success
+                bool deploy = DeployFromHand.IsMatch(action);
+                int length = reveal.Success || deploy
                     ? action.Length
                     : AddEffect(selected, timing, action, cardName, hasXCost: false);
                 if (reveal.Success)
                 {
                     selected.Add(new Effect(EffectKind.RevealLandOrDraw, timing, 0));
+                }
+
+                if (deploy)
+                {
+                    selected.Add(new Effect(EffectKind.DeployFromHand, timing, 0));
                 }
 
                 if (selected.Count == 1 && selected[0].Kind == EffectKind.Draw && length < action.Length)
@@ -224,8 +250,7 @@ internal static class GoldfishOracle
                         ActivationTaps = activation.Groups["tap"].Success,
                     });
                     indexes.Add(lineIndex);
-                    int start = reveal.Success ? instruction.Index + reveal.Groups["reveal"].Index : 0;
-                    reads.Add(lineIndex, [(start, instruction.Index + length + sorcery.Length)]);
+                    reads.Add(lineIndex, [(0, instruction.Index + length + sorcery.Length)]);
                 }
 
                 continue;
@@ -327,7 +352,7 @@ internal static class GoldfishOracle
                 ability = tierText;
             }
 
-            if (permanent && Activation.IsMatch(ability))
+            if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
                 continue;
@@ -409,6 +434,12 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
+        if (timing == Trigger.Resolution && text.Equals("Lands you control enter untapped", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.UntappedLands, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
         Match targetCharge = TargetCharge.Match(text);
         if (targetCharge.Success)
         {
@@ -512,7 +543,11 @@ internal static class GoldfishOracle
         {
             effects.Add(new Effect(EffectKind.Tokens, timing, Count(tokens.Groups["count"].Value),
                 TokenPower: Count(tokens.Groups["power"].Value))
-            { AmountFromX = hasXCost && IsX(tokens, "count") });
+            {
+                AmountFromX = hasXCost && IsX(tokens, "count"),
+                TokenSubtypes = TypedToken.Match(tokens.Value[(tokens.Groups["power"].Index - tokens.Index)..]).Groups["types"]
+                    .Value.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            });
         }
 
         if (targetDrain.Success)

@@ -67,6 +67,7 @@ public static partial class GoldfishCardProfiler
     private static GoldfishCard BuildCard(CardFact fact, ScryfallCardData card, ManaSource? land, OneShotMana? ritual)
     {
         string type = fact.TypeLine.Split('—')[0];
+        int subtypeStart = fact.TypeLine.IndexOf('—');
         CardType types = GoldfishOracle.Types(type);
         if (fact.TypeLine.Contains('—'))
         {
@@ -193,6 +194,8 @@ public static partial class GoldfishCardProfiler
             Answers = answers,
             HasBoardProtection = boardProtection,
             IsCreature = creature,
+            CreatureSubtypes = creature && subtypeStart >= 0
+                ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [],
             Power = powerFromLandNames ? 0 : creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
             PowerFromLandNames = powerFromLandNames,
             Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
