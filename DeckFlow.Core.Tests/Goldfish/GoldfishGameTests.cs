@@ -190,6 +190,105 @@ public sealed class GoldfishGameTests
         Assert.All(pod.Rivals, rival => Assert.Equal(21, rival.CommanderDamage[0]));
     }
 
+    /// <summary>Checks that delaying rivals preserves the other seeded game inputs.</summary>
+    [Fact]
+    public void RivalDelayMovesSampledTurnsAndPreservesSeededInputs()
+    {
+        GoldfishDeck deck = Deck([Blank], [Land, Land, Land, Land, Land, Land, Land]);
+        PodProfile profile = PodProfile.ForBracket(5);
+        var first = new GoldfishGame(deck, profile, 17, 0, null);
+        var delayed = new GoldfishGame(deck, profile, 17, 0, null, rivalDelay: 4);
+        first.Player!.Open();
+        delayed.Player!.Open();
+        Assert.Equal(first.Player.Hand.ToArray(), delayed.Player.Hand.ToArray());
+        Assert.Same(first.Profile, delayed.Profile);
+
+        for (int seat = 0; seat < first.Rivals.Length; seat++)
+        {
+            var rival = first.Rivals[seat];
+            var slower = delayed.Rivals[seat];
+            Assert.Equal(rival.WinTurn + 4, slower.WinTurn);
+            for (int turn = 1; turn <= PodRules.TurnLimit; turn++)
+            {
+                rival.TakeTurn();
+                slower.TakeTurn();
+                Assert.Equal(rival.Pressure, slower.Pressure);
+                Assert.Equal(rival.Roll(), slower.Roll());
+                foreach (var answer in new[] { RivalAnswer.Counterspell, RivalAnswer.Removal, RivalAnswer.Sweeper })
+                {
+                    Assert.Equal(rival.Use(answer, 1), slower.Use(answer, 1));
+                }
+            }
+        }
+    }
+
+    /// <summary>Checks that slower unanswered clocks cannot lower the win rate in a scripted game.</summary>
+    [Fact]
+    public void UnansweredRivalDelaysGiveTheScriptedDeckTimeToWin()
+    {
+        var commander = Spell("Commander", 1) with { IsPermanent = true, IsCreature = true, HasHaste = true, Power = 21 };
+        GoldfishDeck deck = Deck([commander], [Land]);
+        PodProfile profile = PodProfile.ForBracket(3);
+        var outcomes = new[] { 0, 2, 4 }.Select(delay =>
+        {
+            var game = new GoldfishGame(deck, profile, 1, 0, null, Script with { RivalWinTurn = 2 }, rivalDelay: delay);
+            game.Play();
+            return game.Result;
+        });
+        Assert.Equal(new[] { Outcome.RivalWin, Outcome.CommanderDamage, Outcome.CommanderDamage }, outcomes);
+    }
+
+    /// <summary>Checks answer consumption and the existing retry interval after a delayed attempt.</summary>
+    [Fact]
+    public void DelayedRivalWinConsumesAnswerAndRetriesAtTheUsualInterval()
+    {
+        PodProfile profile = PodProfile.ForBracket(3);
+        var script = Script with
+        {
+            RivalWinTurn = 3,
+            RivalAnswers = [[], [RivalAnswer.Counterspell], []],
+            RivalRoll = _ => .5,
+        };
+        var game = new GoldfishGame(null, profile, 1, 0, null, script, rivalDelay: 4);
+        game.Rivals[1].WinTurn = game.Rivals[2].WinTurn = PodRules.TurnLimit + 1;
+        game.Play();
+
+        Assert.Equal(Outcome.RivalWin, game.Result);
+        Assert.Equal(7 + profile.RetryDelay, game.Turn);
+        Assert.False(game.Rivals[1].Use(RivalAnswer.Counterspell, 1));
+    }
+
+    /// <summary>Checks that a newly delayed attempt beyond turn 20 does not run.</summary>
+    [Fact]
+    public void DelayedAttemptBeyondTheTurnLimitNeverRuns()
+    {
+        var game = new GoldfishGame(null, PodProfile.ForBracket(3), 1, 0, null, Script with { RivalWinTurn = 19 }, rivalDelay: 2);
+        game.Play();
+        Assert.Equal(Outcome.None, game.Result);
+        Assert.Equal(PodRules.TurnLimit, game.Turn);
+    }
+
+    /// <summary>Checks that the policy starts reserving mana later when rivals are delayed.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(2, true)]
+    public void RivalDelayMovesThePolicyThresholdForReservingMana(int delay, bool castsCreature)
+    {
+        var creature = Spell("Three mana creature", 3) with { IsPermanent = true, IsCreature = true, Power = 3 };
+        var removal = Spell("One mana removal", 1) with { IsTargetedRemoval = true, IsInstantSpeed = true };
+        GoldfishDeck deck = Deck([Blank], [Land, Land, Land, creature, removal]);
+        PodProfile profile = PodProfile.ForBracket(5);
+        var game = new GoldfishGame(deck, profile, 1, 0, null, Script, rivalDelay: delay);
+        foreach (var rival in game.Rivals)
+        {
+            rival.WinTurn = profile.WinTurns.Mode - 2;
+        }
+
+        game.Play();
+        Assert.Equal(profile.WinTurns.Mode - 2, game.Turn);
+        Assert.Equal(castsCreature, game.Player!.Board.Any(permanent => permanent.Card == creature));
+    }
+
     [Fact]
     public void RivalMustDrawAndPayForItsSingleAnswer()
     {

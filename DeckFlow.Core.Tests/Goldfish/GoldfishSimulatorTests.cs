@@ -40,6 +40,52 @@ public sealed class GoldfishSimulatorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GoldfishSimulator.Run(Midrange(), new() { Games = games }));
     }
 
+    /// <summary>Checks matched pace scenarios against individually requested delays.</summary>
+    [Fact]
+    public void OmittedDelayAddsMatchedPaceRowsToTheZeroDelayResults()
+    {
+        GoldfishDeck deck = Midrange();
+        var options = new GoldfishOptions { Games = 100, Brackets = [3, 5] };
+        GoldfishReport report = GoldfishSimulator.Run(deck, options);
+        GoldfishReport zero = GoldfishSimulator.Run(deck, options with { RivalDelay = 0 });
+
+        Assert.Equal(Snapshot(zero.Solo), Snapshot(report.Solo));
+        Assert.Equal(Snapshot(zero.Pods), Snapshot(report.Pods));
+        Assert.Empty(zero.PacePods);
+        Assert.Equal(new[] { 2, 2, 4, 4 }, report.PacePods.Select(pod => pod.RivalDelay));
+        foreach (int delay in new[] { 2, 4 })
+        {
+            GoldfishReport explicitDelay = GoldfishSimulator.Run(deck, options with { RivalDelay = delay });
+            Assert.Equal(delay, explicitDelay.RivalDelay);
+            Assert.Empty(explicitDelay.PacePods);
+            Assert.Equal(Snapshot(explicitDelay.Pods), Snapshot(report.PacePods.Where(pod => pod.RivalDelay == delay)));
+        }
+    }
+
+    /// <summary>Checks that a half-turn clock excludes wins from the following turn.</summary>
+    [Fact]
+    public void SoloShareIncludesWinsThroughTheWholeTurnBeforeAHalfTurnClock()
+    {
+        var stats = new GoldfishStatistics();
+        stats.Add(GoldfishStatistics.Outcome.Combo, 7);
+        stats.Add(GoldfishStatistics.Outcome.Combat, 8);
+        stats.Add(GoldfishStatistics.Outcome.None, 20);
+
+        double[] cumulative = stats.CumulativeWins();
+        Assert.Equal(1d / 3, GoldfishSimulator.SoloWinRateAtClock(cumulative, 7.5));
+        Assert.Equal(2d / 3, GoldfishSimulator.SoloWinRateAtClock(cumulative, 8));
+        Assert.Equal(2d / 3, GoldfishSimulator.SoloWinRateAtClock(cumulative, 21));
+    }
+
+    /// <summary>Checks the supported rival delay range.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(9)]
+    public void RejectsRivalDelayOutsideBounds(int delay)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoldfishSimulator.Run(Midrange(), new() { RivalDelay = delay }));
+    }
+
     [Fact]
     public void HonorsCancellation()
     {

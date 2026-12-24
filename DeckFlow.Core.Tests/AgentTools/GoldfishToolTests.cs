@@ -40,6 +40,12 @@ public sealed class GoldfishToolTests
         Assert.Empty(coverage.GetProperty("noneCards").EnumerateArray());
         Assert.Contains("Oracle text coverage", packet);
         Assert.Contains("Solo clock", packet);
+        Assert.Contains("Solo games already won by the table's clock", packet);
+        Assert.Contains("## Rival pace", packet);
+        Assert.All(data.GetProperty("pods").EnumerateArray(),
+            pod => Assert.InRange(pod.GetProperty("soloWinRateByPodClock").GetDouble(), 0, 1));
+        Assert.Equal(new[] { 2, 2, 2, 4, 4, 4 }, data.GetProperty("pacePods").EnumerateArray()
+            .Select(pod => pod.GetProperty("rivalDelay").GetInt32()));
         Assert.Contains("What beat you", packet);
         Assert.Contains("Cards the simulator could not read", packet);
         Assert.Contains("cEDH-leaning table", packet);
@@ -59,6 +65,33 @@ public sealed class GoldfishToolTests
         Assert.True(pod.GetProperty("winRateInterval").GetProperty("upper").GetDouble() > 0);
     }
 
+    /// <summary>Checks explicit delay reporting and suppression of pace rows.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public async Task ExplicitRivalDelayRunsOnePace(int delay)
+    {
+        using var fixture = new Fixture();
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 4 --seed 17 --rival-delay {delay}"));
+
+        using var json = fixture.ReadResult();
+        var data = json.RootElement.GetProperty("data");
+        Assert.Single(data.GetProperty("pods").EnumerateArray());
+        Assert.False(data.TryGetProperty("pacePods", out _));
+        string packet = json.RootElement.GetProperty("packet").GetString()!;
+        Assert.DoesNotContain("## Rival pace", packet);
+        if (delay == 0)
+        {
+            Assert.False(data.TryGetProperty("rivalDelay", out _));
+        }
+        else
+        {
+            Assert.Equal(delay, data.GetProperty("rivalDelay").GetInt32());
+            Assert.Contains($"Rival win attempts delayed by {delay}", packet);
+        }
+    }
+
     [Fact]
     public async Task BracketsCanBeRepeated()
     {
@@ -74,6 +107,8 @@ public sealed class GoldfishToolTests
     [Theory]
     [InlineData("--bracket 2", "Goldfish brackets must be between 3 and 5.")]
     [InlineData("--bracket 6", "Goldfish brackets must be between 3 and 5.")]
+    [InlineData("--rival-delay -1", "Goldfish rival delay must be between 0 and 8.")]
+    [InlineData("--rival-delay 9", "Goldfish rival delay must be between 0 and 8.")]
     [InlineData("--games 99", "Goldfish games must be between 100 and 20,000.")]
     [InlineData("--games 20001", "Goldfish games must be between 100 and 20,000.")]
     public async Task InvalidOptionsReturnInputErrors(string argument, string message)
@@ -317,6 +352,12 @@ public sealed class GoldfishToolTests
 
         var data = imported.RootElement.GetProperty("data");
         var baseData = baseline.RootElement.GetProperty("data");
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3 --seed 100 --rival-delay 2"));
+        using var delayed = fixture.ReadResult();
+        var explicitPod = Assert.Single(delayed.RootElement.GetProperty("data").GetProperty("pods").EnumerateArray());
+        var pacePod = data.GetProperty("pacePods").EnumerateArray().First();
+        Assert.Equal(explicitPod.GetProperty("winRate").GetDouble(), pacePod.GetProperty("winRate").GetDouble());
+        Assert.False(pacePod.TryGetProperty("winRateWithoutReadings", out _));
         Assert.Equal(baseData.GetProperty("solo").GetProperty("winRate").GetDouble(),
             data.GetProperty("solo").GetProperty("winRateWithoutReadings").GetDouble());
         Assert.Equal(Assert.Single(baseData.GetProperty("pods").EnumerateArray()).GetProperty("winRate").GetDouble(),
