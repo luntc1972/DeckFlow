@@ -27,7 +27,7 @@ public static class GoldfishSimulator
         var report = new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage);
         return deck.Commanders.Concat(deck.Library).Any(card => card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.Proliferate))
             ? new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage)
-                { Assumptions = report.Assumptions + " Proliferate does not model loyalty counters." }
+            { Assumptions = report.Assumptions + " Proliferate does not model loyalty counters." }
             : report;
     }
 
