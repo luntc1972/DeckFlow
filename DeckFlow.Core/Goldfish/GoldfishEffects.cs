@@ -38,6 +38,23 @@ internal static class GoldfishEffects
         int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : effect.Amount;
         switch (effect.Kind)
         {
+            case EffectKind.RevealLands:
+                player.RevealLands(amount, effect.LandsEnterTapped);
+                break;
+            case EffectKind.ExilePermanents:
+                player.ExilePermanents(amount);
+                break;
+            case EffectKind.PlayExiledTop:
+                player.ExilePlayableTop();
+                break;
+            case EffectKind.CommanderCounter:
+                var commander = player.Board.Find(permanent => permanent.Id == eventAmount);
+                if (commander is not null)
+                {
+                    commander.Power += amount;
+                    commander.PowerCounters += amount;
+                }
+                break;
             case EffectKind.RevealTop:
                 player.RevealTop();
                 break;
@@ -51,7 +68,7 @@ internal static class GoldfishEffects
             case EffectKind.TargetCharge:
                 if (GoldfishStation.ChooseChargeTarget(player) is { } target)
                 {
-                    target.Charge += amount;
+                    player.AddCharge(target, amount);
                 }
                 break;
             case EffectKind.SourceCounter:
@@ -72,7 +89,7 @@ internal static class GoldfishEffects
             case EffectKind.Charge:
                 if (source is not null)
                 {
-                    source.Charge += effect.Amount;
+                    player.AddCharge(source, amount);
                 }
                 break;
             case EffectKind.Tokens:
@@ -153,7 +170,8 @@ internal static class GoldfishEffects
     }
 
     internal static bool Matches(Trigger ability, Trigger trigger) =>
-        ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack);
+        ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
+        || (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 
     internal static int Power(GoldfishPlayer player, GoldfishPlayer.Permanent attacker)
     {

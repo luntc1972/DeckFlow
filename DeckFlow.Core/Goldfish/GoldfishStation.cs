@@ -120,7 +120,7 @@ internal static class GoldfishStation
             }
 
             bestCrew.Tapped = true;
-            bestShip.Charge += bestCharge;
+            player.AddCharge(bestShip, bestCharge);
         }
     }
 

@@ -318,6 +318,86 @@ public sealed class GoldfishWordingTests
     }
 
     [Fact]
+    public void VoyagerRevealsTwoTappedLandsAndFiresLandfallForEach()
+    {
+        var voyager = Read("U.S.S. Voyager, Lone Wanderer", "Legendary Artifact — Spacecraft",
+            "When U.S.S. Voyager enters, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.");
+        var landfall = Read("Landfall engine", "Enchantment", "Whenever a land you control enters, you gain 2 life.");
+        var player = Player([voyager, landfall], [Blank, Land, Land, Blank]);
+        player.Resolve(1);
+
+        player.Resolve(0);
+
+        Assert.Equal(2, player.Board.Count(permanent => permanent.Land && permanent.Tapped));
+        Assert.Equal(44, player.Game.Life);
+        Assert.Equal(2, player.Library.Length);
+    }
+
+    [Fact]
+    public void JanicePutsTheCounterOnTheCommanderOnEntryAndAttack()
+    {
+        var janice = Read("Janice Rand, Essential Aide", "Legendary Creature — Human Officer",
+            "Whenever a commander you control enters or attacks, put a +1/+1 counter on it, then reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.");
+        var commander = Read("Second commander", "Creature", "Haste");
+        var player = Player([janice, commander], [Land, Land, Land]);
+        player.Resolve(0);
+        player.Resolve(1);
+
+        GoldfishCombat.Attack(player);
+
+        Assert.Equal(3, Assert.Single(player.Board, permanent => permanent.Id == 1).Power);
+        Assert.Equal(3, player.Board.Count(permanent => permanent.Land));
+    }
+
+    [Fact]
+    public void DeepSpaceNinePutsPermanentsInPlayAtEntryAndUpkeepWithinTheEventLimit()
+    {
+        var station = Read("Deep Space 9", "Legendary Artifact — Spacecraft",
+            "When Deep Space 9 enters and at the beginning of your upkeep, exile the top four cards of your library. Put all permanent cards exiled this way onto the battlefield.");
+        var creature = Read("Cadet", "Creature", "When this creature enters, you gain 2 life.");
+        var caster = Read("Cast listener", "Enchantment", "Whenever you cast a creature spell, you gain 2 life.");
+        var player = Player([station, caster], [Land, Blank, creature, Blank, Land, Blank, creature, Blank, Land]);
+        player.Resolve(1);
+        player.Resolve(0);
+
+        Assert.Equal(42, player.Game.Life);
+        Assert.False(player.Ready(Assert.Single(player.Board, permanent => permanent.Card == creature)));
+        player.Fire(Trigger.TurnStart);
+        Assert.Equal(44, player.Game.Life);
+        Assert.Equal(2, player.Board.Count(permanent => permanent.Land));
+
+        for (int i = 0; i < 1000; i++)
+        {
+            player.Fire(Trigger.EndStep);
+        }
+        player.Fire(Trigger.TurnStart);
+        Assert.Equal(1, player.Library.Length);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnterpriseExilesOncePerTurnAndPlaysTheCard(bool land)
+    {
+        var ship = Read("U.S.S. Enterprise-D, Galaxy-Class", "Legendary Artifact — Spacecraft",
+            "Whenever one or more charge counters are put on U.S.S. Enterprise-D for the first time each turn, exile the top card of your library. You may play that card this turn.\nStation");
+        var creature = Read("Cadet", "Creature", "When this creature enters, you gain 2 life.");
+        var player = Player([ship], [land ? Land : creature, Blank]);
+        player.Resolve(0);
+        var source = Assert.Single(player.Board);
+
+        player.AddCharge(source, 1);
+        player.AddCharge(source, 2);
+
+        Assert.Equal(3, source.Charge);
+        Assert.Single(player.PlayableExile);
+        Assert.Equal(1, player.Library.Length);
+        Assert.True(land ? player.Policy.PlayLand() : player.Policy.CastNext(exileOnly: true));
+        Assert.Empty(player.PlayableExile);
+        Assert.Equal(land ? 40 : 42, player.Game.Life);
+    }
+
+    [Fact]
     public void DiscoverUsesTheFreeCastPolicyAndBottomsSkippedCards()
     {
         var ship = Read("U.S.S. Discovery, at Black Alert", "Legendary Artifact — Spacecraft",

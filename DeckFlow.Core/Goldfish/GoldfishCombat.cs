@@ -97,6 +97,7 @@ internal static class GoldfishCombat
 
             GoldfishEffects.Apply(player, creature.Card, Trigger.SelfAttack, creature);
             player.Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
+            player.CommanderEnteredOrAttacked(creature);
         }
 
         List<(GoldfishPlayer.Permanent Token, GoldfishRival Target)>? extraAttackers = null;

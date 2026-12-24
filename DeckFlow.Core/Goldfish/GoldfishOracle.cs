@@ -25,6 +25,16 @@ internal static class GoldfishOracle
 
     private static readonly Regex Activation = Pattern(
         @"^(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
+    private static readonly Regex RevealLands = Pattern(
+        $@"^reveal cards from the top of your library until you reveal (?<count>{Number}) land cards?\. put (?:those land cards|that card) onto the battlefield(?<tapped> tapped)? and (?:put )?the rest on the bottom of your library in a random order\.?$");
+    private static readonly Regex ExilePermanents = Pattern(
+        $@"^exile the top (?<count>{Number}) cards? of your library\. put all permanent cards exiled this way onto the battlefield\.?$");
+    private static readonly Regex PlayExiledTop = Pattern(
+        @"^exile the top card of your library\. you may play that card this turn\.?$");
+    private static readonly Regex FirstCharge = Pattern(
+        @"^one or more charge counters are put on (?<subject>.+) for the first time each turn$");
+    private static readonly Regex CommanderCounter = Pattern(
+        @"^put a \+1/\+1 counter on it,? then ");
     private static readonly Regex RevealLandOrDraw = Pattern(
         @"^scry [0-9]+(?:\. |, then )(?<reveal>reveal the top card of your library\. If it's a land card, put it onto the battlefield tapped\. Otherwise, draw a card\.?)$");
     private static readonly Regex LifeGain = Pattern($@"^(?:you )?gain (?<count>{Number}) life\b");
@@ -229,6 +239,29 @@ internal static class GoldfishOracle
             if (timing == Trigger.EntersOrAttacks && RevealTop.IsMatch(text))
             {
                 effects.Add(new Effect(EffectKind.RevealTop, timing, 0) { MinimumCharge = charge });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
+            Match commander = timing == Trigger.CommanderEntersOrAttacks ? CommanderCounter.Match(text) : Match.Empty;
+            Match lands = RevealLands.Match(text[commander.Length..]);
+            Match exiled = ExilePermanents.Match(text);
+            if (lands.Success || exiled.Success || PlayExiledTop.IsMatch(text))
+            {
+                if (commander.Success)
+                {
+                    effects.Add(new Effect(EffectKind.CommanderCounter, timing, 1) { MinimumCharge = charge });
+                    indexes.Add(lineIndex);
+                }
+
+                EffectKind kind = lands.Success ? EffectKind.RevealLands
+                    : exiled.Success ? EffectKind.ExilePermanents : EffectKind.PlayExiledTop;
+                effects.Add(new Effect(kind, timing, lands.Success ? Count(lands.Groups["count"].Value) : exiled.Success ? Count(exiled.Groups["count"].Value) : 0)
+                {
+                    MinimumCharge = charge,
+                    LandsEnterTapped = lands.Groups["tapped"].Success,
+                });
                 indexes.Add(lineIndex);
                 reads.Add(lineIndex, [(0, text.Length)]);
                 continue;
@@ -539,6 +572,24 @@ internal static class GoldfishOracle
         bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
             || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
             || condition.StartsWith("this ", StringComparison.Ordinal);
+        if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
+        {
+            return Trigger.CommanderEntersOrAttacks;
+        }
+
+        Match charge = FirstCharge.Match(condition);
+        string charged = charge.Groups["subject"].Value;
+        if (charge.Success && (charged == subject || charged == shortName || charged.StartsWith("this ", StringComparison.Ordinal)))
+        {
+            return Trigger.FirstCharge;
+        }
+
+        if (self && (condition.EndsWith(" enters and at the beginning of your upkeep", StringComparison.Ordinal)
+            || condition.EndsWith(" enters the battlefield and at the beginning of your upkeep", StringComparison.Ordinal)))
+        {
+            return Trigger.EntersAndUpkeep;
+        }
+
         if (self && (condition.EndsWith(" enters or attacks", StringComparison.Ordinal)
             || condition.EndsWith(" enters the battlefield or attacks", StringComparison.Ordinal)))
         {

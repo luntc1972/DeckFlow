@@ -11,6 +11,7 @@ internal sealed partial class GoldfishPlayer
     private readonly List<(Permanent Source, int EffectIndex, int Parent)>? _triggerPaths;
     private int _triggerPath = -1;
     private int _triggerEvents;
+    private int _chargeEventTurn;
     private readonly bool _hasAdditionalLands;
     private int _cardsDrawn;
 
@@ -20,6 +21,11 @@ internal sealed partial class GoldfishPlayer
     internal void BeginTriggerTurn()
     {
         _triggerEvents = 0;
+        if (_playableExile is not null)
+        {
+            _chargeEventTurn++;
+            _playableExile.Clear();
+        }
         _cardsDrawn = 0;
     }
 
@@ -105,6 +111,130 @@ internal sealed partial class GoldfishPlayer
         _triggerPath = -1;
         _triggerPaths.Clear();
         _pendingTriggers.Clear();
+    }
+
+    private void FireSourceEvent(Permanent source, Trigger trigger)
+    {
+        if (_pendingTriggers is null || _triggerEvents >= TriggerEventLimit || Game.Finished
+            || !source.Card.Effects.Any(effect => effect.Trigger == trigger))
+        {
+            return;
+        }
+
+        _triggerEvents++;
+        QueueListener(source, trigger, source);
+        ResolveTriggers();
+    }
+
+    internal void CommanderEnteredOrAttacked(Permanent commander)
+    {
+        if (_hasCommanderEvents && commander.Id >= 0 && commander.Id < CommanderCount)
+        {
+            QueueTrigger(Trigger.CommanderEntersOrAttacks, commander, commander.Id);
+            ResolveTriggers();
+        }
+    }
+
+    internal void AddCharge(Permanent source, int amount)
+    {
+        if (amount > 0)
+        {
+            source.Charge += amount;
+            FireFirstCharge(source);
+        }
+    }
+
+    private void FireFirstCharge(Permanent source)
+    {
+        if (_playableExile is not null && source.LastChargeTurn != _chargeEventTurn)
+        {
+            source.LastChargeTurn = _chargeEventTurn;
+            FireSourceEvent(source, Trigger.FirstCharge);
+        }
+    }
+
+    internal IReadOnlyList<int> PlayableExile => _playableExile is null ? Array.Empty<int>() : _playableExile;
+
+    internal bool PlayExiledLand()
+    {
+        int id = _playableExile?.Find(id => Card(id).IsLand) ?? -1;
+        if (id < 0)
+        {
+            return false;
+        }
+
+        _playableExile!.Remove(id);
+        EnterLand(id, !Card(id).EntersUntapped);
+        return true;
+    }
+
+    internal void ExilePlayableTop()
+    {
+        if (TopCard >= 0)
+        {
+            _playableExile!.Add(TopCard);
+            RemoveTop();
+        }
+    }
+
+    internal void ExilePermanents(int count)
+    {
+        int[] exiled = new int[Math.Min(count, _remaining)];
+        for (int i = 0; i < exiled.Length; i++)
+        {
+            exiled[i] = TopCard;
+            RemoveTop();
+        }
+
+        foreach (int id in exiled)
+        {
+            if (Game.Finished)
+            {
+                break;
+            }
+
+            GoldfishCard card = Card(id);
+            if (card.IsLand)
+            {
+                EnterLand(id, !card.EntersUntapped);
+            }
+            else if (card.IsPermanent)
+            {
+                Resolve(id);
+            }
+        }
+    }
+
+    internal void RevealLands(int count, bool tapped)
+    {
+        var lands = new List<int>(count);
+        var rest = new List<int>();
+        while (lands.Count < count && TopCard >= 0)
+        {
+            int id = TopCard;
+            RemoveTop();
+            (Card(id).IsLand ? lands : rest).Add(id);
+        }
+
+        for (int i = rest.Count - 1; i > 0; i--)
+        {
+            int j = _shuffle.Next(i + 1);
+            (rest[i], rest[j]) = (rest[j], rest[i]);
+        }
+
+        _library.AsSpan(0, _remaining).CopyTo(_library.AsSpan(rest.Count));
+        rest.CopyTo(_library, 0);
+        _remaining += rest.Count;
+
+        foreach (int id in lands)
+        {
+            if (Game.Finished)
+            {
+                break;
+            }
+
+            EnterLand(id, tapped || !Card(id).EntersUntapped);
+        }
     }
 
     internal void CreatureEntered(Permanent permanent)
@@ -233,7 +363,8 @@ internal sealed partial class GoldfishPlayer
 
     private void PlayAdditionalLands(ref int landPlays)
     {
-        if (landPlays == 0 && !Game.Finished && CanPlayLandFromTop() && Policy.PlayLand())
+        if (landPlays == 0 && !Game.Finished
+            && (PlayExiledLand() || (CanPlayLandFromTop() && Policy.PlayLand())))
         {
             landPlays++;
         }

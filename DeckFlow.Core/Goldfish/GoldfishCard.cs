@@ -315,6 +315,15 @@ public sealed record GoldfishCard
 
         /// <summary>Chooses between source counters and creature tokens on entry.</summary>
         Fabricate,
+
+        /// <summary>Put the first matching lands from the library onto the battlefield.</summary>
+        RevealLands,
+        /// <summary>Exile cards and put the permanents onto the battlefield.</summary>
+        ExilePermanents,
+        /// <summary>Exile a card that can be played this turn.</summary>
+        PlayExiledTop,
+        /// <summary>Put a +1/+1 counter on the commander that caused the event.</summary>
+        CommanderCounter,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -391,6 +400,13 @@ public sealed record GoldfishCard
 
         /// <summary>When an opponent loses life.</summary>
         OpponentLifeLost,
+
+        /// <summary>The source enters or its controller starts an upkeep.</summary>
+        EntersAndUpkeep,
+        /// <summary>A commander controlled by the player enters or attacks.</summary>
+        CommanderEntersOrAttacks,
+        /// <summary>The source receives charge counters for the first time this turn.</summary>
+        FirstCharge,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

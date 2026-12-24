@@ -16,6 +16,8 @@ internal sealed partial class GoldfishPlayer
         internal bool Creature => !Land && (LeavesAfterCombat || Card.IsCreature
             || (Card.Station?.CreatureTier is int tier && Charge >= tier));
         internal int Power { get; set; } = power;
+        internal int PowerCounters { get; set; }
+        internal int LastChargeTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
         internal bool LeavesAtEndOfTurn { get; init; }
         internal bool LeavesAfterCombat { get; init; }
@@ -24,6 +26,8 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishCard[] _cards;
     private readonly int[] _library;
     private readonly bool _hasLandsFromTop;
+    private readonly bool _hasCommanderEvents;
+    private readonly List<int>? _playableExile;
     private readonly int[] _casts;
     private readonly Random _shuffle;
     private readonly GoldfishScript? _script;
@@ -34,8 +38,15 @@ internal sealed partial class GoldfishPlayer
     {
         Game = game;
         _cards = deck.Commanders.Concat(deck.Library).ToArray();
+        _hasCommanderEvents = _cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
+        if (_cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop)))
+        {
+            _playableExile = new();
+        }
+
         if (_cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
+                or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation)))))
         {
@@ -180,9 +191,14 @@ internal sealed partial class GoldfishPlayer
         {
             GoldfishStation.Play(this, beforeCombat: false);
             PlayAdditionalLands(ref landPlays);
+            while (_playableExile is { Count: > 0 } && !Game.Finished && Policy.CastNext(exileOnly: true))
+            {
+                PlayAdditionalLands(ref landPlays);
+            }
             Fire(Trigger.EndStep);
         }
 
+        _playableExile?.Clear();
         for (int i = Board.Count - 1; i >= 0; i--)
         {
             Permanent permanent = Board[i];
@@ -279,6 +295,7 @@ internal sealed partial class GoldfishPlayer
         else
         {
             Hand.Remove(id);
+            _playableExile?.Remove(id);
         }
 
         CardType types = Card(id).Types;
@@ -327,6 +344,17 @@ internal sealed partial class GoldfishPlayer
         Mana.Float(card.RitualMana);
         GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
         Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
+        if (permanent is not null)
+        {
+            FireSourceEvent(permanent, Trigger.EntersAndUpkeep);
+            if (permanent.Charge > 0)
+            {
+                FireFirstCharge(permanent);
+            }
+
+            CommanderEnteredOrAttacked(permanent);
+        }
+
         if (!card.IsPermanent && card.IsSweeper && !Game.Finished)
         {
             Game.Sweep();

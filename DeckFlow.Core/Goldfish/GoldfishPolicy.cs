@@ -84,7 +84,7 @@ internal sealed class GoldfishPolicy
             return true;
         }
 
-        return EnterLandFromHand(best, tapped: false);
+        return _player.PlayExiledLand() || EnterLandFromHand(best, tapped: false);
     }
 
     internal bool PutLandFromHand(bool tapped) =>
@@ -135,19 +135,19 @@ internal sealed class GoldfishPolicy
         return best >= 0;
     }
 
-    internal bool CastNext()
+    internal bool CastNext(bool exileOnly = false)
     {
-        if (_combos.TryWin())
+        if (!exileOnly && _combos.TryWin())
         {
             return true;
         }
 
         int available = _player.Mana.Available;
         Cost? reserve = Reserve(available);
-        int best = FindSpell(available, reserve, useRituals: false, out _);
+        int best = FindSpell(available, reserve, useRituals: false, out _, exileOnly);
         if (best < 0 && _player.Hand.Any(id => _player.Card(id).RitualMana.Amount > 0))
         {
-            best = FindSpell(available, reserve, useRituals: true, out var rituals);
+            best = FindSpell(available, reserve, useRituals: true, out var rituals, exileOnly);
             if (rituals is not null && (!_player.Mana.CastRituals(rituals) || Game.Finished))
             {
                 return true;
@@ -169,22 +169,31 @@ internal sealed class GoldfishPolicy
         return true;
     }
 
-    private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals)
+    private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals, bool exileOnly)
     {
         int best = -1;
         int bestScore = 0;
         rituals = null;
-        for (int id = 0; id < _player.CommanderCount; id++)
+        if (!exileOnly)
         {
-            if (!_player.CommanderInPlay[id])
+            for (int id = 0; id < _player.CommanderCount; id++)
+            {
+                if (!_player.CommanderInPlay[id])
+                {
+                    Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals);
+                }
+            }
+
+            foreach (int id in _player.Hand)
             {
                 Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals);
             }
         }
 
-        foreach (int id in _player.Hand)
+        IReadOnlyList<int> exiled = _player.PlayableExile;
+        for (int i = 0; i < exiled.Count; i++)
         {
-            Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals);
+            Consider(exiled[i], available, reserve, useRituals, ref best, ref bestScore, ref rituals);
         }
 
         return best;
