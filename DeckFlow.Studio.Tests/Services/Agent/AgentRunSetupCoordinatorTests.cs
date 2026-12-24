@@ -55,9 +55,9 @@ public sealed class AgentRunSetupCoordinatorTests
     [Fact]
     public async Task InitializeAsync_UnexpectedException_BlocksRetryUntilLibraryConfirmed()
     {
-        var logger = new FakeLogger<AgentRunSetupCoordinator>();
+        var logger = new SetupLogger();
         var (setup, session, runs) = Arrange(logger: logger);
-        runs.InitializeOverride = (_, _) => throw new InvalidOperationException("Initialization stopped.");
+        runs.InitializeOverride = (_, _) => throw new InvalidOperationException(Url);
         var request = ReviewedRequest();
 
         await setup.InitializeAsync(request);
@@ -66,6 +66,9 @@ public sealed class AgentRunSetupCoordinatorTests
         Assert.Equal(AgentRunInitializationKind.Unknown, draft.InitializeResult!.Kind);
         var error = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
         Assert.Contains("Unexpected run initialization failure for operation", error.Message);
+        Assert.Equal($"Unexpected run initialization failure for operation {draft.InitializeResult!.OperationId} (InvalidOperationException).",
+            error.Message);
+        Assert.Null(error.Exception);
 
         await setup.InitializeAsync(request);
         Assert.Equal(1, runs.InitializeRequests);
@@ -102,9 +105,10 @@ public sealed class AgentRunSetupCoordinatorTests
     [Fact]
     public async Task DraftAsync_UnexpectedException_StoresFailedImportAndNotifies()
     {
-        var (setup, session, runs) = Arrange();
+        var logger = new SetupLogger();
+        var (setup, session, runs) = Arrange(logger: logger);
         var draft = session.Draft!.Value.Fields;
-        runs.DraftOverride = _ => throw new InvalidOperationException("Import stopped.");
+        runs.DraftOverride = _ => throw new InvalidOperationException(Url);
         var draftingStates = new List<bool>();
         setup.Changed += _ => draftingStates.Add(draft.IsDrafting);
 
@@ -115,6 +119,10 @@ public sealed class AgentRunSetupCoordinatorTests
         Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, draft.Import.Outcome);
         Assert.Equal("Studio could not draft the run spec.", draft.Import.Message);
         Assert.Equal(new[] { true, false }, draftingStates);
+        var error = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
+        Assert.Equal($"Unexpected run draft failure for operation {draft.Import.OperationId} (InvalidOperationException).",
+            error.Message);
+        Assert.Null(error.Exception);
     }
 
     [Fact]
@@ -202,6 +210,21 @@ public sealed class AgentRunSetupCoordinatorTests
         Spec = AgentRunSetupWizardTests.SuccessfulDraft().Value!.Spec,
         Budget = new()
     };
+
+    private sealed class SetupLogger : ILogger<AgentRunSetupCoordinator>
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception), exception));
+        }
+    }
 
     private static (AgentRunSetupCoordinator Setup, AgentWorkbenchSessionState Session, FakeAgentServices Runs) Arrange(
         AgentCliFailureJournal? journal = null, ILogger<AgentRunSetupCoordinator>? logger = null)

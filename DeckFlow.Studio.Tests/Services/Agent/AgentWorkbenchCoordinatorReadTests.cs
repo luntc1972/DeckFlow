@@ -714,6 +714,7 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
         };
 
         observations.Status = status;
+        var startedAt = clock.GetUtcNow();
 
         await Coordinator.ObserveAsync(new AgentObserveRequest
         {
@@ -726,6 +727,9 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
         Assert.Equal(initial.CurrentRevisionId, updated.CurrentRevisionId);
         Assert.Equal(state, updated.Run.RunState);
         Assert.Equal(expectedState, updated.Run.State);
+        Assert.Equal(new[] { "Observations", "Proposals", "Accepted revisions" },
+            updated.Budget.Select(counter => counter.Label));
+        Assert.Equal(startedAt, Assert.Single(updated.Activity).Time);
         Assert.Equal<DateTimeOffset?>(status.Deadline, updated.Run.Deadline);
         Assert.Single(_runner.Invocations);
         Assert.Equal("Deadline 16:06", AgentRunClockText.Format(updated.Run.Deadline, updated.Run.RunState,

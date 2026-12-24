@@ -91,10 +91,12 @@ public sealed class AgentRunBudgetRuleTests
 
     /// <summary>Records the first threshold crossing in stored order for each positive limit.</summary>
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(4)]
-    public void GetRunOutTimes_ReservationsReachZeroPartialAndSpentLimits_ReturnsFirstCrossings(int observationLimit)
+    [InlineData(0, 2)]
+    [InlineData(1, 2)]
+    [InlineData(4, 2)]
+    [InlineData(1, 0)]
+    public void GetRunOutTimes_ReservationsReachZeroPartialAndSpentLimits_ReturnsFirstCrossings(
+        int observationLimit, int acceptedRevisionLimit)
     {
         var state = CreateState();
         var spec = state.RunSpec;
@@ -108,7 +110,7 @@ public sealed class AgentRunBudgetRuleTests
                 {
                     Budget = budget with
                     {
-                        Limits = budget.Limits with { Observations = observationLimit, Proposals = 2, AcceptedRevisions = 2 }
+                        Limits = budget.Limits with { Observations = observationLimit, Proposals = 2, AcceptedRevisions = acceptedRevisionLimit }
                     }
                 }
             },
@@ -124,7 +126,7 @@ public sealed class AgentRunBudgetRuleTests
 
         Assert.Equal<DateTimeOffset?>(observationLimit == 1 ? Now : null, times.Observations);
         Assert.Equal<DateTimeOffset?>(Now.AddMinutes(1), times.Proposals);
-        Assert.Equal<DateTimeOffset?>(Now, times.AcceptedRevisions);
+        Assert.Equal<DateTimeOffset?>(acceptedRevisionLimit == 0 ? null : Now, times.AcceptedRevisions);
 
         static AgentReservation Reservation(DateTimeOffset createdAt, AgentCost cost) => new()
         {

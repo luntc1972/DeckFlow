@@ -40,6 +40,24 @@ public sealed class AgentRunClockTextTests
         Assert.Equal(expected, AgentRunClockText.Format(now.AddHours(2), null, now, _clock.LocalTimeZone));
     }
 
+    [Fact]
+    public void Format_FrenchCulture_UsesInvariantMonthText()
+    {
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+            Assert.Equal("Deadline 2 Jan 00:00", AgentRunClockText.Format(now.AddDays(1),
+                AgentWorkbenchRunState.Finalized, now, _clock.LocalTimeZone));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+    }
+
     /// <summary>Checks terminal states with a future deadline.</summary>
     [Theory]
     [InlineData(AgentWorkbenchRunState.Finalized, "Deadline 01:00")]

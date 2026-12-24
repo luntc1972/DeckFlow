@@ -16,6 +16,7 @@ namespace DeckFlow.Studio.Services.Agent;
 /// <param name="inFlight">Tracks commands running for each run.</param>
 /// <param name="timeProvider">Supplies the current time.</param>
 /// <param name="storeReader">Reads committed reservations for exhausted runs.</param>
+/// <param name="logger">Reports failed reads of budget timing data.</param>
 public sealed class AgentWorkbenchCoordinator(
     IAgentRunService runs,
     IAgentObservationService observations,
@@ -25,7 +26,8 @@ public sealed class AgentWorkbenchCoordinator(
     AgentWorkbenchReadStatus readStatus,
     AgentCliInFlightRegistry inFlight,
     TimeProvider timeProvider,
-    AgentRunStoreReader storeReader)
+    AgentRunStoreReader storeReader,
+    ILogger<AgentWorkbenchCoordinator> logger)
 {
     private readonly ConcurrentDictionary<string, RunSummary> _library = new();
     private readonly ConcurrentDictionary<string, RunView> _runs = new();
@@ -484,10 +486,24 @@ public sealed class AgentWorkbenchCoordinator(
             : null;
 
     private (DateTimeOffset? Observations, DateTimeOffset? Proposals, DateTimeOffset? AcceptedRevisions)
-        ReadRunOutTimes(Guid runId, AgentRunStatusSummary status) =>
-        status.State == AgentWorkbenchRunState.BudgetExhausted && storeReader.ReadRun(runId).Value is { } state
-            ? AgentRunBudgetRule.GetRunOutTimes(state)
-            : default;
+        ReadRunOutTimes(Guid runId, AgentRunStatusSummary status)
+    {
+        if (status.State != AgentWorkbenchRunState.BudgetExhausted)
+        {
+            return default;
+        }
+
+        var read = storeReader.ReadRun(runId);
+        if (read.Value is { } state)
+        {
+            return state.Reservations.Any(reservation => reservation?.Cost is null)
+                ? default
+                : AgentRunBudgetRule.GetRunOutTimes(state);
+        }
+
+        logger.LogWarning("Could not read budget timing data for run {RunId} ({ReadStatus}).", runId, read.Status);
+        return default;
+    }
 
     private bool CanDispatch(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision)
     {

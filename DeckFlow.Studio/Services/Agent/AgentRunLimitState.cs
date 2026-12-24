@@ -54,8 +54,8 @@ internal sealed class AgentRunLimitState(
 
         if (_deadlinePassed)
         {
-            var ended = AgentRunClockText.Format(status.Deadline, AgentWorkbenchRunState.DeadlineExpired, now, zone)!;
-            return $"The deadline passed at {ended["Ended ".Length..]}.";
+            var endText = AgentRunClockText.FormatLocalTime(status.Deadline, now, zone);
+            return $"The deadline passed at {endText}.";
         }
 
         var budget = status.Budget;

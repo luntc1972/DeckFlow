@@ -1,9 +1,11 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Models.Agent;
 using DeckFlow.Studio.Services.Agent;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
 
 namespace DeckFlow.Studio.Tests.Services.Agent;
@@ -41,12 +43,17 @@ public sealed class AgentRunLimitStateTests
 
     /// <summary>Displays the deadline before either type of counter reason.</summary>
     [Theory]
-    [InlineData(0, "The deadline passed at 19:40.")]
-    [InlineData(1, "The deadline passed at 23 Dec 19:40.")]
-    public void GetReason_DeadlineAndExhaustedCounters_UsesLocalDeadlineWithDateWhenNeeded(int daysLater, string expected)
+    [InlineData(0, "19:40", "Ended 19:40", "The deadline passed at 19:40.")]
+    [InlineData(1, "23 Dec 19:40", "Ended 23 Dec 19:40", "The deadline passed at 23 Dec 19:40.")]
+    public void GetReason_DeadlineAndExhaustedCounters_UsesLocalDeadlineWithDateWhenNeeded(
+        int daysLater, string time, string header, string expected)
     {
         var zone = TimeZoneInfo.CreateCustomTimeZone("Test +02", TimeSpan.FromHours(2), "Test +02", "Test +02");
-        var state = Evaluate(Status(0, 1, 1), Deadline.AddDays(daysLater), zone);
+        var now = Deadline.AddDays(daysLater);
+        var state = Evaluate(Status(0, 1, 1), now, zone);
+
+        Assert.Equal(time, AgentRunClockText.FormatLocalTime(Deadline, now, zone));
+        Assert.Equal(header, AgentRunClockText.Format(Deadline, AgentWorkbenchRunState.DeadlineExpired, now, zone));
 
         Assert.Equal(expected, state.GetReason(AgentWorkbenchOperation.Observe));
         Assert.Equal(AgentRunLimitState.LimitKind.Deadline, state.Kind);
@@ -201,6 +208,34 @@ public sealed class AgentRunLimitStateTests
         AssertTimesUnknown(Assert.IsType<AgentRunLimitState>(run.Coordinator.GetLimitState(snapshot)));
         Assert.Null(run.Coordinator.LastLoadFailure);
         Assert.Equal(1, run.ExtraReadProbe.ReadCount);
+        var warning = Assert.Single(run.Logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal($"Could not read budget timing data for run {run.RunId} (Unreadable).", warning.Message);
+    }
+
+    [Fact]
+    public async Task LoadAsync_ReservationCostIsNull_ReturnsUnknownTimesWithoutFailure()
+    {
+        using var run = new StoredRun();
+        run.ReserveProposal();
+        var statePath = StatePath(run.Root, run.RunId);
+        run.ExtraReadProbe.BeforeRead = () =>
+        {
+            var envelope = JsonNode.Parse(File.ReadAllText(statePath))!;
+            var payload = envelope["payload"]!;
+            payload["reservations"]![0]!["cost"] = null;
+            envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
+            File.WriteAllText(statePath, envelope.ToJsonString());
+        };
+        run.EnqueueStatus(AgentWorkbenchRunState.BudgetExhausted);
+
+        var snapshot = Assert.IsType<AgentWorkbenchSnapshot>(await run.Coordinator.LoadAsync(run.Key));
+
+        Assert.Equal(AgentWorkbenchRunState.BudgetExhausted, snapshot.Run.RunState);
+        AssertTimesUnknown(Assert.IsType<AgentRunLimitState>(run.Coordinator.GetLimitState(snapshot)));
+        Assert.Null(run.Coordinator.LastLoadFailure);
+        Assert.Equal(1, run.ExtraReadProbe.ReadCount);
+        Assert.Empty(run.Logger.Entries);
     }
 
     /// <summary>Preserves the existing settings error when the status read has no usable run file.</summary>
@@ -297,7 +332,8 @@ public sealed class AgentRunLimitStateTests
                 _services.GetRequiredService<AgentWorkbenchReadStatus>(),
                 _services.GetRequiredService<AgentCliInFlightRegistry>(),
                 _clock,
-                new AgentRunStoreReader(Root, ExtraReadProbe, _clock, retryCount: 0));
+                new AgentRunStoreReader(Root, ExtraReadProbe, _clock, retryCount: 0),
+                Logger);
         }
 
         public string Root { get; } = Directory.CreateTempSubdirectory("deckflow-studio-limit-state-").FullName;
@@ -308,6 +344,7 @@ public sealed class AgentRunLimitStateTests
         public FakeAgentCliRunner Runner { get; } = new();
         public PreviewService Preview { get; } = new();
         public CountingRootProbe ExtraReadProbe { get; } = new();
+        public FakeLogger<AgentWorkbenchCoordinator> Logger { get; } = new();
         public AgentWorkbenchCoordinator Coordinator { get; }
 
         public DateTimeOffset ReserveProposal()

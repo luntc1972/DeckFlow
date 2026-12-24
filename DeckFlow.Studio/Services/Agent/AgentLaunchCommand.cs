@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace DeckFlow.Studio.Services.Agent;
 
 internal static class AgentLaunchCommand
@@ -16,7 +19,7 @@ internal static class AgentLaunchCommand
 
         string? message = null;
         string folder;
-        if (privateDir is null || (string.IsNullOrWhiteSpace(privateDir) && !HasControlCharacter(privateDir)))
+        if (privateDir is null || (string.IsNullOrWhiteSpace(privateDir) && !HasRefusedCharacter(privateDir)))
         {
             folder = "<set AgentWorkbench:AgentPrivateDir>";
             message = "Set AgentWorkbench:AgentPrivateDir (environment: AgentWorkbench__AgentPrivateDir) to your private folder, then restart Studio.";
@@ -24,7 +27,7 @@ internal static class AgentLaunchCommand
         else
         {
             var converted = ToWslPath(privateDir);
-            if (HasControlCharacter(privateDir) || (converted is not null && converted.AsSpan().ContainsAny("*?[](){},\\")))
+            if (HasRefusedCharacter(privateDir) || (converted is not null && converted.AsSpan().ContainsAny("*?[](){},\\")))
             {
                 return (null, "The private folder path contains a character the launcher does not accept. Change AgentWorkbench:AgentPrivateDir and restart Studio.");
             }
@@ -43,7 +46,7 @@ internal static class AgentLaunchCommand
 
     internal static string? ToWslPath(string path)
     {
-        if (HasControlCharacter(path))
+        if (HasRefusedCharacter(path))
         {
             return null;
         }
@@ -56,7 +59,18 @@ internal static class AgentLaunchCommand
         return path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal) ? path : null;
     }
 
-    private static bool HasControlCharacter(string value) => value.Any(char.IsControl);
+    private static bool HasRefusedCharacter(string value)
+    {
+        foreach (var character in value.EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(character) is UnicodeCategory.Control or UnicodeCategory.Format)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 }

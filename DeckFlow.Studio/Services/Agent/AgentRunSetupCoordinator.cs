@@ -40,7 +40,8 @@ public sealed class AgentRunSetupCoordinator(
             catch (Exception exception)
             {
                 var operationId = Guid.NewGuid();
-                logger.LogError(exception, "Unexpected run draft failure for operation {OperationId}.", operationId);
+                logger.LogError("Unexpected run draft failure for operation {OperationId} ({ExceptionType}).",
+                    operationId, exception.GetType().Name);
                 result = AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(operationId,
                     "Studio could not draft the run spec.");
             }
@@ -87,7 +88,8 @@ public sealed class AgentRunSetupCoordinator(
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Unexpected run initialization failure for operation {OperationId}.", context.OperationId);
+            logger.LogError("Unexpected run initialization failure for operation {OperationId} ({ExceptionType}).",
+                context.OperationId, exception.GetType().Name);
             result = new(AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.ExecutionFailure,
                 "Studio does not know whether the run was created.", context.OperationId, false);
         }

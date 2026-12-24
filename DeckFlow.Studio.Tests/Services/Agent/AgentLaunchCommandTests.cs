@@ -147,6 +147,24 @@ public sealed class AgentLaunchCommandTests
     }
 
     [Theory]
+    [InlineData('\u202e')]
+    [InlineData('\u200f')]
+    [InlineData('\u2066')]
+    public void Build_FormatCharacterInPath_ReturnsRefusalWithoutCommand(char character)
+    {
+        Build_RefusedPrivateFolderCharacter_ReturnsReasonWithoutCommand(character);
+        Build_InvalidPath_ReturnsReasonWithoutCommand($"/run{character}root", "/private",
+            "Studio cannot turn this run folder into a WSL path");
+    }
+
+    [Fact]
+    public void Build_PrivateFolderIsOnlyATab_ReturnsRefusalWithoutCommand()
+    {
+        Build_InvalidPath_ReturnsReasonWithoutCommand("/run", "\t",
+            "The private folder path contains a character the launcher does not accept.");
+    }
+
+    [Theory]
     [InlineData('\t')]
     [InlineData('\u001b')]
     [InlineData('\u0015')]

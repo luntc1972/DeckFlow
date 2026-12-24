@@ -13,9 +13,7 @@ internal static class AgentRunClockText
             return null;
         }
 
-        var localEnd = TimeZoneInfo.ConvertTime(end, localTimeZone);
-        var localToday = TimeZoneInfo.ConvertTime(now, localTimeZone).Date;
-        var endText = localEnd.ToString(localEnd.Date == localToday ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
+        var endText = FormatLocalTime(end, now, localTimeZone);
 
         if (HasStopped(state))
         {
@@ -36,6 +34,13 @@ internal static class AgentRunClockText
         };
 
         return $"{timeLeft} · ends {endText}";
+    }
+
+    internal static string FormatLocalTime(DateTimeOffset end, DateTimeOffset now, TimeZoneInfo localTimeZone)
+    {
+        var localEnd = TimeZoneInfo.ConvertTime(end, localTimeZone);
+        var localToday = TimeZoneInfo.ConvertTime(now, localTimeZone).Date;
+        return localEnd.ToString(localEnd.Date == localToday ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
     }
 
     internal static TimeSpan GetRefreshDelay(DateTimeOffset? deadline, AgentWorkbenchRunState? state, DateTimeOffset now)
