@@ -234,13 +234,15 @@ internal sealed partial class GoldfishPlayer
 
     internal bool PlayExiledLand()
     {
-        int id = _playableExile?.Find(id => Card(id).IsLand) ?? -1;
-        if (id < 0)
+        int index = _playableExile?.FindIndex(id => Card(id).IsLand) ?? -1;
+        if (index < 0)
         {
             return false;
         }
 
-        _playableExile!.Remove(id);
+        var exile = _playableExile!;
+        int id = exile[index];
+        exile.RemoveAt(index);
         EnterLand(id, !Card(id).EntersUntapped);
         return true;
     }

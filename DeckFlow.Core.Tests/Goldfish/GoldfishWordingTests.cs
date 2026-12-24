@@ -997,6 +997,40 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, player.Board.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayLandUsesHandWhenExileHasNoLand(bool exileNonland)
+    {
+        var commander = Read("Captain", "Legendary Creature", "");
+        var ship = FirstChargeExileShip();
+        var nonland = Read("Cadet", "Creature", "");
+        var player = Player([commander], [ship, Land, nonland]);
+        player.Draw(1);
+        Assert.True(player.Cast(Assert.Single(player.Hand), free: true));
+        var source = Assert.Single(player.Board);
+        player.Draw(1);
+        int landId = Assert.Single(player.Hand);
+
+        if (exileNonland)
+        {
+            player.AddCharge(source, 1);
+            Assert.Equal(nonland, player.Card(Assert.Single(player.PlayableExile)));
+        }
+        else
+        {
+            Assert.Empty(player.PlayableExile);
+        }
+
+        Assert.True(player.Policy.PlayLand());
+        Assert.DoesNotContain(player.Board, permanent => permanent.Id == 0);
+        Assert.Single(player.Board, permanent => permanent.Id == landId && permanent.Land);
+    }
+
+    private static GoldfishCard FirstChargeExileShip() => Read(
+        "U.S.S. Enterprise-D, Galaxy-Class", "Legendary Artifact — Spacecraft",
+        "Whenever one or more charge counters are put on U.S.S. Enterprise-D for the first time each turn, exile the top card of your library. You may play that card this turn.\nStation");
+
     private static GoldfishPlayer.Permanent AddReady(GoldfishPlayer player, GoldfishCard card, int id = -1)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, -1, false, false, card.Power);
