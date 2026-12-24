@@ -1,4 +1,5 @@
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
 
 namespace DeckFlow.Studio.Models.Agent;
 
@@ -25,4 +26,11 @@ public sealed record AgentRunHeader(
     string State,
     string KnowledgeSource,
     string AutonomyLabel,
-    AgentPoolMode CandidatePool);
+    AgentPoolMode CandidatePool)
+{
+    /// <summary>Gets the run deadline when known.</summary>
+    public DateTimeOffset? Deadline { get; init; }
+
+    /// <summary>Gets the reported run state when known.</summary>
+    public AgentWorkbenchRunState? RunState { get; init; }
+}

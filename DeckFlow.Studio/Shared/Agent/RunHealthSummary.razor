@@ -16,9 +16,9 @@
         }
     }
 
-    var counters = Snapshot.Budget.Where(item => item.Limit > 0 && item.Used >= item.Limit * 0.8m).ToArray();
-    var durationNearLimit = Snapshot.DurationLimit > TimeSpan.Zero
-        && Snapshot.DurationUsed.Ticks >= Snapshot.DurationLimit.Ticks * 0.8m;
+    var counters = Snapshot.Budget.Where(item => AgentBudgetText.GetState(item)
+        is AgentBudgetText.State.Low or AgentBudgetText.State.Exhausted).ToArray();
+    var durationState = AgentBudgetText.GetDurationState(Snapshot);
 }
 
 <details class="run-health">
@@ -41,15 +41,16 @@
         {
             <span class="health-pill">@($"{counter.Label} {counter.Used} / {counter.Limit}")</span>
         }
-        @if (durationNearLimit)
+        @if (durationState is AgentBudgetText.State.Low or AgentBudgetText.State.Exhausted)
         {
-            <span class="health-pill">@($"Duration {AgentDisplayText.Format(Snapshot.DurationUsed)} / {AgentDisplayText.Format(Snapshot.DurationLimit)}")@(Snapshot.DurationUsed >= Snapshot.DurationLimit ? " · Exhausted" : "")</span>
+            <span class="health-pill">@($"Duration {AgentDisplayText.Format(Snapshot.DurationUsed)} / {AgentDisplayText.Format(Snapshot.DurationLimit)}")@(durationState == AgentBudgetText.State.Exhausted ? " · Exhausted" : "")</span>
         }
         else if (Snapshot.Budget.Count == 0 && Snapshot.DurationLimit <= TimeSpan.Zero)
         {
             <span class="health-pill">Budget not available</span>
         }
-        else if (counters.Length == 0)
+        else if (counters.Length == 0 && (Snapshot.DurationLimit > TimeSpan.Zero
+            || Snapshot.Budget.Any(item => item.Limit > 0)))
         {
             <span class="health-pill health-pill-ok">Budget ok</span>
         }

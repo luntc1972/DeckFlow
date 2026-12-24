@@ -12,6 +12,12 @@ internal sealed class ManualAgentTimeProvider : TimeProvider
     /// <inheritdoc />
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
+    /// <summary>Gets or sets the zone used for local time.</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+
+    /// <inheritdoc />
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     /// <inheritdoc />
     public override long GetTimestamp()
     {

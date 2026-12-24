@@ -14,6 +14,7 @@ namespace DeckFlow.Studio.Services.Agent;
 /// <param name="failures">Finds the diagnostic recorded for a failed CLI call.</param>
 /// <param name="readStatus">Reports stale runs and skipped folders.</param>
 /// <param name="inFlight">Tracks commands running for each run.</param>
+/// <param name="timeProvider">Supplies the current time.</param>
 public sealed class AgentWorkbenchCoordinator(
     IAgentRunService runs,
     IAgentObservationService observations,
@@ -21,7 +22,8 @@ public sealed class AgentWorkbenchCoordinator(
     IAgentExecutionPolicy policy,
     AgentCliFailureJournal failures,
     AgentWorkbenchReadStatus readStatus,
-    AgentCliInFlightRegistry inFlight)
+    AgentCliInFlightRegistry inFlight,
+    TimeProvider timeProvider)
 {
     private readonly ConcurrentDictionary<string, RunSummary> _library = new();
     private readonly ConcurrentDictionary<string, RunView> _runs = new();
@@ -461,7 +463,7 @@ public sealed class AgentWorkbenchCoordinator(
         return view?.Status is { } status && !snapshot.IsPreview && IsVisible(snapshot, operation)
             && view.Snapshot.CurrentRevisionId == snapshot.CurrentRevisionId
             && !AgentWorkbenchOperationCatalog.IsBlockedByBudget(operation, status.Budget,
-                status.Deadline <= DateTimeOffset.UtcNow, ownerAuthorized: false)
+                status.Deadline <= timeProvider.GetUtcNow(), ownerAuthorized: false)
             && (operation != AgentWorkbenchOperation.Apply || view.Snapshot.Proposals.Any(proposal => proposal.IsEligible))
             && (operation != AgentWorkbenchOperation.Reject || view.Proposal is not null)
             && (operation != AgentWorkbenchOperation.Rollback || IsAncestor(snapshot, historicalRevision))
@@ -745,7 +747,12 @@ public sealed class AgentWorkbenchCoordinator(
         var budget = status.Budget;
         return snapshot with
         {
-            Run = snapshot.Run with { State = AgentDisplayText.Format(status.State) },
+            Run = snapshot.Run with
+            {
+                State = AgentDisplayText.Format(status.State),
+                RunState = Enum.IsDefined(status.State) ? status.State : null,
+                Deadline = status.Deadline
+            },
             SelectedFinalRevisionId = status.SelectedRevisionId,
             UnmetGoals = status.UnmetRequirements,
             EnabledFlags = status.EnabledFlags,
@@ -927,7 +934,7 @@ public sealed class AgentWorkbenchCoordinator(
 
         async Task<string> ExecuteAsync()
         {
-            var entry = new AgentActivityEntry { Operation = AgentDisplayText.Format(operation), State = "Running", Time = DateTimeOffset.UtcNow };
+            var entry = new AgentActivityEntry { Operation = AgentDisplayText.Format(operation), State = "Running", Time = timeProvider.GetUtcNow() };
             RecordActivity(key.Item1, entry);
             try
             {

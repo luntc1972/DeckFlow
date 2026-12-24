@@ -11,15 +11,18 @@
     {
         <li class="budget-row">
             <span class="budget-label">@counter.Label</span>
-            <span class="budget-values">@counter.Used / @counter.Limit used · @counter.Remaining remaining @(counter.Exhausted ? "· Exhausted" : "")</span>
-            <progress aria-label="@counter.Label" value="@counter.Used" max="@Math.Max(1, counter.Limit)"></progress>
+            <span class="budget-values">@AgentBudgetText.FormatCounter(counter)</span>
+            @if (AgentBudgetText.GetState(counter) != AgentBudgetText.State.NotAllowed)
+            {
+                <progress aria-label="@counter.Label" value="@Math.Min(counter.Used, counter.Limit)" max="@counter.Limit"></progress>
+            }
         </li>
     }
     @if (Snapshot.DurationLimit > TimeSpan.Zero)
     {
         <li class="budget-row">
             <span class="budget-label">Duration</span>
-            <span class="budget-values">@AgentDisplayText.Format(Snapshot.DurationUsed) / @AgentDisplayText.Format(Snapshot.DurationLimit) used · @AgentDisplayText.Format(Snapshot.DurationRemaining) remaining @(Snapshot.DurationRemaining <= TimeSpan.Zero ? "· Exhausted" : "")</span>
+            <span class="budget-values">@AgentBudgetText.FormatDuration(Snapshot)</span>
         </li>
     }
     else

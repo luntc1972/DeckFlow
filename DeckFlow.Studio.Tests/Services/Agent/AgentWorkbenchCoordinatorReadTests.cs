@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Models.Agent;
 using DeckFlow.Studio.Services.Agent;
 using Microsoft.Extensions.DependencyInjection;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
@@ -674,6 +675,74 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
         refresh.SetResult(CliResult(AgentCliCompletion.TimedOut));
         await observation.WaitAsync(TestTimeout);
         Assert.Equal(failures, Coordinator.GetRevisionFailures(key));
+    }
+
+    /// <summary>Updates the deadline and typed and displayed states together on a same-revision refresh.</summary>
+    [Theory]
+    [InlineData(AgentWorkbenchRunState.BudgetExhausted, "Budget exhausted")]
+    [InlineData(AgentWorkbenchRunState.Finalized, "Finalized")]
+    public async Task ObserveAsync_SameRevisionReportsTerminalState_UpdatesHeaderAndStopsCountdown(
+        AgentWorkbenchRunState state, string expectedState)
+    {
+        var clock = new ManualAgentTimeProvider { Zone = TimeZoneInfo.Utc };
+        clock.Advance(RunStartedAt - clock.GetUtcNow());
+        Services.AddSingleton<TimeProvider>(clock);
+        var counter = new AgentBudgetCounterSnapshot { Limit = 1, Remaining = 1 };
+        var observations = new StatusObservationService();
+        Services.AddSingleton<IAgentObservationService>(observations);
+
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        var runKey = runId.ToString();
+        var reply = StatusReply(runId, revisionId).Replace("\"Finalized\"", "\"Active\"", StringComparison.Ordinal);
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, reply));
+        var initial = Assert.IsType<AgentWorkbenchSnapshot>(await Coordinator.LoadAsync(runKey));
+        Assert.Equal(AgentWorkbenchRunState.Active, initial.Run.RunState);
+        Assert.Equal("Active", initial.Run.State);
+        Assert.Equal<DateTimeOffset?>(clock.GetUtcNow().AddMinutes(5), initial.Run.Deadline);
+
+        var status = new AgentRunStatusSummary
+        {
+            CurrentRevisionId = revisionId,
+            State = state,
+            Deadline = clock.GetUtcNow().AddMinutes(6),
+            Budget = new AgentBudgetSnapshot
+            {
+                Observations = counter,
+                Proposals = counter,
+                AcceptedRevisions = counter
+            }
+        };
+
+        observations.Status = status;
+
+        await Coordinator.ObserveAsync(new AgentObserveRequest
+        {
+            RunId = runId,
+            RevisionId = revisionId,
+            Tool = AgentObservationTool.CommanderCategories
+        });
+
+        var updated = Assert.IsType<AgentWorkbenchSnapshot>(Coordinator.GetSnapshot(runKey));
+        Assert.Equal(initial.CurrentRevisionId, updated.CurrentRevisionId);
+        Assert.Equal(state, updated.Run.RunState);
+        Assert.Equal(expectedState, updated.Run.State);
+        Assert.Equal<DateTimeOffset?>(status.Deadline, updated.Run.Deadline);
+        Assert.Single(_runner.Invocations);
+        Assert.Equal("Deadline 16:06", AgentRunClockText.Format(updated.Run.Deadline, updated.Run.RunState,
+            clock.GetUtcNow(), clock.LocalTimeZone));
+    }
+
+    private sealed class StatusObservationService : IAgentObservationService
+    {
+        public AgentRunStatusSummary? Status { get; set; }
+
+        public Task<AgentWorkbenchResult<AgentObservationResult>> ObserveAsync(AgentObserveRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult(AgentWorkbenchResult<AgentObservationResult>.Rejected(Guid.Empty, "Observation rejected.", null, Status));
+
+        public Task<AgentWorkbenchResult<AgentObservationResult>> DiscoverAsync(AgentDiscoverRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private void MakeHistoryUnreadable(Guid runId)

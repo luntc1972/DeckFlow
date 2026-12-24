@@ -4,6 +4,7 @@ using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Models.Agent;
 using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
+using Microsoft.Extensions.DependencyInjection;
 using AgentRunSummary = DeckFlow.Studio.Models.Agent.AgentRunSummary;
 
 namespace DeckFlow.Studio.Tests;
@@ -17,6 +18,12 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         new("run", "Fixture run", ["Commander"], AgentMode.Tune, "Revision 01", 1, 100, "Active",
             "Local", "Supervised (not enforced)", AgentPoolMode.OriginalOnly),
         [], [], [], [], [], [], []);
+
+    /// <summary>Registers the clock used by the run header.</summary>
+    public AgentWorkbenchPanelTests()
+    {
+        Services.AddSingleton<TimeProvider>(new ManualAgentTimeProvider { Zone = TimeZoneInfo.Utc });
+    }
 
     /// <summary>Checks ordering and both run filters.</summary>
     [Fact]
@@ -425,21 +432,65 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Assert.Contains(expected, panel.Markup);
     }
 
-    /// <summary>Checks missing budgets and the exhausted text indicator.</summary>
-    [Fact]
-    public void BudgetReportsExhaustionInText()
+    /// <summary>Checks counter rows and native progress at each permitted usage level.</summary>
+    [Theory]
+    [InlineData(3, 30, 27, false, "3 / 30 used · 27 remaining")]
+    [InlineData(79, 100, 21, false, "79 / 100 used · 21 remaining")]
+    [InlineData(80, 100, 20, false, "80 / 100 used · 20 remaining · Low")]
+    [InlineData(10, 10, 0, true, "10 / 10 used · 0 remaining · Exhausted")]
+    public void BudgetIndicator_PermittedCounter_ShowsUsageAndProgress(
+        int used, int limit, int remaining, bool exhausted, string expected)
     {
-        Assert.Contains("Budget counters not available", Render<BudgetIndicator>(p => p.Add(x => x.Snapshot, Empty)).Markup);
+        var snapshot = Empty with { Budget = [new("Proposals", used, limit, remaining, exhausted)] };
+        var budget = Render<BudgetIndicator>(parameters => parameters.Add(x => x.Snapshot, snapshot));
+
+        Assert.Equal(expected, budget.Find(".budget-values").TextContent);
+        var progress = budget.Find("progress[aria-label='Proposals']");
+        Assert.Equal(used.ToString(), progress.GetAttribute("value"));
+        Assert.Equal(limit.ToString(), progress.GetAttribute("max"));
+    }
+
+    /// <summary>Checks that a disabled counter has no usage numbers, progress, or health pill.</summary>
+    [Fact]
+    public void BudgetIndicator_ZeroLimit_ShowsNotAllowedWithoutUsageOrPill()
+    {
+        var snapshot = Empty with { Budget = [new("Proposals", 0, 0, 0, true)] };
+        var budget = Render<BudgetIndicator>(parameters => parameters.Add(x => x.Snapshot, snapshot));
+        var health = Render<RunHealthSummary>(parameters => parameters.Add(x => x.Snapshot, snapshot));
+
+        Assert.Equal("Proposals", budget.Find(".budget-label").TextContent);
+        Assert.Equal("Not allowed in this run", budget.Find(".budget-values").TextContent);
+        Assert.Empty(budget.FindAll("progress"));
+        Assert.Empty(health.FindAll(".health-pill"));
+    }
+
+    /// <summary>Checks the empty counter and duration messages.</summary>
+    [Fact]
+    public void BudgetIndicator_MissingBudget_ShowsUnavailableMessages()
+    {
+        var budget = Render<BudgetIndicator>(parameters => parameters.Add(x => x.Snapshot, Empty));
+
+        Assert.Contains("Budget counters not available.", budget.Markup);
+        Assert.Contains("Duration not available.", budget.Markup);
+        Assert.Empty(budget.FindAll("progress"));
+    }
+
+    /// <summary>Checks the duration row at normal, low, and exhausted usage.</summary>
+    [Theory]
+    [InlineData(3, "0:03:00 / 0:30:00 used · 0:27:00 remaining")]
+    [InlineData(24, "0:24:00 / 0:30:00 used · 0:06:00 remaining · Low")]
+    [InlineData(30, "0:30:00 / 0:30:00 used · 0:00:00 remaining · Exhausted")]
+    public void BudgetIndicator_ReportedDuration_ShowsUsageAndStatus(int minutesUsed, string expected)
+    {
         var snapshot = Empty with
         {
-            Budget = [new("Observations", 2, 2, 0, true)],
-            DurationLimit = TimeSpan.FromMinutes(5),
-            DurationUsed = TimeSpan.FromMinutes(5)
+            DurationLimit = TimeSpan.FromMinutes(30),
+            DurationUsed = TimeSpan.FromMinutes(minutesUsed),
+            DurationRemaining = TimeSpan.FromMinutes(30 - minutesUsed)
         };
-        var budget = Render<BudgetIndicator>(p => p.Add(x => x.Snapshot, snapshot));
-        Assert.Contains("0 remaining", budget.Markup);
-        Assert.Contains("Exhausted", budget.Find("li").TextContent);
-        Assert.Contains("Duration", budget.Markup);
+        var budget = Render<BudgetIndicator>(parameters => parameters.Add(x => x.Snapshot, snapshot));
+
+        Assert.Equal(expected, budget.Find(".budget-values").TextContent);
     }
 
     /// <summary>Checks whole-second formatting for all three budget durations.</summary>
@@ -454,7 +505,7 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         };
         var budget = Render<BudgetIndicator>(p => p.Add(x => x.Snapshot, snapshot));
 
-        Assert.Equal("0:24:00 / 0:30:00 used · 0:05:59 remaining", budget.Find(".budget-values").TextContent.Trim());
+        Assert.Equal("0:24:00 / 0:30:00 used · 0:05:59 remaining · Low", budget.Find(".budget-values").TextContent.Trim());
     }
 
     /// <summary>Checks per-item provenance and distinguishes verified empty results from missing evidence.</summary>

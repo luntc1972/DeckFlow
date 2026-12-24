@@ -21,11 +21,20 @@ header details[open] {
     margin: 0;
 }
 
+.run-meta,
+.run-meta > div {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.run-meta > div {
+    overflow-wrap: anywhere;
+}
+
 .run-state-pill {
     border: 1px solid var(--studio-control-border);
     border-radius: 0.25rem;
     padding-inline: var(--sp-1);
-    white-space: nowrap;
 }
 
 .final-revision-id {

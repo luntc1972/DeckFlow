@@ -1,5 +1,7 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
+@inject TimeProvider Clock
+@implements IDisposable
 
 @{ var run = Snapshot.Run; }
 <header>
@@ -14,6 +16,14 @@
                 <div><dt class="visually-hidden">Cards</dt><dd>@run.CardCount@(run.TargetCardCount is { } target ? $" / {target}" : "") cards</dd></div>
                 <div><dt class="visually-hidden">Run state</dt><dd><span class="run-state-pill">@run.State</span></dd></div>
                 <div><dt class="visually-hidden">Autonomy</dt><dd>@run.AutonomyLabel</dd></div>
+                @if (_clockText is { } clockText)
+                {
+                    <div><dt class="visually-hidden">Time left</dt><dd>@clockText</dd></div>
+                }
+                @if (Snapshot.Budget.Count > 0)
+                {
+                    <div><dt class="visually-hidden">Budget left</dt><dd>@AgentBudgetText.FormatHeader(Snapshot.Budget)</dd></div>
+                }
                 @if (Snapshot.StoppingReason is { } stoppingReason)
                 {
                     <div><dt class="visually-hidden">Stopping reason</dt><dd>@AgentDisplayText.Format(stoppingReason)</dd></div>
@@ -42,6 +52,10 @@
 </header>
 
 @code {
+    private ITimer? _timer;
+    private string? _clockText;
+    private volatile bool _disposed;
+
     /// <summary>Run controls supplied by the workbench.</summary>
     [Parameter] public RenderFragment? Actions { get; init; }
 
@@ -50,4 +64,56 @@
 
     /// <summary>Gets or sets the workbench snapshot.</summary>
     [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => UpdateClock();
+
+    private void UpdateClock()
+    {
+        var run = Snapshot.Run;
+        var now = Clock.GetUtcNow();
+        _clockText = AgentRunClockText.Format(run.Deadline, run.RunState, now, Clock.LocalTimeZone);
+        var delay = AgentRunClockText.GetRefreshDelay(run.Deadline, run.RunState, now);
+
+        if (_timer is not null)
+        {
+            _timer.Change(delay, Timeout.InfiniteTimeSpan);
+        }
+        else if (delay != Timeout.InfiniteTimeSpan)
+        {
+            _timer = Clock.CreateTimer(state => _ = TickAsync(), null, delay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private async Task TickAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                UpdateClock();
+                StateHasChanged();
+            });
+        }
+        catch (ObjectDisposedException) when (_disposed)
+        {
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer?.Dispose();
+    }
 }
