@@ -31,6 +31,27 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.Draw:
                 player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
+                if (!player.Game.Finished && effect.LandFollowup is { } lands)
+                {
+                    ApplyEffect(player, lands, source);
+                }
+                break;
+            case EffectKind.TargetCharge:
+                if (GoldfishStation.ChooseChargeTarget(player) is { } target)
+                {
+                    target.Charge += amount;
+                }
+                break;
+            case EffectKind.SourceCounter:
+                if (source is { Removed: false })
+                {
+                    source.Power += amount;
+                }
+                break;
+            case EffectKind.LandsFromHand:
+                for (int i = 0; i < amount && !player.Game.Finished && player.Policy.PutLandFromHand(effect.LandsEnterTapped); i++)
+                {
+                }
                 break;
             case EffectKind.Charge:
                 if (source is not null)

@@ -73,15 +73,33 @@ internal sealed class GoldfishPolicy
 
     internal bool PlayLand()
     {
+        ManaColor colors = LandColors();
+        int best = ChooseLandFromHand(colors, actualLandOnly: false);
+        int top = _player.TopCard;
+        if (top >= 0 && _player.Card(top).IsLand && _player.CanPlayLandFromTop()
+            && (best < 0 || (_player.Card(best).LandMana.Colors & ~(colors | _player.Card(top).LandMana.Colors)) == 0))
+        {
+            _player.RemoveTop();
+            _player.EnterLand(top, !_player.Card(top).EntersUntapped);
+            return true;
+        }
+
+        return EnterLandFromHand(best, tapped: false);
+    }
+
+    internal bool PutLandFromHand(bool tapped) =>
+        EnterLandFromHand(ChooseLandFromHand(LandColors(), actualLandOnly: true), tapped);
+
+    private int ChooseLandFromHand(ManaColor colors, bool actualLandOnly)
+    {
         int best = -1;
         int score = -1;
-        ManaColor colors = LandColors();
         Mana previous = default;
         bool enables = false;
         foreach (int id in _player.Hand)
         {
             GoldfishCard card = _player.Card(id);
-            if (!card.HasLandFace)
+            if (!card.HasLandFace || (actualLandOnly && !card.IsLand))
             {
                 continue;
             }
@@ -103,10 +121,15 @@ internal sealed class GoldfishPolicy
             }
         }
 
+        return best;
+    }
+
+    private bool EnterLandFromHand(int best, bool tapped)
+    {
         if (best >= 0)
         {
             _player.Hand.Remove(best);
-            _player.EnterLand(best, !_player.Card(best).EntersUntapped);
+            _player.EnterLand(best, tapped || !_player.Card(best).EntersUntapped);
         }
 
         return best >= 0;
@@ -258,6 +281,11 @@ internal sealed class GoldfishPolicy
                 while (used < 5 && !Game.Finished && !permanent.Removed
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent) && !WouldAttackForLethal(permanent))))
                 {
+                    if (effect.Kind == EffectKind.TargetCharge && GoldfishStation.ChooseChargeTarget(_player) is null)
+                    {
+                        break;
+                    }
+
                     reserve ??= Reserve(_player.Mana.Available);
                     if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
                     {

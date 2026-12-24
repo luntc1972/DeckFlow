@@ -99,10 +99,7 @@ internal static class GoldfishStation
                 }
 
                 int needed = NextTier(ship, station) - ship.Charge;
-                if (needed <= 0 || needed > bestNeeded
-                    || (needed == bestNeeded && bestShip is not null
-                        && (ship.Power < bestShip.Power || (ship.Power == bestShip.Power
-                            && StringComparer.OrdinalIgnoreCase.Compare(ship.Card.Name, bestShip.Card.Name) >= 0))))
+                if (!PrefersShip(ship, needed, bestShip, bestNeeded))
                 {
                     continue;
                 }
@@ -126,6 +123,34 @@ internal static class GoldfishStation
             bestShip.Charge += bestCharge;
         }
     }
+
+    internal static GoldfishPlayer.Permanent? ChooseChargeTarget(GoldfishPlayer player)
+    {
+        GoldfishPlayer.Permanent? best = null;
+        int bestNeeded = int.MaxValue;
+        foreach (var ship in player.Board)
+        {
+            if (ship.Card.Station is not { } station)
+            {
+                continue;
+            }
+
+            int needed = NextTier(ship, station) - ship.Charge;
+            if (PrefersShip(ship, needed, best, bestNeeded))
+            {
+                best = ship;
+                bestNeeded = needed;
+            }
+        }
+
+        return best;
+    }
+
+    private static bool PrefersShip(GoldfishPlayer.Permanent ship, int needed,
+        GoldfishPlayer.Permanent? best, int bestNeeded) =>
+        needed > 0 && (needed < bestNeeded || (needed == bestNeeded && best is not null
+            && (ship.Power > best.Power || (ship.Power == best.Power
+                && StringComparer.OrdinalIgnoreCase.Compare(ship.Card.Name, best.Card.Name) < 0))));
 
     private static int NextTier(GoldfishPlayer.Permanent ship, StationProfile station)
     {

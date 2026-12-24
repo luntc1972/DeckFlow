@@ -21,6 +21,7 @@ internal sealed partial class GoldfishPlayer
 
     private readonly GoldfishCard[] _cards;
     private readonly int[] _library;
+    private readonly bool _hasLandsFromTop;
     private readonly int[] _casts;
     private readonly Random _shuffle;
     private readonly GoldfishScript? _script;
@@ -41,6 +42,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         _hasAdditionalLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
+        _hasLandsFromTop = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
         HasActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = _cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
         _casts = new int[deck.Commanders.Count];
@@ -451,6 +453,14 @@ internal sealed partial class GoldfishPlayer
     {
         Array.Copy(_library, index + 1, _library, index, --_remaining - index);
     }
+
+    internal bool CanPlayLandFromTop() => _hasLandsFromTop && Board.Any(permanent =>
+        !permanent.Land && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop
+            && effect.MinimumCharge <= permanent.Charge));
+
+    internal int TopCard => _remaining == 0 ? -1 : _library[_remaining - 1];
+
+    internal void RemoveTop() => _remaining--;
 
     internal void PutOnTop(int id) => _library[_remaining++] = id;
 

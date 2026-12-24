@@ -442,6 +442,79 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishCardStatus.Full, Read(name, type, wording).ReadingStatus);
     }
 
+    [Theory]
+    [InlineData("Warp Core", "{1}, {T}: Put two charge counters on target Spacecraft. Activate only as a sorcery.")]
+    [InlineData("Jefferies Tube", "{2}, {T}: Put two charge counters on target artifact.")]
+    public void ChargeActivationsSkipWithoutAnEligibleShipAndChooseNearestTier(string name, string oracle)
+    {
+        var artifact = Read(name, "Artifact", oracle);
+        var near = Read("Near", "Artifact — Spacecraft", "Station\n2+ | Flying", power: "2");
+        var far = Read("Far", "Artifact — Spacecraft", "Station\n4+ | Flying", power: "3");
+        var player = Player([artifact], []);
+        player.Resolve(0);
+        player.Mana.Float(new Mana(ManaColor.White, 2));
+
+        player.Policy.Activate();
+
+        Assert.Equal(2, player.Mana.Available);
+        Assert.False(player.Board[0].Tapped);
+        Add(player, far);
+        Add(player, near);
+
+        player.Policy.Activate();
+
+        Assert.Equal(0, player.Board[1].Charge);
+        Assert.Equal(2, player.Board[2].Charge);
+        Assert.True(player.Board[0].Tapped);
+    }
+
+    [Fact]
+    public void DrawGrowsDataPermanently()
+    {
+        var data = Read("Data, New Life", "Legendary Artifact Creature",
+            "Whenever you draw a card, put a +1/+1 counter on Data.");
+        var player = Player([data], [Blank]);
+        player.Resolve(0);
+
+        player.Draw(1);
+
+        Assert.Equal(2, Assert.Single(player.Board).Power);
+    }
+
+    [Fact]
+    public void DrawFollowedByLandPlacementFiresLandfallAndLeavesNormalLandPlay()
+    {
+        var source = Read("Land source", "Creature", "When this creature enters, draw a card, then you may put up to two land cards from your hand onto the battlefield tapped.");
+        var listener = Read("Landfall listener", "Creature", "Landfall — Whenever a land you control enters, put a +1/+1 counter on this creature.");
+        var player = Player([source, listener], [Land, Land, Land]);
+        player.Resolve(1);
+        player.Draw(2);
+
+        player.Resolve(0);
+
+        Assert.Equal(2, player.Board.Count(permanent => permanent.Land && permanent.Tapped));
+        Assert.Equal(3, player.Board[0].Power);
+        Assert.True(player.Policy.PlayLand());
+        Assert.Equal(4, player.Board[0].Power);
+    }
+
+    [Fact]
+    public void LandPlayPrefersTheTopOfTheLibraryToAnEquivalentLandInHand()
+    {
+        var augur = Read("Augur of Autumn", "Creature — Human Druid",
+            "You may look at the top card of your library any time.\nYou may play lands from the top of your library.");
+        var player = Player([augur], [Land, Land]);
+        player.Resolve(0);
+        player.Draw(1);
+        int handLand = Assert.Single(player.Hand);
+
+        Assert.True(player.Policy.PlayLand());
+
+        Assert.Equal(handLand, Assert.Single(player.Hand));
+        Assert.NotEqual(handLand, Assert.Single(player.Board, permanent => permanent.Land).Id);
+        Assert.All(augur.Lines, line => Assert.Equal(GoldfishLineStatus.Read, line.Status));
+    }
+
     private static GoldfishCard Read(string name, string type, string text, string cost = "{0}", string power = "1") =>
         Assert.Single(GoldfishCardProfilerTests.Profile(
             GoldfishCardProfilerTests.Card(name, type, text, cost, System.Text.RegularExpressions.Regex.Matches(cost, @"\{([^}]+)\}")

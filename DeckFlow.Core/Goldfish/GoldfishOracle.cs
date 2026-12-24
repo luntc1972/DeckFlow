@@ -40,6 +40,13 @@ internal static class GoldfishOracle
 
     private static readonly Regex TutorDestination = Pattern(
         $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
+    private static readonly Regex TargetCharge = Pattern(
+        $@"^put (?<count>{Number}) charge counters? on target (?:spacecraft|artifact)$");
+    private static readonly Regex SourceCounter = Pattern($@"^put (?<count>{Number}) \+1/\+1 counters? on (?<target>.+)$");
+    private static readonly Regex LandsFromHand = Pattern(
+        $@"^(?:you may )?put (?:up to )?(?<count>{Number}) land cards? from your hand onto the battlefield(?<tapped> tapped)?$");
+    private static readonly Regex LandsFromTop = Pattern(@"^you may play lands from the top of your library$");
+    private static readonly Regex SorceryRider = Pattern(@"\. Activate only as a sorcery$");
     private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
     private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
     private static readonly Regex Tokens = Pattern(
@@ -174,12 +181,28 @@ internal static class GoldfishOracle
                 Match reveal = RevealLandOrDraw.Match(instruction.Value);
                 var selected = new List<Effect>(1);
                 string action = instruction.Value.TrimEnd('.');
+                Match sorcery = SorceryRider.Match(action);
+                if (sorcery.Success)
+                {
+                    action = action[..sorcery.Index];
+                }
                 int length = reveal.Success
                     ? action.Length
                     : AddEffect(selected, timing, action, cardName, hasXCost: false);
                 if (reveal.Success)
                 {
                     selected.Add(new Effect(EffectKind.RevealLandOrDraw, timing, 0));
+                }
+
+                if (selected.Count == 1 && selected[0].Kind == EffectKind.Draw && length < action.Length)
+                {
+                    Match separator = ActionBoundary.Match(action, length);
+                    if (separator.Success && separator.Index == length
+                        && LandPlacement(action[(separator.Index + separator.Length)..], timing) is { } lands)
+                    {
+                        selected[0] = selected[0] with { LandFollowup = lands };
+                        length = action.Length;
+                    }
                 }
 
                 if (selected.Count == 1 && selected[0].Trigger == timing && length == action.Length)
@@ -192,7 +215,7 @@ internal static class GoldfishOracle
                     });
                     indexes.Add(lineIndex);
                     int start = reveal.Success ? instruction.Index + reveal.Groups["reveal"].Index : 0;
-                    reads.Add(lineIndex, [(start, instruction.Index + length)]);
+                    reads.Add(lineIndex, [(start, instruction.Index + length + sorcery.Length)]);
                 }
 
                 continue;
@@ -288,8 +311,49 @@ internal static class GoldfishOracle
         }
     }
 
+    private static Effect? LandPlacement(string text, Trigger timing)
+    {
+        Match match = LandsFromHand.Match(text);
+        return match.Success
+            ? new Effect(EffectKind.LandsFromHand, timing, Count(match.Groups["count"].Value))
+            { LandsEnterTapped = match.Groups["tapped"].Success }
+            : null;
+    }
+
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost)
     {
+        Match targetCharge = TargetCharge.Match(text);
+        if (targetCharge.Success)
+        {
+            effects.Add(new Effect(EffectKind.TargetCharge, timing, Count(targetCharge.Groups["count"].Value)));
+            return text.Length;
+        }
+
+        Match sourceCounter = SourceCounter.Match(text);
+        string target = sourceCounter.Groups["target"].Value;
+        string name = cardName.Split(" // ")[0];
+        if (sourceCounter.Success && (target.Equals(name, StringComparison.OrdinalIgnoreCase)
+            || target.Equals(name.Split(',')[0], StringComparison.OrdinalIgnoreCase)
+            || target.Equals("this creature", StringComparison.OrdinalIgnoreCase)
+            || (target.Equals("it", StringComparison.OrdinalIgnoreCase)
+                && timing is Trigger.EntersOrAttacks or Trigger.SelfAttack or Trigger.CombatDamage)))
+        {
+            effects.Add(new Effect(EffectKind.SourceCounter, timing, Count(sourceCounter.Groups["count"].Value)));
+            return text.Length;
+        }
+
+        if (LandPlacement(text, timing) is { } lands)
+        {
+            effects.Add(lands);
+            return text.Length;
+        }
+
+        if (timing == Trigger.Resolution && LandsFromTop.IsMatch(text))
+        {
+            effects.Add(new Effect(EffectKind.LandsFromTop, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
         Match lifeLoss = LifeLoss.Match(text);
         Match lifeGain = LifeGain.Match(text);
         Match targetDrain = TargetDrain.Match(text);

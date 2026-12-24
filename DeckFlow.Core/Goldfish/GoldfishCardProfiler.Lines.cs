@@ -140,7 +140,8 @@ public static partial class GoldfishCardProfiler
     }
 
     private static bool ReadsSentence(GoldfishCard card, string type, string sentence) =>
-        (card.IsTargetedRemoval && DeckStatClassifier.IsTargetedRemovalCard(type, sentence))
+        sentence.Equals("You may look at the top card of your library any time", StringComparison.OrdinalIgnoreCase)
+        || (card.IsTargetedRemoval && DeckStatClassifier.IsTargetedRemovalCard(type, sentence))
         || (card.IsSweeper && DeckStatClassifier.IsBoardWipeCard(sentence))
         || (card.Answers.HasFlag(Answer.Counterspell) && DeckStatClassifier.IsCounterspellCard(sentence))
         || (card.Answers.HasFlag(Answer.TargetedRemoval) && InstantTargetProtection.IsMatch(sentence))

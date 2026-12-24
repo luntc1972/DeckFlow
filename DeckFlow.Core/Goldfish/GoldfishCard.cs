@@ -270,6 +270,18 @@ public sealed record GoldfishCard
 
         /// <summary>Allows an additional land play.</summary>
         AdditionalLand,
+
+        /// <summary>Adds charge counters to the Spacecraft selected by the policy.</summary>
+        TargetCharge,
+
+        /// <summary>Permanently adds power to the source.</summary>
+        SourceCounter,
+
+        /// <summary>Puts lands from hand onto the battlefield without using a land play.</summary>
+        LandsFromHand,
+
+        /// <summary>Allows land plays from the top of the library.</summary>
+        LandsFromTop,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -404,6 +416,12 @@ public sealed record GoldfishCard
     {
         /// <summary>Whether a team pump applies only to other creatures.</summary>
         public bool ExcludesSource { get; init; }
+
+        /// <summary>Whether lands put onto the battlefield by this effect enter tapped.</summary>
+        public bool LandsEnterTapped { get; init; }
+
+        /// <summary>Land placement instruction following an activated draw.</summary>
+        public Effect? LandFollowup { get; init; }
 
         /// <summary>Charge counters required on the source.</summary>
         public int MinimumCharge { get; init; }

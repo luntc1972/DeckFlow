@@ -72,7 +72,7 @@ public static class GoldfishReportText
         text.AppendLine();
         text.AppendLine("## Assumptions and limits");
         text.AppendLine(report.Assumptions);
-        text.AppendLine("Spacecraft limits — Activated charge abilities such as Warp Core are omitted, as are unsupported ship abilities such as discover, free casts, phasing and reveal-until effects. Searches cover the library only because the simulator has no graveyard.");
+        text.AppendLine("Spacecraft limits — Unsupported ship abilities include phasing and reveal-until effects. Searches cover the library only because the simulator has no graveyard.");
         text.AppendLine(FormattableString.Invariant($"Commander Spellbook combos excluded from these games — {skippedCombos.Count}."));
         foreach (GoldfishSkippedCombo combo in skippedCombos.Take(5))
         {
