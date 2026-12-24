@@ -419,9 +419,9 @@ public sealed class GoldfishWordingTests
         var talisman = GoldfishCardProfilerTests.Card("Talisman of Progress", "Artifact",
             "{T}: Add {C}.\n{T}: Add {W} or {U}. Talisman of Progress deals 1 damage to you.", "{2}", 2)
             with
-            {
-                ProducedMana = ["C", "W", "U"],
-            };
+        {
+            ProducedMana = ["C", "W", "U"],
+        };
         var shock = GoldfishCardProfilerTests.Card("Hallowed Fountain", "Land — Plains Island",
             "As this land enters, you may pay 2 life. If you don't, it enters tapped.");
         var deck = GoldfishCardProfilerTests.Profile(talisman, shock);
