@@ -170,10 +170,86 @@ In analyze runs, use the initial revision or a stored analyze version as `baseRe
 ```
 
 `baseRevisionId`, `adds`, and `removes` are required. Use an empty array for either list with no entries. Each entry requires a nonempty `cardId`, a positive integer `quantity`, and a string `zone` of `MainDeck` or `CommandZone`, subject to the sealed domain constraints. `rationale` is optional, may be null, and has a 2,048-character limit. Keep stdin within 256 KiB of UTF-8 and use the exact property casing shown. Unknown and duplicate fields are rejected.
+Package evidence comes from the run. Preview rejects any input field that tries to supply it.
 
 An eligible tune or analyze preview can resolve added card IDs missing from the stored catalog when the sealed pool allows the additions. Preview charges one proposal before attempting resolution. Resolution requires sealed Scryfall `CardId` and `CardName` authorization. If either permission is missing, preview returns `UnsupportedProvider` before any provider request. Resolution handles at most 75 distinct unlisted IDs and uses at most four nested requests per preview. More than 75 unlisted IDs returns `RevisionEvidenceMissing` before any provider request. A resolution failure also returns `RevisionEvidenceMissing`. If persisting the resolved catalog fails, preview returns the store's error code. Each of these failures retains the proposal charge.
 
 Catalog legality and color identity come from the card resolved by Scryfall ID. If either field is missing, the name lookup can fill it only when the response matches the exact full card name. With `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP=off` (also `false`, `0`, `no`, or `disabled`), the name lookup is disabled. The catalog still uses fields present in the ID response, and missing fields stay missing. If legality facts remain unavailable, preview drops the added card from its catalog extension and reports `RevisionEvidenceMissing`. Init keeps the card with unknown legality.
+
+## Preview package verification
+
+When a required package needs Spellbook evidence, preview checks the candidate automatically. If it needs fresh evidence and the run permits it, preview makes one Spellbook observation for the candidate. It attaches usable evidence to the stored preview for the apply gate. Outside Analyze, `observe spellbook` refuses a candidate that is not the current stored revision.
+
+A first preview costs one Proposal and at most two Observations. Goal measurement runs first and the package check runs second. Each package observation attempt costs one Observation, including a failed attempt. If goal measurement uses the last Observation, a package check that would otherwise observe can report `NotAttempted` with `NoObservationBudget`. Two simultaneous previews of the same change can each charge an Observation.
+
+Read `data.packageVerification.status`, the sanitized `diagnostic`, and any reason fields. A reply with `ok: true` means the command ran. The apply gate decides whether the preview is eligible.
+
+| Status | Meaning |
+|---|---|
+| `NotRequired` | The run is Analyze or no required package needs Spellbook evidence. |
+| `Deferred` | The Build candidate is incomplete. |
+| `Verified` | The selected evidence witnesses every required package that needs Spellbook evidence. |
+| `NotListed` | An exact, complete scan did not list at least one supported package. This leaves open whether a combo exists. |
+| `Unsupported` | At least one required package needs multiple copies of a card or has required conditions. Those packages stay blocked. Any supported packages are witnessed. |
+| `Incomplete` | Stored observations conflict, or the latest successful attempt yielded evidence that could not be selected. |
+| `Failed` | No evidence was selected and the latest attempt failed or a charged Observation could not be recorded. |
+| `NotAttempted` | No evidence was selected and a planning precondition or an observation refusal prevented a new attempt. An earlier attempt may exist. |
+
+The first applicable result wins.
+
+1. `NotRequired`, then `Deferred`.
+2. `Unsupported` if all packages that need evidence are unsupported.
+3. `NotAttempted` with `PackageCardsMissing`.
+4. The result of valid pinned evidence, even if the base has changed.
+5. `NotAttempted` with `BaseNotCurrent`.
+6. `Incomplete` with `Conflict`.
+7. The result of stored evidence selected for attachment.
+8. `Incomplete` if the latest attempt succeeded.
+9. `Failed` if the latest attempt failed, or with `ObservationNotRecorded` if this call reserved and charged an Observation but recorded no result.
+10. `NotAttempted` with the remaining applicable reason, including `ObservationRefused` if this call was refused before it reserved an Observation.
+
+For selected evidence, the status is `NotListed` if the scan settled a missing listing, then `Unsupported` if any package is unsupported, and `Verified` otherwise. For other incomplete results, the reason order is `CoverageNotExact`, `ScanIncomplete`, then `EvidenceNotUsable`. Among the remaining planning blockers, the first of `OtherGateFailed`, `CardNameMissing`, `CardNameDuplicate`, `NoSpellbookPermission`, and `NoObservationBudget` wins.
+
+| Status | `reason` | Meaning |
+|---|---|---|
+| `Unsupported` | `QuantityAboveOne` | A required package calls for multiple copies of a card. |
+| `Unsupported` | `RequiredConditionsPresent` | A required package specifies conditions. |
+| `Incomplete` | `Conflict` | Eligible stored observations disagree about a supported package. |
+| `Incomplete` | `CoverageNotExact` | The submitted board could not match the candidate. See `coverageReason`. |
+| `Incomplete` | `ScanIncomplete` | The scan could not settle all supported packages. See `scanReasons`. |
+| `Incomplete` | `EvidenceNotUsable` | The latest successful result could not be selected for another reason. See `diagnostic`. |
+| `Failed` | `ProviderFailure` | The Spellbook observation failed. |
+| `Failed` | `NestedRequestLimit` | The attempt exceeded its provider request cap. |
+| `Failed` | `DeadlineDuringCall` | The stored attempt reached the run deadline. |
+| `Failed` | `ObservationNotRecorded` | This call reserved and charged an Observation but recorded no result. The diagnostic is the error code name. Check the budget in `status`. A replay charges again if an Observation is left, and otherwise reports `NoObservationBudget`. |
+| `NotAttempted` | `PackageCardsMissing` | A supported package lacks cards in the required zones or quantities. |
+| `NotAttempted` | `BaseNotCurrent` | The preview's base is no longer current and it has no valid pin. |
+| `NotAttempted` | `OtherGateFailed` | Another gate failed, including when a required package that does not need Spellbook evidence has lost a card, or the mode does not permit the check. |
+| `NotAttempted` | `CardNameMissing` | A candidate card has no catalog name. |
+| `NotAttempted` | `CardNameDuplicate` | Distinct candidate card IDs share a catalog name. The duplicate-card gate normally fails first and yields `OtherGateFailed`. |
+| `NotAttempted` | `NoSpellbookPermission` | The run lacks the required Spellbook permissions. |
+| `NotAttempted` | `NoObservationBudget` | The run has no Observation remaining. |
+| `NotAttempted` | `ObservationRefused` | This call was refused before it reserved an Observation. The diagnostic is the error code name. |
+
+| Field | Code | Meaning |
+|---|---|---|
+| `coverageReason` | `UnrepresentableBoard` | The board could not be represented in the request. |
+| `coverageReason` | `EntryNotSent` | A board entry was not submitted. |
+| `scanReasons` | `MalformedRow` | A result row was malformed. |
+| `scanReasons` | `MissingBucket` | An expected result bucket was absent. |
+| `scanReasons` | `DroppedPiece` | Part of a result row was dropped. |
+| `scanReasons` | `UnresolvedName` | A card name could not be resolved. |
+| `scanReasons` | `ResolverFailure` | The name resolver failed. |
+| `scanReasons` | `AmbiguousIdentity` | The resolved card identity was ambiguous. |
+| `scanReasons` | `UnboundName` | A name was not bound to a card ID. |
+| `scanReasons` | `MoreResults` | The provider indicated another unread page. |
+| `scanReasons` | `PaginationUnknown` | The provider omitted paging information. |
+
+Spellbook proves only that it lists the combo for these cards. A scan can be complete only when the provider ends paging with `"next": null`. An incomplete scan can still verify a package with a valid witness.
+
+Replaying a preview re-plans the check. A valid pin is reused at no cost to the package check. A prior incomplete or failed attempt can trigger one new observation if the planning conditions now allow it. If a planning blocker prevents the retry, the prior status and reason remain, subject to the precedence above. Do not replay when a card name can never be resolved. It will keep the scan incomplete and a retry can spend another Observation.
+
+If the deadline passes during the check, preview returns `DeadlineExpired` without `data.packageVerification`. The Observation stays charged.
 
 ## Goal evidence and budget
 

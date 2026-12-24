@@ -250,6 +250,16 @@ Preview and user-authorized import attempt to measure sealed goals. DeckCount an
 - Cache hits are charged and provide no additional independent evidence. When a later measurement is omitted, the store reuses earlier available evidence only for an identical `DeckHash`. The analyze compare notice identifies the version, goal, original measurement time, and later omission reason.
 - Analyze compare reports the stored deck lists, lineage, validation failures, evidence gaps, and trade-offs. Report only the ordering the CLI supports. Unknown required goals can prevent ordering.
 
+Preview checks required packages that need Spellbook evidence before you decide
+whether to apply. Use the [package verification reference](../agent-skills/deckflow-agent/references/commands.md#preview-package-verification)
+to interpret the result and plan your Observation budget.
+
+Finish on a revision that was never previewed, model rollback, and the report
+use their existing evidence rules. CLI `compare` is available in Analyze and
+does not run a package check. When a required package needs Spellbook evidence,
+Core's two-preview comparison returns `RevisionNotComparable` if either
+preview lacks compatible package evidence.
+
 When a sealed required package asks for Spellbook evidence, an available
 `observe spellbook` result includes `data.comboInventory.proof`. The proof
 reports `coverage` as `Exact` or `Unsupported` with a `coverageReason`, and

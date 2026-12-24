@@ -197,7 +197,32 @@ public sealed partial class AgentObservationSession
         AgentKnowledgeSource source,
         IReadOnlyList<DeckEntry> entries,
         IReadOnlyDictionary<string, AgentResolvedCardIdentity> resolvedIdentities,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ObserveSpellbookAsync(source, entries, resolvedIdentities, cancellationToken, preview: null);
+
+    /// <summary>Observes Spellbook for the candidate of a stored preview.</summary>
+    internal async Task<(AgentRunStoreResult<AgentEvidence<ObservedSpellbook>> Result, bool Reserved)> ObservePreviewPackageAsync(
+        AgentKnowledgeSource source,
+        AgentRevisionPreview preview,
+        AgentCommandCardCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var candidate = preview.Candidate.Revision;
+        var identities = candidate.Entries.Select(entry => entry.CardId).Distinct()
+            .ToDictionary(id => catalog.Names[id], catalog.Identity, StringComparer.Ordinal);
+        var entries = candidate.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
+        var reserved = false;
+        var result = await ObserveSpellbookAsync(source, entries, identities, cancellationToken, preview, () => reserved = true);
+        return (result, reserved);
+    }
+
+    private Task<AgentRunStoreResult<AgentEvidence<ObservedSpellbook>>> ObserveSpellbookAsync(
+        AgentKnowledgeSource source,
+        IReadOnlyList<DeckEntry> entries,
+        IReadOnlyDictionary<string, AgentResolvedCardIdentity> resolvedIdentities,
+        CancellationToken cancellationToken,
+        AgentRevisionPreview? preview,
+        Action? onReserved = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var deckEntries = entries.ToArray();
@@ -237,7 +262,8 @@ public sealed partial class AgentObservationSession
             (evidence, spec, revision, proof, packageIds, token) => ProjectSpellbookInventory(
                 evidence, spec, revision, deckEntries, resolvedIdentities, proof, packageIds, token),
             getProofTargets: spec => GetSpellbookProofTargets(spec, deckEntries, resolvedIdentities),
-            hasAmbiguousSpellbookIdentity: hasAmbiguousIdentity);
+            hasAmbiguousSpellbookIdentity: hasAmbiguousIdentity,
+            preview: preview, onReserved: onReserved);
 
         async Task<AgentToolOutcome> InvokeSpellbookAsync(IServiceProvider services, CancellationToken token)
         {
@@ -298,7 +324,9 @@ public sealed partial class AgentObservationSession
         Func<TRaw, bool>? canCache = null,
         Func<TRaw, AgentRunState, TRaw>? filterBuildDiscovery = null,
         Func<AgentRunSpec, IReadOnlyList<(string PackageId, IReadOnlyList<string> EntryNames)>?>? getProofTargets = null,
-        bool hasAmbiguousSpellbookIdentity = false)
+        bool hasAmbiguousSpellbookIdentity = false,
+        AgentRevisionPreview? preview = null,
+        Action? onReserved = null)
         where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Candidates or Spellbook or Goldfish) && !IsDeckTool(tool))
@@ -312,7 +340,7 @@ public sealed partial class AgentObservationSession
             return Failure<T>(opened.Error!.Value);
         }
 
-        if (RevisionTargetError(state) is { } targetError)
+        if (preview is null && RevisionTargetError(state) is { } targetError)
         {
             return Failure<T>(targetError);
         }
@@ -390,7 +418,10 @@ public sealed partial class AgentObservationSession
 
         var context = ((goldfish || candidates) ? state.ObservationSource : null) ?? SourceContext(authorization);
         var endpoint = context.RemoteEndpoint;
-        var revisionResult = _store.ReadRevision(_runId, _expectedRevisionId ?? state.CurrentRevisionId);
+        // Why: The preview candidate does not become a stored revision until apply.
+        var revisionResult = preview is null
+            ? _store.ReadRevision(_runId, _expectedRevisionId ?? state.CurrentRevisionId)
+            : new AgentRunStoreResult<AgentDeckRevision> { Value = preview.Candidate.Revision };
         if (revisionResult.Value is not { } revision)
         {
             return Failure<T>(revisionResult.Error!.Value);
@@ -403,13 +434,16 @@ public sealed partial class AgentObservationSession
         }
 
         var parameterHash = AgentLocalFingerprint.Hash(parameters);
-        var reserved = _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId,
-            bindObservationSource: !goldfish && !candidates);
+        var reserved = preview is null
+            ? _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId,
+                bindObservationSource: !goldfish && !candidates)
+            : _store.ReservePreviewPackageObservation(_runId, preview.Id, revision.RevisionId, revision.DeckHash, context);
         if (reserved.Value is not { } reservation)
         {
             return Failure<T>(reserved.Error!.Value);
         }
 
+        onReserved?.Invoke();
         var remote = discovers || usesSpellbook || usesEdhrec || usesDeckProviders || needsProductionKnowledge;
         var evidence = new AgentEvidence<T>
         {
@@ -508,7 +542,8 @@ public sealed partial class AgentObservationSession
             }
             // Why: Older Cut Lab observations could cache results with missing combo data as complete (ObservedCutLab test below).
             // Why: A cached Spellbook proof can predate the check for ambiguous deck identities.
-            else if (current.ObservationCache.TryGetValue(key, out var hash)
+            // Why: Package planning already considered stored evidence for this candidate.
+            else if (preview is null && current.ObservationCache.TryGetValue(key, out var hash)
                 && ReadCached<T>(hash) is { SchemaVersion: AgentEvaluationEvidence.ObservationSchemaVersion } cached
                 && cached.Result is not ObservedCutLab { ComboDataAvailable: false }
                 && (proofTargets is null || !hasAmbiguousSpellbookIdentity)

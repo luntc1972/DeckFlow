@@ -184,15 +184,18 @@ public sealed record AgentComboInventory
         return proof with { ProofHash = proof.ComputeHash() };
     }
 
+    internal static AgentSpellbookPackageReason? GetUnsupportedPackageReason(AgentRequiredPackage package) =>
+        package.Cards.Any(card => card.Quantity > 1)
+            ? AgentSpellbookPackageReason.QuantityAboveOne
+            : package.RequiredConditions.Count > 0 ? AgentSpellbookPackageReason.RequiredConditionsPresent
+            : null;
+
     private static AgentSpellbookPackageResult ProvePackage(
         AgentRequiredPackage package, AgentSpellbookProofInput input, IReadOnlyList<AgentCommanderSlot> commanders,
         IReadOnlyList<AgentCardQuantity> deck, bool matchesDeckRevision)
     {
         var result = new AgentSpellbookPackageResult { PackageId = package.Id };
-        AgentSpellbookPackageReason? reason = package.Cards.Any(card => card.Quantity > 1)
-            ? AgentSpellbookPackageReason.QuantityAboveOne
-            : package.RequiredConditions.Count > 0 ? AgentSpellbookPackageReason.RequiredConditionsPresent
-            : null;
+        var reason = GetUnsupportedPackageReason(package);
 
         if (reason is not null)
         {
