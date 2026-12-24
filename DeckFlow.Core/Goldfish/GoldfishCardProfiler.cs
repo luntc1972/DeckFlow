@@ -226,7 +226,8 @@ public static partial class GoldfishCardProfiler
             string line = frontLines[index];
             GoldfishOracle.ReadTier(line, spacecraft, ref minimumCharge);
             frontProfiledLines.Add(ReadLine(profile, fact.TypeLine, line, reads.GetValueOrDefault(index), land is not null && isLand)
-                with { MinimumCharge = minimumCharge });
+                with
+            { MinimumCharge = minimumCharge });
         }
 
         IEnumerable<GoldfishOracleLine> lines = frontProfiledLines;

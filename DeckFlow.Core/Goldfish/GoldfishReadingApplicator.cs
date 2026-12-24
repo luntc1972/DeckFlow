@@ -78,7 +78,8 @@ public static class GoldfishReadingApplicator
         var updated = replacements.ToDictionary(pair => pair.Key, pair => ReplaceLines(pair.Key, pair.Value));
         GoldfishCard Replace(GoldfishCard card) => updated.GetValueOrDefault(card, card);
         return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos),
-            applied.AsReadOnly(), warnings.AsReadOnly()) { AcceptedReadings = accepted.AsReadOnly() };
+            applied.AsReadOnly(), warnings.AsReadOnly())
+        { AcceptedReadings = accepted.AsReadOnly() };
     }
 
     private static bool HasProtectedEffect(GoldfishCard card, int line)
