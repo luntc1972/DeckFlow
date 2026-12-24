@@ -11,22 +11,24 @@ internal sealed class GoldfishGame
 
     internal GoldfishGame(
         GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
-        GoldfishScript? script = null)
+        GoldfishScript? script = null, int rivalDelay = 0)
     {
         Profile = profile;
+        RivalDelay = rivalDelay;
         Statistics = statistics;
         Random policy = PodRules.Stream(seed, game, 1);
         _playerSeat = script?.PlayerSeat ?? policy.Next(PodRules.Rivals + 1);
         Rivals = new GoldfishRival[PodRules.Rivals];
         for (int i = 0; i < Rivals.Length; i++)
         {
-            Rivals[i] = new GoldfishRival(profile, PodRules.Stream(seed, game, i + 2), i, script);
+            Rivals[i] = new GoldfishRival(profile, PodRules.Stream(seed, game, i + 2), i, script, rivalDelay);
         }
 
         _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy, script);
     }
 
     internal PodProfile? Profile { get; }
+    internal int RivalDelay { get; }
     internal GoldfishStatistics? Statistics { get; }
     internal GoldfishRival[] Rivals { get; }
     internal GoldfishPlayer? Player => _player;

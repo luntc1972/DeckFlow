@@ -21,6 +21,10 @@ internal static class GoldfishTool
         var bracket = new Option<int[]>("--bracket", "Bracket 3, 4, or 5. Repeat to compare brackets (default: all three).");
         var games = new Option<int>("--games", () => defaults.Games, "Games per bracket (100–20,000).");
         var seed = new Option<int>("--seed", () => defaults.Seed, "Seed for repeatable runs.");
+        var rivalDelay = new Option<int?>("--rival-delay", "Delay rival win attempts by 0–8 turns. Omit to compare delays of 0, 2 and 4.")
+        {
+            ArgumentHelpName = "0-8",
+        };
         var commander = new Option<string?>("--commander", "Override the commander with the name of a card in the deck.");
         var aiBrief = new Option<bool>("--ai-brief", "Print the AI card reading brief without playing games.");
         var aiCards = new Option<string?>("--ai-cards", "Validate and use readings from this JSON file, then save them.");
@@ -32,6 +36,7 @@ internal static class GoldfishTool
         command.AddOption(bracket);
         command.AddOption(games);
         command.AddOption(seed);
+        command.AddOption(rivalDelay);
         command.AddOption(commander);
 
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
@@ -56,11 +61,18 @@ internal static class GoldfishTool
                 throw new AgentToolInputException("Goldfish games must be between 100 and 20,000.");
             }
 
+            int? delay = parsed.GetValueForOption(rivalDelay);
+            if (delay is < 0 or > 8)
+            {
+                throw new AgentToolInputException("Goldfish rival delay must be between 0 and 8.");
+            }
+
             var options = new GoldfishOptions
             {
                 Brackets = brackets.Length == 0 ? defaults.Brackets : brackets.Distinct().ToArray(),
                 Games = gameCount,
                 Seed = parsed.GetValueForOption(seed),
+                RivalDelay = delay,
             };
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
             var deckSource = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;

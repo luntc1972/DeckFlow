@@ -12,7 +12,7 @@ internal sealed class GoldfishRival
     private readonly int _seat;
     private int _drawn;
 
-    internal GoldfishRival(PodProfile? profile, Random random, int seat, GoldfishScript? script)
+    internal GoldfishRival(PodProfile? profile, Random random, int seat, GoldfishScript? script, int rivalDelay = 0)
     {
         _profile = profile;
         _random = random;
@@ -35,7 +35,7 @@ internal sealed class GoldfishRival
             random.Shuffle(_library);
         }
 
-        WinTurn = script?.RivalWinTurn ?? SampleWinTurn(profile);
+        WinTurn = (script?.RivalWinTurn ?? SampleWinTurn(profile)) + rivalDelay;
         for (int i = 0; i < PodRules.HandSize; i++)
         {
             Draw();

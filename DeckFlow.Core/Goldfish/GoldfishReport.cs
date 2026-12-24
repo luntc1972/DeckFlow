@@ -3,12 +3,15 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Solo results and bracket comparisons for one Commander deck.</summary>
 public sealed class GoldfishReport
 {
-    internal GoldfishReport(PodResult solo, PodResult[] pods, IReadOnlyList<string> unmodelledCardNames, GoldfishCoverage coverage)
+    internal GoldfishReport(PodResult solo, PodResult[] pods, IReadOnlyList<string> unmodelledCardNames, GoldfishCoverage coverage,
+        PodResult[]? pacePods = null, int rivalDelay = 0)
     {
         Solo = solo;
         Pods = Array.AsReadOnly(pods);
         UnmodelledCardNames = unmodelledCardNames;
         Coverage = coverage;
+        PacePods = Array.AsReadOnly(pacePods ?? []);
+        RivalDelay = rivalDelay;
     }
 
     /// <summary>Results against three passive opponents.</summary>
@@ -16,6 +19,12 @@ public sealed class GoldfishReport
 
     /// <summary>Results in the requested bracket order.</summary>
     public IReadOnlyList<PodResult> Pods { get; }
+
+    /// <summary>Bracket results at delays of 2 and 4 when no delay was specified.</summary>
+    public IReadOnlyList<PodResult> PacePods { get; }
+
+    /// <summary>Turns added to rival win attempts in the main bracket results.</summary>
+    public int RivalDelay { get; }
 
     /// <summary>Names of cards without a supported profile.</summary>
     public IReadOnlyList<string> UnmodelledCardNames { get; }

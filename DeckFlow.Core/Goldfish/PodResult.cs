@@ -3,7 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Game outcomes and interaction statistics for one simulation scenario.</summary>
 public sealed class PodResult
 {
-    internal PodResult(int? bracket, GoldfishStatistics statistics, double? podClock)
+    internal PodResult(int? bracket, GoldfishStatistics statistics, double? podClock, double? soloWinRateByPodClock = null, int rivalDelay = 0)
     {
         Bracket = bracket;
         Games = statistics.Games;
@@ -20,6 +20,8 @@ public sealed class PodResult
         WinAttemptsStopped = (double)statistics.Stopped / Games;
         RivalWinsStopped = (double)statistics.RivalWinsStopped / Games;
         PodClock = podClock;
+        SoloWinRateByPodClock = soloWinRateByPodClock;
+        RivalDelay = rivalDelay;
     }
 
     /// <summary>Commander bracket, or null for solo play.</summary>
@@ -66,4 +68,10 @@ public sealed class PodResult
 
     /// <summary>Median first rival win turn against a passive player, or null for solo play.</summary>
     public double? PodClock { get; }
+
+    /// <summary>Share of games won in solo play on or before the pod clock.</summary>
+    public double? SoloWinRateByPodClock { get; }
+
+    /// <summary>Turns added to each rival's first win attempt.</summary>
+    public int RivalDelay { get; }
 }

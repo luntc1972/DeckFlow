@@ -4,7 +4,7 @@ namespace DeckFlow.Core.Goldfish;
 public static class GoldfishSimulator
 {
     /// <summary>Simulates solo games, bracket games and passive pod clocks.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">Games or a requested bracket is out of range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Games, a requested bracket, or the rival delay is out of range.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public static GoldfishReport Run(GoldfishDeck deck, GoldfishOptions options, CancellationToken cancellationToken = default)
     {
@@ -16,17 +16,22 @@ public static class GoldfishSimulator
             throw new ArgumentOutOfRangeException(nameof(options), "Games must be between 100 and 20,000.");
         }
 
-        PodProfile[] profiles = options.Brackets.Select(PodProfile.ForBracket).ToArray();
-        PodResult solo = Simulate(deck, options, null, cancellationToken);
-        var pods = new PodResult[profiles.Length];
-        for (int i = 0; i < pods.Length; i++)
+        if (options.RivalDelay is < 0 or > 8)
         {
-            pods[i] = Simulate(deck, options, profiles[i], cancellationToken);
+            throw new ArgumentOutOfRangeException(nameof(options), "Rival delay must be between 0 and 8.");
         }
 
-        var report = new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage);
+        PodProfile[] profiles = options.Brackets.Select(PodProfile.ForBracket).ToArray();
+        PodResult solo = Simulate(deck, options, null, cancellationToken);
+        int delay = options.RivalDelay ?? 0;
+        var pods = profiles.Select(profile => Simulate(deck, options, profile, cancellationToken, solo, delay)).ToArray();
+        PodResult[] pacePods = options.RivalDelay.HasValue ? [] : new[] { 2, 4 }
+            .SelectMany(pace => profiles.Select(profile => Simulate(deck, options, profile, cancellationToken, solo, pace)))
+            .ToArray();
+
+        var report = new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage, pacePods, delay);
         return deck.Commanders.Concat(deck.Library).Any(card => card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.Proliferate))
-            ? new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage)
+            ? new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage, pacePods, delay)
             { Assumptions = report.Assumptions + " Proliferate does not model loyalty counters." }
             : report;
     }
@@ -41,7 +46,7 @@ public static class GoldfishSimulator
         }
 
         var report = Run(application.Deck, options, cancellationToken);
-        var baseline = Run(deck, options, cancellationToken);
+        var baseline = Run(deck, options with { RivalDelay = options.RivalDelay ?? 0 }, cancellationToken);
         var aiCards = application.Deck.Commanders.Concat(application.Deck.Library)
             .Where(card => card.Lines.Any(line => line.Status == GoldfishLineStatus.AiRead))
             .ToArray();
@@ -56,24 +61,28 @@ public static class GoldfishSimulator
     }
 
     private static PodResult Simulate(
-        GoldfishDeck deck, GoldfishOptions options, PodProfile? profile, CancellationToken cancellationToken)
+        GoldfishDeck deck, GoldfishOptions options, PodProfile? profile, CancellationToken cancellationToken, PodResult? solo = null, int delay = 0)
     {
         var statistics = new GoldfishStatistics();
         var clocks = new int[PodRules.TurnLimit + 2];
         for (int i = 0; i < options.Games; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var game = new GoldfishGame(deck, profile, options.Seed, i, statistics);
+            var game = new GoldfishGame(deck, profile, options.Seed, i, statistics, rivalDelay: delay);
             game.Play();
             if (profile is not null)
             {
-                var passive = new GoldfishGame(null, profile, options.Seed, i, null);
+                var passive = new GoldfishGame(null, profile, options.Seed, i, null, rivalDelay: delay);
                 passive.Play();
                 clocks[passive.Result == GoldfishStatistics.Outcome.RivalWin ? passive.Turn : PodRules.TurnLimit + 1]++;
             }
         }
 
-        return new PodResult(profile?.Bracket, statistics,
-            profile is null ? null : GoldfishStatistics.Quantile(clocks, options.Games, .5));
+        double? clock = profile is null ? null : GoldfishStatistics.Quantile(clocks, options.Games, .5);
+        double? soloWinRateByPodClock = clock is { } turn ? SoloWinRateAtClock(solo!.CumulativeWins, turn) : null;
+        return new PodResult(profile?.Bracket, statistics, clock, soloWinRateByPodClock, delay);
     }
+
+    internal static double SoloWinRateAtClock(IReadOnlyList<double> cumulativeWins, double clock) =>
+        cumulativeWins[Math.Min((int)clock, cumulativeWins.Count) - 1];
 }

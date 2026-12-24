@@ -11,4 +11,7 @@ public sealed record GoldfishOptions
 
     /// <summary>Seed for repeatable games and matched opening shuffles.</summary>
     public int Seed { get; init; } = 1;
+
+    /// <summary>Turns added to rival win attempts, or null to compare delays of 0, 2 and 4.</summary>
+    public int? RivalDelay { get; init; }
 }

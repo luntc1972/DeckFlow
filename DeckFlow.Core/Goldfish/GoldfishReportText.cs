@@ -33,19 +33,41 @@ public static class GoldfishReportText
         text.AppendLine();
         text.AppendLine("Each row shows your results against three simulated opponents. Your typical win turn counts only games you won. The table's clock is when the first opponent typically wins if you do nothing. For that clock, a game with no winner by turn 20 counts as turn 21.");
         text.AppendLine();
+        if (report.RivalDelay != 0)
+        {
+            text.AppendLine(FormattableString.Invariant($"Rival win attempts delayed by {report.RivalDelay} turn(s)."));
+            text.AppendLine();
+        }
+
+        const string soloByClock = "Solo games already won by the table's clock";
         var comparison = report.ReadingComparison;
         string winHeader = comparison is null ? "Win rate (95% interval)" : "Win rate with AI readings (95% interval)";
-        text.Append($"| Bracket | Games | {winHeader} | Your typical win turn (middle half) | Table's clock | No winner by turn 20 |")
+        text.Append($"| Bracket | Games | {winHeader} | Your typical win turn (middle half) | Table's clock |")
+            .Append($" {soloByClock} | No winner by turn 20 |")
             .AppendLine(comparison is null ? "" : " Win rate without AI readings |");
-        text.Append("| --- | ---: | ---: | ---: | ---: | ---: |").AppendLine(comparison is null ? "" : " ---: |");
+        text.Append("| --- | ---: | ---: | ---: | ---: | ---: | ---: |").AppendLine(comparison is null ? "" : " ---: |");
         for (int index = 0; index < report.Pods.Count; index++)
         {
             var pod = report.Pods[index];
             var (lower, upper) = pod.WinRateInterval;
             text.Append(FormattableString.Invariant(
                 $"| {pod.Bracket} | {pod.Games} | {pod.WinRate:0.0%} ({lower:0.0%}–{upper:0.0%}) | {WinTurns(pod)} |"));
-            text.Append(FormattableString.Invariant($" {pod.PodClock:0.#} | {pod.NoResultRate:0.0%} |"));
+            text.Append(FormattableString.Invariant($" {pod.PodClock:0.#} | {pod.SoloWinRateByPodClock:0.0%} | {pod.NoResultRate:0.0%} |"));
             text.AppendLine(comparison is null ? "" : FormattableString.Invariant($" {comparison.PodWinRatesWithoutReadings[index]:0.0%} |"));
+        }
+
+        if (report.PacePods.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine("## Rival pace");
+            text.AppendLine($"| Bracket | Rival delay (turns) | {winHeader} | Table's clock | {soloByClock} |");
+            text.AppendLine("| --- | ---: | ---: | ---: | ---: |");
+            foreach (var pod in report.PacePods)
+            {
+                var (lower, upper) = pod.WinRateInterval;
+                text.Append(FormattableString.Invariant($"| {pod.Bracket} | {pod.RivalDelay} | {pod.WinRate:0.0%} ({lower:0.0%}–{upper:0.0%}) |"));
+                text.AppendLine(FormattableString.Invariant($" {pod.PodClock:0.#} | {pod.SoloWinRateByPodClock:0.0%} |"));
+            }
         }
 
         text.AppendLine();

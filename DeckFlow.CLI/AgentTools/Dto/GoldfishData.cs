@@ -13,6 +13,15 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
     public IReadOnlyList<PodData> Pods { get; } =
         report.Pods.Select((pod, index) => new PodData(pod, report.ReadingComparison?.PodWinRatesWithoutReadings[index])).ToArray();
 
+    /// <inheritdoc cref="GoldfishReport.RivalDelay"/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RivalDelay { get; } = report.RivalDelay;
+
+    /// <inheritdoc cref="GoldfishReport.PacePods"/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PodData>? PacePods { get; } =
+        report.PacePods.Count == 0 ? null : report.PacePods.Select(pod => new PodData(pod, null)).ToArray();
+
     /// <summary>Plain-language descriptions of every AI reading in force.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? AppliedReadings { get; } = report.ReadingComparison?.AppliedReadings;
@@ -90,6 +99,14 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
 
         /// <inheritdoc cref="PodResult.PodClock"/>
         public double? PodClock { get; } = pod.PodClock;
+
+        /// <inheritdoc cref="PodResult.SoloWinRateByPodClock"/>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? SoloWinRateByPodClock { get; } = pod.SoloWinRateByPodClock;
+
+        /// <inheritdoc cref="PodResult.RivalDelay"/>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int RivalDelay { get; } = pod.RivalDelay;
     }
 
     /// <summary>Bounds of the 95% win rate interval.</summary>

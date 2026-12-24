@@ -503,7 +503,7 @@ internal sealed class GoldfishPolicy
 
     private Cost? Reserve(int available)
     {
-        if (Game.Profile is not { } profile || Game.Turn < profile.WinTurns.Mode - 2)
+        if (Game.Profile is not { } profile || Game.Turn < profile.WinTurns.Mode + Game.RivalDelay - 2)
         {
             return null;
         }
