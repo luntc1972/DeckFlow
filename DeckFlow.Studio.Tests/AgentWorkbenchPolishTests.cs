@@ -70,15 +70,26 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         Assert.DoesNotMatch(@"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b", evidence.TextContent);
     }
 
-    /// <summary>T4 fails on the scaffold because cost and markers run together without marker classes.</summary>
+    /// <summary>Checks that preview mana badges and card markers render in separate elements.</summary>
     [Fact]
-    public void DeckCardSeparatesCostAndMarkers()
+    public void DeckCard_PreviewManaCostsAndMarkers_RendersKnownBadgesAndSeparateMarkers()
     {
-        var row = RenderTune().Find(".deck-card-row");
-        Assert.Equal("{3}{G}", row.QuerySelector(".deck-card-cost")?.TextContent);
+        var page = RenderTune();
+        var rows = page.FindAll(".deck-card-row");
+        var row = Assert.Single(rows, candidate => candidate.QuerySelectorAll(".workbench-marker")
+            .Any(marker => marker.TextContent == "Protected"));
+        Assert.Equal(row, rows[0]);
+        Assert.Empty(page.FindAll(".deck-card-cost .mana-first-unknown"));
+        Assert.Equal(3, page.FindAll(".deck-card-cost > [role='img']").Count);
+
+        var cost = Assert.Single(row.QuerySelectorAll(".deck-card-cost > [role='img']"));
+        Assert.Equal("Mana cost: 3 generic, green", cost.GetAttribute("aria-label"));
+        Assert.Equal(new[] { "3", "G" }, cost.QuerySelectorAll(".mana-symbol").Select(badge => badge.TextContent));
+
+        var markers = Assert.Single(row.QuerySelectorAll(".deck-card-markers"));
+        Assert.Equal(cost.ParentElement?.ParentElement, markers.ParentElement);
         Assert.Equal(new[] { "Protected", "Required package" },
-            row.QuerySelectorAll(".workbench-marker").Select(marker => marker.TextContent));
-        Assert.DoesNotContain("}ProtectedRequired", row.TextContent);
+            markers.QuerySelectorAll(".workbench-marker").Select(marker => marker.TextContent));
     }
 
     /// <summary>Checks grouped evaluation rows and budget progress values.</summary>

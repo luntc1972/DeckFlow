@@ -1,0 +1,4 @@
+.card-inspector-name,
+.card-inspector-values dd {
+    overflow-wrap: anywhere;
+}

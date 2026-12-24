@@ -1,0 +1,61 @@
+.mana-cost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-1);
+}
+
+.mana-symbol {
+    --mana-neutral: #d9d9d9;
+    --mana-white: #fff6d5;
+    --mana-blue: #b8dcf5;
+    --mana-black: #c9c0bc;
+    --mana-red: #f6b29c;
+    --mana-green: #aed9b4;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-block-size: 20px;
+    min-inline-size: 20px;
+    max-inline-size: 100%;
+    border: 1px solid var(--studio-control-border);
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--mana-first) 50%, var(--mana-second, var(--mana-first)) 50%);
+    color: #1a1f2e;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.mana-symbol-wide {
+    padding-inline: var(--sp-1);
+}
+
+.mana-first-neutral { --mana-first: var(--mana-neutral); }
+.mana-first-white { --mana-first: var(--mana-white); }
+.mana-first-blue { --mana-first: var(--mana-blue); }
+.mana-first-black { --mana-first: var(--mana-black); }
+.mana-first-red { --mana-first: var(--mana-red); }
+.mana-first-green { --mana-first: var(--mana-green); }
+
+.mana-second-neutral { --mana-second: var(--mana-neutral); }
+.mana-second-white { --mana-second: var(--mana-white); }
+.mana-second-blue { --mana-second: var(--mana-blue); }
+.mana-second-black { --mana-second: var(--mana-black); }
+.mana-second-red { --mana-second: var(--mana-red); }
+.mana-second-green { --mana-second: var(--mana-green); }
+
+.mana-first-unknown {
+    background: var(--studio-surface);
+    color: var(--studio-text);
+}
+
+@media (forced-colors: active) {
+    .mana-symbol {
+        background: Canvas;
+        color: CanvasText;
+        border-color: CanvasText;
+    }
+}

@@ -1,0 +1,33 @@
+@using DeckFlow.Studio.Models.Agent
+
+@{
+    var faces = AgentManaCost.Parse(Value);
+}
+
+@if (faces.Count > 0)
+{
+    var spoken = string.Join(", second face: ",
+        faces.Select(face => string.Join(", ", face.Select(symbol => symbol.SpokenText))));
+    <span class="mana-cost" role="img" aria-label="@($"Mana cost: {spoken}")">
+        @for (var index = 0; index < faces.Count; index++)
+        {
+            @if (index > 0)
+            {
+                <span class="mana-face-separator" aria-hidden="true">//</span>
+            }
+
+            @foreach (var symbol in faces[index])
+            {
+                var first = $"mana-first-{symbol.FirstFill}";
+                var second = symbol.SecondFill is { } fill ? $"mana-second-{fill}" : null;
+                var wide = symbol.Text.Length > 1 ? "mana-symbol-wide" : null;
+                <span class="mana-symbol @first @second @wide" aria-hidden="true">@symbol.Text</span>
+            }
+        }
+    </span>
+}
+
+@code {
+    /// <summary>Gets the stored mana cost, including both faces when present.</summary>
+    [Parameter] public string? Value { get; init; }
+}

@@ -382,8 +382,11 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         var card = new AgentDeckCardRow("Example", 1, AgentZone.MainDeck, "", "", flag, flag, false);
         var inspector = Render<CardInspector>(p => p.Add(x => x.Card, card));
 
-        Assert.Equal(protection, inspector.Find("dt:nth-of-type(5) + dd").TextContent.Trim());
-        Assert.Equal(package, inspector.Find("dt:nth-of-type(6) + dd").TextContent.Trim());
+        var labels = inspector.FindAll("dt");
+        Assert.Equal(protection, Assert.Single(labels, label => label.TextContent == "Protection")
+            .NextElementSibling!.TextContent.Trim());
+        Assert.Equal(package, Assert.Single(labels, label => label.TextContent == "Package membership")
+            .NextElementSibling!.TextContent.Trim());
     }
 
     /// <summary>Checks empty deck and inspector messages.</summary>

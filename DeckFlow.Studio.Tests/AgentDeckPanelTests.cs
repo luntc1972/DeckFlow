@@ -3,6 +3,7 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Studio.Models.Agent;
+using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
 
 namespace DeckFlow.Studio.Tests;
@@ -194,6 +195,143 @@ public sealed class AgentDeckPanelTests : BunitContext
         Assert.Equal(new[] { "<script> (1)" }, GroupTitles(panel));
         Assert.Contains("<img>", panel.Find(".deck-card-button").TextContent);
         Assert.Empty(panel.FindAll("img, script"));
+    }
+
+    /// <summary>Checks visual badges and one spoken name for both faces in each list mode.</summary>
+    [Theory]
+    [InlineData("Type", AgentCardDetailState.Available, 1)]
+    [InlineData("Role", AgentCardDetailState.Available, 2)]
+    [InlineData("Categories", AgentCardDetailState.Available, 1)]
+    [InlineData("Type", AgentCardDetailState.NotStored, 1)]
+    public void ManaCost_SplitCostInEachListMode_RendersHiddenBadgesAndOneAccessibleName(
+        string mode, AgentCardDetailState detailState, int expectedRows)
+    {
+        var panel = Render<DeckPanel>(p => p.Add(x => x.CardDetailState, detailState)
+            .Add(x => x.GroupMode, mode)
+            .Add(x => x.CategoryDataAvailable, true)
+            .Add(x => x.Cards, [Row("Split Card", AgentZone.MainDeck, 1) with
+            {
+                ManaCost = "{1}{W/U} // {G/P}",
+                Categories = ["Favorites"]
+            }]));
+
+        var rows = panel.FindAll(".deck-card-row");
+        Assert.Equal(expectedRows, rows.Count);
+        Assert.All(rows, row =>
+        {
+            var cost = Assert.Single(row.QuerySelectorAll(".deck-card-cost > [role='img']"));
+            Assert.Equal("Mana cost: 1 generic, white or blue, second face: green or 2 life",
+                cost.GetAttribute("aria-label"));
+            Assert.Equal(new[] { "1", "W/U", "//", "G/P" }, cost.Children.Select(element => element.TextContent));
+            Assert.All(cost.Children, element => Assert.Equal("true", element.GetAttribute("aria-hidden")));
+            Assert.Equal(3, cost.QuerySelectorAll(".mana-symbol").Length);
+            Assert.Single(cost.QuerySelectorAll(".mana-symbol.mana-first-white.mana-second-blue"));
+        });
+    }
+
+    /// <summary>Checks that empty and unknown costs leave no wrapper or accessible name.</summary>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("{W}", true)]
+    public void ManaCost_EmptyOrUnknownCost_OmitsCost(string value, bool unknown)
+    {
+        var panel = Render<DeckPanel>(p => p.Add(x => x.Cards, [Row("Card", AgentZone.MainDeck, 1) with
+        {
+            ManaCost = value,
+            ManaCostUnknown = unknown
+        }]));
+
+        Assert.Empty(panel.FindAll(".deck-card-cost, .mana-cost"));
+    }
+
+    /// <summary>Checks that markup characters in an unknown token only appear as text.</summary>
+    [Fact]
+    public void ManaCost_MarkupInUnknownToken_EncodesTextAndUsesFixedClasses()
+    {
+        const string token = "<img src=x onerror=alert(1)>";
+        var panel = Render<DeckPanel>(p => p.Add(x => x.Cards, [Row("Card", AgentZone.MainDeck, 1) with
+        {
+            ManaCost = $"{{{token}}}"
+        }]));
+
+        var cost = panel.Find(".deck-card-cost > [role='img']");
+        var badge = Assert.Single(cost.Children);
+        Assert.Equal(token, badge.TextContent);
+        Assert.Equal($"Mana cost: symbol {token}", cost.GetAttribute("aria-label"));
+        Assert.Equal(new[] { "mana-first-unknown", "mana-symbol", "mana-symbol-wide" },
+            badge.ClassList.OrderBy(value => value, StringComparer.Ordinal));
+        Assert.Empty(cost.QuerySelectorAll("img, [style], [onerror]"));
+        Assert.False(cost.HasAttribute("style"));
+    }
+
+    /// <summary>Checks that owner categories depend on the deck, even if filtering hides categorized cards.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Inspector_FilteredDeck_ShowsCategoryRowOnlyWhenDeckHasCategories(bool categorized)
+    {
+        var plain = Row("Plain card", AgentZone.MainDeck, 1);
+        var other = Row("Other card", AgentZone.MainDeck, 1) with
+        {
+            Categories = categorized ? ["Utility"] : [" "]
+        };
+        var panel = Render<DeckPanel>(p => p.Add(x => x.Cards, [plain, other])
+            .Add(x => x.CardDetailState, AgentCardDetailState.Available));
+
+        panel.Find("input[type=search]").Input("Plain card");
+        var card = Assert.Single(panel.FindAll("button.deck-card-button"), button => button.TextContent.Contains("Plain card"));
+        card.Click();
+
+        Assert.Equal("true", panel.Find("button.deck-card-button").GetAttribute("aria-pressed"));
+        Assert.Empty(JSInterop.Invocations);
+        var labels = panel.FindAll(".card-inspector-values dt");
+        if (categorized)
+        {
+            var categories = Assert.Single(labels, label => label.TextContent == "My categories");
+            Assert.Equal("Uncategorized", categories.NextElementSibling!.TextContent);
+        }
+        else
+        {
+            Assert.DoesNotContain(labels, label => label.TextContent == "My categories");
+        }
+    }
+
+    /// <summary>Checks that inspector facts come from the displayed revision regardless of the deck detail state.</summary>
+    [Theory]
+    [InlineData(AgentCardDetailState.Available)]
+    [InlineData(AgentCardDetailState.NotStored)]
+    [InlineData(AgentCardDetailState.Unreadable)]
+    public void Inspector_CardOnlyInOlderRevision_ShowsItsStoredDetails(AgentCardDetailState detailState)
+    {
+        var historicalEntry = new AgentRunDeckEntry
+        {
+            CardId = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            Name = "Earlier card",
+            Quantity = 1,
+            Zone = AgentZone.MainDeck,
+            TypeLine = "Creature — Bird",
+            ManaCost = "{W}",
+            Roles = [CutLabRoleKeys.Residual],
+            Categories = ["Favorites"]
+        };
+        var details = new Dictionary<Guid, AgentRunDeckEntry>
+        {
+            [historicalEntry.CardId] = historicalEntry
+        };
+        var historical = AgentDeckRowMapper.Map([historicalEntry], details, protectedCards: null, requiredCards: null);
+        var current = Render<DeckPanel>(p => p.Add(x => x.Cards, [Row("Current card", AgentZone.MainDeck, 1)]));
+        var panel = Render<DeckPanel>(p => p.Add(x => x.Cards, historical).Add(x => x.CardDetailState, detailState));
+
+        Assert.DoesNotContain(current.FindAll("button.deck-card-button"), button => button.TextContent.Contains("Earlier card"));
+        Assert.Single(panel.FindAll("button.deck-card-button"), button => button.TextContent.Contains("Earlier card")).Click();
+
+        Assert.Equal("Earlier card", panel.Find(".card-inspector-name").TextContent);
+        Assert.Equal("Mana cost: white", panel.Find(".card-inspector-values [role=img]").GetAttribute("aria-label"));
+        var labels = panel.FindAll(".card-inspector-values dt");
+        Assert.Equal("Creature — Bird", Assert.Single(labels, label => label.TextContent == "Type").NextElementSibling!.TextContent);
+        Assert.Equal("Other", Assert.Single(labels, label => label.TextContent == "Roles").NextElementSibling!.TextContent);
+        Assert.Equal("Favorites", Assert.Single(labels, label => label.TextContent == "My categories").NextElementSibling!.TextContent);
     }
 
     private static AngleSharp.Dom.IElement CommanderList(IRenderedComponent<DeckPanel> panel) =>

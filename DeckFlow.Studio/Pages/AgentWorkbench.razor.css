@@ -167,7 +167,7 @@ a:focus-visible {
 
     .deck-panel ::deep .deck-card-cost {
         margin-inline-start: auto;
-        white-space: nowrap;
+        min-inline-size: 0;
     }
 
     .deck-panel ::deep .deck-card-markers {

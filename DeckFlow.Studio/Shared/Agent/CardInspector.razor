@@ -1,14 +1,34 @@
+@using DeckFlow.Core.CutLab
 @using DeckFlow.Studio.Models.Agent
 
 <h3>Card inspector</h3>
 @if (Card is { } card)
 {
-    <h4>@card.Name</h4>
-    <dl>
+    <h4 class="card-inspector-name">@card.Name</h4>
+    <dl class="card-inspector-values">
         <dt>Zone</dt><dd>@AgentDisplayText.Format(card.Zone)</dd>
         <dt>Quantity</dt><dd>@card.Quantity</dd>
-        <dt>Type</dt><dd>@Available(card.TypeGroup)</dd>
-        <dt>Mana cost</dt><dd>@Available(card.ManaCost)</dd>
+        <dt>Type</dt><dd>@Available(card.TypeLine)</dd>
+        <dt>Mana cost</dt>
+        <dd>
+            @if (card.ManaCostUnknown)
+            {
+                @("Not available")
+            }
+            else if (string.IsNullOrWhiteSpace(card.ManaCost))
+            {
+                @("No mana cost")
+            }
+            else
+            {
+                <ManaCost Value="@card.ManaCost" />
+            }
+        </dd>
+        <dt>Roles</dt><dd>@FormatRoles(card.Roles)</dd>
+        @if (HasOwnerCategories)
+        {
+            <dt>My categories</dt><dd>@FormatCategories(card.Categories)</dd>
+        }
         <dt>Protection</dt><dd>@(card.IsProtected switch { true => "Protected", false => "Not protected", null => "Not available" })</dd>
         <dt>Package membership</dt><dd>@(card.IsRequired switch { true => "Required package", false => "Not in a required package", null => "Not available" })</dd>
     </dl>
@@ -22,5 +42,22 @@ else
     /// <summary>Gets or sets the selected card, if any.</summary>
     [Parameter] public AgentDeckCardRow? Card { get; set; }
 
+    /// <summary>Gets whether any card in the displayed deck has an owner category.</summary>
+    [Parameter] public bool HasOwnerCategories { get; init; }
+
     private static string Available(string? value) => string.IsNullOrWhiteSpace(value) ? "Not available" : value;
+
+    private static string FormatRoles(IReadOnlyList<string>? roles)
+    {
+        var stored = (roles ?? []).Where(role => !string.IsNullOrWhiteSpace(role)).ToArray();
+        var ordered = CutLabRoleKeys.Floored.Concat(CutLabRoleKeys.Floorless).Append(CutLabRoleKeys.Residual)
+            .Intersect(stored, StringComparer.Ordinal).Union(stored, StringComparer.Ordinal);
+        return Available(string.Join(", ", ordered.Select(CutLabRoleAssigner.DisplayLabelFor)));
+    }
+
+    private static string FormatCategories(IReadOnlyList<string>? categories)
+    {
+        var names = string.Join(", ", (categories ?? []).Where(category => !string.IsNullOrWhiteSpace(category)));
+        return names.Length == 0 ? "Uncategorized" : names;
+    }
 }
