@@ -5,11 +5,11 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _policy, GoldfishCombos _combos)
 {
-    private GoldfishGame Game => _player.Game;
+    private IGoldfishDriver Driver => _player.Driver;
 
     internal void Resolve(GoldfishCard spell, Trigger trigger = Trigger.Resolution, int charge = 0, bool free = false)
     {
-        if (Game.Finished)
+        if (Driver.Finished)
         {
             return;
         }
@@ -66,7 +66,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         }
 
         _player.Shuffle();
-        for (int i = 0; i < found && !Game.Finished; i++)
+        for (int i = 0; i < found && !Driver.Finished; i++)
         {
             int id = chosen[i];
             if (i < spell.LandsToBattlefield)

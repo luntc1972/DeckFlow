@@ -36,9 +36,9 @@ internal sealed partial class GoldfishPlayer
     private int _remaining;
     private int _lastTurn;
 
-    internal GoldfishPlayer(GoldfishGame game, GoldfishDeck deck, Random shuffle, Random policy, GoldfishScript? script)
+    internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, GoldfishScript? script)
     {
-        Game = game;
+        Driver = driver;
         _cards = deck.Commanders.Concat(deck.Library).ToArray();
         _hasCommanderEvents = _cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
         _hasFirstChargeEvents = _cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
@@ -76,7 +76,7 @@ internal sealed partial class GoldfishPlayer
         Policy = new GoldfishPolicy(this, deck.Combos);
     }
 
-    internal GoldfishGame Game { get; }
+    internal IGoldfishDriver Driver { get; }
     internal Random PolicyRandom { get; }
     internal GoldfishMana Mana { get; }
     internal GoldfishPolicy Policy { get; }
@@ -167,53 +167,53 @@ internal sealed partial class GoldfishPlayer
     {
         BeginTriggerTurn();
         AfterCombat = false;
-        _lastTurn = Game.Turn;
+        _lastTurn = Driver.Turn;
         foreach (Permanent permanent in Board)
         {
             permanent.Tapped = false;
         }
 
         Fire(Trigger.TurnStart);
-        if (Game.Finished)
+        if (Driver.Finished)
         {
             return;
         }
 
         Draw(1);
-        int landPlays = !Game.Finished && Policy.PlayLand() ? 1 : 0;
-        while (!Game.Finished)
+        int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
+        while (!Driver.Finished)
         {
             PlayAdditionalLands(ref landPlays);
-            if (Game.Finished || !Policy.CastNext())
+            if (Driver.Finished || !Policy.CastNext())
             {
                 break;
             }
         }
 
-        if (!Game.Finished)
+        if (!Driver.Finished)
         {
             Policy.Activate();
         }
 
-        if (!Game.Finished)
+        if (!Driver.Finished)
         {
             GoldfishStation.Play(this, beforeCombat: true);
             PlayAdditionalLands(ref landPlays);
             GoldfishCombat.Attack(this);
         }
 
-        if (!Game.Finished)
+        if (!Driver.Finished)
         {
             GoldfishStation.Play(this, beforeCombat: false);
             AfterCombat = true;
             Policy.ActivateCreatureTaps();
-            while (!Game.Finished && ((HasLegendaryCreatureMana && Mana.CanTapLegendaryCreature && Policy.CastNext())
+            while (!Driver.Finished && ((HasLegendaryCreatureMana && Mana.CanTapLegendaryCreature && Policy.CastNext())
                 || (HasConvoke && Policy.CastNext(convokeOnly: true))))
             {
                 PlayAdditionalLands(ref landPlays);
             }
             PlayAdditionalLands(ref landPlays);
-            while (_playableExile is { Count: > 0 } && !Game.Finished && Policy.CastNext(exileOnly: true))
+            while (_playableExile is { Count: > 0 } && !Driver.Finished && Policy.CastNext(exileOnly: true))
             {
                 PlayAdditionalLands(ref landPlays);
             }
@@ -257,8 +257,7 @@ internal sealed partial class GoldfishPlayer
 
         if (lifeLoss > 0)
         {
-            Game.Life -= lifeLoss;
-            Game.CheckLife();
+            Driver.ChangeLife(-(double)lifeLoss, checkForLoss: true);
         }
 
         ResolveTriggers();
@@ -296,19 +295,19 @@ internal sealed partial class GoldfishPlayer
             tapped = false;
         }
 
-        Board.Add(new Permanent(Card(id), id, Game.Turn, true, tapped, 0));
+        Board.Add(new Permanent(Card(id), id, Driver.Turn, true, tapped, 0));
         Fire(Trigger.Landfall);
     }
 
     internal bool Cast(int id, bool free = false)
     {
-        if (Game.Finished || Game.Life <= GoldfishPolicy.LifeLoss(Card(id)))
+        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(Card(id)))
         {
             return false;
         }
 
         TakeFromOrigin(id);
-        if (Game.Finished || Game.Counter(Card(id), id < CommanderCount))
+        if (Driver.Finished || Driver.AnswerSpell(Card(id), id < CommanderCount))
         {
             return false;
         }
@@ -358,7 +357,7 @@ internal sealed partial class GoldfishPlayer
         Permanent? permanent = null;
         if (card.IsPermanent)
         {
-            permanent = new Permanent(card, id, Game.Turn, false, entersTapped, card.Power);
+            permanent = new Permanent(card, id, Driver.Turn, false, entersTapped, card.Power);
             permanent.Charge = charge;
             permanent.PowerCounters = powerCounters;
             permanent.Power += powerCounters;
@@ -389,16 +388,16 @@ internal sealed partial class GoldfishPlayer
             CommanderEnteredOrAttacked(permanent);
         }
 
-        if (!card.IsPermanent && card.IsSweeper && !Game.Finished)
+        if (!card.IsPermanent && card.IsSweeper && !Driver.Finished)
         {
-            Game.Sweep();
+            Driver.SweepBattlefield();
         }
     }
 
     internal Permanent CopyAttacking(Permanent original)
     {
         GoldfishCard card = original.Card;
-        var copy = new Permanent(card, -1, Game.Turn, false, true, card.Power) { LeavesAfterCombat = true };
+        var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power) { LeavesAfterCombat = true };
         GoldfishStation.AddEntryCharge(this, copy);
         Board.Add(copy);
         CreatureEntered(copy);
@@ -460,7 +459,7 @@ internal sealed partial class GoldfishPlayer
 
         // A token created by an effect was not present when the event occurred.
         int count = Board.Count;
-        for (int i = 0; i < count && !Game.Finished; i++)
+        for (int i = 0; i < count && !Driver.Finished; i++)
         {
             Permanent source = Board[i];
             if (!source.Land)
@@ -510,10 +509,7 @@ internal sealed partial class GoldfishPlayer
         if (permanent.Id >= 0 && permanent.Id < CommanderCount)
         {
             CommanderInPlay[permanent.Id] = false;
-            if (Game.Statistics is { } stats)
-            {
-                stats.CommanderRemovals++;
-            }
+            Driver.RecordCommanderRemoval();
         }
     }
 

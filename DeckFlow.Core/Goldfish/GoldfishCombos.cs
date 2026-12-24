@@ -1,5 +1,4 @@
 using static DeckFlow.Core.Goldfish.GoldfishCard;
-using static DeckFlow.Core.Goldfish.GoldfishStatistics;
 
 namespace DeckFlow.Core.Goldfish;
 
@@ -89,7 +88,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
     internal bool TryWin()
     {
-        if (_lastAttempt == player.Game.Turn || _attempts.Count == 0)
+        if (_lastAttempt == player.Driver.Turn || _attempts.Count == 0)
         {
             return false;
         }
@@ -97,6 +96,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         Span<int> pending = stackalloc int[5];
         Span<int> pieces = stackalloc int[5];
         Span<int> tapPieces = stackalloc int[5];
+        List<GoldfishPlayer.Permanent>? boardPieces = null;
         foreach (Attempt combo in _attempts)
         {
             int pieceCount = 0;
@@ -105,8 +105,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             int generic = 0;
             int life = 0;
             bool ready = true;
-            GoldfishPlayer.Permanent? boardTarget = null;
-            int handTarget = -1;
+            boardPieces?.Clear();
             _symbols.Clear();
             foreach (string piece in combo.CardNames)
             {
@@ -134,10 +133,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                         tapPieces[tapCount++] = id;
                     }
 
-                    if (!permanent.Land)
-                    {
-                        boardTarget ??= permanent;
-                    }
+                    (boardPieces ??= new()).Add(permanent);
                     continue;
                 }
 
@@ -148,11 +144,6 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 {
                     ready = false;
                     break;
-                }
-
-                if (card.IsPermanent && handTarget < 0)
-                {
-                    handTarget = id;
                 }
 
                 generic += pieceCost.Generic + player.Tax(id);
@@ -185,32 +176,13 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 return true;
             }
 
-            _lastAttempt = player.Game.Turn;
+            _lastAttempt = player.Driver.Turn;
             for (int i = 0; i < handPieces; i++)
             {
                 player.TakeFromOrigin(pending[i]);
             }
 
-            var stopped = player.Game.Finished ? GoldfishRival.Answer.Blank
-                : player.Game.StopCombo(boardTarget is not null || handTarget >= 0);
-            if (stopped == GoldfishRival.Answer.Removal && boardTarget is not null)
-            {
-                player.Remove(boardTarget);
-            }
-
-            for (int i = 0; i < handPieces && !player.Game.Finished; i++)
-            {
-                int id = pending[i];
-                if ((stopped == GoldfishRival.Answer.Counterspell && i == 0)
-                    || (stopped == GoldfishRival.Answer.Removal && boardTarget is null && id == handTarget))
-                {
-                    continue;
-                }
-
-                player.Resolve(id);
-            }
-
-            if (!player.Game.Finished && stopped == GoldfishRival.Answer.Blank)
+            if (player.Driver.ResolveComboPieces(pending[..handPieces], boardPieces))
             {
                 if (combo.MinimumCharge > 0)
                 {
@@ -221,7 +193,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     }
                 }
 
-                player.Game.Result = Outcome.Combo;
+                player.Driver.WinByCombo();
             }
 
             return true;

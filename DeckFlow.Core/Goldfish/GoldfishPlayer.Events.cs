@@ -1,5 +1,4 @@
 using static DeckFlow.Core.Goldfish.GoldfishCard;
-using static DeckFlow.Core.Goldfish.GoldfishStatistics;
 
 namespace DeckFlow.Core.Goldfish;
 
@@ -29,9 +28,9 @@ internal sealed partial class GoldfishPlayer
         _cardsDrawn = 0;
     }
 
-    private void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0)
+    internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0)
     {
-        if (_pendingTriggers is null || Game.Finished)
+        if (_pendingTriggers is null || Driver.Finished)
         {
             return;
         }
@@ -101,7 +100,7 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        while (!Game.Finished && _pendingTriggers.TryDequeue(out var pending))
+        while (!Driver.Finished && _pendingTriggers.TryDequeue(out var pending))
         {
             _triggerPath = _triggerPaths.Count;
             _triggerPaths.Add((pending.Source, pending.EffectIndex, pending.Parent));
@@ -115,7 +114,7 @@ internal sealed partial class GoldfishPlayer
 
     private void FireSourceEvent(Permanent source, Trigger trigger)
     {
-        if (_pendingTriggers is null || _triggerEvents >= TriggerEventLimit || Game.Finished
+        if (_pendingTriggers is null || _triggerEvents >= TriggerEventLimit || Driver.Finished
             || !source.Card.Effects.Any(effect => effect.Trigger == trigger))
         {
             return;
@@ -128,7 +127,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void UseClues()
     {
-        for (int used = 0; used < 5 && Clues > 0 && !Game.Finished && _triggerEvents < TriggerEventLimit; used++)
+        for (int used = 0; used < 5 && Clues > 0 && !Driver.Finished && _triggerEvents < TriggerEventLimit; used++)
         {
             if (TopCard < 0 || !Mana.Pay(ClueCost))
             {
@@ -137,7 +136,7 @@ internal sealed partial class GoldfishPlayer
 
             Clues--;
             Fire(Trigger.ClueSacrificed);
-            if (!Game.Finished)
+            if (!Driver.Finished)
             {
                 Draw(1);
             }
@@ -164,7 +163,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        for (int i = 0; i < repetitions && !Game.Finished; i++)
+        for (int i = 0; i < repetitions && !Driver.Finished; i++)
         {
             foreach (var permanent in permanents)
             {
@@ -184,14 +183,7 @@ internal sealed partial class GoldfishPlayer
                 }
             }
 
-            foreach (var rival in Game.Rivals)
-            {
-                if (rival.Alive && rival.Poison > 0)
-                {
-                    rival.Poison++;
-                }
-            }
-            Game.CheckOpponents(GoldfishStatistics.Outcome.Combat);
+            Driver.ProliferatePoison();
         }
     }
 
@@ -273,7 +265,7 @@ internal sealed partial class GoldfishPlayer
 
         foreach (int id in exiled)
         {
-            if (Game.Finished)
+            if (Driver.Finished)
             {
                 break;
             }
@@ -313,7 +305,7 @@ internal sealed partial class GoldfishPlayer
 
         foreach (int id in lands)
         {
-            if (Game.Finished)
+            if (Driver.Finished)
             {
                 break;
             }
@@ -330,7 +322,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void RemoveCreatures(IReadOnlyList<Permanent> dying)
     {
-        if (_triggerEvents < TriggerEventLimit && !Game.Finished)
+        if (_triggerEvents < TriggerEventLimit && !Driver.Finished)
         {
             // Queue every listener before anything leaves, including the creatures about to die.
             Comparison<Permanent> byCard = (left, right) => Policy.Compare(left.Id, right.Id);
@@ -365,7 +357,7 @@ internal sealed partial class GoldfishPlayer
     {
         if (amount > 0)
         {
-            Game.Life += amount;
+            Driver.ChangeLife(amount, checkForLoss: false);
             QueueTrigger(Trigger.LifeGained, amount: amount);
             ResolveTriggers();
         }
@@ -373,38 +365,11 @@ internal sealed partial class GoldfishPlayer
 
     internal void Drain(Effect effect, int amount)
     {
-        GoldfishRival? target = null;
-        if (effect.Kind == EffectKind.TargetOpponentLifeLoss)
+        if (Driver.DrainOpponents(effect.Kind == EffectKind.TargetOpponentLifeLoss, amount) is not int lost)
         {
-            foreach (GoldfishRival rival in Game.Rivals)
-            {
-                if (rival.Alive && (target is null || rival.Life < target.Life))
-                {
-                    target = rival;
-                }
-            }
-
-            if (target is null)
-            {
-                return;
-            }
+            return;
         }
 
-        int lost = 0;
-        foreach (GoldfishRival rival in Game.Rivals)
-        {
-            if (rival.Alive && (target is null || target == rival))
-            {
-                rival.Life -= amount;
-                lost += amount;
-                if (amount > 0)
-                {
-                    QueueTrigger(Trigger.OpponentLifeLost, amount: amount);
-                }
-            }
-        }
-
-        Game.CheckOpponents(Outcome.Drain);
         GainLife(effect.GainLifeLost ? lost : effect.DrainLifeGain);
         ResolveTriggers();
     }
@@ -448,7 +413,7 @@ internal sealed partial class GoldfishPlayer
 
     private void PlayAdditionalLands(ref int landPlays)
     {
-        if (landPlays == 0 && !Game.Finished
+        if (landPlays == 0 && !Driver.Finished
             && (PlayExiledLand() || (CanPlayLandFromTop() && Policy.PlayLand())))
         {
             landPlays++;
@@ -459,7 +424,7 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        while (!Game.Finished)
+        while (!Driver.Finished)
         {
             int additional = AdditionalLandPlays();
             if (additional == 0 || landPlays >= 1 + additional || !Policy.PlayLand())

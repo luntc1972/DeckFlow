@@ -85,7 +85,7 @@ public sealed class GoldfishEntersOrAttacksTests
 
         Assert.Equal(distinct, player.Board.Any(permanent => permanent.Card.Name == recruit.Name));
         Assert.Equal(!distinct, player.Hand.Contains(8));
-        Assert.Equal(attack ? (double)spock.Power : 0, player.Game.Rivals.Sum(rival => 40 - rival.Life));
+        Assert.Equal(attack ? (double)spock.Power : 0, ((GoldfishGame)player.Driver).Rivals.Sum(rival => 40 - rival.Life));
     }
 
     [Theory]
@@ -105,7 +105,7 @@ public sealed class GoldfishEntersOrAttacksTests
         TriggerSpock(player, spock, attack);
 
         Assert.Equal(1, observer.Charge);
-        Assert.Equal(1, player.Game.Statistics!.Counters);
+        Assert.Equal(1, ((GoldfishGame)player.Driver).Statistics!.Counters);
         Assert.DoesNotContain(player.Board, permanent => permanent.Card.Name == recruit.Name);
         Assert.Empty(player.Hand);
     }
@@ -166,7 +166,7 @@ public sealed class GoldfishEntersOrAttacksTests
         player.Resolve(0);
 
         Assert.Single(player.Board, permanent => permanent.Card.Name == merchant.Name);
-        Assert.All(player.Game.Rivals, rival => Assert.Equal(38d, rival.Life));
+        Assert.All(((GoldfishGame)player.Driver).Rivals, rival => Assert.Equal(38d, rival.Life));
     }
 
     [Theory]

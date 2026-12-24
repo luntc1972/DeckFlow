@@ -17,7 +17,7 @@ internal static class GoldfishEffects
         {
             card = card with { CreatureSubtypes = subtypes };
         }
-        var token = new GoldfishPlayer.Permanent(card, -1, player.Game.Turn, false, attacking, power)
+        var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power)
         { LeavesAtEndOfTurn = attacking };
         player.Board.Add(token);
         player.CreatureEntered(token);
@@ -28,7 +28,7 @@ internal static class GoldfishEffects
     {
         foreach (Effect effect in card.Effects)
         {
-            if (!Matches(effect.Trigger, trigger) || player.Game.Finished
+            if (!Matches(effect.Trigger, trigger) || player.Driver.Finished
                 || (source?.Charge ?? 0) < effect.MinimumCharge || (free && effect.AmountFromX))
             {
                 continue;
@@ -76,7 +76,7 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.Draw:
                 player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
-                if (!player.Game.Finished && effect.LandFollowup is { } lands)
+                if (!player.Driver.Finished && effect.LandFollowup is { } lands)
                 {
                     ApplyEffect(player, lands, source);
                 }
@@ -94,7 +94,7 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.LandsFromHand:
-                for (int i = 0; i < amount && !player.Game.Finished; i++)
+                for (int i = 0; i < amount && !player.Driver.Finished; i++)
                 {
                     if (!player.Policy.PutLandFromHand(effect.LandsEnterTapped))
                     {
@@ -122,7 +122,7 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Afterlife:
-                for (int i = 0; i < amount && !player.Game.Finished; i++)
+                for (int i = 0; i < amount && !player.Driver.Finished; i++)
                 {
                     CreateToken(player, 1, evasive: true);
                 }
@@ -136,7 +136,7 @@ internal static class GoldfishEffects
                             && payoff.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters));
                     if (tokens)
                     {
-                        for (int i = 0; i < amount && !player.Game.Finished; i++)
+                        for (int i = 0; i < amount && !player.Driver.Finished; i++)
                         {
                             CreateToken(player, 1);
                         }
@@ -154,8 +154,7 @@ internal static class GoldfishEffects
                 player.GainLife(amount);
                 break;
             case EffectKind.LifeLoss:
-                player.Game.Life -= amount;
-                player.Game.CheckLife();
+                player.Driver.ChangeLife(-(double)amount, checkForLoss: true);
                 break;
             case EffectKind.OpponentLifeLoss:
             case EffectKind.TargetOpponentLifeLoss:

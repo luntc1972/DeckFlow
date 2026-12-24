@@ -61,7 +61,7 @@ public sealed class GoldfishStationTests
 
         Assert.True(crew.Tapped);
         Assert.True(ship.Creature);
-        Assert.Equal((double)damage, player.Game.Rivals.Sum(rival => 40 - rival.Life));
+        Assert.Equal((double)damage, ((GoldfishGame)player.Driver).Rivals.Sum(rival => 40 - rival.Life));
         if (!haste)
         {
             var readyShip = Add(player, Ship(), entered: -1);

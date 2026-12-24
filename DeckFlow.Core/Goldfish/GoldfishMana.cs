@@ -37,7 +37,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     internal bool Enables(Cost cost, Mana source)
     {
         Refresh();
-        int life = (int)Math.Ceiling(player.Game.Life) - 1;
+        int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         if (cost.Generic + cost.Symbols.Count > Total() + source.Amount
             || ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life))
         {
@@ -66,8 +66,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             }
         }
 
-        if ((effectLife > 0 && player.Game.Life <= effectLife)
-            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Game.Life) - 1 - effectLife, manaSources))
+        if ((effectLife > 0 && player.Driver.Life <= effectLife)
+            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife, manaSources))
         {
             return false;
         }
@@ -116,7 +116,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             }
         }
 
-        player.Game.Life -= cost.Life;
+        player.Driver.ChangeLife(-(double)cost.Life, checkForLoss: false);
         return true;
     }
 
@@ -129,7 +129,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         Refresh(unavailable);
-        int life = (int)Math.Ceiling(player.Game.Life) - 1;
+        int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         if (life < effectLife || CanPay(cost, tax, reserve, life - effectLife))
         {
             return null;
@@ -184,7 +184,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     {
         foreach (int id in rituals)
         {
-            if (player.Game.Finished || !Pay(player.Card(id).CastingCost, unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
+            if (player.Driver.Finished || !Pay(player.Card(id).CastingCost, unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
                 || !player.Cast(id))
             {
                 return false;

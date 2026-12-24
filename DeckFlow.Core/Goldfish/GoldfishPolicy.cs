@@ -7,7 +7,7 @@ internal sealed class GoldfishPolicy
 {
     private readonly GoldfishPlayer _player;
     private readonly GoldfishCombos _combos;
-    private GoldfishGame Game => _player.Game;
+    private IGoldfishDriver Driver => _player.Driver;
 
     internal GoldfishPolicy(GoldfishPlayer player, IReadOnlyList<GoldfishCombo> combos)
     {
@@ -148,7 +148,7 @@ internal sealed class GoldfishPolicy
         if (best < 0 && _player.Hand.Any(id => _player.Card(id).RitualMana.Amount > 0))
         {
             best = FindSpell(available, reserve, useRituals: true, out var rituals, exileOnly, convokeOnly);
-            if (rituals is not null && (!_player.Mana.CastRituals(rituals) || Game.Finished))
+            if (rituals is not null && (!_player.Mana.CastRituals(rituals) || Driver.Finished))
             {
                 return true;
             }
@@ -244,7 +244,7 @@ internal sealed class GoldfishPolicy
         card.IsModelled && CanConsider(id, card) && Score(id, card) > 0;
 
     private bool CanConsider(int id, GoldfishCard card) =>
-        !card.IsLand && Game.Life > LifeLoss(card) && card.RitualMana.Amount == 0 && !IsHeldAnswer(card) && (!IsPiece(id) || card.IsPermanent);
+        !card.IsLand && Driver.Life > LifeLoss(card) && card.RitualMana.Amount == 0 && !IsHeldAnswer(card) && (!IsPiece(id) || card.IsPermanent);
 
     internal static int LifeLoss(GoldfishCard card)
     {
@@ -288,7 +288,7 @@ internal sealed class GoldfishPolicy
                 }
 
                 ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
-                while (used < 5 && !Game.Finished && !permanent.Removed
+                while (used < 5 && !Driver.Finished && !permanent.Removed
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent) && !WouldAttackForLethal(permanent))))
                 {
                     if (effect.Kind == EffectKind.TargetCharge && GoldfishStation.ChooseChargeTarget(_player) is null)
@@ -347,7 +347,7 @@ internal sealed class GoldfishPolicy
                     continue;
                 }
 
-                for (int used = 0; used < 5 && !Game.Finished && !source.Removed; used++)
+                for (int used = 0; used < 5 && !Driver.Finished && !source.Removed; used++)
                 {
                     var crew = _player.Board.Where(creature => creature.Creature && !creature.Tapped
                         && creature.Card.CreatureSubtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase))
@@ -387,7 +387,7 @@ internal sealed class GoldfishPolicy
 
     internal void Cycle(bool usedLandDrop)
     {
-        if (!_player.HasCycling || Game.Finished || _player.TopCard < 0)
+        if (!_player.HasCycling || Driver.Finished || _player.TopCard < 0)
         {
             return;
         }
@@ -408,7 +408,7 @@ internal sealed class GoldfishPolicy
         }
         nextMana += _player.Hand.Any(id => _player.Card(id).HasLandFace) ? 1 : 0;
 
-        for (int used = 0; used < 5 && !Game.Finished && _player.TopCard >= 0; used++)
+        for (int used = 0; used < 5 && !Driver.Finished && _player.TopCard >= 0; used++)
         {
             int index = _player.Hand.FindIndex(id =>
             {
@@ -441,17 +441,17 @@ internal sealed class GoldfishPolicy
         }
 
         int power = GoldfishEffects.Power(_player, permanent);
-        return Game.Rivals.Any(rival => rival.Alive && GoldfishCombat.IsLethal(_player, permanent, rival, power));
+        return Driver.WouldAttackForLethal(permanent, power);
     }
 
     private int Score(int id, GoldfishCard card)
     {
         if (!card.IsPermanent && card.IsSweeper)
         {
-            return _player.CreatureCount <= 1 && Game.CanSweep ? 800 : 0;
+            return _player.CreatureCount <= 1 && Driver.CanSweep ? 800 : 0;
         }
 
-        if (Game.Turn <= 5 && IsMana(card))
+        if (Driver.Turn <= 5 && IsMana(card))
         {
             return 700 + card.PermanentMana.Amount + card.LandsToBattlefield;
         }
@@ -503,7 +503,7 @@ internal sealed class GoldfishPolicy
 
     private Cost? Reserve(int available)
     {
-        if (Game.Profile is not { } profile || Game.Turn < profile.WinTurns.Mode + Game.RivalDelay - 2)
+        if (!Driver.ShouldHoldAnswers)
         {
             return null;
         }

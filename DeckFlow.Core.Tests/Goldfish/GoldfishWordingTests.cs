@@ -37,24 +37,24 @@ public sealed class GoldfishWordingTests
         player.Resolve(0);
         player.Hand.Add(8);
         player.Mana.Float(new Mana(ManaColor.Black, 3));
-        player.Game.Life = 2;
+        ((GoldfishGame)player.Driver).Life = 2;
         Assert.False(player.Policy.CastNext());
         player.Policy.Activate();
         Assert.Single(player.Hand);
-        Assert.Equal(2, player.Game.Life);
+        Assert.Equal(2, ((GoldfishGame)player.Driver).Life);
 
-        player.Game.Life = 3;
+        ((GoldfishGame)player.Driver).Life = 3;
         Assert.True(player.Policy.CastNext());
         Assert.Equal(2, player.Hand.Count);
-        Assert.Equal(1, player.Game.Life);
+        Assert.Equal(1, ((GoldfishGame)player.Driver).Life);
 
         var trigger = Read("Painful upkeep", "Enchantment", "At the beginning of your upkeep, you draw two cards and you lose 2 life.");
         player = Player([trigger], [Blank, Blank]);
         player.Resolve(0);
-        player.Game.Life = 2;
+        ((GoldfishGame)player.Driver).Life = 2;
         player.Fire(Trigger.TurnStart);
         Assert.Equal(2, player.Hand.Count);
-        Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, player.Game.Result);
+        Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, ((GoldfishGame)player.Driver).Result);
     }
 
     [Fact]
@@ -63,12 +63,12 @@ public sealed class GoldfishWordingTests
         var creature = Read("Painful creature", "Creature",
             "When this creature enters, you draw two cards and you lose 2 life.");
         GoldfishPlayer player = Player([creature], [Blank, Blank]);
-        player.Game.Life = 2;
+        ((GoldfishGame)player.Driver).Life = 2;
 
         Assert.True(player.Policy.CastNext());
         Assert.Single(player.Board);
         Assert.Equal(2, player.Hand.Count);
-        Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, player.Game.Result);
+        Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, ((GoldfishGame)player.Driver).Result);
     }
 
     [Fact]
@@ -79,11 +79,11 @@ public sealed class GoldfishWordingTests
         player.Resolve(0);
         player.Resolve(1);
         player.Open();
-        Assert.Equal(40, player.Game.Life);
+        Assert.Equal(40, ((GoldfishGame)player.Driver).Life);
         player.TakeTurn();
-        Assert.Equal(42, player.Game.Life);
+        Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
         player.Draw(2);
-        Assert.Equal(51, player.Game.Life);
+        Assert.Equal(51, ((GoldfishGame)player.Driver).Life);
     }
 
     [Theory]
@@ -94,12 +94,12 @@ public sealed class GoldfishWordingTests
         GoldfishPlayer player = Player([Cutthroat, Warden], []);
         player.Resolve(reverse ? 1 : 0);
         player.Resolve(reverse ? 0 : 1);
-        player.Game.Life = 40;
+        ((GoldfishGame)player.Driver).Life = 40;
         player.SweepCreatures();
 
         Assert.Empty(player.Board);
-        Assert.Equal(42, player.Game.Life);
-        Assert.All(player.Game.Rivals, rival => Assert.Equal(38, rival.Life));
+        Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
+        Assert.All(((GoldfishGame)player.Driver).Rivals, rival => Assert.Equal(38, rival.Life));
         Assert.All(player.CommanderInPlay, inPlay => Assert.False(inPlay));
     }
 
@@ -112,10 +112,10 @@ public sealed class GoldfishWordingTests
         player.Board.Add(new GoldfishPlayer.Permanent(creature, 1, -1, false, false, creature.Power));
         GoldfishCombat.Attack(player);
         Assert.Single(player.Board);
-        Assert.Equal(41, player.Game.Life);
+        Assert.Equal(41, ((GoldfishGame)player.Driver).Life);
 
         player.Remove(Assert.Single(player.Board));
-        Assert.Equal(42, player.Game.Life);
+        Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
         Assert.False(player.CommanderInPlay[0]);
     }
 
@@ -129,9 +129,9 @@ public sealed class GoldfishWordingTests
         player.Resolve(0);
         player.Resolve(1);
         player.Resolve(9);
-        Assert.Equal(42, player.Game.Life);
+        Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
         player.SweepCreatures();
-        Assert.Equal(48, player.Game.Life);
+        Assert.Equal(48, ((GoldfishGame)player.Driver).Life);
     }
 
     [Theory]
@@ -154,19 +154,19 @@ public sealed class GoldfishWordingTests
         Add(player, reply);
         if (lethal)
         {
-            player.Game.Rivals[1].Life = player.Game.Rivals[2].Life = 0;
+            ((GoldfishGame)player.Driver).Rivals[1].Life = ((GoldfishGame)player.Driver).Rivals[2].Life = 0;
         }
 
-        player.Game.Rivals[0].Life = lastRivalLife;
+        ((GoldfishGame)player.Driver).Rivals[0].Life = lastRivalLife;
         player.GainLife(1);
-        Assert.Equal(lastRivalLife - 1, player.Game.Rivals[0].Life);
-        Assert.Equal(lethal, player.Game.Finished);
-        Assert.Equal(lethal ? 41 : 42, player.Game.Life);
+        Assert.Equal(lastRivalLife - 1, ((GoldfishGame)player.Driver).Rivals[0].Life);
+        Assert.Equal(lethal, ((GoldfishGame)player.Driver).Finished);
+        Assert.Equal(lethal ? 41 : 42, ((GoldfishGame)player.Driver).Life);
         if (!lethal)
         {
             player.GainLife(1);
-            Assert.Equal(38, player.Game.Rivals[0].Life);
-            Assert.Equal(44, player.Game.Life);
+            Assert.Equal(38, ((GoldfishGame)player.Driver).Rivals[0].Life);
+            Assert.Equal(44, ((GoldfishGame)player.Driver).Life);
         }
     }
 
@@ -182,15 +182,15 @@ public sealed class GoldfishWordingTests
         GoldfishPlayer player = Player([first, last], []);
         player.Resolve(0);
         Add(player, last);
-        foreach (GoldfishRival rival in player.Game.Rivals)
+        foreach (GoldfishRival rival in ((GoldfishGame)player.Driver).Rivals)
         {
             rival.Life = 2;
         }
 
         player.GainLife(1);
 
-        Assert.Equal(GoldfishStatistics.Outcome.Drain, player.Game.Result);
-        Assert.All(player.Game.Rivals, rival => Assert.False(rival.Alive));
+        Assert.Equal(GoldfishStatistics.Outcome.Drain, ((GoldfishGame)player.Driver).Result);
+        Assert.All(((GoldfishGame)player.Driver).Rivals, rival => Assert.False(rival.Alive));
     }
 
     [Fact]
@@ -199,13 +199,13 @@ public sealed class GoldfishWordingTests
         var target = Read("Targeted drain", "Sorcery", "Target opponent loses 2 life.");
         var each = Read("Life lost drain", "Sorcery", "Each opponent loses 3 life. You gain life equal to the life lost this way.");
         GoldfishPlayer player = Player([target, each], []);
-        player.Game.Rivals[0].Life = 0;
-        player.Game.Rivals[1].Life = player.Game.Rivals[2].Life = 10;
+        ((GoldfishGame)player.Driver).Rivals[0].Life = 0;
+        ((GoldfishGame)player.Driver).Rivals[1].Life = ((GoldfishGame)player.Driver).Rivals[2].Life = 10;
         player.Resolve(0);
-        Assert.Equal(8, player.Game.Rivals[1].Life);
-        Assert.Equal(10, player.Game.Rivals[2].Life);
+        Assert.Equal(8, ((GoldfishGame)player.Driver).Rivals[1].Life);
+        Assert.Equal(10, ((GoldfishGame)player.Driver).Rivals[2].Life);
         player.Resolve(1);
-        Assert.Equal(46, player.Game.Life);
+        Assert.Equal(46, ((GoldfishGame)player.Driver).Life);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed class GoldfishWordingTests
             player.Draw(1);
         }
 
-        Assert.Equal(540, player.Game.Life);
+        Assert.Equal(540, ((GoldfishGame)player.Driver).Life);
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class GoldfishWordingTests
         player.Mana.Float(new Mana(ManaColor.White, 20));
         player.Policy.Activate();
         Assert.Equal(5, player.Hand.Count);
-        Assert.Equal(40, player.Game.Life);
+        Assert.Equal(40, ((GoldfishGame)player.Driver).Life);
 
         GoldfishPlayer ready = Player([tap], []);
         var permanent = new GoldfishPlayer.Permanent(tap, 0, -1, false, false, 1);
@@ -245,7 +245,7 @@ public sealed class GoldfishWordingTests
         ready.Mana.Float(new Mana(ManaColor.Black, 2));
         ready.Policy.Activate();
         Assert.True(permanent.Tapped);
-        Assert.Equal(41, ready.Game.Life);
+        Assert.Equal(41, ((GoldfishGame)ready.Driver).Life);
     }
 
     [Fact]
@@ -257,9 +257,9 @@ public sealed class GoldfishWordingTests
         player.Mana.Float(new Mana(ManaColor.Black, 1));
         player.Policy.Activate();
         Assert.False(player.Board[0].Tapped);
-        Assert.Equal(40, player.Game.Life);
+        Assert.Equal(40, ((GoldfishGame)player.Driver).Life);
         GoldfishCombat.Attack(player);
-        Assert.Equal(2, player.Game.Rivals.Count(rival => rival.Alive));
+        Assert.Equal(2, ((GoldfishGame)player.Driver).Rivals.Count(rival => rival.Alive));
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public sealed class GoldfishWordingTests
             RivalWinTurn = 4,
             CombatRoll = () =>
             {
-                if (player.Game.Turn == 3)
+                if (((GoldfishGame)player.Driver).Turn == 3)
                 {
                     handAtCombat = player.Hand.Count;
                 }
@@ -293,7 +293,7 @@ public sealed class GoldfishWordingTests
             player.Board.Add(new GoldfishPlayer.Permanent(Land, -1, 0, true, false, 0));
         }
 
-        player.Game.Play();
+        ((GoldfishGame)player.Driver).Play();
         Assert.Equal(9, handAtCombat);
     }
 
@@ -308,7 +308,7 @@ public sealed class GoldfishWordingTests
         player.Resolve(1);
         player.Mana.Float(new Mana(ManaColor.Blue, 4));
         player.Policy.Activate();
-        Assert.Equal(land ? 42 : 40, player.Game.Life);
+        Assert.Equal(land ? 42 : 40, ((GoldfishGame)player.Driver).Life);
         Assert.Equal(land ? 0 : 1, player.Hand.Count);
         if (land)
         {
@@ -329,7 +329,7 @@ public sealed class GoldfishWordingTests
         player.Resolve(0);
 
         Assert.Equal(2, player.Board.Count(permanent => permanent.Land && permanent.Tapped));
-        Assert.Equal(44, player.Game.Life);
+        Assert.Equal(44, ((GoldfishGame)player.Driver).Life);
         Assert.Equal(libraryBefore - 2, player.Library.Length);
     }
 
@@ -361,10 +361,10 @@ public sealed class GoldfishWordingTests
         int libraryBefore = player.Library.Length;
         player.Resolve(0);
 
-        Assert.Equal(42, player.Game.Life);
+        Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
         Assert.False(player.Ready(Assert.Single(player.Board, permanent => permanent.Card == creature)));
         player.Fire(Trigger.TurnStart);
-        Assert.Equal(44, player.Game.Life);
+        Assert.Equal(44, ((GoldfishGame)player.Driver).Life);
         Assert.Equal(2, player.Board.Count(permanent => permanent.Land));
 
         for (int i = 0; i < 1000; i++)
@@ -396,7 +396,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(libraryBefore - 1, player.Library.Length);
         Assert.True(land ? player.Policy.PlayLand() : player.Policy.CastNext(exileOnly: true));
         Assert.Empty(player.PlayableExile);
-        Assert.Equal(land ? 40 : 42, player.Game.Life);
+        Assert.Equal(land ? 40 : 42, ((GoldfishGame)player.Driver).Life);
     }
 
     [Theory]
@@ -413,7 +413,7 @@ public sealed class GoldfishWordingTests
         var attacker = AddReady(player, officer);
         for (int i = 0; i < officers; i++)
         {
-            player.Board.Add(new GoldfishPlayer.Permanent(officer, -1, player.Game.Turn, false, false, 1));
+            player.Board.Add(new GoldfishPlayer.Permanent(officer, -1, ((GoldfishGame)player.Driver).Turn, false, false, 1));
         }
 
         GoldfishCombat.Attack(player);
@@ -469,12 +469,12 @@ public sealed class GoldfishWordingTests
         var spell = Read("Cadet", "Creature", "When this creature enters, you gain 2 life.", cost: "{U}{U}");
         var player = Player([relic], [spell, Blank]);
         player.Resolve(0);
-        player.Board.Add(new GoldfishPlayer.Permanent(legend, -1, player.Game.Turn, false, false, 1));
+        player.Board.Add(new GoldfishPlayer.Permanent(legend, -1, ((GoldfishGame)player.Driver).Turn, false, false, 1));
 
         player.TakeTurn();
 
         Assert.True(Assert.Single(player.Board, permanent => permanent.Card == legend).Tapped);
-        Assert.Equal(42, player.Game.Life);
+        Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
     }
 
     [Fact]
@@ -512,7 +512,7 @@ public sealed class GoldfishWordingTests
         var creature = GoldfishEffects.CreateToken(player, 1);
         GoldfishEffects.AddPowerCounters(creature, 1);
         var plain = GoldfishEffects.CreateToken(player, 2);
-        player.Game.Rivals[0].Poison = 1;
+        ((GoldfishGame)player.Driver).Rivals[0].Poison = 1;
 
         player.Resolve(1);
 
@@ -520,8 +520,8 @@ public sealed class GoldfishWordingTests
         Assert.Equal(3, creature.PowerCounters);
         Assert.Equal(2, plain.Power);
         Assert.Equal(0, plain.PowerCounters);
-        Assert.Equal(3, player.Game.Rivals[0].Poison);
-        Assert.Equal(0, player.Game.Rivals[1].Poison);
+        Assert.Equal(3, ((GoldfishGame)player.Driver).Rivals[0].Poison);
+        Assert.Equal(0, ((GoldfishGame)player.Driver).Rivals[1].Poison);
     }
 
     [Fact]
@@ -531,7 +531,7 @@ public sealed class GoldfishWordingTests
         var helper = Read("Helper", "Creature", "", cost: "{G}");
         var player = Player([spell], []);
         var attacker = AddReady(player, helper);
-        var sick = new GoldfishPlayer.Permanent(helper, -1, player.Game.Turn, false, false, 1);
+        var sick = new GoldfishPlayer.Permanent(helper, -1, ((GoldfishGame)player.Driver).Turn, false, false, 1);
         player.Board.Add(sick);
         var colorless = GoldfishEffects.CreateToken(player, 1);
 
@@ -599,7 +599,7 @@ public sealed class GoldfishWordingTests
         {
             GoldfishPlayer player = Player([ship], [Land, Spell("Too expensive", 6), card, Blank]);
             player.Resolve(0);
-            Assert.Equal(card == eligible ? 43 : 40, player.Game.Life);
+            Assert.Equal(card == eligible ? 43 : 40, ((GoldfishGame)player.Driver).Life);
             Assert.Equal(card == declined, player.Hand.Contains(10));
             int[] expected = [9, 8];
             PodRules.Stream(1, 0, 0).Shuffle(expected.AsSpan());
@@ -642,7 +642,7 @@ public sealed class GoldfishWordingTests
         player.Cast(8, free: true);
         player.Cast(9, free: true);
         player.Cast(10, free: true);
-        Assert.Equal(45, player.Game.Life);
+        Assert.Equal(45, ((GoldfishGame)player.Driver).Life);
     }
 
     [Fact]
@@ -820,13 +820,13 @@ public sealed class GoldfishWordingTests
         var player = Player([attacker, listener], [Blank, Blank, Blank, Blank]);
         AddReady(player, attacker, id: 0);
         player.Resolve(1);
-        player.Game.Rivals[0].Life = 39;
+        ((GoldfishGame)player.Driver).Rivals[0].Life = 39;
 
         GoldfishCombat.Attack(player);
 
-        Assert.Equal(33, player.Game.Rivals[0].Life);
-        Assert.Equal(6, player.Game.Rivals[0].CommanderDamage[0]);
-        Assert.Equal(46, player.Game.Life);
+        Assert.Equal(33, ((GoldfishGame)player.Driver).Rivals[0].Life);
+        Assert.Equal(6, ((GoldfishGame)player.Driver).Rivals[0].CommanderDamage[0]);
+        Assert.Equal(46, ((GoldfishGame)player.Driver).Life);
         Assert.Equal(4, player.Hand.Count);
         Assert.Equal(2, attacker.Effects.Count(effect => effect.Kind is EffectKind.DoubleStrike or EffectKind.Lifelink));
     }
@@ -838,7 +838,7 @@ public sealed class GoldfishWordingTests
     {
         var attacker = Read("Poison attacker", "Creature", keyword, power: power.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var player = Player([attacker], []);
-        foreach (var rival in player.Game.Rivals)
+        foreach (var rival in ((GoldfishGame)player.Driver).Rivals)
         {
             rival.Poison = keyword == "Infect" ? 0 : 8;
             AddReady(player, attacker);
@@ -846,13 +846,13 @@ public sealed class GoldfishWordingTests
 
         GoldfishCombat.Attack(player);
 
-        Assert.All(player.Game.Rivals, rival =>
+        Assert.All(((GoldfishGame)player.Driver).Rivals, rival =>
         {
             Assert.Equal(10, rival.Poison);
             Assert.Equal(lifeAfter, rival.Life);
             Assert.False(rival.Alive);
         });
-        Assert.Equal(GoldfishStatistics.Outcome.Combat, player.Game.Result);
+        Assert.Equal(GoldfishStatistics.Outcome.Combat, ((GoldfishGame)player.Driver).Result);
     }
 
     [Fact]
@@ -884,12 +884,12 @@ public sealed class GoldfishWordingTests
         var player = Player([exalted, ally], []);
         AddReady(player, exalted);
         var other = AddReady(player, ally);
-        player.Game.Rivals[0].Life = rivalLife;
+        ((GoldfishGame)player.Driver).Rivals[0].Life = rivalLife;
 
         GoldfishCombat.Attack(player);
 
         Assert.Equal(!lone, other.Tapped);
-        Assert.Equal(lone ? 0 : 1, player.Game.Rivals[0].Life);
+        Assert.Equal(lone ? 0 : 1, ((GoldfishGame)player.Driver).Rivals[0].Life);
     }
 
     [Fact]
@@ -900,15 +900,15 @@ public sealed class GoldfishWordingTests
         var player = Player([exalted, ally], []);
         AddReady(player, exalted);
         var other = AddReady(player, ally);
-        player.Game.Rivals[0].Life = 3;
-        player.Game.Rivals[1].Life = 3;
-        player.Game.Rivals[2].Life = 40;
+        ((GoldfishGame)player.Driver).Rivals[0].Life = 3;
+        ((GoldfishGame)player.Driver).Rivals[1].Life = 3;
+        ((GoldfishGame)player.Driver).Rivals[2].Life = 40;
 
         GoldfishCombat.Attack(player);
 
         Assert.True(other.Tapped);
-        Assert.Equal(0, player.Game.Rivals[0].Life);
-        Assert.Equal(0, player.Game.Rivals[1].Life);
+        Assert.Equal(0, ((GoldfishGame)player.Driver).Rivals[0].Life);
+        Assert.Equal(0, ((GoldfishGame)player.Driver).Rivals[1].Life);
     }
 
     [Fact]
@@ -919,12 +919,12 @@ public sealed class GoldfishWordingTests
         var player = Player([leader, ally], []);
         AddReady(player, leader, id: 0);
         AddReady(player, ally, id: 1);
-        player.Game.Rivals[0].Life = 39;
+        ((GoldfishGame)player.Driver).Rivals[0].Life = 39;
         player.CommanderInPlay[0] = player.CommanderInPlay[1] = true;
 
         player.TakeTurn();
 
-        Assert.Equal(32, player.Game.Rivals[0].Life);
+        Assert.Equal(32, ((GoldfishGame)player.Driver).Rivals[0].Life);
         Assert.Equal(2, player.Board.Count);
     }
 
@@ -985,12 +985,12 @@ public sealed class GoldfishWordingTests
         original.Charge = 3;
         original.Power = 3;
         player.Resolve(1);
-        player.Game.Rivals[0].Life = 39;
+        ((GoldfishGame)player.Driver).Rivals[0].Life = 39;
 
         GoldfishCombat.Attack(player);
 
-        Assert.Equal(36, player.Game.Rivals[0].Life);
-        Assert.All(player.Game.Rivals.Skip(1), rival =>
+        Assert.Equal(36, ((GoldfishGame)player.Driver).Rivals[0].Life);
+        Assert.All(((GoldfishGame)player.Driver).Rivals.Skip(1), rival =>
         {
             Assert.Equal(38, rival.Life);
             Assert.Equal(0, rival.CommanderDamage[0]);

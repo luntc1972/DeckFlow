@@ -33,11 +33,11 @@ public sealed class GoldfishReadingTests
         Assert.Equal(GoldfishLineStatus.PartlyRead, before.Lines[0].Status);
 
         GoldfishPlayer player = Open(applied.Deck);
-        double life = player.Game.Life;
+        double life = ((GoldfishGame)player.Driver).Life;
         int hand = player.Hand.Count;
         Resolve(player, "Fixture");
         Assert.Equal(hand + 1, player.Hand.Count);
-        Assert.Equal(life + 2, player.Game.Life);
+        Assert.Equal(life + 2, ((GoldfishGame)player.Driver).Life);
     }
 
     [Theory]
@@ -95,9 +95,9 @@ public sealed class GoldfishReadingTests
         GoldfishPlayer player = Open(applied.Deck);
         Resolve(player, "Loop fixture");
         player.BeginTriggerTurn();
-        double life = player.Game.Life;
+        double life = ((GoldfishGame)player.Driver).Life;
         player.GainLife(1);
-        Assert.Equal(life + 2, player.Game.Life);
+        Assert.Equal(life + 2, ((GoldfishGame)player.Driver).Life);
 
         for (int i = 0; i < 500; i++)
         {
@@ -105,7 +105,7 @@ public sealed class GoldfishReadingTests
         }
 
         // The first 500 calls each raise two events. Only the original gain survives the cap on call 501.
-        Assert.Equal(life + 1_001, player.Game.Life);
+        Assert.Equal(life + 1_001, ((GoldfishGame)player.Driver).Life);
     }
 
     [Fact]
@@ -136,18 +136,18 @@ public sealed class GoldfishReadingTests
 
         GoldfishPlayer player = Open(applied.Deck);
         int hand = player.Hand.Count;
-        double life = player.Game.Life;
-        double rivalLife = player.Game.Rivals[0].Life;
+        double life = ((GoldfishGame)player.Driver).Life;
+        double rivalLife = ((GoldfishGame)player.Driver).Rivals[0].Life;
         Resolve(player, "Field Notes");
         Assert.Equal(hand + 1, player.Hand.Count);
         Resolve(player, "Herbal Tonic");
-        Assert.Equal(life + 2, player.Game.Life);
+        Assert.Equal(life + 2, ((GoldfishGame)player.Driver).Life);
         Resolve(player, "Coin Press");
         player.Policy.Activate();
         Assert.Equal(1, player.Mana.Treasure);
         Assert.True(Assert.Single(player.Board).Tapped);
         Resolve(player, "Night Toll");
-        Assert.All(player.Game.Rivals, rival => Assert.Equal(rivalLife - 2, rival.Life));
+        Assert.All(((GoldfishGame)player.Driver).Rivals, rival => Assert.Equal(rivalLife - 2, rival.Life));
         Resolve(player, "Seed Plot");
         Assert.Equal(2, player.CreatureCount);
         Resolve(player, "Rally Call");
