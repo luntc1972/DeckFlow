@@ -72,6 +72,24 @@ public sealed class AgentRunHeaderTests : BunitContext
         Assert.Equal("Deadline 00:02", ClockText(header));
     }
 
+    [Fact]
+    public async Task RunHeader_ParametersRearmWithUnchangedCountdown_FiresAtDeadline()
+    {
+        var now = _clock.GetUtcNow();
+        var active = Snapshot with
+        {
+            Run = Snapshot.Run with { Deadline = now.AddSeconds(30), RunState = AgentWorkbenchRunState.Active }
+        };
+        var header = Render<RunHeader>(p => p.Add(x => x.Snapshot, active));
+        Assert.Equal("Less than 1 m left · ends 00:00", ClockText(header));
+
+        var updated = active with { Run = active.Run with { Deadline = now.AddTicks(1) } };
+        header.Render(p => p.Add(x => x.Snapshot, updated));
+        await header.InvokeAsync(() => _clock.Advance(TimeSpan.FromTicks(1)));
+
+        Assert.Equal("Ended 00:00", ClockText(header));
+    }
+
     /// <summary>Checks that the timer stops when the renderer disposes the header.</summary>
     [Fact]
     public async Task RunHeader_DisposedWithActiveTimer_StopsReadingClock()

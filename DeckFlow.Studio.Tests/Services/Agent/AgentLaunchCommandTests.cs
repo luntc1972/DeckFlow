@@ -179,8 +179,22 @@ public sealed class AgentLaunchCommandTests
 
         Assert.Null(message);
         Assert.NotNull(command);
-        Assert.StartsWith($"MTG_DATA_DIR='{runRoot}' ", command);
-        Assert.EndsWith($" --private-dir '{privateDir}'", command);
+        Assert.StartsWith($"MTG_DATA_DIR='{runRoot}' ", command, StringComparison.Ordinal);
+        Assert.EndsWith($" --private-dir '{privateDir}'", command, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_SupplementaryCharacterInPaths_PreservesBothPaths()
+    {
+        const string runRoot = "/run\U0001F600root";
+        const string privateDir = "/private\U0001F600folder";
+
+        var (command, message) = AgentLaunchCommand.Build(RunId, runRoot, privateDir);
+
+        Assert.Null(message);
+        Assert.NotNull(command);
+        Assert.StartsWith($"MTG_DATA_DIR='{runRoot}' ", command, StringComparison.Ordinal);
+        Assert.EndsWith($" --private-dir '{privateDir}'", command, StringComparison.Ordinal);
     }
 
     [Fact]

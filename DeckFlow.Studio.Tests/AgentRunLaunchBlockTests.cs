@@ -92,13 +92,15 @@ public sealed class AgentRunLaunchBlockTests : BunitContext
     }
 
     /// <summary>Checks that a checkout with a refused character cannot be used to launch the agent.</summary>
-    [Fact]
-    public void Render_RefusedCheckoutCharacter_ShowsStatusWithoutPathOrCommand()
+    [Theory]
+    [InlineData("\u202e")]
+    [InlineData("\u0007")]
+    public void Render_RefusedCheckoutCharacter_ShowsStatusWithoutPathOrCommand(string character)
     {
-        var block = RenderBlock(checkout: "/checkout/a\u202eb");
+        var block = RenderBlock(checkout: $"/checkout/a{character}b");
 
-        Assert.DoesNotContain("\u202e", block.Markup, StringComparison.Ordinal);
-        Assert.DoesNotContain("\u202e", block.Find(".run-launch-block").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain(character, block.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain(character, block.Find(".run-launch-block").TextContent, StringComparison.Ordinal);
         AssertLaunchUnavailable(block,
             "The checkout path contains a character the launcher does not accept. Change AgentWorkbench:CheckoutPath and restart Studio.");
     }
