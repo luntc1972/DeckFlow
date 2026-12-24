@@ -1,0 +1,244 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Goldfish.GoldfishCardProfiler;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal static class GoldfishOracle
+{
+    private const string Number = @"(?:[0-9]{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|X)";
+    private const string ToBattlefield = @"onto the battlefield(?<tapped> tapped)?";
+
+    private static readonly Regex LibrarySearch = Pattern(
+        @"^\s*(?:you may )?search your library for (?<query>[^,.\n]{1,120}),[^.\n]{0,40}?\bput\s+(?<put>[^.\n]{1,160})");
+    private static readonly Regex RampQuery = Pattern(
+        $@"^(?:up to )?(?<count>{Number}) (?<basic>basic )?land cards?$");
+    private static readonly Regex RampBattlefield = Pattern(
+        $@"^(?:it|them|that card|(?<count>{Number}) of them|(?<count>{Number})) {ToBattlefield}(?<hand> and (?:the other|the rest) into your hand)?(?:,? then shuffle)?$");
+    private static readonly Regex TutorQuery = Pattern(
+        @"^an? (?:(?<type>instant or sorcery|creature|artifact|enchantment|instant|sorcery|land) )?card(?: with mana value (?<maximum>[0-9]{1,3}|X) or less)?$");
+    private static readonly Regex TutorDestination = Pattern(
+        $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
+    private static readonly Regex Draw = Pattern($@"^(?:you may )?draw (?<count>{Number}) cards?\b");
+    private static readonly Regex Tokens = Pattern(
+        $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/[0-9]{{1,3}} [^.\n]{{0,90}}\bcreature tokens?\b");
+    private static readonly Regex Drain = Pattern(
+        $@"(?:^each opponent loses (?<count>{Number}) life\b|\bdeals? (?<count>{Number}) damage to each opponent\b)");
+    private static readonly Regex Pump = Pattern(
+        @"^(?<other>other )?creatures you control get \+(?<power>[0-9]{1,3}|X)/[+-]?[0-9X]{1,3}(?<temporary> until end of turn)?");
+
+    private static readonly Regex ActionBoundary = Pattern(
+        @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put)\b)");
+    private static readonly Regex CounterPump = Pattern(
+        $@"^put (?<count>{Number}) \+1/\+1 counters? on each creature you control\b");
+
+    private static readonly Regex TriggerPrefix = Pattern(
+        @"^(?:landfall\s*—\s*)?(?<prefix>when(?:ever)? |at )(?<condition>[^,\n]{1,160}),\s*(?<effect>[^\n]{1,1000})$");
+    private static readonly Regex Entry = Pattern(
+        @"^(?:this [a-z ]{1,24}|[^,]{1,80}) enters(?: the battlefield)?$");
+    private static readonly Regex Attack = Pattern(
+        @"^(?:this [a-z ]{1,24}|[^,]{1,80}) attacks$");
+    private static readonly Regex TriggeredOrActivated = Pattern(
+        @"^(?:when\b|whenever\b|at\b|landfall\b)|^[^:.]{1,100}:");
+
+    internal static (int Battlefield, int Hand, bool Tapped, bool BasicsOnly) LandRamp(Match search)
+    {
+        Match query = RampQuery.Match(search.Groups["query"].Value);
+        Match place = RampBattlefield.Match(search.Groups["put"].Value);
+        if (!query.Success || !place.Success)
+        {
+            return default;
+        }
+
+        int total = Count(query.Groups["count"].Value);
+        int battlefield = place.Groups["count"].Success ? Count(place.Groups["count"].Value) : total;
+        return (battlefield, place.Groups["hand"].Success ? total - battlefield : 0,
+            place.Groups["tapped"].Success, query.Groups["basic"].Success);
+    }
+
+    internal static Tutor? Search(Match search)
+    {
+        Match query = TutorQuery.Match(search.Groups["query"].Value);
+        Match place = TutorDestination.Match(search.Groups["put"].Value);
+        if (!query.Success || !place.Success)
+        {
+            return null;
+        }
+
+        string destination = place.Groups["where"].Value.ToLowerInvariant();
+        string cap = query.Groups["maximum"].Value;
+        int? maximum = cap.Length == 0 ? null : cap.Equals("X", StringComparison.OrdinalIgnoreCase) ? 0 : Count(cap);
+        return new Tutor(Types(query.Groups["type"].Value), maximum, destination switch
+        {
+            "into your hand" => Destination.Hand,
+            "on top" or "on top of your library" => Destination.LibraryTop,
+            _ => Destination.Battlefield,
+        }, place.Groups["tapped"].Success);
+    }
+
+    internal static Match FindSearch(IEnumerable<(Trigger Timing, string Text)> abilities)
+    {
+        foreach (var (timing, text) in abilities)
+        {
+            if (timing == Trigger.Resolution)
+            {
+                Match search = LibrarySearch.Match(text);
+                if (search.Success)
+                {
+                    return search;
+                }
+            }
+        }
+
+        return Match.Empty;
+    }
+
+    internal static IReadOnlyList<Effect> Effects(IEnumerable<(Trigger Timing, string Text)> abilities)
+    {
+        var effects = new List<Effect>();
+        foreach (var (timing, text) in abilities)
+        {
+            foreach (string instruction in ActionBoundary.Split(text))
+            {
+                AddEffect(effects, timing, instruction.Trim());
+            }
+        }
+
+        return effects.AsReadOnly();
+    }
+
+    internal static IEnumerable<(Trigger Timing, string Text)> Abilities(string text, string cardName)
+    {
+        foreach (string ability in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            Match trigger = TriggerPrefix.Match(ability);
+            if (!trigger.Success && TriggeredOrActivated.IsMatch(ability))
+            {
+                continue;
+            }
+
+            Trigger? timing = trigger.Success
+                ? GetTrigger(trigger.Groups["prefix"].Value, trigger.Groups["condition"].Value, cardName)
+                : Trigger.Resolution;
+            if (timing is not null)
+            {
+                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability);
+            }
+        }
+    }
+
+    private static void AddEffect(List<Effect> effects, Trigger timing, string text)
+    {
+        Match draw = Draw.Match(text);
+        Match tokens = Tokens.Match(text);
+        Match drain = Drain.Match(text);
+        Match pump = Pump.Match(text);
+        Match counters = CounterPump.Match(text);
+        if (draw.Success)
+        {
+            effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value)));
+        }
+
+        if (tokens.Success)
+        {
+            effects.Add(new Effect(EffectKind.Tokens, timing, Count(tokens.Groups["count"].Value),
+                TokenPower: Count(tokens.Groups["power"].Value)));
+        }
+
+        if (drain.Success)
+        {
+            effects.Add(new Effect(EffectKind.OpponentLifeLoss, timing, Count(drain.Groups["count"].Value)));
+        }
+
+        if (counters.Success)
+        {
+            effects.Add(new Effect(EffectKind.TeamPump, timing, Count(counters.Groups["count"].Value)));
+        }
+
+        if (pump.Success)
+        {
+            bool temporary = pump.Groups["temporary"].Success;
+            // An untriggered, lasting anthem only applies while its source is in play.
+            Trigger pumpTiming = timing == Trigger.Resolution && !temporary ? Trigger.Continuous : timing;
+            effects.Add(new Effect(EffectKind.TeamPump, pumpTiming, Count(pump.Groups["power"].Value),
+                UntilEndOfTurn: temporary)
+            { ExcludesSource = pump.Groups["other"].Success });
+        }
+    }
+
+    private static Trigger? GetTrigger(string prefix, string condition, string cardName)
+    {
+        condition = condition.ToLowerInvariant();
+        if (prefix.Equals("at ", StringComparison.OrdinalIgnoreCase))
+        {
+            return condition switch
+            {
+                "the beginning of your upkeep" or "the beginning of each upkeep" => Trigger.TurnStart,
+                "the beginning of combat on your turn" or "the beginning of each combat" => Trigger.CombatStart,
+                "the beginning of your end step" or "the beginning of each end step" => Trigger.EndStep,
+                _ => null,
+            };
+        }
+
+        string subject = cardName.ToLowerInvariant().Split(" // ")[0];
+        string shortName = subject.Split(',')[0];
+        bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
+            || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
+            || condition.StartsWith("this ", StringComparison.Ordinal);
+        if (self && Entry.IsMatch(condition))
+        {
+            return Trigger.Resolution;
+        }
+
+        if (self && Attack.IsMatch(condition))
+        {
+            return Trigger.SelfAttack;
+        }
+
+        return condition switch
+        {
+            "you attack" or "one or more creatures you control attack" or "a creature you control attacks" => Trigger.TeamAttack,
+            "you cast a spell" => Trigger.SpellCast,
+            "you cast an instant or sorcery spell" => Trigger.InstantOrSorceryCast,
+            "you cast a noncreature spell" => Trigger.NoncreatureCast,
+            "a land enters the battlefield under your control" or "a land you control enters" => Trigger.Landfall,
+            _ => null,
+        };
+    }
+
+    internal static CardType Types(string text)
+    {
+        CardType types = CardType.None;
+        foreach (string word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            types |= word.ToLowerInvariant() switch
+            {
+                "creature" => CardType.Creature,
+                "artifact" => CardType.Artifact,
+                "enchantment" => CardType.Enchantment,
+                "instant" => CardType.Instant,
+                "sorcery" => CardType.Sorcery,
+                "land" => CardType.Land,
+                _ => CardType.None,
+            };
+        }
+
+        return types;
+    }
+
+    private static int Count(string text) => text.ToLowerInvariant() switch
+    {
+        "a" or "an" or "one" => 1,
+        "two" or "x" => 2,
+        "three" => 3,
+        "four" => 4,
+        "five" => 5,
+        "six" => 6,
+        "seven" => 7,
+        "eight" => 8,
+        "nine" => 9,
+        "ten" => 10,
+        _ => int.Parse(text, CultureInfo.InvariantCulture),
+    };
+}

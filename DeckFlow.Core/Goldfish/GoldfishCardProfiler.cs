@@ -1,0 +1,164 @@
+using System.Text.RegularExpressions;
+using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Manabase;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using SourceColor = DeckFlow.Core.Manabase.ManaColor;
+using ColorMask = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
+
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Builds gameplay profiles from resolved and unresolved deck entries.</summary>
+public static class GoldfishCardProfiler
+{
+    private static readonly Regex QuotedOrReminder = Pattern(
+        @"""[^""]{0,2000}""|“[^”]{0,2000}”|\([^()]{0,1000}\)");
+    private static readonly Regex OwnTapMana = Pattern(
+        @"(?:^|\n)\s*\{T\}:\s*add\b");
+    private static readonly Regex BoardProtection = Pattern(
+        @"\b(?:ward|hexproof|shroud|indestructible|protection from)\b");
+    private static readonly Regex TapAbility = Pattern(
+        @"\{T\}[^:\n]{0,100}:");
+    private static readonly Regex InstantTargetProtection = Pattern(
+        @"\b(?:gain(?:s)?|have|has)\b[^.\n]{0,100}\b(?:hexproof|shroud|protection)\b|\bphases? out\b");
+    private static readonly Regex InstantDestroyProtection = Pattern(
+        @"\b(?:gain(?:s)?|have|has)\b[^.\n]{0,100}\bindestructible\b");
+    private static readonly Regex Unblockable = Pattern(
+        @"(?:^|\n)this creature can['’]t be blocked\.");
+    private static readonly Regex Evasion = Pattern(
+        @"\b(?:flying|menace|trample|shadow|fear|intimidate|skulk|horsemanship)\b");
+
+    /// <summary>Profiles the deck and expands library and commander quantities.</summary>
+    /// <param name="entries">Deck entries. An unresolved card has a name and no type data.</param>
+    /// <param name="combos">Winning combos identified by the caller, when available.</param>
+    public static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos = null)
+    {
+        DeckCardEntry[] deckEntries = entries.ToArray();
+        IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
+        ManabaseDeck manabase = ManabaseClassifier.Classify(facts);
+        var lands = manabase.Sources.Where(source => source.IsLand)
+            .ToLookup(source => source.Name, StringComparer.OrdinalIgnoreCase);
+        var rituals = manabase.OneShots.Where(ritual => ritual.Condition == OneShotManaCondition.None)
+            .ToLookup(ritual => ritual.Name, StringComparer.OrdinalIgnoreCase);
+
+        var commanders = new List<GoldfishCard>();
+        var library = new List<GoldfishCard>();
+        var profiles = new Dictionary<ScryfallCardData, GoldfishCard>();
+        int index = 0;
+        foreach (DeckCardEntry entry in deckEntries)
+        {
+            CardFact fact = facts[index++];
+            if (!profiles.TryGetValue(entry.Card, out GoldfishCard? profile))
+            {
+                profile = BuildCard(fact, entry.Card, lands[fact.Name].FirstOrDefault(),
+                    rituals[fact.Name].FirstOrDefault());
+                profiles.Add(entry.Card, profile);
+            }
+
+            (entry.IsCommander ? commanders : library).AddRange(Enumerable.Repeat(profile, entry.Quantity));
+        }
+
+        return new GoldfishDeck(commanders, library, combos ?? Array.Empty<GoldfishCombo>());
+    }
+
+    private static GoldfishCard BuildCard(CardFact fact, ScryfallCardData card, ManaSource? land, OneShotMana? ritual)
+    {
+        string type = fact.TypeLine.Split('—')[0];
+        CardType types = GoldfishOracle.Types(type);
+        bool isLand = types.HasFlag(CardType.Land);
+        bool hasLandFace = isLand || fact.HasLandFace;
+        bool creature = types.HasFlag(CardType.Creature);
+        bool permanent = isLand || creature || types.HasFlag(CardType.Artifact)
+            || types.HasFlag(CardType.Enchantment) || HasWord(type, "Planeswalker") || HasWord(type, "Battle");
+        string text = QuotedOrReminder.Replace(fact.FrontOracleText, "");
+        string keywords = string.Join(", ", card.Keywords ?? Array.Empty<string>());
+        string keywordLines = keywords + "\n" + string.Join("\n", text.Split('\n')
+            .Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
+        bool spellIsInstant = types.HasFlag(CardType.Instant);
+        bool counterspell = DeckStatClassifier.IsCounterspellCard(text);
+        bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
+        bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
+        var abilities = GoldfishOracle.Abilities(text, fact.Name).ToArray();
+        Match searchAbility = GoldfishOracle.FindSearch(abilities);
+        var (toBattlefield, toHand, tapped, basicsOnly) = GoldfishOracle.LandRamp(searchAbility);
+        Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility);
+        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities);
+        bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines) || HasWord(type, "Equipment")
+            || DeckStatClassifier.IsProtectionCard(fact.Name, text));
+        ColorMask colors = fact.ProducedMana.Aggregate(ColorMask.None,
+            (mask, symbol) => mask | GoldfishCostParser.Color(symbol));
+        Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
+            ? new Mana(colors, text == fact.OracleText ? fact.ManaAmount : ManaProductionAmount.Parse(text))
+            : default;
+        Mana ritualMana = ritual is null || permanent
+            ? default : new Mana(Mask(ritual.ProducedColors), ritual.ProducedAmount);
+        bool instantSpeed = spellIsInstant || HasWord(keywordLines, "Flash");
+        Answer answers = instantSpeed && counterspell ? Answer.Counterspell : Answer.None;
+        if (spellIsInstant && InstantTargetProtection.IsMatch(text))
+        {
+            answers |= Answer.TargetedRemoval;
+        }
+
+        if (spellIsInstant && InstantDestroyProtection.IsMatch(text))
+        {
+            answers |= Answer.Destroy;
+        }
+
+        return new GoldfishCard
+        {
+            Name = fact.Name,
+            ManaValue = fact.ManaValue,
+            CastingCost = GoldfishCostParser.Parse(fact.ManaCost),
+            IsLand = isLand,
+            HasLandFace = hasLandFace,
+            EntersUntapped = land?.EntersUntapped ?? false,
+            IsBasicLand = isLand && HasWord(type, "Basic"),
+            LandMana = land is null ? default : new Mana(Mask(land.Produces)
+                | (land.ProducesColorless ? ColorMask.Colorless : ColorMask.None), land.ManaAmount),
+            PermanentMana = permanentMana,
+            RitualMana = ritualMana,
+            LandsToBattlefield = toBattlefield,
+            LandsToHand = toHand,
+            SearchedLandsEnterTapped = tapped,
+            SearchesBasicLandsOnly = basicsOnly,
+            IsPermanent = permanent,
+            Types = types,
+            IsInstantSpeed = instantSpeed,
+            IsTargetedRemoval = targeted,
+            IsDestroyRemoval = targeted && HasWord(text, "Destroy"),
+            IsSweeper = sweeper,
+            Answers = answers,
+            HasBoardProtection = boardProtection,
+            IsCreature = creature,
+            Power = creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : 0,
+            IsEvasive = creature && (Evasion.IsMatch(keywordLines) || Unblockable.IsMatch(text)),
+            HasHaste = creature && HasWord(keywordLines, "Haste"),
+            HasVigilance = creature && HasWord(keywordLines, "Vigilance"),
+            HasTapAbility = TapAbility.IsMatch(text),
+            Search = search,
+            Effects = effects,
+            IsModelled = hasLandFace || creature || permanentMana.Amount > 0 || ritualMana.Amount > 0
+                || toBattlefield + toHand > 0 || search is not null || effects.Count > 0
+                || targeted || sweeper || boardProtection || answers != Answer.None,
+        };
+    }
+
+    private static ColorMask Mask(IEnumerable<SourceColor> colors) =>
+        colors.Aggregate(ColorMask.None, (mask, color) => mask | (color switch
+        {
+            SourceColor.White => ColorMask.White,
+            SourceColor.Blue => ColorMask.Blue,
+            SourceColor.Black => ColorMask.Black,
+            SourceColor.Red => ColorMask.Red,
+            SourceColor.Green => ColorMask.Green,
+            SourceColor.Colorless => ColorMask.Colorless,
+            _ => ColorMask.None,
+        }));
+
+    internal static bool HasWord(string text, string word) =>
+        text.Split([' ', '\n', '\r', ',', '.', '—', ':', ';'], StringSplitOptions.RemoveEmptyEntries)
+            .Contains(word, StringComparer.OrdinalIgnoreCase);
+
+    internal static Regex Pattern(string pattern) =>
+        new(pattern, RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(250));
+}
