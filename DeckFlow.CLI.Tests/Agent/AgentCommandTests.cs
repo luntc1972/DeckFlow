@@ -2421,6 +2421,8 @@ public sealed partial class AgentCommandTests
         private readonly Uri? _categoryRedirect;
         private readonly Func<HttpMessageHandler>? _candidateTransport;
         private readonly int _candidateRequestCap;
+        private readonly bool _ownsRoot;
+        private readonly ICanonicalCardNameResolver? _spellbookNames;
 
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
             bool hasCommanderFacts = true, DeckToolFakes? deckTools = null,
@@ -2432,8 +2434,18 @@ public sealed partial class AgentCommandTests
             Func<AgentCommandRunSpec, AgentCommandRunSpec>? configureSpec = null,
             Func<HttpMessageHandler>? candidateTransport = null, int candidateRequestCap = AgentCostTable.MaxNestedRequests,
             string commanderTypeLine = "Legendary Creature — Human", bool verifyCommanderIdentity = true,
-            Uri? categoryRedirect = null)
+            Uri? categoryRedirect = null, Fixture? reopen = null, ICanonicalCardNameResolver? spellbookNames = null)
         {
+            Root = reopen?.Root ?? Directory.CreateTempSubdirectory("deckflow-agent-command-").FullName;
+            _ownsRoot = reopen is null;
+            _spellbookNames = spellbookNames;
+            if (reopen is not null)
+            {
+                RunId = reopen.RunId;
+                InitialId = reopen.InitialId;
+                Clock.Now = reopen.Clock.Now;
+            }
+
             _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name),
                 resolveReplacement, commanderTypeLine, verifyCommanderIdentity);
             _deckTools = deckTools;
@@ -2500,15 +2512,15 @@ public sealed partial class AgentCommandTests
             Spec = configureSpec?.Invoke(Spec) ?? Spec;
             _candidateTransport = candidateTransport;
             _candidateRequestCap = candidateRequestCap;
-            SpecPath = WriteFile("spec.json", JsonSerializer.Serialize(Spec, AgentCommandJson.Output));
-            BudgetPath = WriteFile("budget.json",
+            SpecPath = reopen?.SpecPath ?? WriteFile("spec.json", JsonSerializer.Serialize(Spec, AgentCommandJson.Output));
+            BudgetPath = reopen?.BudgetPath ?? WriteFile("budget.json",
                 $$"""{"observations":{{observations}},"proposals":{{proposals}},"acceptedRevisions":{{acceptedRevisions}},"durationMinutes":20}""" + "\n");
             _goalEvidenceProducer = goalEvidenceProducer;
             if (_goalEvidenceProducer is not null)
                 _goalEvidenceProducer.Clock = Clock;
         }
 
-        internal string Root { get; } = Directory.CreateTempSubdirectory("deckflow-agent-command-").FullName;
+        internal string Root { get; }
         internal FixedClock Clock { get; } = new();
         internal AgentCommandRunSpec Spec { get; }
         internal string SpecPath { get; }
@@ -2517,6 +2529,7 @@ public sealed partial class AgentCommandTests
         internal Guid InitialId { get; private set; }
         internal int ProviderCalls { get; private set; }
         internal Func<string?>? ReadCommanderRulesetId { get; set; }
+        internal Action<AgentRunStore>? ConfigureObservationStore { get; set; }
         internal AgentRunStore Store => new(Root, new Probe(), Clock);
         internal AgentRunState State => Require(Store.Open(RunId));
         internal Dictionary<string, string> EnvironmentOverrides { get; } = new();
@@ -2650,11 +2663,18 @@ public sealed partial class AgentCommandTests
             }
         };
 
-        public void Dispose() => Directory.Delete(Root, recursive: true);
+        public void Dispose()
+        {
+            if (_ownsRoot)
+            {
+                Directory.Delete(Root, recursive: true);
+            }
+        }
 
         internal AgentObservationSession Observe(AgentRunStore store, string runId, string root)
         {
-            if (_candidateTransport is not null)
+            ConfigureObservationStore?.Invoke(store);
+            if (_candidateTransport is not null && _requests is null)
             {
                 return new AgentObservationSession(store, runId, root, root, Clock,
                     name => name switch
@@ -2679,14 +2699,20 @@ public sealed partial class AgentCommandTests
                                 configureServices: services =>
                                 {
                                     invocation.ConfigureServices?.Invoke(services);
+                                    if (_spellbookNames is not null)
+                                    {
+                                        services.AddSingleton(_spellbookNames);
+                                    }
+
                                     services.UseIsolatedSpellbookPipeline();
                                 }, proofTargets: invocation.SpellbookProofTargets),
                             (_, _) => Task.CompletedTask, GetEnvironment, TextWriter.Null, TextWriter.Null);
                         return runner.RunStructuredAsync(invocation, invoke, token);
                     },
-                    transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards,
-                        spellbookStatusCode: _spellbookStatusCode, categoryRedirect: _categoryRedirect),
-                    sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags);
+                    transportHandlerFactory: _candidateTransport ?? (() => new DeckToolTransport(requests,
+                        Spec.CanonicalCards, spellbookStatusCode: _spellbookStatusCode, categoryRedirect: _categoryRedirect)),
+                    sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags,
+                    maxNestedRequests: _candidateRequestCap);
 
                 static string? GetEnvironment(string name) => name switch
                 {
@@ -2724,7 +2750,8 @@ public sealed partial class AgentCommandTests
 
     private sealed class DeckToolTransport(ConcurrentQueue<Uri> requests,
         IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards, Task? rulesLandingPage = null,
-        HttpStatusCode spellbookStatusCode = HttpStatusCode.OK, Uri? categoryRedirect = null) : HttpMessageHandler
+        HttpStatusCode spellbookStatusCode = HttpStatusCode.OK, Uri? categoryRedirect = null,
+        Func<HttpResponseMessage>? spellbookResponse = null) : HttpMessageHandler
     {
         internal const string CategoryHost = "observe-categories.example";
         private const string RulesText = """
@@ -2774,9 +2801,9 @@ public sealed partial class AgentCommandTests
                         Content = new StringContent("<details><summary>Black Lotus</summary></details>")
                     };
                 case ("backend.commanderspellbook.com", "find-my-combos"):
-                    return spellbookStatusCode == HttpStatusCode.OK
+                    return spellbookResponse?.Invoke() ?? (spellbookStatusCode == HttpStatusCode.OK
                         ? Json("""{"results":{"included":[],"almostIncluded":[]}}""")
-                        : new HttpResponseMessage(spellbookStatusCode);
+                        : new HttpResponseMessage(spellbookStatusCode));
                 case ("magic.wizards.com", "rules"):
                     if (rulesLandingPage is not null)
                     {

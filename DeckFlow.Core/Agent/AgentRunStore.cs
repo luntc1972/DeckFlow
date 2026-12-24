@@ -14,6 +14,9 @@ namespace DeckFlow.Core.Agent;
 /// </remarks>
 public sealed partial class AgentRunStore
 {
+    /// <summary>Test-only hook that runs before an observation is written; production code never sets it.</summary>
+    internal Action? BeforeObservationWrite { get; set; }
+
     internal const string StateFileName = "state.json";
     private const string TempSuffix = ".tmp-";
     private const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -154,6 +157,31 @@ public sealed partial class AgentRunStore
         string runId, Guid expectedRevisionId, IReadOnlyDictionary<Guid, string> canonicalNames) =>
         Reserve(runId, AgentOperation.Preview, source: null, expectedRevisionId, canonicalNames);
 
+    /// <summary>Reserves and charges a Spellbook observation for a stored preview candidate.</summary>
+    public AgentRunStoreResult<AgentReservation> ReservePreviewPackageObservation(
+        string runId, string previewId, Guid candidateRevisionId, string candidateDeckHash,
+        AgentObservationSourceContext source)
+    {
+        var result = Update(runId, (directory, state) =>
+        {
+            EnsureAnalyzeOperationAvailable(state);
+            var preview = LoadRevisionPreview(directory, state, previewId);
+            EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
+            var candidate = preview.Candidate.Revision;
+            if (candidate.RevisionId != candidateRevisionId || candidate.DeckHash != candidateDeckHash
+                || source is null || !IsHash(source.ContextHash))
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            EnsureObservationSource(state, source);
+            return ChargeReservation(state, AgentOperation.Observe, source, out _);
+        });
+        return result.Error is { } error
+            ? AgentRunStoreResult<AgentReservation>.Failure(error)
+            : AgentRunStoreResult<AgentReservation>.Success(result.Value!.Reservations[^1]);
+    }
+
     private AgentRunStoreResult<AgentReservation> Reserve(
         string runId,
         AgentOperation operation,
@@ -179,11 +207,7 @@ public sealed partial class AgentRunStore
                 }
 
                 EnsureVersionTarget(state, expectedRevisionId!.Value);
-                if (source.Source != state.RunSpec.Authorization.KnowledgeSource
-                    || (state.ObservationSource is not null && state.ObservationSource != source))
-                {
-                    throw new StoreException(AgentErrorCode.ObservationSourceMismatch);
-                }
+                EnsureObservationSource(state, source);
             }
 
             if (operation == AgentOperation.Preview && expectedRevisionId is { } revisionId)
@@ -216,17 +240,32 @@ public sealed partial class AgentRunStore
                 }
             }
 
-            var reservation = CreateReservation(state, operation, _timeProvider.GetUtcNow());
-            var reserved = state with
-            {
-                ObservationSource = state.ObservationSource ?? (bindObservationSource ? source : null),
-                Reservations = [.. state.Reservations, reservation],
-            };
+            var reserved = ChargeReservation(state, operation, bindObservationSource ? source : null, out var reservation);
             return complete is null ? reserved : complete(runDirectory, reserved, reservation);
         });
         return result.Error is { } error
             ? AgentRunStoreResult<AgentReservation>.Failure(error) with { Diagnostic = diagnostic }
             : AgentRunStoreResult<AgentReservation>.Success(result.Value!.Reservations[^1]);
+    }
+
+    private static void EnsureObservationSource(AgentRunState state, AgentObservationSourceContext source)
+    {
+        if (source.Source != state.RunSpec.Authorization.KnowledgeSource
+            || (state.ObservationSource is not null && state.ObservationSource != source))
+        {
+            throw new StoreException(AgentErrorCode.ObservationSourceMismatch);
+        }
+    }
+
+    private AgentRunState ChargeReservation(
+        AgentRunState state, AgentOperation operation, AgentObservationSourceContext? source, out AgentReservation reservation)
+    {
+        reservation = CreateReservation(state, operation, _timeProvider.GetUtcNow());
+        return state with
+        {
+            ObservationSource = state.ObservationSource ?? source,
+            Reservations = [.. state.Reservations, reservation],
+        };
     }
 
     /// <summary>Records the outcome of a reservation while retaining its charge.</summary>
@@ -265,6 +304,7 @@ public sealed partial class AgentRunStore
                 return state;
             }
 
+            BeforeObservationWrite?.Invoke();
             var hash = WriteBlob(runDirectory, JsonSerializer.SerializeToElement(evidence, JsonOptions));
             var cache = state.ObservationCache;
             if (cacheKeys.Count > 0)

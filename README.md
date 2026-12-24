@@ -62,6 +62,8 @@ Apply batches that increase the draft count and meet hard constraints. The
 final preview and finish both require a legal 100-card deck that meets the
 sealed packages and goal targets and has a `Favorable` assessment for every
 strategic goal.
+Preview checks sealed packages that require Spellbook evidence and stores usable
+evidence for apply.
 `agent init` returns `UnsupportedGoal` for Build RoleCount, Castability, or
 Bracket goals with an `Increase` or `Decrease` direction and neither a floor
 nor a ceiling.

@@ -86,12 +86,16 @@ internal static class AgentEvaluationGates
     internal static IReadOnlyList<string> PackageBlockers(AgentEvaluationRequest request, AgentEvaluationRevision revision)
     {
         var evidence = revision.PackageEvidence;
-        var inventory = evidence is { Provider: AgentProvider.Spellbook }
-            && AgentEvaluationEvidence.Check(request, revision.Revision, evidence, allowPartial: true) is null
+        var inventory = evidence is not null && IsUsablePackageEvidence(request, revision.Revision, evidence)
             ? evidence.Result
             : null;
         return AgentComboInventory.GetRequiredPackageBlockers(request.Spec, revision.Revision.Entries, inventory);
     }
+
+    internal static bool IsUsablePackageEvidence(
+        AgentEvaluationRequest request, AgentDeckRevision revision, AgentEvidence<AgentComboInventory> evidence) =>
+        evidence.Provider == AgentProvider.Spellbook
+        && AgentEvaluationEvidence.Check(request, revision, evidence, allowPartial: true) is null;
 
     private static AgentEvaluationGate CheckBudget(AgentEvaluationRequest request)
     {

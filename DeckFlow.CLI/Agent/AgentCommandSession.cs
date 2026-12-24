@@ -278,6 +278,37 @@ internal sealed class AgentCommandSession(
         }, baselineEvidence: null, rationale: changes.Rationale,
             (state, ids, token) => ResolvePreviewCardsAsync(services, request, state, ids, token), cancellationToken,
             strategicAssessments));
+        var runId = request.RunId!;
+        var state = AgentCommandException.Require(store.Open(runId));
+        catalog = ReadCatalog(store, state);
+        workflow = CreateWorkflow(services, request, catalog);
+        var plan = AgentCommandException.Require(workflow.PlanPackageCheck(runId, preview.Id));
+        if (plan.Action == AgentPackageCheckAction.Observe)
+        {
+            var dir = _dataDir!;
+            var observation = observationFactory?.Invoke(store, runId, dir)
+                ?? AgentValidationComposition.CreateObservationSession(services, runId, dir, getEnvironment,
+                    sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
+            var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
+                ? AgentKnowledgeSource.Local
+                : AgentKnowledgeSource.Prod;
+            var (result, reserved) = await observation.ObservePreviewPackageAsync(source, preview, catalog, cancellationToken);
+            if (result.Error is { } error)
+            {
+                plan = AgentCommandException.Require(workflow.PlanPackageCheck(runId, preview.Id, error, reserved));
+            }
+            else
+            {
+                plan = AgentCommandException.Require(workflow.PlanPackageCheck(runId, preview.Id));
+            }
+        }
+
+        if (plan.Action == AgentPackageCheckAction.Attach && plan.EvidenceId is { } evidenceId)
+        {
+            preview = AgentCommandException.Require(workflow.AttachPackageEvidence(runId, preview.Id, evidenceId));
+            plan = AgentCommandException.Require(workflow.PlanPackageCheck(runId, preview.Id));
+        }
+
         request.PreviewId = preview.Id;
         request.RevisionId = preview.Candidate.Revision.RevisionId;
 
@@ -285,6 +316,7 @@ internal sealed class AgentCommandSession(
         {
             preview.Changes,
             preview.Evaluation,
+            plan.PackageVerification,
             QualitativeJudgment = AgentCommandReport.QualitativeJudgments(preview.Evaluation),
             Untrusted = new { changes.Rationale }
         };

@@ -26,6 +26,13 @@ Read full context at startup and again after compaction. Use plain status for ro
 
 The context, `data.decklist`, and `data.decklistRevisionId` come from one loaded run state. `data.context.revisionId` equals `data.decklistRevisionId`. The envelope `status` re-reads the run state. If `status.currentRevisionId` differs from `data.context.revisionId`, refresh.
 
+## Preview
+
+Read sealed package requirements from `data.context.constraints.requiredPackages`
+in status. Read the candidate's check result from `data.packageVerification` in
+preview. The [command reference](../agent-skills/deckflow-agent/references/commands.md#preview-package-verification)
+lists the statuses, reasons, and replay behavior.
+
 ## Pool rules
 
 - `removalsOnly` is the effective `AgentRunSpec.IsRemovalsOnly()` result. `additionsAllowed` is true only when `removalsOnly` is false and `batchLimits.adds` is greater than zero.

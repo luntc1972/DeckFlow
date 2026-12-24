@@ -59,14 +59,22 @@ public sealed partial class AgentRunStore
                 // Why: A cache hit can update judgments even when its baseline is no longer current.
                 var cached = LoadRevisionPreview(runDirectory, state, preview.Id);
                 state = WithGoalJudgments(state, cached, strategicAssessments);
-                saved = refreshEvaluation!(state, cached);
+                saved = refreshEvaluation!(state, state.RunSpec.Mode == AgentMode.Analyze
+                    ? cached
+                    : ResolvePreviewPackageEvidence(runDirectory, state, cached, cached));
                 return state;
             }
 
             EnsureVersionTarget(state, preview.Changes.BaseRevisionId);
-            if (reservationId.HasValue && state.RevisionPreviews.ContainsKey(preview.Id))
+            AgentRevisionPreview? existing = null;
+            if (state.RevisionPreviews.ContainsKey(preview.Id)
+                && (reservationId.HasValue || state.RunSpec.Mode != AgentMode.Analyze))
             {
-                var existing = LoadRevisionPreview(runDirectory, state, preview.Id);
+                existing = LoadRevisionPreview(runDirectory, state, preview.Id);
+            }
+
+            if (reservationId.HasValue && existing is not null)
+            {
                 if (existing.Candidate.Revision.RevisionId != replaceCandidateId)
                 {
                     saved = existing;
@@ -74,7 +82,9 @@ public sealed partial class AgentRunStore
                     if (strategicAssessments is { Count: > 0 })
                     {
                         state = WithGoalJudgments(state, saved, strategicAssessments);
-                        saved = refreshEvaluation!(state, saved);
+                        saved = refreshEvaluation!(state, state.RunSpec.Mode == AgentMode.Analyze
+                            ? saved
+                            : ResolvePreviewPackageEvidence(runDirectory, state, saved, saved));
                     }
 
                     return state;
@@ -102,10 +112,20 @@ public sealed partial class AgentRunStore
                 saved = refreshEvaluation!(state, saved);
             }
 
-            var stored = StoreRevisionArtifact(runDirectory, state, saved, out var hash);
-            return stored with
+            if (state.RunSpec.Mode != AgentMode.Analyze && refreshEvaluation is not null)
             {
-                RevisionPreviews = new Dictionary<string, string>(state.RevisionPreviews) { [preview.Id] = hash },
+                if (!reservationId.HasValue && existing!.Candidate.Revision.RevisionId != saved.Candidate.Revision.RevisionId)
+                {
+                    throw new StoreException(AgentErrorCode.StaleRevision);
+                }
+
+                // Why: A package attachment may have committed since the draft was assessed.
+                saved = refreshEvaluation(state, ResolvePreviewPackageEvidence(runDirectory, state, saved,
+                    reservationId.HasValue ? null : existing));
+            }
+
+            return ReplacePreviewArtifact(runDirectory, state, saved) with
+            {
                 BuildPreviewOrder = reservationId.HasValue && state.RunSpec.Mode == AgentMode.Build
                     ? [.. state.BuildPreviewOrder ?? [], preview.Id]
                     : state.BuildPreviewOrder
@@ -137,8 +157,20 @@ public sealed partial class AgentRunStore
                 try
                 {
                     EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
+                    if (state.RunSpec.Mode != AgentMode.Analyze)
+                    {
+                        preview = ResolvePreviewPackageEvidence(runDirectory, state, preview, preview);
+                    }
+
                     preview = assess(state, preview);
                     state = StoreRevisionArtifact(runDirectory, state, preview, out hash);
+                    if (state.RunSpec.Mode != AgentMode.Analyze)
+                    {
+                        state = state with
+                        {
+                            RevisionPreviews = new Dictionary<string, string>(state.RevisionPreviews) { [previewId] = hash }
+                        };
+                    }
                     rejection = AgentRevisionWorkflow.EvaluationRejection(preview.Evaluation);
                     if (rejection is null)
                     {

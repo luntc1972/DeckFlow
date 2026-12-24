@@ -170,7 +170,9 @@ public sealed partial class AgentRevisionWorkflow(
             var replayed = strategicAssessments is { Count: > 0 }
                 ? _store.SaveRevisionPreview(runId, cached, reservationId: null, strategicAssessments: strategicAssessments,
                     refreshEvaluation: (latest, draft) => RefreshPreview(latest, draft))
-                : AgentRunStoreResult<AgentRevisionPreview>.Success(RefreshPreview(state, cached));
+                : state.RunSpec.Mode == AgentMode.Analyze
+                    ? AgentRunStoreResult<AgentRevisionPreview>.Success(RefreshPreview(state, cached))
+                    : _store.ReplayPackagePreview(runId, cached.Id, (latest, draft) => RefreshPreview(latest, draft));
             return current && _goalEvidenceProducer is { } replayProducer && replayed.Error is null
                 ? await MeasurePreviewAsync(runId, state, replayed, baselineEvidence, replayProducer,
                     retry: true, cancellationToken)
@@ -209,7 +211,7 @@ public sealed partial class AgentRevisionWorkflow(
         var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
         return _store.SaveRevisionPreview(runId, AssessPreview(state, previewId, preview.Changes,
             preview.Baseline.Revision, preview.Candidate.Revision, baselineEvidence, candidateEvidence, issue, preview.Rationale),
-            reservationId: null);
+            reservationId: null, refreshEvaluation: (latest, draft) => RefreshPreview(latest, draft));
     }
 
     /// <summary>Compares two previews of the same baseline using compatible revision evidence.</summary>
