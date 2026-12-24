@@ -42,6 +42,12 @@ public static class GoldfishReadingApplicator
                     continue;
                 }
 
+                if (HasProtectedEffect(profile, indexes[0]))
+                {
+                    warnings.Add($"{profile.Name}: \"{reading.Line}\" has a protected mana or search effect.");
+                    continue;
+                }
+
                 if (!replacements.TryGetValue(profile, out var lines))
                 {
                     lines = new Dictionary<int, GoldfishReading>();
@@ -67,6 +73,22 @@ public static class GoldfishReadingApplicator
         GoldfishCard Replace(GoldfishCard card) => updated.GetValueOrDefault(card, card);
         return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos),
             applied.AsReadOnly(), warnings.AsReadOnly());
+    }
+
+    private static bool HasProtectedEffect(GoldfishCard card, int line)
+    {
+        for (int index = 0; index < card.EffectLineIndexes.Count && index < card.Effects.Count; index++)
+        {
+            if (card.EffectLineIndexes[index] == line && card.Effects[index].Kind is
+                GoldfishCard.EffectKind.AdditionalLand or GoldfishCard.EffectKind.LandsFromHand or GoldfishCard.EffectKind.LandsFromTop
+                or GoldfishCard.EffectKind.UntappedLands or GoldfishCard.EffectKind.LegendaryCreatureMana or GoldfishCard.EffectKind.RevealLands
+                or GoldfishCard.EffectKind.ChargedSpacecraftSearch)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static GoldfishCard ReplaceLines(GoldfishCard card, Dictionary<int, GoldfishReading> replacements)
@@ -100,7 +122,7 @@ public static class GoldfishReadingApplicator
             Lines = Array.AsReadOnly(lines),
             Effects = effects.AsReadOnly(),
             EffectLineIndexes = indexes.AsReadOnly(),
-            IsModelled = card.IsModelled || effects.Count > 0,
+            IsModelled = card.HasModelledRole || effects.Count > 0,
         };
 
         void AddReading(int index)

@@ -138,6 +138,11 @@ public sealed record GoldfishCard
     /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
     public bool IsModelled { get; init; }
 
+    internal bool HasModelledRole =>
+        HasLandFace || IsCreature || (Types & CardType.Spacecraft) != 0 || PermanentMana.Amount > 0 || RitualMana.Amount > 0
+        || SacrificeMana.Amount > 0 || LandsToBattlefield + LandsToHand > 0 || Search is not null
+        || IsTargetedRemoval || IsSweeper || HasBoardProtection || Answers != Answer.None;
+
     /// <summary>Whether the number of lands searched for comes from X in the mana cost.</summary>
     public bool SearchesXLands { get; init; }
 

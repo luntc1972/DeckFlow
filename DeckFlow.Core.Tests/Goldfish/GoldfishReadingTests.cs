@@ -9,7 +9,7 @@ public sealed class GoldfishReadingTests
 {
     private const string MixedLine = "Draw a card. Choose a color.";
     private const string FullLine = "You gain 2 life.";
-    private const string drawEffect = """[{"kind":"draw","trigger":"resolution","amount":1}]""";
+    private const string DrawEffect = """[{"kind":"draw","trigger":"resolution","amount":1}]""";
 
     [Fact]
     public void AReadingReplacesOnlyThatLinesEffectsAndDrawsOnce()
@@ -19,7 +19,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(GoldfishLineStatus.PartlyRead, before.Lines[0].Status);
         Assert.Equal(new[] { 0, 1 }, before.EffectLineIndexes);
 
-        var applied = Apply(original, Reading("Fixture", "Draw   a card. Choose a color.", "effects", drawEffect));
+        var applied = Apply(original, Reading("Fixture", "Draw   a card. Choose a color.", "effects", DrawEffect));
         Assert.Empty(applied.Warnings);
         Assert.Single(applied.AppliedReadings);
         GoldfishCard after = Find(applied.Deck, "Fixture");
@@ -47,10 +47,20 @@ public sealed class GoldfishReadingTests
     public void IneligibleLinesAndUnknownCardsWarn(string card, string line, string warning)
     {
         GoldfishDeck original = MixedDeck();
-        var applied = Apply(original, Reading(card, line, "effects", drawEffect));
+        var applied = Apply(original, Reading(card, line, "effects", DrawEffect));
         Assert.Contains(warning, Assert.Single(applied.Warnings));
         Assert.Empty(applied.AppliedReadings);
         Assert.Same(original, applied.Deck);
+    }
+
+    [Fact]
+    public void ReadingCannotRemoveManaPermissionsOnTheLine()
+    {
+        const string line = "You may play an additional land on each of your turns. Choose a color.";
+        GoldfishDeck deck = Profile(Card("Extra Land", "Enchantment", line));
+        var applied = Apply(deck, Reading("Extra Land", line, "no effect that matters"));
+        Assert.Contains("protected mana", Assert.Single(applied.Warnings));
+        Assert.Same(deck, applied.Deck);
     }
 
     [Fact]
@@ -151,7 +161,7 @@ public sealed class GoldfishReadingTests
     [Fact]
     public void AppliedDeckProducesTheSameReportAtTheSameSeed()
     {
-        var applied = Apply(MixedDeck(), Reading("Fixture", MixedLine, "effects", drawEffect));
+        var applied = Apply(MixedDeck(), Reading("Fixture", MixedLine, "effects", DrawEffect));
         Assert.Single(applied.AppliedReadings);
         var options = new GoldfishOptions { Brackets = [3], Games = 10, Seed = 123 };
         string first = GoldfishReportText.Format(GoldfishSimulator.Run(applied.Deck, options), []);
@@ -170,12 +180,10 @@ public sealed class GoldfishReadingTests
         return GoldfishReadingApplicator.Apply(deck, result);
     }
 
-    private static string Reading(string card, string line, string outcome, string? effects = null)
-    {
-        string fields = $$""""card":"{{card}}","line":"{{line}}","outcome":"{{outcome}}"""";
-        string suffix = effects is null ? "" : $""","effects":{effects}""";
-        return "[{" + fields + suffix + "}]";
-    }
+    private static string Reading(string card, string line, string outcome, string? effects = null) =>
+        effects is null
+            ? $$"""[{"card":"{{card}}","line":"{{line}}","outcome":"{{outcome}}"}]"""
+            : $$"""[{"card":"{{card}}","line":"{{line}}","outcome":"{{outcome}}","effects":{{effects}}}]""";
 
     private static GoldfishPlayer Open(GoldfishDeck deck)
     {

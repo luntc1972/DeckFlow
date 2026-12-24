@@ -218,9 +218,6 @@ public static partial class GoldfishCardProfiler
             Search = search,
             Effects = effects,
             EffectLineIndexes = effectLineIndexes,
-            IsModelled = hasLandFace || creature || spacecraft || permanentMana.Amount > 0 || ritualMana.Amount > 0 || sacrificeMana.Amount > 0
-                || toBattlefield + toHand > 0 || search is not null || effects.Count > 0
-                || targeted || sweeper || boardProtection || answers != Answer.None,
         };
         var lines = frontLines.Select((line, index) =>
             ReadLine(profile, fact.TypeLine, line, reads.GetValueOrDefault(index), land is not null && isLand));
@@ -237,6 +234,7 @@ public static partial class GoldfishCardProfiler
         return profile with
         {
             Lines = Array.AsReadOnly(lines.ToArray()),
+            IsModelled = profile.HasModelledRole || effects.Count > 0,
             OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
         };
     }
