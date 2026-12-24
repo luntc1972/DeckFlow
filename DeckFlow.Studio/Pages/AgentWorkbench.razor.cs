@@ -40,6 +40,7 @@ public sealed partial class AgentWorkbench
     private string? _operationMessage;
     private string? _requestedRunId;
     private int _loadVersion;
+    private bool _disposed;
     private AgentSetupResult? _setup;
     private RunCompletionSubscription? _runCompletion;
 
@@ -73,6 +74,7 @@ public sealed partial class AgentWorkbench
     protected override void OnInitialized()
     {
         base.OnInitialized();
+        SetupCoordinator.Changed += OnSetupChanged;
         _setup = SetupCheck.Check();
     }
 
@@ -100,7 +102,7 @@ public sealed partial class AgentWorkbench
         return LoadAsync();
     }
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(bool force = false)
     {
         if (RunId is null && Session.LastRunId is { } lastRunId)
         {
@@ -108,7 +110,7 @@ public sealed partial class AgentWorkbench
             return;
         }
 
-        if (_loadVersion > 0 && _requestedRunId == RunId)
+        if (!force && _loadVersion > 0 && _requestedRunId == RunId)
         {
             return;
         }
@@ -247,6 +249,8 @@ public sealed partial class AgentWorkbench
     /// <inheritdoc />
     public override void Dispose()
     {
+        _disposed = true;
+        SetupCoordinator.Changed -= OnSetupChanged;
         DisposeRunCompletion();
         base.Dispose();
     }
@@ -270,22 +274,40 @@ public sealed partial class AgentWorkbench
         }
     }
 
-    private void OpenLibrary()
+    private Task OpenLibrary()
     {
+        Session.SetupVisible = false;
         Session.LastRunId = null;
-        Navigation.NavigateTo("agent-workbench");
+        if (RunId is not null)
+        {
+            Navigation.NavigateTo("agent-workbench");
+            return Task.CompletedTask;
+        }
+
+        return LoadAsync(force: true);
     }
 
     private void ShowSetup()
     {
-        // Why: Setup can also start from the library shown for an unavailable run URL.
+        Session.SetupVisible = true;
         Session.LastRunId = null;
         Session.Draft ??= (new AgentRunDraftState(), 1);
+        if (RunId is not null)
+        {
+            Navigation.NavigateTo("agent-workbench");
+        }
     }
 
     private void CancelSetup()
     {
+        if (Session.Draft?.Fields is { } draft
+            && (draft.IsDrafting || draft.InitializePhase == AgentRunInitializePhase.Initializing))
+        {
+            return;
+        }
+
         Session.Draft = null;
+        Session.SetupVisible = false;
         _operationMessage = null;
     }
 
@@ -297,47 +319,24 @@ public sealed partial class AgentWorkbench
         }
     }
 
-    private async Task DraftRunAsync(AgentDraftRunSpecRequest request)
+    private void OnSetupChanged(Guid? createdRunId)
     {
-        if (Session.Draft?.Fields is not { } draft)
+        _ = InvokeAsync(() =>
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        var version = _loadVersion;
-        var token = Cts.Token;
-        var sourceVersion = draft.SourceVersion;
-        var result = await Coordinator.DraftRunSpecAsync(request, token);
-        if (version == _loadVersion && !token.IsCancellationRequested && Session.Draft?.Fields == draft
-            && sourceVersion == draft.SourceVersion && request.SourceKind == draft.SourceKind && request.Source == draft.Source)
-        {
-            draft.Import = result;
-            draft.ImportFailure = result.OperationId == Guid.Empty ? null : FailureJournal.Find(result.OperationId);
-        }
-    }
-
-    private async Task InitializeRunAsync(AgentInitializeRunRequest? request)
-    {
-        var version = _loadVersion;
-        var token = Cts.Token;
-        var draft = Session.Draft?.Fields;
-        var message = await Coordinator.InitializeAsync(request, token, draft?.Import);
-        if (version != _loadVersion || token.IsCancellationRequested || Session.Draft?.Fields != draft)
-        {
-            return;
-        }
-
-        _operationMessage = message;
-        if (Coordinator.SelectedRunId is { } id && Coordinator.GetSnapshot(id.ToString()) is { } snapshot)
-        {
-            SetLoadedSnapshot(snapshot);
-            _historicalRevision = null;
-            _selectedExport = null;
-            Session.Draft = null;
-            // Why: Keep the loaded run and its live message while making refresh reopen that run.
-            _requestedRunId = snapshot.Run.RunId;
-            Navigation.NavigateTo($"agent-workbench?run={Uri.EscapeDataString(_requestedRunId)}");
-        }
+            if (createdRunId is { } runId)
+            {
+                Navigation.NavigateTo($"agent-workbench?run={runId}");
+            }
+            else
+            {
+                StateHasChanged();
+            }
+        });
     }
 
     private async Task ShowResultAsync(Func<CancellationToken, Task<string>> operation)

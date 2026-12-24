@@ -10,4 +10,7 @@ public sealed class AgentWorkbenchSessionState
 
     /// <summary>Gets or sets the pending setup fields and their current wizard step.</summary>
     public (AgentRunDraftState Fields, int Step)? Draft { get; set; }
+
+    /// <summary>Whether the owner has opened the setup wizard.</summary>
+    public bool SetupVisible { get; set; }
 }

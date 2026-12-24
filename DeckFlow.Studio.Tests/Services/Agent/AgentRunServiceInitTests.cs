@@ -4,6 +4,7 @@ using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Services.Agent;
+using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -21,6 +22,8 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
     private IAgentRunService RunService => Services.GetRequiredService<IAgentRunService>();
     private AgentCliFailureJournal Journal => Services.GetRequiredService<AgentCliFailureJournal>();
     private AgentWorkbenchCoordinator Coordinator => Services.GetRequiredService<AgentWorkbenchCoordinator>();
+    private AgentRunSetupCoordinator Setup => Services.GetRequiredService<AgentRunSetupCoordinator>();
+    private AgentWorkbenchSessionState Session => Services.GetRequiredService<AgentWorkbenchSessionState>();
 
     /// <summary>Checks which processes receive the configured key file path at the start boundary.</summary>
     [Theory]
@@ -626,9 +629,10 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         QueueReply($$$"""{"schemaVersion":1,"command":"init","ok":false,"runId":"{{{Guid.NewGuid()}}}","error":{"code":"RunAlreadyExists"}}""",
             exitCode: 4).Exit();
 
-        await Coordinator.InitializeAsync(InitializeRequest());
+        BeginSetupDraft();
+        await Setup.InitializeAsync(InitializeRequest());
 
-        Assert.Null(Coordinator.SelectedRunId);
+        Assert.Null(Session.LastRunId);
         Assert.Equal("init", Assert.Single(_starter.Calls).ArgumentList[1]);
     }
 
@@ -643,10 +647,13 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         QueueReply(SuccessReply(runId), exitCode: 0).Exit();
         QueueReply(statusSucceeds ? StatusReply(runId, revisionId) : "", exitCode: statusSucceeds ? 0 : 1).Exit();
 
-        var message = await Coordinator.InitializeAsync(InitializeRequest());
+        var draft = BeginSetupDraft();
+        await Setup.InitializeAsync(InitializeRequest());
 
-        Assert.Equal("Initialized a run.", message);
-        Assert.Equal(runId, Coordinator.SelectedRunId);
+        Assert.Equal("Initialized a run.", draft.InitializeResult?.Message);
+        var navigationTarget = Assert.IsType<string>(Session.LastRunId);
+        Assert.Equal(runId.ToString(), navigationTarget);
+        await Coordinator.LoadAsync(navigationTarget);
         Assert.Equal(new[] { "init", "status" }, _starter.Calls.Select(call => call.ArgumentList[1]));
         Assert.Contains(runId.ToString(), _starter.Calls.Last().ArgumentList);
         if (statusSucceeds)
@@ -659,18 +666,27 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         }
     }
 
-    /// <summary>Checks the feedback and zero starts for absent and invalid reviews.</summary>
+    /// <summary>Checks that an absent review records no result and an invalid review records feedback, with zero starts for either.</summary>
     [Theory]
-    [InlineData(false, "Import a deck before initializing.")]
+    [InlineData(false, null)]
     [InlineData(true, "Run ID must be nonempty.")]
-    public async Task InitializeAsync_NoValidReview_ReturnsFeedbackWithoutStarting(bool invalid, string expected)
+    public async Task InitializeAsync_NoValidReview_DoesNotStartAndRecordsInvalidReviewFeedback(bool invalid, string? expected)
     {
         RegisterProcessRunner();
 
-        var message = await Coordinator.InitializeAsync(invalid ? InvalidRequest(invalidRunId: true) : null);
+        var draft = BeginSetupDraft();
+        await Setup.InitializeAsync(invalid ? InvalidRequest(invalidRunId: true) : null);
 
-        Assert.Equal(expected, message);
-        Assert.Null(Coordinator.SelectedRunId);
+        if (invalid)
+        {
+            Assert.Equal(expected, draft.InitializeResult?.Message);
+        }
+        else
+        {
+            Assert.Null(draft.InitializeResult);
+        }
+
+        Assert.Null(Session.LastRunId);
         Assert.Empty(_starter.Calls);
     }
 
@@ -686,12 +702,13 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
             return service.InitializeAsync(request, context, token);
         }));
 
-        var message = await Coordinator.InitializeAsync(InvalidRequest(invalidRunId: true));
+        var draft = BeginSetupDraft();
+        await Setup.InitializeAsync(InvalidRequest(invalidRunId: true));
 
         var correlationId = Assert.IsType<Guid>(operationId);
         var failure = Assert.IsType<AgentCliFailure>(Journal.Find(correlationId));
         Assert.Equal("Run ID must be nonempty.", failure.Sentence);
-        Assert.Equal(failure.Sentence, message);
+        Assert.Equal(failure.Sentence, draft.InitializeResult?.Message);
         Assert.Empty(_starter.Calls);
     }
 
@@ -705,10 +722,18 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
             Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.Unknown, runId,
                 AgentWorkbenchOutcome.ExecutionFailure, feedback, context.OperationId, ErrorReplyReceived: false))));
 
-        var message = await Coordinator.InitializeAsync(InitializeRequest());
+        var draft = BeginSetupDraft();
+        await Setup.InitializeAsync(InitializeRequest());
 
-        Assert.Equal(feedback, message);
-        Assert.Null(Coordinator.SelectedRunId);
+        Assert.Equal(feedback, draft.InitializeResult?.Message);
+        Assert.Null(Session.LastRunId);
+    }
+
+    private AgentRunDraftState BeginSetupDraft()
+    {
+        var draft = new AgentRunDraftState();
+        Session.Draft = (draft, 0);
+        return draft;
     }
 
     void IDisposable.Dispose()

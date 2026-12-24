@@ -155,6 +155,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
             Assert.Equal(agent!.RunId.ToString(), Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId);
             Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().Draft);
+            Assert.False(Services.GetRequiredService<AgentWorkbenchSessionState>().SetupVisible);
+            Assert.EndsWith($"/agent-workbench?run={agent.RunId}", Services.GetRequiredService<NavigationManager>().Uri);
+            Assert.Equal(1, agent.InitializeRequests);
+            Assert.Equal(1, agent.StatusRequests);
             FindButton(page, "Run library").Click();
         }
         else
@@ -241,6 +245,253 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
+    public async Task InitializeRun_CreatedWithFailedStatus_ShowsLoadFailure()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.StatusMissing = true;
+        var page = OpenReviewedDraft();
+
+        await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        Assert.EndsWith($"/agent-workbench?run={agent.RunId}", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Equal("Status missing", page.Find("[role='alert'] p").TextContent);
+        Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().Draft);
+        Assert.Empty(page.FindAll(".wizard-navigation"));
+        Assert.Equal(1, agent.InitializeRequests);
+        Assert.Equal(1, agent.StatusRequests);
+    }
+
+    [Theory]
+    [InlineData(AgentRunInitializationKind.Created)]
+    [InlineData(AgentRunInitializationKind.NotCreated)]
+    [InlineData(AgentRunInitializationKind.Unknown)]
+    public async Task InitializeRun_CompletesAfterDisposal_RestoresOutcome(AgentRunInitializationKind kind)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var completion = new TaskCompletionSource<AgentRunInitializationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken token = default;
+        agent.InitializeOverride = (_, cancellationToken) =>
+        {
+            token = cancellationToken;
+            return completion.Task;
+        };
+        var page = OpenReviewedDraft();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = session.Draft!.Value.Fields;
+        page.FindAll("input[type=number]")[0].Input("42");
+        var pending = await StartWizardActionAsync(page, "Initialize run");
+        Assert.Contains("Initializing the run. This can take a few minutes. Do not start it again.", page.Markup);
+        Assert.True(page.Find("fieldset").HasAttribute("disabled"));
+        var cancel = FindButton(page, "Cancel");
+        Assert.NotNull(cancel.GetAttribute("aria-describedby"));
+        Assert.True(cancel.HasAttribute("disabled"));
+
+        await DisposeComponentsAsync();
+        navigation.NavigateTo("/");
+        completion.SetResult(new(kind, kind == AgentRunInitializationKind.Created ? agent.RunId : null,
+            AgentWorkbenchOutcome.ExecutionFailure, "Initialization result.", Guid.NewGuid(), false));
+        await pending;
+
+        Assert.False(token.CanBeCanceled);
+        Assert.Equal("/", new Uri(navigation.Uri).AbsolutePath);
+        navigation.NavigateTo("/agent-workbench");
+        var reopened = Render<AgentWorkbench>();
+
+        if (kind == AgentRunInitializationKind.Created)
+        {
+            Assert.EndsWith($"/agent-workbench?run={agent.RunId}", navigation.Uri);
+            Assert.Null(session.Draft);
+            Assert.Equal(1, agent.StatusRequests);
+        }
+        else
+        {
+            Assert.Same(draft, session.Draft!.Value.Fields);
+            Assert.Equal(kind, draft.InitializeResult!.Kind);
+            Assert.Contains(kind == AgentRunInitializationKind.Unknown
+                ? "Studio does not know whether the run was created." : "Initialization result.",
+                reopened.Find("[role='alert']").TextContent);
+            Assert.Contains("Step 4 of 4", reopened.Markup);
+            Assert.Contains("Review run policy", reopened.Markup);
+            Assert.Equal("42", reopened.FindAll("input[type=number]")[0].GetAttribute("value"));
+            Assert.Equal(kind == AgentRunInitializationKind.Unknown,
+                FindButton(reopened, "Initialize run").HasAttribute("disabled"));
+
+            FindButton(reopened, "Cancel").Click();
+            Assert.Null(session.Draft);
+            Assert.False(session.SetupVisible);
+        }
+    }
+
+    [Fact]
+    public async Task InitializeRun_ReturnsWhilePending_DisablesSecondSubmit()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var completion = new TaskCompletionSource<AgentRunInitializationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.InitializeOverride = (_, _) => completion.Task;
+        var page = OpenReviewedDraft();
+        var pending = await StartWizardActionAsync(page, "Initialize run");
+        await DisposeComponentsAsync();
+        var reopened = Render<AgentWorkbench>();
+
+        Assert.True(reopened.Find("fieldset").HasAttribute("disabled"));
+        Assert.Contains("Initializing the run. This can take a few minutes. Do not start it again.",
+            reopened.FindAll("[role='status']").Select(status => status.TextContent));
+        Assert.True(FindButton(reopened, "Initialize run").HasAttribute("disabled"));
+        Assert.True(FindButton(reopened, "Cancel").HasAttribute("disabled"));
+        Assert.True(FindButton(reopened, "Back").HasAttribute("disabled"));
+        Assert.Equal(1, agent.InitializeRequests);
+
+        completion.SetResult(new(AgentRunInitializationKind.Created, agent.RunId,
+            AgentWorkbenchOutcome.Succeeded, "Initialized a run.", Guid.NewGuid(), false));
+        await pending;
+        Assert.Equal(1, agent.StatusRequests);
+    }
+
+    [Fact]
+    public async Task Dispose_RenderedPage_RemovesSetupChangedSubscriber()
+    {
+        var page = Render<AgentWorkbench>();
+        var instance = page.Instance;
+        var setup = Services.GetRequiredService<AgentRunSetupCoordinator>();
+        var changed = typeof(AgentRunSetupCoordinator).GetField(nameof(AgentRunSetupCoordinator.Changed),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var handlers = (Delegate)changed.GetValue(setup)!;
+        Assert.Contains(handlers.GetInvocationList(), handler => ReferenceEquals(handler.Target, instance));
+
+        await DisposeComponentsAsync();
+
+        var remaining = (Delegate?)changed.GetValue(setup);
+        Assert.DoesNotContain(remaining?.GetInvocationList() ?? [],
+            handler => ReferenceEquals(handler.Target, instance));
+    }
+
+    [Fact]
+    public void ShowSetup_WithUnavailableRunInUrl_NavigatesToWorkbenchWithoutRun()
+    {
+        Connect(AgentMode.Tune);
+        var page = OpenRun("unavailable-run");
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        FindButton(page, "New run").Click();
+
+        Assert.EndsWith("/agent-workbench", navigation.Uri);
+        Assert.True(Services.GetRequiredService<AgentWorkbenchSessionState>().SetupVisible);
+    }
+
+    [Theory]
+    [InlineData(AgentRunInitializationKind.Created)]
+    [InlineData(AgentRunInitializationKind.Unknown)]
+    public async Task InitializeRun_WithUnavailableRunInUrl_NavigatesOnlyWhenCreated(AgentRunInitializationKind kind)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var created = kind == AgentRunInitializationKind.Created;
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            kind, created ? agent.RunId : null,
+            created ? AgentWorkbenchOutcome.Succeeded : AgentWorkbenchOutcome.TimedOut,
+            "Initialization result.", context.OperationId, false));
+        OpenReviewedDraft();
+        await DisposeComponentsAsync();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = session.Draft!.Value.Fields;
+        const string unavailableRunId = "unavailable-run";
+        var page = OpenRun(unavailableRunId);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var originalUri = navigation.Uri;
+        Assert.Equal(unavailableRunId, page.Instance.RunId);
+
+        await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        Assert.Equal(1, agent.InitializeRequests);
+        if (created)
+        {
+            Assert.EndsWith($"/agent-workbench?run={agent.RunId}", navigation.Uri);
+            Assert.Null(session.Draft);
+            Assert.Equal(1, agent.StatusRequests);
+        }
+        else
+        {
+            Assert.Equal(originalUri, navigation.Uri);
+            Assert.Same(draft, session.Draft!.Value.Fields);
+            Assert.Equal(AgentRunInitializePhase.Unknown, draft.InitializePhase);
+        }
+    }
+
+    [Fact]
+    public async Task InitializeRun_UnknownResult_RefreshesLibraryAndRequiresConfirmation()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.RunIsListed = false;
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench");
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = session.Draft!.Value.Fields;
+        var listReads = agent.ListRequests;
+
+        FindButton(page, "Initialize run").Click();
+        AssertHint(page, "Initialize run");
+        Assert.Contains("Check the run library first.", page.Markup);
+        Assert.Contains("It may still be running. Wait, then check", page.Find("[role='alert']").TextContent);
+        agent.RunIsListed = true;
+        await FindButton(page, "Open run library").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        Assert.Equal("Connected run", page.Find($".run-library a[href='agent-workbench?run={agent.RunId}']").TextContent);
+        Assert.Equal(listReads + 1, agent.ListRequests);
+        Assert.False(session.SetupVisible);
+        Assert.Same(draft, session.Draft!.Value.Fields);
+        FindButton(page, "New run").Click();
+        Assert.True(session.SetupVisible);
+        Assert.Same(draft, session.Draft!.Value.Fields);
+        Assert.Contains("Step 4 of 4", page.Markup);
+        Assert.True(FindButton(page, "Initialize run").HasAttribute("disabled"));
+
+        Assert.Contains("It may still be running. Wait, then check", page.Find("[role='alert']").TextContent);
+        page.FindAll("input[type=number]")[0].Input("42");
+        FindButton(page, "Back").Click();
+        FindButton(page, "Continue").Click();
+        Assert.True(FindButton(page, "Initialize run").HasAttribute("disabled"));
+
+        page.FindAll("label").Single(label => label.TextContent.Contains("I checked the run library")).QuerySelector("input")!.Change(true);
+        Assert.False(FindButton(page, "Initialize run").HasAttribute("disabled"));
+        FindButton(page, "Initialize run").Click();
+
+        Assert.Equal(2, agent.InitializeRequests);
+        Assert.False(draft.LibraryChecked);
+        Assert.True(FindButton(page, "Initialize run").HasAttribute("disabled"));
+        Assert.False(page.FindAll("label").Single(label => label.TextContent.Contains("I checked the run library"))
+            .QuerySelector("input")!.HasAttribute("checked"));
+    }
+
+    private IRenderedComponent<AgentWorkbench> OpenReviewedDraft()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
+        FindButton(page, "Draft deck").Click();
+        FindButton(page, "Continue").Click();
+        page.Find("select").Change("Trim");
+        FindButton(page, "Continue").Click();
+        FindButton(page, "Continue").Click();
+        return page;
+    }
+
+    private static async Task<Task> StartWizardActionAsync(IRenderedComponent<AgentWorkbench> page, string button)
+    {
+        Task pending = Task.CompletedTask;
+        await page.InvokeAsync(() =>
+        {
+            pending = FindButton(page, button).ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        });
+        return pending;
+    }
+
+    [Fact]
     public void InitializeRun_NotConnected_KeepsReviewedDraft()
     {
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
@@ -257,12 +508,20 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         FindButton(page, "Continue").Click();
         FindButton(page, "Initialize run").Click();
 
-        Assert.Contains("not connected", page.Find("[aria-live='polite']").TextContent);
+        Assert.Contains("not connected", page.Find("[role='alert']").TextContent);
+        Assert.DoesNotContain("not connected", page.Find("[aria-live='polite']").TextContent);
         Assert.Contains("Review run policy", page.Markup);
+        Assert.Contains("No run was created. Fix the problem shown above, then select Initialize run again.", page.Markup);
+        Assert.False(FindButton(page, "Initialize run").HasAttribute("disabled"));
+        FindButton(page, "Initialize run").Click();
+        Assert.Equal(2, agent.InitializeRequests);
         FindButton(page, "Back").Click();
         FindButton(page, "Back").Click();
         FindButton(page, "Back").Click();
         Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
+        FindButton(page, "Draft deck").Click();
+        Assert.DoesNotContain("not connected", page.Find("[aria-live='polite']").TextContent);
+        Assert.Contains("not connected", page.Find("[role='alert']").TextContent);
     }
 
     /// <summary>Checks that the review reports API use without rendering the configured path.</summary>
@@ -346,6 +605,79 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var result = Assert.IsType<AgentWorkbenchResult<AgentRunSpecDraft>>(draft.Import);
         Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
         Assert.Null(Services.GetRequiredService<AgentCliFailureJournal>().Find(result.OperationId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DraftDeck_LeavesDuringImport_PreservesPendingStateAndResult(bool succeeds)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var completion = new TaskCompletionSource<AgentWorkbenchResult<AgentRunSpecDraft>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = 0;
+        agent.DraftOverride = _ =>
+        {
+            requests++;
+            return completion.Task;
+        };
+        var operationId = Guid.NewGuid();
+        var failure = new AgentCliFailure("Draft failed.", "draft_failed", operationId, []);
+        Services.GetRequiredService<AgentCliFailureJournal>().Record(failure);
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        const string url = "https://archidekt.com/decks/123";
+        page.Find("input[type=url]").Input(url);
+
+        var pending = await StartWizardActionAsync(page, "Draft deck");
+        await DisposeComponentsAsync();
+        if (!succeeds)
+        {
+            completion.SetResult(AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(operationId, failure.Sentence));
+            await pending;
+        }
+
+        var reopened = Render<AgentWorkbench>();
+        Assert.Equal(url, reopened.Find("input[type=url]").GetAttribute("value"));
+        if (succeeds)
+        {
+            Assert.Contains("Drafting the run from the deck...", reopened.Markup);
+            Assert.True(FindButton(reopened, "Draft deck").HasAttribute("disabled"));
+            completion.SetResult(AgentRunSetupWizardTests.SuccessfulDraft());
+            await pending;
+
+            Assert.Contains("Imported cards:", reopened.Markup);
+            Assert.False(FindButton(reopened, "Continue").HasAttribute("disabled"));
+        }
+        else
+        {
+            Assert.Contains("draft_failed", reopened.Find("[role='alert']").TextContent);
+            Assert.Contains("Check the deck source and select Draft deck again.", reopened.Markup);
+            AssertHint(reopened, "Continue");
+        }
+
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public async Task DraftDeck_RefusalBeforeLeaving_PreservesSourceAndValidation()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.DraftOverride = _ => throw new InvalidOperationException("The refused source reached the run service.");
+        var page = Render<AgentWorkbench>();
+        FindButton(page, "New run").Click();
+        page.Find("input[type=url]").Input("not-a-url");
+        FindButton(page, "Draft deck").Click();
+        var draft = Services.GetRequiredService<AgentWorkbenchSessionState>().Draft!.Value.Fields;
+        Assert.False(draft.IsDrafting);
+        await DisposeComponentsAsync();
+
+        var reopened = Render<AgentWorkbench>();
+
+        Assert.Equal("not-a-url", reopened.Find("input[type=url]").GetAttribute("value"));
+        Assert.Equal("Deck source must be an HTTP or HTTPS URL.", reopened.Find("[role='alert']").TextContent);
+        Assert.Null(draft.ImportFailure);
+        AssertHint(reopened, "Continue");
     }
 
     [Theory]
@@ -1484,6 +1816,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAgentProposalService, IAgentObservationService
 {
     internal int ReadRequests { get; private set; }
+    internal int StatusRequests { get; private set; }
     internal bool StatusMissing { get; set; }
     internal bool HasFinalRevision { get; set; }
     internal bool CompareFails { get; set; }
@@ -1512,6 +1845,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
 
     public Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId, CancellationToken cancellationToken = default)
     {
+        StatusRequests++;
         ReadRequests++;
         Assert.Equal(RunId, runId);
         if (StatusMissing)
@@ -1712,20 +2046,38 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         });
     }
 
+    internal int InitializeRequests { get; private set; }
+    internal int ListRequests { get; private set; }
+    internal bool RunIsListed { get; set; } = true;
+    internal Func<AgentWorkbenchOperationContext, CancellationToken, Task<AgentRunInitializationResult>>? InitializeOverride { get; set; }
+
     public Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
-        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        DisconnectInitialize
-            ? new NotConnectedAgentRunService().InitializeAsync(request, context, cancellationToken)
-            : Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.Created, RunId,
-            AgentWorkbenchOutcome.Succeeded, "Initialized a run.", context.OperationId, false));
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
+    {
+        InitializeRequests++;
+        return InitializeOverride is { } initialize
+            ? initialize(context, cancellationToken)
+            : DisconnectInitialize
+                ? new NotConnectedAgentRunService().InitializeAsync(request, context, cancellationToken)
+                : Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.Created, RunId,
+                    AgentWorkbenchOutcome.Succeeded, "Initialized a run.", context.OperationId, false));
+    }
 
     public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunSummary>>> ListRunsAsync(AgentRunListFilter filter,
-        CancellationToken cancellationToken = default) =>
-        Success<IReadOnlyList<AgentRunSummary>>(
+        CancellationToken cancellationToken = default)
+    {
+        ListRequests++;
+        if (!RunIsListed)
+        {
+            return Success<IReadOnlyList<AgentRunSummary>>([]);
+        }
+
+        return Success<IReadOnlyList<AgentRunSummary>>(
         [
             new() { RunId = RunId, DisplayName = "Connected run", Mode = mode, Pool = AgentPoolMode.OriginalOnly,
                 State = AgentWorkbenchRunState.Active, CurrentRevisionId = CurrentRevisionId }
         ]);
+    }
 
     public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentPreviewId previewId,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>

@@ -53,9 +53,6 @@ public sealed class AgentWorkbenchCoordinator(
     /// <summary>Whether the run library is showing sample runs.</summary>
     public bool IsPreviewLibrary { get; private set; }
 
-    /// <summary>The identifier of the run selected after initialization.</summary>
-    public Guid? SelectedRunId { get; private set; }
-
     /// <summary>The failure of the most recently requested load, if that load failed.</summary>
     public AgentCliFailure? LastLoadFailure { get; private set; }
 
@@ -497,39 +494,6 @@ public sealed class AgentWorkbenchCoordinator(
     /// <param name="operation">The setup operation to check.</param>
     public bool IsVisible(AgentWorkbenchOperation operation) =>
         AgentWorkbenchOperationCatalog.IsAllowed(operation, AgentMode.Tune, AgentPoolMode.OriginalOnly, AgentWorkbenchCaller.Owner);
-
-    /// <summary>Drafts a run specification from the supplied URL or decklist text.</summary>
-    /// <param name="request">The typed deck source.</param>
-    /// <param name="cancellationToken">Cancels the draft import.</param>
-    public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(
-        AgentDraftRunSpecRequest request, CancellationToken cancellationToken = default) =>
-        request.Validate() is { } validation
-            ? Task.FromResult(AgentWorkbenchResult<AgentRunSpecDraft>.MalformedInput(Guid.Empty, validation))
-            : runs.DraftRunSpecAsync(request, cancellationToken);
-
-    /// <summary>Initializes a run and selects the identifier returned by the run service.</summary>
-    /// <param name="request">The reviewed run specification and budget.</param>
-    /// <param name="cancellationToken">Cancels initialization and loading the new run.</param>
-    /// <param name="import">The last draft result, used for feedback when no spec was available.</param>
-    public async Task<string> InitializeAsync(AgentInitializeRunRequest? request, CancellationToken cancellationToken = default,
-        AgentWorkbenchResult<AgentRunSpecDraft>? import = null)
-    {
-        SelectedRunId = null;
-        if (request is null)
-        {
-            // Why: A disconnected import has no valid spec to send to initialization.
-            return import?.Message ?? "Import a deck before initializing.";
-        }
-
-        var result = await runs.InitializeAsync(request, OwnerContext(), cancellationToken);
-        if (result.Kind == AgentRunInitializationKind.Created && result.RunId is { } runId)
-        {
-            SelectedRunId = runId;
-            await LoadAsync(runId.ToString(), cancellationToken);
-        }
-
-        return result.Message;
-    }
 
     /// <summary>Compares the Analyze run or compares the current revision against a historical one.</summary>
     /// <param name="snapshot">The snapshot of the run to compare.</param>

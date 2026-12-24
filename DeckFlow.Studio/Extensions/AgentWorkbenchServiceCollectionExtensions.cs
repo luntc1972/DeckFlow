@@ -43,6 +43,7 @@ public static class AgentWorkbenchServiceCollectionExtensions
         services.AddScoped<IAgentExecutionPolicy, NotConnectedAgentExecutionPolicy>();
         services.AddScoped<AgentWorkbenchCoordinator>();
         services.AddScoped<AgentWorkbenchSessionState>();
+        services.AddScoped<AgentRunSetupCoordinator>();
         return services;
     }
 }

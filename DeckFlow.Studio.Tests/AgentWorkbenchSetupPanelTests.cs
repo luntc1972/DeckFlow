@@ -6,6 +6,7 @@ using DeckFlow.Studio.Services;
 using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.Tests.Services.Agent;
+using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Configuration;
@@ -776,6 +777,31 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.Contains(page.FindAll("[role='alert']"), alert =>
             alert.TextContent.Trim() == AgentWorkbenchMessages.RunFolderUnreadable);
         Assert.DoesNotContain("No revisions to display.", page.Markup);
+    }
+
+    [Fact]
+    public void ChangeSource_EditedDraftWithStoredFailure_ClearsApprovalAndAdvancesSourceVersion()
+    {
+        ArrangePreview(new FakeAgentSetupCheck(FakeAgentSetupCheck.Ready(Root)));
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = new AgentRunDraftState
+        {
+            Source = "https://archidekt.com/decks/123",
+            ApproveAllLegal = true,
+            Import = AgentRunSetupWizardTests.SuccessfulDraft(),
+            ImportFailure = new("Draft failed.", "draft_failed", Guid.NewGuid(), [])
+        };
+        session.Draft = (draft, 1);
+        session.SetupVisible = true;
+        var version = draft.SourceVersion;
+        var page = Render<AgentWorkbench>();
+
+        page.Find("input[type=url]").Input("https://archidekt.com/decks/1234");
+
+        Assert.False(draft.ApproveAllLegal);
+        Assert.NotEqual(version, draft.SourceVersion);
+        Assert.Null(draft.ImportFailure);
+        Assert.Null(draft.Import);
     }
 
     private void ArrangePreview(FakeAgentSetupCheck setup)

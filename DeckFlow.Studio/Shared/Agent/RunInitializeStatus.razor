@@ -1,0 +1,49 @@
+@using DeckFlow.Studio.ViewModels.Agent
+
+<p role="status">@(Draft.InitializePhase == AgentRunInitializePhase.Initializing ? "Initializing the run. This can take a few minutes. Do not start it again." : "")</p>
+@if (Draft.InitializePhase == AgentRunInitializePhase.Failed)
+{
+    @if (Draft.InitializeFailure is { } failure)
+    {
+        <AgentCliFailureNotice Failure="failure" />
+    }
+    else
+    {
+        <p role="alert">@Draft.InitializeResult?.Message</p>
+    }
+    <p>No run was created. Fix the problem shown above, then select Initialize run again.</p>
+}
+else if (Draft.InitializePhase == AgentRunInitializePhase.Unknown)
+{
+    <div role="alert">
+        <p>Studio does not know whether the run was created.</p>
+        @if (Draft.InitializeResult?.ErrorReplyReceived == true)
+        {
+            <p>Check the run library before you try again. Trying again can create a second run.</p>
+        }
+        else
+        {
+            <p>It may still be running. Wait, then check the run library before you try again. Trying again can create a second run.</p>
+        }
+    </div>
+    @if (Draft.InitializeResult?.ErrorReplyReceived == true && Draft.InitializeFailure is { } failure)
+    {
+        <AgentCliFailureNotice Failure="failure" />
+    }
+    <button type="button" class="btn btn-outline-secondary" @onclick="OnOpenLibrary">Open run library</button>
+    <label>
+        <input type="checkbox" checked="@Draft.LibraryChecked" @onchange="args => OnLibraryCheck.InvokeAsync(args.Value is true)" />
+        I checked the run library and the run is not there
+    </label>
+}
+
+@code {
+    /// <summary>Gets or sets the session draft that holds the initialization outcome.</summary>
+    [Parameter, EditorRequired] public AgentRunDraftState Draft { get; set; } = default!;
+
+    /// <summary>Gets or sets the callback that opens the run library.</summary>
+    [Parameter] public EventCallback OnOpenLibrary { get; set; }
+
+    /// <summary>Gets or sets the callback that records the owner's library check.</summary>
+    [Parameter] public EventCallback<bool> OnLibraryCheck { get; set; }
+}

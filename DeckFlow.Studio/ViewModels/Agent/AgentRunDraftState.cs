@@ -11,7 +11,25 @@ public sealed class AgentRunDraftState
     internal string Source { get; set; } = "";
     internal AgentWorkbenchResult<AgentRunSpecDraft>? Import { get; set; }
     internal AgentCliFailure? ImportFailure { get; set; }
-    internal int SourceVersion { get; set; }
+    internal int SourceVersion { get; private set; }
+    internal bool IsDrafting { get; set; }
+    internal AgentRunInitializePhase InitializePhase { get; set; }
+    internal AgentRunInitializationResult? InitializeResult { get; set; }
+    internal AgentCliFailure? InitializeFailure { get; set; }
+    internal bool LibraryChecked { get; set; }
+
+    internal void ClearImport()
+    {
+        SourceVersion++;
+        Import = null;
+        ImportFailure = null;
+        ProtectedCards.Clear();
+        ApprovedCards.Clear();
+        ApproveAllLegal = false;
+        PackageName = "";
+        PackageCards.Clear();
+    }
+
     internal AgentMode Mode { get; set; } = AgentMode.Tune;
     internal AgentPoolMode? Pool { get; set; }
     internal bool ApproveAllLegal { get; set; }

@@ -1,12 +1,13 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Core.Agent.Workbench
 @using DeckFlow.Studio.ViewModels.Agent
+@using DeckFlow.Studio.Services.Agent
 @using DeckFlow.Studio.Models.Agent
 
 <section aria-labelledby="run-setup-heading">
     <h2 id="run-setup-heading">New run</h2>
     <p>Step @_step of 4</p>
-    <fieldset disabled="@_busy">
+    <fieldset disabled="@Busy" aria-describedby="@BusyNavigationHintId">
         @switch (_step)
         {
             case 1:
@@ -32,7 +33,7 @@
                             aria-describedby="@(DraftHint is null ? null : "workbench-draft-hint")" @onclick="ImportAsync">Draft deck</button>
                     <DisabledControlHint Id="workbench-draft-hint" Text="@DraftHint" />
                 }
-                <p role="status">@(_busy ? "Drafting the run from the deck..." : "")</p>
+                <p role="status">@((Draft.IsDrafting || _callbackBusy) ? "Drafting the run from the deck..." : "")</p>
                 @if (Draft.Import is { } result && Imported is null)
                 {
                     @if (Draft.ImportFailure is { } failure)
@@ -204,11 +205,13 @@
                 break;
         }
 
+        <RunInitializeStatus Draft="Draft" OnOpenLibrary="OnOpenLibrary" OnLibraryCheck="RecordLibraryCheck" />
+
         <div class="wizard-navigation">
-            <button type="button" class="btn btn-outline-secondary" aria-describedby="@BusyNavigationHintId" @onclick="OnCancel">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-describedby="@BusyNavigationHintId" @onclick="OnCancel">Cancel</button>
             @if (_step > 1)
             {
-                <button type="button" class="btn btn-outline-secondary" aria-describedby="@BusyNavigationHintId" @onclick="() => MoveToStepAsync(_step - 1)">Back</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-describedby="@BusyNavigationHintId" @onclick="() => MoveToStepAsync(_step - 1)">Back</button>
             }
             @if (_step < 4)
             {
@@ -248,11 +251,21 @@
     /// <summary>Gets or sets the callback that discards the setup draft.</summary>
     [Parameter] public EventCallback OnCancel { get; set; }
 
+    /// <summary>Gets or sets the session coordinator for workbench setup.</summary>
+    [Parameter] public AgentRunSetupCoordinator? SetupCoordinator { get; set; }
+
+    /// <summary>Gets or sets the callback that opens the run library.</summary>
+    [Parameter] public EventCallback OnOpenLibrary { get; set; }
+
+    private void RecordLibraryCheck(bool isChecked) => SetupCoordinator?.RecordLibraryCheck(isChecked);
+
     private static readonly AgentProvider[] ExternalProviders =
         [AgentProvider.Scryfall, AgentProvider.Spellbook, AgentProvider.Edhrec, AgentProvider.ProductionCategories];
 
     private int _step;
-    private bool _busy;
+    private bool _callbackBusy;
+    private bool Busy => _callbackBusy || Draft.IsDrafting || IsInitializing;
+    private bool IsInitializing => Draft.InitializePhase == AgentRunInitializePhase.Initializing;
     private bool _focusLegend;
     private ElementReference _legend;
 
@@ -310,10 +323,10 @@
 
     private const string BusyHint = "Wait for the current request to finish.";
 
-    private string? BusyNavigationHintId => !_busy ? null
+    private string? BusyNavigationHintId => !Busy ? null
         : _step == 1 ? "workbench-draft-hint" : "workbench-initialize-hint";
 
-    private string? DraftHint => _busy ? BusyHint
+    private string? DraftHint => Busy ? BusyHint
         : string.IsNullOrWhiteSpace(Draft.Source) ? "Enter a deck URL or decklist." : null;
 
     private bool ValidBudgetCounts => Draft.Observations is >= 0 && Draft.Proposals is >= 0 && Draft.Revisions is >= 0;
@@ -335,14 +348,15 @@
         }
     }
 
-    private string? InitializeHint => _busy ? BusyHint
+    private string? InitializeHint => Busy ? BusyHint
+        : SetupCoordinator?.MayInitialize == false ? "Check the run library first."
         : Draft.Knowledge != AgentProvider.Local && !HasProductionPermission
             ? "Authorize a production categories data category."
         : Draft.DurationMinutes is not > 0 ? "Enter a duration of at least one minute."
         : !ValidBudgetCounts ? "Enter nonnegative budget counts."
         : null;
 
-    private string? ContinueHint => _busy ? BusyHint : _step switch
+    private string? ContinueHint => Busy ? BusyHint : _step switch
     {
         1 when Imported is null => "Draft the deck before you continue.",
         2 when Draft.Pool is null => "Choose a candidate pool to continue.",
@@ -382,16 +396,7 @@
         ClearImport();
     }
 
-    private void ClearImport()
-    {
-        Draft.SourceVersion++;
-        Draft.Import = null;
-        Draft.ImportFailure = null;
-        Draft.ProtectedCards.Clear();
-        ClearPoolApproval();
-        Draft.PackageName = "";
-        Draft.PackageCards.Clear();
-    }
+    private void ClearImport() => Draft.ClearImport();
 
     private Task NextAsync() => ContinueHint is not null
         ? Task.CompletedTask : MoveToStepAsync(_step + 1);
@@ -406,15 +411,22 @@
             return;
         }
 
-        _busy = true;
+        var request = new AgentDraftRunSpecRequest { SourceKind = Draft.SourceKind, Source = Draft.Source };
+        if (SetupCoordinator is { } setup)
+        {
+            await setup.DraftAsync(request);
+            return;
+        }
+
+        _callbackBusy = true;
         try
         {
             ClearImport();
-            await OnDraft.InvokeAsync(new() { SourceKind = Draft.SourceKind, Source = Draft.Source });
+            await OnDraft.InvokeAsync(request);
         }
         finally
         {
-            _busy = false;
+            _callbackBusy = false;
         }
     }
 
@@ -442,14 +454,21 @@
             return;
         }
 
-        _busy = true;
+        var request = BuildRequest(spec, pool);
+        if (SetupCoordinator is { } setup)
+        {
+            await setup.InitializeAsync(request);
+            return;
+        }
+
+        _callbackBusy = true;
         try
         {
-            await OnInitialize.InvokeAsync(BuildRequest(spec, pool));
+            await OnInitialize.InvokeAsync(request);
         }
         finally
         {
-            _busy = false;
+            _callbackBusy = false;
         }
     }
 

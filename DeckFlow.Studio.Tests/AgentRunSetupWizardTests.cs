@@ -621,9 +621,13 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Button(wizard, "Back").Click();
         Button(wizard, "Back").Click();
         state.ImportFailure = new("Draft failed.", "draft_failed", Guid.NewGuid(), []);
+        state.ApproveAllLegal = true;
+        var version = state.SourceVersion;
 
         wizard.Find("input[type=url]").Input(Url + "4");
 
+        Assert.False(state.ApproveAllLegal);
+        Assert.NotEqual(version, state.SourceVersion);
         Assert.Empty(state.ApprovedCards);
         Assert.Empty(state.ProtectedCards);
         Assert.Equal("", state.PackageName);
