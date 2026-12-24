@@ -253,7 +253,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Contains(new Effect(EffectKind.Treasure, Trigger.SelfAttack, 1), deck.Library[7].Effects);
     }
 
-    private static GoldfishDeck Profile(params ScryfallCardData[] cards)
+    internal static GoldfishDeck Profile(params ScryfallCardData[] cards)
     {
         var entries = cards.Select(card => new DeckCardEntry { Card = card, Quantity = 1 }).ToList();
         entries.Add(new DeckCardEntry { Card = Forest, Quantity = 60 - cards.Length });
@@ -266,6 +266,6 @@ public sealed class GoldfishCardProfilerTests
         return GoldfishCardProfiler.Profile(entries);
     }
 
-    private static ScryfallCardData Card(string name, string type, string oracle, string? cost = null, double value = 0) =>
+    internal static ScryfallCardData Card(string name, string type, string oracle, string? cost = null, double value = 0) =>
         new() { Name = name, TypeLine = type, OracleText = oracle, ManaCost = cost, Cmc = value };
 }

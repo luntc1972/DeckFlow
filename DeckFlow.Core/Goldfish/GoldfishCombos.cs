@@ -93,7 +93,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 GoldfishCard card = player.Card(id);
                 if (permanent is not null)
                 {
-                    if (card.IsCreature && card.HasTapAbility)
+                    if (permanent.Creature && card.HasTapAbility)
                     {
                         if (!player.Ready(permanent) || permanent.Tapped)
                         {

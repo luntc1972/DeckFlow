@@ -7,11 +7,11 @@ internal static class GoldfishEffects
 {
     private static GoldfishCard Token { get; } = new() { Name = "Creature token", IsCreature = true };
 
-    internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source)
+    internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0)
     {
         foreach (Effect effect in card.Effects)
         {
-            if (effect.Trigger != trigger || player.Game.Finished)
+            if (effect.Trigger != trigger || player.Game.Finished || (source?.Charge ?? 0) < effect.MinimumCharge)
             {
                 continue;
             }
@@ -19,7 +19,13 @@ internal static class GoldfishEffects
             switch (effect.Kind)
             {
                 case EffectKind.Draw:
-                    player.Draw(effect.Amount);
+                    player.Draw(effect.AmountFromDamage ? damage : effect.Amount);
+                    break;
+                case EffectKind.Charge:
+                    if (source is not null)
+                    {
+                        source.Charge += effect.Amount;
+                    }
                     break;
                 case EffectKind.Tokens:
                     for (int i = 0; i < effect.Amount; i++)
@@ -44,7 +50,7 @@ internal static class GoldfishEffects
                 case EffectKind.TeamPump:
                     foreach (var permanent in player.Board)
                     {
-                        if (permanent.Creature && (!effect.ExcludesSource || permanent != source))
+                        if (permanent.Creature && PumpApplies(effect, permanent, source))
                         {
                             if (effect.UntilEndOfTurn)
                             {
@@ -74,7 +80,7 @@ internal static class GoldfishEffects
             foreach (Effect effect in permanent.Card.Effects)
             {
                 if (effect.Trigger == Trigger.Continuous && effect.Kind == EffectKind.TeamPump
-                    && (!effect.ExcludesSource || permanent != attacker))
+                    && permanent.Charge >= effect.MinimumCharge && PumpApplies(effect, attacker, permanent))
                 {
                     power += effect.Amount;
                 }
@@ -83,4 +89,8 @@ internal static class GoldfishEffects
 
         return power;
     }
+
+    private static bool PumpApplies(Effect effect, GoldfishPlayer.Permanent creature, GoldfishPlayer.Permanent? source) =>
+        (!effect.ExcludesSource || creature != source)
+        && (!effect.SpacecraftOnly || (creature.Creature && creature.Card.Types.HasFlag(CardType.Spacecraft)));
 }

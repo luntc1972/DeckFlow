@@ -34,7 +34,7 @@ internal static class GoldfishCombat
         for (int i = 0; i < attackers.Length; i++)
         {
             var creature = attackers[i];
-            creature.Tapped = true;
+            creature.Tapped = !creature.Card.HasVigilance;
             var target = rivals[targetIndex];
             targets[i] = target;
             assignedPower += Math.Max(0, GoldfishEffects.Power(player, creature));
@@ -71,6 +71,10 @@ internal static class GoldfishCombat
             {
                 int power = Math.Max(0, GoldfishEffects.Power(player, creature));
                 target.Life -= power;
+                if (power > 0)
+                {
+                    GoldfishEffects.Apply(player, creature.Card, Trigger.CombatDamage, creature, power);
+                }
                 if (creature.Id >= 0 && creature.Id < player.CommanderCount)
                 {
                     int damage = target.CommanderDamage[creature.Id] += power;

@@ -11,7 +11,9 @@ internal sealed class GoldfishPlayer
         internal int Entered { get; } = turn;
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
-        internal bool Creature => !Land && Card.IsCreature;
+        internal int Charge { get; set; }
+        internal bool Creature => !Land && (Card.IsCreature
+            || (Card.Station?.CreatureTier is int tier && Charge >= tier));
         internal int Power { get; set; } = power;
         internal int TemporaryPower { get; set; }
     }
@@ -140,11 +142,13 @@ internal sealed class GoldfishPlayer
 
         if (!Game.Finished)
         {
+            GoldfishStation.Play(this, beforeCombat: true);
             GoldfishCombat.Attack(this);
         }
 
         if (!Game.Finished)
         {
+            GoldfishStation.Play(this, beforeCombat: false);
             Fire(Trigger.EndStep);
         }
 
@@ -216,6 +220,7 @@ internal sealed class GoldfishPlayer
         if (card.IsPermanent)
         {
             permanent = new Permanent(card, id, Game.Turn, false, entersTapped, card.Power);
+            GoldfishStation.AddEntryCharge(this, permanent);
             Board.Add(permanent);
             if (id >= 0 && id < CommanderCount)
             {
@@ -289,13 +294,13 @@ internal sealed class GoldfishPlayer
         foreach (Permanent permanent in Board)
         {
             if (permanent.Land || (!permanent.Creature && permanent.Card.PermanentMana.Amount == 0
-                && permanent.Card.Effects.Count == 0 && !Policy.IsPiece(permanent.Id)))
+                && permanent.Card.Effects.Count == 0 && permanent.Card.Station is null && !Policy.IsPiece(permanent.Id)))
             {
                 continue;
             }
 
-            if (best is null || permanent.Power > best.Power
-                || (permanent.Power == best.Power && Policy.Compare(permanent.Id, best.Id) < 0))
+            if (best is null || GoldfishStation.Threat(permanent) > GoldfishStation.Threat(best)
+                || (GoldfishStation.Threat(permanent) == GoldfishStation.Threat(best) && Policy.Compare(permanent.Id, best.Id) < 0))
             {
                 best = permanent;
             }

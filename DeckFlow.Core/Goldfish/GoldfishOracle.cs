@@ -17,7 +17,7 @@ internal static class GoldfishOracle
     private static readonly Regex RampBattlefield = Pattern(
         $@"^(?:it|them|that card|(?<count>{Number}) of them|(?<count>{Number})) {ToBattlefield}(?<hand> and (?:the other|the rest) into your hand)?(?:,? then shuffle)?$");
     private static readonly Regex TutorQuery = Pattern(
-        @"^an? (?:(?<type>instant or sorcery|artifact or enchantment|creature|artifact|enchantment|instant|sorcery|land) )?card(?: with mana value (?<maximum>[0-9]{1,3}|X) or less)?$");
+        @"^an? (?:(?<type>(?:creature|artifact|enchantment|instant|sorcery|land|aura|equipment|spacecraft)(?:(?:,? or |, )(?:creature|artifact|enchantment|instant|sorcery|land|aura|equipment|spacecraft)){0,7}) )?card(?: with mana value (?<maximum>[0-9]{1,3}|X) or less)?$");
     private static readonly Regex TutorDestination = Pattern(
         $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
     private static readonly Regex Draw = Pattern($@"^(?:you may )?draw (?<count>{Number}) cards?\b");
@@ -27,7 +27,11 @@ internal static class GoldfishOracle
     private static readonly Regex Drain = Pattern(
         $@"(?:^each opponent loses (?<count>{Number}) life\b|\bdeals? (?<count>{Number}) damage to each opponent\b)");
     private static readonly Regex Pump = Pattern(
+        @"^(?<other>other )?(?:[a-z ,]{1,80}(?:, | and | or ))?(?<ship>spacecraft creatures)(?:(?:, | and | or )[a-z ,]{1,80})? you control get \+(?<power>[0-9]{1,3}|X)/[+-]?[0-9X]{1,3}(?<temporary> until end of turn)?");
+
+    private static readonly Regex TeamPump = Pattern(
         @"^(?<other>other )?creatures you control get \+(?<power>[0-9]{1,3}|X)/[+-]?[0-9X]{1,3}(?<temporary> until end of turn)?");
+    private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards");
 
     private static readonly Regex ActionBoundary = Pattern(
         @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put)\b)");
@@ -97,11 +101,11 @@ internal static class GoldfishOracle
         }, place.Groups["tapped"].Success);
     }
 
-    internal static Match FindSearch(IEnumerable<(Trigger Timing, string Text)> abilities)
+    internal static Match FindSearch(IEnumerable<(Trigger Timing, string Text, int Charge)> abilities)
     {
-        foreach (var (timing, text) in abilities)
+        foreach (var (timing, text, charge) in abilities)
         {
-            if (timing == Trigger.Resolution)
+            if (timing == Trigger.Resolution && charge == 0)
             {
                 Match search = LibrarySearch.Match(text);
                 if (search.Success)
@@ -114,24 +118,38 @@ internal static class GoldfishOracle
         return Match.Empty;
     }
 
-    internal static IReadOnlyList<Effect> Effects(IEnumerable<(Trigger Timing, string Text)> abilities)
+    internal static IReadOnlyList<Effect> Effects(IEnumerable<(Trigger Timing, string Text, int Charge)> abilities, string cardName)
     {
         var effects = new List<Effect>();
-        foreach (var (timing, text) in abilities)
+        foreach (var (timing, text, charge) in abilities)
         {
+            int first = effects.Count;
             foreach (string instruction in ActionBoundary.Split(text))
             {
-                AddEffect(effects, timing, instruction.Trim());
+                AddEffect(effects, timing, instruction.Trim(), cardName);
+            }
+
+            for (int i = first; charge > 0 && i < effects.Count; i++)
+            {
+                effects[i] = effects[i] with { MinimumCharge = charge };
             }
         }
 
         return effects.AsReadOnly();
     }
 
-    internal static IEnumerable<(Trigger Timing, string Text)> Abilities(string text, string cardName)
+    internal static IEnumerable<(Trigger Timing, string Text, int Charge)> Abilities(string text, string cardName, bool spacecraft)
     {
-        foreach (string ability in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        int charge = 0;
+        foreach (string line in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
+            string ability = line;
+            if (spacecraft && GoldfishStation.TryTier(line, out int threshold, out string tierText))
+            {
+                charge = threshold;
+                ability = tierText;
+            }
+
             Match trigger = TriggerPrefix.Match(ability);
             if (!trigger.Success && TriggeredOrActivated.IsMatch(ability))
             {
@@ -143,12 +161,12 @@ internal static class GoldfishOracle
                 : Trigger.Resolution;
             if (timing is not null)
             {
-                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability);
+                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge);
             }
         }
     }
 
-    private static void AddEffect(List<Effect> effects, Trigger timing, string text)
+    private static void AddEffect(List<Effect> effects, Trigger timing, string text, string cardName)
     {
         Match draw = Draw.Match(text);
         Match treasure = Treasure.Match(text);
@@ -160,6 +178,21 @@ internal static class GoldfishOracle
         Match tokens = Tokens.Match(text);
         Match drain = Drain.Match(text);
         Match pump = Pump.Match(text);
+        if (!pump.Success)
+        {
+            pump = TeamPump.Match(text);
+        }
+
+        if (timing == Trigger.CombatDamage && DamageDraw.IsMatch(text))
+        {
+            effects.Add(new Effect(EffectKind.Draw, timing, 0) { AmountFromDamage = true });
+        }
+
+        int charge = GoldfishStation.SelfCharge(text, cardName);
+        if (charge > 0 && timing != Trigger.CombatDamage)
+        {
+            effects.Add(new Effect(EffectKind.Charge, timing, charge));
+        }
         Match counters = CounterPump.Match(text);
         if (draw.Success)
         {
@@ -189,7 +222,7 @@ internal static class GoldfishOracle
             Trigger pumpTiming = timing == Trigger.Resolution && !temporary ? Trigger.Continuous : timing;
             effects.Add(new Effect(EffectKind.TeamPump, pumpTiming, Count(pump.Groups["power"].Value),
                 UntilEndOfTurn: temporary)
-            { ExcludesSource = pump.Groups["other"].Success });
+            { ExcludesSource = pump.Groups["other"].Success, SpacecraftOnly = pump.Groups["ship"].Success });
         }
     }
 
@@ -217,6 +250,11 @@ internal static class GoldfishOracle
             return Trigger.Resolution;
         }
 
+        if (self && condition.EndsWith(" deals combat damage to a player", StringComparison.Ordinal))
+        {
+            return Trigger.CombatDamage;
+        }
+
         if (self && Attack.IsMatch(condition))
         {
             return Trigger.SelfAttack;
@@ -236,7 +274,7 @@ internal static class GoldfishOracle
     internal static CardType Types(string text)
     {
         CardType types = CardType.None;
-        foreach (string word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string word in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
         {
             types |= word.ToLowerInvariant() switch
             {
@@ -246,6 +284,9 @@ internal static class GoldfishOracle
                 "instant" => CardType.Instant,
                 "sorcery" => CardType.Sorcery,
                 "land" => CardType.Land,
+                "spacecraft" => CardType.Spacecraft,
+                "aura" => CardType.Aura,
+                "equipment" => CardType.Equipment,
                 _ => CardType.None,
             };
         }
@@ -253,7 +294,7 @@ internal static class GoldfishOracle
         return types;
     }
 
-    private static int Count(string text) => text.ToLowerInvariant() switch
+    internal static int Count(string text) => text.ToLowerInvariant() switch
     {
         "a" or "an" or "one" => 1,
         "two" or "x" => 2,

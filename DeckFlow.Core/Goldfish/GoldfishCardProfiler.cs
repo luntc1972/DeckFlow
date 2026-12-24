@@ -68,24 +68,31 @@ public static class GoldfishCardProfiler
     {
         string type = fact.TypeLine.Split('—')[0];
         CardType types = GoldfishOracle.Types(type);
+        if (fact.TypeLine.Contains('—'))
+        {
+            types |= GoldfishOracle.Types(fact.TypeLine.Split('—')[1])
+                & (CardType.Aura | CardType.Equipment | CardType.Spacecraft);
+        }
         bool isLand = types.HasFlag(CardType.Land);
         bool hasLandFace = isLand || fact.HasLandFace;
         bool creature = types.HasFlag(CardType.Creature);
-        bool permanent = isLand || creature || types.HasFlag(CardType.Artifact)
+        bool spacecraft = types.HasFlag(CardType.Spacecraft);
+        bool permanent = isLand || creature || spacecraft || types.HasFlag(CardType.Artifact)
             || types.HasFlag(CardType.Enchantment) || HasWord(type, "Planeswalker") || HasWord(type, "Battle");
         string text = QuotedOrReminder.Replace(fact.FrontOracleText, "");
         string keywords = string.Join(", ", card.Keywords ?? Array.Empty<string>());
         string keywordLines = keywords + "\n" + string.Join("\n", text.Split('\n')
+            .Select(line => spacecraft && GoldfishStation.TryTier(line.Trim(), out _, out string tierText) ? tierText : line)
             .Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
         bool spellIsInstant = types.HasFlag(CardType.Instant);
         bool counterspell = DeckStatClassifier.IsCounterspellCard(text);
         bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
         bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
-        var abilities = GoldfishOracle.Abilities(text, fact.Name).ToArray();
+        var abilities = GoldfishOracle.Abilities(text, fact.Name, spacecraft).ToArray();
         Match searchAbility = GoldfishOracle.FindSearch(abilities);
         var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) = GoldfishOracle.LandRamp(searchAbility);
         Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility);
-        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities);
+        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name);
         bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines)
             || DeckStatClassifier.IsProtectionCard(fact.Name, text));
         ColorMask colors = fact.ProducedMana.Aggregate(ColorMask.None,
@@ -155,14 +162,17 @@ public static class GoldfishCardProfiler
             Answers = answers,
             HasBoardProtection = boardProtection,
             IsCreature = creature,
-            Power = creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : 0,
-            IsEvasive = creature && (Evasion.IsMatch(keywordLines) || Unblockable.IsMatch(text)),
-            HasHaste = creature && HasWord(keywordLines, "Haste"),
-            HasVigilance = creature && HasWord(keywordLines, "Vigilance"),
+            Power = creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
+            Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
+            StationMultiplier = GoldfishStation.Multiplier(text),
+            SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
+            IsEvasive = (creature || spacecraft) && (Evasion.IsMatch(keywordLines) || Unblockable.IsMatch(text)),
+            HasHaste = (creature || spacecraft) && HasWord(keywordLines, "Haste"),
+            HasVigilance = (creature || spacecraft) && HasWord(keywordLines, "Vigilance"),
             HasTapAbility = TapAbility.IsMatch(text),
             Search = search,
             Effects = effects,
-            IsModelled = hasLandFace || creature || permanentMana.Amount > 0 || ritualMana.Amount > 0 || sacrificeMana.Amount > 0
+            IsModelled = hasLandFace || creature || spacecraft || permanentMana.Amount > 0 || ritualMana.Amount > 0 || sacrificeMana.Amount > 0
                 || toBattlefield + toHand > 0 || search is not null || effects.Count > 0
                 || targeted || sweeper || boardProtection || answers != Answer.None,
         };

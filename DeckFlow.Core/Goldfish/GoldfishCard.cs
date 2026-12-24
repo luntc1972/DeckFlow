@@ -105,6 +105,20 @@ public sealed record GoldfishCard
     /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
     public bool IsModelled { get; init; }
 
+    /// <summary>Printed Station thresholds and the threshold for becoming a creature.</summary>
+    public StationProfile? Station { get; init; }
+
+    /// <summary>Multiplier this creature uses when paying a Station cost.</summary>
+    public int StationMultiplier { get; init; } = 1;
+
+    /// <summary>Extra charge counters on Spacecraft entering under your control.</summary>
+    public int SpacecraftEntryCharge { get; init; }
+
+    /// <summary>Station thresholds in printed order and the threshold for becoming a creature.</summary>
+    /// <param name="Tiers">Printed charge thresholds.</param>
+    /// <param name="CreatureTier">Charge needed to become a creature, if it can.</param>
+    public sealed record StationProfile(IReadOnlyList<int> Tiers, int? CreatureTier);
+
     /// <summary>Mana colors accepted or produced by a source.</summary>
     [Flags]
     public enum ManaColor
@@ -155,6 +169,15 @@ public sealed record GoldfishCard
 
         /// <summary>Land card.</summary>
         Land = 32,
+
+        /// <summary>Spacecraft card.</summary>
+        Spacecraft = 64,
+
+        /// <summary>Aura card.</summary>
+        Aura = 128,
+
+        /// <summary>Equipment card.</summary>
+        Equipment = 256,
     }
 
     /// <summary>Events that a held spell can stop.</summary>
@@ -204,6 +227,9 @@ public sealed record GoldfishCard
 
         /// <summary>Creates Treasure tokens that can each pay for one colored mana.</summary>
         Treasure = 4,
+
+        /// <summary>Adds charge counters to the source.</summary>
+        Charge = 5,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -241,6 +267,9 @@ public sealed record GoldfishCard
 
         /// <summary>While the source is on the battlefield.</summary>
         Continuous = 10,
+
+        /// <summary>When the source deals combat damage to a player.</summary>
+        CombatDamage = 11,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -286,5 +315,14 @@ public sealed record GoldfishCard
     {
         /// <summary>Whether a team pump applies only to other creatures.</summary>
         public bool ExcludesSource { get; init; }
+
+        /// <summary>Charge counters required on the source.</summary>
+        public int MinimumCharge { get; init; }
+
+        /// <summary>Whether the pump applies only to Spacecraft creatures.</summary>
+        public bool SpacecraftOnly { get; init; }
+
+        /// <summary>Whether the amount equals the combat damage dealt.</summary>
+        public bool AmountFromDamage { get; init; }
     }
 }

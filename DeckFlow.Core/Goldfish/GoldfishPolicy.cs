@@ -240,7 +240,9 @@ internal sealed class GoldfishPolicy
 
     internal static int Threat(GoldfishCard card)
     {
-        int score = card.IsCreature ? 10 + card.Power * 3 + (card.IsEvasive ? 2 : 0) + (card.HasHaste ? 1 : 0) : 0;
+        int score = card.IsCreature || card.Station?.CreatureTier is not null
+            ? (card.IsCreature ? 10 : 8) + card.Power * 3 + (card.IsEvasive ? 2 : 0) + (card.HasHaste ? 1 : 0)
+            : card.Station is not null ? 1 : 0;
         foreach (Effect effect in card.Effects)
         {
             score += effect.Kind switch
