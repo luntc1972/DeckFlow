@@ -171,6 +171,37 @@ public sealed class AgentCliErrorTextTests
         Assert.Equal(scrubbed, AgentCliErrorText.Scrub(scrubbed, root));
     }
 
+    [Fact]
+    public void Scrub_NewRunRoot_DoesNotJitCompileMatcher()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var root = $"/srv/warm-{i}/runs";
+            AgentCliErrorText.Scrub($"at {root}/deck.json", root);
+        }
+
+        var roots = new string[10];
+        var inputs = new string[roots.Length];
+        var results = new string[roots.Length];
+        for (var i = 0; i < roots.Length; i++)
+        {
+            roots[i] = $"/srv/measured-{i}/runs";
+            inputs[i] = $"at {roots[i]}/deck.json";
+        }
+
+        // JIT compilation inside the match timeout turned readable errors into <redacted> on slow machines.
+        var before = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
+        for (var i = 0; i < results.Length; i++)
+        {
+            results[i] = AgentCliErrorText.Scrub(inputs[i], roots[i]);
+        }
+
+        var after = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
+
+        Assert.All(results, result => Assert.Equal("at <run root>", result));
+        Assert.InRange(after - before, 0, 9);
+    }
+
     /// <summary>Verifies each stack frame retains the method name before its path.</summary>
     [Fact]
     public void Scrub_MultilineException_PreservesStackFramesBeforePaths()

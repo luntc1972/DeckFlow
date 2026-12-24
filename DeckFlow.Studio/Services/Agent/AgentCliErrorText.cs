@@ -10,7 +10,8 @@ internal static class AgentCliErrorText
 {
     private const int InputLimit = 16_384;
     private const int OutputLimit = 500;
-    private const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
+    // Why: Compiling runs the JIT inside the match timeout, redacting readable errors on slow machines.
+    private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(200);
     private const string SecretSuffix = "(?:(?:api|agent|secret|private|access)[_-]?key|token|password|passwd|pwd|secret|authorization|cookie)";
     private const string PlaceholderText = "<path>|<run root>|<redacted>";
@@ -213,7 +214,7 @@ internal static class AgentCliErrorText
     private static Regex? KeyFilePattern(string? apiKeyFile) =>
         string.IsNullOrWhiteSpace(apiKeyFile) ? null :
             new Regex(string.Join(@"[\\/]+", apiKeyFile.Trim().Split('\\', '/').Select(Regex.Escape)),
-                Options & ~RegexOptions.Compiled, MatchTimeout);
+                Options, MatchTimeout);
 
     private static string ReplaceKeyFile(string text, Regex? pattern) =>
         pattern?.Replace(text, "<redacted>") ?? text;
