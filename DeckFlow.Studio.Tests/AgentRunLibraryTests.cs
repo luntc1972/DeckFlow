@@ -52,7 +52,16 @@ public sealed class AgentRunLibraryTests : BunitContext
     public void RunLibrary_EmptyStore_ShowsBothEmptyMessagesWithoutPreview()
     {
         using var folder = new RunFolder();
-        Directory.CreateDirectory(folder.RunsPath);
+        // The run store rejects directories with group or other permissions off Windows.
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(folder.RunsPath);
+        }
+        else
+        {
+            Directory.CreateDirectory(folder.RunsPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
         ConfigureStore(folder);
 
         var page = OpenWorkbench();
