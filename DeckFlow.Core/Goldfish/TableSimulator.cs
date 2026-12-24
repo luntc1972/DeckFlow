@@ -1,0 +1,83 @@
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Runs reproducible four-seat Commander goldfish games.</summary>
+public static class TableSimulator
+{
+    /// <summary>Runs the requested games with one seat per deck.</summary>
+    /// <exception cref="ArgumentException">There are fewer or more than four decks, or a deck is missing.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of games is out of range.</exception>
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    public static TableReport Run(IReadOnlyList<GoldfishDeck> decks, TableOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(decks);
+        ArgumentNullException.ThrowIfNull(options);
+        if (decks.Count != TableGame.SeatCount || decks.Any(deck => deck is null))
+        {
+            throw new ArgumentException("A table needs exactly four decks.", nameof(decks));
+        }
+
+        if (options.Games is < 100 or > 20_000)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "Games must be between 100 and 20,000.");
+        }
+
+        var totals = decks.Select(_ => new SeatTotals()).ToArray();
+        var rounds = new int[PodRules.TurnLimit + 1];
+        int noResult = 0;
+        for (int index = 0; index < options.Games; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var game = new TableGame(decks, options.Seed, index);
+            game.Run(cancellationToken);
+            rounds[game.Round]++;
+
+            if (game.Winner is { } winner)
+            {
+                SeatTotals seat = totals[winner.Position];
+                seat.Wins++;
+                seat.WinTurns[game.Turn]++;
+                if (game.WonByDrain)
+                {
+                    seat.DrainWins++;
+                }
+            }
+            else
+            {
+                noResult++;
+            }
+
+            foreach (TableGame.Seat seat in game.Seats)
+            {
+                if (seat.Loss is { } loss)
+                {
+                    var losses = totals[seat.Position].Losses;
+                    var key = (loss.Cause, loss.ResponsibleSeat);
+                    losses[key] = losses.GetValueOrDefault(key) + 1;
+                }
+            }
+        }
+
+        var results = totals.Select((seat, position) => seat.Report(options.Games, decks[position].UnmodelledCardNames)).ToArray();
+        return new TableReport(options.Games, Array.AsReadOnly(results), (double)noResult / options.Games,
+            GoldfishStatistics.Quantile(rounds, options.Games, .5));
+    }
+
+    private sealed class SeatTotals
+    {
+        internal int Wins { get; set; }
+        internal int DrainWins { get; set; }
+        internal int[] WinTurns { get; } = new int[TableGame.SeatCount * PodRules.TurnLimit + 1];
+        internal Dictionary<(TableLossCause Cause, int? ResponsibleSeat), int> Losses { get; } = new();
+
+        internal SeatResult Report(int games, IReadOnlyList<string> unmodelled)
+        {
+            (double lower, double upper) = GoldfishStatistics.Wilson(Wins, games);
+            TableLoss[] losses = Losses.OrderBy(entry => entry.Key.Cause).ThenBy(entry => entry.Key.ResponsibleSeat)
+                .Select(entry => new TableLoss(entry.Key.Cause, entry.Key.ResponsibleSeat, entry.Value)).ToArray();
+            return new SeatResult(Wins, (double)Wins / games, lower, upper, WinTurn(.25), WinTurn(.5), WinTurn(.75),
+                DrainWins, Array.AsReadOnly(losses), unmodelled);
+        }
+
+        private double? WinTurn(double fraction) => Wins == 0 ? null : GoldfishStatistics.Quantile(WinTurns, Wins, fraction);
+    }
+}

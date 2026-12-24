@@ -1,0 +1,17 @@
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Reasons a seat can leave a table game.</summary>
+public enum TableLossCause
+{
+    /// <summary>The seat reached ten poison counters.</summary>
+    Poison,
+
+    /// <summary>An opponent's drain reduced the seat's life to zero or less.</summary>
+    Drain,
+
+    /// <summary>The seat reduced its own life to zero or less.</summary>
+    OwnLifePayment,
+
+    /// <summary>The seat attempted to draw from an empty library.</summary>
+    EmptyLibrary,
+}

@@ -7,6 +7,9 @@ internal interface IGoldfishDriver
     bool Finished { get; }
     bool ShouldHoldAnswers { get; }
     bool CanSweep { get; }
+    bool CanAttemptCombos { get; }
+
+    void EmptyLibrary();
 
     void ChangeLife(double amount, bool checkForLoss);
     int? DrainOpponents(bool singleTarget, int amount);

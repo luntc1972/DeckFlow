@@ -18,6 +18,8 @@ internal sealed class GoldfishPolicy
 
     internal GoldfishSearch Search { get; }
 
+    internal bool HasNearCombo => _combos.HasNearCombo();
+
     internal bool IsPiece(int id) => id >= 0 && _combos.IsPiece(_player.Card(id).Name);
 
     internal bool KeepOpeningHand()
@@ -137,7 +139,7 @@ internal sealed class GoldfishPolicy
 
     internal bool CastNext(bool exileOnly = false, bool convokeOnly = false)
     {
-        if (!exileOnly && !convokeOnly && _combos.TryWin())
+        if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && _combos.TryWin())
         {
             return true;
         }

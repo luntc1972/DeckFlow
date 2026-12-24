@@ -44,9 +44,18 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
     bool IGoldfishDriver.ShouldHoldAnswers => Profile is { } profile && Turn >= profile.WinTurns.Mode + RivalDelay - 2;
 
+    bool IGoldfishDriver.CanAttemptCombos => true;
+
+    void IGoldfishDriver.EmptyLibrary() { }
+
     void IGoldfishDriver.ChangeLife(double amount, bool checkForLoss)
     {
         Life += amount;
+        if (amount > 0)
+        {
+            _player!.QueueTrigger(Trigger.LifeGained, amount: (int)amount);
+        }
+
         if (checkForLoss)
         {
             CheckLife();

@@ -86,6 +86,27 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return best;
     }
 
+    internal bool HasNearCombo()
+    {
+        foreach (Attempt attempt in _attempts)
+        {
+            int missing = 0;
+            bool hasBoardPiece = false;
+            foreach (string piece in attempt.CardNames)
+            {
+                missing += Find(piece, out var permanent) < 0 ? 1 : 0;
+                hasBoardPiece |= permanent is not null;
+            }
+
+            if (missing == 1 && hasBoardPiece)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal bool TryWin()
     {
         if (_lastAttempt == player.Driver.Turn || _attempts.Count == 0)

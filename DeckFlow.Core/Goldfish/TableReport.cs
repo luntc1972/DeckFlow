@@ -1,0 +1,30 @@
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Results of the four-seat goldfish simulation.</summary>
+/// <param name="Games">Number of games simulated.</param>
+/// <param name="Seats">Results in input deck order.</param>
+/// <param name="NoResultShare">Share of games with no winner.</param>
+/// <param name="MedianFinalRound">Median final round across all games.</param>
+public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, double NoResultShare, double MedianFinalRound)
+{
+    /// <summary>Context for the win rates and any overlapping intervals.</summary>
+    public IReadOnlyList<string> Notes
+    {
+        get
+        {
+            var notes = new List<string> { "25% is an even share." };
+            for (int i = 0; i < Seats.Count; i++)
+            {
+                for (int j = i + 1; j < Seats.Count; j++)
+                {
+                    if (Seats[i].WinRateLower95 <= Seats[j].WinRateUpper95 && Seats[j].WinRateLower95 <= Seats[i].WinRateUpper95)
+                    {
+                        notes.Add($"The run does not separate decks {i + 1} and {j + 1} because their intervals overlap.");
+                    }
+                }
+            }
+
+            return notes.AsReadOnly();
+        }
+    }
+}

@@ -317,7 +317,6 @@ internal sealed partial class GoldfishPlayer
         if (amount > 0)
         {
             Driver.ChangeLife(amount, checkForLoss: false);
-            QueueTrigger(Trigger.LifeGained, amount: amount);
             ResolveTriggers();
         }
     }

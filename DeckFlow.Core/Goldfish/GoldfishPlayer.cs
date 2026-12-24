@@ -252,6 +252,13 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    internal void LeaveTable()
+    {
+        Board.Clear();
+        Hand.Clear();
+        _remaining = 0;
+    }
+
     internal void DiscardToHandSize()
     {
         while (Hand.Count > PodRules.HandSize)
@@ -262,8 +269,18 @@ internal sealed partial class GoldfishPlayer
 
     internal void Draw(int count, bool opening = false, int lifeLoss = 0)
     {
-        for (int i = 0; i < count && _remaining > 0; i++)
+        for (int i = 0; i < count; i++)
         {
+            if (_remaining == 0)
+            {
+                if (!opening)
+                {
+                    Driver.EmptyLibrary();
+                }
+
+                break;
+            }
+
             Hand.Add(_library[--_remaining]);
             if (!opening && _triggers is not null)
             {

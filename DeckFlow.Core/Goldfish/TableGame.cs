@@ -1,0 +1,312 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed class TableGame
+{
+    internal const int SeatCount = 4;
+    private const int OrderStream = 16;
+    private const int FirstDeckStream = 17;
+    private const int PoisonLimit = 10;
+
+    internal readonly record struct LifeChange(int Seat, double Amount, int? Source, TableLossCause Cause);
+
+    internal sealed class Seat : IGoldfishDriver
+    {
+        private readonly TableGame _game;
+
+        internal Seat(TableGame game, GoldfishDeck deck, int position, int seed, int index, GoldfishScript? script)
+        {
+            _game = game;
+            Position = position;
+            int stream = FirstDeckStream + position * 2;
+            Player = new GoldfishPlayer(this, deck, PodRules.Stream(seed, index, stream), PodRules.Stream(seed, index, stream + 1), script, game._queue);
+        }
+
+        internal int Position { get; }
+        internal GoldfishPlayer Player { get; }
+        internal double Life { get; set; } = PodRules.StartingLife;
+        internal int Poison { get; set; }
+        internal TableLoss? Loss { get; set; }
+
+        int IGoldfishDriver.Turn => _game.Turn;
+        double IGoldfishDriver.Life => Life;
+        bool IGoldfishDriver.Finished => Loss is not null || _game.Finished;
+
+        void IGoldfishDriver.ChangeLife(double amount, bool checkForLoss)
+        {
+            _game.ChangeLife([new LifeChange(Position, amount, Position, TableLossCause.OwnLifePayment)]);
+            _game._queue.Resolve();
+        }
+
+        void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, null);
+        int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount) => _game.Drain(this, singleTarget, amount);
+        void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);
+
+        // Attacks, answers, combo attempts and sweepers wait for tickets 4c and 4d.
+        bool IGoldfishDriver.ShouldHoldAnswers => false;
+        bool IGoldfishDriver.CanSweep => false;
+        bool IGoldfishDriver.CanAttemptCombos => false;
+        void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) { }
+        bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
+        bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => false;
+        bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces) => false;
+        void IGoldfishDriver.WinByCombo() { }
+        void IGoldfishDriver.SweepBattlefield() { }
+        void IGoldfishDriver.RecordCommanderRemoval() { }
+    }
+
+    private readonly GoldfishTriggerQueue _queue;
+    private TableLoss? _lastLoss;
+
+    internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null, GoldfishScript? script = null)
+    {
+        _queue = new GoldfishTriggerQueue(shared: true, afterDrain: CheckOutcome);
+        Seats = new Seat[SeatCount];
+        for (int position = 0; position < Seats.Length; position++)
+        {
+            Seats[position] = new Seat(this, decks[position], position, seed, index, script);
+        }
+
+        Order = order ?? Enumerable.Range(0, SeatCount).ToArray();
+        if (order is null)
+        {
+            PodRules.Stream(seed, index, OrderStream).Shuffle(Order);
+        }
+    }
+
+    internal Seat[] Seats { get; }
+    internal int[] Order { get; }
+    internal int Turn { get; private set; }
+    internal int Round { get; private set; }
+    internal bool Finished { get; private set; }
+    internal Seat? Winner { get; private set; }
+    internal bool WonByDrain => Winner is not null && _lastLoss is { Cause: TableLossCause.Drain, ResponsibleSeat: int source }
+        && source == Winner.Position;
+
+    internal void Run(CancellationToken cancellationToken, Action<Seat>? playTurn = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (Seat seat in Seats)
+        {
+            seat.Player.Open();
+        }
+
+        for (int round = 1; round <= PodRules.TurnLimit && !Finished; round++)
+        {
+            Round = round;
+            foreach (int position in Order)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Seat active = Seats[position];
+                if (active.Loss is not null)
+                {
+                    continue;
+                }
+
+                Turn++;
+                _queue.BeginTurn();
+                foreach (Seat seat in Seats)
+                {
+                    seat.Player.BeginTurnState();
+                }
+
+                active.Player.StartOwnTurn();
+                if (!Finished && active.Loss is null)
+                {
+                    if (playTurn is null)
+                    {
+                        active.Player.PlayOwnTurn();
+                    }
+                    else
+                    {
+                        playTurn(active);
+                    }
+                }
+
+                foreach (Seat seat in Seats)
+                {
+                    seat.Player.EndTurnState();
+                    seat.Player.Mana.ClearFloating();
+                }
+
+                if (active.Loss is null)
+                {
+                    active.Player.DiscardToHandSize();
+                }
+
+                _queue.Resolve();
+                if (Finished)
+                {
+                    break;
+                }
+            }
+        }
+
+        Finished = true;
+    }
+
+    internal void ApplyLifeBatch(ReadOnlySpan<LifeChange> changes)
+    {
+        ChangeLife(changes);
+        _queue.Resolve();
+    }
+
+    private void ChangeLife(ReadOnlySpan<LifeChange> changes)
+    {
+        foreach (LifeChange change in changes)
+        {
+            Seat seat = Seats[change.Seat];
+            if (seat.Loss is not null)
+            {
+                continue;
+            }
+
+            seat.Life += change.Amount;
+            if (change.Amount > 0)
+            {
+                seat.Player.QueueTrigger(Trigger.LifeGained, amount: (int)change.Amount);
+            }
+            else if (change.Amount < 0)
+            {
+                foreach (int position in Order)
+                {
+                    if (position != change.Seat)
+                    {
+                        Seats[position].Player.QueueTrigger(Trigger.OpponentLifeLost, amount: (int)-change.Amount);
+                    }
+                }
+            }
+        }
+
+        foreach (LifeChange change in changes)
+        {
+            Seat seat = Seats[change.Seat];
+            if (seat.Loss is not null || seat.Life > 0 || change.Amount >= 0)
+            {
+                continue;
+            }
+
+            LifeChange cause = change;
+            foreach (LifeChange candidate in changes)
+            {
+                if (candidate.Seat == change.Seat && candidate.Amount < 0 && (int)candidate.Cause < (int)cause.Cause)
+                {
+                    cause = candidate;
+                }
+            }
+
+            Eliminate(seat, cause.Cause, cause.Source);
+        }
+    }
+
+    private int? Drain(Seat controller, bool singleTarget, int amount)
+    {
+        Span<LifeChange> changes = stackalloc LifeChange[SeatCount - 1];
+        int count = 0;
+        if (singleTarget)
+        {
+            Seat? target = OpponentWithHighestThreat(controller);
+            if (target is null)
+            {
+                return null;
+            }
+
+            changes[count++] = new LifeChange(target.Position, -amount, controller.Position, TableLossCause.Drain);
+        }
+        else
+        {
+            foreach (int position in Order)
+            {
+                if (position != controller.Position && Seats[position].Loss is null)
+                {
+                    changes[count++] = new LifeChange(position, -amount, controller.Position, TableLossCause.Drain);
+                }
+            }
+        }
+
+        ChangeLife(changes[..count]);
+        return count * amount;
+    }
+
+    private Seat? OpponentWithHighestThreat(Seat controller)
+    {
+        Seat? target = null;
+        int best = int.MinValue;
+        int index = Array.IndexOf(Order, controller.Position);
+        for (int offset = 1; offset < SeatCount; offset++)
+        {
+            Seat seat = Seats[Order[(index + offset) % SeatCount]];
+            if (seat.Loss is not null)
+            {
+                continue;
+            }
+
+            int threat = seat.Player.Policy.HasNearCombo ? 10 : 0;
+            foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
+            {
+                if (permanent.Creature)
+                {
+                    threat += GoldfishEffects.Power(seat.Player, permanent);
+                }
+
+                if (permanent.Id >= 0 && permanent.Id < seat.Player.CommanderCount)
+                {
+                    threat += 5;
+                }
+            }
+
+            if (threat > best)
+            {
+                target = seat;
+                best = threat;
+            }
+        }
+
+        return target;
+    }
+
+    private void ProliferatePoison(Seat source)
+    {
+        foreach (Seat seat in Seats)
+        {
+            if (seat != source && seat.Loss is null && seat.Poison > 0 && ++seat.Poison >= PoisonLimit)
+            {
+                Eliminate(seat, TableLossCause.Poison, source.Position);
+            }
+        }
+
+        _queue.Resolve();
+    }
+
+    private void Eliminate(Seat seat, TableLossCause cause, int? source)
+    {
+        if (seat.Loss is null)
+        {
+            _lastLoss = seat.Loss = new TableLoss(cause, source, 1);
+            seat.Player.LeaveTable();
+        }
+    }
+
+    private void CheckOutcome()
+    {
+        Seat? survivor = null;
+        foreach (Seat seat in Seats)
+        {
+            if (seat.Loss is not null)
+            {
+                continue;
+            }
+
+            if (survivor is not null)
+            {
+                return;
+            }
+
+            survivor = seat;
+        }
+
+        Winner = survivor;
+        Finished = true;
+    }
+}
