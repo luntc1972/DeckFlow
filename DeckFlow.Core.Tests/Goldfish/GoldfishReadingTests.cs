@@ -1,0 +1,190 @@
+using DeckFlow.Core.Goldfish;
+using Xunit;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+public sealed class GoldfishReadingTests
+{
+    private const string MixedLine = "Draw a card. Choose a color.";
+    private const string FullLine = "You gain 2 life.";
+    private const string drawEffect = """[{"kind":"draw","trigger":"resolution","amount":1}]""";
+
+    [Fact]
+    public void AReadingReplacesOnlyThatLinesEffectsAndDrawsOnce()
+    {
+        GoldfishDeck original = MixedDeck();
+        GoldfishCard before = Find(original, "Fixture");
+        Assert.Equal(GoldfishLineStatus.PartlyRead, before.Lines[0].Status);
+        Assert.Equal(new[] { 0, 1 }, before.EffectLineIndexes);
+
+        var applied = Apply(original, Reading("Fixture", "Draw   a card. Choose a color.", "effects", drawEffect));
+        Assert.Empty(applied.Warnings);
+        Assert.Single(applied.AppliedReadings);
+        GoldfishCard after = Find(applied.Deck, "Fixture");
+        Assert.Equal(GoldfishLineStatus.AiRead, after.Lines[0].Status);
+        Assert.Equal(before.Lines[1], after.Lines[1]);
+        Assert.Equal(before.Effects[1], after.Effects[1]);
+        Assert.Equal(before.EffectLineIndexes, after.EffectLineIndexes);
+        Assert.Equal(GoldfishCardStatus.Full, after.ReadingStatus);
+        Assert.Equal(1, applied.Deck.Coverage.AiReadLineCopies);
+        Assert.Equal(0, original.Coverage.AiReadLineCopies);
+        Assert.Equal(GoldfishLineStatus.PartlyRead, before.Lines[0].Status);
+
+        GoldfishPlayer player = Open(applied.Deck);
+        double life = player.Game.Life;
+        int hand = player.Hand.Count;
+        Resolve(player, "Fixture");
+        Assert.Equal(hand + 1, player.Hand.Count);
+        Assert.Equal(life + 2, player.Game.Life);
+    }
+
+    [Theory]
+    [InlineData("Fixture", FullLine, "Found 0")]
+    [InlineData("Fixture", "Stale line.", "Found 0")]
+    [InlineData("Missing", MixedLine, "card is not in the deck")]
+    public void IneligibleLinesAndUnknownCardsWarn(string card, string line, string warning)
+    {
+        GoldfishDeck original = MixedDeck();
+        var applied = Apply(original, Reading(card, line, "effects", drawEffect));
+        Assert.Contains(warning, Assert.Single(applied.Warnings));
+        Assert.Empty(applied.AppliedReadings);
+        Assert.Same(original, applied.Deck);
+    }
+
+    [Fact]
+    public void CannotBeExpressedKeepsCodeEffectsAndStatus()
+    {
+        GoldfishDeck original = MixedDeck();
+        var applied = Apply(original, Reading("Fixture", MixedLine, "cannot be expressed"));
+        Assert.Same(original, applied.Deck);
+        Assert.Empty(applied.Warnings);
+        Assert.Empty(applied.AppliedReadings);
+    }
+
+    [Fact]
+    public void NoEffectThatMattersRemovesCodeEffectsAndCountsAsRead()
+    {
+        var applied = Apply(MixedDeck(), Reading("Fixture", MixedLine, "no effect that matters"));
+        GoldfishCard card = Find(applied.Deck, "Fixture");
+        Assert.Empty(applied.Warnings);
+        Assert.Equal(EffectKind.LifeGain, Assert.Single(card.Effects).Kind);
+        Assert.Equal(1, Assert.Single(card.EffectLineIndexes));
+        Assert.Equal(GoldfishLineStatus.AiRead, card.Lines[0].Status);
+        Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
+    }
+
+    [Fact]
+    public void SelfFeedingAiEffectCannotReenterAndStopsAtTheEventLimit()
+    {
+        const string line = "Whenever you gain life, you gain 1 life. Choose a color.";
+        const string effect = """[{"kind":"lifeGain","trigger":"lifeGained","amount":1}]""";
+        var applied = Apply(Profile(Card("Loop fixture", "Enchantment", line)), Reading("Loop fixture", line, "effects", effect));
+        Assert.Empty(applied.Warnings);
+        GoldfishPlayer player = Open(applied.Deck);
+        Resolve(player, "Loop fixture");
+        player.BeginTriggerTurn();
+        double life = player.Game.Life;
+        player.GainLife(1);
+        Assert.Equal(life + 2, player.Game.Life);
+
+        for (int i = 0; i < 500; i++)
+        {
+            player.GainLife(1);
+        }
+
+        // The first 500 calls each raise two events. Only the original gain survives the cap on call 501.
+        Assert.Equal(life + 1_001, player.Game.Life);
+    }
+
+    [Fact]
+    public void AllWorkedExamplesParseApplyAndPlay()
+    {
+        GoldfishDeck deck = Profile(
+            Card("Field Notes", "Sorcery", MixedLine),
+            Card("Herbal Tonic", "Sorcery", FullLine + " Choose a color."),
+            Card("Coin Press", "Artifact", "{T}: Create a Treasure token. Choose a color."),
+            Card("Night Toll", "Sorcery", "Each opponent loses 2 life. Choose a color."),
+            Card("Seed Plot", "Sorcery", "Create two 1/1 creature tokens. Choose a color."),
+            Card("Rally Call", "Sorcery", "Creatures you control get +2/+2 until end of turn. Choose a color."));
+        string brief = GoldfishReadingBrief.Build(deck,
+            [new("Fixture", "1a", "Invented definition.", true), new("Fixture", "2b", "Invented background.", false)]);
+        Assert.Contains("Partly read: " + MixedLine, brief);
+        Assert.Contains("1a) — defining rule", brief);
+        Assert.Contains("2b) — background; defining rule missing", brief);
+        Assert.Contains("Field Notes", GoldfishReadingBrief.Build(deck, []));
+        string examples = brief.Split("```json", StringSplitOptions.None)[1].Split("```", StringSplitOptions.None)[0];
+
+        GoldfishReadingResult readings = GoldfishReadingReader.Read(examples);
+        Assert.Empty(readings.Errors);
+        GoldfishReadingApplication applied = GoldfishReadingApplicator.Apply(deck, readings);
+        Assert.Empty(applied.Warnings);
+        Assert.Equal(6, applied.AppliedReadings.Count);
+        Assert.Equal("Field Notes: you draw 1 when the spell resolves or the permanent enters.",
+            GoldfishReadingDescription.Describe(applied.AppliedReadings[0]));
+
+        GoldfishPlayer player = Open(applied.Deck);
+        int hand = player.Hand.Count;
+        double life = player.Game.Life;
+        double rivalLife = player.Game.Rivals[0].Life;
+        Resolve(player, "Field Notes");
+        Assert.Equal(hand + 1, player.Hand.Count);
+        Resolve(player, "Herbal Tonic");
+        Assert.Equal(life + 2, player.Game.Life);
+        Resolve(player, "Coin Press");
+        player.Policy.Activate();
+        Assert.Equal(1, player.Mana.Treasure);
+        Assert.True(Assert.Single(player.Board).Tapped);
+        Resolve(player, "Night Toll");
+        Assert.All(player.Game.Rivals, rival => Assert.Equal(rivalLife - 2, rival.Life));
+        Resolve(player, "Seed Plot");
+        Assert.Equal(2, player.CreatureCount);
+        Resolve(player, "Rally Call");
+        Assert.All(player.Board.Where(permanent => permanent.Creature), permanent =>
+        {
+            Assert.Equal(1, permanent.Power);
+            Assert.Equal(2, permanent.TemporaryPower);
+        });
+    }
+
+    [Fact]
+    public void AppliedDeckProducesTheSameReportAtTheSameSeed()
+    {
+        var applied = Apply(MixedDeck(), Reading("Fixture", MixedLine, "effects", drawEffect));
+        Assert.Single(applied.AppliedReadings);
+        var options = new GoldfishOptions { Brackets = [3], Games = 10, Seed = 123 };
+        string first = GoldfishReportText.Format(GoldfishSimulator.Run(applied.Deck, options), []);
+        string second = GoldfishReportText.Format(GoldfishSimulator.Run(applied.Deck, options), []);
+        Assert.Equal(first, second);
+    }
+
+    private static GoldfishDeck MixedDeck() => Profile(Card("Fixture", "Sorcery", MixedLine + "\n" + FullLine));
+
+    private static GoldfishCard Find(GoldfishDeck deck, string name) => Assert.Single(deck.Library, card => card.Name == name);
+
+    private static GoldfishReadingApplication Apply(GoldfishDeck deck, string json)
+    {
+        GoldfishReadingResult result = GoldfishReadingReader.Read(json);
+        Assert.Empty(result.Errors);
+        return GoldfishReadingApplicator.Apply(deck, result);
+    }
+
+    private static string Reading(string card, string line, string outcome, string? effects = null)
+    {
+        string fields = $$""""card":"{{card}}","line":"{{line}}","outcome":"{{outcome}}"""";
+        string suffix = effects is null ? "" : $""","effects":{effects}""";
+        return "[{" + fields + suffix + "}]";
+    }
+
+    private static GoldfishPlayer Open(GoldfishDeck deck)
+    {
+        var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
+        GoldfishPlayer player = new GoldfishGame(deck, null, 1, 0, null, script).Player!;
+        player.Open();
+        return player;
+    }
+
+    private static void Resolve(GoldfishPlayer player, string name) =>
+        player.Resolve(Enumerable.Range(0, player.Cards.Count).Single(index => player.Card(index).Name == name));
+}
