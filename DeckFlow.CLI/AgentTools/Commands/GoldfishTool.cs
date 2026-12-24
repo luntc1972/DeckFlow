@@ -2,8 +2,11 @@ using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Goldfish;
 using DeckFlow.Web.Models;
+using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Goldfish;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
@@ -19,6 +22,12 @@ internal static class GoldfishTool
         var games = new Option<int>("--games", () => defaults.Games, "Games per bracket (100–20,000).");
         var seed = new Option<int>("--seed", () => defaults.Seed, "Seed for repeatable runs.");
         var commander = new Option<string?>("--commander", "Override the commander with the name of a card in the deck.");
+        var aiBrief = new Option<bool>("--ai-brief", "Print the AI card reading brief without playing games.");
+        var aiCards = new Option<string?>("--ai-cards", "Validate and use readings from this JSON file, then save them.");
+        var noAiCards = new Option<bool>("--no-ai-cards", "Ignore saved AI card readings.");
+        command.AddOption(aiBrief);
+        command.AddOption(aiCards);
+        command.AddOption(noAiCards);
         command.AddOption(deck);
         command.AddOption(bracket);
         command.AddOption(games);
@@ -27,6 +36,14 @@ internal static class GoldfishTool
 
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
+            bool brief = parsed.GetValueForOption(aiBrief);
+            string? importPath = parsed.GetValueForOption(aiCards);
+            bool ignoreSaved = parsed.GetValueForOption(noAiCards);
+            if ((brief && (ignoreSaved || importPath is not null)) || (ignoreSaved && importPath is not null))
+            {
+                throw new AgentToolInputException("--ai-brief, --ai-cards, and --no-ai-cards are mutually exclusive.");
+            }
+
             int[] brackets = parsed.GetValueForOption(bracket) ?? [];
             if (brackets.Any(value => value is < 3 or > 5))
             {
@@ -47,12 +64,28 @@ internal static class GoldfishTool
             };
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
             var deckSource = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
-            var result = await services.GetRequiredService<IGoldfishPodService>()
-                .RunAsync(deckSource, options, parsed.GetValueForOption(commander), cancellationToken)
-                .ConfigureAwait(false);
+            var goldfish = services.GetRequiredService<IGoldfishPodService>();
+            var prepared = await goldfish.PrepareAsync(deckSource, parsed.GetValueForOption(commander), cancellationToken).ConfigureAwait(false);
+            if (brief)
+            {
+                var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(GoldfishBrief)) ?? NullLogger.Instance;
+                string packet = await GoldfishBrief.BuildAsync(prepared.Deck, services.GetRequiredService<IMechanicLookupService>(),
+                    logger, cancellationToken).ConfigureAwait(false);
+                return new AgentToolOutcome(null, packet, prepared.Warnings, null);
+            }
+
+            var warnings = new List<string>();
+            GoldfishReadingFiles? files = ignoreSaved ? null : new(services.GetRequiredService<AgentToolHostOptions>().DataDir);
+            var selection = files is null ? null :
+                await files.SelectAsync(prepared.Deck, importPath, warnings, cancellationToken).ConfigureAwait(false);
+            var result = await goldfish.RunAsync(prepared, options, cancellationToken, selection?.Readings).ConfigureAwait(false);
+            if (files is not null && selection is not null)
+            {
+                await files.SaveAsync(selection, warnings, cancellationToken).ConfigureAwait(false);
+            }
 
             return new AgentToolOutcome(new GoldfishData(result.Report, result.SkippedCombos),
-                GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings, null);
+                GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).ToArray(), null);
         }, requiresKnowledge: false);
         return command;
     }

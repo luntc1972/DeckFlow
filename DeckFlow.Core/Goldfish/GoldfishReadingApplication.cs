@@ -5,4 +5,8 @@ namespace DeckFlow.Core.Goldfish;
 /// <param name="AppliedReadings">Readings in force in the resulting profile.</param>
 /// <param name="Warnings">Reasons individual readings did not match.</param>
 public sealed record GoldfishReadingApplication(
-    GoldfishDeck Deck, IReadOnlyList<GoldfishReading> AppliedReadings, IReadOnlyList<string> Warnings);
+    GoldfishDeck Deck, IReadOnlyList<GoldfishReading> AppliedReadings, IReadOnlyList<string> Warnings)
+{
+    /// <summary>Readings that matched a line, including ones that could not be expressed.</summary>
+    public IReadOnlyList<GoldfishReading> AcceptedReadings { get; internal init; } = [];
+}

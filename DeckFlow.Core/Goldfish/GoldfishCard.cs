@@ -128,6 +128,10 @@ public sealed record GoldfishCard
 
     internal string OracleText { get; init; } = "";
 
+    /// <summary>Computes the fingerprint used to detect changes to a saved reading's Oracle text.</summary>
+    public string ComputeOracleHash() =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(OracleText)));
+
     /// <summary>Reading status derived from the card's Oracle lines.</summary>
     public GoldfishCardStatus ReadingStatus => Lines.All(line => !line.NeedsReading)
         ? GoldfishCardStatus.Full

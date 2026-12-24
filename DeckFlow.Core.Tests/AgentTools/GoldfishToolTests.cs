@@ -327,6 +327,7 @@ public sealed class GoldfishToolTests
         private ServiceProvider BuildHost(AgentToolHostOptions options)
         {
             var services = new ServiceCollection();
+            services.AddSingleton(options);
             services.AddDeckFlowToolServices(options.ContentRoot);
             services.AddSingleton<IDeckEntryLoader>(this);
             services.AddSingleton<IScryfallCardResolver>(this);

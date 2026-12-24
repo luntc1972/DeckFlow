@@ -14,6 +14,7 @@ public static class GoldfishReadingApplicator
 
         var profiles = deck.Commanders.Concat(deck.Library).Distinct().ToLookup(card => card.Name, StringComparer.OrdinalIgnoreCase);
         var replacements = new Dictionary<GoldfishCard, Dictionary<int, GoldfishReading>>();
+        var accepted = new List<GoldfishReading>();
         var applied = new List<GoldfishReading>();
         var warnings = new List<string>();
         foreach (GoldfishReading reading in result.Readings)
@@ -39,6 +40,7 @@ public static class GoldfishReadingApplicator
 
                 if (reading.Outcome == GoldfishReadingOutcome.CannotBeExpressed)
                 {
+                    matched = true;
                     continue;
                 }
 
@@ -60,19 +62,23 @@ public static class GoldfishReadingApplicator
 
             if (matched)
             {
-                applied.Add(reading);
+                accepted.Add(reading);
+                if (reading.Outcome != GoldfishReadingOutcome.CannotBeExpressed)
+                {
+                    applied.Add(reading);
+                }
             }
         }
 
         if (applied.Count == 0)
         {
-            return new(deck, Array.Empty<GoldfishReading>(), warnings.AsReadOnly());
+            return new(deck, Array.Empty<GoldfishReading>(), warnings.AsReadOnly()) { AcceptedReadings = accepted.AsReadOnly() };
         }
 
         var updated = replacements.ToDictionary(pair => pair.Key, pair => ReplaceLines(pair.Key, pair.Value));
         GoldfishCard Replace(GoldfishCard card) => updated.GetValueOrDefault(card, card);
         return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos),
-            applied.AsReadOnly(), warnings.AsReadOnly());
+            applied.AsReadOnly(), warnings.AsReadOnly()) { AcceptedReadings = accepted.AsReadOnly() };
     }
 
     private static bool HasProtectedEffect(GoldfishCard card, int line)

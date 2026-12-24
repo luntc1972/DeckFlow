@@ -6,7 +6,8 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Validates imported and saved readings using the same JSON format.</summary>
 public static class GoldfishReadingReader
 {
-    private const int MaxCharacters = 200_000;
+    /// <summary>Maximum number of JSON characters in a readings file.</summary>
+    public const int MaxCharacters = 200_000;
 
     internal static readonly IReadOnlyDictionary<string, Trigger> Triggers = Enum.GetValues<Trigger>()
         .ToDictionary(trigger => JsonNamingPolicy.CamelCase.ConvertName(trigger.ToString()), trigger => trigger, StringComparer.Ordinal);
@@ -79,7 +80,8 @@ public static class GoldfishReadingReader
         return new(errors.Count == 0 ? readings.AsReadOnly() : Array.Empty<GoldfishReading>(), errors.AsReadOnly());
     }
 
-    internal static string NormalizeLine(string line) =>
+    /// <summary>Collapses whitespace in an Oracle line for matching.</summary>
+    public static string NormalizeLine(string line) =>
         string.Join(" ", line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static GoldfishReading ReadEntry(JsonElement entry, string path)

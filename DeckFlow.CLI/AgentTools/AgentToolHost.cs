@@ -25,6 +25,7 @@ internal static class AgentToolHost
         Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", null);
 
         var services = new ServiceCollection();
+        services.AddSingleton(options);
         services.AddLogging(builder => builder.AddSerilog(
             new LoggerConfiguration()
                 .WriteTo.File(Path.Combine(dataDir, "logs", "agent-tools-.log"),

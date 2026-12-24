@@ -1,0 +1,203 @@
+using System.Text;
+using System.Text.Json;
+using DeckFlow.Core.Goldfish;
+
+namespace DeckFlow.CLI.AgentTools.Commands;
+
+internal sealed class GoldfishReadingFiles(string dataDirectory)
+{
+    private readonly string _path = Path.Combine(dataDirectory, "goldfish-card-readings.json");
+
+    internal sealed record Selection(GoldfishReadingResult Readings, string? NewContents, string? OriginalContents);
+
+    private sealed record Entry(GoldfishReading Reading, JsonElement Json, string OracleHash)
+    {
+        internal (string Card, string Line) Key => (Reading.Card.ToUpperInvariant(), GoldfishReadingReader.NormalizeLine(Reading.Line));
+    }
+
+    internal async Task<Selection> SelectAsync(GoldfishDeck deck, string? importPath, List<string> warnings, CancellationToken cancellationToken)
+    {
+        var cards = deck.Commanders.Concat(deck.Library).DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(card => card.Name, card => card.ComputeOracleHash(), StringComparer.OrdinalIgnoreCase);
+        var imported = new List<Entry>();
+        if (importPath is not null)
+        {
+            try
+            {
+                string json = await ReadBoundedAsync(importPath, cancellationToken).ConfigureAwait(false);
+                var result = RequireValid(json);
+                var application = GoldfishReadingApplicator.Apply(deck, result);
+                var accepted = application.AcceptedReadings.ToHashSet();
+                warnings.AddRange(application.Warnings);
+                using var document = JsonDocument.Parse(json);
+                imported.AddRange(document.RootElement.EnumerateArray().Zip(result.Readings)
+                    .Where(pair => accepted.Contains(pair.Second))
+                    .Select(pair => new Entry(pair.Second, pair.First.Clone(), cards[pair.Second.Card])));
+            }
+            catch (Exception exception) when (IsFileError(exception))
+            {
+                throw new AgentToolInputException($"Invalid AI card readings in {importPath}: {exception.Message}");
+            }
+        }
+
+        string? original = null;
+        bool writable = true;
+        Entry[] saved = [];
+        try
+        {
+            original = await ReadBoundedAsync(_path, cancellationToken).ConfigureAwait(false);
+            saved = ReadSaved(original);
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+        catch (Exception exception) when (IsFileError(exception))
+        {
+            writable = false;
+            warnings.Add($"Saved AI card readings were ignored: {exception.Message}");
+            if (importPath is not null)
+            {
+                warnings.Add("New AI card readings were not saved.");
+            }
+        }
+
+        var merged = saved.ToDictionary(entry => entry.Key);
+        foreach (var entry in imported)
+        {
+            merged[entry.Key] = entry;
+        }
+
+        string? newContents = null;
+        if (writable && imported.Count > 0)
+        {
+            try
+            {
+                RequireValid(ReadingsJson(merged.Values.Select(entry => entry.Json)));
+                newContents = "[" + string.Join(",", merged.Values.Select(entry =>
+                    $$"""{"oracleHash":"{{entry.OracleHash}}","reading":{{entry.Json.GetRawText()}}}""")) + "]";
+                CheckSize(newContents);
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new AgentToolInputException($"Merged AI card readings are invalid: {exception.Message}");
+            }
+        }
+
+        var active = new List<JsonElement>();
+        foreach (var entry in merged.Values)
+        {
+            if (cards.TryGetValue(entry.Reading.Card, out string? currentHash))
+            {
+                if (string.Equals(entry.OracleHash, currentHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    active.Add(entry.Json);
+                }
+                else
+                {
+                    warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed.");
+                }
+            }
+        }
+
+        return new(RequireValid(ReadingsJson(active)), newContents, original);
+    }
+
+    internal async Task SaveAsync(Selection selection, List<string> warnings, CancellationToken cancellationToken)
+    {
+        if (selection.NewContents is not string contents)
+        {
+            return;
+        }
+
+        string temp = Path.Combine(dataDirectory, $".goldfish-card-readings-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            Directory.CreateDirectory(dataDirectory);
+            await using var saveLock = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            string? current = null;
+            try
+            {
+                current = await ReadBoundedAsync(_path, cancellationToken).ConfigureAwait(false);
+            }
+            catch (FileNotFoundException) { }
+
+            if (!string.Equals(current, selection.OriginalContents, StringComparison.Ordinal))
+            {
+                warnings.Add("New AI card readings were not saved because the saved file changed during the run.");
+                return;
+            }
+
+            try
+            {
+                await File.WriteAllTextAsync(temp, contents, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temp, _path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
+        }
+        catch (Exception exception) when (IsFileError(exception))
+        {
+            warnings.Add($"New AI card readings were not saved: {exception.Message}");
+        }
+    }
+
+    private static Entry[] ReadSaved(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidDataException("$: expected an array of saved readings.");
+        }
+
+        var hashes = new List<string>();
+        var nodes = new List<JsonElement>();
+        foreach (var entry in document.RootElement.EnumerateArray())
+        {
+            int index = nodes.Count;
+            if (entry.ValueKind != JsonValueKind.Object || entry.EnumerateObject().Count() != 2
+                || !entry.TryGetProperty("oracleHash", out var hash) || hash.ValueKind != JsonValueKind.String
+                || hash.GetString() is not { Length: 64 } value || !value.All(Uri.IsHexDigit)
+                || !entry.TryGetProperty("reading", out var reading))
+            {
+                throw new InvalidDataException($"$[{index}]: expected exactly an Oracle hash and a reading.");
+            }
+
+            hashes.Add(value);
+            nodes.Add(reading);
+        }
+
+        var result = RequireValid(ReadingsJson(nodes));
+        return result.Readings.Select((reading, index) => new Entry(reading, nodes[index].Clone(), hashes[index])).ToArray();
+    }
+
+    private static string ReadingsJson(IEnumerable<JsonElement> nodes) => "[" + string.Join(",", nodes.Select(node => node.GetRawText())) + "]";
+
+    private static GoldfishReadingResult RequireValid(string json)
+    {
+        var result = GoldfishReadingReader.Read(json);
+        return result.Errors.Count == 0 ? result : throw new InvalidDataException(string.Join(Environment.NewLine, result.Errors));
+    }
+
+    private static async Task<string> ReadBoundedAsync(string path, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true));
+        char[] buffer = new char[GoldfishReadingReader.MaxCharacters + 1];
+        int length = await reader.ReadBlockAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+        string contents = new(buffer, 0, length);
+        CheckSize(contents);
+        return contents;
+    }
+
+    private static void CheckSize(string json)
+    {
+        if (json.Length > GoldfishReadingReader.MaxCharacters)
+        {
+            throw new InvalidDataException("$: expected at most 200,000 characters of JSON.");
+        }
+    }
+
+    private static bool IsFileError(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or InvalidOperationException;
+}
