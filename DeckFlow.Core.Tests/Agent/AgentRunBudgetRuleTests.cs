@@ -89,6 +89,52 @@ public sealed class AgentRunBudgetRuleTests
         Assert.Equal("Active", AgentRunBudgetRule.GetRunState(CreateState(AgentOperation.Preview), Now).ToString());
     }
 
+    /// <summary>Records the first threshold crossing in stored order for each positive limit.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void GetRunOutTimes_ReservationsReachZeroPartialAndSpentLimits_ReturnsFirstCrossings(int observationLimit)
+    {
+        var state = CreateState();
+        var spec = state.RunSpec;
+        var authorization = spec.Authorization;
+        var budget = authorization.Budget;
+        state = state with
+        {
+            RunSpec = spec with
+            {
+                Authorization = authorization with
+                {
+                    Budget = budget with
+                    {
+                        Limits = budget.Limits with { Observations = observationLimit, Proposals = 2, AcceptedRevisions = 2 }
+                    }
+                }
+            },
+            Reservations =
+            [
+                Reservation(Now, new() { Observations = 1, Proposals = 1, AcceptedRevisions = 3 }),
+                Reservation(Now.AddMinutes(1), new() { Proposals = 1 }),
+                Reservation(Now.AddMinutes(-1), new() { Proposals = 1, AcceptedRevisions = 1 })
+            ]
+        };
+
+        var times = AgentRunBudgetRule.GetRunOutTimes(state);
+
+        Assert.Equal<DateTimeOffset?>(observationLimit == 1 ? Now : null, times.Observations);
+        Assert.Equal<DateTimeOffset?>(Now.AddMinutes(1), times.Proposals);
+        Assert.Equal<DateTimeOffset?>(Now, times.AcceptedRevisions);
+
+        static AgentReservation Reservation(DateTimeOffset createdAt, AgentCost cost) => new()
+        {
+            ReservationId = Guid.NewGuid(),
+            Operation = AgentOperation.Preview,
+            CreatedAt = createdAt,
+            Cost = cost
+        };
+    }
+
     private static AgentRunState CreateState(params AgentOperation[] operations)
     {
         var runId = Guid.NewGuid();

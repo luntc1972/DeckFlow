@@ -15,6 +15,7 @@ namespace DeckFlow.Studio.Services.Agent;
 /// <param name="readStatus">Reports stale runs and skipped folders.</param>
 /// <param name="inFlight">Tracks commands running for each run.</param>
 /// <param name="timeProvider">Supplies the current time.</param>
+/// <param name="storeReader">Reads committed reservations for exhausted runs.</param>
 public sealed class AgentWorkbenchCoordinator(
     IAgentRunService runs,
     IAgentObservationService observations,
@@ -23,7 +24,8 @@ public sealed class AgentWorkbenchCoordinator(
     AgentCliFailureJournal failures,
     AgentWorkbenchReadStatus readStatus,
     AgentCliInFlightRegistry inFlight,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    AgentRunStoreReader storeReader)
 {
     private readonly ConcurrentDictionary<string, RunSummary> _library = new();
     private readonly ConcurrentDictionary<string, RunView> _runs = new();
@@ -50,7 +52,8 @@ public sealed class AgentWorkbenchCoordinator(
         IReadOnlyList<AgentRunDeckEntry>? ProposalDeck = null,
         IReadOnlyList<AgentRunRevisionLineageEntry>? RevisionHistory = null,
         string? HistoryFailure = null,
-        string? DetailFailure = null);
+        string? DetailFailure = null,
+        (DateTimeOffset? Observations, DateTimeOffset? Proposals, DateTimeOffset? AcceptedRevisions) RunOutTimes = default);
 
     /// <summary>Whether the run library is showing sample runs.</summary>
     public bool IsPreviewLibrary { get; private set; }
@@ -343,7 +346,8 @@ public sealed class AgentWorkbenchCoordinator(
 
         snapshot = MapStatusSummary(snapshot, status.Status);
         _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value,
-            history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null);
+            history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null,
+            ReadRunOutTimes(status.RunId, status.Status));
         return snapshot;
     }
 
@@ -457,13 +461,27 @@ public sealed class AgentWorkbenchCoordinator(
     public bool IsEnabled(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision = null)
         => !_pending.ContainsKey((snapshot.Run.RunId, operation)) && CanDispatch(snapshot, operation, historicalRevision);
 
+    internal AgentRunLimitState? GetLimitState(AgentWorkbenchSnapshot snapshot) =>
+        GetLimitState(snapshot, _runs.GetValueOrDefault(snapshot.Run.RunId));
+
+    private AgentRunLimitState? GetLimitState(AgentWorkbenchSnapshot snapshot, RunView? view) =>
+        view?.Status is { } status
+            ? new(status, timeProvider.GetUtcNow(), timeProvider.LocalTimeZone, snapshot.IsPreview,
+                view.RunOutTimes.Observations, view.RunOutTimes.Proposals, view.RunOutTimes.AcceptedRevisions)
+            : null;
+
+    private (DateTimeOffset? Observations, DateTimeOffset? Proposals, DateTimeOffset? AcceptedRevisions)
+        ReadRunOutTimes(Guid runId, AgentRunStatusSummary status) =>
+        status.State == AgentWorkbenchRunState.BudgetExhausted && storeReader.ReadRun(runId).Value is { } state
+            ? AgentRunBudgetRule.GetRunOutTimes(state)
+            : default;
+
     private bool CanDispatch(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision)
     {
         var view = _runs.GetValueOrDefault(snapshot.Run.RunId);
-        return view?.Status is { } status && !snapshot.IsPreview && IsVisible(snapshot, operation)
+        return view?.Status is not null && !snapshot.IsPreview && IsVisible(snapshot, operation)
             && view.Snapshot.CurrentRevisionId == snapshot.CurrentRevisionId
-            && !AgentWorkbenchOperationCatalog.IsBlockedByBudget(operation, status.Budget,
-                status.Deadline <= timeProvider.GetUtcNow(), ownerAuthorized: false)
+            && GetLimitState(snapshot, view)?.IsBlocked(operation) == false
             && (operation != AgentWorkbenchOperation.Apply || view.Snapshot.Proposals.Any(proposal => proposal.IsEligible))
             && (operation != AgentWorkbenchOperation.Reject || view.Proposal is not null)
             && (operation != AgentWorkbenchOperation.Rollback || IsAncestor(snapshot, historicalRevision))
@@ -738,7 +756,12 @@ public sealed class AgentWorkbenchCoordinator(
             return LoadAsync(runId, token, refresh: true);
         }
 
-        _runs[runId] = view with { Status = status, Snapshot = MapStatusSummary(view.Snapshot, status) };
+        _runs[runId] = view with
+        {
+            Status = status,
+            Snapshot = MapStatusSummary(view.Snapshot, status),
+            RunOutTimes = ReadRunOutTimes(Guid.Parse(runId), status)
+        };
         return Task.CompletedTask;
     }
 
