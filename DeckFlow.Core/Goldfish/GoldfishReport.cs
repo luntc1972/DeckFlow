@@ -28,5 +28,5 @@ public sealed class GoldfishReport
         "Bracket 5 models a cEDH-leaning table. Rivals are timers with answers. Combo prerequisites beyond "
         + "holding, playing and paying for pieces are unchecked, so combo results are optimistic. Infinite mill, "
         + "combat and turns count as wins. Stax, graveyard recursion, extra turns, extra combats and activated "
-        + "abilities beyond mana are outside the model. Use win rates to compare decks and brackets. Individual pods can depart from these rates.";
+        + "abilities beyond mana are outside the model. Drawing the whole deck with unlimited mana counts as a win. Use win rates to compare decks and brackets. Individual pods can depart from these rates.";
 }

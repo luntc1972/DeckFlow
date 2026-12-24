@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Goldfish;
 public static class GoldfishReportText
 {
     /// <summary>Writes the pod results, solo clock, outcomes, and assumptions.</summary>
-    public static string Format(GoldfishReport report, int skippedCombos)
+    public static string Format(GoldfishReport report, IReadOnlyList<GoldfishSkippedCombo> skippedCombos)
     {
         var text = new StringBuilder();
         GoldfishCoverage coverage = report.Coverage;
@@ -73,7 +73,12 @@ public static class GoldfishReportText
         text.AppendLine("## Assumptions and limits");
         text.AppendLine(report.Assumptions);
         text.AppendLine("Spacecraft limits — Activated charge abilities such as Warp Core are omitted, as are unsupported ship abilities such as discover, free casts, phasing and reveal-until effects. Searches cover the library only because the simulator has no graveyard.");
-        text.AppendLine(FormattableString.Invariant($"Commander Spellbook combos excluded from these games — {skippedCombos}."));
+        text.AppendLine(FormattableString.Invariant($"Commander Spellbook combos excluded from these games — {skippedCombos.Count}."));
+        foreach (GoldfishSkippedCombo combo in skippedCombos.Take(5))
+        {
+            string names = combo.CardNames.Count == 0 ? "(unnamed combo)" : string.Join(", ", combo.CardNames);
+            text.AppendLine($"- {names} — {combo.Reason}.");
+        }
         text.AppendLine();
         text.AppendLine("What changes to the deck or how I play it would most improve my chances at the bracket I want to play?");
         return text.ToString();

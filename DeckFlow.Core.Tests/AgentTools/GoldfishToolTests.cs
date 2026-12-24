@@ -167,8 +167,121 @@ public sealed class GoldfishToolTests
 
         using var json = fixture.ReadResult();
         var data = json.RootElement.GetProperty("data");
-        Assert.Equal(4, data.GetProperty("skippedCombos").GetInt32());
+        Assert.Empty(data.GetProperty("skippedCombos").EnumerateArray());
         Assert.True(data.GetProperty("solo").GetProperty("wins").GetProperty("combo").GetInt32() > 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InfiniteDeathTriggersWinWithZulaportCutthroat(bool hasPayoff)
+    {
+        ScryfallCard? payoff = hasPayoff ? new ScryfallCard(
+            "Zulaport Cutthroat", "{1}", "Creature — Human Rogue Ally",
+            "Whenever Zulaport Cutthroat or another creature you control dies, each opponent loses 1 life and you gain 1 life.",
+            "1", "1", [], ["B"], null, null, null) : null;
+
+        await AssertComboResult("Infinite death triggers", payoff,
+            hasPayoff ? null : "no payoff in the deck for infinite death triggers");
+    }
+
+    [Theory]
+    [InlineData("Infinite lifeloss for up to two target opponents")]
+    [InlineData("Infinite lifeloss for target opponent")]
+    [InlineData("Infinite lifeloss for one opponent")]
+    [InlineData("Infinite creature LTB")]
+    [InlineData("Infinite self-mill")]
+    public async Task UnsupportedResultsAreNamed(string result)
+    {
+        await AssertComboResult(result, null, "the result is not one the simulator can win with");
+    }
+
+    [Theory]
+    [InlineData("Infinite {C} mana", "{4}", false, true)]
+    [InlineData("Infinite colorless mana", "{2}{U}", false, false)]
+    [InlineData("Infinite mana", "{2}{U}", false, false)]
+    [InlineData("Near-infinite colored mana", "{2}{U}", false, true)]
+    [InlineData("Infinite {U} mana", "{2}{U}", false, true)]
+    [InlineData("Infinite colored mana", "{4}", true, false)]
+    public async Task InfiniteManaRequiresARepeatableDrawItCanPayFor(string result, string cost, bool taps, bool wins)
+    {
+        ScryfallCard payoff = cost == "{4}" && !taps ? new ScryfallCard(
+            "Thrasios, Triton Hero", "{1}{U}", "Legendary Creature — Merfolk Wizard",
+            "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner",
+            "1", "3", [], ["G", "U"], null, null, null)
+            : new ScryfallCard("Draw Engine", "{0}", "Artifact",
+                taps ? $"{cost}, {{T}}: Draw a card." : $"{cost}: Draw a card.", null, null, [], [], null, null, null);
+
+        await AssertComboResult(result, payoff, wins ? null : $"no payoff in the deck for {result.ToLowerInvariant()}");
+    }
+
+    [Fact]
+    public async Task SkippedComboPacketNamesOnlyFiveAndJsonKeepsAllReasons()
+    {
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            SpellbookResult = new CommanderSpellbookResult(
+                [
+                    new SpellbookCombo(["Test Commander"], ["Win the game"], "")
+                    {
+                        TemplateRequirements = [new SpellbookTemplateRequirement("Another permanent", 1)],
+                    },
+                    new SpellbookCombo(["Missing First"], ["Win the game"], ""),
+                    new SpellbookCombo(["Missing First", "Combo Piece", "Island", "Fourth", "Fifth"], ["Win the game"], ""),
+                    new SpellbookCombo(["Combo Piece"], ["Infinite creature LTB"], ""),
+                    new SpellbookCombo(["Test Commander", "Combo Piece"], ["Infinite death triggers"], ""),
+                    new SpellbookCombo(["Missing Sixth"], ["Infinite damage"], ""),
+                    new SpellbookCombo(["Combo Piece", "Test Commander"], ["Infinite death triggers"], ""),
+                ], []),
+        };
+
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+
+        using var json = fixture.ReadResult();
+        var skipped = json.RootElement.GetProperty("data").GetProperty("skippedCombos");
+        Assert.Equal(new[]
+        {
+            "needs a card that is not named", "a piece is not in the deck", "more than four cards",
+            "the result is not one the simulator can win with", "no payoff in the deck for infinite death triggers",
+            "a piece is not in the deck",
+        }, skipped.EnumerateArray().Select(combo => combo.GetProperty("reason").GetString()));
+        string packet = json.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains("Commander Spellbook combos excluded from these games — 6.", packet);
+        Assert.Contains("Test Commander, Combo Piece — no payoff in the deck for infinite death triggers.", packet);
+        Assert.DoesNotContain("Missing Sixth", packet);
+    }
+
+    private static async Task AssertComboResult(string result, ScryfallCard? payoff, string? skippedReason)
+    {
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            Payoff = payoff,
+            SpellbookResult = new CommanderSpellbookResult([new SpellbookCombo(["Combo Piece"], [result], "")], []),
+        };
+
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+
+        using var json = fixture.ReadResult();
+        var data = json.RootElement.GetProperty("data");
+        var skipped = data.GetProperty("skippedCombos");
+        int wins = data.GetProperty("solo").GetProperty("wins").GetProperty("combo").GetInt32();
+        string packet = json.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains("Drawing the whole deck with unlimited mana counts as a win.", packet);
+        if (skippedReason is null)
+        {
+            Assert.Empty(skipped.EnumerateArray());
+            Assert.True(wins > 0);
+        }
+        else
+        {
+            var combo = Assert.Single(skipped.EnumerateArray());
+            Assert.Equal("Combo Piece", Assert.Single(combo.GetProperty("cardNames").EnumerateArray()).GetString());
+            Assert.Equal(skippedReason, combo.GetProperty("reason").GetString());
+            Assert.Contains($"Combo Piece — {skippedReason}.", packet);
+            Assert.Equal(0, wins);
+        }
     }
 
     private static string Warning(JsonDocument json) =>
@@ -191,6 +304,7 @@ public sealed class GoldfishToolTests
         public bool ProvideCommanderInFallback { get; init; }
         public bool IncludeUnknown { get; init; }
         public bool IncludeComboPiece { get; init; }
+        public ScryfallCard? Payoff { get; init; }
         public int LibrarySize { get; init; } = 60;
         public CommanderSpellbookResult? SpellbookResult { get; init; } = new([], []);
         public List<string> FallbackRequests { get; } = [];
@@ -226,7 +340,7 @@ public sealed class GoldfishToolTests
         {
             List<DeckEntry> entries =
             [
-                Entry("Island", LibrarySize - (IncludeUnknown ? 1 : 0) - (IncludeComboPiece && !OmitCommander ? 1 : 0)),
+                Entry("Island", LibrarySize - (IncludeUnknown ? 1 : 0) - (IncludeComboPiece && !OmitCommander ? 1 : 0) - (Payoff is null ? 0 : 1)),
             ];
             if (!OmitCommander)
             {
@@ -241,6 +355,11 @@ public sealed class GoldfishToolTests
             if (IncludeComboPiece)
             {
                 entries.Add(Entry(ComboPiece.Name, 1));
+            }
+
+            if (Payoff is not null)
+            {
+                entries.Add(Entry(Payoff.Name, 1));
             }
 
             return Task.FromResult(new DeckSourceLoadResult(entries, null));
@@ -258,6 +377,11 @@ public sealed class GoldfishToolTests
             if (IncludeComboPiece)
             {
                 cards.Add(ComboPiece);
+            }
+
+            if (Payoff is not null)
+            {
+                cards.Add(Payoff);
             }
 
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)

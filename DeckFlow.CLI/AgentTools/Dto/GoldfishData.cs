@@ -3,7 +3,7 @@ using DeckFlow.Core.Goldfish;
 namespace DeckFlow.CLI.AgentTools.Dto;
 
 /// <summary>Structured goldfish results for CLI consumers.</summary>
-internal sealed class GoldfishData(GoldfishReport report, int skippedCombos)
+internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<GoldfishSkippedCombo> skippedCombos)
 {
     /// <summary>The deck's results against passive opponents.</summary>
     public PodData Solo { get; } = new(report.Solo);
@@ -20,8 +20,8 @@ internal sealed class GoldfishData(GoldfishReport report, int skippedCombos)
     /// <summary>The simulation assumptions and limits.</summary>
     public string Assumptions { get; } = report.Assumptions;
 
-    /// <summary>The number of Spellbook combos excluded from the simulation.</summary>
-    public int SkippedCombos { get; } = skippedCombos;
+    /// <summary>The Spellbook combos excluded from the simulation and their reasons.</summary>
+    public IReadOnlyList<GoldfishSkippedCombo> SkippedCombos { get; } = skippedCombos;
 
     /// <summary>A bracket or solo result with named JSON properties for each statistic.</summary>
     public sealed class PodData(PodResult pod)

@@ -63,17 +63,21 @@ internal static class GoldfishStation
 
     internal static void AddEntryCharge(GoldfishPlayer player, GoldfishPlayer.Permanent ship)
     {
-        if (ship.Card.Station is null)
+        if (ship.Card.Station is not null)
         {
-            return;
+            ship.Charge += EntryCharge(player, ship.Card);
         }
+    }
 
+    internal static int EntryCharge(GoldfishPlayer player, GoldfishCard card)
+    {
+        int charge = card.SpacecraftEntryCharge;
         foreach (var source in player.Board)
         {
-            ship.Charge += source.Card.SpacecraftEntryCharge;
+            charge += source.Card.SpacecraftEntryCharge;
         }
 
-        ship.Charge += ship.Card.SpacecraftEntryCharge;
+        return charge;
     }
 
     internal static int Threat(GoldfishPlayer.Permanent permanent) =>

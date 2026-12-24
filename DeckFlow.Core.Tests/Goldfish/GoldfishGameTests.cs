@@ -20,6 +20,116 @@ public sealed class GoldfishGameTests
     };
 
     [Fact]
+    public void TutorFindsPayoffWhenComboPiecesAreAlreadyHeld()
+    {
+        GoldfishCard piece = Spell("Engine", 0);
+        GoldfishCard payoff = DrainPayoff(Trigger.CreatureDies);
+        GoldfishCard tutor = Spell("Tutor", 0) with { Search = new Tutor(CardType.None, null, Destination.Hand) };
+        GoldfishCard threat = Spell("Attacker", 1) with { IsPermanent = true, IsCreature = true, Power = 12 };
+        var combo = new GoldfishCombo([piece.Name], GoldfishComboResult.CreatureDies);
+
+        GoldfishGame game = Play(Deck([Blank], [Land, piece, tutor, .. Enumerable.Repeat(Blank, 20), threat, payoff], combo));
+
+        Assert.Equal(Outcome.Combo, game.Result);
+        Assert.Equal(1, game.Turn);
+    }
+
+    [Fact]
+    public void CombinedCostIncludesPayoffAlongsideFourHeldPieces()
+    {
+        GoldfishCard[] pieces = [Spell("Engine", 2), Spell("Second piece", 0), Spell("Third piece", 0), Spell("Fourth piece", 0)];
+        GoldfishCard payoff = DrainPayoff(Trigger.CreatureDies);
+        var combo = new GoldfishCombo(pieces.Select(piece => piece.Name).ToArray(), GoldfishComboResult.CreatureDies);
+
+        GoldfishGame game = Play(Deck([Blank], [Land, Land, Land, .. pieces, Blank, Blank, payoff], combo));
+
+        Assert.Equal(Outcome.Combo, game.Result);
+        Assert.Equal(3, game.Turn);
+        Assert.Contains(game.Player!.Board, permanent => permanent.Card == payoff);
+    }
+
+    [Fact]
+    public void RivalCanRemoveThePayoffWhenAllListedPiecesAreSpells()
+    {
+        GoldfishCard piece = Spell("Engine", 0);
+        GoldfishCard payoff = DrainPayoff(Trigger.CreatureDies);
+        var combo = new GoldfishCombo([piece.Name], GoldfishComboResult.CreatureDies);
+        GoldfishDeck deck = Deck([Blank], [Land, piece, .. Enumerable.Repeat(Blank, 6), payoff], combo);
+        RivalAnswer[] answers = [.. new RivalAnswer[7], RivalAnswer.Removal];
+        var stats = new GoldfishStatistics();
+        var game = new GoldfishGame(deck, PodProfile.ForBracket(3), 1, 0, stats,
+            Script with { RivalAnswers = [answers, [], []] });
+
+        game.Play();
+
+        Assert.NotEqual(Outcome.Combo, game.Result);
+        Assert.Equal(1, stats.Stopped);
+        Assert.DoesNotContain(game.Player!.Board, permanent => permanent.Card == payoff);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ListedPayoffForAnotherCreatureNeedsASecondCreaturePiece(bool secondCreature)
+    {
+        GoldfishCard payoff = DrainPayoff(Trigger.OtherCreatureDies) with { IsCreature = true };
+        GoldfishCard piece = Spell("Engine", 0) with { IsPermanent = secondCreature, IsCreature = secondCreature };
+        var combo = new GoldfishCombo([payoff.Name, piece.Name], GoldfishComboResult.CreatureDies);
+
+        GoldfishGame game = Play(Deck([Blank], [Land, payoff, piece], combo));
+
+        Assert.Equal(secondCreature, game.Result == Outcome.Combo);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void StationPayoffRequiresItsChargeTier(int entryCharge, bool wins)
+    {
+        GoldfishCard piece = Spell("Engine", 0);
+        GoldfishCard payoff = DrainPayoff(Trigger.CreatureDies) with
+        {
+            Station = new StationProfile([2], null),
+            SpacecraftEntryCharge = entryCharge,
+            Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.CreatureDies, 1) { MinimumCharge = 2 }],
+        };
+        var combo = new GoldfishCombo([piece.Name], GoldfishComboResult.CreatureDies);
+
+        GoldfishGame game = Play(Deck([Blank], [Land, payoff, piece], combo));
+
+        Assert.Equal(wins, game.Result == Outcome.Combo);
+    }
+
+    [Theory]
+    [InlineData(GoldfishComboResult.CreatureEnters, Trigger.OtherCreatureEnters, true)]
+    [InlineData(GoldfishComboResult.CreatureLeaves, Trigger.CreatureDies, false)]
+    [InlineData(GoldfishComboResult.CreatureLeaves | GoldfishComboResult.CreatureDies, Trigger.CreatureDies, true)]
+    [InlineData(GoldfishComboResult.SpellCast, Trigger.SpellCast, true)]
+    [InlineData(GoldfishComboResult.SpellCast, Trigger.InstantOrSorceryCast, true)]
+    [InlineData(GoldfishComboResult.SpellCast, Trigger.NoncreatureCast, false)]
+    [InlineData(GoldfishComboResult.CardDraw, Trigger.CardDrawn, true)]
+    [InlineData(GoldfishComboResult.CardDrawn, Trigger.CardDrawn, true)]
+    [InlineData(GoldfishComboResult.LifeGained, Trigger.LifeGained, true)]
+    [InlineData(GoldfishComboResult.LifeGained, Trigger.CardDrawn, false)]
+    public void TriggerResultsRequireAMatchingDrain(GoldfishComboResult results, Trigger trigger, bool wins)
+    {
+        GoldfishCard piece = Spell("Engine", 0);
+        GoldfishCard payoff = DrainPayoff(trigger);
+        var combo = new GoldfishCombo([piece.Name], results);
+
+        GoldfishGame game = Play(Deck([Blank], [Land, payoff, piece], combo));
+
+        Assert.Equal(wins, game.Result == Outcome.Combo);
+    }
+
+    private static GoldfishCard DrainPayoff(Trigger trigger) => Spell("Payoff", 1) with
+    {
+        IsPermanent = true,
+        Types = CardType.Artifact,
+        Effects = [new Effect(EffectKind.TargetOpponentLifeLoss, trigger, 1)],
+    };
+
+    [Fact]
     public void TutorCompletesComboAndBoardPieceIsNotChargedAgain()
     {
         GoldfishCard piece = Spell("Engine", 1) with { IsPermanent = true, Types = CardType.Artifact };

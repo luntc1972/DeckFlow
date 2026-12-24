@@ -94,6 +94,8 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    internal IReadOnlyList<GoldfishCard> Cards => _cards;
+
     internal GoldfishCard Card(int id) => _cards[id];
     internal int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
     internal bool Ready(Permanent permanent) => !permanent.Creature

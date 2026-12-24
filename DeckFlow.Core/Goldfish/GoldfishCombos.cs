@@ -5,12 +5,43 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombo> combos)
 {
+    private sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge);
+
+    private readonly IReadOnlyList<Attempt> _attempts = combos.Count == 0 ? [] : BuildAttempts(player.Cards, combos);
     private int _lastAttempt;
     private readonly List<Symbol> _symbols = new(12);
 
+    private static IReadOnlyList<Attempt> BuildAttempts(IReadOnlyList<GoldfishCard> cards, IReadOnlyList<GoldfishCombo> combos)
+    {
+        var attempts = new List<Attempt>();
+        foreach (GoldfishCombo combo in combos)
+        {
+            int pieceCount = combo.CardNames.Count;
+            if (pieceCount is 0 or > 4)
+            {
+                continue;
+            }
+
+            if (combo.Results.HasFlag(GoldfishComboResult.Win))
+            {
+                attempts.Add(new Attempt(combo, combo.CardNames, null, 0));
+                continue;
+            }
+
+            foreach (var (name, charge) in combo.Payoffs(cards))
+            {
+                IReadOnlyList<string> names = combo.CardNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+                    ? combo.CardNames : [.. combo.CardNames, name];
+                attempts.Add(new Attempt(combo, names, name, charge));
+            }
+        }
+
+        return attempts;
+    }
+
     internal bool IsPiece(string name)
     {
-        foreach (GoldfishCombo combo in combos)
+        foreach (Attempt combo in _attempts)
         {
             foreach (string piece in combo.CardNames)
             {
@@ -32,7 +63,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             return best;
         }
 
-        foreach (GoldfishCombo combo in combos)
+        foreach (Attempt combo in _attempts)
         {
             int missing = 0;
             bool contains = false;
@@ -45,7 +76,9 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 }
             }
 
-            if (contains)
+            if (contains && (combo.CardNames.Count == combo.Combo.CardNames.Count || !Matches(name, combo.Payoff)
+                || !_attempts.Any(alternative => ReferenceEquals(alternative.Combo, combo.Combo)
+                    && alternative.Payoff is string other && Find(other, out _) >= 0)))
             {
                 best = Math.Min(best, missing);
             }
@@ -56,21 +89,16 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
     internal bool TryWin()
     {
-        if (_lastAttempt == player.Game.Turn || combos.Count == 0)
+        if (_lastAttempt == player.Game.Turn || _attempts.Count == 0)
         {
             return false;
         }
 
-        Span<int> pending = stackalloc int[4];
-        Span<int> pieces = stackalloc int[4];
-        Span<int> tapPieces = stackalloc int[4];
-        foreach (GoldfishCombo combo in combos)
+        Span<int> pending = stackalloc int[5];
+        Span<int> pieces = stackalloc int[5];
+        Span<int> tapPieces = stackalloc int[5];
+        foreach (Attempt combo in _attempts)
         {
-            if (combo.CardNames.Count is 0 or > 4)
-            {
-                continue;
-            }
-
             int pieceCount = 0;
             int handPieces = 0;
             int tapCount = 0;
@@ -82,7 +110,9 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             _symbols.Clear();
             foreach (string piece in combo.CardNames)
             {
-                int id = Find(piece, out var permanent, pieces[..pieceCount]);
+                bool listedPiece = pieceCount < combo.Combo.CardNames.Count;
+                int minimumCharge = Matches(piece, combo.Payoff) ? combo.MinimumCharge : 0;
+                int id = Find(piece, out var permanent, pieces[..pieceCount], minimumCharge);
                 if (id < 0)
                 {
                     ready = false;
@@ -93,7 +123,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 GoldfishCard card = player.Card(id);
                 if (permanent is not null)
                 {
-                    if (permanent.Creature && card.HasTapAbility)
+                    if (listedPiece && permanent.Creature && card.HasTapAbility)
                     {
                         if (!player.Ready(permanent) || permanent.Tapped)
                         {
@@ -112,7 +142,9 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 }
 
                 Cost pieceCost = card.CastingCost;
-                if (!pieceCost.IsPayable || card.IsLand || (card.IsCreature && card.HasTapAbility && !card.HasHaste))
+                if (!pieceCost.IsPayable || card.IsLand
+                    || (listedPiece && card.IsCreature && card.HasTapAbility && !card.HasHaste)
+                    || (minimumCharge > 0 && EntryCharge(card, pending[..handPieces]) < minimumCharge))
                 {
                     ready = false;
                     break;
@@ -180,6 +212,15 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
             if (!player.Game.Finished && stopped == GoldfishRival.Answer.Blank)
             {
+                if (combo.MinimumCharge > 0)
+                {
+                    Find(combo.Payoff!, out var chargedPayoff, minimumCharge: combo.MinimumCharge);
+                    if (chargedPayoff is null)
+                    {
+                        return true;
+                    }
+                }
+
                 player.Game.Result = Outcome.Combo;
             }
 
@@ -189,13 +230,13 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return false;
     }
 
-    private int Find(string name, out GoldfishPlayer.Permanent? permanent, ReadOnlySpan<int> excluded = default)
+    private int Find(string name, out GoldfishPlayer.Permanent? permanent, ReadOnlySpan<int> excluded = default, int minimumCharge = 0)
     {
         permanent = null;
         int best = -1;
         foreach (var candidate in player.Board)
         {
-            if (candidate.Id >= 0 && !excluded.Contains(candidate.Id) && Matches(candidate.Card.Name, name)
+            if (candidate.Charge >= minimumCharge && candidate.Id >= 0 && !excluded.Contains(candidate.Id) && Matches(candidate.Card.Name, name)
                 && (permanent is null || candidate.Id < permanent.Id))
             {
                 permanent = candidate;
@@ -226,5 +267,20 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return best;
     }
 
-    private static bool Matches(string left, string right) => StringComparer.OrdinalIgnoreCase.Equals(left, right);
+    private int EntryCharge(GoldfishCard card, ReadOnlySpan<int> pending)
+    {
+        int charge = GoldfishStation.EntryCharge(player, card);
+        foreach (int id in pending)
+        {
+            GoldfishCard piece = player.Card(id);
+            if (piece.IsPermanent)
+            {
+                charge += piece.SpacecraftEntryCharge;
+            }
+        }
+
+        return charge;
+    }
+
+    private static bool Matches(string left, string? right) => StringComparer.OrdinalIgnoreCase.Equals(left, right);
 }

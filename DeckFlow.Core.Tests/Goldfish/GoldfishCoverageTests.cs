@@ -98,6 +98,6 @@ public sealed class GoldfishCoverageTests
         statistics.Add(GoldfishStatistics.Outcome.CommanderDamage, 4);
         var report = new GoldfishReport(new PodResult(null, statistics, null), [],
             deck.UnmodelledCardNames, deck.Coverage);
-        return GoldfishReportText.Format(report, 0);
+        return GoldfishReportText.Format(report, []);
     }
 }
