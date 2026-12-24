@@ -20,13 +20,13 @@ public static class GoldfishReportText
         {
             var (lower, upper) = pod.WinRateInterval;
             text.AppendLine(FormattableString.Invariant(
-                $"| {pod.Bracket} | {pod.Games} | {pod.WinRate:P1} ({lower:P1}–{upper:P1}) | {WinTurns(pod)} | {pod.PodClock:0.#} | {pod.NoResultRate:P1} |"));
+                $"| {pod.Bracket} | {pod.Games} | {pod.WinRate:0.0%} ({lower:0.0%}–{upper:0.0%}) | {WinTurns(pod)} | {pod.PodClock:0.#} | {pod.NoResultRate:0.0%} |"));
         }
 
         text.AppendLine();
         text.AppendLine("## Solo clock");
         text.AppendLine(FormattableString.Invariant(
-            $"Against three opponents who do nothing, you won {report.Solo.WinRate:P1} of {report.Solo.Games} games. Typical win turn (middle half) — {WinTurns(report.Solo)}."));
+            $"Against three opponents who do nothing, you won {report.Solo.WinRate:0.0%} of {report.Solo.Games} games. Typical win turn (middle half) — {WinTurns(report.Solo)}."));
         text.AppendLine();
         text.AppendLine("## What beat you");
         foreach (var pod in report.Pods)

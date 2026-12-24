@@ -111,8 +111,8 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     continue;
                 }
 
-                Cost cost = card.CastingCost;
-                if (!cost.IsPayable || card.IsLand || (card.IsCreature && card.HasTapAbility && !card.HasHaste))
+                Cost pieceCost = card.CastingCost;
+                if (!pieceCost.IsPayable || card.IsLand || (card.IsCreature && card.HasTapAbility && !card.HasHaste))
                 {
                     ready = false;
                     break;
@@ -123,9 +123,9 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     handTarget = id;
                 }
 
-                generic += cost.Generic + player.Tax(id);
-                life += cost.Life;
-                _symbols.AddRange(cost.Symbols);
+                generic += pieceCost.Generic + player.Tax(id);
+                life += pieceCost.Life;
+                _symbols.AddRange(pieceCost.Symbols);
                 pending[handPieces++] = id;
             }
 

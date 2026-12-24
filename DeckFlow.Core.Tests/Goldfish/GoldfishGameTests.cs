@@ -188,7 +188,7 @@ public sealed class GoldfishGameTests
         var stats = new GoldfishStatistics();
         var game = new GoldfishGame(Deck([Blank], [Land, Land, Land, ritual, payoff]),
             PodProfile.ForBracket(3), 1, 0, stats,
-            Script with { RivalAnswers = [[RivalAnswer.Counterspell], [], []] });
+            Script with { RivalAnswers = [[RivalAnswer.Counterspell, RivalAnswer.Counterspell, RivalAnswer.Counterspell, RivalAnswer.Counterspell, RivalAnswer.Counterspell], [], []] });
 
         game.Play();
 

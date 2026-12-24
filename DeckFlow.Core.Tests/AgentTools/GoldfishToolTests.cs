@@ -84,7 +84,7 @@ public sealed class GoldfishToolTests
     {
         using var fixture = new Fixture { IncludeComboPiece = true };
         Assert.Equal(0, await fixture.InvokeAsync("--bracket 3 --commander \"Combo Piece\""));
-        var commander = Assert.Single(fixture.SpellbookEntries.Where(entry => entry.Board == "commander"));
+        var commander = Assert.Single(fixture.SpellbookEntries, entry => entry.Board == "commander");
         Assert.Equal("Combo Piece", commander.Name);
         Assert.Contains(fixture.SpellbookEntries, entry => entry.Name == "Test Commander" && entry.Board == "mainboard");
     }
@@ -247,6 +247,9 @@ public sealed class GoldfishToolTests
             FallbackRequests.Add(cardName);
             return Task.FromResult(ProvideCommanderInFallback && cardName == Commander.Name ? Commander : null);
         }
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

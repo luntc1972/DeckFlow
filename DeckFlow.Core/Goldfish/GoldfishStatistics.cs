@@ -61,7 +61,8 @@ internal sealed class GoldfishStatistics
         double adjustment = z * z / games;
         double center = (rate + adjustment / 2) / (1 + adjustment);
         double radius = z * Math.Sqrt((rate * (1 - rate) + adjustment / 4) / games) / (1 + adjustment);
-        return (Math.Max(0, center - radius), Math.Min(1, center + radius));
+        return (wins == 0 ? 0 : Math.Max(0, center - radius),
+            wins == games ? 1 : Math.Min(1, center + radius));
     }
 
     internal static double Quantile(int[] counts, int total, double fraction)
