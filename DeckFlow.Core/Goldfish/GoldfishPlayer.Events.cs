@@ -21,11 +21,11 @@ internal sealed partial class GoldfishPlayer
     internal void BeginTriggerTurn()
     {
         _triggerEvents = 0;
-        if (_playableExile is not null)
+        if (_hasFirstChargeEvents)
         {
             _chargeEventTurn++;
-            _playableExile.Clear();
         }
+        _playableExile?.Clear();
         _cardsDrawn = 0;
     }
 
@@ -229,7 +229,7 @@ internal sealed partial class GoldfishPlayer
 
     private void FireFirstCharge(Permanent source)
     {
-        if (_playableExile is not null && source.LastChargeTurn != _chargeEventTurn)
+        if (_hasFirstChargeEvents && source.LastChargeTurn != _chargeEventTurn)
         {
             source.LastChargeTurn = _chargeEventTurn;
             FireSourceEvent(source, Trigger.FirstCharge);

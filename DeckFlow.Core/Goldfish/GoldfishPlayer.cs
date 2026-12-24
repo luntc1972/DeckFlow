@@ -28,6 +28,7 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasLandsFromTop;
     private readonly bool _hasUntappedLands;
     private readonly bool _hasCommanderEvents;
+    private readonly bool _hasFirstChargeEvents;
     private readonly List<int>? _playableExile;
     private readonly int[] _casts;
     private readonly Random _shuffle;
@@ -40,6 +41,7 @@ internal sealed partial class GoldfishPlayer
         Game = game;
         _cards = deck.Commanders.Concat(deck.Library).ToArray();
         _hasCommanderEvents = _cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
+        _hasFirstChargeEvents = _cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
         if (_cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop)))
         {
             _playableExile = new();
