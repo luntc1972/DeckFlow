@@ -8,7 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
-- **CLI goldfish:** `tool goldfish` runs one Commander deck against bracket 3, 4, or 5 pods and compares those results with the deck’s solo clock. The JSON output includes per-line reading gaps and a Markdown report you can share when asking for deck advice. The report shows coverage by nonland copies and flags win rates when coverage is below 85% or a commander has incomplete coverage.
+- **CLI goldfish:** `tool goldfish` runs one Commander deck against bracket 3, 4, or 5 pods and compares those results with the deck’s solo clock. The JSON output includes per-line reading gaps and a Markdown report you can share when asking for deck advice. The report shows coverage by nonland copies and flags win rates when coverage is below 85% or a commander has incomplete coverage. The simulator now plays common life and death triggers, draw with life loss, drains, mana-paid activations, discover, and land-name power and extra land plays.
 
 - **CLI primer:** `tool primer` now sends the bracket's preset primer sections by default and accepts `--sections` to choose sections. Previously, its prompt listed no sections.
 - **Card identity collision repair:** The CLI previews affected live decks, re-queues eligible decks for a fresh harvest and reports the outcome for each re-queued deck. See the [repair runbook](ops/card-identity-collision-repair.md).
