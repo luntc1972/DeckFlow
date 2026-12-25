@@ -78,19 +78,21 @@ internal static class GoldfishTool
             int[] brackets = parsed.GetValueForOption(bracket) ?? [];
             if (brackets.Any(value => value is < 3 or > 5))
             {
-                throw new AgentToolInputException("--bracket values must be between 3 and 5.");
+                throw new AgentToolInputException("Goldfish brackets must be between 3 and 5.");
             }
 
             int gameCount = parsed.GetValueForOption(games);
             if (gameCount is < 100 or > 20_000)
             {
-                throw new AgentToolInputException("--games values must be between 100 and 20,000.");
+                throw new AgentToolInputException(decks.Length == 4
+                    ? "--games must be between 100 and 20,000."
+                    : "Goldfish games must be between 100 and 20,000.");
             }
 
             int? delay = parsed.GetValueForOption(rivalDelay);
             if (delay is < 0 or > 8)
             {
-                throw new AgentToolInputException("--rival-delay values must be between 0 and 8.");
+                throw new AgentToolInputException("Goldfish rival delay must be between 0 and 8.");
             }
 
             var options = new GoldfishOptions
@@ -100,14 +102,20 @@ internal static class GoldfishTool
                 Seed = parsed.GetValueForOption(seed),
                 RivalDelay = delay,
             };
+            var goldfish = services.GetRequiredService<IGoldfishPodService>();
             if (decks.Length == 4)
             {
-                throw new AgentToolInputException("Four-deck goldfish requires table simulation.");
+                if (brief || importPath is not null)
+                {
+                    throw new AgentToolInputException("Four-deck goldfish readings are unavailable.");
+                }
+
+                var table = new TableOptions { Games = options.Games, Seed = options.Seed };
+                return await RunTableAsync(decks, table, goldfish, context.Stdin, cancellationToken).ConfigureAwait(false);
             }
 
             var input = AgentDeckInput.Parse(decks[0], context.Stdin);
             var deckSource = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
-            var goldfish = services.GetRequiredService<IGoldfishPodService>();
             var prepared = await goldfish.PrepareAsync(deckSource, parsed.GetValueForOption(commander), cancellationToken).ConfigureAwait(false);
             if (brief)
             {
@@ -131,5 +139,37 @@ internal static class GoldfishTool
                 GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).ToArray(), null);
         }, requiresKnowledge: false);
         return command;
+    }
+
+    private static async Task<AgentToolOutcome> RunTableAsync(string[] decks, TableOptions options, IGoldfishPodService goldfish,
+        TextReader stdin, CancellationToken cancellationToken)
+    {
+        string[] positions = ["first", "second", "third", "fourth"];
+        var sources = new string[decks.Length];
+        for (int seat = 0; seat < decks.Length; seat++)
+        {
+            try
+            {
+                var input = AgentDeckInput.Parse(decks[seat], stdin);
+                sources[seat] = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
+            }
+            catch (Exception exception) when (exception is AgentToolInputException or IOException or UnauthorizedAccessException)
+            {
+                throw new AgentToolInputException($"Could not read --deck for the {positions[seat]} deck: {exception.Message}");
+            }
+        }
+
+        IReadOnlyList<GoldfishPreparedDeck> prepared;
+        try
+        {
+            prepared = await goldfish.PrepareTableAsync(sources, cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new AgentToolInputException(exception.Message);
+        }
+
+        var result = await goldfish.RunTableAsync(prepared, options, cancellationToken).ConfigureAwait(false);
+        return new AgentToolOutcome(result.Report, GoldfishTableReportText.Format(result.Report), result.Warnings, null);
     }
 }
