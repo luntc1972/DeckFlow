@@ -5,7 +5,9 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static partial class TableCounterspell
 {
-    [GeneratedRegex(@"^counter target (?:(?<type>noncreature|creature|instant or sorcery|instant|sorcery|artifact|enchantment|planeswalker) )?spell(?: with mana value (?<max>[0-9]+) or less)?(?: unless its controller pays [^.]+)?[.!]?$",
+    [GeneratedRegex(
+        @"^counter target (?:(?<type>noncreature|creature|instant or sorcery|instant|sorcery|artifact|enchantment|planeswalker) )?"
+        + @"spell(?: with mana value (?<max>[0-9]+) or less)?(?: unless its controller pays [^.]+)?[.!]?$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
 
@@ -15,7 +17,8 @@ internal static partial class TableCounterspell
             || line.StartsWith(spell.Name + " can't be countered", StringComparison.OrdinalIgnoreCase));
 
     internal static bool IsCounter(GoldfishCard card) =>
-        card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase);
+        !card.IsPermanent
+        && (card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
 
     private static Match? Read(GoldfishCard card) => card.OracleText.Split('\n', '.')
         .Select(line => Wording().Match(line.Trim())).FirstOrDefault(match => match.Success);
