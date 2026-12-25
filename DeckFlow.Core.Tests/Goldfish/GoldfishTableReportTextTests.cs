@@ -79,7 +79,7 @@ public sealed class GoldfishTableReportTextTests
         Assert.Contains("### Deck 1: First Commander", lines);
         Assert.Contains("Win rate: 25.0% (25 wins, 95% interval 17.0%–34.0%).", lines);
         Assert.Contains("Median win round: 6 (first and third quartiles: 5, 8).", lines);
-        Assert.Contains("Wins by method: 7 combo, 10 combat or poison, 3 commander damage, 5 drain.", lines);
+        Assert.Contains("Wins by method: 7 combo, 10 combat or poison, 3 commander damage, 5 drain, 0 last deck standing.", lines);
         Assert.Contains("Losses by cause: 10 combo from deck 3.", lines);
         Assert.Contains("Per game: 0.10 spells countered, 0.20 counterspells used, 0.30 commander removals, " +
             "0.40 sweepers cast, 0.50 sweepers suffered, 0.60 combos stopped.", lines);

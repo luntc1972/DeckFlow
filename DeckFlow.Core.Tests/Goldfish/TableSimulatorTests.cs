@@ -68,6 +68,7 @@ public sealed class TableSimulatorTests
 
         TableReport report = TableSimulator.Run(decks, Options);
 
+        Assert.Equal(100, report.Seats[2].OutlastedWins);
         AssertWinMethodsAccountForWins(report);
     }
 

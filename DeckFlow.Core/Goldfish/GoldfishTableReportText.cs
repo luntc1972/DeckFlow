@@ -30,7 +30,7 @@ public static class GoldfishTableReportText
                 : "Median win round and quartiles: no wins.");
             double comboWins = Math.Round(seat.ComboWins * report.Games);
             text.AppendLine(Invariant($"Wins by method: {comboWins} combo, {seat.CombatWins} combat or poison, ") +
-                Invariant($"{seat.CommanderDamageWins} commander damage, {seat.DrainWins} drain."));
+                Invariant($"{seat.CommanderDamageWins} commander damage, {seat.DrainWins} drain, {seat.OutlastedWins} last deck standing."));
             text.AppendLine($"Losses by cause: {(seat.Losses.Count == 0 ? "none" : string.Join("; ", seat.Losses.Select(DescribeLoss)))}.");
             text.AppendLine(Invariant($"Per game: {seat.SpellsCountered:0.00} spells countered, {seat.CounterspellsUsed:0.00} counterspells used, ") +
                 Invariant($"{seat.CommanderRemovals:0.00} commander removals, {seat.SweepersCast:0.00} sweepers cast, ") +

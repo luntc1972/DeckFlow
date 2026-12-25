@@ -51,6 +51,9 @@ public static class TableSimulator
                     case TableLossCause.Drain:
                         seat.DrainWins++;
                         break;
+                    default:
+                        seat.OutlastedWins++;
+                        break;
                 }
             }
             else
@@ -99,6 +102,7 @@ public static class TableSimulator
         internal int DrainWins { get; set; }
         internal int CombatWins { get; set; }
         internal int CommanderDamageWins { get; set; }
+        internal int OutlastedWins { get; set; }
         internal long SweepersCast { get; set; }
         internal long SweepersSuffered { get; set; }
         internal long CommanderRemovals { get; set; }
@@ -120,6 +124,7 @@ public static class TableSimulator
             {
                 CombatWins = CombatWins,
                 CommanderDamageWins = CommanderDamageWins,
+                OutlastedWins = OutlastedWins,
                 SweepersCast = (double)SweepersCast / games,
                 SweepersSuffered = (double)SweepersSuffered / games,
                 CommanderRemovals = (double)CommanderRemovals / games,

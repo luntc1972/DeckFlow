@@ -38,6 +38,9 @@ public sealed record SeatResult(
     /// <summary>Wins clinched by this deck's commander combat damage.</summary>
     public int CommanderDamageWins { get; init; }
 
+    /// <summary>Wins as the last deck standing, after the final opponent ran out of cards or paid its own last life.</summary>
+    public int OutlastedWins { get; init; }
+
     /// <summary>Average sweepers cast per game.</summary>
     public double SweepersCast { get; init; }
 
