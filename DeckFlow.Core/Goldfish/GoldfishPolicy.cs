@@ -141,11 +141,11 @@ internal sealed class GoldfishPolicy
 
     internal bool CastNext(bool exileOnly = false, bool convokeOnly = false)
     {
-        bool tableGame = Driver is TableGame.Seat;
+        bool requiresProgress = Driver.RequiresCastProgress;
         int cardsTaken = _player.CardsTakenFromOrigin;
         if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && _combos.TryWin())
         {
-            if (!tableGame || _player.CardsTakenFromOrigin != cardsTaken)
+            if (!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken)
             {
                 return true;
             }
@@ -162,17 +162,17 @@ internal sealed class GoldfishPolicy
         if (best < 0 && _player.Hand.Any(id => _player.Card(id).RitualMana.Amount > 0))
         {
             best = FindSpell(available, reserve, useRituals: true, out var rituals, exileOnly, convokeOnly);
-            if (rituals is not null && (!_player.Mana.CastRituals(rituals, reserve: tableGame ? SpellReserve(best, reserve) : null)
+            if (rituals is not null && (!_player.Mana.CastRituals(rituals, reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null)
                 || Driver.Finished))
             {
-                return !tableGame || _player.CardsTakenFromOrigin != cardsTaken;
+                return !requiresProgress || _player.CardsTakenFromOrigin != cardsTaken;
             }
 
             if (rituals is not null && !_player.Mana.Pay(_player.Card(best).CastingCost,
                 _player.Tax(best), spend: false, reserve: SpellReserve(best, reserve),
                 effectLife: LifeLoss(_player.Card(best))))
             {
-                return !tableGame || _player.CardsTakenFromOrigin != cardsTaken;
+                return !requiresProgress || _player.CardsTakenFromOrigin != cardsTaken;
             }
         }
 
@@ -183,24 +183,20 @@ internal sealed class GoldfishPolicy
 
         GoldfishCard spell = _player.Card(best);
         TableRemoval.Target target = default;
-        if (Driver is TableGame.Seat table && spell.TableInteraction.Kind != TableRemoval.Kind.None)
+        if (!Driver.ChooseInteraction(spell, ref target))
         {
-            target = table.FindRemoval(spell);
-            if (spell.TableInteraction.Kind == TableRemoval.Kind.Sweep ? !table.CanSweepWith(spell.TableInteraction) : target.Permanent is null)
-            {
-                return _player.CardsTakenFromOrigin != cardsTaken;
-            }
+            return _player.CardsTakenFromOrigin != cardsTaken;
         }
 
         if (!_player.Mana.Pay(spell.CastingCost, _player.Tax(best), effectLife: LifeLoss(spell),
-            reserve: tableGame ? SpellReserve(best, reserve) : null,
+            reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null,
             convoke: spell.HasConvoke))
         {
-            return tableGame && _player.CardsTakenFromOrigin != cardsTaken;
+            return requiresProgress && _player.CardsTakenFromOrigin != cardsTaken;
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep);
-        return !tableGame || _player.CardsTakenFromOrigin != cardsTaken;
+        return !requiresProgress || _player.CardsTakenFromOrigin != cardsTaken;
     }
 
     private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals, bool exileOnly, bool convokeOnly)
@@ -276,18 +272,17 @@ internal sealed class GoldfishPolicy
     }
 
     private Cost? SpellReserve(int id, Cost? reserve) =>
-        Driver is TableGame.Seat && _player.IsFirstCommanderCast(id) ? null : reserve;
+        Driver.KeepsReserveUntapped && _player.IsFirstCommanderCast(id) ? null : reserve;
 
     internal bool WantsFreeCast(int id, GoldfishCard card) =>
         IsModelledForDriver(card) && CanConsider(id, card) && Score(id, card) > 0;
 
     private bool IsModelledForDriver(GoldfishCard card) =>
-        card.IsModelled || (Driver is TableGame.Seat && card.TableInteraction.IsSupported);
+        card.IsModelled || Driver.SupportsInteraction(card);
 
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand && Driver.Life > LifeLoss(card) && card.RitualMana.Amount == 0
-        && (Driver is not TableGame.Seat || !TableCounterspell.IsCounter(card))
-        && (!IsHeldAnswer(card) || (Driver is TableGame.Seat && card.TableInteraction.IsSupported))
+        && Driver.CanPlay(card)
         && (!IsPiece(id) || card.IsPermanent);
 
     internal static int LifeLoss(GoldfishCard card)
@@ -346,7 +341,7 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
-                    reserve = Driver is TableGame.Seat ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
+                    reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
                     if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
                     {
                         break;
@@ -397,7 +392,7 @@ internal sealed class GoldfishPolicy
                         && creature.Card.CreatureSubtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase))
                         .Take(effect.ActivationCreatures).ToArray();
                     int target = crew.Length == effect.ActivationCreatures ? Search.FindSpacecraft() : -1;
-                    if (target < 0 || (Driver is TableGame.Seat && !CanTapWithReserve(crew.Select(creature => creature.Id).ToArray())))
+                    if (target < 0 || (Driver.KeepsReserveUntapped && !CanTapWithReserve(crew.Select(creature => creature.Id).ToArray())))
                     {
                         break;
                     }
@@ -490,18 +485,9 @@ internal sealed class GoldfishPolicy
 
     private int Score(int id, GoldfishCard card)
     {
-        if (Driver is TableGame.Seat table && card.TableInteraction.Kind != TableRemoval.Kind.None)
+        if (Driver.InteractionScore(card) is int interactionScore)
         {
-            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
-            {
-                return table.CanSweepWith(card.TableInteraction) ? 800 : 0;
-            }
-
-            return table.FindRemoval(card).Permanent is null ? 0 : 550;
-        }
-        if (!card.IsPermanent && card.IsSweeper)
-        {
-            return _player.CreatureCount <= 1 && Driver.CanSweep ? 800 : 0;
+            return interactionScore;
         }
 
         if (Driver.Turn <= 5 && IsMana(card))
@@ -554,7 +540,7 @@ internal sealed class GoldfishPolicy
         return Math.Min(349, score);
     }
 
-    internal Cost? TableReserve() => Driver is TableGame.Seat && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available) : null;
+    internal Cost? TableReserve() => Driver.KeepsReserveUntapped && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available) : null;
 
     internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable) =>
         TableReserve() is not { } reserve || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable, untappedOnly: true);
@@ -572,11 +558,8 @@ internal sealed class GoldfishPolicy
         {
             GoldfishCard card = _player.Card(id);
             int amount = card.CastingCost.Generic + card.CastingCost.Symbols.Count;
-            bool eligible = Driver is TableGame.Seat
-                ? TableCounterspell.IsSupported(card)
-                : IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
-            if (eligible && amount < reserve
-                && _player.Mana.Pay(card.CastingCost, spend: false, untappedOnly: Driver is TableGame.Seat))
+            if (Driver.CanReserveFor(card, amount, available) && amount < reserve
+                && _player.Mana.Pay(card.CastingCost, spend: false, untappedOnly: Driver.KeepsReserveUntapped))
             {
                 reserve = amount;
                 cost = card.CastingCost;
@@ -644,6 +627,6 @@ internal sealed class GoldfishPolicy
     private static bool IsMana(GoldfishCard card) => card.PermanentMana.Amount > 0 || card.RitualMana.Amount > 0
         || card.SacrificeMana.Amount > 0 || card.LandsToBattlefield + card.LandsToHand > 0;
 
-    private static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent
+    internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent
         && (card.Answers != Answer.None || card.IsTargetedRemoval);
 }

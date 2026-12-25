@@ -6,8 +6,9 @@ internal interface IGoldfishDriver
     double Life { get; }
     bool Finished { get; }
     bool ShouldHoldAnswers { get; }
-    bool CanSweep { get; }
     bool CanAttemptCombos { get; }
+    bool RequiresCastProgress { get; }
+    bool KeepsReserveUntapped { get; }
 
     void EmptyLibrary();
 
@@ -19,6 +20,13 @@ internal interface IGoldfishDriver
     bool AnswerSpell(GoldfishCard spell, bool commander);
     bool ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces);
     void WinByCombo();
-    void SweepBattlefield();
+    void ResolveSweep(GoldfishCard card);
+    bool ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep = false);
+    bool SupportsInteraction(GoldfishCard card);
+    bool CanPlay(GoldfishCard card);
+    int? InteractionScore(GoldfishCard card);
+    bool CanReserveFor(GoldfishCard card, int amount, int available);
+    void SetMainPhase(bool active);
+    void AfterDraw();
     void RecordCommanderRemoval();
 }

@@ -73,7 +73,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         if ((effectLife > 0 && player.Driver.Life <= effectLife)
             || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife, manaSources,
-                persistentReserve && player.Driver is TableGame.Seat))
+                persistentReserve && player.Driver.KeepsReserveUntapped))
         {
             return false;
         }
@@ -134,7 +134,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             return null;
         }
 
-        bool table = player.Driver is TableGame.Seat;
+        bool table = player.Driver.KeepsReserveUntapped;
         Refresh(unavailable);
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         if (life < effectLife || CanPay(cost, tax, reserve, life - effectLife, persistentReserve: table))
@@ -212,7 +212,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             && ((ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent.AsSpan(0, _sourceCount), life, tax)
                     && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources,
                         persistentReserve, floatingCount)))
-                || (player.Driver is TableGame.Seat && reserve is not null
+                || (player.Driver.KeepsReserveUntapped && reserve is not null
                     && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve, floatingCount)));
     }
 

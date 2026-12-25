@@ -70,7 +70,26 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
-    void IGoldfishDriver.SweepBattlefield() => Sweep();
+    bool IGoldfishDriver.RequiresCastProgress => false;
+    bool IGoldfishDriver.KeepsReserveUntapped => false;
+    void IGoldfishDriver.SetMainPhase(bool active) { }
+    void IGoldfishDriver.AfterDraw() { }
+    bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep) => true;
+    bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => false;
+    bool IGoldfishDriver.CanPlay(GoldfishCard card) => !GoldfishPolicy.IsHeldAnswer(card);
+    bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
+        GoldfishPolicy.IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
+
+    int? IGoldfishDriver.InteractionScore(GoldfishCard card) =>
+        !card.IsPermanent && card.IsSweeper ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;
+
+    void IGoldfishDriver.ResolveSweep(GoldfishCard card)
+    {
+        if (!card.IsPermanent && card.IsSweeper && !Finished)
+        {
+            Sweep();
+        }
+    }
 
     void IGoldfishDriver.ProliferatePoison()
     {
@@ -511,8 +530,6 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
         return stopped;
     }
-
-    bool IGoldfishDriver.CanSweep => CanSweep;
 
     internal bool CanSweep => Profile is not null && Array.Exists(Rivals, rival =>
         rival.Alive && rival.Pressure >= PodRules.PressureGraceTurns);

@@ -56,7 +56,6 @@ internal sealed partial class TableGame
 
         internal int OwnTurns { get; set; }
         bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
-        bool IGoldfishDriver.CanSweep => CanSweepWith(new(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature));
         bool IGoldfishDriver.CanAttemptCombos => MainPhase;
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
@@ -67,7 +66,68 @@ internal sealed partial class TableGame
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
         internal int CombosStopped { get; set; }
         void IGoldfishDriver.WinByCombo() => _game.WinByCombo(this);
-        void IGoldfishDriver.SweepBattlefield() { }
+        bool IGoldfishDriver.RequiresCastProgress => true;
+        bool IGoldfishDriver.KeepsReserveUntapped => true;
+        void IGoldfishDriver.SetMainPhase(bool active) => MainPhase = active;
+
+        void IGoldfishDriver.AfterDraw()
+        {
+            if (Loss is null && !_game.Finished)
+            {
+                Player.Policy.CheckBoardCombo();
+            }
+        }
+
+        bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => card.TableInteraction.IsSupported;
+        bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
+            !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
+
+        bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) => TableCounterspell.IsSupported(card);
+
+        bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep)
+        {
+            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
+            {
+                return paidSweep || CanSweepWith(card.TableInteraction);
+            }
+
+            if (card.TableInteraction.Kind == TableRemoval.Kind.None)
+            {
+                return true;
+            }
+
+            if (target.Permanent is null)
+            {
+                target = FindRemoval(card);
+            }
+
+            return target.Permanent is not null;
+        }
+
+        int? IGoldfishDriver.InteractionScore(GoldfishCard card)
+        {
+            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
+            {
+                return CanSweepWith(card.TableInteraction) ? 800 : 0;
+            }
+
+            if (card.TableInteraction.Kind != TableRemoval.Kind.None)
+            {
+                return FindRemoval(card).Permanent is null ? 0 : 550;
+            }
+
+            return !card.IsPermanent && card.IsSweeper
+                ? (Player.CreatureCount <= 1 && CanSweepWith(new(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature)) ? 800 : 0)
+                : null;
+        }
+
+        void IGoldfishDriver.ResolveSweep(GoldfishCard card)
+        {
+            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep && Loss is null && !_game.Finished)
+            {
+                Sweep(card.TableInteraction);
+            }
+        }
         void IGoldfishDriver.RecordCommanderRemoval() => CommanderRemovals++;
     }
 

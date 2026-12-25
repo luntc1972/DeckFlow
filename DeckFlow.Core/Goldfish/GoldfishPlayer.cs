@@ -199,10 +199,7 @@ internal sealed partial class GoldfishPlayer
     internal void PlayOwnTurn()
     {
         Draw(1);
-        if (Driver is TableGame.Seat && !Driver.Finished)
-        {
-            Policy.CheckBoardCombo();
-        }
+        Driver.AfterDraw();
 
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
         while (!Driver.Finished)
@@ -223,16 +220,9 @@ internal sealed partial class GoldfishPlayer
         {
             GoldfishStation.Play(this, beforeCombat: true);
             PlayAdditionalLands(ref landPlays);
-            if (Driver is TableGame.Seat table)
-            {
-                table.MainPhase = false;
-                GoldfishCombat.Attack(this);
-                table.MainPhase = true;
-            }
-            else
-            {
-                GoldfishCombat.Attack(this);
-            }
+            Driver.SetMainPhase(false);
+            GoldfishCombat.Attack(this);
+            Driver.SetMainPhase(true);
         }
 
         if (!Driver.Finished)
@@ -366,23 +356,9 @@ internal sealed partial class GoldfishPlayer
         }
 
         GoldfishCard spell = Card(id);
-        if (Driver is TableGame.Seat table && spell.TableInteraction.Kind == TableRemoval.Kind.Sweep
-            && !paidSweep && !table.CanSweepWith(spell.TableInteraction))
+        if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
         {
             return false;
-        }
-
-        if (Driver is TableGame.Seat caster && spell.TableInteraction.Kind is not (TableRemoval.Kind.None or TableRemoval.Kind.Sweep))
-        {
-            if (target.Permanent is null)
-            {
-                target = caster.FindRemoval(spell);
-            }
-
-            if (target.Permanent is null)
-            {
-                return false;
-            }
         }
 
         TakeFromOrigin(id);
@@ -469,17 +445,7 @@ internal sealed partial class GoldfishPlayer
             CommanderEnteredOrAttacked(permanent);
         }
 
-        if (Driver is TableGame.Seat table)
-        {
-            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep && !Driver.Finished)
-            {
-                table.Sweep(card.TableInteraction);
-            }
-        }
-        else if (!card.IsPermanent && card.IsSweeper && !Driver.Finished)
-        {
-            Driver.SweepBattlefield();
-        }
+        Driver.ResolveSweep(card);
     }
 
     internal Permanent CopyAttacking(Permanent original)
