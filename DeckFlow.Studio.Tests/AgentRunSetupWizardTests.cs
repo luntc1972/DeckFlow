@@ -152,6 +152,39 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Assert.Contains($"Commander ruleset: {rulesetId}", wizard.Find("fieldset").TextContent);
     }
 
+    [Theory]
+    [InlineData("commander-fixture", "", "Commander ruleset: commander-fixture")]
+    [InlineData("", "2026-01-15", "Game Changer list date: 2026-01-15")]
+    [InlineData("commander-fixture", "2026-01-15", "Commander ruleset: commander-fixture · 2026-01-15")]
+    public void Continue_RulesetMetadata_ShowsOnlyProvidedValues(string rulesetId, string catalogDate, string expected)
+    {
+        var import = SuccessfulDraft();
+        var draft = import.Value!;
+        var wizard = OpenWizard(import: () => import with
+        {
+            Value = draft with
+            {
+                Spec = draft.Spec with
+                {
+                    ToolSettings = draft.Spec.ToolSettings with
+                    {
+                        CommanderRulesetId = rulesetId,
+                        GameChangerCatalogEffectiveDate = catalogDate
+                    }
+                }
+            }
+        });
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[0].Change("Trim");
+        Button(wizard, "Continue").Click();
+
+        var line = Assert.Single(wizard.FindAll("fieldset p"), paragraph =>
+            paragraph.TextContent.StartsWith("Commander ruleset:", StringComparison.Ordinal)
+            || paragraph.TextContent.StartsWith("Game Changer list date:", StringComparison.Ordinal));
+        Assert.Equal(expected, line.TextContent.Trim());
+    }
+
     [Fact]
     public void ChangeMode_TrimWith105Cards_ShowsImportedTargetAndCutCounts()
     {
@@ -160,6 +193,15 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Assert.Matches(@"\b105\b", hint);
         Assert.Matches(@"\b100\b", hint);
         Assert.Matches(@"\b5\b", hint);
+    }
+
+    [Fact]
+    public void ChangeMode_TrimWith101Cards_ShowsSingularCutCount()
+    {
+        var hint = ShowTrimHint(101);
+
+        Assert.Contains("Cut 1 card.", hint);
+        Assert.DoesNotContain("1 cards", hint);
     }
 
     [Theory]

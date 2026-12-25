@@ -109,7 +109,7 @@ public sealed class AgentRunReviewNotesTests
         Assert.DoesNotContain(BudgetExhausted, AgentRunReviewNotes.GetLines(_spec, PositiveBudget with { AcceptedRevisions = 0 }, false));
     }
 
-    /// <summary>Checks that key file presence controls the API notice.</summary>
+    /// <summary>Checks that a missing private folder shows the setup notice.</summary>
     [Fact]
     public void GetLines_PrivateFolderMissing_ShowsSetupNotice()
     {
@@ -129,6 +129,7 @@ public sealed class AgentRunReviewNotesTests
         Assert.DoesNotContain(notes, line => line.Contains("AgentWorkbench:AgentPrivateDir"));
     }
 
+    /// <summary>Checks that key file presence controls the API notice.</summary>
     [Fact]
     public void GetLines_KeyFilePresence_ControlsApiNotice()
     {

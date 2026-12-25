@@ -1572,6 +1572,21 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.NotNull(FindButton(page, "Initialize run"));
     }
 
+    [Fact]
+    public void Wizard_WhitespacePrivateFolder_ShowsSetupNoticeBeforeInitialize()
+    {
+        Services.Configure<AgentWorkbenchOptions>(options => options.AgentPrivateDir = "   ");
+        Connect(AgentMode.Tune);
+
+        var page = OpenReviewedDraft();
+
+        Assert.Contains("Before you initialize", page.Markup);
+        var notice = Assert.Single(page.FindAll("fieldset li"),
+            item => item.TextContent.Contains("AgentWorkbench:AgentPrivateDir"));
+        Assert.Contains("restart Studio", notice.TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(FindButton(page, "Initialize run"));
+    }
+
     private IRenderedComponent<AgentWorkbench> OpenReviewedDraft()
     {
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
@@ -1847,6 +1862,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Preview data — not connected to the agent", page.Find(".preview-banner").TextContent);
         Assert.Equal(new[] { "Proposal review", "Deck" },
             page.FindAll(".workspace-panel h2").Select(heading => heading.TextContent));
+    }
+
+    [Fact]
+    public void PreviewRunDisablesChatComposer()
+    {
+        var page = OpenRun("sample-tune");
+        ClickAndWait(FindButton(page, "Chat"));
+
+        Assert.True(page.Find("#workbench-message").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -2586,6 +2610,100 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Empty(coordinator.GetSnapshot(runId)!.Activity);
     }
 
+    [Theory]
+    [InlineData("Rollback", true)]
+    [InlineData("Compare versions", true)]
+    [InlineData("Accept", false)]
+    [InlineData("Compare", false)]
+    [InlineData("Request more observations", false)]
+    public void DisconnectedActions_AfterDeadline_ShowDeadlineHint(string label, bool history)
+    {
+        var clock = UseDeadlineClock();
+        var agent = new FakeAgentServices(AgentMode.Tune)
+        {
+            Deadline = clock.GetUtcNow().AddMinutes(10)
+        };
+        agent.CurrentRevisionParentId = agent.OlderRevisionId;
+        Services.AddSingleton<IAgentRunService>(agent);
+        StubFocusInterop();
+        clock.Advance(TimeSpan.FromMinutes(11));
+        var page = OpenRun(agent.RunId.ToString());
+
+        if (history)
+        {
+            ClickAndWait(FindButton(page, "History"));
+            ClickAndWait(FindButton(page, "Older"));
+        }
+        else
+        {
+            OpenDisconnectedProposal(page, agent);
+        }
+
+        var hint = DescribeButton(page, label);
+        Assert.DoesNotContain(UnavailableInStudio, hint.TextContent);
+        Assert.Contains("The deadline passed at 00:10.", hint.TextContent);
+    }
+
+    [Fact]
+    public void DisconnectedObservationAction_ObservationsSpent_ShowsObservationLimitHint()
+    {
+        UseDeadlineClock();
+        var agent = new FakeAgentServices(AgentMode.Analyze)
+        {
+            ReportedBudget = new()
+            {
+                Observations = new() { Limit = 1, Used = 1, Exhausted = true },
+                Proposals = new() { Limit = 3, Remaining = 3 },
+                AcceptedRevisions = new() { Limit = 3, Remaining = 3 }
+            }
+        };
+        Services.AddSingleton<IAgentRunService>(agent);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+        OpenDisconnectedProposal(page, agent);
+
+        var hint = DescribeButton(page, "Request more observations");
+        Assert.DoesNotContain(UnavailableInStudio, hint.TextContent);
+        Assert.Contains("No observations left in this run.", hint.TextContent);
+    }
+
+    [Fact]
+    public void DisconnectedProposalServiceDisablesSeededProposalActions()
+    {
+        var agent = new FakeAgentServices(AgentMode.Tune);
+        Services.AddSingleton<IAgentRunService>(agent);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+        OpenDisconnectedProposal(page, agent);
+
+        AssertVisibleDisabledHint(page, "Accept", UnavailableInStudio);
+        AssertVisibleDisabledHint(page, "Reject…", UnavailableInStudio);
+        AssertVisibleDisabledHint(page, "Compare", UnavailableInStudio);
+    }
+
+    [Fact]
+    public void DisconnectedProposalServiceDisablesAnalyzeCompareVersions()
+    {
+        var agent = new FakeAgentServices(AgentMode.Analyze);
+        Services.AddSingleton<IAgentRunService>(agent);
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+        ClickAndWait(FindButton(page, "History"));
+
+        AssertVisibleDisabledHint(page, "Compare versions", UnavailableInStudio);
+    }
+
+    private void OpenDisconnectedProposal(IRenderedComponent<AgentWorkbench> page, FakeAgentServices agent)
+    {
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
+        var proposal = new DeckFlow.Studio.Models.Agent.AgentWorkbenchProposal(
+            "proposal", agent.CurrentRevisionId.ToString(), agent.HistoricalRevisionId.ToString(),
+            [], [], IsEligible: true, IsStale: false, DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Pass, "Meets goals");
+        GetPageField("_snapshot").SetValue(page.Instance, snapshot with { Proposals = [proposal] });
+        ClickAndWait(FindProposalsButton(page));
+    }
+
     /// <summary>Checks observation availability independently of the connected proposal service.</summary>
     [Fact]
     public async Task DisconnectedObservationServiceDisablesRequestOnEligibleProposal()
@@ -3196,6 +3314,23 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         Assert.Contains("0:10:00 / 4:00:00 used · 3:50:00 remaining",
             page.FindAll(".run-health .budget-values").Last().TextContent);
+    }
+
+    [Fact]
+    public void DeadlineTimer_FirstRenderAfterDeadlineShowsExhaustedDuration()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.ReportedState = AgentWorkbenchRunState.Active;
+        SetStaleDuration(agent, clock.GetUtcNow());
+        clock.Advance(TimeSpan.FromHours(4).Add(TimeSpan.FromMinutes(1)));
+
+        var page = OpenRun(agent.RunId.ToString());
+
+        var duration = Assert.Single(page.FindAll(".run-health .budget-row"),
+            row => row.QuerySelector(".budget-label")?.TextContent == "Duration");
+        Assert.Equal("4:00:00 / 4:00:00 used · 0:00:00 remaining · Exhausted",
+            duration.QuerySelector(".budget-values")?.TextContent);
     }
 
     [Fact]

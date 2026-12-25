@@ -127,11 +127,17 @@
                                       @onchange="e => Toggle(Draft.PackageCards, card.CardId, e)" /> Include @Name(card.CardId) in package</label>
                     }
                 }
-                @if (Imported?.ToolSettings is { } settings
-                    && (!string.IsNullOrWhiteSpace(settings.CommanderRulesetId)
-                        || !string.IsNullOrWhiteSpace(settings.GameChangerCatalogEffectiveDate)))
+                @if (Imported?.ToolSettings is { } settings)
                 {
-                    <p>Commander ruleset: @(settings.CommanderRulesetId ?? "Not available") · @(settings.GameChangerCatalogEffectiveDate ?? "Date not available")</p>
+                    var catalogDate = settings.GameChangerCatalogEffectiveDate;
+                    if (!string.IsNullOrWhiteSpace(settings.CommanderRulesetId))
+                    {
+                        <p>Commander ruleset: @settings.CommanderRulesetId@(string.IsNullOrWhiteSpace(catalogDate) ? null : $" · {catalogDate}")</p>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(catalogDate))
+                    {
+                        <p>Game Changer list date: @catalogDate</p>
+                    }
                 }
                 <h3>Optimization objectives</h3>
                 <label><input class="form-check-input" type="checkbox" @bind="Draft.ImproveCastability" /> Improve castability</label>
@@ -391,7 +397,12 @@
         const int target = DeckLegality.CommanderDeckSize;
         var importedCount = Imported?.InitialDeck.Sum(card => card.Quantity) ?? 0;
         var cutCount = importedCount - target;
-        var action = cutCount > 0 ? $"Cut {cutCount} cards." : "There is nothing to cut.";
+        var action = cutCount switch
+        {
+            1 => "Cut 1 card.",
+            > 1 => $"Cut {cutCount} cards.",
+            _ => "There is nothing to cut."
+        };
         return $"Imported cards: {importedCount}. Target deck size: {target}. {action}";
     }
 

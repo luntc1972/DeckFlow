@@ -33,7 +33,7 @@ else if (RenderedRun is { } snapshot)
     var showLimitBanner = limit is { Kind: not AgentRunLimitState.LimitKind.None };
     var unavailable = snapshot.IsPreview ? "Not connected to the agent" : "Action unavailable for this run.";
     string? OperationReason(AgentWorkbenchOperation operation) =>
-        Coordinator.GetOperationUnavailableReason(snapshot, operation, limit) ?? limit?.GetReason(operation);
+        limit?.GetReason(operation) ?? Coordinator.GetOperationUnavailableReason(snapshot, operation, limit);
     var compareHint = OperationReason(compare) ?? (Coordinator.IsEnabledForRender(snapshot, compare, limit, _historicalRevision) ? null
         : !snapshot.IsPreview && compare == AgentWorkbenchOperation.CompareRevisions
             && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
