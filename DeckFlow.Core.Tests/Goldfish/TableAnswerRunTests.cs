@@ -1,4 +1,5 @@
 using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 using static DeckFlow.Core.Tests.Goldfish.TableAnswerTestDecks;
@@ -78,6 +79,71 @@ public sealed class TableAnswerRunTests
             }
         });
         Assert.Equal(4, cast);
+    }
+
+    /// <summary>Paying for a ritual with no legal target does not count as casting it, including during a combo.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectedRitualPaymentIsNotCastingProgress(bool combo)
+    {
+        GoldfishCard ritual = Interaction("Destroy target creature.") with { RitualMana = new Mana(ManaColor.Blue, 3) };
+        GoldfishCard payoff = Body("Payoff", 2, 2);
+        GoldfishDeck[] decks = TableTestDecks.Create();
+        decks[2] = Deck([Blank], [ritual, payoff, Island],
+            combo ? [new GoldfishCombo([payoff.Name])] : []);
+        Game(decks).Run(default, seat =>
+        {
+            if (seat.OwnTurns != 1 || seat.Position != 2)
+            {
+                return;
+            }
+
+            var land = Prepare(seat, 1, 3);
+            seat.Player.Hand.Add(2);
+            Assert.False(seat.Player.Policy.CastNext());
+            Assert.True(land.Tapped);
+            Assert.Equal(new[] { 1, 2 }, seat.Player.Hand);
+        });
+    }
+
+    /// <summary>The first commander cast and a winning combo release the reserve for the ritual that funds them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FirstCommanderCastOrComboReleasesRitualReserve(bool combo)
+    {
+        GoldfishCard ritual = Spell("Ritual", 1) with { RitualMana = new Mana(ManaColor.Blue, 3) };
+        GoldfishCard payoff = Body("Payoff", 2, 2);
+        GoldfishDeck[] decks = TableTestDecks.Create();
+        var hand = new[] { Interaction("Counter target spell."), ritual, Island };
+        decks[2] = combo ? Deck([Blank], [.. hand, payoff], new GoldfishCombo([payoff.Name])) : Deck([payoff], hand);
+        TableGame game = Game(decks);
+        game.Run(default, seat =>
+        {
+            if (seat.OwnTurns != 4 || seat.Position != 2)
+            {
+                return;
+            }
+
+            Prepare(seat, 1, 3);
+            seat.Player.Hand.Add(2);
+            if (combo)
+            {
+                seat.Player.Hand.Add(4);
+            }
+
+            Assert.NotNull(seat.Player.Policy.TableReserve());
+            Assert.True(seat.Player.Policy.CastNext());
+            if (combo)
+            {
+                Assert.True(seat.Player.Policy.CastNext());
+                Assert.Same(seat, game.Winner);
+            }
+
+            Assert.Contains(seat.Player.Board, permanent => permanent.Id == (combo ? 4 : 0));
+            Assert.Equal(1, Assert.Single(seat.Player.Hand));
+        });
     }
 
     private static void AssertShares(TableReport report) =>

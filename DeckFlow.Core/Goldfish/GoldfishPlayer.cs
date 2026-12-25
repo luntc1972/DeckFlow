@@ -85,6 +85,8 @@ internal sealed partial class GoldfishPlayer
     internal Random PolicyRandom { get; }
     internal GoldfishMana Mana { get; }
     internal GoldfishPolicy Policy { get; }
+    internal int CardsTakenFromOrigin { get; private set; }
+
     internal List<int> Hand { get; } = new(12);
     internal List<Permanent> Board { get; } = new(24);
     internal int CommanderCount => _casts.Length;
@@ -394,6 +396,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void TakeFromOrigin(int id)
     {
+        CardsTakenFromOrigin++;
         if (id < CommanderCount)
         {
             _casts[id]++;

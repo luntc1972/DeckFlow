@@ -141,9 +141,19 @@ internal sealed class GoldfishPolicy
 
     internal bool CastNext(bool exileOnly = false, bool convokeOnly = false)
     {
+        bool tableGame = Driver is TableGame.Seat;
+        int cardsTaken = _player.CardsTakenFromOrigin;
         if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && _combos.TryWin())
         {
-            return true;
+            if (!tableGame || _player.CardsTakenFromOrigin != cardsTaken)
+            {
+                return true;
+            }
+
+            if (Driver.Finished)
+            {
+                return false;
+            }
         }
 
         int available = _player.Mana.Available;
@@ -152,16 +162,17 @@ internal sealed class GoldfishPolicy
         if (best < 0 && _player.Hand.Any(id => _player.Card(id).RitualMana.Amount > 0))
         {
             best = FindSpell(available, reserve, useRituals: true, out var rituals, exileOnly, convokeOnly);
-            if (rituals is not null && (!_player.Mana.CastRituals(rituals) || Driver.Finished))
+            if (rituals is not null && (!_player.Mana.CastRituals(rituals, reserve: tableGame ? SpellReserve(best, reserve) : null)
+                || Driver.Finished))
             {
-                return true;
+                return !tableGame || _player.CardsTakenFromOrigin != cardsTaken;
             }
 
             if (rituals is not null && !_player.Mana.Pay(_player.Card(best).CastingCost,
-                _player.Tax(best), spend: false, reserve: Driver is TableGame.Seat && _player.IsFirstCommanderCast(best) ? null : reserve,
+                _player.Tax(best), spend: false, reserve: SpellReserve(best, reserve),
                 effectLife: LifeLoss(_player.Card(best))))
             {
-                return true;
+                return !tableGame || _player.CardsTakenFromOrigin != cardsTaken;
             }
         }
 
@@ -177,19 +188,19 @@ internal sealed class GoldfishPolicy
             target = table.FindRemoval(spell);
             if (spell.TableInteraction.Kind == TableRemoval.Kind.Sweep ? !table.CanSweepWith(spell.TableInteraction) : target.Permanent is null)
             {
-                return false;
+                return _player.CardsTakenFromOrigin != cardsTaken;
             }
         }
 
         if (!_player.Mana.Pay(spell.CastingCost, _player.Tax(best), effectLife: LifeLoss(spell),
-            reserve: Driver is TableGame.Seat && !_player.IsFirstCommanderCast(best) ? reserve : null,
+            reserve: tableGame ? SpellReserve(best, reserve) : null,
             convoke: spell.HasConvoke))
         {
-            return false;
+            return tableGame && _player.CardsTakenFromOrigin != cardsTaken;
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep);
-        return true;
+        return !tableGame || _player.CardsTakenFromOrigin != cardsTaken;
     }
 
     private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals, bool exileOnly, bool convokeOnly)
@@ -240,10 +251,7 @@ internal sealed class GoldfishPolicy
     {
         GoldfishCard card = _player.Card(id);
         int tax = _player.Tax(id);
-        if (Driver is TableGame.Seat && _player.IsFirstCommanderCast(id))
-        {
-            reserve = null;
-        }
+        reserve = SpellReserve(id, reserve);
 
         if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
             || (!card.HasConvoke && !useRituals && card.ManaValue + tax > available + card.CastingCost.Life / 2.0))
@@ -266,6 +274,9 @@ internal sealed class GoldfishPolicy
             rituals = plan;
         }
     }
+
+    private Cost? SpellReserve(int id, Cost? reserve) =>
+        Driver is TableGame.Seat && _player.IsFirstCommanderCast(id) ? null : reserve;
 
     internal bool WantsFreeCast(int id, GoldfishCard card) =>
         IsModelledForDriver(card) && CanConsider(id, card) && Score(id, card) > 0;

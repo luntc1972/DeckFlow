@@ -134,9 +134,10 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             return null;
         }
 
+        bool table = player.Driver is TableGame.Seat;
         Refresh(unavailable);
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
-        if (life < effectLife || CanPay(cost, tax, reserve, life - effectLife))
+        if (life < effectLife || CanPay(cost, tax, reserve, life - effectLife, persistentReserve: table))
         {
             return null;
         }
@@ -149,7 +150,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             GoldfishCard card = player.Card(id);
             if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id)
                 || life < GoldfishPolicy.LifeLoss(card)
-                || !CanPay(card.CastingCost, 0, null, life - GoldfishPolicy.LifeLoss(card)))
+                || !CanPay(card.CastingCost, 0, table ? reserve : null, life - GoldfishPolicy.LifeLoss(card),
+                    persistentReserve: table, floatingCount: floatingCount))
             {
                 continue;
             }
@@ -177,7 +179,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
             _sources[floatingCount++] = card.RitualMana;
             life -= card.CastingCost.Life + GoldfishPolicy.LifeLoss(card);
-            if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife))
+            if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife,
+                persistentReserve: table, floatingCount: floatingCount))
             {
                 return plan;
             }
@@ -186,11 +189,11 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return null;
     }
 
-    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default, bool wins = false)
+    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default, Cost? reserve = null)
     {
         foreach (int id in rituals)
         {
-            if (player.Driver.Finished || !Pay(player.Card(id).CastingCost, reserve: wins ? null : player.Policy.TableReserve(),
+            if (player.Driver.Finished || !Pay(player.Card(id).CastingCost, reserve: reserve,
                 unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
                 || !player.Cast(id))
             {
@@ -201,19 +204,24 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return true;
     }
 
-    private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1, bool persistentReserve = false) =>
-        cost.Generic + cost.Symbols.Count + tax <= Total()
-        && ((ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent.AsSpan(0, _sourceCount), life, tax)
-                && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources, persistentReserve)))
-            || (player.Driver is TableGame.Seat && reserve is not null
-                && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve)));
+    private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1, bool persistentReserve = false,
+        int floatingCount = -1)
+    {
+        floatingCount = floatingCount < 0 ? _floating.Count : floatingCount;
+        return cost.Generic + cost.Symbols.Count + tax <= Total()
+            && ((ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent.AsSpan(0, _sourceCount), life, tax)
+                    && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources,
+                        persistentReserve, floatingCount)))
+                || (player.Driver is TableGame.Seat && reserve is not null
+                    && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve, floatingCount)));
+    }
 
-    private bool TryPayWithReserve(Cost cost, Cost reserve, int tax, int life, int manaSources, bool persistentReserve)
+    private bool TryPayWithReserve(Cost cost, Cost reserve, int tax, int life, int manaSources, bool persistentReserve, int floatingCount)
     {
         int count = manaSources < 0 ? _sourceCount : manaSources;
         Array.Clear(_spent, count, _sourceCount - count);
         if (ManaPayment.TryPayWithReserve(_sources.AsSpan(0, count), cost, reserve, _spent.AsSpan(0, count), life, tax)
-            && (!persistentReserve || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve: true)))
+            && (!persistentReserve || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve: true, floatingCount)))
         {
             return true;
         }
@@ -226,14 +234,13 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         // Keep whole permanents untapped so their remaining mana survives the end of the turn.
         Span<Mana> usable = stackalloc Mana[_sourceCount];
         _sources.AsSpan(0, _sourceCount).CopyTo(usable);
-        int floating = _floating.Count;
-        if (!ManaPayment.TryPay(usable[floating..count], reserve, _spent.AsSpan(floating, count - floating), life - cost.Life))
+        if (!ManaPayment.TryPay(usable[floatingCount..count], reserve, _spent.AsSpan(floatingCount, count - floatingCount), life - cost.Life))
         {
             return false;
         }
 
-        usable[floating] = usable[floating] with { Amount = usable[floating].Amount - _spent[floating] };
-        for (int i = floating + 1; i < count; i++)
+        usable[floatingCount] = usable[floatingCount] with { Amount = usable[floatingCount].Amount - _spent[floatingCount] };
+        for (int i = floatingCount + 1; i < count; i++)
         {
             if (_spent[i] != 0)
             {
@@ -244,7 +251,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return ManaPayment.TryPay(usable, cost, _spent.AsSpan(0, _sourceCount), life, tax);
     }
 
-    private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve)
+    private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve, int floatingCount)
     {
         if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal())
         {
@@ -255,7 +262,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         Span<int> spent = stackalloc int[manaSources];
         for (int i = 0; i < manaSources; i++)
         {
-            remaining[i] = persistentReserve && (i < _floating.Count || (i > _floating.Count && _spent[i] > 0))
+            remaining[i] = persistentReserve && (i < floatingCount || (i > floatingCount && _spent[i] > 0))
                 ? default
                 : _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
         }

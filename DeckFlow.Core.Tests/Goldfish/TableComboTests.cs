@@ -77,8 +77,10 @@ public sealed class TableComboTests
     }
 
     /// <summary>After instant removal interrupts a board combo, a replacement can win on the next own turn.</summary>
-    [Fact]
-    public void StoppedBoardComboCanWinNextTurn()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StoppedBoardComboCanWinNextTurn(bool castNext)
     {
         GoldfishCard first = Piece("First");
         GoldfishCard last = Piece("Last");
@@ -100,7 +102,15 @@ public sealed class TableComboTests
                 seat.Player.Hand.Clear();
                 seat.Player.Resolve(1);
                 seat.Player.Resolve(2);
-                seat.Player.Policy.CheckBoardCombo();
+                if (castNext)
+                {
+                    Assert.False(seat.Player.Policy.CastNext());
+                }
+                else
+                {
+                    seat.Player.Policy.CheckBoardCombo();
+                }
+
                 Assert.Equal(1, seat.CombosStopped);
                 Assert.False(game.Finished);
                 Assert.Equal(2, Assert.Single(seat.Player.Board).Id);

@@ -194,7 +194,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     continue;
                 }
 
-                player.Mana.CastRituals(rituals, tapPieces[..tapCount], wins: table);
+                player.Mana.CastRituals(rituals, tapPieces[..tapCount]);
                 return true;
             }
 
