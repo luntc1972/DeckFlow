@@ -200,7 +200,6 @@ public static partial class GoldfishCardProfiler
             IsPlaneswalker = HasWord(type, "Planeswalker"),
             TableInteraction = TableRemoval.Profile(text, types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery),
                 targeted, sweeper, fact.Name, hasXCost),
-            IsDestroyRemoval = targeted && HasWord(text, "Destroy"),
             IsSweeper = sweeper,
             Answers = answers,
             HasBoardProtection = boardProtection,

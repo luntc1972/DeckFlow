@@ -5,13 +5,6 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static class ManaPayment
 {
-    // Each result element is the number of units spent from the corresponding source.
-    internal static int[]? Pay(ReadOnlySpan<Mana> sources, Cost cost, int life = 0, int extraGeneric = 0)
-    {
-        Span<int> spent = sources.Length <= 128 ? stackalloc int[sources.Length] : new int[sources.Length];
-        return TryPay(sources, cost, spent, life, extraGeneric) ? spent.ToArray() : null;
-    }
-
     internal static bool TryPay(ReadOnlySpan<Mana> sources, Cost cost, Span<int> spent, int life, int extraGeneric = 0)
     {
         if (!cost.IsPayable || (cost.Life > 0 && cost.Life > life))
@@ -20,14 +13,7 @@ internal static class ManaPayment
         }
 
         long generic = (long)cost.Generic + extraGeneric;
-        long available = 0;
-        foreach (Mana source in sources)
-        {
-            if (source.Colors != ManaColor.None && source.Amount > 0)
-            {
-                available += source.Amount;
-            }
-        }
+        long available = AvailableUnits(sources);
 
         spent.Clear();
         return Match(sources, cost.Symbols, spent, 0, generic, available);
@@ -44,6 +30,14 @@ internal static class ManaPayment
         Span<int> joint = stackalloc int[sources.Length];
         joint.Clear();
         spent.Clear();
+        long available = AvailableUnits(sources);
+
+        long generic = (long)cost.Generic + tax;
+        return Match(sources, symbols, joint, 0, generic + reserve.Generic, available, cost.Symbols.Count, spent, generic);
+    }
+
+    private static long AvailableUnits(ReadOnlySpan<Mana> sources)
+    {
         long available = 0;
         foreach (Mana source in sources)
         {
@@ -53,8 +47,7 @@ internal static class ManaPayment
             }
         }
 
-        long generic = (long)cost.Generic + tax;
-        return Match(sources, symbols, joint, 0, generic + reserve.Generic, available, cost.Symbols.Count, spent, generic);
+        return available;
     }
 
     private static bool Match(

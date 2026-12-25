@@ -57,11 +57,18 @@ public sealed class ManaPaymentTests
     {
         Cost cost = GoldfishCostParser.Parse("{X}{G/P}");
         Assert.Equal(2, cost.Life);
-        Assert.Null(ManaPayment.Pay([], cost, life: 1));
-        Assert.Empty(ManaPayment.Pay([], cost, life: 3)!);
+        Assert.Null(Pay([], cost, life: 1));
+        Assert.Empty(Pay([], cost, life: 3)!);
         Assert.Empty(Pay("{0}")!);
     }
 
+    // Each result element is the number of units spent from the corresponding source.
+    private static int[]? Pay(ReadOnlySpan<Mana> sources, Cost cost, int life = 0)
+    {
+        Span<int> spent = sources.Length <= 128 ? stackalloc int[sources.Length] : new int[sources.Length];
+        return ManaPayment.TryPay(sources, cost, spent, life) ? spent.ToArray() : null;
+    }
+
     private static int[]? Pay(string cost, params Mana[] sources) =>
-        ManaPayment.Pay(sources, GoldfishCostParser.Parse(cost));
+        Pay(sources, GoldfishCostParser.Parse(cost));
 }

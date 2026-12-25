@@ -150,7 +150,6 @@ public sealed class GoldfishCardProfilerTests
             { Keywords = ["Ward"], Power = "5" });
         Assert.True(deck.Library[0].IsTargetedRemoval);
         Assert.True(deck.Library[0].IsInstantSpeed);
-        Assert.False(deck.Library[0].IsDestroyRemoval);
         Assert.True(deck.Library[1].IsSweeper);
         Assert.False(deck.Library[1].IsInstantSpeed);
         Assert.Equal(Answer.Counterspell, deck.Library[2].Answers);

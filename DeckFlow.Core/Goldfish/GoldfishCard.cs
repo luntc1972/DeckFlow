@@ -66,9 +66,6 @@ public sealed record GoldfishCard
     /// <summary>Whether the card is classified as targeted removal.</summary>
     public bool IsTargetedRemoval { get; init; }
 
-    /// <summary>Whether targeted removal uses destruction.</summary>
-    public bool IsDestroyRemoval { get; init; }
-
     /// <summary>Whether the spell is classified as a board wipe.</summary>
     public bool IsSweeper { get; init; }
 
