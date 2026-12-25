@@ -97,6 +97,81 @@ public sealed class AgentRunSetupWizardTests : BunitContext
     }
 
     [Fact]
+    public void DraftDeck_WarningsAndOwnerSettings_ShowsOnlyWarnings()
+    {
+        const string warning = "Unresolved card: Unknown card";
+        const string lineageSetting = "You may change analyze.maxLineageDepth (default 4), and must remove it when changing the mode from Analyze.";
+        const string poolSetting = "An omitted pool mode seals OriginalOnly, so candidates is refused with UnsupportedPool.";
+        var import = SuccessfulDraft();
+        var wizard = OpenWizard(import: () => import with
+        {
+            Value = import.Value! with
+            {
+                Warnings = [warning],
+                OwnerSettings = [lineageSetting, poolSetting]
+            }
+        });
+
+        DraftUrl(wizard);
+
+        Assert.Contains(warning, wizard.Markup);
+        Assert.DoesNotContain(lineageSetting, wizard.Markup);
+        Assert.DoesNotContain(poolSetting, wizard.Markup);
+    }
+
+    [Fact]
+    public void Continue_NoRulesetMetadata_HidesRulesetLine()
+    {
+        var wizard = OpenConstraints();
+
+        Assert.DoesNotContain("Commander ruleset:", wizard.Find("fieldset").TextContent);
+    }
+
+    [Fact]
+    public void Continue_DraftWithRulesetId_ShowsRulesetId()
+    {
+        const string rulesetId = "commander-fixture";
+        var import = SuccessfulDraft();
+        var draft = import.Value!;
+        var wizard = OpenWizard(import: () => import with
+        {
+            Value = draft with
+            {
+                Spec = draft.Spec with
+                {
+                    ToolSettings = draft.Spec.ToolSettings with { CommanderRulesetId = rulesetId }
+                }
+            }
+        });
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[0].Change("Trim");
+        Button(wizard, "Continue").Click();
+
+        Assert.Contains($"Commander ruleset: {rulesetId}", wizard.Find("fieldset").TextContent);
+    }
+
+    [Fact]
+    public void ChangeMode_TrimWith105Cards_ShowsImportedTargetAndCutCounts()
+    {
+        var hint = ShowTrimHint(105);
+
+        Assert.Matches(@"\b105\b", hint);
+        Assert.Matches(@"\b100\b", hint);
+        Assert.Matches(@"\b5\b", hint);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(99)]
+    public void ChangeMode_TrimAtOrBelowTarget_ShowsNothingToCut(int cardCount)
+    {
+        var hint = ShowTrimHint(cardCount);
+
+        Assert.Contains("nothing to cut", hint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Continue_TuneAndTrim_RequiresExplicitPoolAndApproval()
     {
         var wizard = OpenWizard();
@@ -772,6 +847,30 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Assert.Contains(importedPackage, spec.Constraints.RequiredPackages);
         var newPackage = Assert.Single(spec.Constraints.RequiredPackages, package => package.Id == "New package");
         Assert.Equal(commander, Assert.Single(newPackage.Cards));
+    }
+
+    private string ShowTrimHint(int cardCount)
+    {
+        var import = SuccessfulDraft();
+        var draft = import.Value!;
+        var wizard = OpenWizard(import: () => import with
+        {
+            Value = draft with
+            {
+                Spec = draft.Spec with
+                {
+                    InitialDeck =
+                    [
+                        .. draft.Spec.InitialDeck,
+                        new AgentCardQuantity { CardId = CandidateId, Zone = AgentZone.MainDeck, Quantity = cardCount - 1 }
+                    ]
+                }
+            }
+        });
+        DraftUrl(wizard);
+        Button(wizard, "Continue").Click();
+        wizard.FindAll("select")[0].Change("Trim");
+        return wizard.Find("fieldset > p").TextContent;
     }
 
     private IRenderedComponent<RunSetupWizard> OpenConstraints(Action<AgentInitializeRunRequest?>? initialize = null)

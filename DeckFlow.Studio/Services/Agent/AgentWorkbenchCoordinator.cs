@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Studio.Models.Agent;
 using RunSummary = DeckFlow.Studio.Models.Agent.AgentRunSummary;
 
@@ -55,7 +56,8 @@ public sealed class AgentWorkbenchCoordinator(
         IReadOnlyList<AgentRunRevisionLineageEntry>? RevisionHistory = null,
         string? HistoryFailure = null,
         string? DetailFailure = null,
-        (DateTimeOffset? Observations, DateTimeOffset? Proposals, DateTimeOffset? AcceptedRevisions) RunOutTimes = default);
+        (DateTimeOffset? Observations, DateTimeOffset? Proposals, DateTimeOffset? AcceptedRevisions) RunOutTimes = default,
+        AgentConstraints? Constraints = null);
 
     /// <summary>Whether the run library is showing sample runs.</summary>
     public bool IsPreviewLibrary { get; private set; }
@@ -312,7 +314,7 @@ public sealed class AgentWorkbenchCoordinator(
         var detailsById = detailState == AgentCardDetailState.Unreadable
             ? new Dictionary<Guid, AgentRunDeckEntry>()
             : currentDetail!.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
-        var cards = AgentDeckRowMapper.Map(deck ?? [], detailsById, protectedCards: null, requiredCards: null);
+        var cards = MapDeckRows(deck ?? [], detailsById, status.Constraints);
         var evaluation = revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
             ? revisionDetail.Evaluation : null;
         var proposal = previous?.Proposal;
@@ -324,16 +326,11 @@ public sealed class AgentWorkbenchCoordinator(
         var snapshot = new AgentWorkbenchSnapshot(false,
             new(runId, summary?.DisplayName ?? runId,
                 summary?.Commanders ?? cards.Where(card => card.Zone == AgentZone.CommandZone).Select(card => card.Name).ToArray(),
-                status.Mode, Label(status.Status.CurrentRevisionId), cards.Sum(card => card.Quantity), null,
+                status.Mode, Label(status.Status.CurrentRevisionId), cards.Sum(card => card.Quantity), DeckLegality.CommanderDeckSize,
                 AgentDisplayText.Format(status.Status.State), AgentDisplayText.Format(status.KnowledgeSource), AutonomyLabel, status.Pool),
             cards, MapProposal(proposal, status.Status.CurrentRevisionId, changes, previous?.ProposalDeck ?? deck ?? [], ProposalLabel),
             evaluation?.Gates.Select(MapGate).ToArray() ?? [],
-            evaluation?.Goals.Select(goal => new AgentEvaluationRow(AgentDisplayText.Format(goal.Goal.Kind),
-                GoalStatus(goal),
-                goal.Measurement?.Before?.ToString(System.Globalization.CultureInfo.CurrentCulture),
-                goal.Measurement?.After?.ToString(System.Globalization.CultureInfo.CurrentCulture),
-                goal.Goal.Unit)
-            { Detail = goal.Reason }).ToArray() ?? [],
+            evaluation?.Goals.Select(MapGoal).ToArray() ?? [],
             [],
             history.Value?.Select(revision => new AgentRevisionEntry(revision.RevisionId.ToString(),
                 Label(revision.RevisionId), revision.ParentRevisionId?.ToString(), revision.CreatedAt)).ToArray() ?? [],
@@ -357,9 +354,15 @@ public sealed class AgentWorkbenchCoordinator(
         snapshot = MapStatusSummary(snapshot, status.Status);
         _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value,
             history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null,
-            ReadRunOutTimes(status.RunId, status.Status));
+            ReadRunOutTimes(status.RunId, status.Status), status.Constraints);
         return snapshot;
     }
+
+    private static AgentDeckCardRow[] MapDeckRows(IEnumerable<AgentRunDeckEntry> deck,
+        IReadOnlyDictionary<Guid, AgentRunDeckEntry> details, AgentConstraints? constraints) =>
+        AgentDeckRowMapper.Map(deck, details,
+            constraints?.LockedCards.Select(card => card.CardId).ToHashSet(),
+            constraints?.RequiredPackages.SelectMany(package => package.Cards).Select(card => card.CardId).ToHashSet());
 
     private static string RevisionLabel(Guid id, string? historyLabel = null, string? detailLabel = null) =>
         id == Guid.Empty ? "Revision not available"
@@ -387,7 +390,9 @@ public sealed class AgentWorkbenchCoordinator(
         { MeetsBounds: true, Measurement.Status: AgentEvidenceStatus.Available } => goal.Status switch
         {
             AgentGoalEvaluationStatus.Improved or AgentGoalEvaluationStatus.ToleratedRegression => AgentDisplayStatus.Pass,
-            AgentGoalEvaluationStatus.Neutral => AgentDisplayStatus.NoMeasuredImprovement,
+            AgentGoalEvaluationStatus.Neutral => goal.Goal.Floor.HasValue || goal.Goal.Ceiling.HasValue
+                || goal.Goal.Direction == AgentGoalDirection.Maintain
+                    ? AgentDisplayStatus.Pass : AgentDisplayStatus.NoMeasuredImprovement,
             _ => AgentDisplayStatus.Unknown
         },
         _ => AgentDisplayStatus.Unknown
@@ -408,9 +413,11 @@ public sealed class AgentWorkbenchCoordinator(
         }, null, null, default);
 
     private static AgentEvaluationRow MapGoal(AgentGoalEvaluation goal) =>
-        new(AgentDisplayText.Format(goal.Goal.Kind), GoalStatus(goal), goal.Measurement?.Before?.ToString(),
-            goal.Measurement?.After?.ToString(), goal.Goal.Unit)
+        new(AgentDisplayText.Format(goal.Goal.Kind), GoalStatus(goal), FormatGoalValue(goal.Measurement?.Before),
+            FormatGoalValue(goal.Measurement?.After), goal.Goal.Unit)
         { Detail = goal.Reason };
+
+    private static string? FormatGoalValue(decimal? value) => value?.ToString("0.##");
 
     private static IReadOnlyList<AgentWorkbenchProposal> MapProposal(AgentProposalPreview? proposal, Guid current,
         AgentRevisionChangeSet? changes, IReadOnlyList<AgentRunDeckEntry> deck, Func<Guid, string> label)
@@ -865,13 +872,15 @@ public sealed class AgentWorkbenchCoordinator(
         return new()
         {
             RevisionId = revisionId,
-            Deck = AgentDeckRowMapper.Map(detail.Decklist, detailsById, protectedCards: null, requiredCards: null),
+            Deck = MapDeckRows(detail.Decklist, detailsById, _runs.GetValueOrDefault(runId.ToString())?.Constraints),
             CardDetailState = detail.CardDetailState,
             CategoryDataAvailable = detail.CategoryDataAvailable,
             Status = evaluation?.Decision == AgentEvaluationDecision.Rejected ? AgentDisplayStatus.Fail
                 : AgentRevisionExport.ExportStatus(evaluation?.Gates.Select(MapGate).ToArray() ?? []),
-            UnmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false).Select(goal => goal.Reason) ?? [])
-                .Concat(isSelectedFinal && snapshot.UnmetGoals is { } unmetGoals ? unmetGoals.Select(goal => goal.Reason) : []).Distinct().ToArray(),
+            UnmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false)
+                .Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Goal.Kind, goal.Reason)) ?? [])
+                .Concat(isSelectedFinal && snapshot.UnmetGoals is { } unmetGoals ? unmetGoals.Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Kind, goal.Reason)) : [])
+                .Distinct().ToArray(),
             EvidenceGaps = (evaluation?.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
                 .Select(gate => gate.Reason) ?? []).Concat(isSelectedFinal ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray(),
             StoppingReason = isSelectedFinal ? snapshot.StoppingReason ?? evaluation?.StoppingReason : evaluation?.StoppingReason
@@ -897,7 +906,7 @@ public sealed class AgentWorkbenchCoordinator(
         {
             Goals = afterGoals.Where(goal => goal.Measurement is not null).Select(goal => MapGoal(goal) with
             {
-                Before = beforeGoals.FirstOrDefault(before => before.GoalIndex == goal.GoalIndex)?.Measurement?.After?.ToString()
+                Before = FormatGoalValue(beforeGoals.FirstOrDefault(before => before.GoalIndex == goal.GoalIndex)?.Measurement?.After)
             }).ToArray(),
             Legality = GateEvidence(gate => gate.ValidationReason is AgentDeckValidationReason.LegalityUnknown
                 or AgentDeckValidationReason.BannedCard or AgentDeckValidationReason.ColorIdentity or AgentDeckValidationReason.ColorIdentityUnknown),

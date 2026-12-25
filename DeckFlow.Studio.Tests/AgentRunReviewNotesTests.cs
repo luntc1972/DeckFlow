@@ -111,6 +111,25 @@ public sealed class AgentRunReviewNotesTests
 
     /// <summary>Checks that key file presence controls the API notice.</summary>
     [Fact]
+    public void GetLines_PrivateFolderMissing_ShowsSetupNotice()
+    {
+        var notes = AgentRunReviewNotes.GetLines(_spec, PositiveBudget, false, hasPrivateDir: false);
+
+        var notice = Assert.Single(notes, line => line.Contains("AgentWorkbench:AgentPrivateDir"));
+        Assert.Matches(@"(?i)\bset\b", notice);
+        Assert.Contains("restart Studio", notice, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("before initializ", notice, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void GetLines_PrivateFolderConfigured_HidesSetupNotice()
+    {
+        var notes = AgentRunReviewNotes.GetLines(_spec, PositiveBudget, false, hasPrivateDir: true);
+
+        Assert.DoesNotContain(notes, line => line.Contains("AgentWorkbench:AgentPrivateDir"));
+    }
+
+    [Fact]
     public void GetLines_KeyFilePresence_ControlsApiNotice()
     {
         Assert.Contains(ApiNotice, AgentRunReviewNotes.GetLines(_spec, PositiveBudget, true));

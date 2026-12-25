@@ -58,7 +58,7 @@ public sealed record AgentRevisionExport
         CategoryDataAvailable = snapshot.CategoryDataAvailable,
         Status = snapshot.CurrentRevisionStatus == AgentDisplayStatus.Fail
             ? AgentDisplayStatus.Fail : ExportStatus([.. snapshot.Gates, .. snapshot.UnverifiedGates]),
-        UnmetGoals = snapshot.UnmetGoals?.Select(goal => goal.Reason).ToArray() ?? [],
+        UnmetGoals = snapshot.UnmetGoals?.Select(goal => FormatUnmetGoal(goal.Kind, goal.Reason)).ToArray() ?? [],
         EvidenceGaps = snapshot.Gates.Concat(snapshot.UnverifiedGates)
             .Where(gate => gate.Status is AgentDisplayStatus.Unknown or AgentDisplayStatus.Provisional)
             .Select(gate => gate.Label)
@@ -68,6 +68,8 @@ public sealed record AgentRevisionExport
                 ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray(),
         StoppingReason = snapshot.StoppingReason
     };
+
+    internal static string FormatUnmetGoal(AgentGoalKind kind, string reason) => $"{AgentDisplayText.Format(kind)} · {reason}";
 
     internal static AgentDisplayStatus ExportStatus(IReadOnlyList<AgentEvaluationRow> gates)
     {

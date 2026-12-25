@@ -235,6 +235,8 @@ internal sealed class AgentRunService(
 
             if (spec is not null && AgentStatusEnvelopeReader.ReadStatus(envelope, spec.Pool.Mode, spec.Authorization.KnowledgeSource) is { } status)
             {
+                // Why: Cached settings can identify the run but cannot confirm its deck markers.
+                status = status with { Constraints = fresh ? spec.Constraints : null };
                 cache.Remember(runId, StatusKind, status, stored.ReadAt);
                 readStatus.ClearStale(runId, StatusKind);
                 if (fresh)

@@ -15,6 +15,9 @@ public sealed record AgentRunStatus
     /// <summary>Gets the sealed knowledge source from stored run state.</summary>
     public required AgentProvider KnowledgeSource { get; init; }
 
+    /// <summary>Gets the sealed constraints when the stored run state was readable.</summary>
+    public AgentConstraints? Constraints { get; init; }
+
     /// <summary>Gets the goal summaries.</summary>
     public IReadOnlyList<AgentRunGoalSummary> Goals { get; init; } = [];
 

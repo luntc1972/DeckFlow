@@ -18,7 +18,8 @@
 
     var counters = Snapshot.Budget.Where(item => AgentBudgetText.GetState(item)
         is AgentBudgetText.State.Low or AgentBudgetText.State.Exhausted).ToArray();
-    var durationState = AgentBudgetText.GetDurationState(Snapshot);
+    var duration = AgentBudgetText.WithLiveDuration(Snapshot, Now);
+    var durationState = AgentBudgetText.GetDurationState(duration);
 }
 
 <details class="run-health">
@@ -43,7 +44,7 @@
         }
         @if (durationState is AgentBudgetText.State.Low or AgentBudgetText.State.Exhausted)
         {
-            <span class="health-pill">@($"Duration {AgentDisplayText.Format(Snapshot.DurationUsed)} / {AgentDisplayText.Format(Snapshot.DurationLimit)}")@(durationState == AgentBudgetText.State.Exhausted ? " · Exhausted" : "")</span>
+            <span class="health-pill">@($"Duration {AgentDisplayText.Format(duration.DurationUsed)} / {AgentDisplayText.Format(Snapshot.DurationLimit)}")@(durationState == AgentBudgetText.State.Exhausted ? " · Exhausted" : "")</span>
         }
         else if (Snapshot.Budget.Count == 0 && Snapshot.DurationLimit <= TimeSpan.Zero)
         {
@@ -61,12 +62,15 @@
     </summary>
     <GoalEvaluationPanel Snapshot="Snapshot" />
     <EvidenceExplorer Snapshot="Snapshot" />
-    <BudgetIndicator Snapshot="Snapshot" />
+    <BudgetIndicator Snapshot="Snapshot" Now="Now" UseClock="false" />
 </details>
 
 @code {
     /// <summary>Gets or sets the workbench snapshot.</summary>
     [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+
+    /// <summary>Gets or sets the current time supplied by the workbench page.</summary>
+    [Parameter] public DateTimeOffset? Now { get; set; }
 
     /// <summary>Whether the page is displaying a run limit banner.</summary>
     [Parameter] public bool ShowLimitBanner { get; init; }

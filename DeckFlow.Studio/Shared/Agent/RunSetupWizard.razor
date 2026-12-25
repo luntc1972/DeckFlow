@@ -1,5 +1,6 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Core.Agent.Workbench
+@using DeckFlow.Core.Knowledge
 @using DeckFlow.Studio.ViewModels.Agent
 @using DeckFlow.Studio.Services.Agent
 @using DeckFlow.Studio.Models.Agent
@@ -126,7 +127,12 @@
                                       @onchange="e => Toggle(Draft.PackageCards, card.CardId, e)" /> Include @Name(card.CardId) in package</label>
                     }
                 }
-                <p>Commander ruleset: @(Imported?.ToolSettings.CommanderRulesetId ?? "Not available") · @(Imported?.ToolSettings.GameChangerCatalogEffectiveDate ?? "Date not available")</p>
+                @if (Imported?.ToolSettings is { } settings
+                    && (!string.IsNullOrWhiteSpace(settings.CommanderRulesetId)
+                        || !string.IsNullOrWhiteSpace(settings.GameChangerCatalogEffectiveDate)))
+                {
+                    <p>Commander ruleset: @(settings.CommanderRulesetId ?? "Not available") · @(settings.GameChangerCatalogEffectiveDate ?? "Date not available")</p>
+                }
                 <h3>Optimization objectives</h3>
                 <label><input class="form-check-input" type="checkbox" @bind="Draft.ImproveCastability" /> Improve castability</label>
                 <label>Bracket floor measurement <input class="form-control" type="number" min="1" max="5" @bind="Draft.BracketFloor" @bind:event="oninput" /></label>
@@ -190,7 +196,7 @@
                     var request = BuildRequest(reviewImport, selectedPool);
                     <h3>Before you initialize</h3>
                     <ul>
-                        @foreach (var note in AgentRunReviewNotes.GetLines(request.Spec, request.Budget, HasKeyFile))
+                        @foreach (var note in AgentRunReviewNotes.GetLines(request.Spec, request.Budget, HasKeyFile, HasPrivateDir))
                         {
                             <li>@note</li>
                         }
@@ -235,6 +241,9 @@
 
     /// <summary>Gets or sets whether a key file is configured for initialization.</summary>
     [Parameter] public bool HasKeyFile { get; set; }
+
+    /// <summary>Gets or sets whether a private directory is configured for the launch command.</summary>
+    [Parameter] public bool HasPrivateDir { get; set; } = true;
 
     /// <summary>Gets or sets the callback that imports a deck into the draft.</summary>
     [Parameter] public EventCallback<AgentDraftRunSpecRequest> OnDraft { get; set; }
@@ -312,7 +321,7 @@
         ? result.Value?.Spec : null;
 
     private IEnumerable<string> ImportNotices => Draft.Import?.Value is { } draft
-        ? draft.Warnings.Concat(draft.OwnerSettings) : [];
+        ? draft.Warnings : [];
 
     private Guid[] CandidateCards => Imported?.CandidateBoards?.SelectMany(board => board.CardIds)
         .Where(id => Imported?.CanonicalCards.ContainsKey(id) == true).Distinct().ToArray() ?? [];
@@ -373,9 +382,18 @@
 
     private string ModeDescription => Draft.Mode switch
     {
-        AgentMode.Trim => "Remove cards from the original pool to reach the target deck size.",
+        AgentMode.Trim => DescribeTrim(),
         _ => "Tune the deck within the approved pool and constraints."
     };
+
+    private string DescribeTrim()
+    {
+        const int target = DeckLegality.CommanderDeckSize;
+        var importedCount = Imported?.InitialDeck.Sum(card => card.Quantity) ?? 0;
+        var cutCount = importedCount - target;
+        var action = cutCount > 0 ? $"Cut {cutCount} cards." : "There is nothing to cut.";
+        return $"Imported cards: {importedCount}. Target deck size: {target}. {action}";
+    }
 
     private void ChangeMode()
     {

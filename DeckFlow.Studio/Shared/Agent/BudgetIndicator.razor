@@ -1,5 +1,6 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
+@inject IServiceProvider Services
 
 <h3>Budget</h3>
 @if (Snapshot.Budget.Count == 0)
@@ -20,9 +21,17 @@
     }
     @if (Snapshot.DurationLimit > TimeSpan.Zero)
     {
+        // Why: Standalone budgets can use the registered clock without requiring one for reported values.
+        var now = Now;
+        if (UseClock && now is null && AgentBudgetText.GetLiveDurationDeadline(Snapshot) is not null)
+        {
+            now = (Services.GetService(typeof(TimeProvider)) as TimeProvider)?.GetUtcNow();
+        }
+
+        var duration = AgentBudgetText.WithLiveDuration(Snapshot, now);
         <li class="budget-row">
             <span class="budget-label">Duration</span>
-            <span class="budget-values">@AgentBudgetText.FormatDuration(Snapshot)</span>
+            <span class="budget-values">@AgentBudgetText.FormatDuration(duration)</span>
         </li>
     }
     else
@@ -38,4 +47,10 @@
 @code {
     /// <summary>Gets or sets the workbench snapshot.</summary>
     [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
+
+    /// <summary>Gets or sets the render time shared with the run health summary.</summary>
+    [Parameter] public DateTimeOffset? Now { get; set; }
+
+    /// <summary>Gets or sets whether to read the registered clock when no render time is supplied.</summary>
+    [Parameter] public bool UseClock { get; set; } = true;
 }

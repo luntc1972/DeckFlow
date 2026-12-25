@@ -1,3 +1,5 @@
+using DeckFlow.Core.Agent.Workbench;
+
 namespace DeckFlow.Studio.Models.Agent;
 
 internal static class AgentBudgetText
@@ -17,6 +19,21 @@ internal static class AgentBudgetText
 
     internal static State GetDurationState(AgentWorkbenchSnapshot snapshot) =>
         GetState(snapshot.DurationUsed.Ticks, snapshot.DurationLimit.Ticks);
+
+    internal static DateTimeOffset? GetLiveDurationDeadline(AgentWorkbenchSnapshot snapshot) =>
+        snapshot.Run.RunState == AgentWorkbenchRunState.Active && snapshot.DurationLimit > TimeSpan.Zero
+            ? snapshot.Run.Deadline : null;
+
+    internal static AgentWorkbenchSnapshot WithLiveDuration(AgentWorkbenchSnapshot snapshot, DateTimeOffset? now)
+    {
+        if (now is not { } time || GetLiveDurationDeadline(snapshot) is not { } deadline)
+        {
+            return snapshot;
+        }
+
+        var remaining = TimeSpan.FromTicks(Math.Clamp((deadline - time).Ticks, 0, snapshot.DurationLimit.Ticks));
+        return snapshot with { DurationUsed = snapshot.DurationLimit - remaining, DurationRemaining = remaining };
+    }
 
     /// <summary>Separates counters in the run header.</summary>
     internal const string HeaderSeparator = " · ";

@@ -91,7 +91,8 @@ else if (RenderedRun is { } snapshot)
                         PrivateDir="@options.AgentPrivateDir" CheckoutPath="@options.CheckoutPath"
                         InitiallyOpen="_launchInitiallyOpen" WaitingStatus="@_firstActionStatus" @key="(typeof(RunLaunchBlock), snapshot.Run.RunId)" />
     }
-    <RunHealthSummary Snapshot="snapshot" ShowLimitBanner="showLimitBanner" @key="snapshot.Run.RunId" />
+    <RunHealthSummary Snapshot="snapshot" ShowLimitBanner="showLimitBanner" @key="snapshot.Run.RunId"
+                      Now="@(_renderedDeadline ? snapshot.Run.Deadline : _durationNow)" />
 
     <div class="workspace">
         <section class="workspace-panel" id="workbench-stage" aria-labelledby="workbench-stage-heading">
@@ -101,7 +102,7 @@ else if (RenderedRun is { } snapshot)
                 case AgentView.Proposal:
                     @if (proposal is null)
                     {
-                        <p>No proposals to review.</p>
+                        <p>No proposals to review. Proposals from the agent's own session are not shown here yet.</p>
                     }
                     else
                     {
@@ -273,6 +274,7 @@ else
                         OnStepChanged="step => RememberWizardStep(draft.Fields, step)" OnCancel="CancelSetup"
                         SetupCoordinator="SetupCoordinator" OnOpenLibrary="OpenLibrary"
                         HasKeyFile="HasKeyFile"
+                        HasPrivateDir="HasPrivateDir"
                         CanDraft="Coordinator.IsVisible(AgentWorkbenchOperation.DraftRunSpec)"
                         CanInitialize="Coordinator.IsVisible(AgentWorkbenchOperation.Initialize)" />
         <div role="status" aria-live="polite">@_operationMessage</div>

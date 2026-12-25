@@ -6,7 +6,12 @@ namespace DeckFlow.Studio.ViewModels.Agent;
 /// <summary>Provides the ordered review notes for a run before initialization.</summary>
 internal static class AgentRunReviewNotes
 {
-    internal static IEnumerable<string> GetLines(AgentWorkbenchRunSpec spec, AgentBudget budget, bool hasKeyFile)
+    /// <summary>Lists notices to review before initializing a run.</summary>
+    /// <param name="spec">The run specification.</param>
+    /// <param name="budget">The run budget.</param>
+    /// <param name="hasKeyFile">Whether an API key file is configured.</param>
+    /// <param name="hasPrivateDir">Whether the agent private directory is configured.</param>
+    internal static IEnumerable<string> GetLines(AgentWorkbenchRunSpec spec, AgentBudget budget, bool hasKeyFile, bool hasPrivateDir = true)
     {
         if (spec.Goals.Count == 0)
         {
@@ -14,6 +19,11 @@ internal static class AgentRunReviewNotes
         }
 
         yield return "You cannot raise the budget or the deadline after initialization. The clock starts when you select Initialize run.";
+
+        if (!hasPrivateDir)
+        {
+            yield return "Set AgentWorkbench:AgentPrivateDir and restart Studio before initializing. The launch command needs this folder, and you cannot extend the run deadline.";
+        }
 
         if (budget.Observations == 0)
         {

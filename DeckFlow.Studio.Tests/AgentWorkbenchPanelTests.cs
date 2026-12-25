@@ -384,6 +384,25 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Assert.Contains("Select a card", Render<CardInspector>().Markup);
     }
 
+    [Fact]
+    public void FromSnapshot_UnmetGoalsWithSameReason_ExportsDistinctNamedLines()
+    {
+        const string reason = "No stored evaluation covers this goal.";
+        var snapshot = Empty with
+        {
+            UnmetGoals =
+            [
+                new() { Kind = AgentGoalKind.Bracket, Reason = reason },
+                new() { Kind = AgentGoalKind.DeckCount, Reason = reason }
+            ]
+        };
+
+        var export = AgentRevisionExport.FromSnapshot(snapshot);
+
+        Assert.NotNull(export);
+        Assert.Equal(new[] { $"Bracket · {reason}", $"Deck count · {reason}" }, export.UnmetGoals);
+    }
+
     /// <summary>Checks unchecked and inherited gates and direct values.</summary>
     [Fact]
     public void EvaluationReportsUnknownAndInherited()
@@ -450,6 +469,69 @@ public sealed class AgentWorkbenchPanelTests : BunitContext
         Assert.Contains("Budget counters not available.", budget.Markup);
         Assert.Contains("Duration not available.", budget.Markup);
         Assert.Empty(budget.FindAll("progress"));
+    }
+
+    [Fact]
+    public void GoalEvaluationPanel_PassingGateWithoutMeasurements_OmitsBeforeAndAfterLine()
+    {
+        var snapshot = Empty with
+        {
+            Gates = [new("Game Changer cap", AgentDisplayStatus.Pass, null, null, AgentGoalUnit.None)]
+        };
+        var panel = Render<GoalEvaluationPanel>(p => p.Add(x => x.Snapshot, snapshot));
+
+        var gate = panel.Find(".evaluation-list[aria-labelledby='workbench-evaluation-gates'] .evaluation-row");
+        Assert.Contains("Game Changer cap", gate.TextContent);
+        Assert.Empty(gate.QuerySelectorAll(".evaluation-values"));
+    }
+
+    [Theory]
+    [InlineData(AgentWorkbenchRunState.Active, "0:10:00 / 4:00:00 used · 3:50:00 remaining")]
+    [InlineData(AgentWorkbenchRunState.Finalized, "0:00:02 / 4:00:00 used · 3:59:58 remaining")]
+    public void BudgetIndicator_RunWithDeadline_UsesElapsedTimeOnlyWhileActive(
+        AgentWorkbenchRunState state, string expected)
+    {
+        var clock = Assert.IsType<ManualAgentTimeProvider>(Services.GetRequiredService<TimeProvider>());
+        var startedAt = clock.GetUtcNow();
+        var limit = TimeSpan.FromHours(4);
+        var reported = TimeSpan.FromSeconds(2);
+        clock.Advance(TimeSpan.FromMinutes(10));
+        var snapshot = Empty with
+        {
+            Run = Empty.Run with { RunState = state, Deadline = startedAt + limit },
+            DurationLimit = limit,
+            DurationUsed = reported,
+            DurationRemaining = limit - reported
+        };
+
+        var budget = Render<BudgetIndicator>(p => p.Add(x => x.Snapshot, snapshot));
+
+        Assert.Equal(expected, budget.Find(".budget-values").TextContent.Trim());
+    }
+
+    [Theory]
+    [InlineData(-1, "0:00:00 / 4:00:00 used · 4:00:00 remaining", null)]
+    [InlineData(210, "3:30:00 / 4:00:00 used · 0:30:00 remaining · Low", "Duration 3:30:00 / 4:00:00")]
+    [InlineData(241, "4:00:00 / 4:00:00 used · 0:00:00 remaining · Exhausted", "Duration 4:00:00 / 4:00:00 · Exhausted")]
+    public void RunHealthSummary_LiveDurationClampsAndDrivesSeverity(int elapsedMinutes, string row, string? pill)
+    {
+        var startedAt = DateTimeOffset.UnixEpoch;
+        var limit = TimeSpan.FromHours(4);
+        var reported = TimeSpan.FromSeconds(30);
+        var snapshot = Empty with
+        {
+            Run = Empty.Run with { RunState = AgentWorkbenchRunState.Active, Deadline = startedAt + limit },
+            DurationLimit = limit,
+            DurationUsed = reported,
+            DurationRemaining = limit - reported
+        };
+
+        var panel = Render<RunHealthSummary>(p => p.Add(x => x.Snapshot, snapshot)
+            .Add(x => x.Now, startedAt.AddMinutes(elapsedMinutes)));
+
+        Assert.Equal(row, panel.FindAll(".budget-values").Last().TextContent.Trim());
+        var durationPill = panel.FindAll(".health-pill").SingleOrDefault(x => x.TextContent.StartsWith("Duration "));
+        Assert.Equal(pill, durationPill?.TextContent);
     }
 
     /// <summary>Checks the duration row at normal, low, and exhausted usage.</summary>

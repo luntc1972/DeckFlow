@@ -1102,22 +1102,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     public async Task FirstActionPoll_StateReadThrows_LogsWarningAndRetries()
     {
         ComponentFactories.AddStub<RunHeader>();
-        using var run = new FirstActionRun(Services);
+        var readerClock = new ManualAgentTimeProvider();
+        using var run = new FirstActionRun(Services, readerClock);
         var logger = new FakeLogger<AgentWorkbench>();
         Services.AddSingleton<ILogger<AgentWorkbench>>(logger);
         run.QueueStatus(used: 0);
         var page = OpenRun(run.State.RunId.ToString());
         var pollInterval = TimeSpan.FromSeconds(5);
         var initialStateReads = run.StateReads;
-        var reads = 0;
-        run.Clock.OnReadUtcNow = () =>
-        {
-            // The first clock read checks poll eligibility; the second starts the store read.
-            if (Interlocked.Increment(ref reads) == 2)
-            {
-                throw new InvalidOperationException("State read failed.");
-            }
-        };
+        readerClock.OnReadUtcNow = () => throw new InvalidOperationException("State read failed.");
 
         try
         {
@@ -1132,7 +1125,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
         finally
         {
-            run.Clock.OnReadUtcNow = null;
+            readerClock.OnReadUtcNow = null;
         }
 
         await page.InvokeAsync(() => run.Clock.Advance(pollInterval));
@@ -1215,13 +1208,13 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     private sealed class FirstActionRun : IDisposable
     {
-        internal FirstActionRun(IServiceCollection services)
+        internal FirstActionRun(IServiceCollection services, TimeProvider? readerClock = null)
         {
             services.AddStoreBackedAgentWorkbench(Root);
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IAgentCliRunner>(Runner);
             services.AddSingleton(provider => new AgentRunStoreReader(Root,
-                provider.GetRequiredService<IAgentRunRootProbe>(), Clock, ReadBytes, retryCount: 0));
+                provider.GetRequiredService<IAgentRunRootProbe>(), readerClock ?? Clock, ReadBytes, retryCount: 0));
             // Resolve the same root probe implementation without freezing the page's registrations.
             using var provider = services.BuildServiceProvider();
             Store = new AgentRunStore(Root, provider.GetRequiredService<IAgentRunRootProbe>(), Clock, retryCount: 0);
@@ -1562,6 +1555,21 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.True(FindButton(page, "Initialize run").HasAttribute("disabled"));
         Assert.False(page.FindAll("label").Single(label => label.TextContent.Contains("I checked the run library"))
             .QuerySelector("input")!.HasAttribute("checked"));
+    }
+
+    [Fact]
+    public void Wizard_BlankPrivateFolder_ShowsSetupNoticeBeforeInitialize()
+    {
+        Services.Configure<AgentWorkbenchOptions>(options => options.AgentPrivateDir = string.Empty);
+        Connect(AgentMode.Tune);
+
+        var page = OpenReviewedDraft();
+
+        Assert.Contains("Before you initialize", page.Markup);
+        var notice = Assert.Single(page.FindAll("fieldset li"),
+            item => item.TextContent.Contains("AgentWorkbench:AgentPrivateDir"));
+        Assert.Contains("restart Studio", notice.TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(FindButton(page, "Initialize run"));
     }
 
     private IRenderedComponent<AgentWorkbench> OpenReviewedDraft()
@@ -2223,6 +2231,158 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(expected, Assert.Single(snapshot!.Goals).Status.ToString());
     }
 
+    [Theory]
+    [InlineData(3, null, false)]
+    [InlineData(null, 5, false)]
+    [InlineData(null, null, true)]
+    public async Task LoadAsync_NeutralGoalWithinBounds_DisplaysPass(int? floor, int? ceiling, bool maintain)
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.RevisionGoal = new()
+        {
+            GoalIndex = 0,
+            Goal = new()
+            {
+                Kind = AgentGoalKind.Bracket,
+                Floor = floor,
+                Ceiling = ceiling,
+                Direction = maintain ? AgentGoalDirection.Maintain : default
+            },
+            Status = AgentGoalEvaluationStatus.Neutral,
+            Reason = "Bracket meets the goal",
+            MeetsBounds = true,
+            Delta = 0,
+            Measurement = new() { Status = AgentEvidenceStatus.Available, Before = 4, After = 4 }
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+
+        Assert.Equal(DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Pass, Assert.Single(snapshot!.Goals).Status);
+    }
+
+    [Theory]
+    [InlineData("90.73770491803278688524590164", "91.98333333333333333333333333", "90.74", "91.98")]
+    [InlineData("4.000", "1.500", "4", "1.5")]
+    public async Task LoadAsync_MeasuredGoal_FormatsAtMostTwoDecimalPlaces(
+        string before, string after, string expectedBefore, string expectedAfter)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        agent.RevisionGoal = new()
+        {
+            GoalIndex = 0,
+            Goal = new(),
+            Status = AgentGoalEvaluationStatus.Improved,
+            Reason = "Measured improvement",
+            Measurement = new()
+            {
+                Status = AgentEvidenceStatus.Available,
+                Before = decimal.Parse(before, invariant),
+                After = decimal.Parse(after, invariant)
+            }
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+
+        var goal = Assert.Single(snapshot!.Goals);
+        Assert.Equal(decimal.Parse(expectedBefore, invariant).ToString(), goal.Before);
+        Assert.Equal(decimal.Parse(expectedAfter, invariant).ToString(), goal.After);
+    }
+
+    [Fact]
+    public async Task PreviewAsync_MeasuredGoal_FormatsAtMostTwoDecimalPlaces()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.PreviewEvaluation = new()
+        {
+            Decision = AgentEvaluationDecision.Accepted,
+            Reason = "Evaluation accepted",
+            Goals = [new()
+            {
+                GoalIndex = 0,
+                Goal = new(),
+                Status = AgentGoalEvaluationStatus.Improved,
+                Reason = "Measured improvement",
+                Measurement = new()
+                {
+                    Status = AgentEvidenceStatus.Available,
+                    Before = 90.73770491803278688524590164m,
+                    After = 91.98333333333333333333333333m
+                }
+            }]
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        await coordinator.LoadAsync(agent.RunId.ToString());
+
+        await coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
+        });
+
+        var proposal = Assert.Single(coordinator.GetSnapshot(agent.RunId.ToString())!.Proposals);
+        var goal = Assert.Single(proposal.Goals);
+        Assert.Equal(90.74m.ToString(), goal.Before);
+        Assert.Equal(91.98m.ToString(), goal.After);
+    }
+
+    [Fact]
+    public async Task CompareAsync_MeasuredRevisionGoal_FormatsAtMostTwoDecimalPlaces()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.RevisionGoal = new()
+        {
+            GoalIndex = 0,
+            Goal = new(),
+            Status = AgentGoalEvaluationStatus.Improved,
+            Reason = "Measured improvement",
+            Measurement = new()
+            {
+                Status = AgentEvidenceStatus.Available,
+                Before = 90.73770491803278688524590164m,
+                After = 91.98333333333333333333333333m
+            }
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+
+        await coordinator.CompareAsync(snapshot!, agent.OlderRevisionId.ToString());
+
+        var comparison = Assert.Single(coordinator.GetSnapshot(agent.RunId.ToString())!.Comparisons);
+        var goal = Assert.Single(comparison.Goals);
+        Assert.Equal(91.98m.ToString(), goal.Before);
+        Assert.Equal(91.98m.ToString(), goal.After);
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_SelectedOlderRevisionWithUnmetGoals_ExportsDistinctNamedLines()
+    {
+        const string reason = "No stored evaluation covers this goal.";
+        var agent = Connect(AgentMode.Tune);
+        agent.RevisionGoal = new()
+        {
+            GoalIndex = 0,
+            Goal = new() { Kind = AgentGoalKind.Bracket },
+            Status = AgentGoalEvaluationStatus.RegressionBeyondTolerance,
+            MeetsBounds = false,
+            Reason = reason
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot with
+        {
+            SelectedFinalRevisionId = agent.OlderRevisionId,
+            UnmetGoals = [new() { Kind = AgentGoalKind.DeckCount, Reason = reason }]
+        }, agent.OlderRevisionId.ToString(), CancellationToken.None);
+
+        Assert.NotNull(export);
+        Assert.Equal(new[] { $"Bracket · {reason}", $"Deck count · {reason}" }, export.UnmetGoals);
+    }
+
     /// <summary>Checks that distinct evidence and qualitative outcomes have distinct labels.</summary>
     /// <param name="status">The Core evaluation status.</param>
     /// <param name="evidence">The evidence status, if Core supplied a measurement.</param>
@@ -2651,6 +2811,18 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains("No proposals to review", page.Find("#workbench-stage").TextContent);
     }
 
+    [Fact]
+    public void ProposalReview_Empty_ExplainsAgentSessionProposalsAreHidden()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenRun(agent.RunId.ToString());
+        ClickAndWait(FindProposalsButton(page));
+
+        var text = page.Find("#workbench-stage").TextContent;
+        Assert.Contains("No proposals to review.", text);
+        Assert.Contains("not shown here yet", text);
+    }
+
     /// <summary>Checks that every wizard pool option uses its shared display label.</summary>
     [Fact]
     public void CandidatePool_TuneOptions_UseSharedDisplayText()
@@ -2850,6 +3022,139 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         page.WaitForAssertion(() => Assert.Equal("Sample Analyze run", page.Find("h1").TextContent.Trim()));
         Assert.Equal("sample-analyze", session.LastRunId);
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_ClockAdvances_UpdatesDurationWithoutReadingStatus()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        var limit = TimeSpan.FromHours(4);
+        var reported = TimeSpan.FromSeconds(2);
+        agent.Deadline = clock.GetUtcNow() + limit;
+        agent.ReportedBudget = new()
+        {
+            Observations = new(),
+            Proposals = new(),
+            AcceptedRevisions = new(),
+            DurationLimit = limit,
+            DurationUsed = reported,
+            DurationRemaining = limit - reported
+        };
+        clock.Advance(reported);
+        var page = OpenRun(agent.RunId.ToString());
+        await page.InvokeAsync(() => typeof(AgentWorkbench).GetMethod("StopFirstActionTimer", PageMembers)!.Invoke(page.Instance, null));
+        const string duration = ".run-health .budget-values";
+        Assert.Contains("3 h 59 m left", page.FindComponent<RunHeader>().Markup);
+        Assert.Contains("0:00:02 / 4:00:00 used", page.FindAll(duration).Last().TextContent);
+        var statusReads = agent.StatusRequests;
+
+        await page.InvokeAsync(() => clock.Advance(TimeSpan.FromMinutes(1)));
+
+        page.WaitForAssertion(() => Assert.Contains("3 h 58 m left", page.FindComponent<RunHeader>().Markup));
+        Assert.Equal(statusReads, agent.StatusRequests);
+        page.WaitForAssertion(() =>
+            Assert.Contains("0:01:02 / 4:00:00 used", page.FindAll(duration).Last().TextContent));
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_AnalyzeComparePreservesLiveDurationAndLowState()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Analyze);
+        SetStaleDuration(agent, clock.GetUtcNow());
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var page = OpenRun(agent.RunId.ToString());
+        await page.InvokeAsync(() => typeof(AgentWorkbench).GetMethod("StopFirstActionTimer", PageMembers)!.Invoke(page.Instance, null));
+        await page.InvokeAsync(() => clock.Advance(TimeSpan.FromHours(3.5)));
+        ClickAndWait(FindButton(page, "History"));
+
+        const string expected = "3:30:30 / 4:00:00 used · 0:29:30 remaining · Low";
+        Assert.Contains(expected, page.FindAll(".run-health .budget-values").Last().TextContent);
+        var statusReads = agent.StatusRequests;
+        ClickAndWait(FindButton(page, "Compare versions"));
+
+        Assert.Equal(agent.RunId, Assert.Single(agent.AnalyzeComparisons));
+        Assert.Equal(statusReads, agent.StatusRequests);
+        Assert.Contains(expected, page.FindAll(".run-health .budget-values").Last().TextContent);
+        Assert.Contains(page.FindAll(".run-health .health-pill"),
+            pill => pill.TextContent == "Duration 3:30:30 / 4:00:00");
+    }
+
+    [Fact]
+    public void DeadlineTimer_FirstRenderUsesLiveDurationFromDeadline()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        SetStaleDuration(agent, clock.GetUtcNow());
+        clock.Advance(TimeSpan.FromMinutes(10));
+
+        var page = OpenRun(agent.RunId.ToString());
+
+        Assert.Contains("0:10:00 / 4:00:00 used · 3:50:00 remaining",
+            page.FindAll(".run-health .budget-values").Last().TextContent);
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_HeaderMinuteBoundaryAlsoRefreshesDuration()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        SetStaleDuration(agent, clock.GetUtcNow());
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var page = OpenRun(agent.RunId.ToString());
+        await page.InvokeAsync(() => typeof(AgentWorkbench).GetMethod("StopFirstActionTimer", PageMembers)!.Invoke(page.Instance, null));
+        Assert.Contains("3 h 59 m left", page.FindComponent<RunHeader>().Markup);
+        Assert.Contains("0:00:30 / 4:00:00 used", page.FindAll(".run-health .budget-values").Last().TextContent);
+        var statusReads = agent.StatusRequests;
+
+        await page.InvokeAsync(() => clock.Advance(TimeSpan.FromSeconds(30)));
+        Assert.Contains("3 h 59 m left", page.FindComponent<RunHeader>().Markup);
+
+        // The header changes when remaining time drops below an exact minute.
+        await page.InvokeAsync(() => clock.Advance(TimeSpan.FromTicks(1)));
+
+        Assert.Contains("3 h 58 m left", page.FindComponent<RunHeader>().Markup);
+        Assert.Contains("0:01:00 / 4:00:00 used", page.FindAll(".run-health .budget-values").Last().TextContent);
+        Assert.Equal(statusReads, agent.StatusRequests);
+    }
+
+    [Fact]
+    public async Task DeadlineTimer_HeaderMinuteBoundaryRefreshesDurationWhileFirstActionPollPending()
+    {
+        using var run = new FirstActionRun(Services);
+        run.QueueStatus(used: 0);
+        run.Clock.Advance(TimeSpan.FromSeconds(58));
+        var page = OpenRun(run.State.RunId.ToString());
+        var pollAt = run.Clock.GetUtcNow() + TimeSpan.FromSeconds(5);
+
+        Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        Assert.True(run.Clock.IsTimerArmedAt(pollAt));
+        Assert.Contains("4 m left", page.FindComponent<RunHeader>().Markup);
+        Assert.Contains("0:00:58 / 0:05:00 used", page.FindAll(".run-health .budget-values").Last().TextContent);
+
+        await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(2) + TimeSpan.FromTicks(1)));
+
+        Assert.Contains("3 m left", page.FindComponent<RunHeader>().Markup);
+        Assert.Contains("0:01:00 / 0:05:00 used", page.FindAll(".run-health .budget-values").Last().TextContent);
+        Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
+        Assert.True(run.Clock.IsTimerArmedAt(pollAt));
+    }
+
+    private static void SetStaleDuration(FakeAgentServices agent, DateTimeOffset startedAt)
+    {
+        var limit = TimeSpan.FromHours(4);
+        var reported = TimeSpan.FromSeconds(30);
+        agent.Deadline = startedAt + limit;
+        agent.ReportedBudget = new()
+        {
+            Observations = new(),
+            Proposals = new(),
+            AcceptedRevisions = new(),
+            DurationLimit = limit,
+            DurationUsed = reported,
+            DurationRemaining = limit - reported
+        };
     }
 
     /// <summary>Checks deadline transitions with a manual clock and a loaded proposal.</summary>

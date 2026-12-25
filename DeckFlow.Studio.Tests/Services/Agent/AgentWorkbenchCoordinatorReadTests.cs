@@ -255,6 +255,132 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
             row => Assert.Equal(snapshot.Deck[3], row));
     }
 
+    [Fact]
+    public async Task LoadAsync_StoredRun_SetsCommanderDeckTarget()
+    {
+        var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+
+        var snapshot = await Coordinator.LoadAsync(runId.ToString("D"));
+
+        Assert.NotNull(snapshot);
+        Assert.Equal(DeckFlow.Core.Knowledge.DeckLegality.CommanderDeckSize, snapshot.Run.TargetCardCount);
+    }
+
+    [Fact]
+    public async Task LoadAsync_StoredLockedCardsAndRequiredPackage_SetsDeckRowMarkers()
+    {
+        var (runId, initial) = WriteRunWithDeckMarkers(advanceRevision: false);
+
+        var snapshot = await Coordinator.LoadAsync(runId.ToString("D"));
+
+        Assert.NotNull(snapshot);
+        AssertDeckMarkers(snapshot.Deck, initial);
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_OlderRevisionWithStoredConstraints_SetsDeckRowMarkers()
+    {
+        var (runId, initial) = WriteRunWithDeckMarkers(advanceRevision: true);
+        var snapshot = await Coordinator.LoadAsync(runId.ToString("D"));
+        Assert.NotNull(snapshot);
+        Assert.NotEqual(initial.RevisionId.ToString("D"), snapshot.CurrentRevisionId);
+
+        var export = await Coordinator.LoadRevisionExportAsync(snapshot, initial.RevisionId.ToString("D"), CancellationToken.None);
+
+        Assert.NotNull(export);
+        AssertDeckMarkers(export.Deck, initial);
+    }
+
+    [Fact]
+    public async Task LoadAsync_UnreadableStoredSpec_LeavesDeckRowMarkersNull()
+    {
+        var (runId, initial) = WriteRunWithDeckMarkers(advanceRevision: false);
+        Assert.NotNull(await Coordinator.LoadAsync(runId.ToString("D")));
+        File.WriteAllText(StatePath(_root, runId), "garbage");
+        QueueDeckStatus(runId, initial);
+
+        var snapshot = await Coordinator.LoadAsync(runId.ToString("D"));
+
+        Assert.NotNull(snapshot);
+        Assert.Equal(3, snapshot.Deck.Count);
+        Assert.All(snapshot.Deck, row =>
+        {
+            Assert.Null(row.IsProtected);
+            Assert.Null(row.IsRequired);
+        });
+    }
+
+    private (Guid RunId, AgentDeckRevision Initial) WriteRunWithDeckMarkers(bool advanceRevision)
+    {
+        var store = new AgentRunStore(_root, Services.GetRequiredService<IAgentRunRootProbe>(), RunClock, retryCount: 0);
+        var (seedId, _) = WriteRun(_root, Services, AgentMode.Tune);
+        var seed = Assert.IsType<AgentRunState>(store.Open(seedId.ToString("D")).Value).RunSpec;
+        var runId = Guid.NewGuid();
+        var locked = new AgentCardQuantity { CardId = Guid.NewGuid(), Quantity = 1, Zone = AgentZone.MainDeck };
+        var required = locked with { CardId = Guid.NewGuid() };
+        var unmarked = locked with { CardId = Guid.NewGuid() };
+        var spec = seed with
+        {
+            RunId = runId,
+            Authorization = seed.Authorization with { RunFamilyId = runId },
+            Constraints = seed.Constraints with
+            {
+                LockedCards = [locked],
+                RequiredPackages = [new() { Id = "package", Cards = [required] }]
+            }
+        };
+        var initial = new AgentDeckRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            DeckHash = spec.InitialDeckHash,
+            IntentRevisionId = Guid.NewGuid(),
+            CreatedAt = RunStartedAt,
+            Entries = [locked, required, unmarked]
+        };
+        Assert.Null(store.Create(spec, initial).Error);
+
+        var current = initial;
+        if (advanceRevision)
+        {
+            current = initial with
+            {
+                RevisionId = Guid.NewGuid(),
+                BaseRevisionId = initial.RevisionId,
+                DeckHash = Guid.NewGuid().ToString("D"),
+                Entries = [locked, required]
+            };
+            Assert.Null(store.Apply(runId.ToString("D"), initial.RevisionId, current).Error);
+        }
+
+        QueueDeckStatus(runId, current);
+        return (runId, initial);
+    }
+
+    private void QueueDeckStatus(Guid runId, AgentDeckRevision revision)
+    {
+        var status = JsonNode.Parse(StatusReply(runId, revision.RevisionId))!;
+        status["data"]!["decklist"] = JsonSerializer.SerializeToNode(revision.Entries.Select(entry => new
+        {
+            cardId = entry.CardId,
+            name = entry.CardId.ToString("D"),
+            quantity = entry.Quantity,
+            zone = entry.Zone.ToString()
+        }));
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, status.ToJsonString()));
+    }
+
+    private static void AssertDeckMarkers(IReadOnlyList<AgentDeckCardRow> rows, AgentDeckRevision revision)
+    {
+        Assert.Equal(3, rows.Count);
+        foreach (var entry in revision.Entries)
+        {
+            var row = Assert.Single(rows, row => row.CardId == entry.CardId);
+            Assert.Equal(entry.CardId == revision.Entries[0].CardId, row.IsProtected);
+            Assert.Equal(entry.CardId == revision.Entries[1].CardId, row.IsRequired);
+        }
+    }
+
     /// <summary>Keeps the current status deck visible when its revision cannot be read.</summary>
     [Fact]
     public async Task LoadAsync_CurrentRevisionMissing_KeepsStatusDeckWithoutDetails()

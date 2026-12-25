@@ -173,6 +173,15 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
         Assert.Contains("No run activity", Render<RunActivity>().Markup);
     }
 
+    [Fact]
+    public void RunActivity_Empty_ExplainsAgentSessionStepsAreHidden()
+    {
+        var panel = Render<RunActivity>();
+
+        Assert.Contains("No run activity.", panel.Markup);
+        Assert.Contains("not shown here yet", panel.Markup);
+    }
+
     /// <summary>Checks mode-specific revision structure, selection, and rollback.</summary>
     /// <param name="analyze">Whether to render the lineage tree.</param>
     [Theory]

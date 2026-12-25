@@ -8,7 +8,7 @@
 <h3 id="workbench-evaluation-gates">Constraints</h3>
 @if (Snapshot.Gates.Count > 0)
 {
-    @EvaluationRows(Snapshot.Gates, "workbench-evaluation-gates")
+    @EvaluationRows(Snapshot.Gates, "workbench-evaluation-gates", hideMissingValues: true)
 }
 else
 {
@@ -56,7 +56,8 @@ else
     /// <summary>Gets or sets the workbench snapshot.</summary>
     [Parameter] public AgentWorkbenchSnapshot Snapshot { get; set; } = default!;
 
-    private static RenderFragment EvaluationRows(IReadOnlyList<AgentEvaluationRow> rows, string headingId) => @<ul class="evaluation-list" aria-labelledby="@headingId">
+    private static RenderFragment EvaluationRows(IReadOnlyList<AgentEvaluationRow> rows, string headingId,
+        bool hideMissingValues = false) => @<ul class="evaluation-list" aria-labelledby="@headingId">
         @foreach (var row in rows)
         {
             <li class="evaluation-row">
@@ -64,14 +65,17 @@ else
                     <span class="evaluation-label">@row.Label</span>
                     <span class="gate-status"><span aria-hidden="true">@StatusIcon(row.Status)</span> @AgentDisplayText.Format(row.Status)</span>
                 </div>
-                <div class="evaluation-values workbench-meta">
-                    <span>Before <span class="evaluation-before">@(row.Before ?? "Not available")</span></span> →
-                    <span>After <span class="evaluation-after">@(row.After ?? "Not available")</span></span>
-                    @if (row.Unit != AgentGoalUnit.None)
-                    {
-                        @(" ")<span class="evaluation-unit">@AgentDisplayText.Format(row.Unit)</span>
-                    }
-                </div>
+                @if (!hideMissingValues || row.Before is not null || row.After is not null)
+                {
+                    <div class="evaluation-values workbench-meta">
+                        <span>Before <span class="evaluation-before">@(row.Before ?? "Not available")</span></span> →
+                        <span>After <span class="evaluation-after">@(row.After ?? "Not available")</span></span>
+                        @if (row.Unit != AgentGoalUnit.None)
+                        {
+                            @(" ")<span class="evaluation-unit">@AgentDisplayText.Format(row.Unit)</span>
+                        }
+                    </div>
+                }
                 @if (!string.IsNullOrWhiteSpace(row.Detail))
                 {
                     <div class="evaluation-detail workbench-meta">@row.Detail</div>

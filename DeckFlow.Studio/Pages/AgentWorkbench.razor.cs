@@ -19,6 +19,8 @@ public sealed partial class AgentWorkbench
 
     private bool HasKeyFile => !string.IsNullOrWhiteSpace(WorkbenchOptions.CurrentValue.ApiKeyFile);
 
+    private bool HasPrivateDir => !string.IsNullOrWhiteSpace(WorkbenchOptions.CurrentValue.AgentPrivateDir);
+
     private enum AgentView
     {
         Proposal,
@@ -40,6 +42,7 @@ public sealed partial class AgentWorkbench
     private (AgentWorkbenchSnapshot Snapshot, AgentRunLimitState? State)? _firstRenderLimit;
     private AgentWorkbenchSnapshot? _deadlineSnapshot;
     private ITimer? _deadlineTimer;
+    private DateTimeOffset? _durationNow;
     private bool _renderedDeadline;
     private static readonly TimeSpan FirstActionInterval = TimeSpan.FromSeconds(5);
     private const string FirstActionDetected = "The agent recorded its first action.";
@@ -578,6 +581,13 @@ public sealed partial class AgentWorkbench
             ? initial.State : Coordinator.GetLimitState(snapshot);
         _firstRenderLimit = null;
         _renderedDeadline = limit?.Kind == AgentRunLimitState.LimitKind.Deadline;
+        if (!ReferenceEquals(_deadlineSnapshot, snapshot))
+        {
+            // Sample for the first render and reuse that time when arming the timer.
+            _durationNow = !_renderedDeadline && !snapshot.IsPreview
+                && AgentBudgetText.GetLiveDurationDeadline(snapshot) is not null ? Clock.GetUtcNow() : null;
+        }
+
         return limit;
     }
 
@@ -600,14 +610,27 @@ public sealed partial class AgentWorkbench
             return;
         }
 
-        var delay = deadline - Clock.GetUtcNow();
+        var now = _durationNow ?? Clock.GetUtcNow();
+        var delay = now < deadline ? GetDeadlineRefreshDelay(snapshot, deadline, now) : TimeSpan.Zero;
+        var followHeader = _durationNow is not null && delay > TimeSpan.Zero;
         _deadlineTimer = Clock.CreateTimer(state => _ = RefreshDeadlineAsync(snapshot, deadline), null,
-            ClampDeadlineDelay(delay), Timeout.InfiniteTimeSpan);
+            ClampDeadlineDelay(delay, followHeader), Timeout.InfiniteTimeSpan);
     }
 
-    private static TimeSpan ClampDeadlineDelay(TimeSpan delay)
+    private TimeSpan GetDeadlineRefreshDelay(AgentWorkbenchSnapshot snapshot, DateTimeOffset deadline, DateTimeOffset now)
     {
-        var minimumDelay = TimeSpan.FromMilliseconds(1);
+        var remaining = deadline - now;
+        if (AgentBudgetText.GetLiveDurationDeadline(snapshot) is null)
+        {
+            return remaining;
+        }
+
+        return AgentRunClockText.GetRefreshDelay(deadline, snapshot.Run.RunState, now);
+    }
+
+    private static TimeSpan ClampDeadlineDelay(TimeSpan delay, bool allowSubMillisecond = false)
+    {
+        var minimumDelay = allowSubMillisecond ? TimeSpan.FromTicks(1) : TimeSpan.FromMilliseconds(1);
         var maximumDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
         return delay < minimumDelay ? minimumDelay : delay > maximumDelay ? maximumDelay : delay;
     }
@@ -625,10 +648,23 @@ public sealed partial class AgentWorkbench
             {
                 if (!_disposed && ReferenceEquals(_deadlineSnapshot, snapshot) && ReferenceEquals(RenderedRun, snapshot))
                 {
-                    var remaining = deadline - Clock.GetUtcNow();
-                    if (remaining > TimeSpan.Zero)
+                    var now = Clock.GetUtcNow();
+                    var previousDurationNow = _durationNow;
+                    _durationNow = now;
+                    if (now < deadline)
                     {
-                        _deadlineTimer?.Change(ClampDeadlineDelay(remaining), Timeout.InfiniteTimeSpan);
+                        var liveDuration = AgentBudgetText.GetLiveDurationDeadline(snapshot) is not null;
+                        // Match the header's backoff when an early callback leaves the minute count unchanged.
+                        var minuteChanged = liveDuration && previousDurationNow is { } previous
+                            && (deadline - previous).Ticks / TimeSpan.TicksPerMinute
+                                != (deadline - now).Ticks / TimeSpan.TicksPerMinute;
+                        _deadlineTimer?.Change(ClampDeadlineDelay(GetDeadlineRefreshDelay(snapshot, deadline, now), minuteChanged),
+                            Timeout.InfiniteTimeSpan);
+                        if (liveDuration)
+                        {
+                            StateHasChanged();
+                        }
+
                         return;
                     }
 
