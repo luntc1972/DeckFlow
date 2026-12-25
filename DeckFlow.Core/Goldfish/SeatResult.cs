@@ -21,4 +21,20 @@ public sealed record SeatResult(
     double? ThirdQuartileWinTurn,
     int DrainWins,
     IReadOnlyList<TableLoss> Losses,
-    IReadOnlyList<string> UnmodelledCards);
+    IReadOnlyList<string> UnmodelledCards)
+{
+    /// <summary>Wins clinched by this deck's combat damage or poison.</summary>
+    public int CombatWins { get; init; }
+
+    /// <summary>Wins clinched by this deck's commander combat damage.</summary>
+    public int CommanderDamageWins { get; init; }
+
+    /// <summary>Average sweepers cast per game.</summary>
+    public double SweepersCast { get; init; }
+
+    /// <summary>Average sweepers that removed this deck's creatures per game.</summary>
+    public double SweepersSuffered { get; init; }
+
+    /// <summary>Average commander removals suffered per game.</summary>
+    public double CommanderRemovals { get; init; }
+}

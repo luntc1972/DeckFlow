@@ -93,8 +93,9 @@ internal sealed class TableGame
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
     internal Seat? Winner { get; private set; }
-    internal bool WonByDrain => Winner is not null && _lastLoss is { Cause: TableLossCause.Drain, ResponsibleSeat: int source }
-        && source == Winner.Position;
+    internal TableLossCause? WinCause => _lastLoss is { ResponsibleSeat: int source } && source == Winner?.Position
+        ? _lastLoss.Cause : null;
+
 
     internal void Run(CancellationToken cancellationToken, Action<Seat>? playTurn = null)
     {

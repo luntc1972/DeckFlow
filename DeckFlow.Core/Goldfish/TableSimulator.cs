@@ -36,9 +36,18 @@ public static class TableSimulator
                 SeatTotals seat = totals[winner.Position];
                 seat.Wins++;
                 seat.WinTurns[game.Round]++;
-                if (game.WonByDrain)
+                switch (game.WinCause)
                 {
-                    seat.DrainWins++;
+                    case TableLossCause.Combat:
+                    case TableLossCause.Poison:
+                        seat.CombatWins++;
+                        break;
+                    case TableLossCause.CommanderDamage:
+                        seat.CommanderDamageWins++;
+                        break;
+                    case TableLossCause.Drain:
+                        seat.DrainWins++;
+                        break;
                 }
             }
             else
@@ -48,9 +57,13 @@ public static class TableSimulator
 
             foreach (TableGame.Seat seat in game.Seats)
             {
+                SeatTotals total = totals[seat.Position];
+                total.SweepersCast += seat.SweepersCast;
+                total.SweepersSuffered += seat.SweepersSuffered;
+                total.CommanderRemovals += seat.CommanderRemovals;
                 if (seat.Loss is { } loss)
                 {
-                    var losses = totals[seat.Position].Losses;
+                    var losses = total.Losses;
                     var key = (loss.Cause, loss.ResponsibleSeat);
                     losses[key] = losses.GetValueOrDefault(key) + 1;
                 }
@@ -71,6 +84,11 @@ public static class TableSimulator
     {
         internal int Wins { get; set; }
         internal int DrainWins { get; set; }
+        internal int CombatWins { get; set; }
+        internal int CommanderDamageWins { get; set; }
+        internal long SweepersCast { get; set; }
+        internal long SweepersSuffered { get; set; }
+        internal long CommanderRemovals { get; set; }
         internal int[] WinTurns { get; } = new int[PodRules.TurnLimit + 1];
         internal Dictionary<(TableLossCause Cause, int? ResponsibleSeat), int> Losses { get; } = new();
 
@@ -80,7 +98,14 @@ public static class TableSimulator
             TableLoss[] losses = Losses.OrderBy(entry => entry.Key.Cause).ThenBy(entry => entry.Key.ResponsibleSeat)
                 .Select(entry => new TableLoss(entry.Key.Cause, entry.Key.ResponsibleSeat, entry.Value)).ToArray();
             return new SeatResult(Wins, (double)Wins / games, lower, upper, WinTurn(.25), WinTurn(.5), WinTurn(.75),
-                DrainWins, Array.AsReadOnly(losses), unmodelled);
+                DrainWins, Array.AsReadOnly(losses), unmodelled)
+            {
+                CombatWins = CombatWins,
+                CommanderDamageWins = CommanderDamageWins,
+                SweepersCast = (double)SweepersCast / games,
+                SweepersSuffered = (double)SweepersSuffered / games,
+                CommanderRemovals = (double)CommanderRemovals / games,
+            };
         }
 
         private double? WinTurn(double fraction) => Wins == 0 ? null : GoldfishStatistics.Quantile(WinTurns, Wins, fraction);
