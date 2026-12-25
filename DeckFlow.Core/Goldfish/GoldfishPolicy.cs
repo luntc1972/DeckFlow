@@ -156,7 +156,8 @@ internal sealed class GoldfishPolicy
             }
 
             if (rituals is not null && !_player.Mana.Pay(_player.Card(best).CastingCost,
-                _player.Tax(best), spend: false, reserve: reserve, effectLife: LifeLoss(_player.Card(best))))
+                _player.Tax(best), spend: false, reserve: Driver is TableGame.Seat && _player.IsFirstCommanderCast(best) ? null : reserve,
+                effectLife: LifeLoss(_player.Card(best))))
             {
                 return true;
             }
@@ -179,6 +180,7 @@ internal sealed class GoldfishPolicy
         }
 
         if (!_player.Mana.Pay(spell.CastingCost, _player.Tax(best), effectLife: LifeLoss(spell),
+            reserve: Driver is TableGame.Seat && !_player.IsFirstCommanderCast(best) ? reserve : null,
             convoke: spell.HasConvoke))
         {
             return false;
@@ -236,6 +238,11 @@ internal sealed class GoldfishPolicy
     {
         GoldfishCard card = _player.Card(id);
         int tax = _player.Tax(id);
+        if (Driver is TableGame.Seat && _player.IsFirstCommanderCast(id))
+        {
+            reserve = null;
+        }
+
         if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
             || (!card.HasConvoke && !useRituals && card.ManaValue + tax > available + card.CastingCost.Life / 2.0))
         {
@@ -266,6 +273,7 @@ internal sealed class GoldfishPolicy
 
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand && Driver.Life > LifeLoss(card) && card.RitualMana.Amount == 0
+        && (Driver is not TableGame.Seat || !TableCounterspell.IsCounter(card))
         && (!IsHeldAnswer(card) || (Driver is TableGame.Seat && card.TableInteraction.IsSupported))
         && (!IsPiece(id) || card.IsPermanent);
 
@@ -325,7 +333,7 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
-                    reserve ??= Reserve(_player.Mana.Available);
+                    reserve = Driver is TableGame.Seat ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
                     if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
                     {
                         break;
@@ -376,7 +384,7 @@ internal sealed class GoldfishPolicy
                         && creature.Card.CreatureSubtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase))
                         .Take(effect.ActivationCreatures).ToArray();
                     int target = crew.Length == effect.ActivationCreatures ? Search.FindSpacecraft() : -1;
-                    if (target < 0)
+                    if (target < 0 || (Driver is TableGame.Seat && !CanTapWithReserve(crew.Select(creature => creature.Id).ToArray())))
                     {
                         break;
                     }
@@ -438,7 +446,7 @@ internal sealed class GoldfishPolicy
                 GoldfishCard card = _player.Card(id);
                 return card.CyclingCost is { } cost
                     && (card.IsLand ? usedLandDrop && lands >= 5 : !card.CastingCost.IsPayable || card.ManaValue > nextMana)
-                    && _player.Mana.Pay(cost, spend: false);
+                    && _player.Mana.Pay(cost, spend: false, reserve: TableReserve());
             });
             if (index < 0)
             {
@@ -446,7 +454,7 @@ internal sealed class GoldfishPolicy
             }
 
             int target = _player.Hand[index];
-            if (!_player.Mana.Pay(_player.Card(target).CyclingCost!))
+            if (!_player.Mana.Pay(_player.Card(target).CyclingCost!, reserve: TableReserve()))
             {
                 break;
             }
@@ -533,7 +541,12 @@ internal sealed class GoldfishPolicy
         return Math.Min(349, score);
     }
 
-    private Cost? Reserve(int available)
+    internal Cost? TableReserve() => Driver is TableGame.Seat && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available) : null;
+
+    internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable) =>
+        TableReserve() is not { } reserve || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable);
+
+    internal Cost? Reserve(int available)
     {
         if (!Driver.ShouldHoldAnswers)
         {
@@ -546,7 +559,10 @@ internal sealed class GoldfishPolicy
         {
             GoldfishCard card = _player.Card(id);
             int amount = card.CastingCost.Generic + card.CastingCost.Symbols.Count;
-            if (IsHeldAnswer(card) && card.IsInstantSpeed && amount < reserve && amount <= available - 2
+            bool eligible = Driver is TableGame.Seat
+                ? TableCounterspell.IsSupported(card)
+                : IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
+            if (eligible && amount < reserve
                 && _player.Mana.Pay(card.CastingCost, spend: false))
             {
                 reserve = amount;

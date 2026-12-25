@@ -126,6 +126,8 @@ internal sealed partial class GoldfishPlayer
     internal IReadOnlyList<GoldfishCard> Cards => _cards;
 
     internal GoldfishCard Card(int id) => _cards[id];
+    internal bool IsFirstCommanderCast(int id) => id < CommanderCount && _casts[id] == 0;
+
     internal int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
     internal bool HasCombatKeywords { get; }
     internal bool HasCreatureTapActivations { get; }

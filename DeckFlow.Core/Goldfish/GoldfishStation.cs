@@ -184,7 +184,7 @@ internal static class GoldfishStation
         foreach (var crew in player.Board)
         {
             int power = CrewPower(player, ship, crew);
-            if (power == 0)
+            if (power == 0 || !player.Policy.CanTapWithReserve([crew.Id]))
             {
                 continue;
             }

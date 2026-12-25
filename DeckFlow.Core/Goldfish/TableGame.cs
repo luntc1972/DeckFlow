@@ -55,8 +55,8 @@ internal sealed class TableGame
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount) => _game.Drain(this, singleTarget, amount);
         void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);
 
-        // Answers and combo attempts wait for ticket 4d.
-        bool IGoldfishDriver.ShouldHoldAnswers => false;
+        internal int OwnTurns { get; set; }
+        bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
         bool IGoldfishDriver.CanSweep => CanSweepWith(new(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature));
         bool IGoldfishDriver.CanAttemptCombos => false;
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
@@ -124,6 +124,7 @@ internal sealed class TableGame
                     seat.Player.BeginTurnState();
                 }
 
+                active.OwnTurns++;
                 active.Player.StartOwnTurn();
                 if (!Finished && active.Loss is null)
                 {
