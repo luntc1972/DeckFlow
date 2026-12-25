@@ -23,7 +23,11 @@ public static class GoldfishReadingBrief
         """;
 
     /// <summary>Builds the brief from the cards and the available rule entries.</summary>
-    public static string Build(GoldfishDeck deck, IReadOnlyList<GoldfishReadingRule> rules)
+    public static string Build(GoldfishDeck deck, IReadOnlyList<GoldfishReadingRule> rules) =>
+        Build(deck.Commanders.Concat(deck.Library), rules);
+
+    /// <summary>Builds one brief from cards across one or more decks.</summary>
+    public static string Build(IEnumerable<GoldfishCard> cards, IReadOnlyList<GoldfishReadingRule> rules)
     {
         var text = new StringBuilder();
         text.AppendLine("""
@@ -52,7 +56,7 @@ public static class GoldfishReadingBrief
         text.Append("Triggers: ").AppendLine(string.Join(", ", GoldfishReadingReader.Triggers.Keys)).AppendLine();
         text.AppendLine("Worked examples").AppendLine("```json").AppendLine(Examples).AppendLine("```").AppendLine();
         text.AppendLine("Cards");
-        foreach (GoldfishCard card in deck.Commanders.Concat(deck.Library).DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (GoldfishCard card in cards.DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase))
         {
             if (card.ReadingStatus == GoldfishCardStatus.Full)
             {

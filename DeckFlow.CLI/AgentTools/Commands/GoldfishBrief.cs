@@ -7,9 +7,15 @@ namespace DeckFlow.CLI.AgentTools.Commands;
 
 internal static class GoldfishBrief
 {
-    internal static async Task<string> BuildAsync(GoldfishDeck deck, IMechanicLookupService lookup, ILogger logger, CancellationToken cancellationToken)
+    internal static Task<string> BuildAsync(GoldfishDeck deck, IMechanicLookupService lookup, ILogger logger, CancellationToken cancellationToken) =>
+        BuildAsync([deck], lookup, logger, cancellationToken);
+
+    internal static async Task<string> BuildAsync(IReadOnlyList<GoldfishDeck> decks, IMechanicLookupService lookup, ILogger logger,
+        CancellationToken cancellationToken)
     {
-        var lines = deck.Commanders.Concat(deck.Library).DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase)
+        var cards = decks.SelectMany(deck => deck.Commanders.Concat(deck.Library))
+            .DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        var lines = cards
             .SelectMany(card => card.Lines)
             .Where(line => line.Status is GoldfishLineStatus.PartlyRead or GoldfishLineStatus.Unread)
             .Select(line => line.Text)
@@ -42,6 +48,6 @@ internal static class GoldfishBrief
             }
         }
 
-        return GoldfishReadingBrief.Build(deck, rules);
+        return GoldfishReadingBrief.Build(cards, rules);
     }
 }

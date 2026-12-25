@@ -632,7 +632,8 @@ public sealed class GoldfishToolTests
             CancellationToken cancellationToken = default) => service.PrepareTableAsync(deckSources, cancellationToken);
 
         public Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("The simulator must not start.");
+            CancellationToken cancellationToken = default, IReadOnlyList<GoldfishReadingResult>? readings = null) =>
+            throw new InvalidOperationException("The simulator must not start.");
 
         public Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
             CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>

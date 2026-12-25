@@ -12,6 +12,13 @@ public sealed record GoldfishReadingResult
     /// <summary>Validated readings, empty if any errors occurred.</summary>
     public IReadOnlyList<GoldfishReading> Readings { get; }
 
+    /// <summary>Returns only the readings for the given card names, preserving validation errors.</summary>
+    public GoldfishReadingResult ForCards(IEnumerable<string> names)
+    {
+        var cards = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new GoldfishReadingResult(Readings.Where(reading => cards.Contains(reading.Card)).ToArray(), Errors);
+    }
+
     /// <summary>Validation errors with JSON locations.</summary>
     public IReadOnlyList<string> Errors { get; }
 }

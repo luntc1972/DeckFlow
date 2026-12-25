@@ -102,9 +102,25 @@ public sealed class GoldfishPodService(
 
     /// <inheritdoc />
     public async Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, IReadOnlyList<GoldfishReadingResult>? readings = null)
     {
-        var decks = prepared.Select(deck => deck.Deck).ToArray();
+        if (readings is not null && readings.Count != prepared.Count)
+        {
+            throw new ArgumentException("Supply readings for each prepared deck.", nameof(readings));
+        }
+
+        var warnings = prepared.SelectMany(deck => deck.Warnings).ToList();
+        var decks = new GoldfishDeck[prepared.Count];
+        for (int seat = 0; seat < prepared.Count; seat++)
+        {
+            var deck = prepared[seat].Deck;
+            var applied = readings is null ? null : GoldfishReadingApplicator.Apply(deck, readings[seat]);
+            decks[seat] = applied?.Deck ?? deck;
+            if (applied is not null)
+            {
+                warnings.AddRange(applied.Warnings);
+            }
+        }
         var report = await Task.Run(() => TableSimulator.Run(decks, options, cancellationToken), cancellationToken).ConfigureAwait(false);
         var seats = report.Seats.Select((seat, position) => seat with
         {
@@ -113,7 +129,7 @@ public sealed class GoldfishPodService(
             ReadShare = decks[position].Coverage.Share,
         }).ToArray();
         return new GoldfishTableResult(report with { Seed = options.Seed, Seats = seats },
-            prepared.SelectMany(deck => deck.Warnings).Distinct().ToArray());
+            warnings.Distinct().ToArray());
     }
 
     /// <inheritdoc />

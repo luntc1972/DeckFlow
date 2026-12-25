@@ -8,17 +8,18 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
 {
     private readonly string _path = Path.Combine(dataDirectory, "goldfish-card-readings.json");
 
-    internal sealed record Selection(GoldfishReadingResult Readings, string? NewContents, string? OriginalContents);
+    internal sealed record Selection(IReadOnlyList<GoldfishReadingResult> Readings, string? NewContents, string? OriginalContents);
 
     private sealed record Entry(GoldfishReading Reading, JsonElement Json, string OracleHash)
     {
         internal (string Card, string Line) Key => (Reading.Card.ToUpperInvariant(), GoldfishReadingReader.NormalizeLine(Reading.Line));
     }
 
-    internal async Task<Selection> SelectAsync(GoldfishDeck deck, string? importPath, List<string> warnings, CancellationToken cancellationToken)
+    internal async Task<Selection> SelectAsync(IReadOnlyList<GoldfishDeck> decks, string? importPath, List<string> warnings,
+        CancellationToken cancellationToken)
     {
-        var cards = deck.Commanders.Concat(deck.Library).DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(card => card.Name, card => card.ComputeOracleHash(), StringComparer.OrdinalIgnoreCase);
+        var cards = decks.Select(deck => deck.Commanders.Concat(deck.Library).DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(card => card.Name, card => card.ComputeOracleHash(), StringComparer.OrdinalIgnoreCase)).ToArray();
         var imported = new List<Entry>();
         if (importPath is not null)
         {
@@ -26,13 +27,32 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             {
                 string json = await ReadBoundedAsync(importPath, cancellationToken).ConfigureAwait(false);
                 var result = RequireValid(json);
-                var application = GoldfishReadingApplicator.Apply(deck, result);
-                var accepted = application.AcceptedReadings.ToHashSet();
-                warnings.AddRange(application.Warnings);
                 using var document = JsonDocument.Parse(json);
-                imported.AddRange(document.RootElement.EnumerateArray().Zip(result.Readings)
-                    .Where(pair => accepted.Contains(pair.Second))
-                    .Select(pair => new Entry(pair.Second, pair.First.Clone(), cards[pair.Second.Card])));
+                var entries = document.RootElement.EnumerateArray().Zip(result.Readings).ToArray();
+                var accepted = new Dictionary<GoldfishReading, string>();
+                var importWarnings = new List<string>();
+                for (int seat = 0; seat < decks.Count; seat++)
+                {
+                    var seatCards = cards[seat];
+                    var seatReadings = decks.Count == 1 ? result : result.ForCards(seatCards.Keys);
+                    var application = GoldfishReadingApplicator.Apply(decks[seat], seatReadings);
+                    importWarnings.AddRange(application.Warnings);
+                    foreach (var reading in application.AcceptedReadings)
+                    {
+                        accepted.TryAdd(reading, seatCards[reading.Card]);
+                    }
+                }
+
+                warnings.AddRange(decks.Count == 1 ? importWarnings : importWarnings.Distinct());
+                if (decks.Count > 1)
+                {
+                    warnings.AddRange(result.Readings.Select(reading => reading.Card).Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Where(name => !cards.Any(seatCards => seatCards.ContainsKey(name)))
+                        .Select(name => $"{name}: card is not in any deck."));
+                }
+
+                imported.AddRange(entries.Where(pair => accepted.ContainsKey(pair.Second))
+                    .Select(pair => new Entry(pair.Second, pair.First.Clone(), accepted[pair.Second])));
             }
             catch (Exception exception) when (IsFileError(exception))
             {
@@ -60,7 +80,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             }
         }
 
-        foreach (var entry in saved.Where(entry => cards.ContainsKey(entry.Reading.Card) && !MatchesCurrentText(entry)))
+        foreach (var entry in saved.Where(entry => cards.Any(seat => seat.ContainsKey(entry.Reading.Card)) && !cards.Any(seat => MatchesCurrentText(entry, seat))))
         {
             warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed.");
         }
@@ -87,11 +107,12 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             }
         }
 
-        var active = merged.Values.Where(MatchesCurrentText).Select(entry => entry.Json);
-        return new(RequireValid(ReadingsJson(active)), newContents, original);
+        var active = cards.Select(seat => RequireValid(ReadingsJson(merged.Values
+            .Where(entry => MatchesCurrentText(entry, seat)).Select(entry => entry.Json)))).ToArray();
+        return new(active, newContents, original);
 
-        bool MatchesCurrentText(Entry entry) =>
-            cards.TryGetValue(entry.Reading.Card, out string? currentHash)
+        static bool MatchesCurrentText(Entry entry, Dictionary<string, string> seat) =>
+            seat.TryGetValue(entry.Reading.Card, out string? currentHash)
             && string.Equals(entry.OracleHash, currentHash, StringComparison.OrdinalIgnoreCase);
     }
 
