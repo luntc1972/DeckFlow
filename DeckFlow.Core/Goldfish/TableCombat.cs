@@ -22,7 +22,7 @@ internal static class TableCombat
         Span<int> blocks = attackers.Length <= 128 ? stackalloc int[attackers.Length] : new int[attackers.Length];
         for (int offset = 1; offset < TableGame.SeatCount; offset++)
         {
-            Seat opponent = game.Seats[game.Order[(start + offset) % TableGame.SeatCount]];
+            Seat opponent = game.SeatAtOffset(start, offset);
             if (opponent.Loss is not null || (defender is not null && opponent.Life >= defender.Life))
             {
                 continue;
@@ -64,9 +64,7 @@ internal static class TableCombat
 
         foreach (Permanent creature in declared)
         {
-            GoldfishEffects.Apply(attacker.Player, creature.Card, Trigger.SelfAttack, creature);
-            attacker.Player.Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
-            attacker.Player.CommanderEnteredOrAttacked(creature);
+            attacker.Player.FireAttackTriggers(creature);
             if (attacker.Loss is not null || defender.Loss is not null)
             {
                 return;
@@ -131,7 +129,7 @@ internal static class TableCombat
         int toxic = 0;
         foreach (Effect effect in creature.Card.Effects)
         {
-            if (creature.Charge >= effect.MinimumCharge)
+            if (creature.IsActive(effect))
             {
                 infect |= effect.Kind == EffectKind.Infect;
                 lifelink |= effect.Kind == EffectKind.Lifelink;
@@ -191,7 +189,7 @@ internal static class TableCombat
             }
         }
 
-        return life >= defender.Life + lifeGain || poison >= TableGame.PoisonLimit;
+        return life >= defender.Life + lifeGain || poison >= PodRules.LethalPoison;
     }
 
     private static void AssignBlocks(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers, Span<int> blocks)

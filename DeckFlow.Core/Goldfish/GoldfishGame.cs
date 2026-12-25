@@ -224,7 +224,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 assignedPower += power;
             }
 
-            if ((assignedPower >= target.Life || assignedPoison + target.Poison >= GoldfishRival.LethalPoison)
+            if ((assignedPower >= target.Life || assignedPoison + target.Poison >= PodRules.LethalPoison)
                 && targetIndex < rivals.Length - 1)
             {
                 targetIndex++;
@@ -240,9 +240,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 return;
             }
 
-            GoldfishEffects.Apply(player, creature.Card, Trigger.SelfAttack, creature);
-            player.Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
-            player.CommanderEnteredOrAttacked(creature);
+            player.FireAttackTriggers(creature);
         }
 
         List<(GoldfishPlayer.Permanent Token, GoldfishRival Target)>? extraAttackers = null;
@@ -319,7 +317,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
                     if (power > 0)
                     {
                         target.Poison += toxic + (infect ? power : 0);
-                        if (target.Poison >= GoldfishRival.LethalPoison)
+                        if (target.Poison >= PodRules.LethalPoison)
                         {
                             method = Outcome.Combat;
                         }
@@ -387,7 +385,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             var (lifeDamage, poisonDamage, damage) = DamageEstimate(attacker, Math.Max(0, GoldfishEffects.Power(player, attacker)));
             life += lifeDamage;
             poison += poisonDamage;
-            if (life >= target.Life || poison >= GoldfishRival.LethalPoison
+            if (life >= target.Life || poison >= PodRules.LethalPoison
                 || (player.IsCommander(attacker.Id)
                     && damage + target.CommanderDamage[attacker.Id] >= PodRules.CommanderDamage))
             {
@@ -401,7 +399,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     private static bool IsLethal(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, GoldfishRival rival, int power)
     {
         var (life, poison, damage) = DamageEstimate(attacker, Math.Max(0, power));
-        return life >= rival.Life || poison + rival.Poison >= GoldfishRival.LethalPoison
+        return life >= rival.Life || poison + rival.Poison >= PodRules.LethalPoison
             || (player.IsCommander(attacker.Id)
                 && damage + rival.CommanderDamage[attacker.Id] >= PodRules.CommanderDamage);
     }
@@ -425,7 +423,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         int amount = 0;
         foreach (var effect in permanent.Card.Effects)
         {
-            if (effect.Kind == kind && permanent.Charge >= effect.MinimumCharge)
+            if (effect.Kind == kind && permanent.IsActive(effect))
             {
                 amount += effect.Amount;
             }

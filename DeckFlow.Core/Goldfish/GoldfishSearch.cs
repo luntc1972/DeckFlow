@@ -71,7 +71,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             int id = chosen[i];
             if (i < spell.LandsToBattlefield)
             {
-                _player.EnterLand(id, spell.SearchedLandsEnterTapped || !_player.Card(id).EntersUntapped);
+                _player.EnterLand(id, spell.SearchedLandsEnterTapped);
             }
             else
             {
@@ -218,7 +218,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             case Destination.Battlefield:
                 if (card.IsLand)
                 {
-                    _player.EnterLand(id, tutor.EntersTapped || !card.EntersUntapped);
+                    _player.EnterLand(id, tutor.EntersTapped);
                 }
                 else
                 {

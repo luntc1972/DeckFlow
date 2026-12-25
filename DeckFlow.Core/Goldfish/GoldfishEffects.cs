@@ -222,7 +222,7 @@ internal static class GoldfishEffects
             foreach (Effect effect in permanent.Card.Effects)
             {
                 if (effect.Trigger == Trigger.Continuous && effect.Kind == EffectKind.TeamPump
-                    && permanent.Charge >= effect.MinimumCharge && PumpApplies(effect, attacker, permanent))
+                    && permanent.IsActive(effect) && PumpApplies(effect, attacker, permanent))
                 {
                     power += toughness ? effect.TableToughness ?? effect.Amount : effect.Amount;
                 }

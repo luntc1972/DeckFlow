@@ -82,7 +82,7 @@ internal sealed class GoldfishPolicy
             && (best < 0 || (_player.Card(best).LandMana.Colors & ~(colors | _player.Card(top).LandMana.Colors)) == 0))
         {
             _player.RemoveTop();
-            _player.EnterLand(top, !_player.Card(top).EntersUntapped);
+            _player.EnterLand(top);
             return true;
         }
 
@@ -131,7 +131,7 @@ internal sealed class GoldfishPolicy
         if (best >= 0)
         {
             _player.Hand.Remove(best);
-            _player.EnterLand(best, tapped || !_player.Card(best).EntersUntapped);
+            _player.EnterLand(best, tapped);
         }
 
         return best >= 0;

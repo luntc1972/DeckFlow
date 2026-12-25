@@ -228,7 +228,7 @@ internal static class TableRemoval
         int start = Array.IndexOf(game.Order, caster.Position);
         for (int offset = 1; offset < TableGame.SeatCount; offset++)
         {
-            Seat opponent = game.Seats[game.Order[(start + offset) % TableGame.SeatCount]];
+            Seat opponent = game.SeatAtOffset(start, offset);
             if (opponent.Loss is not null)
             {
                 continue;

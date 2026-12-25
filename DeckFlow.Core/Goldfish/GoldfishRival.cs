@@ -43,9 +43,8 @@ internal sealed class GoldfishRival
     }
 
     internal double Life { get; set; } = PodRules.StartingLife;
-    internal const int LethalPoison = 10;
     internal int Poison { get; set; }
-    internal bool Alive => Life > 0 && Poison < LethalPoison;
+    internal bool Alive => Life > 0 && Poison < PodRules.LethalPoison;
     internal int[] CommanderDamage { get; } = new int[2];
     internal int WinTurn { get; set; }
     internal int Pressure { get; set; }

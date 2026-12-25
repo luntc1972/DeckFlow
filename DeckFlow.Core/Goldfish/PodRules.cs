@@ -6,6 +6,7 @@ internal static class PodRules
     internal const int TurnLimit = 20;
     internal const int StartingLife = 40;
     internal const int CommanderDamage = 21;
+    internal const int LethalPoison = 10;
     internal const int CommanderTax = 2;
     internal const int RivalLibrarySize = 99;
     internal const int Rivals = 3;

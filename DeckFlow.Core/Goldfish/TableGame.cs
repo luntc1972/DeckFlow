@@ -7,7 +7,6 @@ internal sealed partial class TableGame
     internal const int SeatCount = 4;
     private const int OrderStream = 16;
     private const int FirstDeckStream = 17;
-    internal const int PoisonLimit = 10;
 
     internal readonly record struct LifeChange(int Seat, double Amount, int? Source, TableLossCause Cause);
 
@@ -94,6 +93,8 @@ internal sealed partial class TableGame
 
     internal Seat[] Seats { get; }
     internal int[] Order { get; }
+
+    internal Seat SeatAtOffset(int start, int offset) => Seats[Order[(start + offset) % SeatCount]];
     internal int Turn { get; private set; }
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
@@ -282,7 +283,7 @@ internal sealed partial class TableGame
         RemoveDeaths(attacker, attackingDeaths);
         RemoveDeaths(defender, defendingDeaths);
 
-        if (defender.Life <= 0 || commanderLethal || defender.Poison >= PoisonLimit)
+        if (defender.Life <= 0 || commanderLethal || defender.Poison >= PodRules.LethalPoison)
         {
             Eliminate(defender, defender.Life <= 0 ? TableLossCause.Combat
                 : commanderLethal ? TableLossCause.CommanderDamage : TableLossCause.Poison, attacker.Position);
@@ -382,7 +383,7 @@ internal sealed partial class TableGame
         int index = Array.IndexOf(Order, controller.Position);
         for (int offset = 1; offset < SeatCount; offset++)
         {
-            Seat seat = Seats[Order[(index + offset) % SeatCount]];
+            Seat seat = SeatAtOffset(index, offset);
             if (seat.Loss is not null)
             {
                 continue;
@@ -416,7 +417,7 @@ internal sealed partial class TableGame
     {
         foreach (Seat seat in Seats)
         {
-            if (seat != source && seat.Loss is null && seat.Poison > 0 && ++seat.Poison >= PoisonLimit)
+            if (seat != source && seat.Loss is null && seat.Poison > 0 && ++seat.Poison >= PodRules.LethalPoison)
             {
                 Eliminate(seat, TableLossCause.Poison, source.Position);
             }

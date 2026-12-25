@@ -272,7 +272,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
     internal bool CanTapLegendaryCreature => player.AfterCombat && player.HasLegendaryCreatureMana
         && player.Board.Exists(source => source.Card.Effects.Any(effect =>
-            effect.Kind == EffectKind.LegendaryCreatureMana && source.Charge >= effect.MinimumCharge));
+            effect.Kind == EffectKind.LegendaryCreatureMana && source.IsActive(effect)));
 
     private void Refresh(ReadOnlySpan<int> unavailable = default)
     {

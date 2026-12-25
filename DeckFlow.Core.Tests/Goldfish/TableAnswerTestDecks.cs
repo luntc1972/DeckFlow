@@ -24,7 +24,7 @@ internal static class TableAnswerTestDecks
     {
         seat.Player.Hand.Clear();
         seat.Player.Hand.Add(hand);
-        seat.Player.EnterLand(land, tapped: false);
+        seat.Player.EnterLand(land, forceTapped: false);
         return seat.Player.Board[^1];
     }
 

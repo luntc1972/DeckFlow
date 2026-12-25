@@ -158,10 +158,10 @@ public sealed class TableAnswerTests
             try
             {
                 Prepare(seat, 1, 2);
-                player.EnterLand(5, tapped: false);
+                player.EnterLand(5, forceTapped: false);
                 if (extraLand)
                 {
-                    player.EnterLand(6, tapped: false);
+                    player.EnterLand(6, forceTapped: false);
                 }
 
                 player.Hand.AddRange([3, 4]);

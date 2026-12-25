@@ -12,6 +12,7 @@ internal sealed partial class GoldfishPlayer
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
         internal int Charge { get; set; }
+        internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
         internal bool Removed { get; set; }
         internal bool Creature => !Land && (LeavesAfterCombat || Card.IsCreature
             || (Card.Station?.CreatureTier is int tier && Charge >= tier));
@@ -334,7 +335,7 @@ internal sealed partial class GoldfishPlayer
         if (card.IsLand)
         {
             _remaining--;
-            EnterLand(id, tapped: true);
+            EnterLand(id, forceTapped: true);
         }
         else
         {
@@ -346,15 +347,17 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void EnterLand(int id, bool tapped)
+    internal void EnterLand(int id, bool forceTapped = false)
     {
+        GoldfishCard card = Card(id);
+        bool tapped = forceTapped || !card.EntersUntapped;
         if (tapped && _hasUntappedLands && Board.Exists(source => source.Card.Effects.Any(effect =>
-            effect.Kind == EffectKind.UntappedLands && source.Charge >= effect.MinimumCharge)))
+            effect.Kind == EffectKind.UntappedLands && source.IsActive(effect))))
         {
             tapped = false;
         }
 
-        Board.Add(new Permanent(Card(id), id, Driver.Turn, true, tapped, 0));
+        Board.Add(new Permanent(card, id, Driver.Turn, true, tapped, 0));
         Fire(Trigger.Landfall);
     }
 
@@ -627,7 +630,7 @@ internal sealed partial class GoldfishPlayer
 
     internal bool CanPlayLandFromTop() => _hasLandsFromTop && Board.Any(permanent =>
         !permanent.Land && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop
-            && effect.MinimumCharge <= permanent.Charge));
+            && permanent.IsActive(effect)));
 
     internal int TopCard => _remaining == 0 ? -1 : _library[_remaining - 1];
 

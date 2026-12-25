@@ -64,7 +64,7 @@ internal sealed partial class GoldfishPlayer
                     or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
                 || (source != subject && (effect.Trigger, trigger) is
                     (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
-            if (matches && source.Charge >= effect.MinimumCharge)
+            if (matches && source.IsActive(effect))
             {
                 _triggers!.Enqueue(this, source, index, subject, amount);
             }
@@ -112,7 +112,7 @@ internal sealed partial class GoldfishPlayer
         foreach (var source in permanents)
         {
             if (source.Card.Effects.Any(effect => effect.Kind == EffectKind.DoubleProliferate
-                && source.Charge >= effect.MinimumCharge))
+                && source.IsActive(effect)))
             {
                 repetitions *= 2;
                 if (repetitions >= GoldfishTriggerQueue.Limit)
@@ -161,6 +161,13 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    internal void FireAttackTriggers(Permanent creature)
+    {
+        GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature);
+        Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
+        CommanderEnteredOrAttacked(creature);
+    }
+
     internal void CommanderEnteredOrAttacked(Permanent commander)
     {
         if (_hasCommanderEvents && IsCommander(commander.Id))
@@ -201,7 +208,7 @@ internal sealed partial class GoldfishPlayer
         var exile = _playableExile!;
         int id = exile[index];
         exile.RemoveAt(index);
-        EnterLand(id, !Card(id).EntersUntapped);
+        EnterLand(id);
         return true;
     }
 
@@ -233,7 +240,7 @@ internal sealed partial class GoldfishPlayer
             GoldfishCard card = Card(id);
             if (card.IsLand)
             {
-                EnterLand(id, !card.EntersUntapped);
+                EnterLand(id);
             }
             else if (card.IsPermanent)
             {
@@ -270,7 +277,7 @@ internal sealed partial class GoldfishPlayer
                 break;
             }
 
-            EnterLand(id, tapped || !Card(id).EntersUntapped);
+            EnterLand(id, tapped);
         }
     }
 
@@ -414,7 +421,7 @@ internal sealed partial class GoldfishPlayer
             foreach (Effect effect in permanent.Card.Effects)
             {
                 if (effect.Kind == EffectKind.AdditionalLand && effect.Trigger == Trigger.Continuous
-                    && permanent.Charge >= effect.MinimumCharge)
+                    && permanent.IsActive(effect))
                 {
                     plays += effect.Amount;
                 }
