@@ -11,7 +11,11 @@ internal static class TableRemoval
         @"^\s*(destroy|exile) target (creature|artifact|enchantment|planeswalker|nonland permanent|permanent)( you don't control)?\.?\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal enum Kind { None, Unsupported, Creature, Artifact, Enchantment, Planeswalker, NonlandPermanent, Permanent }
+    private static readonly Regex CreatureSweep = new(
+        @"^\s*(destroy|exile) all creatures\.?(?:\s+they can't be regenerated\.)?\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal enum Kind { None, Unsupported, Creature, Artifact, Enchantment, Planeswalker, NonlandPermanent, Permanent, Sweep }
 
     internal readonly record struct Target(Seat? Owner, Permanent? Permanent, bool Exile)
     {
@@ -33,8 +37,13 @@ internal static class TableRemoval
         }
     }
 
-    internal static Kind Profile(string text, bool spell, bool targeted)
+    internal static Kind Profile(string text, bool spell, bool targeted, bool sweeper)
     {
+        if (spell && sweeper && CreatureSweep.IsMatch(text))
+        {
+            return Kind.Sweep;
+        }
+
         Match match = spell ? Targeting.Match(text) : Match.Empty;
         if (match.Success)
         {
@@ -49,7 +58,7 @@ internal static class TableRemoval
             };
         }
 
-        return targeted || text.Contains("destroy target ", StringComparison.OrdinalIgnoreCase)
+        return targeted || sweeper || text.Contains("destroy target ", StringComparison.OrdinalIgnoreCase)
             || text.Contains("exile target ", StringComparison.OrdinalIgnoreCase) ? Kind.Unsupported : Kind.None;
     }
 

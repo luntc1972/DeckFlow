@@ -347,18 +347,24 @@ internal sealed partial class GoldfishPlayer
         Fire(Trigger.Landfall);
     }
 
-    internal bool Cast(int id, bool free = false, TableRemoval.Target target = default)
+    internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false)
     {
         if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(Card(id)))
         {
             return false;
         }
 
-        if (Driver is TableGame.Seat table && Card(id).TableRemovalKind != TableRemoval.Kind.None)
+        GoldfishCard spell = Card(id);
+        if (Driver is TableGame.Seat table && spell.TableRemovalKind == TableRemoval.Kind.Sweep && !table.CanSweep && !paidSweep)
+        {
+            return false;
+        }
+
+        if (Driver is TableGame.Seat caster && spell.TableRemovalKind is not (TableRemoval.Kind.None or TableRemoval.Kind.Sweep))
         {
             if (target.Permanent is null)
             {
-                target = table.FindRemoval(Card(id));
+                target = caster.FindRemoval(spell);
             }
 
             if (target.Permanent is null)
@@ -450,7 +456,14 @@ internal sealed partial class GoldfishPlayer
             CommanderEnteredOrAttacked(permanent);
         }
 
-        if (!card.IsPermanent && card.IsSweeper && !Driver.Finished)
+        if (Driver is TableGame.Seat table)
+        {
+            if (card.TableRemovalKind == TableRemoval.Kind.Sweep && !Driver.Finished)
+            {
+                table.Sweep(card.TableExile);
+            }
+        }
+        else if (!card.IsPermanent && card.IsSweeper && !Driver.Finished)
         {
             Driver.SweepBattlefield();
         }

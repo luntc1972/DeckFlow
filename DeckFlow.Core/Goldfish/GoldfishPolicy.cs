@@ -172,7 +172,7 @@ internal sealed class GoldfishPolicy
         if (Driver is TableGame.Seat table && spell.TableRemovalKind != TableRemoval.Kind.None)
         {
             target = table.FindRemoval(spell);
-            if (target.Permanent is null)
+            if (spell.TableRemovalKind == TableRemoval.Kind.Sweep ? !table.CanSweep : target.Permanent is null)
             {
                 return false;
             }
@@ -184,7 +184,7 @@ internal sealed class GoldfishPolicy
             return false;
         }
 
-        _player.Cast(best, target: target);
+        _player.Cast(best, target: target, paidSweep: spell.TableRemovalKind == TableRemoval.Kind.Sweep);
         return true;
     }
 
@@ -468,6 +468,11 @@ internal sealed class GoldfishPolicy
     {
         if (Driver is TableGame.Seat table && card.TableRemovalKind != TableRemoval.Kind.None)
         {
+            if (card.TableRemovalKind == TableRemoval.Kind.Sweep)
+            {
+                return table.CanSweep ? 800 : 0;
+            }
+
             return table.FindRemoval(card).Permanent is null ? 0 : 550;
         }
         if (!card.IsPermanent && card.IsSweeper)

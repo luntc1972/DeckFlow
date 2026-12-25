@@ -199,7 +199,7 @@ public static partial class GoldfishCardProfiler
             IsTargetedRemoval = targeted,
             TablePlaneswalker = HasWord(type, "Planeswalker"),
             TableExile = text.TrimStart().StartsWith("exile ", StringComparison.OrdinalIgnoreCase),
-            TableRemovalKind = TableRemoval.Profile(text, !permanent, targeted),
+            TableRemovalKind = TableRemoval.Profile(text, !permanent, targeted, sweeper),
             IsDestroyRemoval = targeted && HasWord(text, "Destroy"),
             IsSweeper = sweeper,
             Answers = answers,

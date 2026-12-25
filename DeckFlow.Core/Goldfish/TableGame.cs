@@ -29,6 +29,11 @@ internal sealed class TableGame
         internal int Poison { get; set; }
         internal TableLoss? Loss { get; set; }
         internal bool MainPhase { get; set; }
+        internal int SweepersCast { get; set; }
+        internal int SweepersSuffered { get; set; }
+        internal int CommanderRemovals { get; private set; }
+        internal bool CanSweep => CanCastInteraction && _game.IsSweepWorthwhile(this);
+        internal void Sweep(bool exile) => _game.Sweep(this, exile);
         internal bool CanCastInteraction => MainPhase && !_game._queue.IsResolving && Loss is null && !_game.Finished;
         internal TableRemoval.Target FindRemoval(GoldfishCard card) => CanCastInteraction ? TableRemoval.Find(_game, this, card) : default;
         internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
@@ -52,7 +57,7 @@ internal sealed class TableGame
 
         // Answers and combo attempts wait for ticket 4d.
         bool IGoldfishDriver.ShouldHoldAnswers => false;
-        bool IGoldfishDriver.CanSweep => false;
+        bool IGoldfishDriver.CanSweep => CanSweep;
         bool IGoldfishDriver.CanAttemptCombos => false;
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
@@ -60,7 +65,7 @@ internal sealed class TableGame
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces) => false;
         void IGoldfishDriver.WinByCombo() { }
         void IGoldfishDriver.SweepBattlefield() { }
-        void IGoldfishDriver.RecordCommanderRemoval() { }
+        void IGoldfishDriver.RecordCommanderRemoval() => CommanderRemovals++;
     }
 
     private readonly GoldfishTriggerQueue _queue;
@@ -274,6 +279,79 @@ internal sealed class TableGame
             Eliminate(defender, defender.Life <= 0 ? TableLossCause.Combat
                 : commanderLethal ? TableLossCause.CommanderDamage : TableLossCause.Poison, attacker.Position);
             defender.Player.LeaveTable();
+        }
+        _queue.Resolve();
+    }
+
+    private bool IsSweepWorthwhile(Seat caster)
+    {
+        int ownPower = 0;
+        int enemyPower = 0;
+        bool enemyCreature = false;
+        foreach (Seat seat in Seats)
+        {
+            if (seat.Loss is not null)
+            {
+                continue;
+            }
+
+            foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
+            {
+                if (!permanent.Creature)
+                {
+                    continue;
+                }
+
+                int power = Math.Max(0, GoldfishEffects.Power(seat.Player, permanent));
+                if (seat == caster)
+                {
+                    ownPower += power;
+                }
+                else
+                {
+                    enemyCreature = true;
+                    enemyPower += power;
+                }
+            }
+        }
+
+        return enemyCreature && enemyPower >= 2L * ownPower;
+    }
+
+    private void Sweep(Seat caster, bool exile)
+    {
+        var victims = new List<GoldfishPlayer.Permanent>?[SeatCount];
+        foreach (int position in Order)
+        {
+            Seat seat = Seats[position];
+            if (seat.Loss is not null)
+            {
+                continue;
+            }
+
+            foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
+            {
+                if (permanent.Creature)
+                {
+                    (victims[position] ??= []).Add(permanent);
+                }
+            }
+
+            if (!exile && victims[position] is { } dying)
+            {
+                seat.Player.QueueCreatureDeaths(dying);
+            }
+        }
+
+        caster.SweepersCast++;
+        foreach (int position in Order)
+        {
+            if (victims[position] is { } dying)
+            {
+                Seat seat = Seats[position];
+                seat.SweepersSuffered++;
+                RemoveDeaths(seat, dying);
+            }
         }
         _queue.Resolve();
     }
