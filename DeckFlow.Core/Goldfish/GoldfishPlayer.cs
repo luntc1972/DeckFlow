@@ -28,7 +28,7 @@ internal sealed partial class GoldfishPlayer
         internal bool LeavesAfterCombat { get; init; }
     }
 
-    private readonly GoldfishCard[] _cards;
+    private readonly IReadOnlyList<GoldfishCard> _cards;
     private readonly int[] _library;
     private readonly bool _hasLandsFromTop;
     private readonly bool _hasUntappedLands;
@@ -45,41 +45,38 @@ internal sealed partial class GoldfishPlayer
         GoldfishTriggerQueue? triggers = null)
     {
         Driver = driver;
-        _cards = deck.Commanders.Concat(deck.Library).ToArray();
-        _hasCommanderEvents = _cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
-        _hasFirstChargeEvents = _cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
-        if (_cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop)))
+        GoldfishDeckFacts facts = deck.Facts;
+        _cards = facts.Cards;
+        _hasCommanderEvents = facts.HasCommanderEvents;
+        _hasFirstChargeEvents = facts.HasFirstChargeEvents;
+        if (facts.HasPlayableExile)
         {
             _playableExile = new();
         }
 
         _triggers = triggers;
-        if (_triggers is null && _cards.Any(card => card.Effects.Any(effect =>
-            effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
-                or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.ClueSacrificed
-            || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
-                && effect.Trigger is not (Trigger.Resolution or Trigger.Activation)))))
+        if (_triggers is null && facts.NeedsTriggerQueue)
         {
             _triggers = new();
         }
 
-        _hasAdditionalLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
-        _hasUntappedLands = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.UntappedLands));
-        HasLegendaryCreatureMana = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LegendaryCreatureMana));
-        HasConvoke = _cards.Any(card => card.HasConvoke);
-        HasCycling = _cards.Any(card => card.CyclingCost is not null);
-        HasCreatureTapActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
-        _hasLandsFromTop = _cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
-        HasCombatKeywords = _cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
-        HasActivations = _cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
-        BatchDeaths = _cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
+        _hasAdditionalLands = facts.HasAdditionalLands;
+        _hasUntappedLands = facts.HasUntappedLands;
+        HasLegendaryCreatureMana = facts.HasLegendaryCreatureMana;
+        HasConvoke = facts.HasConvoke;
+        HasCycling = facts.HasCycling;
+        HasCreatureTapActivations = facts.HasCreatureTapActivations;
+        _hasLandsFromTop = facts.HasLandsFromTop;
+        HasCombatKeywords = facts.HasCombatKeywords;
+        HasActivations = facts.HasActivations;
+        BatchDeaths = facts.BatchDeaths;
         _casts = new int[deck.Commanders.Count];
         _library = new int[deck.Library.Count];
         _shuffle = shuffle;
         _script = script;
         PolicyRandom = policy;
         Mana = new GoldfishMana(this);
-        Policy = new GoldfishPolicy(this, deck.Combos);
+        Policy = new GoldfishPolicy(this, facts.ComboAttempts);
     }
 
     internal IGoldfishDriver Driver { get; }

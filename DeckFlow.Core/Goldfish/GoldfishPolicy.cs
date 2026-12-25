@@ -9,10 +9,10 @@ internal sealed class GoldfishPolicy
     private readonly GoldfishCombos _combos;
     private IGoldfishDriver Driver => _player.Driver;
 
-    internal GoldfishPolicy(GoldfishPlayer player, IReadOnlyList<GoldfishCombo> combos)
+    internal GoldfishPolicy(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts)
     {
         _player = player;
-        _combos = new GoldfishCombos(player, combos);
+        _combos = new GoldfishCombos(player, attempts);
         Search = new GoldfishSearch(player, this, _combos);
     }
 

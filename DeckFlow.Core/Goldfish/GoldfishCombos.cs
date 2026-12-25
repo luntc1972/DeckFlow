@@ -2,15 +2,15 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombo> combos)
+internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts)
 {
-    private sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge);
+    internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge);
 
-    private readonly IReadOnlyList<Attempt> _attempts = combos.Count == 0 ? [] : BuildAttempts(player.Cards, combos);
+    private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
     private readonly List<Symbol> _symbols = new(12);
 
-    private static IReadOnlyList<Attempt> BuildAttempts(IReadOnlyList<GoldfishCard> cards, IReadOnlyList<GoldfishCombo> combos)
+    internal static IReadOnlyList<Attempt> BuildAttempts(IReadOnlyList<GoldfishCard> cards, IReadOnlyList<GoldfishCombo> combos)
     {
         var attempts = new List<Attempt>();
         foreach (GoldfishCombo combo in combos)
@@ -35,7 +35,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             }
         }
 
-        return attempts;
+        return attempts.AsReadOnly();
     }
 
     internal bool IsPiece(string name)

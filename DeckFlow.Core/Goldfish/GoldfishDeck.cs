@@ -29,7 +29,10 @@ public sealed record GoldfishDeck
             .Select(card => card.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray());
+        Facts = new GoldfishDeckFacts(this);
     }
+
+    internal GoldfishDeckFacts Facts { get; }
 
     /// <summary>Cards that start in the command zone.</summary>
     public IReadOnlyList<GoldfishCard> Commanders { get; }
