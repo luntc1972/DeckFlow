@@ -20,7 +20,7 @@ internal static class TableCombat
         bool lethal = false;
         int start = Array.IndexOf(game.Order, attacker.Position);
         Span<int> blocks = attackers.Length <= 128 ? stackalloc int[attackers.Length] : new int[attackers.Length];
-        for (int offset = 1; offset < TableGame.SeatCount; offset++)
+        for (int offset = 1; offset < TableSimulator.SeatCount; offset++)
         {
             Seat opponent = game.SeatAtOffset(start, offset);
             if (opponent.Loss is not null || (defender is not null && opponent.Life >= defender.Life))

@@ -78,13 +78,13 @@ public sealed class GoldfishPodService(
     public async Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources,
         CancellationToken cancellationToken = default)
     {
-        if (deckSources.Count != 4)
+        if (deckSources.Count != TableSimulator.SeatCount)
         {
             throw new ArgumentException("A goldfish table needs four decks.", nameof(deckSources));
         }
 
         string[] positions = ["first", "second", "third", "fourth"];
-        var prepared = new List<GoldfishPreparedDeck>(4);
+        var prepared = new List<GoldfishPreparedDeck>(TableSimulator.SeatCount);
         for (int seat = 0; seat < deckSources.Count; seat++)
         {
             try

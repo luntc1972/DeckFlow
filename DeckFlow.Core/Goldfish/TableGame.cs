@@ -4,7 +4,6 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class TableGame
 {
-    internal const int SeatCount = 4;
     private const int OrderStream = 16;
     private const int FirstDeckStream = 17;
 
@@ -138,13 +137,13 @@ internal sealed partial class TableGame
     internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null, GoldfishScript? script = null)
     {
         _queue = new GoldfishTriggerQueue(shared: true, afterDrain: CheckOutcome);
-        Seats = new Seat[SeatCount];
+        Seats = new Seat[TableSimulator.SeatCount];
         for (int position = 0; position < Seats.Length; position++)
         {
             Seats[position] = new Seat(this, decks[position], position, seed, index, script);
         }
 
-        Order = order ?? Enumerable.Range(0, SeatCount).ToArray();
+        Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
         if (order is null)
         {
             PodRules.Stream(seed, index, OrderStream).Shuffle(Order);
@@ -154,7 +153,7 @@ internal sealed partial class TableGame
     internal Seat[] Seats { get; }
     internal int[] Order { get; }
 
-    internal Seat SeatAtOffset(int start, int offset) => Seats[Order[(start + offset) % SeatCount]];
+    internal Seat SeatAtOffset(int start, int offset) => Seats[Order[(start + offset) % TableSimulator.SeatCount]];
     internal int Turn { get; private set; }
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
@@ -298,7 +297,7 @@ internal sealed partial class TableGame
 
     private int? Drain(Seat controller, bool singleTarget, int amount)
     {
-        Span<LifeChange> changes = stackalloc LifeChange[SeatCount - 1];
+        Span<LifeChange> changes = stackalloc LifeChange[TableSimulator.SeatCount - 1];
         int count = 0;
         if (singleTarget)
         {
@@ -389,7 +388,7 @@ internal sealed partial class TableGame
 
     private void Sweep(Seat caster, TableRemoval.Interaction removal)
     {
-        var victims = new List<GoldfishPlayer.Permanent>?[SeatCount];
+        var victims = new List<GoldfishPlayer.Permanent>?[TableSimulator.SeatCount];
         foreach (int position in Order)
         {
             Seat seat = Seats[position];
@@ -441,7 +440,7 @@ internal sealed partial class TableGame
         Seat? target = null;
         int best = int.MinValue;
         int index = Array.IndexOf(Order, controller.Position);
-        for (int offset = 1; offset < SeatCount; offset++)
+        for (int offset = 1; offset < TableSimulator.SeatCount; offset++)
         {
             Seat seat = SeatAtOffset(index, offset);
             if (seat.Loss is not null)

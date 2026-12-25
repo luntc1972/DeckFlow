@@ -42,7 +42,7 @@ internal static class GoldfishTool
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
             string[] decks = parsed.GetValueForOption(deck) ?? [];
-            if (decks.Length is not (1 or 4))
+            if (decks.Length is not (1 or TableSimulator.SeatCount))
             {
                 throw new AgentToolInputException("--deck requires one or four decks.");
             }
@@ -52,7 +52,7 @@ internal static class GoldfishTool
                 throw new AgentToolInputException("--deck accepts at most one deck from stdin.");
             }
 
-            if (decks.Length == 4)
+            if (decks.Length == TableSimulator.SeatCount)
             {
                 (Option Option, string Name)[] unsupported =
                 [
@@ -84,9 +84,9 @@ internal static class GoldfishTool
             }
 
             int gameCount = parsed.GetValueForOption(games);
-            if (gameCount is < 100 or > 20_000)
+            if (gameCount is < GoldfishOptions.MinimumGames or > GoldfishOptions.MaximumGames)
             {
-                throw new AgentToolInputException(decks.Length == 4
+                throw new AgentToolInputException(decks.Length == TableSimulator.SeatCount
                     ? "--games must be between 100 and 20,000."
                     : "Goldfish games must be between 100 and 20,000.");
             }
@@ -104,39 +104,59 @@ internal static class GoldfishTool
                 Seed = parsed.GetValueForOption(seed),
                 RivalDelay = delay,
             };
-            if (decks.Length == 4)
+            if (decks.Length == TableSimulator.SeatCount)
             {
                 var table = new TableOptions { Games = options.Games, Seed = options.Seed };
                 return await RunTableAsync(decks, table, services, context.Stdin, brief, importPath, ignoreSaved, cancellationToken)
                     .ConfigureAwait(false);
             }
 
-            var input = AgentDeckInput.Parse(decks[0], context.Stdin);
-            var deckSource = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
+            string deckSource = ReadDeckSource(decks[0], context.Stdin);
             var goldfish = services.GetRequiredService<IGoldfishPodService>();
             var prepared = await goldfish.PrepareAsync(deckSource, parsed.GetValueForOption(commander), cancellationToken).ConfigureAwait(false);
             if (brief)
             {
-                var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(GoldfishBrief)) ?? NullLogger.Instance;
-                string packet = await GoldfishBrief.BuildAsync(prepared.Deck, services.GetRequiredService<IMechanicLookupService>(),
-                    logger, cancellationToken).ConfigureAwait(false);
+                string packet = await BuildBriefAsync([prepared.Deck], services, cancellationToken).ConfigureAwait(false);
                 return new AgentToolOutcome(null, packet, prepared.Warnings, null);
             }
 
             var warnings = new List<string>();
-            GoldfishReadingFiles? files = ignoreSaved ? null : new(services.GetRequiredService<AgentToolHostOptions>().DataDir);
-            var selection = files is null ? null :
-                await files.SelectAsync([prepared.Deck], importPath, warnings, cancellationToken).ConfigureAwait(false);
-            var result = await goldfish.RunAsync(prepared, options, cancellationToken, selection?.Readings[0]).ConfigureAwait(false);
-            if (files is not null && selection is not null)
-            {
-                await files.SaveAsync(selection, warnings, cancellationToken).ConfigureAwait(false);
-            }
+            var result = await RunWithReadingsAsync([prepared.Deck], services, importPath, ignoreSaved, warnings,
+                selection => goldfish.RunAsync(prepared, options, cancellationToken, selection?.Readings[0]), cancellationToken).ConfigureAwait(false);
 
             return new AgentToolOutcome(new GoldfishData(result.Report, result.SkippedCombos),
                 GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).ToArray(), null);
         }, requiresKnowledge: false);
         return command;
+    }
+
+    private static string ReadDeckSource(string deck, TextReader stdin)
+    {
+        var input = AgentDeckInput.Parse(deck, stdin);
+        return input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
+    }
+
+    private static Task<string> BuildBriefAsync(IReadOnlyList<GoldfishDeck> decks, IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(GoldfishBrief)) ?? NullLogger.Instance;
+        return GoldfishBrief.BuildAsync(decks, services.GetRequiredService<IMechanicLookupService>(), logger, cancellationToken);
+    }
+
+    private static async Task<T> RunWithReadingsAsync<T>(IReadOnlyList<GoldfishDeck> decks, IServiceProvider services,
+        string? importPath, bool ignoreSaved, List<string> warnings, Func<GoldfishReadingFiles.Selection?, Task<T>> run,
+        CancellationToken cancellationToken)
+    {
+        GoldfishReadingFiles? files = ignoreSaved ? null : new(services.GetRequiredService<AgentToolHostOptions>().DataDir);
+        var selection = files is null ? null :
+            await files.SelectAsync(decks, importPath, warnings, cancellationToken).ConfigureAwait(false);
+        T result = await run(selection).ConfigureAwait(false);
+        if (files is not null && selection is not null)
+        {
+            await files.SaveAsync(selection, warnings, cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     private static async Task<AgentToolOutcome> RunTableAsync(string[] decks, TableOptions options, IServiceProvider services,
@@ -148,8 +168,7 @@ internal static class GoldfishTool
         {
             try
             {
-                var input = AgentDeckInput.Parse(decks[seat], stdin);
-                sources[seat] = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
+                sources[seat] = ReadDeckSource(decks[seat], stdin);
             }
             catch (Exception exception) when (exception is AgentToolInputException or IOException or UnauthorizedAccessException)
             {
@@ -171,21 +190,13 @@ internal static class GoldfishTool
         var preparedDecks = prepared.Select(deck => deck.Deck).ToArray();
         if (brief)
         {
-            var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(GoldfishBrief)) ?? NullLogger.Instance;
-            string packet = await GoldfishBrief.BuildAsync(preparedDecks, services.GetRequiredService<IMechanicLookupService>(),
-                logger, cancellationToken).ConfigureAwait(false);
+            string packet = await BuildBriefAsync(preparedDecks, services, cancellationToken).ConfigureAwait(false);
             return new AgentToolOutcome(null, packet, prepared.SelectMany(deck => deck.Warnings).Distinct().ToArray(), null);
         }
 
         var warnings = new List<string>();
-        GoldfishReadingFiles? files = ignoreSaved ? null : new(services.GetRequiredService<AgentToolHostOptions>().DataDir);
-        var selection = files is null ? null :
-            await files.SelectAsync(preparedDecks, importPath, warnings, cancellationToken).ConfigureAwait(false);
-        var result = await goldfish.RunTableAsync(prepared, options, cancellationToken, selection?.Readings).ConfigureAwait(false);
-        if (files is not null && selection is not null)
-        {
-            await files.SaveAsync(selection, warnings, cancellationToken).ConfigureAwait(false);
-        }
+        var result = await RunWithReadingsAsync(preparedDecks, services, importPath, ignoreSaved, warnings,
+            selection => goldfish.RunTableAsync(prepared, options, cancellationToken, selection?.Readings), cancellationToken).ConfigureAwait(false);
 
         return new AgentToolOutcome(result.Report, GoldfishTableReportText.Format(result.Report), result.Warnings.Concat(warnings).ToArray(), null);
     }

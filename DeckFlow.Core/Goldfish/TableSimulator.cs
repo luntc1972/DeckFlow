@@ -3,6 +3,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Runs reproducible four-seat Commander goldfish games.</summary>
 public static class TableSimulator
 {
+    /// <summary>Number of decks in a table simulation.</summary>
+    public const int SeatCount = 4;
+
     /// <summary>Runs the requested games with one seat per deck.</summary>
     /// <exception cref="ArgumentException">There are fewer or more than four decks, or a deck is missing.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of games is out of range.</exception>
@@ -11,12 +14,12 @@ public static class TableSimulator
     {
         ArgumentNullException.ThrowIfNull(decks);
         ArgumentNullException.ThrowIfNull(options);
-        if (decks.Count != TableGame.SeatCount || decks.Any(deck => deck is null))
+        if (decks.Count != SeatCount || decks.Any(deck => deck is null))
         {
             throw new ArgumentException("A table needs exactly four decks.", nameof(decks));
         }
 
-        if (options.Games is < 100 or > 20_000)
+        if (options.Games is < GoldfishOptions.MinimumGames or > GoldfishOptions.MaximumGames)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Games must be between 100 and 20,000.");
         }

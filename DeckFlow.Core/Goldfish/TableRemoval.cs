@@ -226,7 +226,7 @@ internal static class TableRemoval
         Target best = default;
         int bestThreat = int.MinValue;
         int start = Array.IndexOf(game.Order, caster.Position);
-        for (int offset = 1; offset < TableGame.SeatCount; offset++)
+        for (int offset = 1; offset < TableSimulator.SeatCount; offset++)
         {
             Seat opponent = game.SeatAtOffset(start, offset);
             if (opponent.Loss is not null)

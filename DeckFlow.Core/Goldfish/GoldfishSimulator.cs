@@ -11,7 +11,7 @@ public static class GoldfishSimulator
         ArgumentNullException.ThrowIfNull(deck);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Brackets);
-        if (options.Games is < 100 or > 20_000)
+        if (options.Games is < GoldfishOptions.MinimumGames or > GoldfishOptions.MaximumGames)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Games must be between 100 and 20,000.");
         }

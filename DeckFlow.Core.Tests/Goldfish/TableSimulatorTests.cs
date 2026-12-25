@@ -95,7 +95,7 @@ public sealed class TableSimulatorTests
         var perturbed = Snapshot(37);
 
         Assert.Equal(baseline.Order, perturbed.Order);
-        for (int deck = 0; deck < TableGame.SeatCount; deck++)
+        for (int deck = 0; deck < TableSimulator.SeatCount; deck++)
         {
             Assert.Equal(60, baseline.Libraries[deck].Length);
             Assert.Equal(baseline.Libraries[deck], perturbed.Libraries[deck]);
@@ -170,8 +170,8 @@ public sealed class TableSimulatorTests
     private static (int[] Order, string[][] Libraries, int[][] Choices) Snapshot(int extraChoices)
     {
         var game = new TableGame(Create(), Options.Seed, 9, script: new GoldfishScript { KeepOpeningHand = true });
-        var libraries = new string[TableGame.SeatCount][];
-        var choices = new int[TableGame.SeatCount][];
+        var libraries = new string[TableSimulator.SeatCount][];
+        var choices = new int[TableSimulator.SeatCount][];
 
         game.Run(default, _ =>
         {

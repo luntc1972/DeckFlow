@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Tests.Goldfish;
 internal static class TableTestDecks
 {
     internal static GoldfishDeck[] Create(GoldfishCard? seatTwoCommander = null) =>
-        Enumerable.Range(0, TableGame.SeatCount).Select(position => new GoldfishDeck(
+        Enumerable.Range(0, TableSimulator.SeatCount).Select(position => new GoldfishDeck(
             [position == 2 && seatTwoCommander is not null ? seatTwoCommander : Blank with { Name = $"Commander {position}" }],
             Enumerable.Range(0, 60).Select(index => Land with { Name = $"Seat {position} land {index}" }).ToArray(),
             [])).ToArray();

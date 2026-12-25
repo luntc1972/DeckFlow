@@ -20,7 +20,7 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
         get
         {
             var notes = new List<string> { "25% is an even share." };
-            if (Seats.Count == TableGame.SeatCount)
+            if (Seats.Count == TableSimulator.SeatCount)
             {
                 SeatResult best = Seats.MaxBy(seat => seat.ReadShare)!;
                 SeatResult least = Seats.MinBy(seat => seat.ReadShare)!;

@@ -3,6 +3,12 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Inputs controlling which goldfish simulations run.</summary>
 public sealed record GoldfishOptions
 {
+    /// <summary>Minimum supported number of games in a run.</summary>
+    public const int MinimumGames = 100;
+
+    /// <summary>Maximum supported number of games in a run.</summary>
+    public const int MaximumGames = 20_000;
+
     /// <summary>Commander brackets to simulate.</summary>
     public IReadOnlyList<int> Brackets { get; init; } = Array.AsReadOnly<int>([3, 4, 5]);
 
