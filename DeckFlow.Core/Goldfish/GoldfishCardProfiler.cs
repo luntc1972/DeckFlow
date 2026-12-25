@@ -208,6 +208,9 @@ public static partial class GoldfishCardProfiler
                 ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [],
             Power = powerFromLandNames ? 0 : creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
             PowerFromLandNames = powerFromLandNames,
+            TableToughness = int.TryParse(card.Toughness ?? card.CardFaces?.FirstOrDefault()?.Toughness,
+                System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int toughness)
+                ? toughness : null,
             Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
             StationMultiplier = GoldfishStation.Multiplier(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),

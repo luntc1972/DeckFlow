@@ -10,7 +10,7 @@ internal static class GoldfishEffects
     private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true };
 
     internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
-        bool attacking = false, IReadOnlyList<string>? subtypes = null)
+        bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null)
     {
         GoldfishCard card = evasive ? EvasiveToken : Token;
         if (subtypes is { Count: > 0 })
@@ -18,7 +18,7 @@ internal static class GoldfishEffects
             card = card with { CreatureSubtypes = subtypes };
         }
         var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power)
-        { LeavesAtEndOfTurn = attacking };
+        { LeavesAtEndOfTurn = attacking, BaseToughness = toughness };
         player.Board.Add(token);
         player.CreatureEntered(token);
         return token;
@@ -112,13 +112,14 @@ internal static class GoldfishEffects
                 string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 for (int i = 0; i < effect.Amount; i++)
                 {
-                    CreateToken(player, effect.TokenPower, subtypes: subtypes);
+                    CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.TableToughness);
                 }
                 break;
             case EffectKind.Prowess:
                 if (source is { Creature: true, Removed: false })
                 {
                     source.TemporaryPower += amount;
+                    source.TemporaryToughness += amount;
                 }
                 break;
             case EffectKind.Afterlife:
@@ -174,10 +175,12 @@ internal static class GoldfishEffects
                         if (effect.UntilEndOfTurn)
                         {
                             permanent.TemporaryPower += effect.Amount;
+                            permanent.TemporaryToughness += effect.TableToughness ?? effect.Amount;
                         }
                         else
                         {
                             AddPowerCounters(permanent, effect.Amount);
+                            permanent.ToughnessAdjustment += (effect.TableToughness ?? effect.Amount) - effect.Amount;
                         }
                     }
                 }
@@ -195,10 +198,16 @@ internal static class GoldfishEffects
         ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
         || (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 
-    internal static int Power(GoldfishPlayer player, GoldfishPlayer.Permanent attacker)
+    internal static int Power(GoldfishPlayer player, GoldfishPlayer.Permanent attacker) => Stat(player, attacker, toughness: false);
+
+    internal static int Toughness(GoldfishPlayer player, GoldfishPlayer.Permanent creature) => Stat(player, creature, toughness: true);
+
+    private static int Stat(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, bool toughness)
     {
-        int power = attacker.Power + attacker.TemporaryPower;
-        if (attacker.Card.PowerFromLandNames)
+        int power = toughness
+            ? (attacker.BaseToughness ?? attacker.StartingPower) + attacker.PowerCounters + attacker.ToughnessAdjustment + attacker.TemporaryToughness
+            : attacker.Power + attacker.TemporaryPower;
+        if (attacker.Card.PowerFromLandNames && (!toughness || attacker.BaseToughness is null))
         {
             power += player.Policy.DistinctLandNames();
         }
@@ -215,7 +224,7 @@ internal static class GoldfishEffects
                 if (effect.Trigger == Trigger.Continuous && effect.Kind == EffectKind.TeamPump
                     && permanent.Charge >= effect.MinimumCharge && PumpApplies(effect, attacker, permanent))
                 {
-                    power += effect.Amount;
+                    power += toughness ? effect.TableToughness ?? effect.Amount : effect.Amount;
                 }
             }
         }

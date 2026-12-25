@@ -71,14 +71,14 @@ internal static class GoldfishOracle
     private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
     private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
     private static readonly Regex Tokens = Pattern(
-        $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/[0-9]{{1,3}} [^.\n]{{0,90}}\bcreature tokens?\b");
+        $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/(?<toughness>[0-9]{{1,3}}) [^.\n]{{0,90}}\bcreature tokens?\b");
     private static readonly Regex Drain = Pattern(
         $@"(?:^each opponent loses (?<count>{Number}) life\b|\bdeals? (?<count>{Number}) damage to each opponent\b)");
     private static readonly Regex Pump = Pattern(
-        @"^(?<other>other )?(?:[a-z ,]{1,80}(?:, | and | or ))?(?<ship>spacecraft creatures)(?:(?:, | and | or )[a-z ,]{1,80})? you control get \+(?<power>[0-9]{1,3}|X)/[+-]?[0-9X]{1,3}(?<temporary> until end of turn)?");
+        @"^(?<other>other )?(?:[a-z ,]{1,80}(?:, | and | or ))?(?<ship>spacecraft creatures)(?:(?:, | and | or )[a-z ,]{1,80})? you control get \+(?<power>[0-9]{1,3}|X)/(?<toughness>[+-]?[0-9X]{1,3})(?<temporary> until end of turn)?");
 
     private static readonly Regex TeamPump = Pattern(
-        @"^(?<other>other )?creatures you control get \+(?<power>[0-9]{1,3}|X)/[+-]?[0-9X]{1,3}(?<temporary> until end of turn)?");
+        @"^(?<other>other )?creatures you control get \+(?<power>[0-9]{1,3}|X)/(?<toughness>[+-]?[0-9X]{1,3})(?<temporary> until end of turn)?");
     private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards\b");
 
     internal static readonly Regex ActionBoundary = Pattern(
@@ -591,6 +591,7 @@ internal static class GoldfishOracle
                 TokenPower: Count(tokens.Groups["power"].Value))
             {
                 AmountFromX = hasXCost && IsX(tokens, "count"),
+                TableToughness = Count(tokens.Groups["toughness"].Value),
                 TokenSubtypes = TypedToken.Match(tokens.Value[(tokens.Groups["power"].Index - tokens.Index)..]).Groups["types"]
                     .Value,
             });
@@ -627,7 +628,12 @@ internal static class GoldfishOracle
             Trigger pumpTiming = timing == Trigger.Resolution && !temporary ? Trigger.Continuous : timing;
             effects.Add(new Effect(EffectKind.TeamPump, pumpTiming, Count(pump.Groups["power"].Value),
                 UntilEndOfTurn: temporary)
-            { ExcludesSource = pump.Groups["other"].Success, SpacecraftOnly = pump.Groups["ship"].Success, AmountFromX = hasXCost && IsX(pump, "power") });
+            {
+                ExcludesSource = pump.Groups["other"].Success,
+                SpacecraftOnly = pump.Groups["ship"].Success,
+                AmountFromX = hasXCost && IsX(pump, "power"),
+                TableToughness = int.TryParse(pump.Groups["toughness"].Value, out int toughness) ? toughness : 0,
+            });
         }
 
         return Math.Max(Math.Max(Math.Max(readEnd, chargeEnd), Math.Max(drawEnd, tokens.Length)),
