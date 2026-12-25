@@ -21,7 +21,8 @@ public sealed class AgentRunSpecDraftService
     private const string Commander = "commander";
     private const string Mainboard = "mainboard";
 
-    // Each fallback name costs a throttled search. Bound that work within Studio's draft timeout.
+    // The cap bounds search calls. Stopping at the first failure keeps outages short
+    // and avoids searching further names after a failure such as a rate-limit reply.
     private const int MaxFallbackSearches = 20;
 
     private readonly IDeckEntryLoader _deckEntryLoader;
@@ -77,7 +78,7 @@ public sealed class AgentRunSpecDraftService
             }
         }
 
-        var (ids, canonicalCards) = await ResolveAsync(entries, cancellationToken);
+        var (ids, canonicalCards) = await ResolveAsync(entries, warnings, cancellationToken);
         var unresolvedDeck = new List<string>();
         foreach (var group in entries.GroupBy(entry => DraftNameKey(entry.Name)))
         {
@@ -156,7 +157,7 @@ public sealed class AgentRunSpecDraftService
     }
 
     private async Task<(Dictionary<string, Guid> Ids, Dictionary<Guid, AgentCommandRunSpec.CardIdentity> Cards)> ResolveAsync(
-        IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
+        IReadOnlyList<DeckEntry> entries, List<string> warnings, CancellationToken cancellationToken = default)
     {
         var distinct = entries.GroupBy(entry => DraftNameKey(entry.Name))
             .Select(group => group.FirstOrDefault(entry => PrintingKey(entry) is not null) ?? group.First()).ToArray();
@@ -176,6 +177,7 @@ public sealed class AgentRunSpecDraftService
         var canonicalIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var cards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>();
         var fallbackSearches = 0;
+        var searchFailed = false;
         foreach (var entry in distinct)
         {
             var sourceName = DraftNameKey(entry.Name);
@@ -200,10 +202,14 @@ public sealed class AgentRunSpecDraftService
                 }
 
                 card = matches.FirstOrDefault();
-                if (card is null && fallbackSearches < MaxFallbackSearches)
+                if (card is null && !searchFailed && fallbackSearches < MaxFallbackSearches)
                 {
                     fallbackSearches++;
-                    card = await SearchUnresolvedAsync(resolver, entry.Name, cancellationToken);
+                    (card, searchFailed) = await SearchUnresolvedAsync(resolver, entry.Name, cancellationToken);
+                    if (searchFailed)
+                    {
+                        warnings.Add("Card search was unavailable, so some names could not be checked.");
+                    }
                 }
             }
 
@@ -241,7 +247,7 @@ public sealed class AgentRunSpecDraftService
         return (ids, cards);
     }
 
-    private static async Task<ScryfallCard?> SearchUnresolvedAsync(
+    private static async Task<(ScryfallCard? Card, bool Failed)> SearchUnresolvedAsync(
         IScryfallCardResolver resolver, string name, CancellationToken cancellationToken)
     {
         var frontFace = ScryfallCollectionIdentifier.ToFaceIdentifier(name);
@@ -255,12 +261,12 @@ public sealed class AgentRunSpecDraftService
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return null;
+            return (null, true);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         var candidateName = retryFrontFace ? card?.Name.Replace(" // ", "//", StringComparison.Ordinal) : card?.Name;
-        return candidateName is not null && FoldName(candidateName) == FoldName(name) ? card : null;
+        return (candidateName is not null && FoldName(candidateName) == FoldName(name) ? card : null, false);
     }
 
     // Keep both supplied faces in the draft key so a matching front face cannot hide a wrong back face.

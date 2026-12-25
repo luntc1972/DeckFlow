@@ -33,6 +33,7 @@ public sealed class DraftRunSpecToolTests
     private const string Moxfield = "https://moxfield.com/decks/example";
     private const string Commander = "Fixture Commander";
     private const string Unknown = "Unknown Card";
+    private const string SearchUnavailableWarning = "Card search was unavailable, so some names could not be checked.";
 
     /// <summary>Checks that drafting through the real host works without creating category knowledge.</summary>
     [Fact]
@@ -623,14 +624,16 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal("unresolved-cards", error.GetProperty("code").GetString());
         Assert.Equal(names, error.GetProperty("unresolvedCards").EnumerateArray()
             .Select(name => name.GetString()).OrderBy(name => name, StringComparer.Ordinal));
-        Assert.Equal(20, fixture.Transport.SearchNames.Count);
-        Assert.Equal(20, fixture.Transport.SearchNames.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(names.Take(20), fixture.Transport.SearchNames);
+        Assert.DoesNotContain(SearchUnavailableWarning, fixture.Warnings.Split('\n'));
     }
 
     [Fact]
     public async Task Draft_MainDeckSearchFailure_ReportsUnresolvedCard()
     {
-        using var fixture = new Fixture(Deck(Entry("Sol Rign", "mainboard")), collectionEntries: Deck());
+        var names = new[] { "Sol Rign", "Arcane Signte", Unknown };
+        using var fixture = new Fixture(Deck(names.Select(name => Entry(name, "mainboard")).ToArray()),
+            collectionEntries: Deck());
         fixture.Transport.SearchFailureStatus = HttpStatusCode.UnprocessableEntity;
 
         Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(Archidekt));
@@ -638,21 +641,54 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal("Sol Rign", Assert.Single(fixture.Transport.SearchNames));
         AssertDraftErrorWithoutSpecOrFile(fixture, "Sol Rign", expectedCode: "unresolved-cards");
         using var reply = JsonDocument.Parse(fixture.Output);
-        var names = reply.RootElement.GetProperty("error").GetProperty("unresolvedCards");
-        Assert.Equal("Sol Rign", Assert.Single(names.EnumerateArray()).GetString());
+        var unresolved = reply.RootElement.GetProperty("error").GetProperty("unresolvedCards");
+        Assert.Equal(names.OrderBy(name => name, StringComparer.Ordinal), unresolved.EnumerateArray()
+            .Select(name => name.GetString()).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Single(fixture.Warnings.Split('\n'), warning => warning == SearchUnavailableWarning);
+    }
+
+    [Fact]
+    public async Task Draft_MainDeckSearchFailure_PreservesEarlierSearchResolution()
+    {
+        var commander = Entry(Commander, "commander");
+        using var fixture = new Fixture(
+            [commander, Entry("Jotun Grunt", "mainboard", 97), Entry("Sol Rign", "mainboard"), Entry(Unknown, "mainboard")],
+            collectionEntries: [commander, Entry("Jötun Grunt", "mainboard")]);
+        fixture.Transport.SearchResults.Add("Jotun Grunt", "Jötun Grunt");
+        fixture.Transport.SearchFailureStatus = HttpStatusCode.UnprocessableEntity;
+        fixture.Transport.SearchFailureName = "Sol Rign";
+
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(Archidekt));
+
+        Assert.Equal(new[] { "Jotun Grunt", "Sol Rign" }, fixture.Transport.SearchNames);
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var error = reply.RootElement.GetProperty("error");
+        Assert.Equal("unresolved-cards", error.GetProperty("code").GetString());
+        Assert.Equal(new[] { "Sol Rign", Unknown }, error.GetProperty("unresolvedCards").EnumerateArray()
+            .Select(name => name.GetString()).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Single(fixture.Warnings.Split('\n'), warning => warning == SearchUnavailableWarning);
     }
 
     [Fact]
     public async Task Draft_MaybeboardSearchFailure_WarnsAndOmitsCard()
     {
-        using var fixture = new Fixture(Deck(Entry("Sol Rign", "maybeboard")), collectionEntries: Deck());
+        var names = new[] { "Sol Rign", "Arcane Signte", Unknown };
+        using var fixture = new Fixture(Deck(names.Select(name => Entry(name, "maybeboard")).ToArray()),
+            collectionEntries: Deck());
         fixture.Transport.SearchFailureStatus = HttpStatusCode.UnprocessableEntity;
 
         Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
 
         Assert.Equal("Sol Rign", Assert.Single(fixture.Transport.SearchNames));
-        Assert.Contains("Unresolved board card omitted: Sol Rign", fixture.Warnings);
-        Assert.DoesNotContain(fixture.Read().CanonicalCards.Values, card => card.Name == "Sol Rign");
+        var warnings = fixture.Warnings.Split('\n');
+        var spec = fixture.Read();
+        foreach (var name in names)
+        {
+            Assert.Contains($"Unresolved board card omitted: {name}", warnings);
+            Assert.DoesNotContain(spec.CanonicalCards.Values, card => card.Name == name);
+        }
+
+        Assert.Single(warnings, warning => warning == SearchUnavailableWarning);
     }
 
     [Fact]
@@ -1105,6 +1141,7 @@ public sealed class DraftRunSpecToolTests
         internal List<int> BatchSizes { get; } = [];
         internal List<string> SearchNames { get; } = [];
         internal HttpStatusCode? SearchFailureStatus { get; set; }
+        internal string? SearchFailureName { get; set; }
         internal CancellationTokenSource? SearchCancellation { get; set; }
         internal Dictionary<string, string> SearchResults { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal Dictionary<string, string> CollectionAliases { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -1137,7 +1174,8 @@ public sealed class DraftRunSpecToolTests
                     return rateLimited;
                 }
 
-                if (SearchFailureStatus is { } status)
+                if (SearchFailureStatus is { } status
+                    && (SearchFailureName is null || string.Equals(name, SearchFailureName, StringComparison.OrdinalIgnoreCase)))
                 {
                     return new HttpResponseMessage(status);
                 }

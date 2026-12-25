@@ -226,7 +226,7 @@ When a preview adds a card later, the preview assigns its roles using that card 
 | EDHREC | Only `candidates` can send a commander name (in the page URL), and only when the run spec authorizes `Edhrec` for `CommanderName`. A bracketed request also includes the bracket slug. Sealed deck tools suppress EDHREC. |
 | EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |
 
-Outside a run, `tool draft-run-spec` loads a deck URL from its deck site and sends card names or printing hints (set code and collector number) to Scryfall's collection endpoint to resolve the deck and boards. If Moxfield blocks the direct request, the command sends the Moxfield deck URL to Commander Spellbook. When the collection lookup misses, card names may also be sent to Scryfall's throttled card search. Collection requests retry transient failures through the shared Scryfall pipeline.
+Outside a run, `tool draft-run-spec` loads a deck URL from its deck site and sends card names or printing hints (set code and collector number) to Scryfall's collection endpoint to resolve the deck and boards. If Moxfield blocks the direct request, the command sends the Moxfield deck URL to Commander Spellbook. When the collection lookup misses, card names may also be sent to Scryfall's throttled card search. Fallback searches stop at the first failure. Collection requests retry transient failures through the shared Scryfall pipeline.
 
 Run authorization files and budget files are user inputs. Observe only the deck and tools needed for the run. Observations consume budget even on cache hits and can stay charged after a provider failure.
 
