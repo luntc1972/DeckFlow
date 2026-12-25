@@ -30,7 +30,8 @@ public sealed class GoldfishTableReportTextTests
             OtherSeat(2, .2, .38),
             OtherSeat(3, .4, .59),
             OtherSeat(4, 0, .04),
-        ], .05, 9) { Seed = 42 };
+        ], .05, 9)
+        { Seed = 42 };
 
         string[] lines = GoldfishTableReportText.Format(report).ReplaceLineEndings("\n").Split('\n');
         Assert.Contains("Games: 100. Seed: 42.", lines);
