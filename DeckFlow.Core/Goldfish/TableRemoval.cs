@@ -39,12 +39,17 @@ internal static class TableRemoval
 
     internal static Kind Profile(string text, bool spell, bool targeted, bool sweeper)
     {
-        if (spell && sweeper && CreatureSweep.IsMatch(text))
+        if (!spell)
+        {
+            return Kind.None;
+        }
+
+        if (sweeper && CreatureSweep.IsMatch(text))
         {
             return Kind.Sweep;
         }
 
-        Match match = spell ? Targeting.Match(text) : Match.Empty;
+        Match match = Targeting.Match(text);
         if (match.Success)
         {
             return match.Groups[2].Value.ToLowerInvariant() switch
