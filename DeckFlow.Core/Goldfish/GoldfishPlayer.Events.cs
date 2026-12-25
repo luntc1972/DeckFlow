@@ -115,9 +115,9 @@ internal sealed partial class GoldfishPlayer
                 && source.Charge >= effect.MinimumCharge))
             {
                 repetitions *= 2;
-                if (repetitions >= TriggerEventLimit)
+                if (repetitions >= GoldfishTriggerQueue.Limit)
                 {
-                    repetitions = TriggerEventLimit;
+                    repetitions = GoldfishTriggerQueue.Limit;
                     break;
                 }
             }

@@ -2,7 +2,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDrain = null)
 {
-    private const int Limit = 1_000;
+    internal const int Limit = 1_000;
     private readonly record struct Entry(
         GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount, int Parent);
 
