@@ -57,10 +57,15 @@ public static class TableSimulator
             }
         }
 
-        var results = totals.Select((seat, position) => seat.Report(options.Games, decks[position].UnmodelledCardNames)).ToArray();
+        var results = totals.Select((seat, position) => seat.Report(options.Games, Unmodelled(decks[position]))).ToArray();
         return new TableReport(options.Games, Array.AsReadOnly(results), (double)noResult / options.Games,
             GoldfishStatistics.Quantile(rounds, options.Games, .5));
     }
+
+    private static IReadOnlyList<string> Unmodelled(GoldfishDeck deck) => Array.AsReadOnly(deck.UnmodelledCardNames
+        .Concat(deck.Commanders.Concat(deck.Library).Where(card => card.TableRemovalKind == TableRemoval.Kind.Unsupported)
+            .Select(card => card.Name))
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
     private sealed class SeatTotals
     {

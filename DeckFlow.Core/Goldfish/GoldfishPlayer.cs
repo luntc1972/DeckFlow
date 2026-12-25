@@ -214,7 +214,16 @@ internal sealed partial class GoldfishPlayer
         {
             GoldfishStation.Play(this, beforeCombat: true);
             PlayAdditionalLands(ref landPlays);
-            GoldfishCombat.Attack(this);
+            if (Driver is TableGame.Seat table)
+            {
+                table.MainPhase = false;
+                GoldfishCombat.Attack(this);
+                table.MainPhase = true;
+            }
+            else
+            {
+                GoldfishCombat.Attack(this);
+            }
         }
 
         if (!Driver.Finished)
@@ -338,11 +347,24 @@ internal sealed partial class GoldfishPlayer
         Fire(Trigger.Landfall);
     }
 
-    internal bool Cast(int id, bool free = false)
+    internal bool Cast(int id, bool free = false, TableRemoval.Target target = default)
     {
         if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(Card(id)))
         {
             return false;
+        }
+
+        if (Driver is TableGame.Seat table && Card(id).TableRemovalKind != TableRemoval.Kind.None)
+        {
+            if (target.Permanent is null)
+            {
+                target = table.FindRemoval(Card(id));
+            }
+
+            if (target.Permanent is null)
+            {
+                return false;
+            }
         }
 
         TakeFromOrigin(id);
@@ -351,6 +373,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
+        target.Resolve();
         Resolve(id, free: free);
         return true;
     }

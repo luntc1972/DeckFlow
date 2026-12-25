@@ -162,13 +162,29 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        if (best < 0 || !_player.Mana.Pay(_player.Card(best).CastingCost, _player.Tax(best), effectLife: LifeLoss(_player.Card(best)),
-            convoke: _player.Card(best).HasConvoke))
+        if (best < 0)
         {
             return false;
         }
 
-        _player.Cast(best);
+        GoldfishCard spell = _player.Card(best);
+        TableRemoval.Target target = default;
+        if (Driver is TableGame.Seat table && spell.TableRemovalKind != TableRemoval.Kind.None)
+        {
+            target = table.FindRemoval(spell);
+            if (target.Permanent is null)
+            {
+                return false;
+            }
+        }
+
+        if (!_player.Mana.Pay(spell.CastingCost, _player.Tax(best), effectLife: LifeLoss(spell),
+            convoke: spell.HasConvoke))
+        {
+            return false;
+        }
+
+        _player.Cast(best, target: target);
         return true;
     }
 
@@ -246,7 +262,9 @@ internal sealed class GoldfishPolicy
         card.IsModelled && CanConsider(id, card) && Score(id, card) > 0;
 
     private bool CanConsider(int id, GoldfishCard card) =>
-        !card.IsLand && Driver.Life > LifeLoss(card) && card.RitualMana.Amount == 0 && !IsHeldAnswer(card) && (!IsPiece(id) || card.IsPermanent);
+        !card.IsLand && Driver.Life > LifeLoss(card) && card.RitualMana.Amount == 0
+        && (!IsHeldAnswer(card) || (Driver is TableGame.Seat && card.TableRemovalKind > TableRemoval.Kind.Unsupported))
+        && (!IsPiece(id) || card.IsPermanent);
 
     internal static int LifeLoss(GoldfishCard card)
     {
@@ -448,6 +466,10 @@ internal sealed class GoldfishPolicy
 
     private int Score(int id, GoldfishCard card)
     {
+        if (Driver is TableGame.Seat table && card.TableRemovalKind != TableRemoval.Kind.None)
+        {
+            return table.FindRemoval(card).Permanent is null ? 0 : 550;
+        }
         if (!card.IsPermanent && card.IsSweeper)
         {
             return _player.CreatureCount <= 1 && Driver.CanSweep ? 800 : 0;

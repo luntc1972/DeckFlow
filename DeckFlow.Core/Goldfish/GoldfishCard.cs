@@ -73,6 +73,9 @@ public sealed record GoldfishCard
     public bool IsSweeper { get; init; }
 
     internal int? TableToughness { get; init; }
+    internal bool TablePlaneswalker { get; init; }
+    internal bool TableExile { get; init; }
+    internal TableRemoval.Kind TableRemovalKind { get; init; }
 
     /// <summary>Events the card can stop from hand.</summary>
     public Answer Answers { get; init; }

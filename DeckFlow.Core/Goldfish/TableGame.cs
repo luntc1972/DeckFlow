@@ -28,6 +28,9 @@ internal sealed class TableGame
         internal double Life { get; set; } = PodRules.StartingLife;
         internal int Poison { get; set; }
         internal TableLoss? Loss { get; set; }
+        internal bool MainPhase { get; set; }
+        internal bool CanCastInteraction => MainPhase && !_game._queue.IsResolving && Loss is null && !_game.Finished;
+        internal TableRemoval.Target FindRemoval(GoldfishCard card) => CanCastInteraction ? TableRemoval.Find(_game, this, card) : default;
         internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
 
         int IGoldfishDriver.Turn => _game.Turn;
@@ -118,6 +121,7 @@ internal sealed class TableGame
                 active.Player.StartOwnTurn();
                 if (!Finished && active.Loss is null)
                 {
+                    active.MainPhase = true;
                     if (playTurn is null)
                     {
                         active.Player.PlayOwnTurn();
@@ -126,6 +130,7 @@ internal sealed class TableGame
                     {
                         playTurn(active);
                     }
+                    active.MainPhase = false;
                 }
 
                 foreach (Seat seat in Seats)
@@ -297,19 +302,7 @@ internal sealed class TableGame
                 continue;
             }
 
-            int threat = seat.Player.Policy.HasNearCombo ? 10 : 0;
-            foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
-            {
-                if (permanent.Creature)
-                {
-                    threat += GoldfishEffects.Power(seat.Player, permanent);
-                }
-
-                if (permanent.Id >= 0 && permanent.Id < seat.Player.CommanderCount)
-                {
-                    threat += 5;
-                }
-            }
+            int threat = Threat(seat);
 
             if (threat > best)
             {
@@ -319,6 +312,18 @@ internal sealed class TableGame
         }
 
         return target;
+    }
+
+    internal static int Threat(Seat seat)
+    {
+        int threat = seat.Player.Policy.HasNearCombo ? 10 : 0;
+        foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
+        {
+            threat += permanent.Creature ? GoldfishEffects.Power(seat.Player, permanent) : 0;
+            threat += permanent.Id >= 0 && permanent.Id < seat.Player.CommanderCount ? 5 : 0;
+        }
+
+        return threat;
     }
 
     private void ProliferatePoison(Seat source)

@@ -12,6 +12,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     private int _used;
 
     internal bool HasRoom => _used < Limit;
+    internal bool IsResolving => _path >= 0;
 
     internal void BeginTurn() => _used = 0;
 
