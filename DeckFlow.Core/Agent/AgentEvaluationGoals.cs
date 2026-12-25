@@ -181,9 +181,12 @@ internal static class AgentEvaluationGoals
         var (status, reason) = Classify(signedProgress, goal);
         if (!meetsBounds)
         {
-            var violation = after < goal.Floor
-                ? FormattableString.Invariant($"Observed {after} violates the sealed floor {goal.Floor}.")
-                : FormattableString.Invariant($"Observed {after} violates the sealed ceiling {goal.Ceiling}.");
+            var violatesFloor = after < goal.Floor;
+            var bound = violatesFloor ? goal.Floor : goal.Ceiling;
+            var (observed, limit) = AgentGoalReasonNumber.FormatPair(after, bound.GetValueOrDefault());
+            var violation = violatesFloor
+                ? $"Observed {observed} violates the sealed floor {limit}."
+                : $"Observed {observed} violates the sealed ceiling {limit}.";
             reason = $"{violation} {reason}";
         }
 
@@ -211,21 +214,24 @@ internal static class AgentEvaluationGoals
         {
             // Why: The user decided on 2026-12-12 that an unsealed tolerance permits no measured regression.
             var tolerance = goal.RegressionTolerance ?? 0;
-            return -progress <= tolerance
+            var regression = -progress;
+            var (measured, limit) = AgentGoalReasonNumber.FormatPair(regression, tolerance);
+            return regression <= tolerance
                 ? (AgentGoalEvaluationStatus.ToleratedRegression,
-                    FormattableString.Invariant($"Regression {-progress} is within sealed tolerance {tolerance}."))
+                    $"Regression {measured} is within sealed tolerance {limit}.")
                 : (AgentGoalEvaluationStatus.RegressionBeyondTolerance,
-                    FormattableString.Invariant($"Regression {-progress} exceeds sealed tolerance {tolerance}."));
+                    $"Regression {measured} exceeds sealed tolerance {limit}.");
         }
 
         var minimum = goal.MinimumImprovement ?? 0;
         if (progress > 0)
         {
+            var (measured, limit) = AgentGoalReasonNumber.FormatPair(progress, minimum);
             return progress >= minimum
                 ? (AgentGoalEvaluationStatus.Improved,
-                    FormattableString.Invariant($"Progress {progress} meets sealed minimum improvement {minimum}."))
+                    $"Progress {measured} meets sealed minimum improvement {limit}.")
                 : (AgentGoalEvaluationStatus.Neutral,
-                    FormattableString.Invariant($"Progress {progress} falls below sealed minimum improvement {minimum}."));
+                    $"Progress {measured} falls below sealed minimum improvement {limit}.");
         }
 
         return (AgentGoalEvaluationStatus.Neutral, "The measurement is unchanged and provides no measured improvement.");

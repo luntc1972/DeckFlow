@@ -5,7 +5,7 @@ using Xunit;
 namespace DeckFlow.Core.Tests.Agent;
 
 /// <summary>Verifies sealed policy decisions with synthetic revision evidence.</summary>
-public sealed class AgentEvaluationPolicyTests
+public sealed partial class AgentEvaluationPolicyTests
 {
     private static readonly Guid Commander = new("00000000-0000-0000-0000-000000000001");
     private static readonly Guid Land = new("00000000-0000-0000-0000-000000000002");
