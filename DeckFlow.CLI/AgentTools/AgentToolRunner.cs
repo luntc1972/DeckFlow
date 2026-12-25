@@ -210,7 +210,10 @@ internal sealed class AgentToolRunner(
                 Packet = structured ? null : outcome.Packet,
                 Warnings = outcome.Warnings.Concat(health?.Warnings ?? []).ToArray(),
                 Error = outcome.ErrorMessage is null ? null : new AgentToolError(
-                    structured && outcome.ProviderTimedOut ? "provider-timeout" : "tool-error", outcome.ErrorMessage),
+                    outcome.ErrorCode ?? (structured && outcome.ProviderTimedOut ? "provider-timeout" : "tool-error"), outcome.ErrorMessage)
+                {
+                    UnresolvedCards = outcome.UnresolvedCards
+                },
             };
             exitCode = outcome.ErrorMessage is null ? AgentToolExitCodes.Ok : AgentToolExitCodes.ToolError;
         }

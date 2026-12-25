@@ -25,4 +25,7 @@ internal sealed record AgentCliEnvelope(
     JsonElement? Status,
     string? ErrorCode,
     string? ErrorMessage,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    internal IReadOnlyList<string> UnresolvedCards { get; init; } = [];
+}

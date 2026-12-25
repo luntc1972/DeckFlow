@@ -189,6 +189,8 @@ The envelope uses camelCase names and includes null fields. Shape (illustrative 
 tool-specific structured output; `packet` contains an optional prompt packet.
 Failures set `ok` to `false` and `error` to `{ "code": "...", "message": "..." }`.
 Error codes include `input`, `knowledge-unavailable`, `tool-error`, and `serialization`.
+For `tool draft-run-spec`, `invalid-deck` indicates a wrong commander count.
+The `unresolved-cards` code includes the names in the optional `error.unresolvedCards` field.
 
 The shared tool runner returns these process exit codes:
 

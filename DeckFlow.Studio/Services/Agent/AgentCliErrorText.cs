@@ -33,6 +33,8 @@ internal static class AgentCliErrorText
     internal static string Sentence(AgentWorkbenchOutcome outcome, AgentErrorCode? code) => code switch
     {
         AgentErrorCode.InvalidRunInput => "Check the inputs for this agent run.",
+        AgentErrorCode.UnresolvedCards => "Some card names were not recognised.",
+        AgentErrorCode.InvalidDeck => "The deck needs one or two commanders. If you pasted a deck list, put them under a Commander heading.",
         AgentErrorCode.RunRootRejected => "Studio could not use the configured agent run folder.",
         AgentErrorCode.PathTraversal => "The agent rejected a location outside the run folder.",
         AgentErrorCode.RunLocked => "Another operation is using this agent run.",

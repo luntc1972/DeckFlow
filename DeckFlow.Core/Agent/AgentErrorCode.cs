@@ -156,5 +156,11 @@ public enum AgentErrorCode
     UnsupportedRoleCountSubject = 49,
 
     /// <summary>The requested run mode is unavailable.</summary>
-    UnsupportedMode = 50
+    UnsupportedMode = 50,
+
+    /// <summary>One or more initial-deck card names could not be resolved.</summary>
+    UnresolvedCards = 51,
+
+    /// <summary>The deck does not have one or two commanders.</summary>
+    InvalidDeck = 52
 }

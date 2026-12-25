@@ -390,6 +390,47 @@ public sealed class AgentCliFailuresTests
         }
     }
 
+    [Theory]
+    [InlineData("unresolved-cards", "Some card names were not recognised.")]
+    [InlineData("invalid-deck", "The deck needs one or two commanders. If you pasted a deck list, put them under a Commander heading.")]
+    [InlineData("tool-error", "The agent could not complete this request.")]
+    public void Create_DraftFailure_UsesStudioSentenceAndScrubsCliMessage(string code, string sentence)
+    {
+        var failure = CreateDraftFailure($$"""
+            {"code":"{{code}}","message":"See /home/owner/private-deck"}
+            """);
+
+        Assert.Equal(sentence, failure.Sentence);
+        Assert.Equal(code, failure.CliErrorCode);
+        Assert.Contains(new AgentCliFailureDetail("Message", "See <path>"), failure.Details);
+    }
+
+    [Fact]
+    public void Create_DraftToolErrorWithUnresolvedCards_OmitsNames()
+    {
+        var failure = CreateDraftFailure("""
+            {"code":"tool-error","message":"Draft failed.","unresolvedCards":["Sol Rign"]}
+            """);
+
+        Assert.Equal("tool-error", failure.CliErrorCode);
+        Assert.Empty(failure.UnresolvedCards);
+    }
+
+    internal static AgentCliFailure CreateDraftFailure(string error)
+    {
+        var invocation = Invocation with
+        {
+            Arguments = ["tool", "draft-run-spec"],
+            Family = AgentCliEnvelopeFamily.Tool,
+            ExpectedCommand = "draft-run-spec",
+            Stdin = null
+        };
+        var json = $$"""{"schemaVersion":1,"tool":"draft-run-spec","ok":false,"knowledgeSource":"local","enabledFlags":[],"data":null,"packet":null,"warnings":[],"error":{{error}} }""";
+        var run = Run with { ExitCode = 4, Stdout = Encoding.UTF8.GetBytes(json) };
+        var parse = AgentCliEnvelopeParser.Parse(run, invocation);
+        return AgentCliFailures.Create(invocation, run, parse, AgentCliOutcomeMapper.Map(parse, run.ExitCode), null);
+    }
+
     private static AgentCliFailure ParseFailure(string json)
     {
         var run = Run with { Stdout = Encoding.UTF8.GetBytes(json) };

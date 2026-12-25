@@ -32,7 +32,7 @@ public sealed class AgentCliErrorTextTests
     public void Sentence_AllCodesAndOutcomes_ReturnsStudioText()
     {
         var codes = Enum.GetValues<AgentErrorCode>();
-        Assert.Equal(51, codes.Length);
+        Assert.Equal(53, codes.Length);
         var outcomes = Enum.GetValues<AgentWorkbenchOutcome>();
         foreach (var outcome in outcomes)
         {
@@ -42,6 +42,16 @@ public sealed class AgentCliErrorTextTests
                 Assert.False(string.IsNullOrWhiteSpace(AgentCliErrorText.Sentence(outcome, code)));
             }
         }
+    }
+
+    [Theory]
+    [InlineData("UnresolvedCards", "Some card names were not recognised.")]
+    [InlineData("InvalidDeck", "The deck needs one or two commanders. If you pasted a deck list, put them under a Commander heading.")]
+    public void Sentence_DraftValidationCode_ReturnsStudioOwnedText(string codeName, string expected)
+    {
+        Assert.True(Enum.TryParse<AgentErrorCode>(codeName, out var code), $"Missing error code {codeName}.");
+
+        Assert.Equal(expected, AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, code));
     }
 
     /// <summary>Verifies the schema diagnostic names the received version and CLI.</summary>

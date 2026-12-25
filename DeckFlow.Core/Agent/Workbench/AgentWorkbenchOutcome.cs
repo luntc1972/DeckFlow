@@ -9,10 +9,11 @@ namespace DeckFlow.Core.Agent.Workbench;
 /// leave ErrorCode null because they are outside AgentErrorCode.
 /// <para>
 /// For <c>tool draft-run-spec</c> (AgentToolEnvelope and AgentToolExitCodes), Ok maps to Succeeded,
-/// <c>input</c> to MalformedInput, <c>knowledge-unavailable</c> to Rejected, and <c>tool-error</c> or
+/// <c>input</c> to MalformedInput, <c>knowledge-unavailable</c>, <c>unresolved-cards</c>, or
+/// <c>invalid-deck</c> to Rejected, and <c>tool-error</c> or
 /// <c>serialization</c> to ExecutionFailure. Any other unsuccessful tool exit, including an
 /// unrecognized error string or a usage failure with no envelope, maps to ExecutionFailure.
-/// ErrorCode stays null for tool-domain strings.
+/// ErrorCode is set for <c>unresolved-cards</c> and <c>invalid-deck</c>, and stays null for other tool-domain strings.
 /// </para>
 /// </remarks>
 public enum AgentWorkbenchOutcome

@@ -6,6 +6,7 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;
 
@@ -68,12 +69,17 @@ internal static class DraftRunSpecTool
         var service = new AgentRunSpecDraftService(
             services.GetRequiredService<IDeckEntryLoader>(),
             services.GetRequiredService<IScryfallRestClientFactory>(),
-            services.GetRequiredService<ResiliencePipelineProvider<string>>());
+            services.GetRequiredService<ResiliencePipelineProvider<string>>(),
+            services.GetService<ScryfallCollectionCardCache>() ?? new ScryfallCollectionCardCache());
         var result = await service.DraftAsync(source, isUrl, BuildDraftAnalysisFlags(FeatureFlagSeedDefaults.SeedDefaults),
             cancellationToken);
         if (result.Spec is not { } spec)
         {
-            return new AgentToolOutcome(null, null, result.Warnings, result.Error);
+            return new AgentToolOutcome(null, null, result.Warnings, result.Error)
+            {
+                ErrorCode = result.ErrorCode,
+                UnresolvedCards = result.UnresolvedCards
+            };
         }
 
         await WriteDraftAsync(path, AgentCommandJson.SerializeDraft(spec), cancellationToken);

@@ -117,6 +117,7 @@ internal static class AgentCliEnvelopeParser
 
         var error = Property(root, "error");
         var warnings = Property(root, "warnings");
+        var unresolvedCards = Property(error, "unresolvedCards");
         var envelope = new AgentCliEnvelope(
             invocation.Family,
             version,
@@ -130,7 +131,12 @@ internal static class AgentCliEnvelopeParser
             ReadString(Property(error, "message")),
             warnings.ValueKind == JsonValueKind.Array
                 ? warnings.EnumerateArray().Select(ReadString).OfType<string>().ToArray()
-                : []);
+                : [])
+        {
+            UnresolvedCards = unresolvedCards.ValueKind == JsonValueKind.Array
+                ? unresolvedCards.EnumerateArray().Select(ReadString).OfType<string>().ToArray()
+                : []
+        };
         return new(envelope, AgentCliEnvelopeProblem.None, null);
     }
 

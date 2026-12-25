@@ -3,6 +3,7 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
+using DeckFlow.Studio.Tests.Services.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
 using Microsoft.AspNetCore.Components.Web;
 
@@ -678,6 +679,58 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Assert.All(wizard.FindAll("input[type=checkbox]"), checkbox => Assert.False(checkbox.HasAttribute("checked")));
         Assert.Empty(state.ApprovedCards);
         AssertHint(wizard, "Continue", "Approve at least one candidate card to continue.");
+    }
+
+    [Fact]
+    public void DraftDeck_UnresolvedCards_ShowsScrubbedCappedNamesOutsideTechnicalDetails()
+    {
+        var failure = AgentCliFailuresTests.CreateDraftFailure("""
+            {
+              "code":"unresolved-cards",
+              "message":"Unresolved initial deck cards",
+              "unresolvedCards":["First Missing Card","<img src=x>","/home/owner/private-card",
+                "Fourth Missing Card","Fifth Missing Card","Sixth Missing Card","Seventh Missing Card"]
+            }
+            """);
+        var state = new AgentRunDraftState();
+        var wizard = OpenWizard(_ => state.ImportFailure = failure, state: state,
+            import: () => AgentWorkbenchResult<AgentRunSpecDraft>.Rejected(failure.CorrelationId, failure.Sentence, null));
+
+        DraftUrl(wizard);
+
+        var details = wizard.FindAll("[role=alert] details").Single(element =>
+            element.QuerySelector("summary")?.TextContent == "Technical details");
+        var notice = details.ParentElement!;
+        var visible = string.Join(" ", notice.Children.Where(element => element.LocalName != "details")
+            .Select(element => element.TextContent));
+        Assert.Contains("Some card names were not recognised.", visible);
+        Assert.Contains("First Missing Card", visible);
+        Assert.Contains("<img src=x>", visible);
+        Assert.Contains("<path>", visible);
+        Assert.Contains("Fourth Missing Card", visible);
+        Assert.Contains("Fifth Missing Card", visible);
+        Assert.Contains("and 2 more", visible);
+        Assert.DoesNotContain("Sixth Missing Card", visible);
+        Assert.DoesNotContain("Seventh Missing Card", visible);
+        Assert.Contains("&lt;img", notice.InnerHtml);
+        Assert.Null(notice.QuerySelector("img"));
+        Assert.DoesNotContain("/home/owner/private-card", notice.InnerHtml);
+    }
+
+    [Fact]
+    public void DraftDeck_UnresolvedCards_OmitsEmptyAndWhitespaceNames()
+    {
+        var failure = AgentCliFailuresTests.CreateDraftFailure("""
+            {"code":"unresolved-cards","message":"Unresolved initial deck cards","unresolvedCards":["","   ","Sol Rign"]}
+            """);
+        var state = new AgentRunDraftState();
+        var wizard = OpenWizard(_ => state.ImportFailure = failure, state: state,
+            import: () => AgentWorkbenchResult<AgentRunSpecDraft>.Rejected(failure.CorrelationId, failure.Sentence, null));
+
+        DraftUrl(wizard);
+
+        var items = wizard.FindAll("[role=alert] > ul > li");
+        Assert.Equal("Sol Rign", Assert.Single(items).TextContent);
     }
 
     [Fact]

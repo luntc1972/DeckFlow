@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using DeckFlow.Core.Agent;
 
 namespace DeckFlow.Studio.Services.Agent;
 
@@ -58,7 +59,12 @@ internal static class AgentCliFailures
             new("Error code", AgentCliErrorText.Scrub(errorCode, runRoot)),
             new("Message", message == sentence ? string.Empty : message),
             Detail("Warnings", envelope is null ? null : string.Join("\n", envelope.Warnings))
-        ]);
+        ])
+        {
+            UnresolvedCards = outcome.ErrorCode == AgentErrorCode.UnresolvedCards && envelope is not null
+                ? envelope.UnresolvedCards.Select(name => AgentCliErrorText.Scrub(name, runRoot, invocation.ApiKeyFile)).ToArray()
+                : []
+        };
 
         AgentCliFailureDetail Detail(string label, string? value) =>
             new(label, AgentCliErrorText.Scrub(value, runRoot, invocation.ApiKeyFile));

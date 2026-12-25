@@ -8,7 +8,7 @@ The Studio Workbench needs a stable surface for run status, deck revisions, prop
 
 Define public contracts in `DeckFlow.Core/Agent/Workbench`. Use the operation catalog as the UI and adapter rule table for caller, mode, pool, nominal charges, and pre-call exhaustion. Bind run state from the envelope and evaluate action availability against the catalog, including the counter snapshot and deadline. A positive acceptance hint allows the UI to offer Apply. The run store still decides whether to accept the preview.
 
-Keep all file paths inside the adapter. Initialization carries the reviewed spec, canonical card identities, initial deck, and budget limits. Draft warnings and owner-setting reminders are siblings of the spec because init rejects unknown spec members. Unresolved initial-deck cards are reported as failure text.
+Keep all file paths inside the adapter. Initialization carries the reviewed spec, canonical card identities, initial deck, and budget limits. Draft warnings and owner-setting reminders are siblings of the spec because init rejects unknown spec members. Unresolved initial-deck cards are reported with code `unresolved-cards` and the names in `error.unresolvedCards`. A wrong commander count is reported with code `invalid-deck`.
 
 OperationId is a correlation ID and an in-flight de-duplication key for the UI and adapter. The run store has no knowledge of it. Preview replay uses the change-set hash. If an adapter offers idempotency, it must persist the recorded result by OperationId and return it for a known ID without invoking the command again. After a failed or lost call, reconcile through GetStatusAsync before retrying. A retry may charge under CLI and store rules regardless of OperationId.
 

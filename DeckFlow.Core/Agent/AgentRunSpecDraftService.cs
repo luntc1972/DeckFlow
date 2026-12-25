@@ -21,15 +21,20 @@ public sealed class AgentRunSpecDraftService
     private const string Commander = "commander";
     private const string Mainboard = "mainboard";
 
+    // Each fallback name costs a throttled search. Bound that work within Studio's draft timeout.
+    private const int MaxFallbackSearches = 20;
+
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IScryfallRestClientFactory _scryfallRestClientFactory;
     private readonly ResiliencePipelineProvider<string> _pipelineProvider;
+    private readonly IScryfallCollectionNameCache _collectionCardCache;
 
     /// <summary>Initializes the service with its deck, Scryfall and resilience dependencies.</summary>
     public AgentRunSpecDraftService(
         IDeckEntryLoader deckEntryLoader,
         IScryfallRestClientFactory scryfallRestClientFactory,
-        ResiliencePipelineProvider<string> pipelineProvider)
+        ResiliencePipelineProvider<string> pipelineProvider,
+        IScryfallCollectionNameCache collectionCardCache)
     {
         ArgumentNullException.ThrowIfNull(deckEntryLoader);
         ArgumentNullException.ThrowIfNull(scryfallRestClientFactory);
@@ -37,6 +42,7 @@ public sealed class AgentRunSpecDraftService
         _deckEntryLoader = deckEntryLoader;
         _scryfallRestClientFactory = scryfallRestClientFactory;
         _pipelineProvider = pipelineProvider;
+        _collectionCardCache = collectionCardCache ?? throw new ArgumentNullException(nameof(collectionCardCache));
     }
 
     /// <summary>Loads the deck, resolves canonical identities and builds the draft specification.</summary>
@@ -73,7 +79,7 @@ public sealed class AgentRunSpecDraftService
 
         var (ids, canonicalCards) = await ResolveAsync(entries, cancellationToken);
         var unresolvedDeck = new List<string>();
-        foreach (var group in entries.GroupBy(entry => CardNormalizer.Normalize(entry.Name)))
+        foreach (var group in entries.GroupBy(entry => DraftNameKey(entry.Name)))
         {
             if (ids.ContainsKey(group.Key))
             {
@@ -93,11 +99,15 @@ public sealed class AgentRunSpecDraftService
 
         if (unresolvedDeck.Count > 0)
         {
-            return new AgentRunSpecDraftResult(null, warnings, $"Unresolved initial deck cards: {string.Join(", ", unresolvedDeck)}");
+            return new AgentRunSpecDraftResult(null, warnings, $"Unresolved initial deck cards: {string.Join(", ", unresolvedDeck)}")
+            {
+                ErrorCode = "unresolved-cards",
+                UnresolvedCards = unresolvedDeck
+            };
         }
 
         var initialDeck = entries.Where(entry => entry.Board is Commander or Mainboard)
-            .GroupBy(entry => (Id: ids[CardNormalizer.Normalize(entry.Name)],
+            .GroupBy(entry => (Id: ids[DraftNameKey(entry.Name)],
                 Zone: entry.Board == Commander ? AgentZone.CommandZone : AgentZone.MainDeck))
             .Select(group => new AgentCardQuantity
             {
@@ -107,10 +117,14 @@ public sealed class AgentRunSpecDraftService
             }).ToArray();
         var commanders = initialDeck.Where(entry => entry.Zone == AgentZone.CommandZone)
             .Select((entry, index) => new AgentCommanderSlot { CardId = entry.CardId, Slot = index + 1 }).ToArray();
-        if (commanders.Length is < 1 or > 2 || initialDeck.Any(entry => entry.Quantity <= 0))
+        var invalidCommanderCount = commanders.Length is < 1 or > 2;
+        if (invalidCommanderCount || initialDeck.Any(entry => entry.Quantity <= 0))
         {
             return new AgentRunSpecDraftResult(null, warnings,
-                "The initial deck needs one or two distinct commanders and positive card quantities.");
+                "The initial deck needs one or two distinct commanders and positive card quantities.")
+            {
+                ErrorCode = invalidCommanderCount ? "invalid-deck" : null
+            };
         }
 
         var boards = BuildBoards(entries, boardKinds, ids, commanders, warnings);
@@ -144,7 +158,7 @@ public sealed class AgentRunSpecDraftService
     private async Task<(Dictionary<string, Guid> Ids, Dictionary<Guid, AgentCommandRunSpec.CardIdentity> Cards)> ResolveAsync(
         IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
     {
-        var distinct = entries.GroupBy(entry => CardNormalizer.Normalize(entry.Name))
+        var distinct = entries.GroupBy(entry => DraftNameKey(entry.Name))
             .Select(group => group.FirstOrDefault(entry => PrintingKey(entry) is not null) ?? group.First()).ToArray();
         using var client = _scryfallRestClientFactory.Create();
         var pipeline = _pipelineProvider.GetPipeline<RestResponse>("scryfall");
@@ -155,20 +169,50 @@ public sealed class AgentRunSpecDraftService
             "agent run-spec drafting", cancellationToken);
         var cardsByPrinting = resolved.ToLookup(card => ScryfallCardNameIndex.PrintingKey(card.SetCode, card.CollectorNumber));
         var cardsByName = resolved.ToLookup(card => CardNormalizer.Normalize(card.Name));
+        var cardsByFoldedName = resolved.ToLookup(card => CardNormalizer.Normalize(AccentFold.Fold(card.Name)));
+        IScryfallCardResolver resolver = new ScryfallCardResolver(
+            _scryfallRestClientFactory, _pipelineProvider, _collectionCardCache, restClientOverride: client);
         var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var canonicalIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var cards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>();
+        var fallbackSearches = 0;
         foreach (var entry in distinct)
         {
-            var sourceName = CardNormalizer.Normalize(entry.Name);
-            var card = (PrintingKey(entry) is { } printing ? cardsByPrinting[printing].FirstOrDefault() : null)
-                ?? cardsByName[sourceName].FirstOrDefault();
+            var sourceName = DraftNameKey(entry.Name);
+            var frontName = CardNormalizer.Normalize(entry.Name);
+            var hasSpacedFaces = sourceName != frontName;
+            var foldedName = FoldName(entry.Name);
+            var card = (PrintingKey(entry) is { } printing
+                    ? cardsByPrinting[printing].FirstOrDefault(candidate => !hasSpacedFaces || FoldName(candidate.Name) == foldedName)
+                    : null)
+                ?? cardsByName[frontName].FirstOrDefault(candidate => !hasSpacedFaces || DraftNameKey(candidate.Name) == sourceName);
+            if (card is null)
+            {
+                var matches = cardsByFoldedName[CardNormalizer.Normalize(AccentFold.Fold(entry.Name))]
+                    .Where(candidate => !hasSpacedFaces || FoldName(candidate.Name) == foldedName)
+                    .DistinctBy(candidate => Guid.TryParse(candidate.Id, out var candidateId) && candidateId != Guid.Empty
+                        ? candidateId.ToString()
+                        : DraftNameKey(candidate.Name))
+                    .Take(2).ToArray();
+                if (matches.Length > 1)
+                {
+                    continue;
+                }
+
+                card = matches.FirstOrDefault();
+                if (card is null && fallbackSearches < MaxFallbackSearches)
+                {
+                    fallbackSearches++;
+                    card = await SearchUnresolvedAsync(resolver, entry.Name, cancellationToken);
+                }
+            }
+
             if (card is null || !Guid.TryParse(card.Id, out var id) || id == Guid.Empty)
             {
                 continue;
             }
 
-            var name = CardNormalizer.Normalize(card.Name);
+            var name = DraftNameKey(card.Name);
             if (string.IsNullOrWhiteSpace(name))
             {
                 continue;
@@ -176,14 +220,14 @@ public sealed class AgentRunSpecDraftService
 
             if (canonicalIds.TryAdd(name, id))
             {
-                cards.Add(id, new AgentCommandRunSpec.CardIdentity { Name = card.Name });
+                cards.TryAdd(id, new AgentCommandRunSpec.CardIdentity { Name = card.Name });
             }
 
             ids.Add(sourceName, canonicalIds[name]);
         }
 
-        foreach (var group in entries.Where(entry => ids.ContainsKey(CardNormalizer.Normalize(entry.Name)))
-            .GroupBy(entry => ids[CardNormalizer.Normalize(entry.Name)]))
+        foreach (var group in entries.Where(entry => ids.ContainsKey(DraftNameKey(entry.Name)))
+            .GroupBy(entry => ids[DraftNameKey(entry.Name)]))
         {
             var categories = group.SelectMany(ReadCategories)
                 .GroupBy(category => category, StringComparer.OrdinalIgnoreCase)
@@ -196,6 +240,40 @@ public sealed class AgentRunSpecDraftService
 
         return (ids, cards);
     }
+
+    private static async Task<ScryfallCard?> SearchUnresolvedAsync(
+        IScryfallCardResolver resolver, string name, CancellationToken cancellationToken)
+    {
+        var frontFace = ScryfallCollectionIdentifier.ToFaceIdentifier(name);
+        var retryFrontFace = !string.Equals(frontFace, name.Trim(), StringComparison.Ordinal)
+            && !name.Contains(" / ", StringComparison.Ordinal) && !name.Contains(" // ", StringComparison.Ordinal);
+        ScryfallCard? card;
+        try
+        {
+            card = await resolver.SearchFallbackCardAsync(retryFrontFace ? frontFace : name, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var candidateName = retryFrontFace ? card?.Name.Replace(" // ", "//", StringComparison.Ordinal) : card?.Name;
+        return candidateName is not null && FoldName(candidateName) == FoldName(name) ? card : null;
+    }
+
+    // Keep both supplied faces in the draft key so a matching front face cannot hide a wrong back face.
+    private static string DraftNameKey(string name)
+    {
+        var faces = name.Replace(" // ", " / ", StringComparison.Ordinal);
+        var separator = faces.IndexOf(" / ", StringComparison.Ordinal);
+        return separator < 0
+            ? CardNormalizer.Normalize(name)
+            : $"{CardNormalizer.Normalize(faces[..separator])} / {CardNormalizer.Normalize(faces[(separator + 3)..])}";
+    }
+
+    private static string FoldName(string name) => DraftNameKey(AccentFold.Fold(name));
 
     private static IEnumerable<string> ReadCategories(DeckEntry entry)
     {
@@ -252,7 +330,7 @@ public sealed class AgentRunSpecDraftService
             var kept = new List<Guid>();
             foreach (var entry in entries.Where(entry => entry.Board == zone))
             {
-                if (!ids.TryGetValue(CardNormalizer.Normalize(entry.Name), out var id))
+                if (!ids.TryGetValue(DraftNameKey(entry.Name), out var id))
                 {
                     continue;
                 }

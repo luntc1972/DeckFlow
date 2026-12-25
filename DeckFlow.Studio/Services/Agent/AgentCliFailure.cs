@@ -9,4 +9,8 @@ public sealed record AgentCliFailure(
     string Sentence,
     string CliErrorCode,
     Guid CorrelationId,
-    IReadOnlyList<AgentCliFailureDetail> Details);
+    IReadOnlyList<AgentCliFailureDetail> Details)
+{
+    /// <summary>The scrubbed unresolved initial-deck card names.</summary>
+    public IReadOnlyList<string> UnresolvedCards { get; init; } = [];
+}

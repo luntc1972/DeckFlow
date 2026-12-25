@@ -592,16 +592,235 @@ public sealed class DraftRunSpecToolTests
 
         Assert.NotEqual(0, await fixture.InvokeAsync(Archidekt, includeSpec: true));
 
-        AssertDraftErrorWithoutSpecOrFile(fixture, Unknown);
+        AssertDraftErrorWithoutSpecOrFile(fixture, Unknown, expectedCode: "unresolved-cards");
     }
 
-    private static void AssertDraftErrorWithoutSpecOrFile(Fixture fixture, string message)
+    [Fact]
+    public async Task Draft_UnresolvedCards_ReturnsCodeAndStructuredNames()
+    {
+        using var fixture = new Fixture(Deck(Entry(Unknown, "mainboard"), Entry("Sol Rign", "mainboard")),
+            collectionEntries: Deck());
+        Assert.NotEqual(0, await fixture.InvokeAsync(Archidekt, includeSpec: true));
+
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var error = reply.RootElement.GetProperty("error");
+        Assert.Equal("unresolved-cards", error.GetProperty("code").GetString());
+        Assert.Equal(new[] { "Sol Rign", Unknown }, error.GetProperty("unresolvedCards").EnumerateArray()
+            .Select(name => name.GetString()).OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Draft_CollectionMisses_CapsSearchAndReportsEveryUnresolvedName()
+    {
+        var names = Enumerable.Range(1, 25).Select(index => $"Missing card {index:D2}").ToArray();
+        var entries = names.Select(name => Entry(name, "mainboard")).ToArray();
+        using var fixture = new Fixture(Deck(entries), collectionEntries: Deck());
+
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(Archidekt));
+
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var error = reply.RootElement.GetProperty("error");
+        Assert.Equal("unresolved-cards", error.GetProperty("code").GetString());
+        Assert.Equal(names, error.GetProperty("unresolvedCards").EnumerateArray()
+            .Select(name => name.GetString()).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal(20, fixture.Transport.SearchNames.Count);
+        Assert.Equal(20, fixture.Transport.SearchNames.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public async Task Draft_MainDeckSearchFailure_ReportsUnresolvedCard()
+    {
+        using var fixture = new Fixture(Deck(Entry("Sol Rign", "mainboard")), collectionEntries: Deck());
+        fixture.Transport.SearchFailureStatus = HttpStatusCode.UnprocessableEntity;
+
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(Archidekt));
+
+        Assert.Equal("Sol Rign", Assert.Single(fixture.Transport.SearchNames));
+        AssertDraftErrorWithoutSpecOrFile(fixture, "Sol Rign", expectedCode: "unresolved-cards");
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var names = reply.RootElement.GetProperty("error").GetProperty("unresolvedCards");
+        Assert.Equal("Sol Rign", Assert.Single(names.EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task Draft_MaybeboardSearchFailure_WarnsAndOmitsCard()
+    {
+        using var fixture = new Fixture(Deck(Entry("Sol Rign", "maybeboard")), collectionEntries: Deck());
+        fixture.Transport.SearchFailureStatus = HttpStatusCode.UnprocessableEntity;
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+
+        Assert.Equal("Sol Rign", Assert.Single(fixture.Transport.SearchNames));
+        Assert.Contains("Unresolved board card omitted: Sol Rign", fixture.Warnings);
+        Assert.DoesNotContain(fixture.Read().CanonicalCards.Values, card => card.Name == "Sol Rign");
+    }
+
+    [Fact]
+    public async Task Draft_SearchCancellation_Propagates()
+    {
+        using var fixture = new Fixture(Deck(Entry("Sol Rign", "mainboard")), collectionEntries: Deck());
+        using var cancellation = new CancellationTokenSource();
+        fixture.Transport.SearchCancellation = cancellation;
+        using var services = new ServiceCollection().AddDeckFlowResiliencePipelines().BuildServiceProvider();
+        var service = new AgentRunSpecDraftService(fixture.Loader, fixture.Transport,
+            services.GetRequiredService<Polly.Registry.ResiliencePipelineProvider<string>>(), new DeckFlow.Web.Services.Scryfall.ScryfallCollectionCardCache());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.DraftAsync(Archidekt, isUrl: true, new Dictionary<string, bool>(), cancellation.Token));
+
+        Assert.Equal("Sol Rign", Assert.Single(fixture.Transport.SearchNames));
+    }
+
+    [Fact]
+    public async Task Draft_MissingCommander_ReturnsInvalidDeckCode()
+    {
+        using var fixture = new Fixture([Entry("Island", "mainboard", 100)]);
+        Assert.NotEqual(0, await fixture.InvokeAsync(Archidekt));
+
+        using var reply = JsonDocument.Parse(fixture.Output);
+        Assert.Equal("invalid-deck", reply.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Draft_ValidCommanderWithZeroQuantity_ReturnsToolError()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 0)]);
+
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(Archidekt));
+
+        using var reply = JsonDocument.Parse(fixture.Output);
+        Assert.Equal("tool-error", reply.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Draft_UnexpectedException_StillReturnsToolError()
+    {
+        using var fixture = new Fixture(Deck());
+        fixture.Loader.Exception = new InvalidOperationException("Unexpected loader failure.");
+        Assert.NotEqual(0, await fixture.InvokeAsync(Archidekt));
+
+        using var reply = JsonDocument.Parse(fixture.Output);
+        Assert.Equal("tool-error", reply.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Draft_AccentFoldedCollectionMatch_MergesQuantitiesUnderCanonicalName()
+    {
+        var commander = Entry(Commander, "commander");
+        var accented = Entry("Lim-Dûl's Vault", "mainboard");
+        using var fixture = new Fixture([commander, accented, Entry("Lim-Dul's Vault", "mainboard", 98)],
+            collectionEntries: [commander, accented]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+        var spec = fixture.Read();
+        var card = Assert.Single(spec.InitialDeck, entry => entry.Zone == AgentZone.MainDeck);
+        Assert.Equal(accented.Name, spec.CanonicalCards[card.CardId].Name);
+        Assert.Equal(99, card.Quantity);
+        Assert.Empty(fixture.Transport.SearchNames);
+    }
+
+    [Fact]
+    public async Task Draft_RepeatedCollectionCard_MergesAccentFoldedSpellings()
+    {
+        var commander = Entry(Commander, "commander");
+        var accented = Entry("Lim-Dûl's Vault", "mainboard");
+        var unaccented = Entry("Lim-Dul's Vault", "mainboard", 98);
+        using var fixture = new Fixture([commander, accented, unaccented], collectionEntries: [commander, accented]);
+        fixture.Transport.CollectionAliases.Add(unaccented.Name, accented.Name);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+
+        var spec = fixture.Read();
+        var card = Assert.Single(spec.InitialDeck, entry => entry.Zone == AgentZone.MainDeck);
+        Assert.Equal(accented.Name, spec.CanonicalCards[card.CardId].Name);
+        Assert.Equal(99, card.Quantity);
+        Assert.Empty(fixture.Transport.SearchNames);
+    }
+
+    [Theory]
+    [InlineData("Fire/Ice", "Fire // Ice")]
+    [InlineData("Fire//Ice", "Fire // Ice")]
+    [InlineData("SP//dr, Piloted by Peni", "SP//dr, Piloted by Peni")]
+    public async Task Draft_SlashInName_PrefersExactMatchThenRetriesFrontFace(string input, string canonical)
+    {
+        var commander = Entry(Commander, "commander");
+        using var fixture = new Fixture([commander, Entry(input, "mainboard", 99)],
+            collectionEntries: [commander, Entry(canonical, "mainboard"), Entry("SP", "mainboard")]);
+        fixture.Transport.SearchResults.Add("Fire", "Fire // Ice");
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+        var spec = fixture.Read();
+        var card = Assert.Single(spec.InitialDeck, entry => entry.Zone == AgentZone.MainDeck);
+        Assert.Equal(canonical, spec.CanonicalCards[card.CardId].Name);
+        if (input == canonical)
+        {
+            Assert.Empty(fixture.Transport.SearchNames);
+        }
+    }
+
+    [Theory]
+    [InlineData("Fire/Ize", "Fire")]
+    [InlineData("Fire // Ize", "Fire // Ize")]
+    public async Task Draft_WrongBackFace_StaysUnresolved(string input, string expectedSearch)
+    {
+        var commander = Entry(Commander, "commander");
+        using var fixture = new Fixture([commander, Entry(input, "mainboard", 99)],
+            collectionEntries: [commander, Entry("Fire // Ice", "mainboard")]);
+        fixture.Transport.SearchResults.Add("Fire", "Fire // Ice");
+
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(Archidekt));
+
+        AssertDraftErrorWithoutSpecOrFile(fixture, input, expectedCode: "unresolved-cards");
+        Assert.Equal(expectedSearch, Assert.Single(fixture.Transport.SearchNames));
+    }
+
+    [Fact]
+    public async Task Draft_AccentFoldedCollectionMatchIsAmbiguous_LeavesNameUnresolved()
+    {
+        var collection = Deck(Entry("Jötun Grunt", "mainboard"), Entry("Jótun Grunt", "mainboard"));
+        using var fixture = new Fixture([.. collection, Entry("Jotun Grunt", "mainboard")],
+            collectionEntries: collection);
+
+        Assert.NotEqual(0, await fixture.InvokeAsync(Archidekt));
+        Assert.Contains("Unresolved initial deck cards: Jotun Grunt", fixture.Output);
+        Assert.Empty(fixture.Transport.SearchNames);
+        Assert.False(File.Exists(fixture.DraftPath));
+    }
+
+    [Theory]
+    [InlineData("Jotun Grunt", "Jötun Grunt", true)]
+    [InlineData("Sol Rign", "Sol Ring", false)]
+    public async Task Draft_CollectionMiss_SearchFallbackRequiresAccentFoldedNameMatch(
+        string input, string searchResult, bool resolves)
+    {
+        var commander = Entry(Commander, "commander");
+        using var fixture = new Fixture([commander, Entry(input, "mainboard", 99)],
+            collectionEntries: [commander, Entry(searchResult, "mainboard")]);
+        fixture.Transport.SearchResults.Add(input, searchResult);
+
+        var exit = await fixture.InvokeAsync(Archidekt);
+        Assert.Equal(input, Assert.Single(fixture.Transport.SearchNames), ignoreCase: true);
+        if (!resolves)
+        {
+            Assert.NotEqual(0, exit);
+            Assert.Contains($"Unresolved initial deck cards: {input}", fixture.Output);
+            Assert.False(File.Exists(fixture.DraftPath));
+            return;
+        }
+
+        Assert.Equal(0, exit);
+        var spec = fixture.Read();
+        var card = Assert.Single(spec.InitialDeck, entry => entry.Zone == AgentZone.MainDeck);
+        Assert.Equal(searchResult, spec.CanonicalCards[card.CardId].Name);
+    }
+
+    private static void AssertDraftErrorWithoutSpecOrFile(Fixture fixture, string message, string expectedCode = "tool-error")
     {
         using var reply = JsonDocument.Parse(fixture.Output);
         var root = reply.RootElement;
         Assert.False(root.GetProperty("ok").GetBoolean());
         var error = root.GetProperty("error");
-        Assert.Equal("tool-error", error.GetProperty("code").GetString());
+        Assert.Equal(expectedCode, error.GetProperty("code").GetString());
         Assert.Contains(message, error.GetProperty("message").GetString());
         Assert.False(root.TryGetProperty("data", out var data) && data.ValueKind != JsonValueKind.Null);
         Assert.False(File.Exists(fixture.DraftPath));
@@ -848,6 +1067,8 @@ public sealed class DraftRunSpecToolTests
 
     private sealed class FakeDeckLoader(DeckSourceLoadResult result) : IDeckEntryLoader
     {
+        internal Exception? Exception { get; set; }
+
         internal string? Source { get; private set; }
 
         /// <inheritdoc />
@@ -860,6 +1081,11 @@ public sealed class DraftRunSpecToolTests
             CancellationToken cancellationToken = default)
         {
             Source = deckSource;
+            if (Exception is { } exception)
+            {
+                return Task.FromException<DeckSourceLoadResult>(exception);
+            }
+
             return Task.FromResult(result);
         }
 
@@ -877,6 +1103,11 @@ public sealed class DraftRunSpecToolTests
                 entry.SetCode, null, entry.CollectorNumber, Id: new Guid(index + 1, 0, 0, new byte[8]).ToString())).ToArray();
 
         internal List<int> BatchSizes { get; } = [];
+        internal List<string> SearchNames { get; } = [];
+        internal HttpStatusCode? SearchFailureStatus { get; set; }
+        internal CancellationTokenSource? SearchCancellation { get; set; }
+        internal Dictionary<string, string> SearchResults { get; } = new(StringComparer.OrdinalIgnoreCase);
+        internal Dictionary<string, string> CollectionAliases { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         /// <inheritdoc />
         public RestClient Create() => new(new RestClientOptions("https://api.scryfall.com")
@@ -887,6 +1118,41 @@ public sealed class DraftRunSpecToolTests
         /// <inheritdoc />
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.Method == HttpMethod.Get)
+            {
+                Assert.Equal("/cards/search", request.RequestUri!.AbsolutePath);
+                var query = request.RequestUri.Query.TrimStart('?').Split('&')
+                    .Single(parameter => parameter.StartsWith("q=", StringComparison.Ordinal));
+                var exactName = WebUtility.UrlDecode(query[2..]);
+                Assert.StartsWith("!\"", exactName);
+                Assert.EndsWith("\"", exactName);
+                var name = exactName[2..^1];
+                SearchNames.Add(name);
+                if (SearchCancellation is { } cancellation)
+                {
+                    // Ensure the search observes cancellation through the throttled retry path.
+                    var rateLimited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                    rateLimited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
+                    cancellation.Cancel();
+                    return rateLimited;
+                }
+
+                if (SearchFailureStatus is { } status)
+                {
+                    return new HttpResponseMessage(status);
+                }
+
+                if (!SearchResults.TryGetValue(name, out var result))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new ScryfallSearchResponse([Cards.Single(card => card.Name == result)]))
+                };
+            }
+
             if (checkThrottle)
             {
                 // The existing gate must be held while the HTTP transport runs. No timing assertion is needed.
@@ -909,7 +1175,8 @@ public sealed class DraftRunSpecToolTests
             }
 
             var cards = identifiers.EnumerateArray().Select(identifier => identifier.TryGetProperty("name", out var name)
-                    ? Cards.FirstOrDefault(card => card.Name.Split(" // ", 2)[0] == name.GetString())
+                    ? Cards.FirstOrDefault(card => string.Equals(card.Name.Split(" // ", 2)[0],
+                        CollectionAliases.GetValueOrDefault(name.GetString()!, name.GetString()!), StringComparison.OrdinalIgnoreCase))
                     : Cards.Single(card => card.SetCode == identifier.GetProperty("set").GetString()
                         && card.CollectorNumber == identifier.GetProperty("collector_number").GetString()))
                 .OfType<ScryfallCard>().ToList();

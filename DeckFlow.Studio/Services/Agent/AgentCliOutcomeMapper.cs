@@ -25,6 +25,8 @@ internal static class AgentCliOutcomeMapper
             {
                 "input" => new(AgentWorkbenchOutcome.MalformedInput, null),
                 "knowledge-unavailable" => new(AgentWorkbenchOutcome.Rejected, null),
+                "unresolved-cards" => new(AgentWorkbenchOutcome.Rejected, AgentErrorCode.UnresolvedCards),
+                "invalid-deck" => new(AgentWorkbenchOutcome.Rejected, AgentErrorCode.InvalidDeck),
                 _ => new(AgentWorkbenchOutcome.ExecutionFailure, null)
             };
         }

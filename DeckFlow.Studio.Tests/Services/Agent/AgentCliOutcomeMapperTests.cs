@@ -70,6 +70,19 @@ public sealed class AgentCliOutcomeMapperTests
             AgentCliOutcomeMapper.Map(parsed, 0));
     }
 
+    [Theory]
+    [InlineData("unresolved-cards", "UnresolvedCards")]
+    [InlineData("invalid-deck", "InvalidDeck")]
+    public void Map_DraftValidationReply_ReturnsTypedRejection(string wireCode, string mappedCode)
+    {
+        var parsed = Reply(AgentCliEnvelopeFamily.Tool, false, wireCode);
+
+        var mapped = AgentCliOutcomeMapper.Map(parsed, 4);
+
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, mapped.Outcome);
+        Assert.Equal(mappedCode, mapped.ErrorCode?.ToString());
+    }
+
     private static AgentCliEnvelopeParseResult Reply(AgentCliEnvelopeFamily family, bool ok, string? errorCode)
     {
         var envelope = new AgentCliEnvelope(

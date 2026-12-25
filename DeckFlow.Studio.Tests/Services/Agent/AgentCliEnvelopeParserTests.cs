@@ -161,6 +161,35 @@ public sealed class AgentCliEnvelopeParserTests
         Assert.Equal("Using cached knowledge", Assert.Single(envelope.Warnings));
     }
 
+    [Theory]
+    [InlineData("\"Sol Rign\"", null)]
+    [InlineData("[null, 3, false, {}, \"Sol Rign\"]", "Sol Rign")]
+    public void Parse_DraftFailureWithMalformedUnresolvedCards_PreservesReadableError(
+        string unresolvedCards, string? expectedName)
+    {
+        var json = $$"""
+            {"schemaVersion":1,"tool":"draft-run-spec","ok":false,"knowledgeSource":"local",
+             "enabledFlags":[],"data":null,"packet":null,"warnings":[],
+             "error":{"code":"unresolved-cards","message":"Unresolved initial deck cards.","unresolvedCards":{{unresolvedCards}} } }
+            """;
+
+        var parsed = Parse(json, AgentCliEnvelopeFamily.Tool, "draft-run-spec", exitCode: 4);
+
+        Assert.Equal(AgentCliEnvelopeProblem.None, parsed.Problem);
+        var envelope = Assert.IsType<AgentCliEnvelope>(parsed.Envelope);
+        Assert.False(envelope.Ok);
+        Assert.Equal("unresolved-cards", envelope.ErrorCode);
+        Assert.Equal("Unresolved initial deck cards.", envelope.ErrorMessage);
+        if (expectedName is null)
+        {
+            Assert.Empty(envelope.UnresolvedCards);
+        }
+        else
+        {
+            Assert.Equal(expectedName, Assert.Single(envelope.UnresolvedCards));
+        }
+    }
+
     /// <summary>Verifies that a success envelope cannot override a nonzero exit code.</summary>
     [Fact]
     public void Parse_SuccessEnvelopeOnNonzeroExit_MapsExecutionFailure()

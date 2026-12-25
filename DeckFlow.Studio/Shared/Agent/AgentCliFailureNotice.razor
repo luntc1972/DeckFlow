@@ -1,8 +1,26 @@
 @using DeckFlow.Studio.Services.Agent
 
+@{
+    var unresolvedCards = Failure.UnresolvedCards.Where(name => !string.IsNullOrWhiteSpace(name)).ToArray();
+}
+
 <div role="alert">
     <p>@Failure.Sentence</p>
     <p>Error code: @Failure.CliErrorCode · Correlation id: @Failure.CorrelationId</p>
+    @if (unresolvedCards.Length > 0)
+    {
+        const int nameLimit = 5;
+        <ul>
+            @foreach (var name in unresolvedCards.Take(nameLimit))
+            {
+                <li>@name</li>
+            }
+        </ul>
+        @if (unresolvedCards.Length > nameLimit)
+        {
+            <p>and @(unresolvedCards.Length - nameLimit) more</p>
+        }
+    }
     <details>
         <summary>Technical details</summary>
         <dl>
