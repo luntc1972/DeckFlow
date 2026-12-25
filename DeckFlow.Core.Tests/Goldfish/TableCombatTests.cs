@@ -208,7 +208,7 @@ public sealed class TableCombatTests
             IsEvasive = evasive,
             HasVigilance = vigilance,
             Effects = effects ?? [],
-            TableToughness = toughness,
+            Toughness = toughness,
             Power = power,
             Name = "Scripted creature",
         };

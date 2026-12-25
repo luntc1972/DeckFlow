@@ -591,7 +591,7 @@ internal static class GoldfishOracle
                 TokenPower: Count(tokens.Groups["power"].Value))
             {
                 AmountFromX = hasXCost && IsX(tokens, "count"),
-                TableToughness = Count(tokens.Groups["toughness"].Value),
+                Toughness = Count(tokens.Groups["toughness"].Value),
                 TokenSubtypes = TypedToken.Match(tokens.Value[(tokens.Groups["power"].Index - tokens.Index)..]).Groups["types"]
                     .Value,
             });
@@ -632,7 +632,7 @@ internal static class GoldfishOracle
                 ExcludesSource = pump.Groups["other"].Success,
                 SpacecraftOnly = pump.Groups["ship"].Success,
                 AmountFromX = hasXCost && IsX(pump, "power"),
-                TableToughness = int.TryParse(pump.Groups["toughness"].Value, out int toughness) ? toughness : 0,
+                Toughness = int.TryParse(pump.Groups["toughness"].Value, out int toughness) ? toughness : 0,
             });
         }
 

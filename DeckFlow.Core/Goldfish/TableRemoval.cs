@@ -45,7 +45,7 @@ internal static class TableRemoval
                     || (Types.HasFlag(Victims.Creature) && permanent.Creature)
                     || (Types.HasFlag(Victims.Artifact) && artifact)
                     || (Types.HasFlag(Victims.Enchantment) && permanent.Card.Types.HasFlag(CardType.Enchantment))
-                    || (Types.HasFlag(Victims.Planeswalker) && permanent.Card.TablePlaneswalker)
+                    || (Types.HasFlag(Victims.Planeswalker) && permanent.Card.IsPlaneswalker)
                     || (Types.HasFlag(Victims.Land) && permanent.Land))
                 && (ToughnessLimit is not int limit || GoldfishEffects.Toughness(owner.Player, permanent) <= limit);
         }

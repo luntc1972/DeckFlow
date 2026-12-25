@@ -345,7 +345,7 @@ public sealed class TableRemovalTests
             IsPermanent = true,
             IsCreature = isCreature,
             Types = extraType,
-            TableToughness = toughness,
+            Toughness = toughness,
         };
         var permanent = new Permanent(card, -1, -1, false, false, power);
         game.Seats[seat].Player.Board.Add(permanent);

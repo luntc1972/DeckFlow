@@ -72,8 +72,9 @@ public sealed record GoldfishCard
     /// <summary>Whether the spell is classified as a board wipe.</summary>
     public bool IsSweeper { get; init; }
 
-    internal int? TableToughness { get; init; }
-    internal bool TablePlaneswalker { get; init; }
+    internal int? Toughness { get; init; }
+    internal bool IsPlaneswalker { get; init; }
+    internal TableCounterspell.Profile? Counterspell { get; init; }
     internal TableRemoval.Interaction TableInteraction { get; init; }
 
     /// <summary>Events the card can stop from hand.</summary>
@@ -568,6 +569,6 @@ public sealed record GoldfishCard
         /// <summary>Whether this amount comes from X in the mana cost and is zero on a free cast.</summary>
         public bool AmountFromX { get; init; }
 
-        internal int? TableToughness { get; init; }
+        internal int? Toughness { get; init; }
     }
 }

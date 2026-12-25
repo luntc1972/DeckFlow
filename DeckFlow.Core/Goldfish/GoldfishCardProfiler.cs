@@ -197,7 +197,7 @@ public static partial class GoldfishCardProfiler
             Types = types,
             IsInstantSpeed = instantSpeed,
             IsTargetedRemoval = targeted,
-            TablePlaneswalker = HasWord(type, "Planeswalker"),
+            IsPlaneswalker = HasWord(type, "Planeswalker"),
             TableInteraction = TableRemoval.Profile(text, types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery),
                 targeted, sweeper, fact.Name, hasXCost),
             IsDestroyRemoval = targeted && HasWord(text, "Destroy"),
@@ -211,7 +211,7 @@ public static partial class GoldfishCardProfiler
                 ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [],
             Power = powerFromLandNames ? 0 : creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
             PowerFromLandNames = powerFromLandNames,
-            TableToughness = int.TryParse(card.Toughness ?? card.CardFaces?.FirstOrDefault()?.Toughness,
+            Toughness = int.TryParse(card.Toughness ?? card.CardFaces?.FirstOrDefault()?.Toughness,
                 System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int toughness)
                 ? toughness : null,
             Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
@@ -247,12 +247,13 @@ public static partial class GoldfishCardProfiler
             }));
         }
 
-        return profile with
+        profile = profile with
         {
             Lines = Array.AsReadOnly(lines.ToArray()),
             IsModelled = profile.HasModelledRole || effects.Count > 0,
             OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
         };
+        return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
     }
 
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>

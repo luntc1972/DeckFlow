@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 
@@ -12,14 +11,16 @@ internal static partial class TableCounterspell
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
 
-    private sealed record Profile(bool IsCounter, bool CannotBeCountered, Match? Wording);
+    internal sealed record Profile(bool IsCounter, bool CannotBeCountered, Match? Wording,
+        (bool Permanent, Answer Answers, string Text, string Name, CardType Types) Inputs);
 
-    private static readonly ConditionalWeakTable<GoldfishCard, Lazy<Profile>> Profiles = new();
+    private static (bool, Answer, string, string, CardType) Inputs(GoldfishCard card) =>
+        (card.IsPermanent, card.Answers, card.OracleText, card.Name, card.Types);
 
     private static Profile GetProfile(GoldfishCard card) =>
-        Profiles.GetValue(card, static key => new Lazy<Profile>(() => ReadProfile(key))).Value;
+        card.Counterspell is { } profile && profile.Inputs == Inputs(card) ? profile : ReadProfile(card);
 
-    private static Profile ReadProfile(GoldfishCard card)
+    internal static Profile ReadProfile(GoldfishCard card)
     {
         bool isCounter = !card.IsPermanent
             && (card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
@@ -30,7 +31,7 @@ internal static partial class TableCounterspell
         Match? wording = card.Types.HasFlag(CardType.Instant)
             ? card.OracleText.Split('\n', '.').Select(line => Wording().Match(line.Trim())).FirstOrDefault(match => match.Success)
             : null;
-        return new Profile(isCounter, cannotBeCountered, wording);
+        return new Profile(isCounter, cannotBeCountered, wording, Inputs(card));
     }
 
     internal static bool CannotBeCountered(GoldfishCard spell) => GetProfile(spell).CannotBeCountered;
@@ -58,7 +59,7 @@ internal static partial class TableCounterspell
                 "sorcery" => spell.Types.HasFlag(CardType.Sorcery),
                 "artifact" => spell.Types.HasFlag(CardType.Artifact),
                 "enchantment" => spell.Types.HasFlag(CardType.Enchantment),
-                "planeswalker" => spell.TablePlaneswalker,
+                "planeswalker" => spell.IsPlaneswalker,
                 _ => false,
             });
     }

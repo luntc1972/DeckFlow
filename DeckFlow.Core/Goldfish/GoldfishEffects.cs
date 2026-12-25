@@ -112,7 +112,7 @@ internal static class GoldfishEffects
                 string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 for (int i = 0; i < effect.Amount; i++)
                 {
-                    CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.TableToughness);
+                    CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness);
                 }
                 break;
             case EffectKind.Prowess:
@@ -175,12 +175,12 @@ internal static class GoldfishEffects
                         if (effect.UntilEndOfTurn)
                         {
                             permanent.TemporaryPower += effect.Amount;
-                            permanent.TemporaryToughness += effect.TableToughness ?? effect.Amount;
+                            permanent.TemporaryToughness += effect.Toughness ?? effect.Amount;
                         }
                         else
                         {
                             AddPowerCounters(permanent, effect.Amount);
-                            permanent.ToughnessAdjustment += (effect.TableToughness ?? effect.Amount) - effect.Amount;
+                            permanent.ToughnessAdjustment += (effect.Toughness ?? effect.Amount) - effect.Amount;
                         }
                     }
                 }
@@ -224,7 +224,7 @@ internal static class GoldfishEffects
                 if (effect.Trigger == Trigger.Continuous && effect.Kind == EffectKind.TeamPump
                     && permanent.IsActive(effect) && PumpApplies(effect, attacker, permanent))
                 {
-                    power += toughness ? effect.TableToughness ?? effect.Amount : effect.Amount;
+                    power += toughness ? effect.Toughness ?? effect.Amount : effect.Amount;
                 }
             }
         }

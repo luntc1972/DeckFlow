@@ -20,7 +20,7 @@ internal sealed partial class GoldfishPlayer
         internal int PowerCounters { get; set; }
         internal int LastChargeTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
-        internal int? BaseToughness { get; init; } = card.TableToughness;
+        internal int? BaseToughness { get; init; } = card.Toughness;
         internal int StartingPower { get; } = power;
         internal int TemporaryToughness { get; set; }
         internal int ToughnessAdjustment { get; set; }
