@@ -9,6 +9,9 @@ public sealed record AgentRunSpecDraftResult(AgentCommandRunSpec? Spec, IReadOnl
     /// <summary>The stable code for a draft validation failure.</summary>
     public string? ErrorCode { get; init; }
 
+    /// <summary>Commander legality warnings for the drafted deck.</summary>
+    public IReadOnlyList<AgentDraftLegalityWarning> LegalityWarnings { get; init; } = [];
+
     /// <summary>The unresolved initial-deck card names, when card resolution fails.</summary>
     public IReadOnlyList<string>? UnresolvedCards { get; init; }
 }

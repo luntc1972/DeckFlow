@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Text.Json.Serialization;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Analysis.Packets;
@@ -86,6 +87,13 @@ internal static class DraftRunSpecTool
         var data = new
         {
             Path = path,
+            LegalityWarnings = result.LegalityWarnings.Select(warning => new LegalityWarningData
+            {
+                Code = warning.Code,
+                Cards = warning.Cards.Take(20).ToArray(),
+                Count = warning.Cards.Count,
+                Total = warning.Total
+            }).ToArray(),
             CandidateBoards = (spec.CandidateBoards ?? Array.Empty<AgentCandidateBoard>()).Select(board => new { Kind = board.Kind.ToString(), Count = board.CardIds.Count }).ToArray(),
             OwnerSettings = new[]
             {
@@ -97,8 +105,18 @@ internal static class DraftRunSpecTool
             }
         };
         return new AgentToolOutcome(includeSpec
-            ? new { data.Path, data.CandidateBoards, data.OwnerSettings, Spec = spec }
+            ? new { data.Path, data.CandidateBoards, data.OwnerSettings, data.LegalityWarnings, Spec = spec }
             : data, null, result.Warnings, null);
+    }
+
+    private sealed record LegalityWarningData
+    {
+        public required string Code { get; init; }
+        public required IReadOnlyList<string> Cards { get; init; }
+        public required int Count { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? Total { get; init; }
     }
 
     private static async Task WriteDraftAsync(string path, byte[] bytes, CancellationToken cancellationToken = default)

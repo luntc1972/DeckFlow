@@ -78,7 +78,7 @@ public sealed class AgentRunSpecDraftService
             }
         }
 
-        var (ids, canonicalCards) = await ResolveAsync(entries, warnings, cancellationToken);
+        var (ids, canonicalCards, resolvedCards) = await ResolveAsync(entries, warnings, cancellationToken);
         var unresolvedDeck = new List<string>();
         foreach (var group in entries.GroupBy(entry => DraftNameKey(entry.Name)))
         {
@@ -153,10 +153,23 @@ public sealed class AgentRunSpecDraftService
             CanonicalCards = canonicalCards,
             CandidateBoards = boards.Count > 0 ? boards : null,
         };
-        return new AgentRunSpecDraftResult(spec, warnings, null);
+        var mainDeckQuantities = initialDeck.Where(entry => entry.Zone == AgentZone.MainDeck)
+            .ToDictionary(entry => entry.CardId, entry => entry.Quantity);
+        var commanderIds = commanders.Select(slot => slot.CardId).ToHashSet();
+        var candidateIds = boards.SelectMany(board => board.CardIds).ToHashSet();
+        var legalityCards = entries.Where(entry => ids.ContainsKey(DraftNameKey(entry.Name)))
+            .Select(entry => ids[DraftNameKey(entry.Name)]).Distinct()
+            .Where(id => commanderIds.Contains(id) || mainDeckQuantities.ContainsKey(id) || candidateIds.Contains(id))
+            .Select(id => (resolvedCards[id], mainDeckQuantities.GetValueOrDefault(id), commanderIds.Contains(id)))
+            .ToArray();
+        return new AgentRunSpecDraftResult(spec, warnings, null)
+        {
+            LegalityWarnings = AgentDraftLegality.Evaluate(legalityCards, initialDeck.Sum(entry => (long)entry.Quantity))
+        };
     }
 
-    private async Task<(Dictionary<string, Guid> Ids, Dictionary<Guid, AgentCommandRunSpec.CardIdentity> Cards)> ResolveAsync(
+    private async Task<(Dictionary<string, Guid> Ids, Dictionary<Guid, AgentCommandRunSpec.CardIdentity> Cards,
+        Dictionary<Guid, ScryfallCard> ResolvedCards)> ResolveAsync(
         IReadOnlyList<DeckEntry> entries, List<string> warnings, CancellationToken cancellationToken = default)
     {
         var distinct = entries.GroupBy(entry => DraftNameKey(entry.Name))
@@ -176,6 +189,7 @@ public sealed class AgentRunSpecDraftService
         var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var canonicalIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var cards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>();
+        var resolvedCards = new Dictionary<Guid, ScryfallCard>();
         var fallbackSearches = 0;
         var searchFailed = false;
         foreach (var entry in distinct)
@@ -227,6 +241,7 @@ public sealed class AgentRunSpecDraftService
             if (canonicalIds.TryAdd(name, id))
             {
                 cards.TryAdd(id, new AgentCommandRunSpec.CardIdentity { Name = card.Name });
+                resolvedCards.TryAdd(id, card);
             }
 
             ids.Add(sourceName, canonicalIds[name]);
@@ -244,7 +259,7 @@ public sealed class AgentRunSpecDraftService
             }
         }
 
-        return (ids, cards);
+        return (ids, cards, resolvedCards);
     }
 
     private static async Task<(ScryfallCard? Card, bool Failed)> SearchUnresolvedAsync(

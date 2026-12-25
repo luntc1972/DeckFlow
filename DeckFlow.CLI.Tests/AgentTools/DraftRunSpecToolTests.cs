@@ -269,8 +269,84 @@ public sealed class DraftRunSpecToolTests
         using var fixture = new Fixture(Deck(Entry(Unknown, zone)));
         Assert.NotEqual(0, await fixture.InvokeAsync(Archidekt));
         Assert.Contains(Unknown, fixture.Output);
+        Assert.DoesNotContain("legalityWarnings", fixture.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(fixture.DraftPath));
     }
+
+    /// <summary>Checks the capped warning array, unchanged draft bytes, and successful exit.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Draft_LegalityWarningWithMoreThanTwentyCards_CapsNamesAndPreservesDraft(bool includeSpec)
+    {
+        var entries = Deck();
+        using var legal = new Fixture(entries);
+        using var banned = new Fixture(entries);
+        legal.Transport.Cards = legal.Transport.Cards.Select(WithLegalFacts).ToArray();
+        banned.Transport.Cards = banned.Transport.Cards.Select(WithLegalFacts)
+            .Select((card, index) => index is >= 1 and <= 23
+                ? card with { Legalities = new Dictionary<string, string> { ["commander"] = "banned" } }
+                : card).ToArray();
+
+        Assert.Equal(0, await legal.InvokeAsync(Archidekt, includeSpec: includeSpec));
+        Assert.Equal(0, await banned.InvokeAsync(Archidekt, includeSpec: includeSpec));
+        Assert.Equal(File.ReadAllBytes(legal.DraftPath), File.ReadAllBytes(banned.DraftPath));
+        Assert.Equal(legal.Warnings, banned.Warnings);
+
+        using var legalEnvelope = JsonDocument.Parse(legal.Output);
+        Assert.Equal(0, legalEnvelope.RootElement.GetProperty("data").GetProperty("legalityWarnings").GetArrayLength());
+        using var bannedEnvelope = JsonDocument.Parse(banned.Output);
+        var warning = Assert.Single(bannedEnvelope.RootElement.GetProperty("data").GetProperty("legalityWarnings").EnumerateArray());
+        Assert.Equal("banned-in-commander", warning.GetProperty("code").GetString());
+        Assert.Equal(23, warning.GetProperty("count").GetInt32());
+        Assert.Equal(entries.Skip(1).Take(20).Select(entry => entry.Name),
+            warning.GetProperty("cards").EnumerateArray().Select(card => card.GetString()));
+        Assert.False(warning.TryGetProperty("total", out _));
+    }
+
+    /// <summary>Checks that candidate board cards do not count toward deck size or singleton limits.</summary>
+    [Fact]
+    public async Task Draft_RepeatedCardsOnCandidateBoards_ExcludesBoardsFromSizeAndDuplicates()
+    {
+        using var fixture = new Fixture(Deck(Entry("Deck 1", "sideboard", 2), Entry("Deck 1", "maybeboard", 2)));
+        fixture.Transport.Cards = fixture.Transport.Cards.Select(WithLegalFacts).ToArray();
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+
+        using var envelope = JsonDocument.Parse(fixture.Output);
+        var data = envelope.RootElement.GetProperty("data");
+        Assert.Equal(2, data.GetProperty("candidateBoards").GetArrayLength());
+        Assert.Equal(0, data.GetProperty("legalityWarnings").GetArrayLength());
+    }
+
+    /// <summary>Checks that the envelope reports the counted total and the draft exits successfully.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(105)]
+    public async Task Draft_UnderOrOversizeDeck_ReturnsSizeWarningWithTotalAndExitZero(int total)
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Wastes", "mainboard", total - 1)]);
+        fixture.Transport.Cards = fixture.Transport.Cards.Select(WithLegalFacts)
+            .Select(card => card.Name == "Wastes" ? card with { TypeLine = "Basic Land" } : card).ToArray();
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+
+        using var envelope = JsonDocument.Parse(fixture.Output);
+        var warning = Assert.Single(envelope.RootElement.GetProperty("data").GetProperty("legalityWarnings").EnumerateArray());
+        Assert.Equal("deck-size", warning.GetProperty("code").GetString());
+        Assert.Equal(total, warning.GetProperty("total").GetInt32());
+        Assert.Equal(0, warning.GetProperty("count").GetInt32());
+        Assert.Equal(0, warning.GetProperty("cards").GetArrayLength());
+    }
+
+    private static ScryfallCard WithLegalFacts(ScryfallCard card) => card with
+    {
+        TypeLine = card.Name == Commander ? "Legendary Creature — Human" : card.TypeLine,
+        OracleText = "",
+        Keywords = [],
+        ColorIdentity = [],
+        Legalities = new Dictionary<string, string> { ["commander"] = "legal" }
+    };
 
     /// <summary>Checks the unchanged draft initializes with the default authorization and pool.</summary>
     [Fact]
@@ -518,7 +594,7 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
         using var json = JsonDocument.Parse(fixture.Output);
         var data = json.RootElement.GetProperty("data");
-        Assert.Equal(new[] { "path", "candidateBoards", "ownerSettings" },
+        Assert.Equal(new[] { "path", "legalityWarnings", "candidateBoards", "ownerSettings" },
             data.EnumerateObject().Select(property => property.Name));
         Assert.Equal(fixture.DraftPath, data.GetProperty("path").GetString());
         Assert.Empty(data.GetProperty("candidateBoards").EnumerateArray());
@@ -1133,7 +1209,7 @@ public sealed class DraftRunSpecToolTests
     private sealed class CollectionTransport(DeckEntry[] entries, bool checkThrottle, bool failFirstRequest)
         : HttpMessageHandler, IScryfallRestClientFactory
     {
-        internal IReadOnlyList<ScryfallCard> Cards { get; } = entries.Where(entry => entry.Name != Unknown)
+        internal IReadOnlyList<ScryfallCard> Cards { get; set; } = entries.Where(entry => entry.Name != Unknown)
             .DistinctBy(entry => (entry.Name, entry.SetCode, entry.CollectorNumber))
             .Select((entry, index) => new ScryfallCard(entry.Name, null, "Creature", null, null, null, null, null,
                 entry.SetCode, null, entry.CollectorNumber, Id: new Guid(index + 1, 0, 0, new byte[8]).ToString())).ToArray();

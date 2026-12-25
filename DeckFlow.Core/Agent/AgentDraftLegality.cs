@@ -1,0 +1,81 @@
+using DeckFlow.Core.Commander;
+using DeckFlow.Core.Exporting;
+using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Modular;
+
+namespace DeckFlow.Core.Agent;
+
+internal static class AgentDraftLegality
+{
+    internal static IReadOnlyList<AgentDraftLegalityWarning> Evaluate(
+        IReadOnlyList<(ScryfallCard Card, int MainDeckQuantity, bool IsCommander)> cards, long total)
+    {
+        var warnings = new List<AgentDraftLegalityWarning>();
+        var commanders = cards.Where(entry => entry.IsCommander).Select(entry => entry.Card).ToArray();
+        var commanderFacts = commanders.Select(card => new AgentCommanderFacts
+        {
+            TypeLine = card.TypeLine,
+            OracleText = card.OracleText ?? card.CardFaces?.FirstOrDefault()?.OracleText,
+            Keywords = card.Keywords,
+            FaceTexts = card.CardFaces?.Select(face => face.OracleText).ToArray() ?? []
+        }).ToArray();
+        var knownCommanders = commanderFacts.Select(AgentCommanderPairEligibility.IsKnown).ToArray();
+        Add("commander-not-eligible", commanders.Where((_, index) => knownCommanders[index]
+            && (!AgentCommanderPairEligibility.IsEligible(commanderFacts[index])
+                || (commanders.Length == 1 && AgentCommanderPairEligibility.IsBackground(commanderFacts[index])))));
+        if (commanders.Length == 2 && knownCommanders.All(known => known)
+            && !AgentCommanderPairEligibility.IsCompatible(commanderFacts[0], commanders[0].Name,
+                commanderFacts[1], commanders[1].Name))
+        {
+            Add("commander-pair-not-legal", commanders);
+        }
+
+        var checkedCards = cards.Select(entry =>
+        {
+            var card = entry.Card;
+            var status = card.Legalities?.GetValueOrDefault("commander");
+            var facts = string.IsNullOrWhiteSpace(status) || card.ColorIdentity is null
+                ? null
+                : ModularCardLegalityRules.CreateFacts(card.Name, card.TypeLine,
+                    (card.CardFaces ?? []).Select(face => face.OracleText).Prepend(card.OracleText).ToArray(),
+                    card.ColorIdentity, card.Legalities);
+            return (Card: card, entry.MainDeckQuantity, Facts: facts, NotLegal:
+                string.Equals(status, CommanderLegalityStatus.NotLegal, StringComparison.OrdinalIgnoreCase));
+        }).ToArray();
+
+        Add("banned-in-commander", checkedCards.Where(entry => entry.Facts?.IsBanned == true && !entry.NotLegal)
+            .Select(entry => entry.Card));
+        Add("not-legal-in-commander", checkedCards.Where(entry => entry.Facts is not null && entry.NotLegal)
+            .Select(entry => entry.Card));
+
+        if (commanders.All(card => card.ColorIdentity is not null))
+        {
+            var identity = commanders.SelectMany(card => card.ColorIdentity!).ToHashSet(StringComparer.Ordinal);
+            Add("outside-colour-identity", checkedCards.Where(entry => entry.Facts is not null
+                && CommanderIdentityCheck.IsWithinCommanderIdentity(entry.Facts.ColorIdentity, identity)
+                    == CommanderIdentityCheckResult.Illegal).Select(entry => entry.Card));
+        }
+
+        Add("duplicate-cards", checkedCards.Where(entry => entry.Facts?.ExceedsCopyLimit(entry.MainDeckQuantity) == true)
+            .Select(entry => entry.Card));
+        if (total != DeckLegality.CommanderDeckSize)
+        {
+            warnings.Add(new AgentDraftLegalityWarning { Code = "deck-size", Cards = [], Total = total });
+        }
+
+        var uncheckedCards = checkedCards.Where(entry => entry.Facts is null).Select(entry => entry.Card).ToHashSet();
+        uncheckedCards.UnionWith(commanders.Where((_, index) => !knownCommanders[index]));
+        Add("legality-unchecked", cards.Select(entry => entry.Card).Where(uncheckedCards.Contains));
+        return warnings;
+
+        void Add(string code, IEnumerable<ScryfallCard> affected)
+        {
+            var names = affected.Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (names.Length > 0)
+            {
+                warnings.Add(new AgentDraftLegalityWarning { Code = code, Cards = names });
+            }
+        }
+    }
+}
