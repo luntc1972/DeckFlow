@@ -985,6 +985,10 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             return result;
         }
 
+        public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
+            CancellationToken cancellationToken = default) =>
+            _runs[runId].GetOutcomeAsync(runId, cancellationToken);
+
         public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(
             Guid runId, Guid revisionId, CancellationToken cancellationToken) =>
             DetailFailure is { } detail && detail.Run == runId

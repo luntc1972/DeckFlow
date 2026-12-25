@@ -301,6 +301,38 @@ public sealed class AgentWorkbenchCoordinator(
             return null;
         }
 
+        var selectedRevision = status.Status.SelectedRevisionId;
+        IReadOnlyList<string> finishGaps = [];
+        AgentEvaluationStoppingReason? finishReason = null;
+        if (selectedRevision is { } selected)
+        {
+            if (previous?.Snapshot.SelectedFinalRevisionId == selected)
+            {
+                finishReason = previous.Snapshot.StoppingReason;
+                finishGaps = previous.Snapshot.FinishEvidenceGaps;
+            }
+            else
+            {
+                var finish = await runs.GetOutcomeAsync(status.RunId, token);
+                if (finish.Value is { IsFinalized: true } outcome && outcome.SelectedRevisionId == selected)
+                {
+                    finishReason = outcome.StoppingReason;
+                    finishGaps = outcome.Uncertainties;
+                }
+                else
+                {
+                    logger.LogWarning("Finish evidence read failed for run {RunId} revision {RevisionId} with outcome {Outcome}.",
+                        status.RunId, selected, finish.Outcome);
+                    finishGaps = ["Finish evidence could not be read."];
+                }
+
+                if (refresh && !_runs.ContainsKey(runId))
+                {
+                    return null;
+                }
+            }
+        }
+
         var summary = _library.GetValueOrDefault(runId);
         var current = status.Status.CurrentRevisionId.ToString();
         var revisionDetail = detail.Value;
@@ -342,10 +374,11 @@ public sealed class AgentWorkbenchCoordinator(
             CategoryDataAvailable = currentDetail?.CategoryDataAvailable ?? false,
             CurrentRevisionStatus = evaluation?.Decision == AgentEvaluationDecision.Rejected
                 ? AgentDisplayStatus.Fail : AgentDisplayStatus.Unknown,
-            StoppingReason = evaluation?.StoppingReason ?? previous?.Snapshot.StoppingReason,
+            StoppingReason = selectedRevision is not null ? finishReason : evaluation?.StoppingReason
+                ?? (previous?.Snapshot.SelectedFinalRevisionId is null ? previous?.Snapshot.StoppingReason : null),
             Evidence = previous?.Snapshot.Evidence ?? [],
             EvidenceFailure = previous?.Snapshot.EvidenceFailure,
-            FinishEvidenceGaps = previous?.Snapshot.FinishEvidenceGaps ?? [],
+            FinishEvidenceGaps = finishGaps,
             Activity = previous?.Snapshot.Activity ?? [],
             Comparisons = previous?.Snapshot.Comparisons ?? [],
             GoldfishNotApplicable = !status.Goldfish.IsValid
@@ -733,7 +766,7 @@ public sealed class AgentWorkbenchCoordinator(
         {
             var result = await proposals.FinishAsync(runId, context, token);
             await RefreshAsync(snapshot.Run.RunId, result.Status, token);
-            if (result.Value is { } outcome)
+            if (result.Value is { IsFinalized: true } outcome)
             {
                 UpdateRun(snapshot.Run.RunId, view => view with
                 {
@@ -808,7 +841,8 @@ public sealed class AgentWorkbenchCoordinator(
             return Task.CompletedTask;
         }
 
-        if (status is null || status.CurrentRevisionId.ToString() != view.Snapshot.CurrentRevisionId)
+        if (status is null || status.CurrentRevisionId.ToString() != view.Snapshot.CurrentRevisionId
+            || status.SelectedRevisionId != view.Snapshot.SelectedFinalRevisionId)
         {
             return LoadAsync(runId, token, refresh: true);
         }
@@ -884,21 +918,26 @@ public sealed class AgentWorkbenchCoordinator(
             : detail.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
         var evaluation = detail.Evaluation;
         var isSelectedFinal = snapshot.SelectedFinalRevisionId == revision;
+        var gates = evaluation?.Gates.Select(MapGate).ToArray() ?? [];
+        var unmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false)
+            .Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Goal.Kind, goal.Reason)) ?? [])
+            .Concat(isSelectedFinal && snapshot.UnmetGoals is { } statusGoals
+                ? statusGoals.Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Kind, goal.Reason)) : [])
+            .Distinct().ToArray();
+        var evidenceGaps = (evaluation?.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
+            .Select(gate => gate.Reason) ?? []).Concat(isSelectedFinal ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray();
         return new()
         {
             RevisionId = revisionId,
             Deck = MapDeckRows(detail.Decklist, detailsById, _runs.GetValueOrDefault(runId.ToString())?.Constraints),
             CardDetailState = detail.CardDetailState,
             CategoryDataAvailable = detail.CategoryDataAvailable,
-            Status = evaluation?.Decision == AgentEvaluationDecision.Rejected ? AgentDisplayStatus.Fail
-                : AgentRevisionExport.ExportStatus(evaluation?.Gates.Select(MapGate).ToArray() ?? []),
-            UnmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false)
-                .Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Goal.Kind, goal.Reason)) ?? [])
-                .Concat(isSelectedFinal && snapshot.UnmetGoals is { } unmetGoals ? unmetGoals.Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Kind, goal.Reason)) : [])
-                .Distinct().ToArray(),
-            EvidenceGaps = (evaluation?.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
-                .Select(gate => gate.Reason) ?? []).Concat(isSelectedFinal ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray(),
-            StoppingReason = isSelectedFinal ? snapshot.StoppingReason ?? evaluation?.StoppingReason : evaluation?.StoppingReason
+            Status = AgentRevisionExport.ExportStatus(gates, isSelectedFinal
+                && AgentRevisionExport.MeetsFinishConditions(snapshot) && unmetGoals.Length == 0 && evidenceGaps.Length == 0,
+                evaluation?.Decision == AgentEvaluationDecision.Rejected),
+            UnmetGoals = unmetGoals,
+            EvidenceGaps = evidenceGaps,
+            StoppingReason = isSelectedFinal ? snapshot.StoppingReason : evaluation?.StoppingReason
         };
     }
 

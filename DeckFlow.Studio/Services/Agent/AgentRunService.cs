@@ -11,6 +11,7 @@ internal sealed class AgentRunService(
     AgentRunStoreReader reader,
     ILogger<AgentRunService> logger,
     IAgentCliRunner runner,
+    IAgentRunRootProbe rootProbe,
     IAgentHostEnvironment host,
     AgentCliLimits limits,
     AgentCliFailureLog failureLog,
@@ -346,6 +347,31 @@ internal sealed class AgentRunService(
         var read = reader.ReadRevisionHistory(runId);
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(MapRevisionRead(runId, HistoryKind, read, AgentErrorCode.StateMissing));
+    }
+
+    /// <inheritdoc />
+    public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var operationId = Guid.NewGuid();
+        var state = reader.ReadRun(runId).Value;
+        if (state?.Finalization is { } final && state.Decisions.Any(decision =>
+            decision.Operation == AgentOperation.Finish && decision.RevisionId == final.SelectedRevisionId
+            && decision.EvidenceHashes.Count > 0))
+        {
+            var store = new AgentRunStore(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable),
+                rootProbe, timeProvider);
+            var read = store.BuildOutcome(runId.ToString("D"));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (read.Value is { IsFinalized: true } outcome && outcome.SelectedRevisionId == final.SelectedRevisionId)
+            {
+                return Task.FromResult(AgentWorkbenchResult<AgentRunOutcome>.Succeeded(operationId, outcome, "Loaded finish evidence."));
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(AgentWorkbenchResult<AgentRunOutcome>.ExecutionFailure(operationId, "Finish evidence could not be read."));
     }
 
     /// <inheritdoc />

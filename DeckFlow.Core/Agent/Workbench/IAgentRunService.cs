@@ -35,4 +35,7 @@ public interface IAgentRunService
     /// <summary>Reads a revision snapshot and stored evaluation (design C). No single CLI verb provides them.</summary>
     Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Reads the stored outcome for a finalized run.</summary>
+    Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId, CancellationToken cancellationToken = default);
 }

@@ -50,35 +50,59 @@ public sealed record AgentRevisionExport
 
     /// <summary>Projects the already-loaded current revision for local export.</summary>
     /// <param name="snapshot">The snapshot supplying the decklist and warnings.</param>
-    public static AgentRevisionExport? FromSnapshot(AgentWorkbenchSnapshot snapshot) => !snapshot.HasCurrentDeck ? null : new()
+    public static AgentRevisionExport? FromSnapshot(AgentWorkbenchSnapshot snapshot)
     {
-        RevisionId = snapshot.CurrentRevisionId ?? snapshot.Run.CurrentRevisionLabel,
-        Deck = snapshot.Deck,
-        CardDetailState = snapshot.CardDetailState,
-        CategoryDataAvailable = snapshot.CategoryDataAvailable,
-        Status = snapshot.CurrentRevisionStatus == AgentDisplayStatus.Fail
-            ? AgentDisplayStatus.Fail : ExportStatus([.. snapshot.Gates, .. snapshot.UnverifiedGates]),
-        UnmetGoals = snapshot.UnmetGoals?.Select(goal => FormatUnmetGoal(goal.Kind, goal.Reason)).ToArray() ?? [],
-        EvidenceGaps = snapshot.Gates.Concat(snapshot.UnverifiedGates)
+        if (!snapshot.HasCurrentDeck)
+        {
+            return null;
+        }
+
+        var isSelectedFinal = snapshot.SelectedFinalRevisionId is { } selectedRevision
+            && selectedRevision.ToString() == snapshot.CurrentRevisionId;
+        var gates = snapshot.Gates.Concat(snapshot.UnverifiedGates).ToArray();
+        var evidenceGaps = gates
             .Where(gate => gate.Status is AgentDisplayStatus.Unknown or AgentDisplayStatus.Provisional)
             .Select(gate => gate.Label)
             .Concat(snapshot.Evidence.Where(item => item.ObservedRevisionId.ToString() == snapshot.CurrentRevisionId && item.IsProvisional)
                 .Select(item => $"{item.Tool} evidence is provisional."))
-            .Concat(snapshot.SelectedFinalRevisionId?.ToString() == snapshot.CurrentRevisionId
-                ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray(),
-        StoppingReason = snapshot.StoppingReason
-    };
+            .Concat(isSelectedFinal ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray();
+
+        return new()
+        {
+            RevisionId = snapshot.CurrentRevisionId ?? snapshot.Run.CurrentRevisionLabel,
+            Deck = snapshot.Deck,
+            CardDetailState = snapshot.CardDetailState,
+            CategoryDataAvailable = snapshot.CategoryDataAvailable,
+            Status = ExportStatus(gates, isSelectedFinal && MeetsFinishConditions(snapshot) && evidenceGaps.Length == 0,
+                snapshot.CurrentRevisionStatus == AgentDisplayStatus.Fail),
+            UnmetGoals = snapshot.UnmetGoals?.Select(goal => FormatUnmetGoal(goal.Kind, goal.Reason)).ToArray() ?? [],
+            EvidenceGaps = evidenceGaps,
+            StoppingReason = snapshot.StoppingReason
+        };
+    }
 
     internal static string FormatUnmetGoal(AgentGoalKind kind, string reason) => $"{AgentDisplayText.Format(kind)} · {reason}";
 
-    internal static AgentDisplayStatus ExportStatus(IReadOnlyList<AgentEvaluationRow> gates)
+    internal static bool MeetsFinishConditions(AgentWorkbenchSnapshot snapshot) =>
+        snapshot.StoppingReason is AgentEvaluationStoppingReason.Satisfied or AgentEvaluationStoppingReason.AlreadySatisfied
+        && snapshot.UnverifiedGates.Count == 0
+        && snapshot.UnmetGoals is { Count: 0 };
+
+    internal static AgentDisplayStatus ExportStatus(IReadOnlyList<AgentEvaluationRow> gates, bool meetsFinishConditions, bool isRejected)
     {
-        if (gates.Any(gate => gate.Status == AgentDisplayStatus.Fail))
+        if (gates.Count == 0)
+        {
+            return AgentDisplayStatus.Unknown;
+        }
+
+        if (isRejected || gates.Any(gate => gate.Status == AgentDisplayStatus.Fail))
         {
             return AgentDisplayStatus.Fail;
         }
 
-        // Why: A list of passing gates does not independently establish export legality.
-        return gates.Count == 0 ? AgentDisplayStatus.Unknown : AgentDisplayStatus.Provisional;
+        // Only a satisfied selected final revision with no unmet goals or evidence gaps can pass.
+        // AgentEvaluationGates already represents validation failures and unknowns as gates.
+        return meetsFinishConditions && gates.All(gate => gate.Status == AgentDisplayStatus.Pass)
+            ? AgentDisplayStatus.Pass : AgentDisplayStatus.Provisional;
     }
 }

@@ -25,6 +25,10 @@ internal sealed class NotConnectedAgentRunService : IAgentRunService
         CancellationToken cancellationToken = default) =>
         Task.FromResult(AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
 
+    public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(AgentWorkbenchResult<AgentRunOutcome>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));
+
     public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(AgentWorkbenchResult<AgentRunRevisionDetail>.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected));

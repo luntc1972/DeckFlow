@@ -2381,6 +2381,98 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
+    public async Task LoadRevisionExportAsync_ReopenedSelectedRevisionWithUnreadableFinishEvidenceAndNoGates_ReturnsUnknown()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.HasFinalRevision = true;
+        agent.RevisionGateStatus = null;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        var snapshot = await coordinator.LoadAsync(runId);
+        for (var refresh = 0; refresh < 3; refresh++)
+        {
+            snapshot = await coordinator.RefreshAfterFirstActionAsync(runId, CancellationToken.None);
+        }
+
+        Assert.NotNull(snapshot);
+        Assert.Equal(agent.CurrentRevisionId, snapshot.SelectedFinalRevisionId);
+        Assert.Null(snapshot.StoppingReason);
+        Assert.Equal(1, agent.OutcomeRequests);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.CurrentRevisionId.ToString(), CancellationToken.None);
+        Assert.NotNull(export);
+        Assert.Equal(DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Unknown, export.Status);
+        Assert.Contains("Finish evidence could not be read.", export.EvidenceGaps);
+    }
+
+    [Theory]
+    [InlineData(null, false, DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Pass)]
+    [InlineData("Bracket evidence could not be verified.", false, DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Provisional)]
+    [InlineData(null, true, DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Provisional)]
+    public async Task LoadRevisionExportAsync_ReopenedSelectedRevision_UsesStoredFinishEvidence(
+        string? uncertainty, bool unmetGoal, DeckFlow.Studio.Models.Agent.AgentDisplayStatus expected)
+    {
+        const string unmetReason = "Deck count is below the target.";
+        var agent = Connect(AgentMode.Tune);
+        agent.HasFinalRevision = true;
+        agent.RevisionGateStatus = AgentEvaluationGateStatus.Passed;
+        agent.UnmetRequirements = unmetGoal ? [new() { Kind = AgentGoalKind.DeckCount, Reason = unmetReason }] : [];
+        agent.StoredOutcome = new()
+        {
+            IsFinalized = true,
+            SelectedRevisionId = agent.CurrentRevisionId,
+            StoppingReason = AgentEvaluationStoppingReason.Satisfied,
+            Uncertainties = uncertainty is null ? [] : [uncertainty]
+        };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        var snapshot = await coordinator.LoadAsync(runId);
+
+        for (var refresh = 0; refresh <= 3; refresh++)
+        {
+            if (refresh > 0)
+            {
+                snapshot = await coordinator.RefreshAfterFirstActionAsync(runId, CancellationToken.None);
+            }
+
+            Assert.NotNull(snapshot);
+            var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.CurrentRevisionId.ToString(), CancellationToken.None);
+            Assert.NotNull(export);
+            Assert.Equal(expected, export.Status);
+            Assert.Equal(AgentEvaluationStoppingReason.Satisfied, export.StoppingReason);
+            if (uncertainty is not null)
+            {
+                Assert.Equal(uncertainty, Assert.Single(export.EvidenceGaps));
+            }
+            else
+            {
+                Assert.Empty(export.EvidenceGaps);
+            }
+
+            if (unmetGoal)
+            {
+                Assert.Contains(unmetReason, Assert.Single(export.UnmetGoals));
+            }
+        }
+
+        Assert.Equal(1, agent.OutcomeRequests);
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_UnfinishedRun_DoesNotReadFinishEvidence()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.CurrentRevisionId.ToString(), CancellationToken.None);
+        Assert.NotNull(export);
+        Assert.Empty(export.EvidenceGaps);
+        Assert.Equal(0, agent.OutcomeRequests);
+    }
+
+    [Fact]
     public async Task LoadRevisionExportAsync_SelectedOlderRevisionWithUnmetGoals_ExportsDistinctNamedLines()
     {
         const string reason = "No stored evaluation covers this goal.";
@@ -4454,6 +4546,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
                 State = ReportedState ?? (HasFinalRevision ? AgentWorkbenchRunState.Finalized : AgentWorkbenchRunState.Active),
                 CurrentRevisionId = CurrentRevisionId,
                 SelectedRevisionId = HasFinalRevision ? CurrentRevisionId : null,
+                UnmetRequirements = UnmetRequirements,
                 Deadline = Deadline ?? DateTimeOffset.UtcNow.AddDays(1),
                 Budget = ReportedBudget ?? new() { Observations = new(), Proposals = new(), AcceptedRevisions = new() }
             }
@@ -4467,6 +4560,19 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
             new() { RevisionId = HistoricalRevisionId, Label = HistoricalLabel },
             new() { RevisionId = OlderRevisionId, Label = "Older" }
         ]);
+
+    public AgentEvaluationGateStatus? RevisionGateStatus { get; set; } = AgentEvaluationGateStatus.Diagnostic;
+    public IReadOnlyList<AgentUnmetRequirement> UnmetRequirements { get; set; } = [];
+    public AgentRunOutcome? StoredOutcome { get; set; }
+    public int OutcomeRequests { get; private set; }
+
+    public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
+        CancellationToken cancellationToken = default)
+    {
+        OutcomeRequests++;
+        return StoredOutcome is { } outcome ? Success(outcome)
+            : Task.FromResult(AgentWorkbenchResult<AgentRunOutcome>.ExecutionFailure(Guid.NewGuid(), "Finish evidence could not be read."));
+    }
 
     public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
         CancellationToken cancellationToken = default)
@@ -4492,7 +4598,9 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
                 Decision = AgentEvaluationDecision.Accepted,
                 Reason = "Evaluation complete",
                 Goals = RevisionGoal is { } goal ? [goal] : [],
-                Gates = [new() { Status = AgentEvaluationGateStatus.Diagnostic, Reason = "Inherited violation", ValidationReason = RevisionValidationReason }]
+                Gates = RevisionGateStatus is { } gate
+                    ? [new() { Status = gate, Reason = "Inherited violation", ValidationReason = RevisionValidationReason }]
+                    : []
             }
         });
     }

@@ -314,6 +314,22 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
         Assert.Equal("1 Delver of Secrets // Insectile Aberration", revision.GetMoxfieldText());
     }
 
+    [Theory]
+    [InlineData(AgentDisplayStatus.Pass, false)]
+    [InlineData(AgentDisplayStatus.Provisional, true)]
+    public void Render_PassOrProvisionalStatus_ShowsWarningOnlyForProvisional(AgentDisplayStatus status, bool showsWarning)
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var panel = Render<ExportDialog>(p => p.Add(x => x.Revision, new AgentRevisionExport
+        {
+            RevisionId = "variant",
+            Status = status
+        }));
+
+        Assert.Contains($"Status: {status}", panel.Markup);
+        Assert.Equal(showsWarning, panel.Markup.Contains("Validation is incomplete or has failed", StringComparison.Ordinal));
+    }
+
     /// <summary>Shows one accessible Moxfield export as escaped text with validation warnings.</summary>
     /// <param name="status">The qualification associated with the revision.</param>
     [Theory]

@@ -825,6 +825,9 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
         public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(
             Guid runId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
