@@ -67,7 +67,7 @@ internal sealed partial class TableGame
             GoldfishCard spell = player.Card(id);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
                 || !player.Mana.Pay(spell.CastingCost, player.Tax(id), reserve: RemainingCost(player, pending[(i + 1)..]),
-                    unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(spell)))
+                    unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(spell), persistentReserve: false))
             {
                 return false;
             }
@@ -149,7 +149,7 @@ internal sealed partial class TableGame
 
     private bool AnswerComboWithRemoval(Seat caster, List<Permanent> pieces)
     {
-        if (pieces.Count == 0)
+        if (Finished || caster.Loss is not null || pieces.Count == 0)
         {
             return false;
         }

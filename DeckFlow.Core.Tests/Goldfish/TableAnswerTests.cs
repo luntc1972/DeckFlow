@@ -47,12 +47,15 @@ public sealed class TableAnswerTests
         Assert.NotNull(island);
     }
 
-    /// <summary>A generic payment uses the other land when the first land makes the reserved color.</summary>
-    [Fact]
-    public void GenericPaymentPreservesTheReservedColor()
+    /// <summary>A generic payment uses the other land or declines when it would tap the only persistent source.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GenericPaymentPreservesTheReservedColor(bool otherLand)
     {
+        GoldfishCard reserveLand = otherLand ? Island : Island with { LandMana = new(Island.LandMana.Colors, 2) };
         GoldfishDeck[] decks = Create();
-        decks[2] = Deck([Blank], [Interaction("Counter target spell."), Island, Land, Body("Creature", 2, 1)]);
+        decks[2] = Deck([Blank], [Interaction("Counter target spell."), reserveLand, Land, Body("Creature", 2, 1)]);
         TableGame game = Game(decks);
         game.Run(default, seat =>
         {
@@ -62,12 +65,17 @@ public sealed class TableAnswerTests
             }
 
             var island = Prepare(seat, 1, 2);
-            seat.Player.EnterLand(3, false);
-            var plains = seat.Player.Board[^1];
-            seat.Player.Hand.Add(4);
+            if (otherLand)
+            {
+                seat.Player.EnterLand(3, false);
+            }
 
-            Assert.True(seat.Player.Policy.CastNext());
-            Assert.True(plains.Tapped);
+            seat.Player.Hand.Add(4);
+            Assert.Equal(otherLand, seat.Player.Policy.CastNext());
+            if (otherLand)
+            {
+                Assert.True(seat.Player.Board.Single(permanent => permanent.Id == 3).Tapped);
+            }
             Assert.False(island.Tapped);
         });
     }

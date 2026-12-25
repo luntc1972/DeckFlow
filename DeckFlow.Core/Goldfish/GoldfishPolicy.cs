@@ -546,7 +546,7 @@ internal sealed class GoldfishPolicy
     internal Cost? TableReserve() => Driver is TableGame.Seat && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available) : null;
 
     internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable) =>
-        TableReserve() is not { } reserve || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable);
+        TableReserve() is not { } reserve || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable, untappedOnly: true);
 
     internal Cost? Reserve(int available)
     {
@@ -565,7 +565,7 @@ internal sealed class GoldfishPolicy
                 ? TableCounterspell.IsSupported(card)
                 : IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
             if (eligible && amount < reserve
-                && _player.Mana.Pay(card.CastingCost, spend: false))
+                && _player.Mana.Pay(card.CastingCost, spend: false, untappedOnly: Driver is TableGame.Seat))
             {
                 reserve = amount;
                 cost = card.CastingCost;

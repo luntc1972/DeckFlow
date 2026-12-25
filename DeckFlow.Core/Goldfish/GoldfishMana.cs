@@ -49,9 +49,14 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     }
 
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
-        int effectLife = 0, bool convoke = false)
+        int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false)
     {
         Refresh(unavailable);
+        if (untappedOnly)
+        {
+            _sources.AsSpan(0, _floating.Count).Clear();
+        }
+
         int manaSources = _sourceCount;
         if (convoke)
         {
@@ -67,7 +72,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         if ((effectLife > 0 && player.Driver.Life <= effectLife)
-            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife, manaSources))
+            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife, manaSources,
+                persistentReserve && player.Driver is TableGame.Seat))
         {
             return false;
         }
@@ -195,20 +201,50 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return true;
     }
 
-    private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1) =>
+    private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1, bool persistentReserve = false) =>
         cost.Generic + cost.Symbols.Count + tax <= Total()
         && ((ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent.AsSpan(0, _sourceCount), life, tax)
-                && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources)))
-            || (player.Driver is TableGame.Seat && reserve is not null && TryPayWithReserve(cost, reserve, tax, life, manaSources)));
+                && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources, persistentReserve)))
+            || (player.Driver is TableGame.Seat && reserve is not null
+                && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve)));
 
-    private bool TryPayWithReserve(Cost cost, Cost reserve, int tax, int life, int manaSources)
+    private bool TryPayWithReserve(Cost cost, Cost reserve, int tax, int life, int manaSources, bool persistentReserve)
     {
         int count = manaSources < 0 ? _sourceCount : manaSources;
         Array.Clear(_spent, count, _sourceCount - count);
-        return ManaPayment.TryPayWithReserve(_sources.AsSpan(0, count), cost, reserve, _spent.AsSpan(0, count), life, tax);
+        if (ManaPayment.TryPayWithReserve(_sources.AsSpan(0, count), cost, reserve, _spent.AsSpan(0, count), life, tax)
+            && (!persistentReserve || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve: true)))
+        {
+            return true;
+        }
+
+        if (!persistentReserve)
+        {
+            return false;
+        }
+
+        // Keep whole permanents untapped so their remaining mana survives the end of the turn.
+        Span<Mana> usable = stackalloc Mana[_sourceCount];
+        _sources.AsSpan(0, _sourceCount).CopyTo(usable);
+        int floating = _floating.Count;
+        if (!ManaPayment.TryPay(usable[floating..count], reserve, _spent.AsSpan(floating, count - floating), life - cost.Life))
+        {
+            return false;
+        }
+
+        usable[floating] = usable[floating] with { Amount = usable[floating].Amount - _spent[floating] };
+        for (int i = floating + 1; i < count; i++)
+        {
+            if (_spent[i] != 0)
+            {
+                usable[i] = default;
+            }
+        }
+
+        return ManaPayment.TryPay(usable, cost, _spent.AsSpan(0, _sourceCount), life, tax);
     }
 
-    private bool LeavesAnswer(Cost cost, int life, int manaSources)
+    private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve)
     {
         if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal())
         {
@@ -219,7 +255,9 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         Span<int> spent = stackalloc int[manaSources];
         for (int i = 0; i < manaSources; i++)
         {
-            remaining[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
+            remaining[i] = persistentReserve && (i < _floating.Count || (i > _floating.Count && _spent[i] > 0))
+                ? default
+                : _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
         }
 
         return ManaPayment.TryPay(remaining, cost, spent, life);

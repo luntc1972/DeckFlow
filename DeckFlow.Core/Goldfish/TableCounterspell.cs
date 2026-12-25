@@ -5,7 +5,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static partial class TableCounterspell
 {
-    [GeneratedRegex(@"^counter target (?:(?<type>noncreature|creature|instant or sorcery|instant|sorcery|artifact|enchantment|planeswalker) )?spell(?: with mana value (?<max>[0-9]+) or less)?(?: unless its controller pays (?:\{[^}]+\})+)?[.!]?$",
+    [GeneratedRegex(@"^counter target (?:(?<type>noncreature|creature|instant or sorcery|instant|sorcery|artifact|enchantment|planeswalker) )?spell(?: with mana value (?<max>[0-9]+) or less)?(?: unless its controller pays [^.]+)?[.!]?$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
 
