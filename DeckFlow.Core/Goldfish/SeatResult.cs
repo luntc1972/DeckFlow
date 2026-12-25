@@ -37,4 +37,19 @@ public sealed record SeatResult(
 
     /// <summary>Average commander removals suffered per game.</summary>
     public double CommanderRemovals { get; init; }
+
+    /// <summary>Average spells countered by opponents per game.</summary>
+    public double SpellsCountered { get; init; }
+
+    /// <summary>Average counterspells used per game.</summary>
+    public double CounterspellsUsed { get; init; }
+
+    /// <summary>Average games won by combo per game played.</summary>
+    public double ComboWins { get; init; }
+
+    /// <summary>Average losses to combo per game.</summary>
+    public double ComboLosses { get; init; }
+
+    /// <summary>Average combo attempts stopped by opponents per game.</summary>
+    public double CombosStopped { get; init; }
 }

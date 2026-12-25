@@ -45,6 +45,9 @@ public static class TableSimulator
                     case TableLossCause.CommanderDamage:
                         seat.CommanderDamageWins++;
                         break;
+                    case TableLossCause.Combo:
+                        seat.ComboWins++;
+                        break;
                     case TableLossCause.Drain:
                         seat.DrainWins++;
                         break;
@@ -61,8 +64,16 @@ public static class TableSimulator
                 total.SweepersCast += seat.SweepersCast;
                 total.SweepersSuffered += seat.SweepersSuffered;
                 total.CommanderRemovals += seat.CommanderRemovals;
+                total.SpellsCountered += seat.SpellsCountered;
+                total.CounterspellsUsed += seat.CounterspellsUsed;
+                total.CombosStopped += seat.CombosStopped;
                 if (seat.Loss is { } loss)
                 {
+                    if (loss.Cause == TableLossCause.Combo)
+                    {
+                        total.ComboLosses++;
+                    }
+
                     var losses = total.Losses;
                     var key = (loss.Cause, loss.ResponsibleSeat);
                     losses[key] = losses.GetValueOrDefault(key) + 1;
@@ -91,6 +102,11 @@ public static class TableSimulator
         internal long SweepersCast { get; set; }
         internal long SweepersSuffered { get; set; }
         internal long CommanderRemovals { get; set; }
+        internal long SpellsCountered { get; set; }
+        internal long CounterspellsUsed { get; set; }
+        internal int ComboWins { get; set; }
+        internal int ComboLosses { get; set; }
+        internal long CombosStopped { get; set; }
         internal int[] WinTurns { get; } = new int[PodRules.TurnLimit + 1];
         internal Dictionary<(TableLossCause Cause, int? ResponsibleSeat), int> Losses { get; } = new();
 
@@ -107,6 +123,11 @@ public static class TableSimulator
                 SweepersCast = (double)SweepersCast / games,
                 SweepersSuffered = (double)SweepersSuffered / games,
                 CommanderRemovals = (double)CommanderRemovals / games,
+                SpellsCountered = (double)SpellsCountered / games,
+                CounterspellsUsed = (double)CounterspellsUsed / games,
+                ComboWins = (double)ComboWins / games,
+                ComboLosses = (double)ComboLosses / games,
+                CombosStopped = (double)CombosStopped / games,
             };
         }
 
