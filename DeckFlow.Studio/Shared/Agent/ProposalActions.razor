@@ -45,11 +45,15 @@
 {
     <span id="@_explanationHintId" class="@(PrimaryHintOnly ? "visually-hidden" : "workbench-meta")">@(ExplanationReason ?? DisabledReason)</span>
 }
-@if (DecisionTargetReason is not null && Reject.Visible && !Reject.Enabled)
+@if (Reject.Visible && !Reject.Enabled && RejectUnavailableReason is not null)
+{
+    <DisabledControlHint Id="@_decisionHintId" Text="@RejectUnavailableReason" />
+}
+else if (DecisionTargetReason is not null && Reject.Visible && !Reject.Enabled)
 {
     <span id="@_decisionHintId" class="@(!Analyze && Accept.Visible ? "visually-hidden" : "workbench-meta")">@DecisionTargetReason</span>
 }
-@if ((Reject.Visible && !Reject.Enabled && DecisionTargetReason is null) || (Compare.Visible && !Compare.Enabled && VisibleCompareLimitReason is null)
+@if ((Reject.Visible && !Reject.Enabled && RejectUnavailableReason is null && DecisionTargetReason is null) || (Compare.Visible && !Compare.Enabled && VisibleCompareLimitReason is null)
     || (Observe.Visible && !Observe.Enabled && VisibleObserveLimitReason is null))
 {
     <span id="@_hintId" class="@(PrimaryHintOnly ? "visually-hidden" : "workbench-meta")">@DisabledReason</span>
@@ -90,6 +94,9 @@
     /// <summary>Explains why the displayed proposal cannot be accepted or rejected.</summary>
     [Parameter] public string? DecisionTargetReason { get; init; }
 
+    /// <summary>Explains why the run cannot dispatch a rejection.</summary>
+    [Parameter] public string? RejectUnavailableReason { get; init; }
+
     /// <summary>Explains why an explanation cannot be requested.</summary>
     [Parameter] public string? ExplanationReason { get; init; }
 
@@ -120,7 +127,7 @@
     private string _decisionHintId => $"{_hintId}-decision";
     private string _rejectHintId => $"{_hintId}-reject";
 
-    private string? RejectDescription => Description(Reject, hintId: DecisionTargetReason is null ? null : _decisionHintId);
+    private string? RejectDescription => Description(Reject, hintId: (RejectUnavailableReason ?? DecisionTargetReason) is null ? null : _decisionHintId);
 
     private string? Description((bool Visible, bool Enabled) action, bool primary = false, string? hintId = null) =>
         action.Enabled ? null : hintId ?? (primary ? _acceptHintId : _hintId);

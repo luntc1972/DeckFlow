@@ -777,6 +777,7 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
     [Fact]
     public async Task LoadAsync_ObservationWhileHistoryUnreadable_KeepsHistoryFailure()
     {
+        Services.AddSingleton<IAgentObservationService>(new StatusObservationService());
         var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
         var key = runId.ToString();
         MakeHistoryUnreadable(runId);

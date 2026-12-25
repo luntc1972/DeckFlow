@@ -32,11 +32,15 @@ else if (RenderedRun is { } snapshot)
     var limit = ReadRenderLimit(snapshot);
     var showLimitBanner = limit is { Kind: not AgentRunLimitState.LimitKind.None };
     var unavailable = snapshot.IsPreview ? "Not connected to the agent" : "Action unavailable for this run.";
-    var compareHint = limit?.GetReason(compare) ?? (Coordinator.IsEnabledForRender(snapshot, compare, limit, _historicalRevision) ? null
+    string? OperationReason(AgentWorkbenchOperation operation) =>
+        Coordinator.GetOperationUnavailableReason(snapshot, operation, limit) ?? limit?.GetReason(operation);
+    var compareHint = OperationReason(compare) ?? (Coordinator.IsEnabledForRender(snapshot, compare, limit, _historicalRevision) ? null
         : !snapshot.IsPreview && compare == AgentWorkbenchOperation.CompareRevisions
             && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
             ? "Select an earlier revision to compare." : unavailable);
     var finishEnabled = Coordinator.IsEnabledForRender(snapshot, AgentWorkbenchOperation.Finish, limit);
+
+    var chatUnavailableReason = snapshot.IsPreview ? unavailable : AgentWorkbenchMessages.AgentSessionOnly;
 
     var historyView = _agentView == AgentView.History
         || (_agentView == AgentView.Comparison && _comparisonReturnView == AgentView.History);
@@ -53,7 +57,7 @@ else if (RenderedRun is { } snapshot)
                 <button type="button" class="btn btn-outline-secondary"
                         disabled="@(!finishEnabled)" aria-describedby="@(finishEnabled ? null : "workbench-finish-hint")"
                         @onclick="() => ShowResultAsync(token => Coordinator.FinishAsync(snapshot, token))">Finish run</button>
-                <DisabledControlHint Id="workbench-finish-hint" Text="@(finishEnabled ? null : unavailable)" />
+                <DisabledControlHint Id="workbench-finish-hint" Text="@(finishEnabled ? null : OperationReason(AgentWorkbenchOperation.Finish) ?? unavailable)" />
             }
         </Actions>
     </RunHeader>
@@ -122,7 +126,7 @@ else if (RenderedRun is { } snapshot)
                     }
                     break;
                 case AgentView.Chat:
-                    <AgentConversation Snapshot="snapshot" ComposerOnly="false"
+                    <AgentConversation Snapshot="snapshot" ComposerOnly="false" SendingUnavailableReason="@chatUnavailableReason"
                                        OnMessage="message => SendConversationMessageAsync(snapshot, message)" />
                     break;
                 case AgentView.Activity:
@@ -132,7 +136,7 @@ else if (RenderedRun is { } snapshot)
                 <RevisionTimeline Revisions="snapshot.Revisions" ReadFailed="@(revisionFailures.History is not null)" Analyze="IsAnalyze" Current="@snapshot.CurrentRevisionId"
                                   Selected="@(_historicalRevision ?? snapshot.CurrentRevisionId)" OnSelect="SelectRevisionAsync"
                                   Rollback="Availability(snapshot, AgentWorkbenchOperation.Rollback, limit, _historicalRevision)"
-                                  RollbackReason="@(limit?.GetReason(AgentWorkbenchOperation.Rollback) ?? (!snapshot.IsPreview && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
+                                  RollbackReason="@(OperationReason(AgentWorkbenchOperation.Rollback) ?? (!snapshot.IsPreview && (_historicalRevision is null || _historicalRevision == snapshot.CurrentRevisionId)
                                       ? "Select an earlier revision to roll back to." : unavailable))"
                                   OnRollback="() => ShowResultAsync(token => Coordinator.RollbackAsync(snapshot, _historicalRevision, token))" />
                     break;
@@ -198,9 +202,10 @@ else if (RenderedRun is { } snapshot)
                              Explanation="(true, false)" ExplanationReason="@unavailable" Observe="Availability(snapshot, AgentWorkbenchOperation.Observe, limit)"
                              OnAccept="() => DecideAsync(snapshot, proposal, token => Coordinator.AcceptAsync(snapshot, token))"
                              OnReject="reason => DecideAsync(snapshot, proposal, token => Coordinator.RejectAsync(snapshot, reason, token))"
-                             AcceptLimitReason="@(limit?.GetReason(AgentWorkbenchOperation.Apply))"
-                             CompareLimitReason="@(limit?.GetReason(compare))"
-                             ObserveLimitReason="@(limit?.GetReason(AgentWorkbenchOperation.Observe))"
+                             AcceptLimitReason="@OperationReason(AgentWorkbenchOperation.Apply)"
+                             RejectUnavailableReason="@OperationReason(AgentWorkbenchOperation.Reject)"
+                             CompareLimitReason="@OperationReason(compare)"
+                             ObserveLimitReason="@OperationReason(AgentWorkbenchOperation.Observe)"
                              NoEligibleProposal="@(!snapshot.IsPreview && !proposal.IsEligible)"
                              DecisionTargetReason="@(targetsStoredProposal ? null : WrongDecisionTarget)"
                              DisabledReason="@(snapshot.IsPreview ? unavailable : "Action unavailable for this proposal.")"
@@ -208,7 +213,7 @@ else if (RenderedRun is { } snapshot)
                              OnObserve="() => RequestObservationsAsync(snapshot)" PrimaryHintOnly="true" />
         }
         <div hidden="@(_agentView != AgentView.Chat)">
-            <AgentConversation @key="(snapshot.Run.RunId, snapshot.CurrentRevisionId)" Snapshot="snapshot" ComposerOnly="true" PrimarySend="@(_agentView == AgentView.Chat)"
+            <AgentConversation @key="(snapshot.Run.RunId, snapshot.CurrentRevisionId)" Snapshot="snapshot" ComposerOnly="true" SendingUnavailableReason="@chatUnavailableReason" PrimarySend="@(_agentView == AgentView.Chat)"
                                OnSend="submission => SendConversationMessageAsync(snapshot, submission.Text, submission.ConfirmSent)" />
         </div>
         @if (_agentView == AgentView.Comparison)
@@ -225,9 +230,13 @@ else if (RenderedRun is { } snapshot)
                 <button type="button" class="btn btn-outline-secondary"
                         disabled="@(compareHint is not null)" aria-describedby="@(compareHint is null ? null : "workbench-compare-hint")"
                         @onclick="() => CompareAsync(snapshot, _historicalRevision)">Compare versions</button>
-                @if (compareHint is not null)
+                @if (snapshot.IsPreview && compareHint is not null)
                 {
-                    <span id="workbench-compare-hint" class="@(snapshot.IsPreview ? "visually-hidden" : "workbench-meta")">@compareHint</span>
+                    <span id="workbench-compare-hint" class="visually-hidden">@compareHint</span>
+                }
+                else
+                {
+                    <DisabledControlHint Id="workbench-compare-hint" Text="@compareHint" />
                 }
             }
         }

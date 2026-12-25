@@ -2527,17 +2527,120 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         return agent;
     }
 
-    /// <summary>Checks the disconnected response and preserves the typed draft.</summary>
-    [Fact]
-    public void DisconnectedSendRetainsMessage()
-    {
-        var page = OpenRun("sample-tune");
-        ClickAndWait(FindButton(page, "Chat"));
-        page.Find("#workbench-message").Input("Keep this draft");
-        ClickAndWait(FindButton(page, "Send"));
+    private const string UnavailableInStudio = "not available in Studio yet";
 
-        Assert.Contains("not connected", page.Find("[role='status'][aria-live='polite']").TextContent);
-        Assert.Equal("Keep this draft", ((AngleSharp.Html.Dom.IHtmlTextAreaElement)page.Find("#workbench-message")).Value);
+    /// <summary>Checks that the disconnected composer and suggestions share a visible reason.</summary>
+    [Theory]
+    [InlineData(AgentMode.Tune)]
+    [InlineData(AgentMode.Trim)]
+    public void DisconnectedChatDisablesComposerAndSuggestionsWithSharedHint(AgentMode mode)
+    {
+        var agent = Connect(mode);
+        agent.RevisionDeck =
+        [
+            new() { CardId = Guid.NewGuid(), Name = "Leader", Quantity = 1, Zone = AgentZone.CommandZone }
+        ];
+        var page = OpenRun(agent.RunId.ToString());
+        ClickAndWait(FindButton(page, "Chat"));
+
+        var hintId = AssertVisibleDisabledHint(page, "Send", UnavailableInStudio);
+        var composer = page.Find("#workbench-message");
+        Assert.True(composer.HasAttribute("disabled"));
+        Assert.Equal(hintId, composer.GetAttribute("aria-describedby"));
+
+        var suggestions = page.FindAll("[aria-label='Suggested actions'] button");
+        Assert.Equal(4, suggestions.Count);
+        Assert.All(suggestions, button =>
+        {
+            Assert.True(button.HasAttribute("disabled"));
+            Assert.Equal(hintId, button.GetAttribute("aria-describedby"));
+        });
+        Assert.Single(page.FindAll(".disabled-control-hint"), hint =>
+            hint.Closest("[hidden]") is null &&
+            hint.TextContent.Contains(UnavailableInStudio, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Checks that a loaded run cannot invoke disconnected proposal operations.</summary>
+    [Fact]
+    public async Task DisconnectedProposalServiceDisablesFinishCompareAndRollback()
+    {
+        var agent = new FakeAgentServices(AgentMode.Tune);
+        agent.CurrentRevisionParentId = agent.OlderRevisionId;
+        Services.AddSingleton<IAgentRunService>(agent);
+        StubFocusInterop();
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+
+        AssertVisibleDisabledHint(page, "Finish run", UnavailableInStudio);
+        ClickAndWait(FindButton(page, "History"));
+        ClickAndWait(FindButton(page, "Older"));
+        AssertVisibleDisabledHint(page, "Compare versions", UnavailableInStudio);
+        AssertVisibleDisabledHint(page, "Rollback", UnavailableInStudio);
+
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = Assert.IsType<DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot>(coordinator.GetSnapshot(runId));
+        var revision = agent.OlderRevisionId.ToString();
+        await coordinator.FinishAsync(snapshot);
+        await coordinator.CompareAsync(snapshot, revision);
+        await coordinator.RollbackAsync(snapshot, revision);
+        Assert.Empty(coordinator.GetSnapshot(runId)!.Activity);
+    }
+
+    /// <summary>Checks observation availability independently of the connected proposal service.</summary>
+    [Fact]
+    public async Task DisconnectedObservationServiceDisablesRequestOnEligibleProposal()
+    {
+        var agent = new FakeAgentServices(AgentMode.Tune);
+        Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService>(agent);
+        await SeedEligibleProposalAsync(agent);
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+        ClickAndWait(FindProposalsButton(page));
+
+        AssertVisibleDisabledHint(page, "Request more observations", UnavailableInStudio);
+        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Compare").HasAttribute("disabled"));
+
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = Assert.IsType<DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot>(coordinator.GetSnapshot(runId));
+        var activity = snapshot.Activity.ToArray();
+        await coordinator.ObserveAsync(new()
+        {
+            RunId = agent.RunId,
+            RevisionId = agent.CurrentRevisionId,
+            Tool = AgentObservationTool.Analysis
+        });
+        Assert.Equal(activity, coordinator.GetSnapshot(runId)!.Activity.ToArray());
+    }
+
+    /// <summary>Checks that a finalized run cannot be finished again with a connected service.</summary>
+    [Fact]
+    public async Task FinalizedRunDisablesFinishWithConnectedProposalService()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.HasFinalRevision = true;
+        var runId = agent.RunId.ToString();
+        var page = OpenRun(runId);
+
+        AssertVisibleDisabledHint(page, "Finish run", "already finished");
+
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = Assert.IsType<DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot>(coordinator.GetSnapshot(runId));
+        await coordinator.FinishAsync(snapshot);
+        Assert.Empty(agent.FinishCalls);
+        Assert.Empty(coordinator.GetSnapshot(runId)!.Activity);
+    }
+
+    private static string AssertVisibleDisabledHint(IRenderedComponent<AgentWorkbench> page, string label, string fragment)
+    {
+        var hint = DescribeButton(page, label);
+        Assert.Contains("disabled-control-hint", hint.ClassList);
+        Assert.DoesNotContain("visually-hidden", hint.ClassList);
+        Assert.Null(hint.Closest("[hidden], .visually-hidden"));
+        Assert.Contains(fragment, hint.TextContent, StringComparison.OrdinalIgnoreCase);
+        return hint.Id!;
     }
 
     /// <summary>Checks descriptions for disabled preview and setup actions.</summary>
@@ -3219,9 +3322,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(rationale, Assert.Single(agent.RejectRequests).Rationale);
 
         ClickAndWait(FindButton(page, "Chat"));
-        Assert.Equal("Enter a message.", page.Find("#workbench-send-hint").TextContent.Trim());
-        page.Find("#workbench-message").Input("Review this deck");
-        Assert.False(FindButton(page, "Send").HasAttribute("disabled"));
+        AssertVisibleDisabledHint(page, "Send", UnavailableInStudio);
 
         ClickAndWait(FindButton(page, "History"));
         Assert.Contains("The deadline passed at 00:10.", page.Find("#workbench-compare-hint").TextContent);

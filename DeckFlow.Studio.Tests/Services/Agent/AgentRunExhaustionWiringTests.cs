@@ -196,6 +196,9 @@ public sealed class AgentRunExhaustionWiringTests
             Services.AddSingleton<TimeProvider>(Clock);
             Services.AddStoreBackedAgentWorkbench(_root);
             Services.AddSingleton<IAgentCliRunner>(_runner);
+            var actions = new FakeAgentServices(AgentMode.Tune);
+            Services.AddSingleton<IAgentProposalService>(actions);
+            Services.AddSingleton<IAgentObservationService>(actions);
             var (runId, revisionId) = WriteRun(_root, Services, AgentMode.Tune);
             Observation = new() { RunId = runId, RevisionId = revisionId, Tool = AgentObservationTool.CommanderCategories };
         }

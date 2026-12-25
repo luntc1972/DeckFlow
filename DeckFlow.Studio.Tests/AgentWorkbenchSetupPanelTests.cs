@@ -285,7 +285,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: true);
+            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: true, connectFinish: true);
             var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             runner.Enqueue(status);
             runner.Enqueue(pending.Task.WaitAsync(TestTimeout));
@@ -324,7 +324,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: true);
+            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: true, connectFinish: true);
             var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             runner.Enqueue(status);
             runner.Enqueue(pending.Task);
@@ -332,12 +332,13 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             Navigate(runId);
             var page = Render<AgentWorkbench>();
             AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
-            var finish = page.FindAll("button").Single(button => button.TextContent.Trim() == "Finish run");
-            var click = finish.ClickAsync(new MouseEventArgs());
+            var click = page.InvokeAsync(() => page.FindAll("button")
+                .Single(button => button.TextContent.Trim() == "Finish run").ClickAsync(new MouseEventArgs()));
             try
             {
                 await page.InvokeAsync(() => Assert.Equal(2, runner.Invocations.Count)).WaitAsync(TestTimeout);
-                await page.Find("button.run-library-link").ClickAsync(new MouseEventArgs()).WaitAsync(TestTimeout);
+                await page.InvokeAsync(() => page.Find("button.run-library-link").ClickAsync(new MouseEventArgs()))
+                    .WaitAsync(TestTimeout);
                 Assert.NotNull(page.Find("#run-library-heading"));
                 await page.InvokeAsync(() => Navigate(runId)).WaitAsync(TestTimeout);
                 Assert.Equal(2, runner.Invocations.Count);
@@ -349,6 +350,8 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             }
 
             page.WaitForAssertion(() => Assert.Contains("the latest read failed", page.Markup), TestTimeout);
+            // Why: A reopened active run renders twice; wait for the second render before reading the DOM.
+            AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
             Assert.Equal(3, runner.Invocations.Count);
             Assert.Contains("New Card", page.Find("#workbench-deck").TextContent);
             Assert.Single(page.FindComponents<AgentCliFailureNotice>());
@@ -368,7 +371,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: false);
+            var (runner, runId, status) = ArrangeStoredRun(root, unreadableHistory: false, connectFinish: true);
             var pending = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             runner.Enqueue(status);
             runner.Enqueue(pending.Task.WaitAsync(TestTimeout));
@@ -763,12 +766,25 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
     private static string StaleNote => $"(last read {ReadAt.ToLocalTime():HH:mm:ss}; the latest read failed)";
 
     private (FakeAgentCliRunner Runner, Guid RunId, AgentCliRunResult Status) ArrangeStoredRun(
-        DirectoryInfo root, bool unreadableHistory)
+        DirectoryInfo root, bool unreadableHistory, bool connectFinish = false)
     {
         var runner = new FakeAgentCliRunner();
-        Services.AddSingleton(RunClock);
+        TimeProvider clock = RunClock;
         Services.AddStoreBackedAgentWorkbench(root.FullName);
         Services.AddSingleton<IAgentCliRunner>(runner);
+        if (connectFinish)
+        {
+            var manualClock = new ManualAgentTimeProvider();
+            manualClock.Advance(ReadAt - DateTimeOffset.UnixEpoch);
+            clock = manualClock;
+
+            var proposals = new FakeAgentServices(AgentMode.Tune);
+            // Why: Finish must leave the status read to the queued CLI responses.
+            proposals.FinishCompletion.SetResult(AgentWorkbenchResult<AgentRunOutcome>.Rejected(
+                Guid.NewGuid(), "Finish declined.", null));
+            Services.AddSingleton<IAgentProposalService>(proposals);
+        }
+        Services.AddSingleton(clock);
         var (runId, revisionId) = WriteRun(root.FullName, Services, AgentMode.Tune);
         if (unreadableHistory)
         {
@@ -782,7 +798,13 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             }
         }
 
-        return (runner, runId, CliResult(AgentCliCompletion.Exited, 0, StatusReply(runId, revisionId)));
+        var status = StatusReply(runId, revisionId);
+        if (connectFinish)
+        {
+            status = status.Replace("\"Finalized\"", "\"Active\"", StringComparison.Ordinal);
+        }
+
+        return (runner, runId, CliResult(AgentCliCompletion.Exited, 0, status));
     }
 
     private static AgentCliRunResult WithCard(AgentCliRunResult status, string name)

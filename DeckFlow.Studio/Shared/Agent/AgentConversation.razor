@@ -52,22 +52,22 @@
         }
     </details>
     <div class="d-flex flex-wrap gap-2 my-2" role="group" aria-label="Suggested actions">
-        <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Diagnose weaknesses")'>Diagnose weaknesses</button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@SendingUnavailable" aria-describedby="@SendingDescription" @onclick='() => SuggestAsync("Diagnose weaknesses")'>Diagnose weaknesses</button>
         @if (Snapshot.Run.Mode == AgentMode.Trim)
         {
-            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Preserve combo packages and trim the original pool")'>Preserve combo packages and trim the original pool</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@SendingUnavailable" aria-describedby="@SendingDescription" @onclick='() => SuggestAsync("Preserve combo packages and trim the original pool")'>Preserve combo packages and trim the original pool</button>
         }
         else if (Snapshot.Run.Mode == AgentMode.Tune)
         {
-            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Improve mana consistency")'>Improve mana consistency</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@SendingUnavailable" aria-describedby="@SendingDescription" @onclick='() => SuggestAsync("Improve mana consistency")'>Improve mana consistency</button>
         }
         @if (Snapshot.Revisions.Count > 1)
         {
-            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Compare these alternatives")'>Compare these alternatives</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@SendingUnavailable" aria-describedby="@SendingDescription" @onclick='() => SuggestAsync("Compare these alternatives")'>Compare these alternatives</button>
         }
         @if (Snapshot.Deck.Count > 0)
         {
-            <button type="button" class="btn btn-outline-secondary" @onclick='() => OnMessage.InvokeAsync("Explain why a card belongs")'>Explain why a card belongs</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@SendingUnavailable" aria-describedby="@SendingDescription" @onclick='() => SuggestAsync("Explain why a card belongs")'>Explain why a card belongs</button>
         }
     </div>
 </div>
@@ -77,11 +77,12 @@
 <div>
     <label for="workbench-message">Message</label>
     <textarea @key="_sentCount" id="workbench-message" class="form-control"
+              disabled="@SendingUnavailable" aria-describedby="@SendingDescription"
               @oninput="args => _message = args.Value?.ToString() ?? string.Empty">@_message</textarea>
-    <button type="button" class="btn @(PrimarySend ? "btn-primary" : "btn-outline-secondary") mt-2" disabled="@string.IsNullOrWhiteSpace(_message)"
-            aria-describedby="@(string.IsNullOrWhiteSpace(_message) ? "workbench-send-hint" : null)"
+    <button type="button" class="btn @(PrimarySend ? "btn-primary" : "btn-outline-secondary") mt-2" disabled="@(SendReason is not null)"
+            aria-describedby="@(SendReason is null ? null : SendHintId)"
             @onclick="SendAsync">Send</button>
-    <DisabledControlHint Id="workbench-send-hint" Text="@(string.IsNullOrWhiteSpace(_message) ? "Enter a message." : null)" />
+    <DisabledControlHint Id="@SendHintId" Text="@SendReason" />
 </div>
 }
 
@@ -91,6 +92,9 @@
 
     /// <summary>Whether Send is the active stage action.</summary>
     [Parameter] public bool PrimarySend { get; init; }
+
+    /// <summary>Explains why the workbench cannot send conversation messages.</summary>
+    [Parameter] public string? SendingUnavailableReason { get; init; }
 
     /// <summary>The conversation for the active run and revision.</summary>
     [Parameter] public AgentWorkbenchSnapshot Snapshot { get; init; } = default!;
@@ -103,8 +107,20 @@
     private string _message = "";
     private int _sentCount;
 
+    private const string SendHintId = "workbench-send-hint";
+    private bool SendingUnavailable => SendingUnavailableReason is not null;
+    private string? SendingDescription => SendingUnavailable ? SendHintId : null;
+    private string? SendReason => SendingUnavailableReason ?? (string.IsNullOrWhiteSpace(_message) ? "Enter a message." : null);
+
+    private Task SuggestAsync(string text) => SendingUnavailable ? Task.CompletedTask : OnMessage.InvokeAsync(text);
+
     private Task SendAsync()
     {
+        if (SendReason is not null)
+        {
+            return Task.CompletedTask;
+        }
+
         var submitted = _message;
         return OnSend.InvokeAsync((submitted, () =>
         {

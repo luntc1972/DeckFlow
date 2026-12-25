@@ -524,6 +524,7 @@ public sealed class AgentWorkbenchCoordinator(
         return view?.Status is not null && !snapshot.IsPreview && IsVisible(snapshot, operation)
             && view.Snapshot.CurrentRevisionId == snapshot.CurrentRevisionId
             && limit?.IsBlocked(operation) == false
+            && GetOperationUnavailableReason(snapshot, operation, limit) is null
             && (operation != AgentWorkbenchOperation.Apply || view.Snapshot.Proposals.Any(proposal => proposal.IsEligible))
             && (operation != AgentWorkbenchOperation.Reject || view.Proposal is not null)
             && (operation != AgentWorkbenchOperation.Rollback || IsAncestor(snapshot, historicalRevision))
@@ -532,6 +533,20 @@ public sealed class AgentWorkbenchCoordinator(
                     && (snapshot.Revisions.Any(revision => revision.Id == historicalRevision)
                         || snapshot.Proposals.Any(proposal => proposal.CandidateRevisionId == historicalRevision && !proposal.IsStale))));
     }
+
+    internal string? GetOperationUnavailableReason(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation,
+        AgentRunLimitState? limit) => snapshot.IsPreview ? null : operation switch
+        {
+            AgentWorkbenchOperation.Finish when limit?.RunState == AgentWorkbenchRunState.Finalized =>
+                "This run is already finished.",
+            AgentWorkbenchOperation.Observe when observations is NotConnectedAgentObservationService =>
+                AgentWorkbenchMessages.AgentSessionOnly,
+            AgentWorkbenchOperation.Preview or AgentWorkbenchOperation.Apply or AgentWorkbenchOperation.Reject
+                or AgentWorkbenchOperation.Rollback or AgentWorkbenchOperation.CompareAnalyze
+                or AgentWorkbenchOperation.CompareRevisions or AgentWorkbenchOperation.Finish
+                when proposals is NotConnectedAgentProposalService => AgentWorkbenchMessages.AgentSessionOnly,
+            _ => null
+        };
 
     private static bool IsAncestor(AgentWorkbenchSnapshot snapshot, string? target)
     {
