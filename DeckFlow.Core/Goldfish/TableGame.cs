@@ -2,7 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-internal sealed class TableGame
+internal sealed partial class TableGame
 {
     internal const int SeatCount = 4;
     private const int OrderStream = 16;
@@ -61,7 +61,9 @@ internal sealed class TableGame
         bool IGoldfishDriver.CanAttemptCombos => false;
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
-        bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => false;
+        internal int SpellsCountered { get; set; }
+        internal int CounterspellsUsed { get; set; }
+        bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => _game.AnswerSpell(this, spell);
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces) => false;
         void IGoldfishDriver.WinByCombo() { }
         void IGoldfishDriver.SweepBattlefield() { }
@@ -70,6 +72,7 @@ internal sealed class TableGame
 
     private readonly GoldfishTriggerQueue _queue;
     private TableLoss? _lastLoss;
+    private Seat? _active;
 
     internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null, GoldfishScript? script = null)
     {
@@ -117,6 +120,7 @@ internal sealed class TableGame
                     continue;
                 }
 
+                _active = active;
                 Turn++;
                 _queue.BeginTurn();
                 foreach (Seat seat in Seats)

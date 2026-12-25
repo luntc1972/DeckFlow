@@ -76,7 +76,9 @@ public static class TableSimulator
     }
 
     private static IReadOnlyList<string> Unmodelled(GoldfishDeck deck) => Array.AsReadOnly(deck.Commanders.Concat(deck.Library)
-        .Where(card => !card.TableInteraction.IsSupported && (!card.IsModelled || card.TableInteraction.Kind == TableRemoval.Kind.Unsupported))
+        .Where(card => TableCounterspell.IsCounter(card)
+            ? !TableCounterspell.IsSupported(card)
+            : !card.TableInteraction.IsSupported && (!card.IsModelled || card.TableInteraction.Kind == TableRemoval.Kind.Unsupported))
         .Select(card => card.Name)
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 

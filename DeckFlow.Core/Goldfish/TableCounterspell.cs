@@ -9,6 +9,11 @@ internal static partial class TableCounterspell
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
 
+    internal static bool CannotBeCountered(GoldfishCard spell) => spell.OracleText.Replace('’', '\'').Split('\n', '.')
+        .Select(line => line.Trim())
+        .Any(line => line.StartsWith("this spell can't be countered", StringComparison.OrdinalIgnoreCase)
+            || line.StartsWith(spell.Name + " can't be countered", StringComparison.OrdinalIgnoreCase));
+
     internal static bool IsCounter(GoldfishCard card) =>
         card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase);
 
