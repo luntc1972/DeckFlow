@@ -43,7 +43,7 @@ public sealed class TableComboTests
             Assert.Equal(countered ? 1 : 0, seat.SpellsCountered);
             Assert.Equal(countered ? 1 : 0, game.Seats[0].CounterspellsUsed);
             Assert.DoesNotContain(2, seat.Player.Hand);
-            Assert.Equal(countered ? 1 : 2, Assert.Single(seat.Player.Board.Where(piece => !piece.Land)).Id);
+            Assert.Equal(countered ? 1 : 2, Assert.Single(seat.Player.Board, piece => !piece.Land).Id);
         });
     }
 
@@ -69,7 +69,7 @@ public sealed class TableComboTests
             Assert.True(game.Finished);
             Assert.Same(seat, game.Winner);
             Assert.Equal(TableLossCause.Combo, game.WinCause);
-            Assert.Empty(seat.Player.Board.Where(piece => piece.Land));
+            Assert.DoesNotContain(seat.Player.Board, piece => piece.Land);
             Assert.All(game.Seats.Where(opponent => opponent != seat),
                 opponent => Assert.Equal(new TableLoss(TableLossCause.Combo, 2, 1), opponent.Loss));
         });

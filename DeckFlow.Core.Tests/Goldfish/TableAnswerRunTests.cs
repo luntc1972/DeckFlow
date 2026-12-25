@@ -43,7 +43,7 @@ public sealed class TableAnswerRunTests
         Assert.True(baseline.Seats[0].ComboWins > .5);
         Assert.True(answered.Seats[0].ComboWins < baseline.Seats[0].ComboWins);
         Assert.True(answered.Seats[0].CombosStopped > 0);
-        Assert.Equal(answered.Seats[0].SpellsCountered, answered.Seats.Skip(1).Sum(seat => seat.CounterspellsUsed), 10);
+        Assert.Equal(answered.Seats.Sum(seat => seat.SpellsCountered), answered.Seats.Sum(seat => seat.CounterspellsUsed), 10);
         Assert.Equal(3 * baseline.Seats[0].ComboWins, baseline.Seats.Skip(1).Sum(seat => seat.ComboLosses), 10);
         AssertShares(baseline);
         AssertShares(answered);

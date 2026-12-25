@@ -40,7 +40,7 @@ internal static class ManaPayment
             return false;
         }
 
-        Symbol[] symbols = [..cost.Symbols, ..reserve.Symbols];
+        Symbol[] symbols = [.. cost.Symbols, .. reserve.Symbols];
         Span<int> joint = stackalloc int[sources.Length];
         joint.Clear();
         spent.Clear();
