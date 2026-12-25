@@ -173,7 +173,7 @@ public sealed class TableRemovalTests
         decks[2] = Deck([Blank], [spell, Land]);
         Assert.DoesNotContain(spell.Name, decks[2].UnmodelledCardNames);
 
-        TableReport report = TableSimulator.Run(decks, new TableOptions { Games = 1 });
+        TableReport report = TableSimulator.Run(decks, new TableOptions { Games = 100 });
 
         Assert.Contains(spell.Name, report.Seats[2].UnmodelledCards);
     }
@@ -203,7 +203,7 @@ public sealed class TableRemovalTests
         GoldfishDeck[] decks = Create();
         decks[2] = Deck([Blank], [spell, Land]);
         Assert.Contains(spell.Name, decks[2].UnmodelledCardNames);
-        TableReport report = TableSimulator.Run(decks, new TableOptions { Games = 1 });
+        TableReport report = TableSimulator.Run(decks, new TableOptions { Games = 100 });
         Assert.DoesNotContain(spell.Name, report.Seats[2].UnmodelledCards);
     }
 
@@ -280,10 +280,12 @@ public sealed class TableRemovalTests
     {
         GoldfishDeck profile = Profile(
             Card("Envoy", "Creature — Scout", "When this creature enters, destroy up to one target artifact or enchantment.", "{1}", 1)
-                with { Power = "2", Toughness = "2" },
+                with
+            { Power = "2", Toughness = "2" },
             Card("Survey Ship", "Artifact — Spacecraft", "Station\nWhen this spacecraft attacks, destroy target enchantment.", "{1}", 1),
             Card("Warden", "Legendary Creature — Scout", "When this creature enters, destroy target enchantment.", "{1}", 1)
-                with { Power = "2", Toughness = "2" });
+                with
+            { Power = "2", Toughness = "2" });
         GoldfishCard creature = profile.Library.Single(card => card.Name == "Envoy");
         GoldfishCard spacecraft = profile.Library.Single(card => card.Name == "Survey Ship");
         GoldfishCard commander = profile.Library.Single(card => card.Name == "Warden");

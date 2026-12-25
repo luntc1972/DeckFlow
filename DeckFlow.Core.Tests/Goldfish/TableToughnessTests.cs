@@ -69,7 +69,8 @@ public sealed class TableToughnessTests
     public void ChargedSpacecraftUsesItsPrintedToughness()
     {
         GoldfishCard card = Profile(Card("Ship", "Artifact — Spacecraft",
-                "Station (Tap a creature you control.)\n6+ | Flying", "{3}", 3) with { Power = "4", Toughness = "7" })
+                "Station (Tap a creature you control.)\n6+ | Flying", "{3}", 3) with
+        { Power = "4", Toughness = "7" })
             .Library.Single(card => card.Name == "Ship");
         GoldfishPlayer player = Scripted().Seats[2].Player;
         var ship = new Permanent(card, -1, -1, false, false, card.Power);

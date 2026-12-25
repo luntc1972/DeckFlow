@@ -65,12 +65,18 @@ public sealed class TableCombatTests
         Permanent flying = Add(game, 2, 1, 1, evasive: true, vigilance: true);
         Permanent blocker = Add(game, 0, 2, 4);
 
-        AttackFirstTurn(game);
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                GoldfishCombat.Attack(seat.Player);
+                Assert.False(weak.Tapped);
+                Assert.True(trade.Tapped);
+                Assert.False(flying.Tapped);
+            }
+        });
 
         Assert.Equal(35d, game.Seats[0].Life);
-        Assert.False(weak.Tapped);
-        Assert.True(trade.Tapped);
-        Assert.False(flying.Tapped);
         Assert.False(blocker.Removed);
     }
 
