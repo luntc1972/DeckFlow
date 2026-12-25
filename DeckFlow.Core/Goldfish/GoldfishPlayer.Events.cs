@@ -163,7 +163,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void CommanderEnteredOrAttacked(Permanent commander)
     {
-        if (_hasCommanderEvents && commander.Id >= 0 && commander.Id < CommanderCount)
+        if (_hasCommanderEvents && IsCommander(commander.Id))
         {
             QueueTrigger(Trigger.CommanderEntersOrAttacks, commander, commander.Id);
             ResolveTriggers();

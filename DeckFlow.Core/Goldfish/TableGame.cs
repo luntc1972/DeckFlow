@@ -406,7 +406,7 @@ internal sealed partial class TableGame
         foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
         {
             threat += permanent.Creature ? GoldfishEffects.Power(seat.Player, permanent) : 0;
-            threat += permanent.Id >= 0 && permanent.Id < seat.Player.CommanderCount ? 5 : 0;
+            threat += seat.Player.IsCommander(permanent.Id) ? 5 : 0;
         }
 
         return threat;

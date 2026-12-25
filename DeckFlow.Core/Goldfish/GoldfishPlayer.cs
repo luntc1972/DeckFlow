@@ -90,6 +90,8 @@ internal sealed partial class GoldfishPlayer
     internal List<int> Hand { get; } = new(12);
     internal List<Permanent> Board { get; } = new(24);
     internal int CommanderCount => _casts.Length;
+
+    internal bool IsCommander(int id) => id >= 0 && id < CommanderCount;
     internal bool[] CommanderInPlay { get; } = new bool[2];
     internal int CreatureCount
     {
@@ -442,7 +444,7 @@ internal sealed partial class GoldfishPlayer
             permanent.Power += powerCounters;
             GoldfishStation.AddEntryCharge(this, permanent);
             Board.Add(permanent);
-            if (id >= 0 && id < CommanderCount)
+            if (IsCommander(id))
             {
                 CommanderInPlay[id] = true;
             }
@@ -592,7 +594,7 @@ internal sealed partial class GoldfishPlayer
     {
         Board.Remove(permanent);
         permanent.Removed = true;
-        if (permanent.Id >= 0 && permanent.Id < CommanderCount)
+        if (IsCommander(permanent.Id))
         {
             CommanderInPlay[permanent.Id] = false;
             Driver.RecordCommanderRemoval();

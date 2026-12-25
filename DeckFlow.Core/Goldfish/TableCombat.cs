@@ -166,7 +166,7 @@ internal static class TableCombat
         defender.CommanderDamage?.GetValueOrDefault((attacker.Position, fighter.Permanent.Id)) ?? 0;
 
     private static bool IsCommander(Seat attacker, Fighter fighter) =>
-        fighter.Permanent.Id >= 0 && fighter.Permanent.Id < attacker.Player.CommanderCount;
+        attacker.Player.IsCommander(fighter.Permanent.Id);
 
     private static bool Lethal(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks)
     {

@@ -254,7 +254,7 @@ internal static class TableRemoval
                 {
                     targetThreat += 3 * (GoldfishEffects.Power(opponent.Player, permanent) - permanent.Card.Power);
                 }
-                if (permanent.Id >= 0 && permanent.Id < opponent.Player.CommanderCount)
+                if (opponent.Player.IsCommander(permanent.Id))
                 {
                     targetThreat += 5;
                 }
