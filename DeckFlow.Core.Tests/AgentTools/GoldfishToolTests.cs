@@ -699,6 +699,33 @@ public sealed class GoldfishToolTests
         Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.DataDirectory));
     }
 
+    /// <summary>The table service includes the reading gap after populating deck names and read shares.</summary>
+    [Fact]
+    public async Task RunTableAsyncIncludesReadShareNote()
+    {
+        using var fixture = new Fixture();
+        var service = new GoldfishPodService(fixture, fixture, fixture);
+        GoldfishCard commander = GoldfishSimulatorTests.Blank;
+        GoldfishCard[] library = Enumerable.Repeat(GoldfishSimulatorTests.Land, 60).ToArray();
+        GoldfishPreparedDeck[] prepared =
+        [
+            new(new GoldfishDeck([commander with { Name = "Best Commander" }], library, []), [], []),
+            new(new GoldfishDeck([commander with { Name = "Second Commander" }], library, []), [], []),
+            new(new GoldfishDeck([commander with { Name = "Third Commander" }], library, []), [], []),
+            new(new GoldfishDeck([commander with
+            {
+                Name = "Least Commander",
+                Lines = [new GoldfishOracleLine("Mark the signal.", GoldfishLineStatus.Unread)],
+            }], library, []), [], []),
+        ];
+
+        GoldfishTableResult result = await service.RunTableAsync(prepared, new TableOptions { Games = 100 });
+
+        Assert.Equal(new[] { 1d, 1d, 1d, 0d }, result.Report.Seats.Select(seat => seat.ReadShare));
+        Assert.Contains("Deck 1 (Best Commander) is 100.0% read and Deck 4 (Least Commander) is 0.0% read, so the result favors " +
+            "Deck 1 because cards the simulator cannot read do nothing, and --ai-brief lists the cards to read.", result.Report.Notes);
+    }
+
     [Fact]
     public async Task ImportReplacesTheSameNormalizedLineAndPreservesOtherReadings()
     {

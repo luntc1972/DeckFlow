@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DeckFlow.Core.Goldfish;
 
 namespace DeckFlow.Core.Tests.Goldfish;
@@ -5,6 +6,42 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Checks the player-facing four-deck report against a fixed result.</summary>
 public sealed class GoldfishTableReportTextTests
 {
+    /// <summary>The read-share warning starts at a 15-point gap and precedes the deck results in both formats.</summary>
+    [Theory]
+    [InlineData(0.70, true)]
+    [InlineData(0.701, false)]
+    public void ReadShareNoteUsesFifteenPointThreshold(double leastRead, bool expected)
+    {
+        var seat = new SeatResult(0, 0, 0, 0, null, null, null, 0, [], []);
+        var report = new TableReport(100,
+        [
+            seat with { Position = 1, Name = "First", ReadShare = 0.80 },
+            seat with { Position = 2, Name = "Best", ReadShare = 0.85 },
+            seat with { Position = 3, Name = "Third", ReadShare = 0.75 },
+            seat with { Position = 4, Name = "Least", ReadShare = leastRead },
+        ], 1, 20);
+
+        const string note = "Deck 2 (Best) is 85.0% read and Deck 4 (Least) is 70.0% read, so the result favors " +
+            "Deck 2 because cards the simulator cannot read do nothing, and --ai-brief lists the cards to read.";
+        string text = GoldfishTableReportText.Format(report);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(report));
+        string[] keys = json.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
+        string[] notes = json.RootElement.GetProperty(nameof(TableReport.Notes)).EnumerateArray().Select(item => item.GetString()!).ToArray();
+
+        if (expected)
+        {
+            Assert.Contains(note, notes);
+            int noteIndex = text.IndexOf(note, StringComparison.Ordinal);
+            Assert.InRange(noteIndex, 0, text.IndexOf("### Deck 1:", StringComparison.Ordinal) - 1);
+            Assert.True(Array.IndexOf(keys, nameof(TableReport.Notes)) < Array.IndexOf(keys, nameof(TableReport.Seats)));
+        }
+        else
+        {
+            Assert.DoesNotContain(notes, item => item.Contains("--ai-brief", StringComparison.Ordinal));
+            Assert.DoesNotContain("--ai-brief", text);
+        }
+    }
+
     /// <summary>The report labels decks by seat, explains overlapping intervals, and gives the no-result share.</summary>
     [Fact]
     public void FormatShowsTableSummaryAndSeatDetails()
