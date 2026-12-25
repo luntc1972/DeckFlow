@@ -74,8 +74,7 @@ public sealed record GoldfishCard
 
     internal int? TableToughness { get; init; }
     internal bool TablePlaneswalker { get; init; }
-    internal bool TableExile { get; init; }
-    internal TableRemoval.Kind TableRemovalKind { get; init; }
+    internal TableRemoval.Interaction TableInteraction { get; init; }
 
     /// <summary>Events the card can stop from hand.</summary>
     public Answer Answers { get; init; }

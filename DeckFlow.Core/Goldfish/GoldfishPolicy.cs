@@ -169,10 +169,10 @@ internal sealed class GoldfishPolicy
 
         GoldfishCard spell = _player.Card(best);
         TableRemoval.Target target = default;
-        if (Driver is TableGame.Seat table && spell.TableRemovalKind != TableRemoval.Kind.None)
+        if (Driver is TableGame.Seat table && spell.TableInteraction.Kind != TableRemoval.Kind.None)
         {
             target = table.FindRemoval(spell);
-            if (spell.TableRemovalKind == TableRemoval.Kind.Sweep ? !table.CanSweep : target.Permanent is null)
+            if (spell.TableInteraction.Kind == TableRemoval.Kind.Sweep ? !table.CanSweepWith(spell.TableInteraction) : target.Permanent is null)
             {
                 return false;
             }
@@ -184,7 +184,7 @@ internal sealed class GoldfishPolicy
             return false;
         }
 
-        _player.Cast(best, target: target, paidSweep: spell.TableRemovalKind == TableRemoval.Kind.Sweep);
+        _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep);
         return true;
     }
 
@@ -259,11 +259,14 @@ internal sealed class GoldfishPolicy
     }
 
     internal bool WantsFreeCast(int id, GoldfishCard card) =>
-        card.IsModelled && CanConsider(id, card) && Score(id, card) > 0;
+        IsModelledForDriver(card) && CanConsider(id, card) && Score(id, card) > 0;
+
+    private bool IsModelledForDriver(GoldfishCard card) =>
+        card.IsModelled || (Driver is TableGame.Seat && card.TableInteraction.IsSupported);
 
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand && Driver.Life > LifeLoss(card) && card.RitualMana.Amount == 0
-        && (!IsHeldAnswer(card) || (Driver is TableGame.Seat && card.TableRemovalKind > TableRemoval.Kind.Unsupported))
+        && (!IsHeldAnswer(card) || (Driver is TableGame.Seat && card.TableInteraction.IsSupported))
         && (!IsPiece(id) || card.IsPermanent);
 
     internal static int LifeLoss(GoldfishCard card)
@@ -466,11 +469,11 @@ internal sealed class GoldfishPolicy
 
     private int Score(int id, GoldfishCard card)
     {
-        if (Driver is TableGame.Seat table && card.TableRemovalKind != TableRemoval.Kind.None)
+        if (Driver is TableGame.Seat table && card.TableInteraction.Kind != TableRemoval.Kind.None)
         {
-            if (card.TableRemovalKind == TableRemoval.Kind.Sweep)
+            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
-                return table.CanSweep ? 800 : 0;
+                return table.CanSweepWith(card.TableInteraction) ? 800 : 0;
             }
 
             return table.FindRemoval(card).Permanent is null ? 0 : 550;
@@ -559,7 +562,7 @@ internal sealed class GoldfishPolicy
         foreach (int id in _player.Hand)
         {
             GoldfishCard card = _player.Card(id);
-            if (!card.IsLand && card.IsModelled && _player.Mana.Enables(card.CastingCost, land))
+            if (!card.IsLand && IsModelledForDriver(card) && _player.Mana.Enables(card.CastingCost, land))
             {
                 return true;
             }

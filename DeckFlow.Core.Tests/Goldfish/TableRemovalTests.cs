@@ -10,19 +10,81 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Scripted removal targeting, timing, and sweeper accounting.</summary>
 public sealed class TableRemovalTests
 {
-    /// <summary>Each supported type and the opponent-only qualifier are read by the table.</summary>
+    /// <summary>Reads supported target types, qualifiers, costs, and riders.</summary>
     [Theory]
-    [InlineData("creature")]
-    [InlineData("artifact")]
-    [InlineData("enchantment")]
-    [InlineData("planeswalker")]
-    [InlineData("nonland permanent")]
-    [InlineData("permanent")]
-    public void ProfilesSupportedTargets(string kind)
+    [InlineData("Exile target creature. Its controller gains life equal to its power.", (int)TableRemoval.Victims.Creature, true)]
+    [InlineData("Destroy target artifact. It can't be regenerated.", (int)TableRemoval.Victims.Artifact, false)]
+    [InlineData("Exile target enchantment an opponent controls. Draw a card.", (int)TableRemoval.Victims.Enchantment, true)]
+    [InlineData("Destroy target planeswalker you don’t control. You lose 3 life.", (int)TableRemoval.Victims.Planeswalker, false)]
+    [InlineData("Destroy target land. Its controller may search their library for a basic land card.", (int)TableRemoval.Victims.Land, false)]
+    [InlineData("Exile target nonland permanent. This spell can't be countered.", (int)TableRemoval.Victims.Nonland, true)]
+    [InlineData("Exile target permanent (A token is a permanent).", (int)TableRemoval.Victims.Any, true)]
+    [InlineData("Exile target creature. That creature's controller draws a card.", (int)TableRemoval.Victims.Creature, true)]
+    [InlineData("Destroy target land. That player may search their library for a Forest card.", (int)TableRemoval.Victims.Land, false)]
+    [InlineData("Destroy up to one target artifact, enchantment, or creature.",
+        (int)(TableRemoval.Victims.Artifact | TableRemoval.Victims.Enchantment | TableRemoval.Victims.Creature), false)]
+    [InlineData("Overload {3}{R}\nDestroy target artifact.", (int)TableRemoval.Victims.Artifact, false)]
+    [InlineData("Kicker {1}\nDestroy target enchantment.", (int)TableRemoval.Victims.Enchantment, false)]
+    [InlineData("Kicker—Sacrifice a creature.\nDestroy target artifact.", (int)TableRemoval.Victims.Artifact, false)]
+    [InlineData("Flashback {3}\nExile target artifact.", (int)TableRemoval.Victims.Artifact, true)]
+    [InlineData("Cleave {2}{B}\nDestroy target planeswalker.", (int)TableRemoval.Victims.Planeswalker, false)]
+    [InlineData("This spell costs {1} less to cast for each artifact you control.\nDestroy target creature.", (int)TableRemoval.Victims.Creature, false)]
+    public void ProfilesSupportedTargets(string text, int types, bool exile)
     {
-        GoldfishCard spell = Removal($"Exile target {kind} you don't control.");
-        Assert.Equal(kind.Replace(" ", ""), spell.TableRemovalKind.ToString(), ignoreCase: true);
-        Assert.True(spell.TableExile);
+        Assert.Equal(new TableRemoval.Interaction(TableRemoval.Kind.Targeted, (TableRemoval.Victims)types, exile), Removal(text).TableInteraction);
+    }
+
+    /// <summary>Preserves the nonartifact restriction when selecting a creature.</summary>
+    [Theory]
+    [InlineData("Destroy target nonartifact creature.")]
+    [InlineData("Destroy up to one target nonartifact creature an opponent controls.")]
+    public void ProfilesNonartifactCreature(string text)
+    {
+        Assert.Equal(
+            new TableRemoval.Interaction(TableRemoval.Kind.Targeted, TableRemoval.Victims.Creature, Nonartifact: true),
+            Removal(text).TableInteraction);
+    }
+
+    /// <summary>Leaves restrictions and extra instructions unread when the table cannot model them.</summary>
+    [Theory]
+    [InlineData("Destroy target tapped creature.")]
+    [InlineData("Destroy target nonblack creature.")]
+    [InlineData("Destroy target nonwhite creature.")]
+    [InlineData("Destroy up to two target creatures.")]
+    [InlineData("Destroy target creature and target artifact.")]
+    [InlineData("Destroy target creature. Exile target artifact.")]
+    [InlineData("Destroy target creature. Its controller may choose a card.")]
+    [InlineData("Destroy target creature. Its controller may exile a card.")]
+    [InlineData("Destroy target creature. Its controller may destroy a permanent.")]
+    [InlineData("Destroy target creature. Its controller may gain control of target land.")]
+    [InlineData("Destroy target creature. Each opponent discards a card.")]
+    [InlineData("Destroy target creature. Draw a card for each creature that died this turn.")]
+    [InlineData("Destroy target creature if you control an artifact.")]
+    [InlineData("Destroy all creatures with flying.")]
+    [InlineData("Exile all artifacts.")]
+    [InlineData("All creatures get -3/-2 until end of turn.")]
+    [InlineData("Table interaction deals 3 damage to each creature and each player.")]
+    [InlineData("Kicker {1}. Draw a card.\nDestroy target creature.")]
+    [InlineData("Table interaction deals X damage to each creature.")]
+    [InlineData("All creatures get -X/-X until end of turn.")]
+    public void LeavesUnsupportedWordingUnread(string text)
+    {
+        Assert.Equal(TableRemoval.Kind.Unsupported, Removal(text).TableInteraction.Kind);
+    }
+
+    /// <summary>Reads the victim criteria for supported sweepers.</summary>
+    [Theory]
+    [InlineData("Destroy all creatures. They can't be regenerated.", (int)TableRemoval.Victims.Creature, false, null)]
+    [InlineData("Exile all creatures. This spell can't be countered.", (int)TableRemoval.Victims.Creature, true, null)]
+    [InlineData("Destroy all artifacts, creatures, and lands.",
+        (int)(TableRemoval.Victims.Artifact | TableRemoval.Victims.Creature | TableRemoval.Victims.Land), false, null)]
+    [InlineData("Destroy all nonland permanents. Draw a card.", (int)TableRemoval.Victims.Nonland, false, null)]
+    [InlineData("Table interaction deals 3 damage to each creature.", (int)TableRemoval.Victims.Creature, false, 3)]
+    [InlineData("All creatures get -2/-2 until end of turn. You lose 3 life.", (int)TableRemoval.Victims.Creature, false, 2)]
+    public void ProfilesSupportedSweepers(string text, int types, bool exile, int? toughnessLimit)
+    {
+        Assert.Equal(new TableRemoval.Interaction(TableRemoval.Kind.Sweep, (TableRemoval.Victims)types, exile, ToughnessLimit: toughnessLimit),
+            Removal(text).TableInteraction);
     }
 
     /// <summary>Illegal permanents and seats without a legal target are skipped before paying.</summary>
@@ -116,6 +178,35 @@ public sealed class TableRemovalTests
         Assert.Contains(spell.Name, report.Seats[2].UnmodelledCards);
     }
 
+    /// <summary>Table-only removal is castable and counted as covered at the table.</summary>
+    [Fact]
+    public void CastsAndReportsTableOnlyRemoval()
+    {
+        GoldfishCard spell = Removal("Destroy up to one target artifact or enchantment. Its controller draws a card.");
+        TableGame game = WithSpell(spell);
+        Permanent legal = Add(game, 0, 2, CardType.Enchantment, isCreature: false);
+        Permanent illegal = Add(game, 3, 8);
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Prepare(seat);
+            Assert.True(seat.Player.Policy.CastNext());
+            Assert.True(legal.Removed);
+            Assert.False(illegal.Removed);
+        });
+
+        GoldfishDeck[] decks = Create();
+        decks[2] = Deck([Blank], [spell, Land]);
+        Assert.Contains(spell.Name, decks[2].UnmodelledCardNames);
+        TableReport report = TableSimulator.Run(decks, new TableOptions { Games = 1 });
+        Assert.DoesNotContain(spell.Name, report.Seats[2].UnmodelledCards);
+    }
+
     /// <summary>A sweep requires twice the opposing power and removes the caster's commander as part of the batch.</summary>
     [Fact]
     public void SweeperIncludesCasterAndChargesCommanderTax()
@@ -154,6 +245,36 @@ public sealed class TableRemovalTests
         });
     }
 
+    /// <summary>Uses current toughness for both deciding to sweep and removing creatures.</summary>
+    [Theory]
+    [InlineData("Table interaction deals 3 damage to each creature.")]
+    [InlineData("All creatures get -3/-3 until end of turn.")]
+    public void ToughnessLimitedSweepValuesAndRemovesOnlyItsVictims(string text)
+    {
+        TableGame game = WithSpell(Removal(text));
+        Permanent own = Add(game, 2, 2, toughness: 3);
+        Permanent survivor = Add(game, 0, 10, toughness: 4);
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Permanent land = Prepare(seat);
+            Assert.False(seat.Player.Policy.CastNext());
+            Assert.False(land.Tapped);
+
+            Permanent enemy = Add(game, 3, 4, toughness: 3);
+            Assert.True(seat.Player.Policy.CastNext());
+            Assert.True(own.Removed);
+            Assert.True(enemy.Removed);
+            Assert.False(survivor.Removed);
+        });
+    }
+
+    /// <summary>Unread removal abilities do not keep permanents out of play.</summary>
     [Fact]
     public void CastsPermanentsWithUnreadRemovalWithoutLegalTargets()
     {
@@ -212,9 +333,18 @@ public sealed class TableRemovalTests
         return seat.Player.Board[^1];
     }
 
-    private static Permanent Add(TableGame game, int seat, int power, CardType extraType = CardType.None, bool isCreature = true)
+    private static Permanent Add(TableGame game, int seat, int power, CardType extraType = CardType.None,
+        bool isCreature = true, int? toughness = null)
     {
-        var card = new GoldfishCard { Name = "Permanent", Power = power, IsPermanent = true, IsCreature = isCreature, Types = extraType };
+        var card = new GoldfishCard
+        {
+            Name = "Permanent",
+            Power = power,
+            IsPermanent = true,
+            IsCreature = isCreature,
+            Types = extraType,
+            TableToughness = toughness,
+        };
         var permanent = new Permanent(card, -1, -1, false, false, power);
         game.Seats[seat].Player.Board.Add(permanent);
         return permanent;

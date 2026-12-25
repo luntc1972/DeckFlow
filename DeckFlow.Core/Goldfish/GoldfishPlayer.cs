@@ -355,12 +355,13 @@ internal sealed partial class GoldfishPlayer
         }
 
         GoldfishCard spell = Card(id);
-        if (Driver is TableGame.Seat table && spell.TableRemovalKind == TableRemoval.Kind.Sweep && !table.CanSweep && !paidSweep)
+        if (Driver is TableGame.Seat table && spell.TableInteraction.Kind == TableRemoval.Kind.Sweep
+            && !paidSweep && !table.CanSweepWith(spell.TableInteraction))
         {
             return false;
         }
 
-        if (Driver is TableGame.Seat caster && spell.TableRemovalKind is not (TableRemoval.Kind.None or TableRemoval.Kind.Sweep))
+        if (Driver is TableGame.Seat caster && spell.TableInteraction.Kind is not (TableRemoval.Kind.None or TableRemoval.Kind.Sweep))
         {
             if (target.Permanent is null)
             {
@@ -458,9 +459,9 @@ internal sealed partial class GoldfishPlayer
 
         if (Driver is TableGame.Seat table)
         {
-            if (card.TableRemovalKind == TableRemoval.Kind.Sweep && !Driver.Finished)
+            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep && !Driver.Finished)
             {
-                table.Sweep(card.TableExile);
+                table.Sweep(card.TableInteraction);
             }
         }
         else if (!card.IsPermanent && card.IsSweeper && !Driver.Finished)

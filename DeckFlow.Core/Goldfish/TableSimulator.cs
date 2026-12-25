@@ -75,9 +75,9 @@ public static class TableSimulator
             GoldfishStatistics.Quantile(rounds, options.Games, .5));
     }
 
-    private static IReadOnlyList<string> Unmodelled(GoldfishDeck deck) => Array.AsReadOnly(deck.UnmodelledCardNames
-        .Concat(deck.Commanders.Concat(deck.Library).Where(card => card.TableRemovalKind == TableRemoval.Kind.Unsupported)
-            .Select(card => card.Name))
+    private static IReadOnlyList<string> Unmodelled(GoldfishDeck deck) => Array.AsReadOnly(deck.Commanders.Concat(deck.Library)
+        .Where(card => !card.TableInteraction.IsSupported && (!card.IsModelled || card.TableInteraction.Kind == TableRemoval.Kind.Unsupported))
+        .Select(card => card.Name)
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
     private sealed class SeatTotals

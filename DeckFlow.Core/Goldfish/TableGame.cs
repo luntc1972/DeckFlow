@@ -32,8 +32,8 @@ internal sealed class TableGame
         internal int SweepersCast { get; set; }
         internal int SweepersSuffered { get; set; }
         internal int CommanderRemovals { get; private set; }
-        internal bool CanSweep => CanCastInteraction && _game.IsSweepWorthwhile(this);
-        internal void Sweep(bool exile) => _game.Sweep(this, exile);
+        internal bool CanSweepWith(TableRemoval.Interaction removal) => CanCastInteraction && _game.IsSweepWorthwhile(this, removal);
+        internal void Sweep(TableRemoval.Interaction removal) => _game.Sweep(this, removal);
         internal bool CanCastInteraction => MainPhase && !_game._queue.IsResolving && Loss is null && !_game.Finished;
         internal TableRemoval.Target FindRemoval(GoldfishCard card) => CanCastInteraction ? TableRemoval.Find(_game, this, card) : default;
         internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
@@ -57,7 +57,7 @@ internal sealed class TableGame
 
         // Answers and combo attempts wait for ticket 4d.
         bool IGoldfishDriver.ShouldHoldAnswers => false;
-        bool IGoldfishDriver.CanSweep => CanSweep;
+        bool IGoldfishDriver.CanSweep => CanSweepWith(new(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature));
         bool IGoldfishDriver.CanAttemptCombos => false;
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
@@ -284,11 +284,11 @@ internal sealed class TableGame
         _queue.Resolve();
     }
 
-    private bool IsSweepWorthwhile(Seat caster)
+    private bool IsSweepWorthwhile(Seat caster, TableRemoval.Interaction removal)
     {
         int ownPower = 0;
         int enemyPower = 0;
-        bool enemyCreature = false;
+        bool enemyVictim = false;
         foreach (Seat seat in Seats)
         {
             if (seat.Loss is not null)
@@ -298,28 +298,28 @@ internal sealed class TableGame
 
             foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
             {
-                if (!permanent.Creature)
+                if (!removal.Matches(seat, permanent))
                 {
                     continue;
                 }
 
-                int power = Math.Max(0, GoldfishEffects.Power(seat.Player, permanent));
+                int power = permanent.Creature ? Math.Max(0, GoldfishEffects.Power(seat.Player, permanent)) : 0;
                 if (seat == caster)
                 {
                     ownPower += power;
                 }
                 else
                 {
-                    enemyCreature = true;
+                    enemyVictim = true;
                     enemyPower += power;
                 }
             }
         }
 
-        return enemyCreature && enemyPower >= 2L * ownPower;
+        return enemyVictim && enemyPower >= 2L * ownPower;
     }
 
-    private void Sweep(Seat caster, bool exile)
+    private void Sweep(Seat caster, TableRemoval.Interaction removal)
     {
         var victims = new List<GoldfishPlayer.Permanent>?[SeatCount];
         foreach (int position in Order)
@@ -332,15 +332,15 @@ internal sealed class TableGame
 
             foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
             {
-                if (permanent.Creature)
+                if (removal.Matches(seat, permanent))
                 {
                     (victims[position] ??= []).Add(permanent);
                 }
             }
 
-            if (!exile && victims[position] is { } dying)
+            if (!removal.Exile && victims[position] is { } dying)
             {
-                seat.Player.QueueCreatureDeaths(dying);
+                seat.Player.QueueCreatureDeaths(dying.Where(permanent => permanent.Creature).ToArray());
             }
         }
 
