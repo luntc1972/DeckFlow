@@ -76,7 +76,17 @@ internal static class AgentCommandReport
         }
 
         var preview = ReadDecision<AgentRevisionPreview>(store, state, AgentOperation.Apply, selected.RevisionId);
-        var initialEvidence = preview?.Baseline.Revision.RevisionId == initial.RevisionId ? preview.Baseline : null;
+        var beforeEvidence = preview?.Baseline.Revision.RevisionId == initial.RevisionId
+            ? preview.Baseline.PackageEvidence : null;
+        var afterEvidence = preview?.Candidate.PackageEvidence;
+        if (finalization.PackageEvidenceId is not null)
+        {
+            var recorded = AgentCommandException.Require(store.ReadRevisionPackageEvidence(runId, selected.RevisionId));
+            var baseline = initial.RevisionId == selected.RevisionId ? recorded
+                : AgentCommandException.Require(store.ReadRevisionPackageEvidence(runId, initial.RevisionId));
+            afterEvidence = recorded.Evidence;
+            beforeEvidence = baseline.HasConflict ? null : baseline.Evidence ?? beforeEvidence;
+        }
         // Why: Direct callers reporting a finalized run can read its stored outcome without a workflow.
         var outcome = AgentCommandException.Require(workflow?.BuildOutcome(runId) ?? store.BuildOutcome(runId));
         var (adds, removes) = Diff(initial, selected);
@@ -99,8 +109,8 @@ internal static class AgentCommandReport
             CardIntent = state.GetIntentModel().GetCardIntents(selected.RevisionId),
             RequiredPackages = new
             {
-                Before = Packages(state, initial, initialEvidence?.PackageEvidence),
-                After = Packages(state, selected, preview?.Candidate.PackageEvidence)
+                Before = Packages(state, initial, beforeEvidence),
+                After = Packages(state, selected, afterEvidence)
             },
             FactualEvidence = new
             {

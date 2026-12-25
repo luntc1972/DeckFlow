@@ -15,6 +15,7 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
     internal int? OmitOnCall { get; init; }
     internal Action? OnMeasure { get; init; }
     internal TimeProvider? Clock { get; set; }
+    internal Func<AgentDeckRevision, decimal>? MeasureValue { get; init; }
 
     public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
@@ -23,12 +24,12 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
         Calls++;
         OnMeasure?.Invoke();
         return Task.FromResult(Pair(state.RunSpec, baseline, candidate, goalIndexes,
-            (OmitFirstMeasurement && Calls == 1) || Calls == OmitOnCall, Clock?.GetUtcNow()));
+            (OmitFirstMeasurement && Calls == 1) || Calls == OmitOnCall, Clock?.GetUtcNow(), MeasureValue));
     }
 
     internal static IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Pair(
         AgentRunSpec spec, AgentDeckRevision baseline, AgentDeckRevision candidate, IReadOnlyList<int> indexes,
-        bool omit = false, DateTimeOffset? observedAt = null)
+        bool omit = false, DateTimeOffset? observedAt = null, Func<AgentDeckRevision, decimal>? measureValue = null)
     {
         return new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>
         {
@@ -39,7 +40,7 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
         IReadOnlyDictionary<int, AgentGoalMeasurement> ForRevision(AgentDeckRevision revision, decimal value) =>
             indexes.ToDictionary(index => index, index => omit
                 ? new AgentGoalMeasurement { OmissionReason = Omission }
-                : new AgentGoalMeasurement { Evidence = Evidence(spec, revision, index, value, observedAt) });
+                : new AgentGoalMeasurement { Evidence = Evidence(spec, revision, index, measureValue?.Invoke(revision) ?? value, observedAt) });
     }
 
     internal static AgentEvidence<AgentGoalObservation> Evidence(

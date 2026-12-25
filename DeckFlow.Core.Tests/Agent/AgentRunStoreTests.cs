@@ -436,6 +436,56 @@ public sealed partial class AgentRunStoreTests : IDisposable
         }
     }
 
+    [Fact]
+    public void LegacyInitialRevisionWithoutSnapshot_EvidenceReadsReportStateMissing()
+    {
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        var (runId, _, initial) = CreateAuthorizedRun(store);
+        var state = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+        var legacy = state with { RevisionHashes = new Dictionary<Guid, string>() };
+        var statePath = Path.Combine(_root, "agent-runs", runId, "state.json");
+        var payload = JsonSerializer.SerializeToElement(legacy, AgentRunStore.JsonOptions);
+        var hash = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(new { sha256 = hash, payload }));
+
+        Assert.Equal(AgentErrorCode.StateMissing, store.ReadRevision(runId, initial.RevisionId).Error);
+        Assert.Equal(AgentErrorCode.StateMissing, store.ReadFinishCandidate(runId, initial.RevisionId).Error);
+        Assert.Equal(AgentErrorCode.StateMissing, store.ReadRevisionPackageEvidence(runId, initial.RevisionId).Error);
+    }
+
+    [Fact]
+    public void Finalization_PackageEvidenceId_RoundTripsAndParticipatesInStateEquality()
+    {
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        var (runId, _, initial) = CreateAuthorizedRun(store);
+        Assert.Null(store.Finish(runId, initial.RevisionId).Error);
+        var original = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+        var options = AgentRunStore.JsonOptions;
+        var oldJson = JsonSerializer.Serialize(original, options);
+        var first = Assert.IsType<AgentRunState>(JsonSerializer.Deserialize<AgentRunState>(oldJson, options));
+        var second = Assert.IsType<AgentRunState>(JsonSerializer.Deserialize<AgentRunState>(oldJson, options));
+
+        var firstFinalization = Assert.IsType<AgentRunFinalization>(first.Finalization);
+        var secondFinalization = Assert.IsType<AgentRunFinalization>(second.Finalization);
+        Assert.Equal(firstFinalization, secondFinalization);
+        Assert.Equal(firstFinalization.GetHashCode(), secondFinalization.GetHashCode());
+        Assert.Equal(oldJson, JsonSerializer.Serialize(first, options));
+        using var oldDocument = JsonDocument.Parse(oldJson);
+        Assert.False(oldDocument.RootElement.GetProperty("finalization").TryGetProperty("packageEvidenceId", out _));
+
+        var recorded = first with { Finalization = first.Finalization! with { PackageEvidenceId = Guid.NewGuid() } };
+        var withId = Assert.IsType<AgentRunState>(
+            JsonSerializer.Deserialize<AgentRunState>(JsonSerializer.Serialize(recorded, options), options));
+        Assert.Equal(recorded.Finalization!.PackageEvidenceId, withId.Finalization!.PackageEvidenceId);
+        Assert.Equal(recorded.Finalization, withId.Finalization);
+        Assert.Equal(recorded.Finalization!.GetHashCode(), withId.Finalization!.GetHashCode());
+        Assert.Equal(recorded, recorded with { Finalization = withId.Finalization });
+
+        var changedId = recorded with { Finalization = recorded.Finalization! with { PackageEvidenceId = Guid.NewGuid() } };
+        Assert.NotEqual(recorded.Finalization, changedId.Finalization);
+        Assert.NotEqual(recorded, changedId);
+    }
+
     private AgentRunStore CreateStore(Probe probe, FixedClock? clock = null) =>
         new(_root, probe, clock ?? new FixedClock(), retryCount: 0, retryDelay: TimeSpan.Zero);
 

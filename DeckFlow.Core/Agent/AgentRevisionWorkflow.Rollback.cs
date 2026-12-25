@@ -17,9 +17,10 @@ public sealed partial class AgentRevisionWorkflow
         }
 
         return _store.RestoreAncestor(runId, expectedCurrentRevisionId, targetRevisionId, authorization is not null,
-            (state, current, target) =>
+            (state, current, target, packages) =>
         {
-            var restored = AssessRevision(state, target, targetEvidence);
+            var restored = AssessRevision(state, target,
+                (targetEvidence ?? new AgentRevisionEvidence()) with { Packages = targetEvidence?.Packages ?? packages });
             if (authorization is not null)
             {
                 return AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, restored));
@@ -44,6 +45,6 @@ public sealed partial class AgentRevisionWorkflow
                 ConformProgress = progress,
                 IsModelRollback = true
             });
-        });
+        }, selectTargetEvidence: targetEvidence?.Packages is null);
     }
 }

@@ -180,6 +180,8 @@ Catalog legality and color identity come from the card resolved by Scryfall ID. 
 
 When a required package needs Spellbook evidence, preview checks the candidate automatically. If it needs fresh evidence and the run permits it, preview makes one Spellbook observation for the candidate. It attaches usable evidence to the stored preview for the apply gate. Outside Analyze, `observe spellbook` refuses a candidate that is not the current stored revision.
 
+Finish, rollback, and the finish report use stored package evidence and never contact Spellbook. If observations conflict and no valid preview pin settles the conflict, the package counts as unverified. For a deck that was never previewed, run `observe spellbook` while it is the current revision to verify the package.
+
 A first preview costs one Proposal and at most two Observations. Goal measurement runs first and the package check runs second. Each package observation attempt costs one Observation, including a failed attempt. If goal measurement uses the last Observation, a package check that would otherwise observe can report `NotAttempted` with `NoObservationBudget`. Two simultaneous previews of the same change can each charge an Observation.
 
 Read `data.packageVerification.status`, the sanitized `diagnostic`, and any reason fields. A reply with `ok: true` means the command ran. The apply gate decides whether the preview is eligible.

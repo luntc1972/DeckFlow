@@ -4,13 +4,17 @@ internal static class AgentPackageEvidenceSelection
 {
     internal static bool IsAttachable(
         AgentEvaluationRequest request, AgentDeckRevision candidate, AgentEvidence<AgentComboInventory> evidence) =>
-        AgentEvaluationGates.IsUsablePackageEvidence(request, candidate, evidence)
-        && AgentSpellbookProof.IsEligibleForAttach(evidence)
+        IsReadable(request, candidate, evidence)
         && !evidence.Result!.Proof!.PackageResults.Any(row => row is
         {
             Status: AgentSpellbookPackageStatus.Unsupported,
             Reason: AgentSpellbookPackageReason.CardsNotInDeck
         });
+
+    internal static bool IsReadable(
+        AgentEvaluationRequest request, AgentDeckRevision candidate, AgentEvidence<AgentComboInventory> evidence) =>
+        AgentEvaluationGates.IsUsablePackageEvidence(request, candidate, evidence)
+        && AgentSpellbookProof.IsEligibleForAttach(evidence);
 
     internal static AgentPackageEvidenceSelectionResult Select(
         AgentEvaluationRequest request,

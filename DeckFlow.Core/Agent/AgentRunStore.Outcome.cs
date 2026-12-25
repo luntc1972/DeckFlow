@@ -66,11 +66,7 @@ public sealed partial class AgentRunStore
                 selectedLineage.Contains(decision.RevisionId)));
         }
 
-        var selectedInventory = UsableInventory(selectedPreview?.Candidate.PackageEvidence, selected);
-        if (state.RunSpec.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence))
-        {
-            selectedInventory ??= ReadLatestComboInventory(runDirectory, state, selected);
-        }
+        var selectedInventory = ReadOutcomePackageInventory(runDirectory, state, selected, selectedPreview);
 
         var blockers = AgentComboInventory.GetRequiredPackageBlockers(state.RunSpec, selected.Entries, selectedInventory);
         var lost = state.RunSpec.Constraints.RequiredPackages.Where(package =>
@@ -270,6 +266,32 @@ public sealed partial class AgentRunStore
 
     private static T? ReadOutcomeEvidence<T>(string runDirectory, AgentRunDecision? decision) where T : class =>
         decision?.EvidenceHashes.FirstOrDefault() is { } hash ? LoadRevisionArtifact<T>(runDirectory, hash) : null;
+
+    private AgentComboInventory? ReadOutcomePackageInventory(
+        string directory, AgentRunState state, AgentDeckRevision revision, AgentRevisionPreview? preview)
+    {
+        var slot = preview?.Candidate.PackageEvidence;
+        if (state.Finalization is { PackageEvidenceId: null })
+        {
+            return UsableInventory(slot, revision)
+                ?? (NeedsSpellbookEvidence(state) ? ReadLatestComboInventory(directory, state, revision) : null);
+        }
+
+        var selected = ReadRevisionPackageEvidence(directory, state, revision, () => preview);
+        if (state.Finalization is not null || selected.HasConflict || selected.Evidence?.Result?.Proof is not null)
+        {
+            return selected.Evidence?.Result;
+        }
+
+        var request = PackageEvidenceRequest(state, preview?.Baseline);
+        return ReadableInventory(slot)
+            ?? (NeedsSpellbookEvidence(state) ? ReadableInventory(ReadLatestComboEvidence(directory, state, revision)) : null);
+
+        AgentComboInventory? ReadableInventory(AgentEvidence<AgentComboInventory>? evidence) =>
+            evidence is not { Result.Proof: not null } || AgentPackageEvidenceSelection.IsReadable(request, revision, evidence)
+                ? UsableInventory(evidence, revision)
+                : null;
+    }
 
     private static AgentComboInventory? UsableInventory(
         AgentEvidence<AgentComboInventory>? evidence, AgentDeckRevision revision) =>

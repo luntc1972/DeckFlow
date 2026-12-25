@@ -254,8 +254,9 @@ Preview checks required packages that need Spellbook evidence before you decide
 whether to apply. Use the [package verification reference](../agent-skills/deckflow-agent/references/commands.md#preview-package-verification)
 to interpret the result and plan your Observation budget.
 
-Finish on a revision that was never previewed, model rollback, and the report
-use their existing evidence rules. CLI `compare` is available in Analyze and
+Finish, rollback, and the finish report use stored package evidence and never contact Spellbook. If observations conflict and no valid preview pin settles the conflict, the package counts as unverified. For a deck that was never previewed, run `observe spellbook` while it is the current revision to verify the package.
+
+CLI `compare` is available in Analyze and
 does not run a package check. When a required package needs Spellbook evidence,
 Core's two-preview comparison returns `RevisionNotComparable` if either
 preview lacks compatible package evidence.
