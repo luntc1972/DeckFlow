@@ -88,6 +88,33 @@ internal static class TableCombat
         blockers = Blockers(defender);
         blocks = blocks[..attackers.Length];
         AssignBlocks(attacker, defender, attackers, blockers, blocks);
+        if (Lethal(attacker, defender, attackers, blockers, blocks))
+        {
+            for (int i = 0; i < attackers.Length; i++)
+            {
+                if (blocks[i] >= 0 || !TableGame.TryInstantRemoval(defender, attacker, attackers[i].Permanent))
+                {
+                    continue;
+                }
+
+                if (game.Finished || attacker.Loss is not null || defender.Loss is not null)
+                {
+                    return;
+                }
+
+                // Blocks stay assigned while removal and its triggers change the battlefield.
+                for (int j = 0; j < attackers.Length; j++)
+                {
+                    attackers[j] = ReadFighter(attacker.Player, attackers[j].Permanent);
+                }
+                for (int j = 0; j < blockers.Length; j++)
+                {
+                    blockers[j] = ReadFighter(defender.Player, blockers[j].Permanent);
+                }
+                break;
+            }
+        }
+
         DealDamage(game, attacker, defender, attackers, blockers, blocks);
     }
 
@@ -222,6 +249,11 @@ internal static class TableCombat
         for (int i = 0; i < attackers.Length; i++)
         {
             Fighter fighter = attackers[i];
+            if (fighter.Permanent.Removed)
+            {
+                continue;
+            }
+
             if (fighter.Lifelink)
             {
                 lifeGain += fighter.Power;
@@ -230,6 +262,11 @@ internal static class TableCombat
             if (blocks[i] >= 0)
             {
                 Fighter blocker = blockers[blocks[i]];
+                if (blocker.Permanent.Removed)
+                {
+                    continue;
+                }
+
                 if (blocker.Lifelink)
                 {
                     defenderLifeGain += blocker.Power;
