@@ -35,7 +35,7 @@ public static class TableSimulator
             {
                 SeatTotals seat = totals[winner.Position];
                 seat.Wins++;
-                seat.WinTurns[game.Turn]++;
+                seat.WinTurns[game.Round]++;
                 if (game.WonByDrain)
                 {
                     seat.DrainWins++;
@@ -66,7 +66,7 @@ public static class TableSimulator
     {
         internal int Wins { get; set; }
         internal int DrainWins { get; set; }
-        internal int[] WinTurns { get; } = new int[TableGame.SeatCount * PodRules.TurnLimit + 1];
+        internal int[] WinTurns { get; } = new int[PodRules.TurnLimit + 1];
         internal Dictionary<(TableLossCause Cause, int? ResponsibleSeat), int> Losses { get; } = new();
 
         internal SeatResult Report(int games, IReadOnlyList<string> unmodelled)

@@ -36,7 +36,10 @@ internal sealed class TableGame
         void IGoldfishDriver.ChangeLife(double amount, bool checkForLoss)
         {
             _game.ChangeLife([new LifeChange(Position, amount, Position, TableLossCause.OwnLifePayment)]);
-            _game._queue.Resolve();
+            if (checkForLoss)
+            {
+                _game._queue.Resolve();
+            }
         }
 
         void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, null);
@@ -136,6 +139,14 @@ internal sealed class TableGame
                 }
 
                 _queue.Resolve();
+                foreach (Seat seat in Seats)
+                {
+                    if (seat.Loss is not null)
+                    {
+                        seat.Player.LeaveTable();
+                    }
+                }
+
                 if (Finished)
                 {
                     break;
@@ -284,7 +295,6 @@ internal sealed class TableGame
         if (seat.Loss is null)
         {
             _lastLoss = seat.Loss = new TableLoss(cause, source, 1);
-            seat.Player.LeaveTable();
         }
     }
 
