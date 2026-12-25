@@ -20,4 +20,7 @@ public enum TableLossCause
 
     /// <summary>The seat attempted to draw from an empty library.</summary>
     EmptyLibrary,
+
+    /// <summary>An opponent completed a winning combo.</summary>
+    Combo,
 }

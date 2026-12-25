@@ -121,7 +121,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return lost;
     }
 
-    bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces)
+    bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
     {
         var player = _player!;
         var boardTarget = boardPieces?.Find(piece => !piece.Land);

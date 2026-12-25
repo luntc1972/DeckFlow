@@ -197,6 +197,11 @@ internal sealed partial class GoldfishPlayer
     internal void PlayOwnTurn()
     {
         Draw(1);
+        if (Driver is TableGame.Seat && !Driver.Finished)
+        {
+            Policy.CheckBoardCombo();
+        }
+
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
         while (!Driver.Finished)
         {

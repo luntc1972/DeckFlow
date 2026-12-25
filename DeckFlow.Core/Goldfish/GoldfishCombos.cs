@@ -107,7 +107,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return false;
     }
 
-    internal bool TryWin()
+    internal bool TryWin(bool boardOnly = false)
     {
         if (_lastAttempt == player.Driver.Turn || _attempts.Count == 0)
         {
@@ -173,7 +173,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 pending[handPieces++] = id;
             }
 
-            if (!ready)
+            if (!ready || (boardOnly && handPieces > 0))
             {
                 continue;
             }
@@ -184,7 +184,8 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 Symbols = _symbols,
                 Life = life,
             };
-            if (!player.Mana.Pay(cost, unavailable: tapPieces[..tapCount]))
+            bool table = player.Driver is TableGame.Seat;
+            if (!player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount]))
             {
                 var rituals = player.Mana.PlanRituals(cost, unavailable: tapPieces[..tapCount],
                     pending: pending[..handPieces]);
@@ -193,17 +194,20 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     continue;
                 }
 
-                player.Mana.CastRituals(rituals, tapPieces[..tapCount]);
+                player.Mana.CastRituals(rituals, tapPieces[..tapCount], wins: table);
                 return true;
             }
 
             _lastAttempt = player.Driver.Turn;
-            for (int i = 0; i < handPieces; i++)
+            if (!table)
             {
-                player.TakeFromOrigin(pending[i]);
+                foreach (int id in pending[..handPieces])
+                {
+                    player.TakeFromOrigin(id);
+                }
             }
 
-            if (player.Driver.ResolveComboPieces(pending[..handPieces], boardPieces))
+            if (player.Driver.ResolveComboPieces(pending[..handPieces], boardPieces, tapPieces[..tapCount]))
             {
                 if (combo.MinimumCharge > 0)
                 {

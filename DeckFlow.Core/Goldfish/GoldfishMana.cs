@@ -180,11 +180,12 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return null;
     }
 
-    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default)
+    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default, bool wins = false)
     {
         foreach (int id in rituals)
         {
-            if (player.Driver.Finished || !Pay(player.Card(id).CastingCost, reserve: player.Policy.TableReserve(), unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
+            if (player.Driver.Finished || !Pay(player.Card(id).CastingCost, reserve: wins ? null : player.Policy.TableReserve(),
+                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
                 || !player.Cast(id))
             {
                 return false;

@@ -58,14 +58,16 @@ internal sealed partial class TableGame
         internal int OwnTurns { get; set; }
         bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
         bool IGoldfishDriver.CanSweep => CanSweepWith(new(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature));
-        bool IGoldfishDriver.CanAttemptCombos => false;
+        bool IGoldfishDriver.CanAttemptCombos => MainPhase;
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
         internal int SpellsCountered { get; set; }
         internal int CounterspellsUsed { get; set; }
         bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => _game.AnswerSpell(this, spell);
-        bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces) => false;
-        void IGoldfishDriver.WinByCombo() { }
+        bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
+            => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
+        internal int CombosStopped { get; set; }
+        void IGoldfishDriver.WinByCombo() => _game.WinByCombo(this);
         void IGoldfishDriver.SweepBattlefield() { }
         void IGoldfishDriver.RecordCommanderRemoval() => CommanderRemovals++;
     }

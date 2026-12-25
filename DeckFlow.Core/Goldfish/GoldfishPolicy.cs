@@ -137,6 +137,8 @@ internal sealed class GoldfishPolicy
         return best >= 0;
     }
 
+    internal void CheckBoardCombo() => _combos.TryWin(boardOnly: true);
+
     internal bool CastNext(bool exileOnly = false, bool convokeOnly = false)
     {
         if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && _combos.TryWin())
