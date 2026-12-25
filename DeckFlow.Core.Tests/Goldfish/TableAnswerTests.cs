@@ -1,4 +1,5 @@
 using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 using static DeckFlow.Core.Tests.Goldfish.TableAnswerTestDecks;
 using static DeckFlow.Core.Tests.Goldfish.TableTestDecks;
@@ -78,6 +79,101 @@ public sealed class TableAnswerTests
             }
             Assert.False(island.Tapped);
         });
+    }
+
+    /// <summary>A blocked ritual must let the seat finish casting spells.</summary>
+    [Fact]
+    public void BlockedRitualDoesNotReportCastingProgress()
+    {
+        RunRitualTurn(extraLand: false, player =>
+        {
+            for (int call = 1; call <= 10; call++)
+            {
+                int[] hand = player.Hand.ToArray();
+                var board = player.Board.Select(permanent => (permanent, permanent.Tapped)).ToArray();
+                int mana = player.Mana.Available;
+
+                bool cast = player.Policy.CastNext();
+                Assert.Contains(1, player.Hand);
+                Assert.True(player.Mana.Pay(player.Card(1).CastingCost, spend: false, untappedOnly: true));
+                if (!cast)
+                {
+                    return;
+                }
+
+                Assert.True(!hand.SequenceEqual(player.Hand)
+                    || !board.SequenceEqual(player.Board.Select(permanent => (permanent, permanent.Tapped)))
+                    || mana != player.Mana.Available,
+                    $"CastNext returned true on call {call} without changing the hand, board, tapped permanents, or available mana.");
+            }
+
+            Assert.Fail("CastNext did not return false within 10 calls.");
+        });
+    }
+
+    /// <summary>A ritual can fund a creature while two lands stay open for a counterspell.</summary>
+    [Fact]
+    public void PayableRitualCastsCreatureAndKeepsCounterspellMana()
+    {
+        RunRitualTurn(extraLand: true, player =>
+        {
+            Assert.True(player.Policy.CastNext());
+            Assert.Contains(player.Board, permanent => permanent.Id == 4);
+            Assert.Equal(1, Assert.Single(player.Hand));
+            Assert.True(player.Mana.Pay(player.Card(1).CastingCost, spend: false, untappedOnly: true));
+        });
+    }
+
+    private static void RunRitualTurn(bool extraLand, Action<GoldfishPlayer> play)
+    {
+        GoldfishCard mountain = Land with
+        {
+            Name = "Mountain",
+            LandMana = new(ManaColor.Red, 1),
+            LandTypes = ManaColor.Red,
+        };
+        GoldfishCard ritual = Spell("Ritual", 1) with
+        {
+            Types = CardType.Instant,
+            CastingCost = new Cost { Symbols = [new Symbol(ManaColor.Red)] },
+            RitualMana = new Mana(ManaColor.Red, 3),
+        };
+        GoldfishCard creature = Body("Creature", 2, 2) with
+        {
+            CastingCost = new Cost { Symbols = [new Symbol(ManaColor.Red), new Symbol(ManaColor.Red)] },
+        };
+        GoldfishDeck[] decks = Create();
+        decks[2] = Deck([Blank], [Interaction("Counter target spell.", cost: "{1}{U}"), Island, ritual, creature, mountain, Land]);
+        TableGame game = Game(decks);
+        bool played = false;
+        game.Run(default, seat =>
+        {
+            if (seat.OwnTurns != 4 || seat.Position != 2)
+            {
+                return;
+            }
+
+            played = true;
+            GoldfishPlayer player = seat.Player;
+            try
+            {
+                Prepare(seat, 1, 2);
+                player.EnterLand(5, tapped: false);
+                if (extraLand)
+                {
+                    player.EnterLand(6, tapped: false);
+                }
+
+                player.Hand.AddRange([3, 4]);
+                Assert.False(player.Mana.Pay(creature.CastingCost, spend: false));
+                play(player);
+            }
+            finally
+            {
+                player.Hand.Clear();
+            }
+        });
+        Assert.True(played, "The scripted seat did not reach its fourth turn.");
     }
 
     /// <summary>The first commander cast can spend the reserve, but a later cast cannot.</summary>
