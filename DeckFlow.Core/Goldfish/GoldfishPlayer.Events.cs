@@ -282,6 +282,17 @@ internal sealed partial class GoldfishPlayer
 
     internal void RemoveCreatures(IReadOnlyList<Permanent> dying)
     {
+        QueueCreatureDeaths(dying);
+        foreach (Permanent subject in dying)
+        {
+            RemoveFromBoard(subject);
+        }
+
+        ResolveTriggers();
+    }
+
+    internal void QueueCreatureDeaths(IReadOnlyList<Permanent> dying)
+    {
         if (_triggers?.HasRoom != false && !Driver.Finished)
         {
             // Queue every listener before anything leaves, including the creatures about to die.
@@ -303,13 +314,14 @@ internal sealed partial class GoldfishPlayer
                 }
             }
         }
+    }
 
-        foreach (Permanent subject in dying)
+    internal void QueueCombatDamage(Permanent source, int amount)
+    {
+        if (_triggers?.BeginEvent() == true)
         {
-            RemoveFromBoard(subject);
+            QueueListener(source, Trigger.CombatDamage, source, amount);
         }
-
-        ResolveTriggers();
     }
 
     internal void GainLife(int amount)

@@ -7,7 +7,7 @@ internal sealed class TableGame
     internal const int SeatCount = 4;
     private const int OrderStream = 16;
     private const int FirstDeckStream = 17;
-    private const int PoisonLimit = 10;
+    internal const int PoisonLimit = 10;
 
     internal readonly record struct LifeChange(int Seat, double Amount, int? Source, TableLossCause Cause);
 
@@ -28,6 +28,7 @@ internal sealed class TableGame
         internal double Life { get; set; } = PodRules.StartingLife;
         internal int Poison { get; set; }
         internal TableLoss? Loss { get; set; }
+        internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
 
         int IGoldfishDriver.Turn => _game.Turn;
         double IGoldfishDriver.Life => Life;
@@ -46,11 +47,11 @@ internal sealed class TableGame
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount) => _game.Drain(this, singleTarget, amount);
         void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);
 
-        // Attacks, answers, combo attempts and sweepers wait for tickets 4c and 4d.
+        // Answers and combo attempts wait for ticket 4d.
         bool IGoldfishDriver.ShouldHoldAnswers => false;
         bool IGoldfishDriver.CanSweep => false;
         bool IGoldfishDriver.CanAttemptCombos => false;
-        void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) { }
+        void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
         bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => false;
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces) => false;
@@ -163,7 +164,7 @@ internal sealed class TableGame
         _queue.Resolve();
     }
 
-    private void ChangeLife(ReadOnlySpan<LifeChange> changes)
+    private void ChangeLife(ReadOnlySpan<LifeChange> changes, bool checkForLoss = true)
     {
         foreach (LifeChange change in changes)
         {
@@ -188,6 +189,11 @@ internal sealed class TableGame
                     }
                 }
             }
+        }
+
+        if (!checkForLoss)
+        {
+            return;
         }
 
         foreach (LifeChange change in changes)
@@ -240,7 +246,45 @@ internal sealed class TableGame
         return count * amount;
     }
 
-    private Seat? OpponentWithHighestThreat(Seat controller)
+    internal void ResolveCombat(Seat attacker, Seat defender, int damage, int lifeGain, int defenderLifeGain, bool commanderLethal,
+        List<GoldfishPlayer.Permanent>? attackingDeaths, List<GoldfishPlayer.Permanent>? defendingDeaths)
+    {
+        ChangeLife([new(attacker.Position, lifeGain, attacker.Position, TableLossCause.Combat),
+            new(defender.Position, defenderLifeGain, defender.Position, TableLossCause.Combat),
+            new(defender.Position, -damage, attacker.Position, TableLossCause.Combat)], checkForLoss: false);
+
+        if (attackingDeaths is not null)
+        {
+            attacker.Player.QueueCreatureDeaths(attackingDeaths);
+        }
+        if (defendingDeaths is not null)
+        {
+            defender.Player.QueueCreatureDeaths(defendingDeaths);
+        }
+        RemoveDeaths(attacker, attackingDeaths);
+        RemoveDeaths(defender, defendingDeaths);
+
+        if (defender.Life <= 0 || commanderLethal || defender.Poison >= PoisonLimit)
+        {
+            Eliminate(defender, defender.Life <= 0 ? TableLossCause.Combat
+                : commanderLethal ? TableLossCause.CommanderDamage : TableLossCause.Poison, attacker.Position);
+            defender.Player.LeaveTable();
+        }
+        _queue.Resolve();
+    }
+
+    private static void RemoveDeaths(Seat seat, List<GoldfishPlayer.Permanent>? deaths)
+    {
+        if (deaths is not null)
+        {
+            foreach (GoldfishPlayer.Permanent permanent in deaths)
+            {
+                seat.Player.RemoveFromBoard(permanent);
+            }
+        }
+    }
+
+    internal Seat? OpponentWithHighestThreat(Seat controller)
     {
         Seat? target = null;
         int best = int.MinValue;

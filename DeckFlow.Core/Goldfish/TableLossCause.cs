@@ -3,6 +3,12 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Reasons a seat can leave a table game.</summary>
 public enum TableLossCause
 {
+    /// <summary>Combat damage reduced the seat's life to zero or less.</summary>
+    Combat = -2,
+
+    /// <summary>One commander dealt at least 21 combat damage to this seat.</summary>
+    CommanderDamage = -1,
+
     /// <summary>The seat reached ten poison counters.</summary>
     Poison,
 
