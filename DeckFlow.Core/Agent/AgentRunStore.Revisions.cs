@@ -199,12 +199,14 @@ public sealed partial class AgentRunStore
 
     internal AgentRunStoreResult<AgentRevisionPreview?> ReadAppliedPreview(string runId, Guid revisionId) =>
         WithLockedState(runId, create: false, (runDirectory, _, state) =>
-        {
-            var hash = state!.Decisions.LastOrDefault(decision =>
-                decision.Operation == AgentOperation.Apply && decision.RevisionId == revisionId)?.EvidenceHashes.FirstOrDefault();
-            return AgentRunStoreResult<AgentRevisionPreview?>.Success(
-                hash is null ? null : LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash));
-        });
+            AgentRunStoreResult<AgentRevisionPreview?>.Success(LoadAppliedPreview(runDirectory, state!, revisionId)));
+
+    private static AgentRevisionPreview? LoadAppliedPreview(string directory, AgentRunState state, Guid revisionId)
+    {
+        var hash = state.Decisions.LastOrDefault(decision =>
+            decision.Operation == AgentOperation.Apply && decision.RevisionId == revisionId)?.EvidenceHashes.FirstOrDefault();
+        return hash is null ? null : LoadRevisionArtifact<AgentRevisionPreview>(directory, hash);
+    }
 
     internal static AgentRevisionPreview LoadRevisionPreview(string runDirectory, AgentRunState state, string previewId) =>
         state.RevisionPreviews.TryGetValue(previewId, out var hash)

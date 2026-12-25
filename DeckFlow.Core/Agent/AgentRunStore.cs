@@ -419,7 +419,8 @@ public sealed partial class AgentRunStore
         FinishRevision(runId, selectedRevisionId);
 
     internal AgentRunStoreResult<AgentRunFinalization> FinishRevision(
-        string runId, Guid selectedRevisionId, Guid? expectedCurrentId = null, AgentEvaluationResult? evaluation = null)
+        string runId, Guid selectedRevisionId, Guid? expectedCurrentId = null, AgentEvaluationResult? evaluation = null,
+        Guid? packageEvidenceId = null)
     {
         var result = Update(runId, (runDirectory, state) =>
         {
@@ -457,12 +458,23 @@ public sealed partial class AgentRunStore
                 }
             }
 
+            if (evaluation is not null && state.RunSpec.Mode != AgentMode.Build && revision is not null)
+            {
+                var preview = LoadAppliedPreview(runDirectory, state, selectedRevisionId);
+                var selected = SelectRevisionPackageEvidence(runDirectory, state, revision, preview);
+                if (selected.Evidence?.EvidenceId != packageEvidenceId)
+                {
+                    throw new StoreException(AgentErrorCode.RequiredPackageUnverified);
+                }
+            }
+
             var now = _timeProvider.GetUtcNow();
             var finalization = new AgentRunFinalization
             {
                 SelectedRevisionId = selectedRevisionId,
                 DeckHash = revision?.DeckHash ?? state.RunSpec.InitialDeckHash,
                 FinalizedAt = now,
+                PackageEvidenceId = NeedsSpellbookEvidence(state) ? packageEvidenceId : null,
             };
             IReadOnlyList<string> evidenceHashes = [];
             if (evaluation is not null)
@@ -692,7 +704,11 @@ public sealed partial class AgentRunStore
     private static AgentComboInventory? ReadLatestComboInventory(
         string runDirectory,
         AgentRunState state,
-        AgentDeckRevision revision)
+        AgentDeckRevision revision) =>
+        ReadLatestComboEvidence(runDirectory, state, revision)?.Result;
+
+    private static AgentEvidence<AgentComboInventory>? ReadLatestComboEvidence(
+        string runDirectory, AgentRunState state, AgentDeckRevision revision)
     {
         var observations = state.Reservations.Where(reservation => reservation.Operation == AgentOperation.Observe
                 && reservation.Status is AgentReservationStatus.Succeeded or AgentReservationStatus.Failed)
@@ -734,9 +750,10 @@ public sealed partial class AgentRunStore
         return latest is
         {
             Freshness: AgentEvidenceFreshness.Fresh,
-            Status: AgentEvidenceStatus.Available or AgentEvidenceStatus.Partial or AgentEvidenceStatus.NoData
+            Status: AgentEvidenceStatus.Available or AgentEvidenceStatus.Partial or AgentEvidenceStatus.NoData,
+            ComboInventory: { } inventory
         }
-            ? latest.ComboInventory
+            ? AgentPackageEvidence.FromObservation(latest, inventory)
             : null;
     }
 

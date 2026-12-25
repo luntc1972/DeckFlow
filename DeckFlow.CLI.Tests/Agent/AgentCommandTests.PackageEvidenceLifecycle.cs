@@ -545,6 +545,330 @@ public sealed partial class AgentCommandTests
         Assert.Null(Require(run.Store.ReadRevisionPreview(run.RunId, Text(replay, "previewId"))).Candidate.PackageEvidence);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PackageEvidence_InitialTuneFinish_RequiresObservation(bool observed)
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = CreatePackageEvidenceFixture(Guid.NewGuid(), Guid.NewGuid(), requests,
+            configureSpec: spec => TunePackageSpec(spec, landCount: 96));
+        await run.InitAsync();
+        var evidenceId = observed ? await ObserveInitialPackageAsync(run) : (Guid?)null;
+
+        var requestsBeforeFinish = requests.Count;
+        var finish = await run.InvokeAsync("", "finish", run.RunId);
+        Assert.Equal(requestsBeforeFinish, requests.Count);
+
+        if (observed)
+        {
+            var report = AssertOk(finish, "finish").GetProperty("data");
+            Assert.Equal(run.InitialId, report.GetProperty("selectedRevisionId").GetGuid());
+            Assert.Equal(evidenceId, run.State.Finalization?.PackageEvidenceId);
+            AssertPackageReportEvidence(report, "before", evidenceId);
+            AssertPackageReportEvidence(report, "after", evidenceId);
+        }
+        else
+        {
+            AssertError(finish, "finish", nameof(AgentErrorCode.NoEligibleRevision), AgentCommandExitCodes.Rejected);
+            Assert.Null(run.State.Finalization);
+        }
+
+        AssertPackageObservationCount(run, requests, 0, observed ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task PackageEvidence_ModelRollbackToFirstAppliedTuneDeck_UsesPinAfterReopen()
+    {
+        var ring = Guid.NewGuid();
+        var key = Guid.NewGuid();
+        var extra = Guid.NewGuid();
+        var requests = new ConcurrentQueue<Uri>();
+        var producer = new AgentGoalEvidenceProducerFixture
+        {
+            MeasureValue = revision => revision.Entries.Single(card => card.CardId == Land).Quantity,
+        };
+        using var run = CreatePackageEvidenceFixture(ring, key, requests, extraCard: extra, goalEvidenceProducer: producer,
+            configureSpec: spec => TunePackageSpec(spec, landCount: 95) with
+            {
+                Goals = [AgentAnalyzeWorkflowFixture.RoleGoal() with { RegressionTolerance = 1 }],
+            });
+        await run.InitAsync();
+
+        var first = await ApplyVerifiedPackageChangeAsync(run, run.InitialId, [Card(Land)], [Card(Cut)]);
+        var firstId = first.Candidate.Revision.RevisionId;
+        var pin = Assert.IsType<AgentEvidence<AgentComboInventory>>(first.Candidate.PackageEvidence);
+        using var secondProcess = CreatePackageEvidenceFixture(ring, key, requests, extraCard: extra,
+            goalEvidenceProducer: producer, reopen: run);
+        var second = await ApplyVerifiedPackageChangeAsync(secondProcess, firstId, [Card(Land)], [Card(extra)]);
+        var secondId = second.Candidate.Revision.RevisionId;
+        Assert.Equal(96m, run.State.GoalMeasurements[firstId][0].Evidence!.Result!.Value);
+        Assert.Equal(97m, run.State.GoalMeasurements[secondId][0].Evidence!.Result!.Value);
+        AssertPackageObservationCount(run, requests, 2, 2);
+
+        using var rollbackProcess = CreatePackageEvidenceFixture(ring, key, requests, extraCard: extra, reopen: run);
+        var requestsBeforeRollback = requests.Count;
+        var rollback = AssertOk(await RollbackPackageAsync(rollbackProcess, secondId, firstId), "rollback");
+        Assert.Equal(requestsBeforeRollback, requests.Count);
+        AssertPackageGatePassed(rollback);
+        Assert.Equal(firstId, rollbackProcess.State.CurrentRevisionId);
+        AssertPackageObservationCount(run, requests, 2, 2);
+
+        using var finishProcess = CreatePackageEvidenceFixture(ring, key, requests, extraCard: extra, reopen: run);
+        var requestsBeforeFinish = requests.Count;
+        var report = AssertOk(await finishProcess.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
+        Assert.Equal(requestsBeforeFinish, requests.Count);
+        Assert.Equal(firstId, report.GetProperty("selectedRevisionId").GetGuid());
+        Assert.Equal(pin.EvidenceId, finishProcess.State.Finalization?.PackageEvidenceId);
+        AssertPackageReportEvidence(report, "after", pin.EvidenceId);
+        AssertPackageObservationCount(run, requests, 2, 2);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PackageEvidence_ModelRollbackToInitialTuneDeck_RequiresObservation(bool observed)
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = CreatePackageEvidenceFixture(Guid.NewGuid(), Guid.NewGuid(), requests,
+            goalEvidenceProducer: new AgentGoalEvidenceProducerFixture(),
+            configureSpec: spec => TunePackageSpec(spec, landCount: 96) with
+            {
+                Goals = [AgentAnalyzeWorkflowFixture.RoleGoal() with { RegressionTolerance = 1 }],
+            });
+        await run.InitAsync();
+        if (observed)
+        {
+            await ObserveInitialPackageAsync(run);
+        }
+
+        var applied = await ApplyVerifiedPackageChangeAsync(run, run.InitialId, [Card(Land)], [Card(Cut)]);
+        var current = applied.Candidate.Revision.RevisionId;
+        AssertPackageObservationCount(run, requests, 1, observed ? 2 : 1);
+
+        var requestsBeforeRollback = requests.Count;
+        var rollback = await RollbackPackageAsync(run, current, run.InitialId);
+        Assert.Equal(requestsBeforeRollback, requests.Count);
+
+        if (observed)
+        {
+            AssertPackageGatePassed(AssertOk(rollback, "rollback"));
+            Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
+        }
+        else
+        {
+            AssertError(rollback, "rollback", nameof(AgentErrorCode.RevisionEvidenceMissing), AgentCommandExitCodes.Rejected);
+            Assert.Equal(current, run.State.CurrentRevisionId);
+        }
+
+        AssertPackageObservationCount(run, requests, 1, observed ? 2 : 1);
+    }
+
+    [Fact]
+    public async Task PackageEvidence_TrimModelRollback_RefusesRestoringCutCardWithEvidence()
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = CreatePackageEvidenceFixture(Guid.NewGuid(), Guid.NewGuid(), requests);
+        await run.InitAsync();
+        await ObserveInitialPackageAsync(run);
+        var applied = await ApplyVerifiedPackageChangeAsync(run, run.InitialId, [], [Card(Cut)]);
+        var current = applied.Candidate.Revision.RevisionId;
+        AssertPackageObservationCount(run, requests, 0, 2);
+
+        var requestsBeforeRollback = requests.Count;
+        var rollback = await RollbackPackageAsync(run, current, run.InitialId);
+        Assert.Equal(requestsBeforeRollback, requests.Count);
+
+        AssertError(rollback, "rollback", nameof(AgentErrorCode.RevisionRejected), AgentCommandExitCodes.Rejected);
+        Assert.Contains("This pool permits only removals from the current revision.", rollback.Json.GetRawText());
+        Assert.Equal(current, run.State.CurrentRevisionId);
+        AssertPackageObservationCount(run, requests, 0, 2);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PackageEvidence_AppliedTuneSwap_ReportUsesInitialObservationAndAppliedPin(bool observed)
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = CreatePackageEvidenceFixture(Guid.NewGuid(), Guid.NewGuid(), requests,
+            goalEvidenceProducer: new AgentGoalEvidenceProducerFixture(),
+            configureSpec: spec => TunePackageSpec(spec, landCount: 96) with
+            {
+                Goals = [AgentAnalyzeWorkflowFixture.RoleGoal()],
+            });
+        await run.InitAsync();
+        var initialEvidenceId = observed ? await ObserveInitialPackageAsync(run) : (Guid?)null;
+        var applied = await ApplyVerifiedPackageChangeAsync(run, run.InitialId, [Card(Land)], [Card(Cut)]);
+        var pin = Assert.IsType<AgentEvidence<AgentComboInventory>>(applied.Candidate.PackageEvidence);
+        AssertPackageObservationCount(run, requests, 1, observed ? 2 : 1);
+
+        var requestsBeforeFinish = requests.Count;
+        var report = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
+        Assert.Equal(requestsBeforeFinish, requests.Count);
+
+        Assert.Equal(applied.Candidate.Revision.RevisionId, report.GetProperty("selectedRevisionId").GetGuid());
+        AssertPackageReportEvidence(report, "before", initialEvidenceId);
+        AssertPackageReportEvidence(report, "after", pin.EvidenceId);
+        AssertPackageObservationCount(run, requests, 1, observed ? 2 : 1);
+    }
+
+    [Fact]
+    public async Task PackageEvidence_LegacyFinalization_ReportOmitsObservation()
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = CreatePackageEvidenceFixture(Guid.NewGuid(), Guid.NewGuid(), requests,
+            configureSpec: spec => TunePackageSpec(spec, landCount: 96));
+        await run.InitAsync();
+        await ObserveInitialPackageAsync(run);
+        var state = run.State;
+        var initial = Require(run.Store.ReadRevision(run.RunId, run.InitialId));
+        var observation = Assert.IsType<AgentEvidence<JsonElement>>(
+            Assert.Single(ReadPackageObservationBlobs(run)).Deserialize<AgentEvidence<JsonElement>>(AgentRunStore.JsonOptions));
+        var evidence = AgentPackageEvidence.FromObservation(observation, Assert.IsType<AgentComboInventory>(observation.ComboInventory));
+        var evaluation = run.Workflow.AssessEligibility(state, initial, new AgentRevisionEvidence { Packages = evidence }).Evaluation;
+        Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, evaluation.StoppingReason);
+        var applied = run.Store.ReadAppliedPreview(run.RunId, run.InitialId);
+        Assert.Null(applied.Error);
+        Assert.Null(applied.Value);
+
+        var statePath = Assert.Single(Directory.GetFiles(run.Root, "state.json", SearchOption.AllDirectories));
+        var artifact = JsonSerializer.SerializeToElement(evaluation, AgentRunStore.JsonOptions);
+        var bytes = AgentRunStore.Canonicalize(artifact);
+        var hash = AgentHash.Sha256(bytes);
+        File.WriteAllBytes(AgentRunStore.BlobPath(Path.GetDirectoryName(statePath)!, hash), bytes);
+        WritePackageFixtureState(run, state with
+        {
+            Finalization = new AgentRunFinalization
+            {
+                SelectedRevisionId = run.InitialId,
+                DeckHash = initial.DeckHash,
+                FinalizedAt = run.Clock.Now,
+            },
+            BlobHashes = [.. state.BlobHashes, hash],
+            Decisions = [.. state.Decisions, new AgentRunDecision
+            {
+                Operation = AgentOperation.Finish,
+                RevisionId = run.InitialId,
+                CurrentRevisionId = run.InitialId,
+                RecordedAt = run.Clock.Now,
+                Rationale = evaluation.Reason,
+                EvidenceHashes = [hash],
+            }],
+        });
+
+        var requestsBeforeFinish = requests.Count;
+        var report = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
+        Assert.Equal(requestsBeforeFinish, requests.Count);
+
+        Assert.Equal(run.InitialId, report.GetProperty("selectedRevisionId").GetGuid());
+        AssertPackageReportEvidence(report, "before", null);
+        AssertPackageReportEvidence(report, "after", null);
+        AssertPackageObservationCount(run, requests, 0, 1);
+    }
+
+    [Fact]
+    public async Task PackageEvidence_FailedBuildFinish_ReportsConflictWithNewerWitness()
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        var listed = false;
+        using var run = CreatePackageEvidenceFixture(Guid.NewGuid(), Guid.NewGuid(), requests,
+            configureSpec: spec => spec with
+            {
+                Mode = AgentMode.Build,
+                PoolMode = AgentPoolMode.ApprovedList,
+                ApprovedPool = spec.InitialDeck.Where(card => card.Zone == AgentZone.MainDeck).ToArray(),
+                InitialDeck = spec.InitialDeck.Select(card => card.CardId == Land ? Card(Land, 95) : card).ToArray(),
+            },
+            spellbookResponse: () => Response(listed ? PackageWitnessResponse() : AgentComboInventoryTests.ProofResponse([])));
+        await run.InitAsync();
+        await ObserveInitialPackageAsync(run);
+
+        // Why: Keep the stored negative observation and bypass its cache entry for the second request.
+        WritePackageFixtureState(run, run.State with { ObservationCache = new Dictionary<string, string>() });
+        run.Clock.Now = run.Clock.Now.AddSeconds(1);
+        listed = true;
+        AssertOk(await run.InvokeAsync("", "observe", run.RunId, "spellbook", "--revision", run.InitialId.ToString("D")),
+            "observe");
+
+        var observations = ReadPackageObservationBlobs(run)
+            .Select(blob => Assert.IsType<AgentEvidence<JsonElement>>(blob.Deserialize<AgentEvidence<JsonElement>>(AgentRunStore.JsonOptions)))
+            .OrderBy(observation => observation.ObservedAt).ToArray();
+        Assert.Equal(2, observations.Length);
+        Assert.True(observations[0].ObservedAt < observations[1].ObservedAt);
+        Assert.Equal(AgentSpellbookPackageStatus.NotListed, StoredPackageStatus(observations[0]));
+        Assert.Equal(AgentSpellbookPackageStatus.Witnessed, StoredPackageStatus(observations[1]));
+        var applied = run.Store.ReadAppliedPreview(run.RunId, run.InitialId);
+        Assert.Null(applied.Error);
+        Assert.Null(applied.Value);
+        AssertPackageObservationCount(run, requests, 0, 2);
+
+        var requestsBeforeFinish = requests.Count;
+        var finish = await run.InvokeAsync("", "finish", run.RunId);
+        Assert.Equal(requestsBeforeFinish, requests.Count);
+
+        AssertError(finish, "finish", nameof(AgentErrorCode.NoEligibleRevision), AgentCommandExitCodes.Rejected);
+        var outcome = finish.Json.GetProperty("data").GetProperty("outcome");
+        Assert.Equal("ring-and-key", Assert.Single(outcome.GetProperty("unverifiedRequiredPackageIds").EnumerateArray()).GetString());
+        Assert.Null(run.State.Finalization);
+        AssertPackageObservationCount(run, requests, 0, 2);
+    }
+
+    private static AgentSpellbookPackageStatus StoredPackageStatus(AgentEvidence<JsonElement> observation) =>
+        Assert.Single(Assert.IsType<AgentSpellbookProof>(observation.ComboInventory?.Proof).PackageResults).Status;
+
+    private static void WritePackageFixtureState(Fixture run, AgentRunState state)
+    {
+        var payload = JsonSerializer.SerializeToElement(state, AgentRunStore.JsonOptions);
+        var hash = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
+        var statePath = Assert.Single(Directory.GetFiles(run.Root, "state.json", SearchOption.AllDirectories));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(new { sha256 = hash, payload }));
+    }
+
+    private static AgentCommandRunSpec TunePackageSpec(AgentCommandRunSpec spec, int landCount) => spec with
+    {
+        Mode = AgentMode.Tune,
+        PoolMode = AgentPoolMode.AllLegal,
+        ApproveAllLegal = true,
+        InitialDeck = spec.InitialDeck.Select(card => card.CardId == Land ? Card(Land, landCount) : card).ToArray(),
+    };
+
+    private static async Task<Guid> ObserveInitialPackageAsync(Fixture run)
+    {
+        AssertOk(await run.InvokeAsync("", "observe", run.RunId, "spellbook", "--revision", run.InitialId.ToString("D")),
+            "observe");
+        return Assert.Single(ReadPackageObservationBlobs(run)).GetProperty("evidenceId").GetGuid();
+    }
+
+    private static async Task<AgentRevisionPreview> ApplyVerifiedPackageChangeAsync(
+        Fixture run, Guid baseline, AgentCardQuantity[] adds, AgentCardQuantity[] removes)
+    {
+        var preview = await PreviewPackageStatusAsync(run, Change(baseline, adds: adds, removes: removes), "Verified");
+        AssertPackageGatePassed(preview);
+        var previewId = Text(preview, "previewId");
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, previewId), "apply");
+        var applied = Require(run.Store.ReadRevisionPreview(run.RunId, previewId));
+        Assert.Equal(applied.Candidate.Revision.RevisionId, run.State.CurrentRevisionId);
+        return applied;
+    }
+
+    private static Task<CommandResult> RollbackPackageAsync(Fixture run, Guid current, Guid target) =>
+        run.InvokeAsync("", "rollback", run.RunId, current.ToString("D"), target.ToString("D"));
+
+    private static void AssertPackageReportEvidence(JsonElement report, string side, Guid? evidenceId)
+    {
+        var package = Assert.Single(report.GetProperty("requiredPackages").GetProperty(side).EnumerateArray());
+        Assert.Equal("ring-and-key", Text(package, "id"));
+        if (evidenceId is { } id)
+        {
+            Assert.Equal(id, package.GetProperty("evidenceId").GetGuid());
+        }
+        else
+        {
+            Assert.Equal(JsonValueKind.Null, package.GetProperty("evidenceId").ValueKind);
+        }
+    }
+
     private static AgentRevisionPreview StoreUnobservedPackagePreview(Fixture run) =>
         Require(run.Workflow.Preview(run.RunId, new AgentRevisionChangeSet { BaseRevisionId = run.InitialId, Removes = [Card(Cut)] }));
 

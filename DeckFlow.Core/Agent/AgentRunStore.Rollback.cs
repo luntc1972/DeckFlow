@@ -4,7 +4,8 @@ public sealed partial class AgentRunStore
 {
     internal AgentRunStoreResult<AgentRevisionRollback> RestoreAncestor(
         string runId, Guid expectedCurrentId, Guid targetId, bool userAuthorized,
-        Func<AgentRunState, AgentDeckRevision, AgentDeckRevision, AgentEvaluationResult> assess)
+        Func<AgentRunState, AgentDeckRevision, AgentDeckRevision, AgentEvidence<AgentComboInventory>?,
+            AgentEvaluationResult> assess, bool selectTargetEvidence = true)
     {
         Guid? reservationId = null;
         if (!userAuthorized)
@@ -27,7 +28,11 @@ public sealed partial class AgentRunStore
             var current = LoadRevision(runDirectory, state, expectedCurrentId)
                 ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
             var target = ReadAncestor(runDirectory, state, current, targetId);
-            var evaluation = assess(state, current, target);
+            var evidence = selectTargetEvidence
+                ? SelectRevisionPackageEvidence(runDirectory, state, target,
+                    LoadAppliedPreview(runDirectory, state, targetId)).Evidence
+                : null;
+            var evaluation = assess(state, current, target, evidence);
             var now = RevisionTime;
             if (reservationId is { } id)
             {

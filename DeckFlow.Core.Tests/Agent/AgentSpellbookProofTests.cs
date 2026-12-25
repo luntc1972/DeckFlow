@@ -316,13 +316,17 @@ public sealed class AgentSpellbookProofTests
     [InlineData("revision", false)]
     [InlineData("intent", false)]
     [InlineData(null, true)]
+    [InlineData("missing-deck-hash", false)]
     [InlineData("matching", true)]
     public void BuildOutcome_StoredObservationProvenance_RejectsMismatches(string? mismatch, bool accepted)
     {
         using var run = new AgentRunReaderFixture(
             AgentRunReaderFixture.Deck(100, Card), constraints: Spec([Package()]).Constraints);
         var store = Store(run);
-        var inventory = Build(candidates: [Candidate(Path("match"))]);
+        var path = Path("match");
+        var inventory = mismatch is null
+            ? AgentComboInventory.Build(Envelope(Revision), Spec([Package()]), [Card], [path], [])
+            : Build(candidates: [Candidate(path)]);
         StoreObservation(run, store, WithMismatch(Observation(run.Initial, inventory), mismatch));
 
         var outcome = Assert.IsType<AgentRunOutcome>(store.BuildOutcome(run.RunId).Value);
@@ -560,6 +564,7 @@ public sealed class AgentSpellbookProofTests
             IntentRevisionId = revision.IntentRevisionId,
             DeckHash = revision.DeckHash,
             ParameterHash = "request",
+            Fingerprint = new AgentSourceFingerprint { Source = "prod", LocalContentHash = "source" },
             ObservedAt = revision.CreatedAt,
             Status = AgentEvidenceStatus.Available,
             Freshness = AgentEvidenceFreshness.Fresh,

@@ -77,20 +77,95 @@ public sealed partial class AgentRunStore
             legacy = callerEvidence;
         }
 
-        var candidate = draft.Candidate.Revision;
-        if (MissingSupportedPackageCards(state, candidate))
+        var resolved = ResolvePackageEvidence(directory, state, draft.Candidate.Revision, draft.Baseline,
+            slot, legacy, isPreview: true, readObservations: draft.Changes.BaseRevisionId == state.CurrentRevisionId);
+        return WithPackageEvidence(draft, resolved.Evidence);
+    }
+
+    /// <summary>Reads recorded or selected package evidence for a stored revision without contacting Spellbook.</summary>
+    public AgentRunStoreResult<AgentRevisionPackageEvidence> ReadRevisionPackageEvidence(string runId, Guid revisionId) =>
+        WithLockedState(runId, create: false, (directory, _, state) =>
         {
-            return WithPackageEvidence(draft, legacy);
+            var revision = LoadRevision(directory, state!, revisionId)
+                ?? throw new StoreException(AgentErrorCode.StateMissing);
+            return AgentRunStoreResult<AgentRevisionPackageEvidence>.Success(
+                ReadRevisionPackageEvidence(directory, state!, revision,
+                    () => LoadAppliedPreview(directory, state!, revisionId)));
+        });
+
+    internal AgentRunStoreResult<(AgentDeckRevision Revision, AgentRevisionPreview? Preview,
+        AgentEvidence<AgentComboInventory>? Evidence)> ReadFinishCandidate(string runId, Guid revisionId) =>
+        WithLockedState(runId, create: false, (directory, _, state) =>
+        {
+            var revision = LoadRevision(directory, state!, revisionId)
+                ?? throw new StoreException(AgentErrorCode.StateMissing);
+            var preview = LoadAppliedPreview(directory, state!, revisionId);
+            var selected = SelectRevisionPackageEvidence(directory, state!, revision, preview);
+            return AgentRunStoreResult<(AgentDeckRevision, AgentRevisionPreview?,
+                AgentEvidence<AgentComboInventory>?)>.Success((revision, preview, selected.Evidence));
+        });
+
+    private AgentRevisionPackageEvidence ReadRevisionPackageEvidence(
+        string directory, AgentRunState state, AgentDeckRevision revision, Func<AgentRevisionPreview?> readPreview)
+    {
+        if (state.Finalization is { PackageEvidenceId: { } id } finalization
+            && finalization.SelectedRevisionId == revision.RevisionId)
+        {
+            var matches = ReadPackageObservations(directory, state, revision, id).Evidence;
+            return matches.Count switch
+            {
+                1 => new(matches[0], false),
+                0 when readPreview()?.Candidate.PackageEvidence is { } slot && slot.EvidenceId == id => new(slot, false),
+                _ => throw new StoreException(AgentErrorCode.StateCorrupt)
+            };
         }
 
-        IReadOnlyList<AgentEvidence<AgentComboInventory>> observations =
-            draft.Changes.BaseRevisionId == state.CurrentRevisionId
-                && state.RunSpec.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence)
-                ? ReadPackageObservations(directory, state, candidate).Evidence
-                : [];
-        var selection = SelectPackageEvidence(state, draft, slot, observations);
-        return WithPackageEvidence(draft, selection.HasConflict ? null : selection.Selected ?? legacy);
+        return SelectRevisionPackageEvidence(directory, state, revision, readPreview());
     }
+
+    private AgentRevisionPackageEvidence SelectRevisionPackageEvidence(
+        string directory, AgentRunState state, AgentDeckRevision revision, AgentRevisionPreview? preview)
+    {
+        var slot = preview?.Candidate.PackageEvidence;
+        return ResolvePackageEvidence(directory, state, revision, preview?.Baseline, slot,
+            slot?.Result?.Proof is null ? slot : null, isPreview: false, readObservations: true);
+    }
+
+    private AgentRevisionPackageEvidence ResolvePackageEvidence(
+        string directory, AgentRunState state, AgentDeckRevision revision, AgentEvaluationRevision? baseline,
+        AgentEvidence<AgentComboInventory>? slot, AgentEvidence<AgentComboInventory>? legacy,
+        bool isPreview, bool readObservations)
+    {
+        if (MissingSupportedPackageCards(state, revision))
+        {
+            return new(legacy, false);
+        }
+
+        var requiresEvidence = NeedsSpellbookEvidence(state);
+        if (!isPreview && !requiresEvidence)
+        {
+            return new(slot, false);
+        }
+
+        var request = PackageEvidenceRequest(state, baseline);
+        if (!isPreview && slot?.Result?.Proof is not null)
+        {
+            var pin = AgentPackageEvidenceSelection.Select(request, revision, slot, []);
+            if (pin.IsPin)
+            {
+                return new(pin.Selected, false);
+            }
+        }
+
+        IReadOnlyList<AgentEvidence<AgentComboInventory>> observations = readObservations && requiresEvidence
+            ? ReadPackageObservations(directory, state, revision).Evidence
+            : [];
+        var selection = AgentPackageEvidenceSelection.Select(request, revision, slot, observations);
+        return new(selection.HasConflict ? null : selection.Selected ?? legacy, selection.HasConflict);
+    }
+
+    private static bool NeedsSpellbookEvidence(AgentRunState state) =>
+        state.RunSpec.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence);
 
     private static bool MissingSupportedPackageCards(AgentRunState state, AgentDeckRevision candidate) =>
         state.RunSpec.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence
@@ -99,17 +174,19 @@ public sealed partial class AgentRunStore
 
     private AgentPackageEvidenceSelectionResult SelectPackageEvidence(
         AgentRunState state, AgentRevisionPreview preview, AgentEvidence<AgentComboInventory>? slot,
-        IReadOnlyList<AgentEvidence<AgentComboInventory>> observations)
-    {
-        var request = new AgentEvaluationRequest
+        IReadOnlyList<AgentEvidence<AgentComboInventory>> observations) =>
+        AgentPackageEvidenceSelection.Select(PackageEvidenceRequest(state, preview.Baseline),
+            preview.Candidate.Revision, slot, observations);
+
+    private AgentEvaluationRequest PackageEvidenceRequest(AgentRunState state, AgentEvaluationRevision? baseline = null) =>
+        new()
         {
             Spec = state.RunSpec,
-            Baseline = preview.Baseline,
+            // Why: Package evidence checks use the candidate and the evidence window.
+            Baseline = baseline!,
             EvidenceWindowStart = state.RunSpec.Authorization.Budget.StartedAt,
             EvidenceWindowEnd = RevisionTime
         };
-        return AgentPackageEvidenceSelection.Select(request, preview.Candidate.Revision, slot, observations);
-    }
 
     private static AgentRevisionPreview WithPackageEvidence(
         AgentRevisionPreview preview, AgentEvidence<AgentComboInventory>? evidence) =>
@@ -130,7 +207,7 @@ public sealed partial class AgentRunStore
         AgentPackageVerificationPolicy.Attempt? Latest);
 
     private static PackageObservations ReadPackageObservations(
-        string directory, AgentRunState state, AgentDeckRevision candidate)
+        string directory, AgentRunState state, AgentDeckRevision candidate, Guid? recordedId = null)
     {
         var reservations = state.Reservations.Select((reservation, index) => (Reservation: reservation, Index: index))
             .Where(entry => entry.Reservation.Operation == AgentOperation.Observe
@@ -157,6 +234,7 @@ public sealed partial class AgentRunStore
             if (blob.ValueKind != JsonValueKind.Object
                 || !blob.TryGetProperty("evidenceId", out var evidenceId)
                 || evidenceId.ValueKind != JsonValueKind.String || !evidenceId.TryGetGuid(out var id)
+                || (recordedId.HasValue && id != recordedId.Value)
                 || !reservations.TryGetValue(id, out var outcome))
             {
                 continue;

@@ -283,6 +283,8 @@ public sealed partial class AgentRevisionWorkflow(
     public AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory = null) =>
         _store.BuildOutcome(runId, inventory, EvaluateBuildDeck);
 
+    internal Action? BeforeFinishFinalization { get; set; }
+
     /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
     public AgentRunStoreResult<AgentRunFinalization> Finish(string runId)
     {
@@ -308,16 +310,18 @@ public sealed partial class AgentRevisionWorkflow(
         AgentEvaluationResult? currentEvaluation = null;
         for (Guid? id = state.CurrentRevisionId; id is { } revisionId;)
         {
-            var read = _store.ReadRevision(runId, revisionId);
-            var recorded = _store.ReadAppliedPreview(runId, revisionId);
-            if (read.Value is not { } revision || recorded.Error is not null)
+            var read = _store.ReadFinishCandidate(runId, revisionId);
+            if (read.Error is { } error)
             {
-                return Fail<AgentRunFinalization>(read.Error ?? recorded.Error ?? AgentErrorCode.StateCorrupt);
+                return Fail<AgentRunFinalization>(error, read.Diagnostic);
             }
 
+            var (revision, recorded, packages) = read.Value;
             var isCurrent = revisionId == state.CurrentRevisionId;
-            var evidence = recorded.Value is { } applied ? CallerEvidenceFrom(applied.Candidate) : null;
-            var eligibleForEvaluation = evidence is not null || revision.BaseRevisionId is null || recorded.Value is not null;
+            var evidence = recorded is { } applied
+                ? CallerEvidenceFrom(applied.Candidate) with { Packages = packages }
+                : new AgentRevisionEvidence { Packages = packages };
+            var eligibleForEvaluation = packages is not null || revision.BaseRevisionId is null || recorded is not null;
             if (isCurrent || eligibleForEvaluation)
             {
                 var eligibility = AssessEligibility(state, revision, evidence);
@@ -334,21 +338,27 @@ public sealed partial class AgentRevisionWorkflow(
 
                 var result = eligibility.Evaluation;
                 currentEvaluation ??= result;
-                if (recorded.Value?.Evaluation is { Decision: AgentEvaluationDecision.Accepted } accepted
+                if (recorded?.Evaluation is { Decision: AgentEvaluationDecision.Accepted } accepted
                     && eligibility.Status == AgentRevisionEligibilityStatus.Eligible
                     && result.Goals.All(goal => goal.Status != AgentGoalEvaluationStatus.Unknown))
                 {
                     // Why: Final validation checks the selected deck, while relative goals need the recorded comparison.
-                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, accepted with
+                    var final = accepted with
                     {
                         Gates = result.Gates,
+                        Goals = accepted.Goals.Select(goal => goal.Goal.Kind == AgentGoalKind.RequiredPackage
+                            ? goal with { EvidenceIds = result.Goals.Single(assessed => assessed.GoalIndex == goal.GoalIndex).EvidenceIds }
+                            : goal).ToArray(),
                         Reason = "The selected revision passed final validation and has an accepted comparative evaluation."
-                    });
+                    };
+                    BeforeFinishFinalization?.Invoke();
+                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, final, packages?.EvidenceId);
                 }
 
                 if (result.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
                 {
-                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result);
+                    BeforeFinishFinalization?.Invoke();
+                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result, packages?.EvidenceId);
                 }
             }
             id = revision.BaseRevisionId;
@@ -379,7 +389,7 @@ public sealed partial class AgentRevisionWorkflow(
             {
                 StoppingReason = AgentEvaluationStoppingReason.Satisfied,
                 Reason = "The applied deck meets the sealed final requirements."
-            });
+            }, applied.Value.Candidate.PackageEvidence?.EvidenceId);
         }
 
         var unknownGates = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();

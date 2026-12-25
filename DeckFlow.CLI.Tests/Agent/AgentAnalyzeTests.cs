@@ -72,7 +72,7 @@ public sealed class AgentAnalyzeTests
         Assert.Equal(AgentErrorCode.AnalyzeOperationUnavailable, run.Workflow.Finish(run.RunId).Error);
         Assert.Equal(AgentErrorCode.AnalyzeOperationUnavailable,
             run.Store.RestoreAncestor(run.RunId, initialId, initialId, userAuthorized: false,
-                (_, _, _) => throw new InvalidOperationException("Analyze rollback must reject before assessment.")).Error);
+                (_, _, _, _) => throw new InvalidOperationException("Analyze rollback must reject before assessment.")).Error);
 
         var after = run.State;
         Assert.Equal(before.GetChargedCost(), after.GetChargedCost());
