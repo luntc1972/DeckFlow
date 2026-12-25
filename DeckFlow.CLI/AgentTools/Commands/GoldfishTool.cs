@@ -17,10 +17,7 @@ internal static class GoldfishTool
     {
         var defaults = new GoldfishOptions();
         var command = new Command("goldfish", "Simulate one Commander deck against bracket opponents, or four Commander decks against each other.");
-        var deck = new Option<string[]>("--deck", "Public deck URL, text file, or '-' for stdin. Give one deck or repeat for four.")
-        {
-            IsRequired = true,
-        };
+        var deck = new Option<string[]>("--deck", "Public deck URL, text file, or '-' for stdin. Give one deck or repeat for four.");
         var bracket = new Option<int[]>("--bracket", "One deck only. Bracket 3, 4, or 5. Repeat to compare brackets (default: all three).");
         var games = new Option<int>("--games", () => defaults.Games, "Games per bracket, or per table (100–20,000).");
         var seed = new Option<int>("--seed", () => defaults.Seed, "Seed for repeatable runs.");
@@ -57,12 +54,17 @@ internal static class GoldfishTool
 
             if (decks.Length == 4)
             {
-                var unsupported = new Option[] { bracket, commander, rivalDelay };
-                foreach (var option in unsupported)
+                (Option Option, string Name)[] unsupported =
+                [
+                    (bracket, "--bracket"),
+                    (commander, "--commander"),
+                    (rivalDelay, "--rival-delay"),
+                ];
+                foreach (var (option, name) in unsupported)
                 {
                     if (parsed.FindResultFor(option) is not null)
                     {
-                        throw new AgentToolInputException($"--{option.Name} applies to one-deck mode only.");
+                        throw new AgentToolInputException($"{name} applies to one-deck mode only.");
                     }
                 }
             }

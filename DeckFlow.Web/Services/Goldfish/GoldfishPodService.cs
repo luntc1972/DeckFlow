@@ -89,7 +89,7 @@ public sealed class GoldfishPodService(
         {
             try
             {
-                prepared.Add(await PrepareAsync(deckSources[seat], cancellationToken: cancellationToken).ConfigureAwait(false));
+                prepared.Add(await PrepareDeckAsync(deckSources[seat], null, true, cancellationToken).ConfigureAwait(false));
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -133,8 +133,12 @@ public sealed class GoldfishPodService(
     }
 
     /// <inheritdoc />
-    public async Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null,
-        CancellationToken cancellationToken = default)
+    public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null,
+        CancellationToken cancellationToken = default) =>
+        PrepareDeckAsync(deckSource, commander, false, cancellationToken);
+
+    private async Task<GoldfishPreparedDeck> PrepareDeckAsync(string deckSource, string? commander, bool tableDeck,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(deckSource))
         {
@@ -182,7 +186,8 @@ public sealed class GoldfishPodService(
 
         if (!entries.Any(entry => IsBoard(entry, "commander")))
         {
-            throw new InvalidOperationException("A goldfish deck needs one or two commanders. Specify one with --commander or mark it in the deck list.");
+            string guidance = tableDeck ? "Mark the commander in the deck list." : "Specify one with --commander or mark it in the deck list.";
+            throw new InvalidOperationException($"A goldfish deck needs one or two commanders. {guidance}");
         }
 
         var warnings = new List<string>();

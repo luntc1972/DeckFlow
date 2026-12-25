@@ -80,7 +80,8 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             }
         }
 
-        foreach (var entry in saved.Where(entry => cards.Any(seat => seat.ContainsKey(entry.Reading.Card)) && !cards.Any(seat => MatchesCurrentText(entry, seat))))
+        foreach (var entry in saved.Where(entry => cards.Any(seat => seat.ContainsKey(entry.Reading.Card))
+            && !cards.Any(seat => MatchesCurrentText(entry, seat))))
         {
             warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed.");
         }

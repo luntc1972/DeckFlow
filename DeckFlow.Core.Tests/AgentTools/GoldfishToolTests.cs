@@ -118,6 +118,126 @@ public sealed class GoldfishToolTests
         Assert.Contains(message, fixture.Error);
     }
 
+    private const string TableDecks = "--deck https://example.test/fourth --deck https://example.test/second --deck https://example.test/third";
+    private const string SameDeck = "--deck https://example.test/shared";
+
+    /// <summary>Only one or four deck arguments are accepted.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public async Task InvalidDeckCountNamesDeckOption(int count)
+    {
+        using var fixture = new Fixture();
+        string deckArgs = string.Join(" ", Enumerable.Repeat(SameDeck, count));
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(deckArguments: deckArgs));
+        Assert.Contains("--deck requires one or four decks.", fixture.Error);
+    }
+
+    /// <summary>Four decks reject one-deck controls, invalid game counts, and multiple stdin reads.</summary>
+    [Theory]
+    [InlineData(TableDecks + " --bracket 3", "--bracket applies to one-deck mode only.")]
+    [InlineData(TableDecks + " --commander Island", "--commander applies to one-deck mode only.")]
+    [InlineData(TableDecks + " --rival-delay 0", "--rival-delay applies to one-deck mode only.")]
+    [InlineData(TableDecks + " --games 99", "--games must be between 100 and 20,000.")]
+    [InlineData(TableDecks + " --games 20001", "--games must be between 100 and 20,000.")]
+    [InlineData(TableDecks + " --ai-brief --no-ai-cards", "are mutually exclusive.")]
+    [InlineData(TableDecks + " --ai-brief --ai-cards readings.json", "are mutually exclusive.")]
+    [InlineData(TableDecks + " --no-ai-cards --ai-cards readings.json", "are mutually exclusive.")]
+    [InlineData("--deck - " + SameDeck + " " + SameDeck, "--deck accepts at most one deck from stdin.")]
+    public async Task InvalidTableOptionsNameTheOption(string arguments, string message)
+    {
+        using var fixture = new Fixture();
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(arguments, games: null));
+        Assert.Contains(message, fixture.Error);
+    }
+
+    /// <summary>Stdin and URL decks are prepared in argument order and delivered to the table in that order.</summary>
+    [Fact]
+    public async Task TablePreservesDeckOrderAndSeed()
+    {
+        using var fixture = new Fixture { NameCommandersBySource = true };
+        Assert.Equal(0, await fixture.InvokeAsync(TableDecks + " --seed 83"));
+        using var json = fixture.ReadResult();
+        var data = json.RootElement.GetProperty("data");
+        Assert.Equal(83, data.GetProperty("seed").GetInt32());
+        Assert.Equal(100, data.GetProperty("games").GetInt32());
+        Assert.Equal(new[] { "60 Island", "https://example.test/fourth", "https://example.test/second", "https://example.test/third" },
+            fixture.LoadedSources);
+        Assert.Collection(data.GetProperty("seats").EnumerateArray(),
+            seat => AssertSeat(seat, 1, "Test Commander"),
+            seat => AssertSeat(seat, 2, "Commander fourth"),
+            seat => AssertSeat(seat, 3, "Commander second"),
+            seat => AssertSeat(seat, 4, "Commander third"));
+
+        static void AssertSeat(JsonElement seat, int position, string name)
+        {
+            Assert.Equal(position, seat.GetProperty("position").GetInt32());
+            Assert.Equal(name, seat.GetProperty("name").GetString());
+        }
+    }
+
+    /// <summary>The same deck may occupy all four positions.</summary>
+    [Fact]
+    public async Task TableAllowsTheSameListFourTimes()
+    {
+        using var fixture = new Fixture();
+        string deckArgs = string.Join(" ", Enumerable.Repeat(SameDeck, 4));
+        Assert.Equal(0, await fixture.InvokeAsync(deckArguments: deckArgs));
+        using var json = fixture.ReadResult();
+        Assert.Equal(4, json.RootElement.GetProperty("data").GetProperty("seats").GetArrayLength());
+        Assert.All(fixture.LoadedSources, source => Assert.Equal("https://example.test/shared", source));
+    }
+
+    /// <summary>Deck argument, loading and commander failures identify the failing position.</summary>
+    [Theory]
+    [InlineData("missing-table-deck-list.txt", null, "existing file")]
+    [InlineData("https://example.test/bad", "load", "Deck list unavailable.")]
+    [InlineData("https://example.test/bad", "commander", "Mark the commander in the deck list.")]
+    public async Task TableNamesTheFailingThirdDeck(string argument, string? failure, string message)
+    {
+        using var fixture = new Fixture { TableFailure = failure };
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync($"{SameDeck} --deck {argument} {SameDeck}"));
+        Assert.Contains("third deck", fixture.Error);
+        Assert.Contains(message, fixture.Error);
+    }
+
+    /// <summary>The table brief collects unread cards from all four positions without repeating a shared card.</summary>
+    [Fact]
+    public async Task TableBriefListsSharedUnreadCardOnce()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true, PrepareOnly = true };
+        Assert.Equal(0, await fixture.InvokeAsync(TableDecks + " --ai-brief"));
+        using var json = fixture.ReadResult();
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("data").ValueKind);
+        string packet = json.RootElement.GetProperty("packet").GetString()!;
+        Assert.Single(packet.Split('\n'), line => line.TrimEnd('\r') == "Combo Piece");
+        Assert.Equal(4, fixture.LoadedSources.Count);
+    }
+
+    /// <summary>The table uses imported and saved readings and can ignore them for all seats.</summary>
+    [Fact]
+    public async Task TableImportsReusesAndIgnoresReadings()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, DrawReading);
+        Assert.Equal(0, await fixture.InvokeAsync(TableDecks + $" --ai-cards \"{path}\""));
+        using var imported = fixture.ReadResult();
+        Assert.All(imported.RootElement.GetProperty("data").GetProperty("seats").EnumerateArray(),
+            seat => Assert.DoesNotContain(seat.GetProperty("unmodelledCards").EnumerateArray(), card => card.GetString() == "Combo Piece"));
+        Assert.True(File.Exists(fixture.SavedPath));
+        Assert.Equal(0, await fixture.InvokeAsync(TableDecks));
+        using var reused = fixture.ReadResult();
+        Assert.Equal(imported.RootElement.GetProperty("data").GetRawText(), reused.RootElement.GetProperty("data").GetRawText());
+
+        Assert.Equal(0, await fixture.InvokeAsync(TableDecks + " --no-ai-cards"));
+        using var ignored = fixture.ReadResult();
+        Assert.All(ignored.RootElement.GetProperty("data").GetProperty("seats").EnumerateArray(),
+            seat => Assert.Contains(seat.GetProperty("unmodelledCards").EnumerateArray(), card => card.GetString() == "Combo Piece"));
+    }
+
     [Fact]
     public async Task MissingCommanderReturnsInputError()
     {
@@ -661,6 +781,10 @@ public sealed class GoldfishToolTests
         public string DataDirectory { get; } = Directory.CreateTempSubdirectory("goldfish-tests-").FullName;
         public string SavedPath => Path.Combine(DataDirectory, "goldfish-card-readings.json");
         public bool PrepareOnly { get; init; }
+        public bool NameCommandersBySource { get; init; }
+        public string? TableFailure { get; init; }
+        public List<string> LoadedSources { get; } = [];
+        private ScryfallCard _currentCommander = Commander;
         public string? ComboOracleText { get; init; }
         public Func<string, MechanicLookupResult>? Lookup { get; init; }
         public List<string> LookupRequests { get; } = [];
@@ -677,7 +801,7 @@ public sealed class GoldfishToolTests
         public List<string> FallbackRequests { get; } = [];
         public IReadOnlyList<DeckEntry> SpellbookEntries { get; private set; } = [];
 
-        public async Task<int> InvokeAsync(string arguments = "", int? games = 100)
+        public async Task<int> InvokeAsync(string arguments = "", int? games = 100, string deckArguments = "--deck -")
         {
             _stdout.GetStringBuilder().Clear();
             _stderr.GetStringBuilder().Clear();
@@ -688,7 +812,7 @@ public sealed class GoldfishToolTests
                     name => name == "MTG_DATA_DIR" ? DataDirectory : null, _stdout, _stderr, stdin),
             };
             string gameOption = games is int count ? $"--games {count}" : "";
-            return await root.InvokeAsync($"tool goldfish --knowledge-source local --deck - {gameOption} {arguments}");
+            return await root.InvokeAsync($"tool goldfish --knowledge-source local {deckArguments} {gameOption} {arguments}");
         }
 
         public Task<MechanicLookupResult> LookupAsync(string mechanicName, CancellationToken cancellationToken = default)
@@ -729,13 +853,23 @@ public sealed class GoldfishToolTests
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
         {
+            LoadedSources.Add(deckSource);
+            bool badDeck = deckSource == "https://example.test/bad";
+            if (badDeck && TableFailure == "load")
+            {
+                throw new InvalidOperationException("Deck list unavailable.");
+            }
+
+            _currentCommander = NameCommandersBySource && Uri.TryCreate(deckSource, UriKind.Absolute, out var url)
+                ? Commander with { Name = $"Commander {url.Segments[^1]}" }
+                : Commander;
             List<DeckEntry> entries =
             [
                 Entry("Island", LibrarySize - (IncludeUnknown ? 1 : 0) - (IncludeComboPiece && !OmitCommander ? 1 : 0) - (Payoff is null ? 0 : 1)),
             ];
-            if (!OmitCommander)
+            if (!OmitCommander && !(badDeck && TableFailure == "commander"))
             {
-                entries.Insert(0, Entry(Commander.Name, 1, "commander"));
+                entries.Insert(0, Entry(_currentCommander.Name, 1, "commander"));
             }
 
             if (IncludeUnknown)
@@ -762,7 +896,7 @@ public sealed class GoldfishToolTests
             List<ScryfallCard> cards = [Island];
             if (!OmitCommander && !OmitCommanderFromLookup && !ProvideCommanderInFallback)
             {
-                cards.Add(Commander);
+                cards.Add(_currentCommander);
             }
 
             if (IncludeComboPiece)
