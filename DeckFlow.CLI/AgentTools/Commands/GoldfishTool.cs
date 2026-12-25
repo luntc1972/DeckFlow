@@ -16,16 +16,19 @@ internal static class GoldfishTool
     public static Command Create(AgentToolCommandContext context)
     {
         var defaults = new GoldfishOptions();
-        var command = new Command("goldfish", "Simulate a Commander deck against three opponents at each requested bracket.");
-        var deck = AgentToolOptions.Deck();
-        var bracket = new Option<int[]>("--bracket", "Bracket 3, 4, or 5. Repeat to compare brackets (default: all three).");
-        var games = new Option<int>("--games", () => defaults.Games, "Games per bracket (100–20,000).");
+        var command = new Command("goldfish", "Simulate one Commander deck against bracket opponents, or four Commander decks against each other.");
+        var deck = new Option<string[]>("--deck", "Public deck URL, text file, or '-' for stdin. Give one deck or repeat for four.")
+        {
+            IsRequired = true,
+        };
+        var bracket = new Option<int[]>("--bracket", "One deck only. Bracket 3, 4, or 5. Repeat to compare brackets (default: all three).");
+        var games = new Option<int>("--games", () => defaults.Games, "Games per bracket, or per table (100–20,000).");
         var seed = new Option<int>("--seed", () => defaults.Seed, "Seed for repeatable runs.");
-        var rivalDelay = new Option<int?>("--rival-delay", "Delay rival win attempts by 0–8 turns. Omit to compare delays of 0, 2 and 4.")
+        var rivalDelay = new Option<int?>("--rival-delay", "One deck only. Delay rival win attempts by 0–8 turns. Omit to compare delays of 0, 2 and 4.")
         {
             ArgumentHelpName = "0-8",
         };
-        var commander = new Option<string?>("--commander", "Override the commander with the name of a card in the deck.");
+        var commander = new Option<string?>("--commander", "One deck only. Override the commander with the name of a card in the deck.");
         var aiBrief = new Option<bool>("--ai-brief", "Print the AI card reading brief without playing games.");
         var aiCards = new Option<string?>("--ai-cards", "Validate and use readings from this JSON file, then save them.");
         var noAiCards = new Option<bool>("--no-ai-cards", "Ignore saved AI card readings.");
@@ -41,6 +44,29 @@ internal static class GoldfishTool
 
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
+            string[] decks = parsed.GetValueForOption(deck) ?? [];
+            if (decks.Length is not (1 or 4))
+            {
+                throw new AgentToolInputException("--deck requires one or four decks.");
+            }
+
+            if (decks.Count(value => value == "-") > 1)
+            {
+                throw new AgentToolInputException("--deck accepts at most one deck from stdin.");
+            }
+
+            if (decks.Length == 4)
+            {
+                var unsupported = new Option[] { bracket, commander, rivalDelay };
+                foreach (var option in unsupported)
+                {
+                    if (parsed.FindResultFor(option) is not null)
+                    {
+                        throw new AgentToolInputException($"--{option.Name} applies to one-deck mode only.");
+                    }
+                }
+            }
+
             bool brief = parsed.GetValueForOption(aiBrief);
             string? importPath = parsed.GetValueForOption(aiCards);
             bool ignoreSaved = parsed.GetValueForOption(noAiCards);
@@ -52,19 +78,19 @@ internal static class GoldfishTool
             int[] brackets = parsed.GetValueForOption(bracket) ?? [];
             if (brackets.Any(value => value is < 3 or > 5))
             {
-                throw new AgentToolInputException("Goldfish brackets must be between 3 and 5.");
+                throw new AgentToolInputException("--bracket values must be between 3 and 5.");
             }
 
             int gameCount = parsed.GetValueForOption(games);
             if (gameCount is < 100 or > 20_000)
             {
-                throw new AgentToolInputException("Goldfish games must be between 100 and 20,000.");
+                throw new AgentToolInputException("--games values must be between 100 and 20,000.");
             }
 
             int? delay = parsed.GetValueForOption(rivalDelay);
             if (delay is < 0 or > 8)
             {
-                throw new AgentToolInputException("Goldfish rival delay must be between 0 and 8.");
+                throw new AgentToolInputException("--rival-delay values must be between 0 and 8.");
             }
 
             var options = new GoldfishOptions
@@ -74,7 +100,12 @@ internal static class GoldfishTool
                 Seed = parsed.GetValueForOption(seed),
                 RivalDelay = delay,
             };
-            var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
+            if (decks.Length == 4)
+            {
+                throw new AgentToolInputException("Four-deck goldfish requires table simulation.");
+            }
+
+            var input = AgentDeckInput.Parse(decks[0], context.Stdin);
             var deckSource = input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
             var goldfish = services.GetRequiredService<IGoldfishPodService>();
             var prepared = await goldfish.PrepareAsync(deckSource, parsed.GetValueForOption(commander), cancellationToken).ConfigureAwait(false);
