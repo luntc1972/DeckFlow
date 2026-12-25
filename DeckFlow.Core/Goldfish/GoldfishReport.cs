@@ -4,7 +4,7 @@ namespace DeckFlow.Core.Goldfish;
 public sealed class GoldfishReport
 {
     internal GoldfishReport(PodResult solo, PodResult[] pods, IReadOnlyList<string> unmodelledCardNames, GoldfishCoverage coverage,
-        PodResult[]? pacePods = null, int rivalDelay = 0)
+        PodResult[]? pacePods = null, int rivalDelay = 0, PodArchetype[]? pod = null)
     {
         Solo = solo;
         Pods = Array.AsReadOnly(pods);
@@ -12,6 +12,7 @@ public sealed class GoldfishReport
         Coverage = coverage;
         PacePods = Array.AsReadOnly(pacePods ?? []);
         RivalDelay = rivalDelay;
+        Pod = pod is null ? null : Array.AsReadOnly(pod);
     }
 
     /// <summary>Results against three passive opponents.</summary>
@@ -36,10 +37,16 @@ public sealed class GoldfishReport
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public GoldfishReadingComparison? ReadingComparison { get; internal set; }
 
-    /// <summary>Assumptions available to consumers that present the results.</summary>
-    public string Assumptions { get; internal init; } =
-        "Bracket 5 models a cEDH-leaning table. Rivals are timers with answers. Combo prerequisites beyond "
+    /// <summary>The requested opponent lineup, or null when drawn from bracket odds.</summary>
+    public IReadOnlyList<PodArchetype>? Pod { get; }
+
+    internal const string DefaultAssumptions =
+        "Bracket 5 models a cEDH-leaning table. Opponents are timers with answers, not real decks. Aggro deals damage early, combo tries to win first and deals little damage, control wins later and holds more answers, and midrange sits between them. "
+        + "A win rate with one opponent type present also reflects the other two opponents. Combo prerequisites beyond "
         + "holding, playing and paying for pieces are unchecked, so combo results are optimistic. Infinite mill, "
         + "combat and turns count as wins. Stax, graveyard recursion, extra turns, extra combats and activated "
         + "abilities beyond mana are outside the model. Drawing the whole deck with unlimited mana counts as a win. Use win rates to compare decks and brackets. Individual pods can depart from these rates.";
+
+    /// <summary>Assumptions available to consumers that present the results.</summary>
+    public string Assumptions { get; internal init; } = DefaultAssumptions;
 }

@@ -3,7 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Game outcomes and interaction statistics for one simulation scenario.</summary>
 public sealed class PodResult
 {
-    internal PodResult(int? bracket, GoldfishStatistics statistics, double? podClock, double? soloWinRateByPodClock = null, int rivalDelay = 0)
+    internal PodResult(int? bracket, GoldfishStatistics statistics, double? podClock, double? soloWinRateByPodClock = null, int rivalDelay = 0, bool randomPod = true)
     {
         Bracket = bracket;
         Games = statistics.Games;
@@ -22,7 +22,11 @@ public sealed class PodResult
         PodClock = podClock;
         SoloWinRateByPodClock = soloWinRateByPodClock;
         RivalDelay = rivalDelay;
+        Archetypes = bracket is { } value ? statistics.ArchetypeResults(value, randomPod) : [];
     }
+
+    /// <summary>Results for opponent archetypes represented in this pod.</summary>
+    public IReadOnlyList<PodArchetypeResult> Archetypes { get; }
 
     /// <summary>Commander bracket, or null for solo play.</summary>
     public int? Bracket { get; }

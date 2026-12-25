@@ -7,6 +7,121 @@ namespace DeckFlow.Core.Tests.Goldfish;
 
 public sealed class GoldfishSimulatorTests
 {
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void ArchetypeProfilesHaveValidOddsAndWeightedWinTurns(int bracket)
+    {
+        var rows = PodProfile.ArchetypesForBracket(bracket);
+        var baseline = PodProfile.ForBracket(bracket);
+        Assert.Equal(Enum.GetValues<PodArchetype>(), rows.Select(row => row.Profile.Archetype.GetValueOrDefault()));
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(bracket, row.Profile.Bracket);
+            Assert.InRange(row.Odds, double.Epsilon, .5);
+        });
+        Assert.Equal(1, rows.Sum(row => row.Odds), 12);
+        Assert.Equal(baseline.WinTurns.Minimum + 1, rows.Sum(row => row.Odds * row.Profile.WinTurns.Minimum), 12);
+        Assert.Equal(baseline.WinTurns.Mode + 1, rows.Sum(row => row.Odds * row.Profile.WinTurns.Mode), 12);
+        Assert.Equal(baseline.WinTurns.Maximum + 1, rows.Sum(row => row.Odds * row.Profile.WinTurns.Maximum), 12);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void RandomLineupsAreRepeatableAndFollowSeatOdds(int bracket)
+    {
+        const int games = 5_000;
+        var profiles = PodProfile.ArchetypesForBracket(bracket);
+        var seatCounts = new int[profiles.Count];
+        for (int game = 0; game < games; game++)
+        {
+            var first = GoldfishSimulator.DrawLineup(profiles, null, 21, game);
+            var repeat = GoldfishSimulator.DrawLineup(profiles, null, 21, game);
+            Assert.Equal<PodProfile>(first, repeat);
+            foreach (PodProfile profile in first)
+            {
+                seatCounts[(int)profile.Archetype.GetValueOrDefault()]++;
+            }
+        }
+
+        foreach (var (profile, odds) in profiles)
+        {
+            double share = (double)seatCounts[(int)profile.Archetype.GetValueOrDefault()] / (games * PodRules.Rivals);
+            Assert.InRange(share, odds - .02, odds + .02);
+        }
+
+        var report = GoldfishSimulator.Run(Midrange(), new() { Brackets = [bracket], Games = 100 });
+        var main = Assert.Single(report.Pods);
+        foreach (PodResult pace in report.PacePods)
+        {
+            Assert.Equal(main.Archetypes.Select(row => (row.Archetype, row.SeatShare, row.GamesPresent)),
+                pace.Archetypes.Select(row => (row.Archetype, row.SeatShare, row.GamesPresent)));
+        }
+    }
+
+    [Fact]
+    public void NamedPodAllowsRepeatsAndIgnoresInputOrder()
+    {
+        var deck = Midrange();
+        var options = new GoldfishOptions
+        {
+            Brackets = [3],
+            Games = 100,
+            RivalDelay = 0,
+            Pod = [PodArchetype.Combo, PodArchetype.Aggro, PodArchetype.Combo],
+        };
+        var first = Assert.Single(GoldfishSimulator.Run(deck, options).Pods);
+        var second = Assert.Single(GoldfishSimulator.Run(deck, options with { Pod = options.Pod!.Reverse().ToArray() }).Pods);
+        Assert.Equal(first.WinRate, second.WinRate);
+        Assert.Equal<PodArchetypeResult>(first.Archetypes, second.Archetypes);
+        Assert.Equal(new[] { PodArchetype.Aggro, PodArchetype.Combo }, first.Archetypes.Select(row => row.Archetype));
+        Assert.Equal(2d / 3, first.Archetypes[1].SeatShare);
+        Assert.All(first.Archetypes, row =>
+        {
+            Assert.Equal(100, row.GamesPresent);
+            Assert.Null(row.TwiceAsCommonWinRate);
+            Assert.Null(row.HalfAsCommonWinRate);
+        });
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoldfishSimulator.Run(deck, options with { Pod = [PodArchetype.Combo] }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoldfishSimulator.Run(deck, options with
+        {
+            Pod = [PodArchetype.Combo, PodArchetype.Combo, (PodArchetype)99],
+        }));
+    }
+
+    [Fact]
+    public void ReweightingMatchesHandWorkedExampleAndPreservesUniformRates()
+    {
+        var profiles = PodProfile.ArchetypesForBracket(4);
+        var baseline = PodProfile.ForBracket(4);
+        var uneven = new GoldfishStatistics();
+        var uniform = new GoldfishStatistics();
+        for (int seats = 0; seats <= PodRules.Rivals; seats++)
+        {
+            PodProfile[] lineup = Enumerable.Range(0, PodRules.Rivals)
+                .Select(seat => profiles[seat < seats ? 0 : 1].Profile).ToArray();
+            var game = new GoldfishGame(null, baseline, 1, 0, null, lineup: lineup);
+            uneven.AddGame(seats is 0 or PodRules.Rivals ? GoldfishStatistics.Outcome.Combo : GoldfishStatistics.Outcome.None,
+                1, game.Rivals, null);
+            uniform.AddGame(GoldfishStatistics.Outcome.Combo, 1, game.Rivals, null);
+            uniform.AddGame(GoldfishStatistics.Outcome.None, 1, game.Rivals, null);
+        }
+
+        var aggro = uneven.ArchetypeResults(4, true).Single(row => row.Archetype == PodArchetype.Aggro);
+        Assert.Equal(.7, aggro.TwiceAsCommonWinRate.GetValueOrDefault(), 12);
+        Assert.Equal(37d / 58, aggro.HalfAsCommonWinRate.GetValueOrDefault(), 12);
+        Assert.Equal(.5, aggro.SeatShare);
+        Assert.Equal(3, aggro.GamesPresent);
+        Assert.Equal(GoldfishStatistics.Wilson(1, 3), aggro.WinRateInterval);
+
+        aggro = uniform.ArchetypeResults(4, true).Single(row => row.Archetype == PodArchetype.Aggro);
+        Assert.Equal(aggro.WinRate, aggro.TwiceAsCommonWinRate.GetValueOrDefault(), 12);
+        Assert.Equal(aggro.WinRate, aggro.HalfAsCommonWinRate.GetValueOrDefault(), 12);
+    }
+
     [Fact]
     public void SeedRepeatsEveryReportedValueAndBracketOrderDoesNotMatter()
     {

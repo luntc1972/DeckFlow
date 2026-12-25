@@ -9,6 +9,111 @@ namespace DeckFlow.Core.Tests.Goldfish;
 
 public sealed class GoldfishGameTests
 {
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void ExplicitBaselineLineupMatchesImplicitBaseline(int bracket)
+    {
+        var profile = PodProfile.ForBracket(bracket);
+        for (int seed = 0; seed < 100; seed++)
+        {
+            var deck = Deck([Blank], [Land]);
+            var implicitLineup = new GoldfishGame(deck, profile, seed, 0, null);
+            var explicitLineup = new GoldfishGame(deck, profile, seed, 0, null, lineup: [profile, profile, profile]);
+            implicitLineup.Play();
+            explicitLineup.Play();
+            Assert.Equal((implicitLineup.Result, implicitLineup.Turn), (explicitLineup.Result, explicitLineup.Turn));
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void SweepUsesEachOpponentsGraceAndDelay(int bracket)
+    {
+        var profiles = PodProfile.ArchetypesForBracket(bracket);
+        var game = new GoldfishGame(null, PodProfile.ForBracket(bracket), 1, 0, null, Script,
+            lineup: [profiles[0].Profile, profiles[1].Profile, profiles[2].Profile]);
+        game.Rivals[0].Pressure = game.Rivals[1].Pressure = game.Rivals[2].Pressure = 2;
+        Assert.True(game.CanSweep);
+        game.Rivals[0].Life = 0;
+        Assert.False(game.CanSweep);
+        game.Rivals[1].Pressure++;
+        Assert.True(game.CanSweep);
+
+        int before = game.Rivals[1].WinTurn;
+        game.Sweep();
+        Assert.Equal(before + 1, game.Rivals[1].WinTurn);
+        Assert.Equal(before, game.Rivals[2].WinTurn);
+        Assert.All(game.Rivals, rival => Assert.Equal(0, rival.Pressure));
+    }
+
+    [Fact]
+    public void HoldingAnswersTracksTheFastestLivingOpponent()
+    {
+        var profiles = PodProfile.ArchetypesForBracket(4);
+        var game = new GoldfishGame(null, PodProfile.ForBracket(4), 1, 0, null, Script, rivalDelay: 2,
+            lineup: [profiles[2].Profile, profiles[0].Profile, profiles[3].Profile]);
+        game.Rivals[0].WinTurn = 7;
+        game.Play();
+        Assert.Equal(7, game.Turn);
+
+        IGoldfishDriver driver = game;
+        Assert.True(driver.ShouldHoldAnswers);
+        game.Rivals[0].Life = 0;
+        Assert.False(driver.ShouldHoldAnswers);
+    }
+
+    [Fact]
+    public void RetryAndWinAttemptLossUseTheAttemptingOpponentsProfile()
+    {
+        var profiles = PodProfile.ArchetypesForBracket(4);
+        PodProfile combo = profiles[2].Profile;
+        var script = Script with
+        {
+            RivalWinTurn = 2,
+            RivalAnswers = [[], [RivalAnswer.Counterspell], []],
+            RivalRoll = _ => .5,
+        };
+        var stats = new GoldfishStatistics();
+        var game = new GoldfishGame(null, PodProfile.ForBracket(3), 1, 0, stats, script,
+            lineup: [combo, profiles[3].Profile, profiles[0].Profile]);
+        game.Rivals[1].WinTurn = game.Rivals[2].WinTurn = PodRules.TurnLimit + 1;
+        game.Play();
+
+        Assert.Equal(Outcome.RivalWin, game.Result);
+        Assert.Equal(4, game.Turn);
+        Assert.Equal<PodArchetype?>(PodArchetype.Combo, game.LosingOpponent);
+        Assert.Equal(1, stats.ArchetypeResults(4, false).Single(row => row.Archetype == PodArchetype.Combo).WinAttemptLosses);
+        Assert.Equal(stats.RivalWins, stats.ArchetypeResults(4, false).Sum(row => row.WinAttemptLosses));
+    }
+
+    [Fact]
+    public void DamageLossIsAttributedAndSelfInflictedLossIsNot()
+    {
+        var profiles = PodProfile.ArchetypesForBracket(3);
+        PodProfile[] lineup = [profiles[0].Profile, profiles[1].Profile, profiles[3].Profile];
+        var profile = PodProfile.ForBracket(3);
+        var stats = new GoldfishStatistics();
+        var game = new GoldfishGame(Deck([Blank], [Land]), profile, 1, 0, stats,
+            Script with { RivalRoll = _ => .25 }, lineup: lineup)
+        { Life = .1 };
+        game.Play();
+        Assert.Equal(Outcome.LifeTotal, game.Result);
+        Assert.Equal(3, game.Turn);
+        Assert.Equal<PodArchetype?>(PodArchetype.Aggro, game.LosingOpponent);
+
+        var selfLoss = new GoldfishGame(null, profile, 1, 0, stats, Script, lineup: lineup);
+        ((IGoldfishDriver)selfLoss).ChangeLife(-selfLoss.Life, checkForLoss: true);
+        selfLoss.Play();
+        Assert.Equal(Outcome.LifeTotal, selfLoss.Result);
+        Assert.Null(selfLoss.LosingOpponent);
+        var rows = stats.ArchetypeResults(3, false);
+        Assert.Equal(1, rows.Single(row => row.Archetype == PodArchetype.Aggro).DamageLosses);
+        Assert.Equal(stats.LifeLosses, rows.Sum(row => row.DamageLosses) + 1);
+    }
+
     private static GoldfishScript Script => new()
     {
         KeepDeckOrder = true,
@@ -201,12 +306,12 @@ public sealed class GoldfishGameTests
         first.Player!.Open();
         delayed.Player!.Open();
         Assert.Equal(first.Player.Hand.ToArray(), delayed.Player.Hand.ToArray());
-        Assert.Same(first.Profile, delayed.Profile);
 
         for (int seat = 0; seat < first.Rivals.Length; seat++)
         {
             var rival = first.Rivals[seat];
             var slower = delayed.Rivals[seat];
+            Assert.Same(rival.Profile, slower.Profile);
             Assert.Equal(rival.WinTurn + 4, slower.WinTurn);
             for (int turn = 1; turn <= PodRules.TurnLimit; turn++)
             {

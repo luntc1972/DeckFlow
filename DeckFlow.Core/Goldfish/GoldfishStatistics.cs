@@ -6,6 +6,13 @@ internal sealed class GoldfishStatistics
 
     private readonly int[] _winsByTurn = new int[PodRules.TurnLimit + 1];
 
+    private static readonly int ArchetypeCount = Enum.GetValues<PodArchetype>().Length;
+
+    private readonly int[,] _gamesBySeats = new int[ArchetypeCount, PodRules.Rivals + 1];
+    private readonly int[,] _winsBySeats = new int[ArchetypeCount, PodRules.Rivals + 1];
+    private readonly int[] _winAttemptLosses = new int[ArchetypeCount];
+    private readonly int[] _damageLosses = new int[ArchetypeCount];
+
     internal int Games { get; private set; }
     internal int Wins => Combo + Combat + CommanderDamage + Drain;
     internal int Combo { get; private set; }
@@ -35,6 +42,85 @@ internal sealed class GoldfishStatistics
         }
 
         _winsByTurn[turn]++;
+    }
+
+    internal void AddGame(Outcome result, int turn, GoldfishRival[] rivals, PodArchetype? losingOpponent)
+    {
+        int previousWins = Wins;
+        Add(result, turn);
+
+        Span<int> seats = stackalloc int[ArchetypeCount];
+        seats.Clear();
+        foreach (GoldfishRival rival in rivals)
+        {
+            if (rival.Profile?.Archetype is { } archetype)
+            {
+                seats[(int)archetype]++;
+            }
+        }
+
+        for (int i = 0; i < seats.Length; i++)
+        {
+            _gamesBySeats[i, seats[i]]++;
+            _winsBySeats[i, seats[i]] += Wins - previousWins;
+        }
+
+        if (losingOpponent is { } opponent)
+        {
+            if (result == Outcome.RivalWin)
+            {
+                _winAttemptLosses[(int)opponent]++;
+            }
+            else if (result == Outcome.LifeTotal)
+            {
+                _damageLosses[(int)opponent]++;
+            }
+        }
+    }
+
+    internal IReadOnlyList<PodArchetypeResult> ArchetypeResults(int bracket, bool randomPod)
+    {
+        var results = new List<PodArchetypeResult>();
+        foreach (var (profile, odds) in PodProfile.ArchetypesForBracket(bracket))
+        {
+            PodArchetype archetype = profile.Archetype!.Value;
+            int index = (int)archetype;
+            int seats = 0;
+            int games = 0;
+            int wins = 0;
+            for (int count = 1; count <= PodRules.Rivals; count++)
+            {
+                seats += count * _gamesBySeats[index, count];
+                games += _gamesBySeats[index, count];
+                wins += _winsBySeats[index, count];
+            }
+
+            if (games > 0)
+            {
+                results.Add(new(archetype, (double)seats / (Games * PodRules.Rivals), games, (double)wins / games,
+                    Wilson(wins, games), _winAttemptLosses[index], _damageLosses[index],
+                    randomPod ? ReweightedWinRate(index, odds, 2 * odds) : null,
+                    randomPod ? ReweightedWinRate(index, odds, odds / 2) : null));
+            }
+        }
+
+        return results.AsReadOnly();
+    }
+
+    private double ReweightedWinRate(int archetype, double odds, double targetOdds)
+    {
+        double present = targetOdds / odds;
+        double absent = (1 - targetOdds) / (1 - odds);
+        double games = 0;
+        double wins = 0;
+        for (int seats = 0; seats <= PodRules.Rivals; seats++)
+        {
+            double weight = Math.Pow(present, seats) * Math.Pow(absent, PodRules.Rivals - seats);
+            games += weight * _gamesBySeats[archetype, seats];
+            wins += weight * _winsBySeats[archetype, seats];
+        }
+
+        return wins / games;
     }
 
     internal double[] CumulativeWins()

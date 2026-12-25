@@ -17,6 +17,10 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int RivalDelay { get; } = report.RivalDelay;
 
+    /// <summary>Named opponent lineup, when requested.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PodArchetype>? Pod { get; } = report.Pod;
+
     /// <inheritdoc cref="GoldfishReport.PacePods"/>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PodData>? PacePods { get; } =
@@ -107,7 +111,30 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
         /// <inheritdoc cref="PodResult.RivalDelay"/>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int RivalDelay { get; } = pod.RivalDelay;
+
+        /// <summary>Results for the opponent archetypes present.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<ArchetypeData>? Archetypes { get; } = pod.Archetypes.Count == 0
+            ? null : Array.AsReadOnly(pod.Archetypes.Select(result => new ArchetypeData(
+                result.Archetype, result.SeatShare, result.GamesPresent, result.WinRate,
+                new Interval(result.WinRateInterval.Lower, result.WinRateInterval.Upper),
+                result.WinAttemptLosses, result.DamageLosses, result.TwiceAsCommonWinRate, result.HalfAsCommonWinRate)).ToArray());
     }
+
+    /// <summary>JSON result for one opponent archetype.</summary>
+    /// <param name="Archetype">Opponent archetype.</param>
+    /// <param name="SeatShare">Fraction of opponent seats held.</param>
+    /// <param name="GamesPresent">Games with at least one such opponent.</param>
+    /// <param name="WinRate">Player win rate in those games.</param>
+    /// <param name="WinRateInterval">95% Wilson interval.</param>
+    /// <param name="WinAttemptLosses">Losses to this archetype's win attempts.</param>
+    /// <param name="DamageLosses">Losses to this archetype's damage.</param>
+    /// <param name="TwiceAsCommonWinRate">Estimated win rate at twice the seat odds.</param>
+    /// <param name="HalfAsCommonWinRate">Estimated win rate at half the seat odds.</param>
+    public sealed record ArchetypeData(PodArchetype Archetype, double SeatShare, int GamesPresent, double WinRate,
+        Interval WinRateInterval, int WinAttemptLosses, int DamageLosses,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TwiceAsCommonWinRate,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? HalfAsCommonWinRate);
 
     /// <summary>Bounds of the 95% win rate interval.</summary>
     /// <param name="Lower">Lower bound.</param>

@@ -12,7 +12,6 @@ internal static class PodRules
     internal const int Rivals = 3;
     internal const int HandSize = 7;
     internal const int MinimumHand = 5;
-    internal const int PressureGraceTurns = 3;
     internal const int EarliestSweeperTurn = 4;
     internal const double NormalRemovalChance = .25;
     internal const double AheadRemovalChance = .50;

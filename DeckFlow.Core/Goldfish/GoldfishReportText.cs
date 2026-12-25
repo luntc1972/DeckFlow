@@ -39,6 +39,8 @@ public static class GoldfishReportText
             text.AppendLine();
         }
 
+        AppendPodLine(text, report);
+
         const string soloByClock = "Solo games already won by the table's clock";
         var comparison = report.ReadingComparison;
         string winHeader = comparison is null ? "Win rate (95% interval)" : "Win rate with AI readings (95% interval)";
@@ -55,6 +57,8 @@ public static class GoldfishReportText
             text.Append(FormattableString.Invariant($" {pod.PodClock:0.#} | {pod.SoloWinRateByPodClock:0.0%} | {pod.NoResultRate:0.0%} |"));
             text.AppendLine(comparison is null ? "" : FormattableString.Invariant($" {comparison.PodWinRatesWithoutReadings[index]:0.0%} |"));
         }
+
+        AppendOpponentResults(text, report);
 
         if (report.PacePods.Count > 0)
         {
@@ -128,6 +132,69 @@ public static class GoldfishReportText
         text.AppendLine("What changes to the deck or how I play it would most improve my chances at the bracket I want to play?");
         return text.ToString();
     }
+
+    private static void AppendPodLine(StringBuilder text, GoldfishReport report)
+    {
+        if (report.Pod is { } pod)
+        {
+            text.AppendLine($"Named pod: {string.Join(", ", pod.Select(OpponentName))}.");
+        }
+        else
+        {
+            var odds = report.Pods.Select(result => FormatBracketOdds(result.Bracket!.Value));
+            text.AppendLine($"Opponent seat odds: {string.Join("; ", odds)}.");
+        }
+
+        text.AppendLine();
+    }
+
+    private static string FormatBracketOdds(int bracket)
+    {
+        var odds = PodProfile.ArchetypesForBracket(bracket).Select(entry =>
+            FormattableString.Invariant($"{OpponentName(entry.Profile.Archetype!.Value)} {entry.Odds:0%}"));
+        return $"bracket {bracket} ({string.Join(", ", odds)})";
+    }
+
+    private static void AppendOpponentResults(StringBuilder text, GoldfishReport report)
+    {
+        text.AppendLine();
+        text.AppendLine("## Results by opponent type");
+        text.AppendLine();
+        text.AppendLine("| Bracket | Opponent | Share of seats | Your win rate when present (95% interval) | Losses to win attempts | Losses to damage |");
+        text.AppendLine("| --- | --- | ---: | ---: | ---: | ---: |");
+        foreach (PodResult pod in report.Pods)
+        {
+            foreach (PodArchetypeResult result in pod.Archetypes)
+            {
+                var (lower, upper) = result.WinRateInterval;
+                text.AppendLine(FormattableString.Invariant(
+                    $"| {pod.Bracket} | {OpponentName(result.Archetype)} | {result.SeatShare:0.0%} | {result.WinRate:0.0%} ({lower:0.0%}–{upper:0.0%}) | {result.WinAttemptLosses} | {result.DamageLosses} |"));
+            }
+        }
+
+        if (report.Pod is not null)
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("## If the pod mix is different");
+        text.AppendLine();
+        text.AppendLine("These win rates are approximate. The seat odds are assumptions because no source gives them by bracket.");
+        text.AppendLine();
+        text.AppendLine("| Bracket | Opponent | Your win rate if twice as common | Your win rate if half as common |");
+        text.AppendLine("| --- | --- | ---: | ---: |");
+        foreach (PodResult pod in report.Pods)
+        {
+            foreach (PodArchetypeResult result in pod.Archetypes)
+            {
+                text.AppendLine(FormattableString.Invariant(
+                    $"| {pod.Bracket} | {OpponentName(result.Archetype)} | {result.TwiceAsCommonWinRate:0.0%} | {result.HalfAsCommonWinRate:0.0%} |"));
+            }
+        }
+    }
+
+    private static string OpponentName(PodArchetype archetype) => archetype.ToString().ToLowerInvariant();
 
     private static string CardNames(IReadOnlyList<GoldfishCoverage.Card> cards) =>
         cards.Count == 0 ? "none" : string.Join(", ", cards.Select(card => card.Name));

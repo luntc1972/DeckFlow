@@ -11,6 +11,7 @@ public static class GoldfishTableReportText
     {
         var text = new StringBuilder();
         text.AppendLine("## Four-deck goldfish");
+        text.AppendLine("Experimental: many cards are only partly simulated, so treat these win rates as rough.");
         text.AppendLine();
         text.AppendLine(Invariant($"Games: {report.Games}. Seed: {report.Seed}."));
         text.AppendLine(Invariant($"Games with no result: {report.NoResultShare:0.0%}. Median final round: {report.MedianFinalRound:0.#}."));

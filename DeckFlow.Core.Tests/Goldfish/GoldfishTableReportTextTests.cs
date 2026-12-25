@@ -71,6 +71,8 @@ public sealed class GoldfishTableReportTextTests
         { Seed = 42 };
 
         string[] lines = GoldfishTableReportText.Format(report).ReplaceLineEndings("\n").Split('\n');
+        Assert.Equal("## Four-deck goldfish", lines[0]);
+        Assert.Equal("Experimental: many cards are only partly simulated, so treat these win rates as rough.", lines[1]);
         Assert.Contains("Games: 100. Seed: 42.", lines);
         Assert.Contains("Games with no result: 5.0%. Median final round: 9.", lines);
         Assert.Contains("25% is an even share.", lines);

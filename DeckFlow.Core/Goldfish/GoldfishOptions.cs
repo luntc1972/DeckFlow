@@ -20,4 +20,7 @@ public sealed record GoldfishOptions
 
     /// <summary>Turns added to rival win attempts, or null to compare delays of 0, 2 and 4.</summary>
     public int? RivalDelay { get; init; }
+
+    /// <summary>Optional lineup of three opponent archetypes. Repeats are allowed.</summary>
+    public IReadOnlyList<PodArchetype>? Pod { get; init; }
 }

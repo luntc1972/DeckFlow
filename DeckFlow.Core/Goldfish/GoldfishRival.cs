@@ -4,7 +4,6 @@ internal sealed class GoldfishRival
 {
     internal enum Answer { Blank, Removal, Sweeper, Counterspell }
 
-    private readonly PodProfile? _profile;
     private readonly Random _random;
     private readonly Func<int, double>? _roll;
     private readonly Answer[] _library;
@@ -14,7 +13,7 @@ internal sealed class GoldfishRival
 
     internal GoldfishRival(PodProfile? profile, Random random, int seat, GoldfishScript? script, int rivalDelay = 0)
     {
-        _profile = profile;
+        Profile = profile;
         _random = random;
         _seat = seat;
         _roll = script?.RivalRoll;
@@ -46,6 +45,7 @@ internal sealed class GoldfishRival
     internal int Poison { get; set; }
     internal bool Alive => Life > 0 && Poison < PodRules.LethalPoison;
     internal int[] CommanderDamage { get; } = new int[2];
+    internal PodProfile? Profile { get; }
     internal int WinTurn { get; set; }
     internal int Pressure { get; set; }
 
@@ -55,7 +55,7 @@ internal sealed class GoldfishRival
     {
         Pressure++;
         Draw();
-        if (_profile is { } profile && Roll() < profile.ExtraDrawChance)
+        if (Profile is { } profile && Roll() < profile.ExtraDrawChance)
         {
             Draw();
         }
@@ -63,8 +63,8 @@ internal sealed class GoldfishRival
 
     internal bool Use(Answer answer, double chance)
     {
-        if (_profile is null || _held[(int)answer] == 0 || chance <= 0
-            || Roll() >= chance || Roll() >= _profile.ManaOpenChance)
+        if (Profile is null || _held[(int)answer] == 0 || chance <= 0
+            || Roll() >= chance || Roll() >= Profile.ManaOpenChance)
         {
             return false;
         }

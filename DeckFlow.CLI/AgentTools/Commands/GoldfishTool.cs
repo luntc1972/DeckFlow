@@ -16,7 +16,7 @@ internal static class GoldfishTool
     public static Command Create(AgentToolCommandContext context)
     {
         var defaults = new GoldfishOptions();
-        var command = new Command("goldfish", "Simulate one Commander deck against bracket opponents, or four Commander decks against each other.");
+        var command = new Command("goldfish", "Simulate one Commander deck against bracket opponents, or try experimental play with four Commander decks.");
         var deck = new Option<string[]>("--deck", "Public deck URL, text file, or '-' for stdin. Give one deck or repeat for four.");
         var bracket = new Option<int[]>("--bracket", "One deck only. Bracket 3, 4, or 5. Repeat to compare brackets (default: all three).");
         var games = new Option<int>("--games", () => defaults.Games, "Games per bracket, or per table (100–20,000).");
@@ -25,6 +25,7 @@ internal static class GoldfishTool
         {
             ArgumentHelpName = "0-8",
         };
+        var pod = new Option<string?>("--pod", "One deck only. Three comma-separated opponent types: aggro, midrange, combo, control.");
         var commander = new Option<string?>("--commander", "One deck only. Override the commander with the name of a card in the deck.");
         var aiBrief = new Option<bool>("--ai-brief", "Print the AI card reading brief without playing games.");
         var aiCards = new Option<string?>("--ai-cards", "Validate and use readings from this JSON file, then save them.");
@@ -38,6 +39,7 @@ internal static class GoldfishTool
         command.AddOption(seed);
         command.AddOption(rivalDelay);
         command.AddOption(commander);
+        command.AddOption(pod);
 
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
@@ -59,6 +61,7 @@ internal static class GoldfishTool
                     (bracket, "--bracket"),
                     (commander, "--commander"),
                     (rivalDelay, "--rival-delay"),
+                    (pod, "--pod"),
                 ];
                 foreach (var (option, name) in unsupported)
                 {
@@ -103,6 +106,7 @@ internal static class GoldfishTool
                 Games = gameCount,
                 Seed = parsed.GetValueForOption(seed),
                 RivalDelay = delay,
+                Pod = ParsePod(parsed.GetValueForOption(pod)),
             };
             if (decks.Length == TableSimulator.SeatCount)
             {
@@ -128,6 +132,34 @@ internal static class GoldfishTool
                 GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).ToArray(), null);
         }, requiresKnowledge: false);
         return command;
+    }
+
+    private static IReadOnlyList<PodArchetype>? ParsePod(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        string[] names = value.Split(',', StringSplitOptions.TrimEntries);
+        const string error = "--pod requires three of: aggro, midrange, combo, control.";
+        if (names.Length != TableSimulator.SeatCount - 1)
+        {
+            throw new AgentToolInputException(error);
+        }
+
+        var archetypes = new PodArchetype[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            // Why: The second name check rejects numbers such as "2", which Enum.TryParse accepts.
+            if (!Enum.TryParse(names[i], ignoreCase: true, out archetypes[i])
+                || !string.Equals(names[i], Enum.GetName(archetypes[i]), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AgentToolInputException(error);
+            }
+        }
+
+        return archetypes;
     }
 
     private static string ReadDeckSource(string deck, TextReader stdin)

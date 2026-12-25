@@ -221,6 +221,8 @@ public sealed class GoldfishReadingTests
         Assert.Equal(GoldfishReportText.Format(first, []), GoldfishReportText.Format(second, []));
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(second));
         var baseline = GoldfishSimulator.Run(deck, options);
+        Assert.Equal(Assert.Single(baseline.Pods).Archetypes.Select(row => (row.Archetype, row.SeatShare, row.GamesPresent)),
+            Assert.Single(first.Pods).Archetypes.Select(row => (row.Archetype, row.SeatShare, row.GamesPresent)));
         Assert.Equal(baseline.Solo.WinRate, first.ReadingComparison!.SoloWinRateWithoutReadings);
         Assert.Equal(Assert.Single(baseline.Pods).WinRate, Assert.Single(first.ReadingComparison.PodWinRatesWithoutReadings));
     }

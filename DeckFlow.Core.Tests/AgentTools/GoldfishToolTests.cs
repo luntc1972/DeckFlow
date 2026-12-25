@@ -42,6 +42,22 @@ public sealed class GoldfishToolTests
         Assert.Contains("Solo clock", packet);
         Assert.Contains("Solo games already won by the table's clock", packet);
         Assert.Contains("## Rival pace", packet);
+        Assert.Contains("Opponent seat odds: bracket 3 (aggro 35%, midrange 35%, combo 15%, control 15%)", packet);
+        Assert.Contains("## Results by opponent type", packet);
+        Assert.Contains("## If the pod mix is different", packet);
+        Assert.False(data.TryGetProperty("pod", out _));
+        Assert.False(data.GetProperty("solo").TryGetProperty("archetypes", out _));
+        foreach (var pod in data.GetProperty("pods").EnumerateArray().Concat(data.GetProperty("pacePods").EnumerateArray()))
+        {
+            var archetypes = pod.GetProperty("archetypes");
+            Assert.Equal(4, archetypes.GetArrayLength());
+            Assert.All(archetypes.EnumerateArray(), opponent =>
+            {
+                Assert.InRange(opponent.GetProperty("twiceAsCommonWinRate").GetDouble(), 0, 1);
+                Assert.InRange(opponent.GetProperty("halfAsCommonWinRate").GetDouble(), 0, 1);
+                Assert.True(opponent.GetProperty("winRateInterval").TryGetProperty("lower", out _));
+            });
+        }
         Assert.All(data.GetProperty("pods").EnumerateArray(),
             pod => Assert.InRange(pod.GetProperty("soloWinRateByPodClock").GetDouble(), 0, 1));
         Assert.Equal(new[] { 2, 2, 2, 4, 4, 4 }, data.GetProperty("pacePods").EnumerateArray()
@@ -105,6 +121,9 @@ public sealed class GoldfishToolTests
     }
 
     [Theory]
+    [InlineData("--pod aggro,combo", "--pod requires three of: aggro, midrange, combo, control.")]
+    [InlineData("--pod aggro,combo,stax", "--pod requires three of: aggro, midrange, combo, control.")]
+    [InlineData("--pod aggro,combo,0", "--pod requires three of: aggro, midrange, combo, control.")]
     [InlineData("--bracket 2", "Goldfish brackets must be between 3 and 5.")]
     [InlineData("--bracket 6", "Goldfish brackets must be between 3 and 5.")]
     [InlineData("--rival-delay -1", "Goldfish rival delay must be between 0 and 8.")]
@@ -116,6 +135,31 @@ public sealed class GoldfishToolTests
         using var fixture = new Fixture();
         Assert.Equal(4, await fixture.InvokeAsync(argument, games: null));
         Assert.Contains(message, fixture.Error);
+    }
+
+    [Theory]
+    [InlineData("aggro,combo,control")]
+    [InlineData("  AgGrO , COMBO, control  ")]
+    public async Task NamedPodAppearsInJsonAndOmitsMixEstimates(string pod)
+    {
+        using var fixture = new Fixture { ProvideCommanderInFallback = true };
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --rival-delay 0 --pod \"{pod}\""));
+
+        using var json = fixture.ReadResult();
+        var data = json.RootElement.GetProperty("data");
+        Assert.Equal(new[] { "Aggro", "Combo", "Control" },
+            data.GetProperty("pod").EnumerateArray().Select(entry => entry.GetString()!));
+        var opponents = Assert.Single(data.GetProperty("pods").EnumerateArray()).GetProperty("archetypes");
+        Assert.Equal(3, opponents.GetArrayLength());
+        Assert.All(opponents.EnumerateArray(), opponent =>
+        {
+            Assert.False(opponent.TryGetProperty("twiceAsCommonWinRate", out _));
+            Assert.False(opponent.TryGetProperty("halfAsCommonWinRate", out _));
+        });
+        var packet = json.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains("Named pod: aggro, combo, control.", packet);
+        Assert.Contains("## Results by opponent type", packet);
+        Assert.DoesNotContain("## If the pod mix is different", packet);
     }
 
     private const string TableDecks = "--deck https://example.test/fourth --deck https://example.test/second --deck https://example.test/third";
@@ -140,6 +184,7 @@ public sealed class GoldfishToolTests
     [InlineData(TableDecks + " --bracket 3", "--bracket applies to one-deck mode only.")]
     [InlineData(TableDecks + " --commander Island", "--commander applies to one-deck mode only.")]
     [InlineData(TableDecks + " --rival-delay 0", "--rival-delay applies to one-deck mode only.")]
+    [InlineData(TableDecks + " --pod aggro,combo,control", "--pod applies to one-deck mode only.")]
     [InlineData(TableDecks + " --games 99", "--games must be between 100 and 20,000.")]
     [InlineData(TableDecks + " --games 20001", "--games must be between 100 and 20,000.")]
     [InlineData(TableDecks + " --ai-brief --no-ai-cards", "are mutually exclusive.")]

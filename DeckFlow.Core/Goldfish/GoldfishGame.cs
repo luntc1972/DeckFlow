@@ -12,9 +12,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
     internal GoldfishGame(
         GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
-        GoldfishScript? script = null, int rivalDelay = 0)
+        GoldfishScript? script = null, int rivalDelay = 0, IReadOnlyList<PodProfile>? lineup = null)
     {
-        Profile = profile;
         RivalDelay = rivalDelay;
         Statistics = statistics;
         Random policy = PodRules.Stream(seed, game, 1);
@@ -22,27 +21,42 @@ internal sealed class GoldfishGame : IGoldfishDriver
         Rivals = new GoldfishRival[PodRules.Rivals];
         for (int i = 0; i < Rivals.Length; i++)
         {
-            Rivals[i] = new GoldfishRival(profile, PodRules.Stream(seed, game, i + 2), i, script, rivalDelay);
+            Rivals[i] = new GoldfishRival(lineup?[i] ?? profile, PodRules.Stream(seed, game, i + 2), i, script, rivalDelay);
         }
 
         _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy, script);
     }
 
-    internal PodProfile? Profile { get; }
     internal int RivalDelay { get; }
     internal GoldfishStatistics? Statistics { get; }
     internal GoldfishRival[] Rivals { get; }
+    private bool HasActiveOpponents => Rivals[0].Profile is not null;
     internal GoldfishPlayer? Player => _player;
     internal int Turn { get; private set; }
     internal double Life { get; set; } = PodRules.StartingLife;
     internal Outcome Result { get; set; }
+    internal PodArchetype? LosingOpponent { get; private set; }
     internal bool Finished => Result != Outcome.None;
 
     int IGoldfishDriver.Turn => Turn;
     double IGoldfishDriver.Life => Life;
     bool IGoldfishDriver.Finished => Finished;
 
-    bool IGoldfishDriver.ShouldHoldAnswers => Profile is { } profile && Turn >= profile.WinTurns.Mode + RivalDelay - 2;
+    bool IGoldfishDriver.ShouldHoldAnswers
+    {
+        get
+        {
+            foreach (GoldfishRival rival in Rivals)
+            {
+                if (rival.Alive && rival.Profile is { } profile && Turn >= profile.WinTurns.Mode + RivalDelay - 2)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     bool IGoldfishDriver.CanAttemptCombos => true;
 
@@ -312,7 +326,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
         Outcome method = Outcome.Combat;
         List<GoldfishPlayer.Permanent>? deaths = player.BatchDeaths ? new() : null;
-        bool passive = Profile is null;
+        bool passive = !HasActiveOpponents;
         int countAttacking = attackers.Length + (extraAttackers?.Count ?? 0);
         for (int i = 0; i < countAttacking && !Finished; i++)
         {
@@ -474,12 +488,12 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         Turn--;
-        Statistics?.Add(Result, Turn);
+        Statistics?.AddGame(Result, Turn, Rivals, LosingOpponent);
     }
 
     bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander)
     {
-        if (Profile is null)
+        if (!HasActiveOpponents)
         {
             return false;
         }
@@ -531,15 +545,15 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return stopped;
     }
 
-    internal bool CanSweep => Profile is not null && Array.Exists(Rivals, rival =>
-        rival.Alive && rival.Pressure >= PodRules.PressureGraceTurns);
+    internal bool CanSweep => Array.Exists(Rivals, static rival =>
+        rival.Alive && rival.Profile is { } profile && rival.Pressure >= profile.PressureGrace);
 
     internal void Sweep()
     {
         foreach (GoldfishRival rival in Rivals)
         {
             rival.Pressure = 0;
-            if (Profile?.Bracket is 3 or 4)
+            if (rival.Profile?.SweepDelaysWin == true)
             {
                 rival.WinTurn++;
             }
@@ -548,11 +562,12 @@ internal sealed class GoldfishGame : IGoldfishDriver
         _player?.SweepCreatures();
     }
 
-    private void CheckLife()
+    private void CheckLife(PodArchetype? opponent = null)
     {
         if (Life <= 0)
         {
             Result = Outcome.LifeTotal;
+            LosingOpponent = opponent;
         }
     }
 
@@ -585,7 +600,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     private void RivalTurn(int seat)
     {
         GoldfishRival rival = Rivals[seat];
-        if (Profile is not { } profile || !rival.Alive)
+        if (rival.Profile is not { } profile || !rival.Alive)
         {
             return;
         }
@@ -596,6 +611,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             if (!StopRivalWin(seat))
             {
                 Result = Outcome.RivalWin;
+                LosingOpponent = profile.Archetype;
                 return;
             }
 
@@ -681,7 +697,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
     private void ApplyPressure(GoldfishRival rival, PodProfile profile)
     {
-        if (rival.Pressure <= PodRules.PressureGraceTurns)
+        if (rival.Pressure <= profile.PressureGrace)
         {
             return;
         }
@@ -708,7 +724,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         int target = targets[(int)(rival.Roll() * count)];
-        double damage = rival.Roll() * profile.PressureGrowth * (rival.Pressure - PodRules.PressureGraceTurns);
+        double damage = rival.Roll() * profile.PressureGrowth * (rival.Pressure - profile.PressureGrace);
         if (target >= 0)
         {
             Rivals[target].Life -= damage;
@@ -719,7 +735,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             * (_player?.CreatureCount >= 3 ? PodRules.WideBoardPressureMultiplier : 1);
         if (_player is not null)
         {
-            CheckLife();
+            CheckLife(profile.Archetype);
         }
     }
 }
