@@ -122,14 +122,7 @@ public sealed class GoldfishPodService(
             }
         }
         var report = await Task.Run(() => TableSimulator.Run(decks, options, cancellationToken), cancellationToken).ConfigureAwait(false);
-        var seats = report.Seats.Select((seat, position) => seat with
-        {
-            Position = position + 1,
-            Name = string.Join(" and ", decks[position].Commanders.Select(card => card.Name)),
-            ReadShare = decks[position].Coverage.Share,
-        }).ToArray();
-        return new GoldfishTableResult(report with { Seed = options.Seed, Seats = seats },
-            warnings.Distinct().ToArray());
+        return new GoldfishTableResult(report, warnings.Distinct().ToArray());
     }
 
     /// <inheritdoc />
