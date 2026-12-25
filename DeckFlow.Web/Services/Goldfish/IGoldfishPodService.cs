@@ -8,6 +8,13 @@ public interface IGoldfishPodService
     /// <summary>Loads and profiles a deck and its combos before simulation.</summary>
     Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Prepares the four deck lists in seat order.</summary>
+    Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources, CancellationToken cancellationToken = default);
+
+    /// <summary>Simulates the prepared decks in seat order.</summary>
+    Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Runs the requested games for a deck URL or pasted deck list.</summary>
     Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
         CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null);

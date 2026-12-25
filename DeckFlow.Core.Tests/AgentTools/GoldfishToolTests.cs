@@ -628,6 +628,12 @@ public sealed class GoldfishToolTests
         public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default) =>
             service.PrepareAsync(deckSource, commander, cancellationToken);
 
+        public Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources,
+            CancellationToken cancellationToken = default) => service.PrepareTableAsync(deckSources, cancellationToken);
+
+        public Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
+            CancellationToken cancellationToken = default) => throw new InvalidOperationException("The simulator must not start.");
+
         public Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
             CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>
             throw new InvalidOperationException("The simulator must not start.");

@@ -7,6 +7,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <param name="MedianFinalRound">Median final round across all games.</param>
 public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, double NoResultShare, double MedianFinalRound)
 {
+    /// <summary>Seed used for the table run.</summary>
+    public int Seed { get; init; }
+
     /// <summary>Context for the win rates and any overlapping intervals.</summary>
     public IReadOnlyList<string> Notes
     {

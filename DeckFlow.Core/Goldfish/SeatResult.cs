@@ -23,6 +23,15 @@ public sealed record SeatResult(
     IReadOnlyList<TableLoss> Losses,
     IReadOnlyList<string> UnmodelledCards)
 {
+    /// <summary>One-based position in the prepared table.</summary>
+    public int Position { get; init; }
+
+    /// <summary>Name of the commander or commanders.</summary>
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>Share of nonland card copies whose text was fully read.</summary>
+    public double ReadShare { get; init; }
+
     /// <summary>Wins clinched by this deck's combat damage or poison.</summary>
     public int CombatWins { get; init; }
 

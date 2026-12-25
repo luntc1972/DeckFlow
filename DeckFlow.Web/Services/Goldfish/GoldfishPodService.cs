@@ -75,6 +75,48 @@ public sealed class GoldfishPodService(
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources,
+        CancellationToken cancellationToken = default)
+    {
+        if (deckSources.Count != 4)
+        {
+            throw new ArgumentException("A goldfish table needs four decks.", nameof(deckSources));
+        }
+
+        string[] positions = ["first", "second", "third", "fourth"];
+        var prepared = new List<GoldfishPreparedDeck>(4);
+        for (int seat = 0; seat < deckSources.Count; seat++)
+        {
+            try
+            {
+                prepared.Add(await PrepareAsync(deckSources[seat], cancellationToken: cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new InvalidOperationException($"Could not load the {positions[seat]} deck: {exception.Message}", exception);
+            }
+        }
+
+        return prepared;
+    }
+
+    /// <inheritdoc />
+    public async Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        var decks = prepared.Select(deck => deck.Deck).ToArray();
+        var report = await Task.Run(() => TableSimulator.Run(decks, options, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var seats = report.Seats.Select((seat, position) => seat with
+        {
+            Position = position + 1,
+            Name = string.Join(" and ", decks[position].Commanders.Select(card => card.Name)),
+            ReadShare = decks[position].Coverage.Share,
+        }).ToArray();
+        return new GoldfishTableResult(report with { Seed = options.Seed, Seats = seats },
+            prepared.SelectMany(deck => deck.Warnings).Distinct().ToArray());
+    }
+
+    /// <inheritdoc />
     public async Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null,
         CancellationToken cancellationToken = default)
     {
