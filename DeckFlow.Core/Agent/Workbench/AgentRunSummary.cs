@@ -24,6 +24,9 @@ public sealed record AgentRunSummary
     /// <summary>Gets the current revision ID.</summary>
     public required Guid CurrentRevisionId { get; init; }
 
+    /// <summary>Gets the sealed run start time, if recorded.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
     /// <summary>Gets the stored run UpdatedAt timestamp.</summary>
     public DateTimeOffset LastActivity { get; init; }
 }

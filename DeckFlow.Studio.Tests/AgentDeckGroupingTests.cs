@@ -22,10 +22,32 @@ public sealed class AgentDeckGroupingTests
 
         var groups = AgentDeckGrouping.Build(rows, AgentDeckGroupMode.Type, AgentCardDetailState.Available);
 
-        Assert.Equal(new[] { "Commander", "Creature", "Land", "Type not available" },
+        Assert.Equal(new[] { "Commander", "Creature", "Land (front face)", "Type not available" },
             groups.Select(group => group.Title));
         Assert.Equal(new[] { 1, 3, 4, 2 }, groups.Select(group => group.Count));
         Assert.Equal("Bear", Assert.Single(groups[1].Rows).Name);
+    }
+
+    [Fact]
+    public void Build_SpellWithLandBackFace_LabelsEachLandCountAndKeepsOtherTitles()
+    {
+        var rows = new[]
+        {
+            Row("Forest", "Land", 4) with { Roles = [CutLabRoleKeys.Lands] },
+            Row("Bala Ged Recovery // Bala Ged Sanctuary", "Sorcery") with
+            {
+                Roles = [CutLabRoleKeys.Lands, CutLabRoleKeys.Recursion]
+            }
+        };
+
+        var byType = AgentDeckGrouping.Build(rows, AgentDeckGrouping.ParseMode("Type"), AgentCardDetailState.Available);
+        var byRole = AgentDeckGrouping.Build(rows, AgentDeckGrouping.ParseMode("Role"), AgentCardDetailState.Available);
+
+        Assert.Equal(new[] { "Sorcery", "Land (front face)" }, byType.Select(group => group.Title));
+        Assert.Equal(4, byType[1].Count);
+        Assert.Equal(new[] { "Lands (playable as a land)", "Recursion" }, byRole.Select(group => group.Title));
+        Assert.Equal(5, byRole[0].Count);
+        Assert.Equal("lands", CutLabRoleKeys.Lands);
     }
 
     /// <summary>Checks Core role order and distinct handling of Other and unavailable roles.</summary>

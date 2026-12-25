@@ -1,5 +1,6 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
+@using DeckFlow.Studio.Services.Agent
 @inject TimeProvider Clock
 @implements IDisposable
 
@@ -9,7 +10,11 @@
         <div class="run-heading">
             <button type="button" class="btn btn-link p-0 run-library-link" @onclick="OnOpenLibrary">Run library</button>
             <span aria-hidden="true">/</span>
-            <h1>@run.DisplayName</h1>
+            <h1 title="@run.RunId">@run.DisplayName</h1>
+            @if (Guid.TryParse(run.RunId, out var runGuid))
+            {
+                <small class="text-muted" title="@run.RunId">@AgentRunDisplayName.ShortId(runGuid)</small>
+            }
             <dl class="run-meta">
                 <div><dt class="visually-hidden">Mode</dt><dd>@AgentDisplayText.Format(run.Mode)</dd></div>
                 <div><dt class="visually-hidden">Revision</dt><dd>@run.CurrentRevisionLabel</dd></div>

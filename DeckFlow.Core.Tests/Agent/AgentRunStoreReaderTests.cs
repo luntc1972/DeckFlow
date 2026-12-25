@@ -180,8 +180,23 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(AgentWorkbenchRunState.Active, summary.State);
         Assert.Equal(state.CurrentRevisionId, summary.CurrentRevisionId);
         Assert.Equal(state.UpdatedAt, summary.LastActivity);
+        Assert.Equal((DateTimeOffset?)Now, summary.StartedAt);
         Assert.Null(summary.DisplayName);
         Assert.Null(summary.CommanderNames);
+    }
+
+    [Fact]
+    public void ListRuns_StoredSealHasNoStart_LeavesStartedAtNull()
+    {
+        CreateAuthorizedRun();
+        var statePath = Path.Combine(RunDirectory, "state.json");
+        var envelope = JsonNode.Parse(File.ReadAllBytes(statePath))!;
+        var payload = envelope["payload"]!;
+        payload["runSpec"]!["authorization"]!["budget"]!.AsObject().Remove("startedAt");
+        envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
+        File.WriteAllText(statePath, envelope.ToJsonString());
+
+        Assert.Null(Assert.Single(CreateReader().ListRuns().Runs).StartedAt);
     }
 
     /// <summary>Uses the reader's clock to report a run past its sealed deadline.</summary>

@@ -207,7 +207,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         var page = Render<AgentWorkbench>();
         AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
-        Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent);
+        Assert.Equal("Run " + run.RunId.ToString("N")[..8], page.Find("h1").TextContent);
         Assert.Contains("Island", page.Find("#workbench-deck").TextContent);
         Assert.Equal(new[] { historyFailure, detailFailure }.Distinct(),
             page.FindAll("[role='alert']").Select(alert => alert.TextContent.Trim()));
@@ -215,13 +215,13 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Assert.DoesNotContain("No revisions to display.", page.Markup);
 
         Navigate(other.RunId);
-        page.WaitForAssertion(() => Assert.Equal(other.RunId.ToString(), page.Find("h1").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("Run " + other.RunId.ToString("N")[..8], page.Find("h1").TextContent));
         Assert.Empty(page.FindAll("[role='alert']"));
 
         service.HistoryFailure = null;
         service.DetailFailure = null;
         Navigate(run.RunId);
-        page.WaitForAssertion(() => Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("Run " + run.RunId.ToString("N")[..8], page.Find("h1").TextContent));
         Assert.Empty(page.FindAll("[role='alert']"));
     }
 
@@ -696,7 +696,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         Navigate(runA.RunId);
         var page = Render<AgentWorkbench>();
         AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
-        Assert.Equal(runA.RunId.ToString(), page.Find("h1").TextContent);
+        Assert.Equal("Run " + runA.RunId.ToString("N")[..8], page.Find("h1").TextContent);
         try
         {
             await page.InvokeAsync(reservation.Dispose).WaitAsync(TestTimeout);
@@ -744,14 +744,14 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             await refreshGate.Entered.Task.WaitAsync(TestTimeout);
             if (!failFirst)
             {
-                page.WaitForAssertion(() => Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent));
+                page.WaitForAssertion(() => Assert.Equal("Run " + run.RunId.ToString("N")[..8], page.Find("h1").TextContent));
             }
 
             var refresh = Task.CompletedTask;
             await page.InvokeAsync(() => { refresh = page.Instance.CompletionRefresh; }).WaitAsync(TestTimeout);
             refreshGate.Release.SetResult();
             await refresh.WaitAsync(TestTimeout);
-            page.WaitForAssertion(() => Assert.Equal(run.RunId.ToString(), page.Find("h1").TextContent));
+            page.WaitForAssertion(() => Assert.Equal("Run " + run.RunId.ToString("N")[..8], page.Find("h1").TextContent));
             Assert.Empty(page.FindComponents<AgentCliFailureNotice>());
             Assert.DoesNotContain("Still running:", page.Markup);
             Assert.Equal(2, service.Count(run.RunId));
@@ -884,7 +884,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
     {
         if (failure is null)
         {
-            Assert.Equal(runId.ToString(), page.Find("h1").TextContent);
+            Assert.Equal("Run " + runId.ToString("N")[..8], page.Find("h1").TextContent);
             Assert.Empty(page.FindComponents<AgentCliFailureNotice>());
         }
         else

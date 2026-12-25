@@ -31,7 +31,7 @@ internal static class AgentDeckGrouping
                 .Append(CutLabRoleKeys.Residual);
             foreach (var key in roleKeys)
             {
-                AddGroup(groups, CutLabRoleAssigner.RoleDisplayLabels[key],
+                AddGroup(groups, key == CutLabRoleKeys.Lands ? "Lands (playable as a land)" : CutLabRoleAssigner.RoleDisplayLabels[key],
                     ordered.Where(row => row.Roles?.Contains(key, StringComparer.Ordinal) == true));
             }
 
@@ -57,7 +57,7 @@ internal static class AgentDeckGrouping
             var main = ordered.Where(row => !IsCommander(row)).ToArray();
             foreach (var type in CutLabRoleAssigner.TypeGroupOrder)
             {
-                AddGroup(groups, type, main.Where(row =>
+                AddGroup(groups, type == "Land" ? "Land (front face)" : type, main.Where(row =>
                     string.Equals(row.TypeGroup, type, StringComparison.OrdinalIgnoreCase)));
             }
 

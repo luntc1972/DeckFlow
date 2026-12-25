@@ -37,29 +37,64 @@ public sealed class AgentRunLibraryTests : BunitContext
     {
         using var folder = new RunFolder();
         ConfigureStore(folder);
-        var clock = new ManualAgentTimeProvider();
+        var clock = new ManualAgentTimeProvider { Zone = TimeZoneInfo.Utc };
         var runner = new FakeAgentCliRunner();
         Services.AddSingleton<TimeProvider>(clock);
         Services.AddSingleton<IAgentCliRunner>(runner);
         var store = CreateStore(folder, clock);
-        var older = CreateRun(store, clock, Guid.NewGuid());
-        clock.Advance(TimeSpan.FromMinutes(1));
-        var newer = CreateRun(store, clock, Guid.NewGuid());
+        var older = CreateRun(store, clock, Guid.Parse("deadbeef-0000-0000-0000-000000000001"));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var newer = CreateRun(store, clock, Guid.Parse("cafefeed-0000-0000-0000-000000000002"));
         runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(older.RunId, older.CurrentRevisionId)));
 
         var page = OpenWorkbench();
         Assert.Equal(new[] { RunLink(newer.RunId), RunLink(older.RunId) },
             page.FindAll(".run-library a").Select(link => link.GetAttribute("href")));
         AssertNoPreview(page);
+        const string label = "Tune · 1970-01-01 00:00";
         var olderLink = page.Find($".run-library a[href='{RunLink(older.RunId)}']");
+        var newerLink = page.Find($".run-library a[href='{RunLink(newer.RunId)}']");
+        Assert.Equal(label, olderLink.TextContent);
+        Assert.Equal(label, newerLink.TextContent);
+        Assert.Equal(older.RunId.ToString("D"), olderLink.GetAttribute("title"));
+        Assert.Equal(newer.RunId.ToString("D"), newerLink.GetAttribute("title"));
+        Assert.Equal("deadbeef", page.Find($".run-library small[title='{older.RunId:D}']").TextContent);
+        Assert.Equal("cafefeed", page.Find($".run-library small[title='{newer.RunId:D}']").TextContent);
         var href = Assert.IsType<string>(olderLink.GetAttribute("href"));
         Assert.EndsWith($"?run={older.RunId:D}", href);
         await DisposeComponentsAsync();
 
         var reopened = OpenWorkbench(href);
         Assert.EndsWith($"/{href}", Navigation.Uri);
+        var heading = reopened.Find("h1");
+        Assert.Equal(label, heading.TextContent);
+        Assert.Equal(older.RunId.ToString("D"), heading.GetAttribute("title"));
+        Assert.Equal("deadbeef", reopened.Find($".run-heading small[title='{older.RunId:D}']").TextContent);
         Assert.Contains("Island", reopened.Find("#workbench-deck").TextContent);
         Assert.Equal(older.RunId, Assert.Single(runner.Invocations).RunId);
+    }
+
+    [Fact]
+    public void RunHeader_DirectStoredRunUrl_ShowsDerivedLabelAndRunId()
+    {
+        using var folder = new RunFolder();
+        ConfigureStore(folder);
+        var clock = new ManualAgentTimeProvider
+        {
+            Zone = TimeZoneInfo.CreateCustomTimeZone("UTC+03:00", TimeSpan.FromHours(3), "UTC+03:00", "UTC+03:00")
+        };
+        var runner = new FakeAgentCliRunner();
+        Services.AddSingleton<TimeProvider>(clock);
+        Services.AddSingleton<IAgentCliRunner>(runner);
+        var run = CreateRun(CreateStore(folder, clock), clock, Guid.Parse("1234abcd-0000-0000-0000-000000000001"));
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(run.RunId, run.CurrentRevisionId)));
+
+        var page = OpenWorkbench(RunLink(run.RunId));
+
+        var heading = page.Find("h1");
+        Assert.Equal("Tune · 1970-01-01 03:00", heading.TextContent);
+        Assert.Equal(run.RunId.ToString("D"), heading.GetAttribute("title"));
+        Assert.Equal("1234abcd", page.Find($".run-heading small[title='{run.RunId:D}']").TextContent);
     }
 
     /// <summary>Shows the empty guidance for a configured CLI with no stored runs.</summary>

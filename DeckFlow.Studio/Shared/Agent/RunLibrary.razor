@@ -1,5 +1,6 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
+@using DeckFlow.Studio.Services.Agent
 @inject TimeProvider Clock
 
 <section aria-labelledby="run-library-heading">
@@ -53,7 +54,11 @@
             @foreach (var run in VisibleRuns)
             {
                 <li>
-                    <a href="@($"agent-workbench?run={Uri.EscapeDataString(run.RunId)}")">@run.DisplayName</a>
+                    <a href="@($"agent-workbench?run={Uri.EscapeDataString(run.RunId)}")" title="@run.RunId">@run.DisplayName</a>
+                    @if (Guid.TryParse(run.RunId, out var runGuid))
+                    {
+                        <small class="text-muted" title="@run.RunId">@AgentRunDisplayName.ShortId(runGuid)</small>
+                    }
                     <span>@string.Join(", ", run.Commanders) · @AgentDisplayText.Format(run.Mode) · @run.CurrentRevisionLabel · @run.State</span>
                     <time datetime="@run.LastActivity.ToString("O")">@(run.LastActivityLabel ?? AgentRunClockText.FormatLocalTime(run.LastActivity, Clock.GetUtcNow(), Clock.LocalTimeZone))</time>
                     @if (run.StaleSince is { } staleSince)

@@ -18,6 +18,7 @@ namespace DeckFlow.Studio.Services.Agent;
 /// <param name="timeProvider">Supplies the current time.</param>
 /// <param name="storeReader">Reads committed reservations for exhausted runs.</param>
 /// <param name="logger">Reports failed reads of budget timing data.</param>
+/// <param name="services">Provides the scoped cache populated by the run service.</param>
 public sealed class AgentWorkbenchCoordinator(
     IAgentRunService runs,
     IAgentObservationService observations,
@@ -28,8 +29,10 @@ public sealed class AgentWorkbenchCoordinator(
     AgentCliInFlightRegistry inFlight,
     TimeProvider timeProvider,
     AgentRunStoreReader storeReader,
-    ILogger<AgentWorkbenchCoordinator> logger)
+    ILogger<AgentWorkbenchCoordinator> logger,
+    IServiceProvider? services = null)
 {
+    private readonly AgentRunReadCache? _readCache = services?.GetService<AgentRunReadCache>();
     private readonly ConcurrentDictionary<string, RunSummary> _library = new();
     private readonly ConcurrentDictionary<string, RunView> _runs = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _readGates = new();
@@ -137,7 +140,8 @@ public sealed class AgentWorkbenchCoordinator(
         }
 
         var library = result.Value?.Select(run => new RunSummary(run.RunId.ToString(),
-            run.DisplayName ?? run.RunId.ToString(), run.CommanderNames ?? [], run.Mode,
+            AgentRunDisplayName.Format(run.RunId, run.CommanderNames, run.Mode, run.StartedAt, timeProvider.LocalTimeZone, run.DisplayName),
+            run.CommanderNames ?? [], run.Mode,
             RevisionLabel(run.CurrentRevisionId, KnownRevisionLabel(GetSnapshot(run.RunId.ToString()), run.CurrentRevisionId)),
             AgentDisplayText.Format(run.State), run.LastActivity)
         {
@@ -355,9 +359,14 @@ public sealed class AgentWorkbenchCoordinator(
         string ProposalLabel(Guid id) => RevisionLabel(id, HistoryLabel(history.Value, id),
             LineageLabel(revisionDetail, id) ?? (id == proposal?.BaseRevisionId
                 ? previousProposal?.BaseRevisionLabel : previousProposal?.CandidateRevisionLabel));
+        var commanders = summary?.Commanders ?? cards.Where(card => card.Zone == AgentZone.CommandZone).Select(card => card.Name).ToArray();
+        var startedAt = _readCache is not null
+            && _readCache.TryGet<AgentRunSpec>(status.RunId, AgentRunService.SettingsKind, out var spec, out _)
+            ? spec.Authorization.Budget.StartedAt : default;
         var snapshot = new AgentWorkbenchSnapshot(false,
-            new(runId, summary?.DisplayName ?? runId,
-                summary?.Commanders ?? cards.Where(card => card.Zone == AgentZone.CommandZone).Select(card => card.Name).ToArray(),
+            new(runId, summary?.DisplayName ?? AgentRunDisplayName.Format(status.RunId, commanders, status.Mode,
+                startedAt == default ? null : startedAt, timeProvider.LocalTimeZone),
+                commanders,
                 status.Mode, Label(status.Status.CurrentRevisionId), cards.Sum(card => card.Quantity), DeckLegality.CommanderDeckSize,
                 AgentDisplayText.Format(status.Status.State), AgentDisplayText.Format(status.KnowledgeSource), AutonomyLabel, status.Pool),
             cards, MapProposal(proposal, status.Status.CurrentRevisionId, changes, previous?.ProposalDeck ?? deck ?? [], ProposalLabel),

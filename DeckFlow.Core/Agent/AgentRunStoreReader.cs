@@ -495,6 +495,7 @@ public sealed class AgentRunStoreReader
                         .ToArray()
                     : null);
 
+            var startedAt = state.RunSpec.Authorization.Budget.StartedAt;
             runs.Add(new AgentRunSummary
             {
                 RunId = state.RunId,
@@ -503,6 +504,7 @@ public sealed class AgentRunStoreReader
                 State = AgentRunBudgetRule.GetRunState(state, readAt),
                 CommanderNames = commanderNames,
                 CurrentRevisionId = state.CurrentRevisionId,
+                StartedAt = startedAt == default ? null : startedAt,
                 LastActivity = state.UpdatedAt,
             });
             return null;
