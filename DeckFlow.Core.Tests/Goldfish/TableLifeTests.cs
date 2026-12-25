@@ -99,6 +99,65 @@ public sealed class TableLifeTests
         Assert.Equal(new[] { 40d, 40d, 40d, 37d }, game.Seats.Select(seat => seat.Life).ToArray());
     }
 
+    /// <summary>A seat that decks itself while resolving a spell keeps its cards until its turn finishes.</summary>
+    [Fact]
+    public void LethalCastStopsFurtherCastsAndDefersCardRemoval()
+    {
+        GoldfishCard lethal = Creature("Lethal draw", 1, new Effect(EffectKind.Draw, Trigger.Resolution, 60));
+        GoldfishCard followup = Creature("Follow-up", 1);
+        GoldfishDeck[] decks = Create(lethal);
+        decks[2] = new GoldfishDeck([lethal], Enumerable.Repeat(followup, 60).ToArray(), []);
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true });
+        TableGame.Seat caster = game.Seats[2];
+        AddCreature(caster, Creature("First permanent", 1));
+        AddCreature(caster, Creature("Second permanent", 1));
+        AddCreature(caster, Creature("Third permanent", 1));
+
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                Assert.Same(caster, active);
+                active.Player.PlayOwnTurn();
+
+                Assert.Equal(new TableLoss(TableLossCause.EmptyLibrary, null, 1), caster.Loss);
+                Assert.Equal(4, caster.Player.Board.Count);
+                Assert.Contains(caster.Player.Board, permanent => permanent.Card == lethal);
+                Assert.Equal(60, caster.Player.Hand.Count);
+            }
+            else if (game.Turn == 2)
+            {
+                Assert.Empty(caster.Player.Board);
+                Assert.Empty(caster.Player.Hand);
+            }
+        });
+
+        Assert.True(game.Turn >= 2);
+    }
+
+    /// <summary>Life paid for a spell queues an opponent's trigger until normal resolution.</summary>
+    [Fact]
+    public void ManaPaymentDefersOpponentLifeLostTrigger()
+    {
+        TableGame game = Scripted();
+        TableGame.Seat listener = game.Seats[0];
+        var gain = new Effect(EffectKind.LifeGain, Trigger.OpponentLifeLost, 2);
+        AddCreature(listener, Creature("Life listener", 1, gain));
+
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                Assert.True(active.Player.Mana.Pay(new Cost { Life = 3 }));
+                Assert.Equal(37d, active.Life);
+                Assert.Equal(40d, listener.Life);
+
+                active.Player.Fire(Trigger.CreatureCast);
+                Assert.Equal(42d, listener.Life);
+            }
+        });
+    }
+
     /// <summary>The remaining seat can die from its own trigger before the table declares a winner.</summary>
     [Fact]
     public void SurvivingTriggerResolvesBeforeFinalOutcome()

@@ -29,7 +29,11 @@ public sealed class TableSimulatorTests
             }
         });
 
-        GoldfishCard commander = Creature("Seat two drain commander", 1, new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40));
+        GoldfishCard commander = Creature("Seat two drain commander", 1, new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40)) with
+        {
+            CastingCost = new Cost { Generic = 2 },
+            ManaValue = 2,
+        };
         TableReport report = TableSimulator.Run(Create(commander), Options);
 
         Assert.Equal(100, report.Games);
@@ -37,7 +41,8 @@ public sealed class TableSimulatorTests
         Assert.Equal(100, report.Seats[2].DrainWins);
         Assert.Equal(1d, report.Seats[2].WinRate);
         Assert.Equal(0d, report.NoResultShare);
-        Assert.Equal(1d, report.MedianFinalRound);
+        Assert.Equal(2d, report.MedianFinalRound);
+        Assert.Equal(2d, report.Seats[2].MedianWinTurn);
         foreach (int position in new[] { 0, 1, 3 })
         {
             Assert.Equal(new TableLoss(TableLossCause.Drain, 2, 100), Assert.Single(report.Seats[position].Losses));
