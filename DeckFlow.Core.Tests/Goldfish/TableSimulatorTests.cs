@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using DeckFlow.Core.Goldfish;
 using Xunit;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
@@ -47,6 +49,41 @@ public sealed class TableSimulatorTests
         {
             Assert.Equal(new TableLoss(TableLossCause.Drain, 2, 100), Assert.Single(report.Seats[position].Losses));
         }
+    }
+
+    /// <summary>The last seat standing after the other seats run out of cards has a reported win method.</summary>
+    [Fact]
+    public void WinMethodsAccountForEmptyLibraryWins()
+    {
+        GoldfishCard drawer = Creature("Heavy drawer", 0, new Effect(EffectKind.Draw, Trigger.TurnStart, 10)) with
+        {
+            CastingCost = new Cost { Generic = 1 },
+            ManaValue = 1,
+        };
+        GoldfishDeck[] decks = Create();
+        foreach (int position in new[] { 0, 1, 3 })
+        {
+            decks[position] = new GoldfishDeck([drawer], decks[position].Library, []);
+        }
+
+        TableReport report = TableSimulator.Run(decks, Options);
+
+        AssertWinMethodsAccountForWins(report);
+    }
+
+    /// <summary>Combat wins are included in the reported win methods.</summary>
+    [Fact]
+    public void WinMethodsAccountForCombatWins()
+    {
+        GoldfishCard commander = Creature("Seat two combat commander", 40) with
+        {
+            CastingCost = new Cost { Generic = 2 },
+            ManaValue = 2,
+        };
+        TableReport report = TableSimulator.Run(Create(commander), Options);
+
+        Assert.True(report.Seats.Sum(seat => seat.CombatWins) > 0);
+        AssertWinMethodsAccountForWins(report);
     }
 
     /// <summary>One deck's extra choices leave the order, libraries and choices of the others identical.</summary>
@@ -116,6 +153,17 @@ public sealed class TableSimulatorTests
         });
         Assert.Contains("25% is an even share.", first.Notes);
         Assert.Contains("The run does not separate decks 1 and 2 because their intervals overlap.", first.Notes);
+    }
+
+    private static void AssertWinMethodsAccountForWins(TableReport report)
+    {
+        Assert.Contains(report.Seats, seat => seat.Wins > 0);
+        int[] winsByMethod = GoldfishTableReportText.Format(report).Split('\n')
+            .Where(line => line.StartsWith("Wins by method: ", StringComparison.Ordinal))
+            .Select(line => Regex.Matches(line, "[0-9]+").Sum(count => int.Parse(count.Value, CultureInfo.InvariantCulture)))
+            .ToArray();
+
+        Assert.Equal(report.Seats.Select(seat => seat.Wins).ToArray(), winsByMethod);
     }
 
     private static (int[] Order, string[][] Libraries, int[][] Choices) Snapshot(int extraChoices)
