@@ -94,7 +94,8 @@ public static class TableSimulator
             ReadShare = decks[position].Coverage.Share,
         }).ToArray();
         return new TableReport(options.Games, Array.AsReadOnly(results), (double)noResult / options.Games,
-            GoldfishStatistics.Quantile(rounds, options.Games, .5)) { Seed = options.Seed };
+            GoldfishStatistics.Quantile(rounds, options.Games, .5))
+        { Seed = options.Seed };
     }
 
     private static IReadOnlyList<string> Unmodelled(GoldfishDeck deck) => Array.AsReadOnly(deck.Commanders.Concat(deck.Library)
