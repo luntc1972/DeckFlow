@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 
@@ -11,23 +12,36 @@ internal static partial class TableCounterspell
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
 
-    internal static bool CannotBeCountered(GoldfishCard spell) => spell.OracleText.Replace('’', '\'').Split('\n', '.')
-        .Select(line => line.Trim())
-        .Any(line => line.StartsWith("this spell can't be countered", StringComparison.OrdinalIgnoreCase)
-            || line.StartsWith(spell.Name + " can't be countered", StringComparison.OrdinalIgnoreCase));
+    private sealed record Profile(bool IsCounter, bool CannotBeCountered, Match? Wording);
 
-    internal static bool IsCounter(GoldfishCard card) =>
-        !card.IsPermanent
-        && (card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
+    private static readonly ConditionalWeakTable<GoldfishCard, Lazy<Profile>> Profiles = new();
 
-    private static Match? Read(GoldfishCard card) => card.OracleText.Split('\n', '.')
-        .Select(line => Wording().Match(line.Trim())).FirstOrDefault(match => match.Success);
+    private static Profile GetProfile(GoldfishCard card) =>
+        Profiles.GetValue(card, static key => new Lazy<Profile>(() => ReadProfile(key))).Value;
 
-    internal static bool IsSupported(GoldfishCard card) => card.Types.HasFlag(CardType.Instant) && Read(card) is not null;
+    private static Profile ReadProfile(GoldfishCard card)
+    {
+        bool isCounter = !card.IsPermanent
+            && (card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
+        bool cannotBeCountered = card.OracleText.Replace('’', '\'').Split('\n', '.')
+            .Select(line => line.Trim())
+            .Any(line => line.StartsWith("this spell can't be countered", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith(card.Name + " can't be countered", StringComparison.OrdinalIgnoreCase));
+        Match? wording = card.Types.HasFlag(CardType.Instant)
+            ? card.OracleText.Split('\n', '.').Select(line => Wording().Match(line.Trim())).FirstOrDefault(match => match.Success)
+            : null;
+        return new Profile(isCounter, cannotBeCountered, wording);
+    }
+
+    internal static bool CannotBeCountered(GoldfishCard spell) => GetProfile(spell).CannotBeCountered;
+
+    internal static bool IsCounter(GoldfishCard card) => GetProfile(card).IsCounter;
+
+    internal static bool IsSupported(GoldfishCard card) => GetProfile(card).Wording is not null;
 
     internal static bool Matches(GoldfishCard card, GoldfishCard spell)
     {
-        if (!card.Types.HasFlag(CardType.Instant) || Read(card) is not { } match)
+        if (GetProfile(card).Wording is not { } match)
         {
             return false;
         }
