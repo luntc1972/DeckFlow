@@ -197,9 +197,16 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
     private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1) =>
         cost.Generic + cost.Symbols.Count + tax <= Total()
-        && ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost,
-            _spent.AsSpan(0, _sourceCount), life, tax)
-        && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources));
+        && ((ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent.AsSpan(0, _sourceCount), life, tax)
+                && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources)))
+            || (player.Driver is TableGame.Seat && reserve is not null && TryPayWithReserve(cost, reserve, tax, life, manaSources)));
+
+    private bool TryPayWithReserve(Cost cost, Cost reserve, int tax, int life, int manaSources)
+    {
+        int count = manaSources < 0 ? _sourceCount : manaSources;
+        Array.Clear(_spent, count, _sourceCount - count);
+        return ManaPayment.TryPayWithReserve(_sources.AsSpan(0, count), cost, reserve, _spent.AsSpan(0, count), life, tax);
+    }
 
     private bool LeavesAnswer(Cost cost, int life, int manaSources)
     {
