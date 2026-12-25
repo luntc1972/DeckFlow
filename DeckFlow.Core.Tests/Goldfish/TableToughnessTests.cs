@@ -46,7 +46,7 @@ public sealed class TableToughnessTests
         GoldfishPlayer player = Scripted().Seats[2].Player;
         player.Board.Add(new Permanent(banner, -1, -1, false, false, 0));
 
-        GoldfishEffects.Apply(player, tokens, Trigger.Resolution);
+        GoldfishEffects.Apply(player, tokens, Trigger.Resolution, null);
         Permanent[] creatures = player.Board.Where(permanent => permanent.Creature).ToArray();
         Assert.Equal(2, creatures.Length);
         Assert.All(creatures, creature =>
@@ -54,7 +54,7 @@ public sealed class TableToughnessTests
             Assert.Equal(3, GoldfishEffects.Power(player, creature));
             Assert.Equal(3, GoldfishEffects.Toughness(player, creature));
         });
-        GoldfishEffects.Apply(player, surge, Trigger.Resolution);
+        GoldfishEffects.Apply(player, surge, Trigger.Resolution, null);
         Assert.All(creatures, creature =>
         {
             Assert.Equal(4, GoldfishEffects.Power(player, creature));

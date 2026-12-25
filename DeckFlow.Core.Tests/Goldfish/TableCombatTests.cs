@@ -197,8 +197,14 @@ public sealed class TableCombatTests
     {
         var card = new GoldfishCard
         {
-            IsCreature = true, IsPermanent = true, IsEvasive = evasive, HasVigilance = vigilance, Effects = effects ?? [],
-            TableToughness = toughness, Power = power, Name = "Scripted creature",
+            IsCreature = true,
+            IsPermanent = true,
+            IsEvasive = evasive,
+            HasVigilance = vigilance,
+            Effects = effects ?? [],
+            TableToughness = toughness,
+            Power = power,
+            Name = "Scripted creature",
         };
         var permanent = new Permanent(card, id, -1, false, false, power);
         game.Seats[seat].Player.Board.Add(permanent);

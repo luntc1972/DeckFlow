@@ -154,6 +154,46 @@ public sealed class TableRemovalTests
         });
     }
 
+    [Fact]
+    public void CastsPermanentsWithUnreadRemovalWithoutLegalTargets()
+    {
+        GoldfishDeck profile = Profile(
+            Card("Envoy", "Creature — Scout", "When this creature enters, destroy up to one target artifact or enchantment.", "{1}", 1)
+                with { Power = "2", Toughness = "2" },
+            Card("Survey Ship", "Artifact — Spacecraft", "Station\nWhen this spacecraft attacks, destroy target enchantment.", "{1}", 1),
+            Card("Warden", "Legendary Creature — Scout", "When this creature enters, destroy target enchantment.", "{1}", 1)
+                with { Power = "2", Toughness = "2" });
+        GoldfishCard creature = profile.Library.Single(card => card.Name == "Envoy");
+        GoldfishCard spacecraft = profile.Library.Single(card => card.Name == "Survey Ship");
+        GoldfishCard commander = profile.Library.Single(card => card.Name == "Warden");
+        GoldfishDeck[] decks = Create();
+        decks[2] = Deck([commander], [creature, spacecraft, Land, Land, Land]);
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true });
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1 || seat.Position != 2)
+            {
+                return;
+            }
+
+            seat.Player.Hand.Clear();
+            seat.Player.Hand.Add(1);
+            seat.Player.Hand.Add(2);
+            seat.Player.EnterLand(3, false);
+            seat.Player.EnterLand(4, false);
+            seat.Player.EnterLand(5, false);
+
+            while (seat.Player.Policy.CastNext())
+            {
+            }
+
+            Assert.Contains(seat.Player.Board, permanent => permanent.Card == creature);
+            Assert.Contains(seat.Player.Board, permanent => permanent.Card == spacecraft);
+            Assert.Contains(seat.Player.Board, permanent => permanent.Card == commander);
+        });
+    }
+
     private static GoldfishCard Removal(string text) =>
         Profile(Card("Table interaction", "Instant", text, "{1}", 1)).Library.Single(card => card.Name == "Table interaction");
 
