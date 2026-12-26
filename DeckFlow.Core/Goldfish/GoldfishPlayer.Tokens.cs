@@ -11,10 +11,9 @@ internal sealed partial class GoldfishPlayer
         new(new Cost { Generic = 2 }, ResultAmount: 1, Limit: 5),
         new(new Cost { Generic = 2 }, ResultAmount: 3),
         new(new Cost { Generic = 1 }, ResultAmount: 1),
-        new(new Cost(), ResultAmount: 1),
     ];
 
-    private readonly int[] _tokens = new int[TokenUses.Length];
+    private readonly int[] _tokens = new int[(int)GoldfishTokenType.Treasure + 1];
 
     internal int TokenCount(GoldfishTokenType type) => _tokens[(int)type];
 

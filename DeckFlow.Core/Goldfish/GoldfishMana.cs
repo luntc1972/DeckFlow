@@ -165,7 +165,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
                 continue;
             }
 
-            int lifeLoss = GoldfishPolicy.LifeLoss(player, card, player.IsCommander(id));
+            int lifeLoss = GoldfishPolicy.LifeLoss(player, id);
             if (life < lifeLoss)
             {
                 continue;
@@ -217,7 +217,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         foreach (int id in rituals)
         {
             if (player.Driver.Finished || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
-                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, player.Card(id), player.IsCommander(id)))
+                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, id))
                 || !player.Cast(id))
             {
                 return false;

@@ -63,7 +63,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     }
 
     internal void Enqueue(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int index, GoldfishPlayer.Permanent? subject, int amount,
-        bool opponentCast = false, int? casterPosition = null)
+        int? casterPosition = null)
     {
         if (shared && !HasRoom)
         {
@@ -81,7 +81,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             path = ancestor.Parent;
         }
 
-        if (opponentCast && _castDepth > 0)
+        if (casterPosition is not null && _castDepth > 0)
         {
             // Why: A cast can queue reactions before its payment, answers and combo step have settled.
             (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1, casterPosition));

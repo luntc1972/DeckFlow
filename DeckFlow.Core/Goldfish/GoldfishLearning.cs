@@ -6,7 +6,6 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
     internal const int ChoosingStart = 2_000_000;
     internal const int ComparisonStart = 3_000_000;
     internal const int RoundLimit = 3;
-    private const int ChoiceStream = 6;
     private const int PracticeBatch = 4096;
 
     private readonly GoldfishLearnFeatures _features = new(deck.Commanders.Concat(deck.Library).Select(card => card.Name));
@@ -108,7 +107,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
                 for (int i = 0; i < count; i++)
                 {
                     int game = start + i;
-                    var recorder = new GoldfishRecorder(PodRules.Stream(options.Seed, game, ChoiceStream), policy);
+                    var recorder = new GoldfishRecorder(PodRules.Stream(options.Seed, game, PodRules.ChoiceStream), policy);
                     var original = games.Play(game, recorder, ct);
                     if (recorder.Sample is not { } decision)
                     {

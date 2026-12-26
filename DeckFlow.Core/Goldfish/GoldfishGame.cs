@@ -23,16 +23,16 @@ internal sealed class GoldfishGame : IGoldfishDriver
         _health = health;
         _wipeProbe = wipeProbe;
         _chooser = chooser;
-        Random policy = PodRules.Stream(seed, game, 1);
+        Random policy = PodRules.Stream(seed, game, PodRules.PolicyStream);
         _playerSeat = script?.PlayerSeat ?? policy.Next(PodRules.Rivals + 1);
         Rivals = new GoldfishRival[PodRules.Rivals];
         for (int i = 0; i < Rivals.Length; i++)
         {
-            Rivals[i] = new GoldfishRival(lineup?[i] ?? profile, PodRules.Stream(seed, game, i + 2), i, script, rivalDelay);
+            Rivals[i] = new GoldfishRival(lineup?[i] ?? profile, PodRules.Stream(seed, game, i + PodRules.FirstRivalStream), i, script, rivalDelay);
         }
 
-        _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy,
-            PodRules.StreamSeed(seed, game, 7), script, health: health, playLeftovers: playLeftovers, chooser: chooser);
+        _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, PodRules.DeckStream), policy,
+            PodRules.StreamSeed(seed, game, PodRules.ApproximationStream), script, health: health, playLeftovers: playLeftovers, chooser: chooser);
     }
 
     private readonly GoldfishHealthRecorder? _health;
@@ -642,7 +642,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
         rival.TakeTurn();
         if (rival.Alive && _player is { HasOpponentCastEvents: true } playerWithCastEvents)
         {
-            playerWithCastEvents.RivalCastsSpells();
+            // Why: One-deck games model one spell on each living rival's turn because those rivals have no decks.
+            playerWithCastEvents.Fire(Trigger.OpponentCastsSpell);
             if (Finished || !rival.Alive)
             {
                 return;

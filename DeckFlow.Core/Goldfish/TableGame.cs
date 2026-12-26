@@ -4,9 +4,6 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class TableGame
 {
-    private const int OrderStream = 16;
-    private const int FirstDeckStream = 17;
-
     internal readonly record struct LifeChange(int Seat, double Amount, int? Source, TableLossCause Cause);
 
     internal sealed class Seat : IGoldfishDriver
@@ -17,9 +14,9 @@ internal sealed partial class TableGame
         {
             _game = game;
             Position = position;
-            int stream = FirstDeckStream + position * 2;
+            int stream = PodRules.FirstTableDeckStream + position * 2;
             Player = new GoldfishPlayer(this, deck, PodRules.Stream(seed, index, stream), PodRules.Stream(seed, index, stream + 1),
-                PodRules.StreamSeed(seed, index, 25 + position), script, game._queue);
+                PodRules.StreamSeed(seed, index, PodRules.FirstTableApproximationStream + position), script, game._queue);
         }
 
         internal int Position { get; }
@@ -156,7 +153,6 @@ internal sealed partial class TableGame
     internal sealed record Placement(int Seat, string CardName, bool Present);
 
     internal const int EarlyDrawCount = 6;
-    private const int PlacementStream = 29;
     private readonly (Placement Request, int Seed, int Game)? _placement;
     private readonly GoldfishTriggerQueue _queue;
     private readonly bool _hasOpponentCastEvents;
@@ -182,7 +178,7 @@ internal sealed partial class TableGame
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
         if (order is null)
         {
-            PodRules.Stream(seed, index, OrderStream).Shuffle(Order);
+            PodRules.Stream(seed, index, PodRules.TableOrderStream).Shuffle(Order);
         }
     }
 
@@ -298,7 +294,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
-            Random random = PodRules.Stream(seed, game, PlacementStream);
+            Random random = PodRules.Stream(seed, game, PodRules.TablePlacementStream);
             // Why: The library's low indices are drawn last. An odd movable count rounds down.
             int target = placement.Present
                 ? random.Next(library.Length - EarlyDrawCount, library.Length)

@@ -17,7 +17,7 @@ public static class GoldfishReadingDescription
     private static string DescribeApproximation(GoldfishReading reading)
     {
         var effects = reading.Effects.Where(effect => effect.Kind is EffectKind.Investigate or EffectKind.Food or EffectKind.Blood or EffectKind.SpellsCostLess
-            || effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell);
+            || GoldfishEffects.RequiresApproximation(effect.Trigger));
         return $"“{reading.Line}” is approximate. {reading.Reason}"
             + string.Concat(effects.Select(effect => $" {Action(effect)} {Timing(effect)}."));
     }

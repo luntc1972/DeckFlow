@@ -211,6 +211,9 @@ internal static class GoldfishEffects
         creature.Power += amount;
     }
 
+    internal static bool RequiresApproximation(Trigger trigger) =>
+        trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell;
+
     internal static bool Matches(Trigger ability, Trigger trigger) =>
         ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
         || (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);

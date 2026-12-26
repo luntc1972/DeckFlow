@@ -7,11 +7,13 @@ internal sealed record GoldfishApproximation(
 
     internal int MaximumBase => (int)decimal.Ceiling(Base);
 
-    internal int MaximumLifeLoss => Chance == 0 ? 0 : PerInput > 0 ? 10 : MaximumBase;
+    internal const int AmountCap = 10;
+
+    internal int MaximumLifeLoss => Chance == 0 ? 0 : PerInput > 0 ? AmountCap : MaximumBase;
 
     internal int Resolve(int input, Random random)
     {
-        decimal amount = Math.Min(10m, Base + PerInput * input);
+        decimal amount = Math.Min(AmountCap, Base + PerInput * input);
         if (Chance == 0 || (Chance < 1 && random.NextDouble() >= (double)Chance))
         {
             return 0;

@@ -5,29 +5,14 @@ internal enum GoldfishThreat { AfterWipe, AfterRemoval, AfterCounterspell, Rival
 internal sealed class GoldfishSituation
 {
     private int _ownTurns;
+    private int _endedTurn;
     private int _wipeUntil;
     private int _removalUntil;
     private int _counterUntil;
 
     internal void StartTurn() => _ownTurns++;
 
-    internal void EndTurn()
-    {
-        if (_wipeUntil == _ownTurns)
-        {
-            _wipeUntil = 0;
-        }
-
-        if (_removalUntil == _ownTurns)
-        {
-            _removalUntil = 0;
-        }
-
-        if (_counterUntil == _ownTurns)
-        {
-            _counterUntil = 0;
-        }
-    }
+    internal void EndTurn() => _endedTurn = _ownTurns;
 
     internal void Wiped() => _wipeUntil = _ownTurns + 2;
 
@@ -37,17 +22,17 @@ internal sealed class GoldfishSituation
 
     internal GoldfishThreat Current(bool rivalAboutToWin)
     {
-        if (_wipeUntil > 0)
+        if (_wipeUntil > _endedTurn)
         {
             return GoldfishThreat.AfterWipe;
         }
 
-        if (_removalUntil > 0)
+        if (_removalUntil > _endedTurn)
         {
             return GoldfishThreat.AfterRemoval;
         }
 
-        if (_counterUntil > 0)
+        if (_counterUntil > _endedTurn)
         {
             return GoldfishThreat.AfterCounterspell;
         }

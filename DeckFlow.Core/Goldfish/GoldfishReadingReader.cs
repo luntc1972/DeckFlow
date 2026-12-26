@@ -75,26 +75,23 @@ public static class GoldfishReadingReader
         {
             foreach (var line in card.GroupBy(reading => NormalizeLine(reading.Line)))
             {
-                var seen = new HashSet<GoldfishReadingOutcome>();
-                bool hasNonApproximate = false;
-                GoldfishReading first = line.First();
-                GoldfishReading winner = first;
+                var seen = new HashSet<bool>();
+                GoldfishReading winner = line.First();
                 foreach (GoldfishReading reading in line)
                 {
-                    bool nonApproximate = reading.Outcome != GoldfishReadingOutcome.Approximate;
-                    if (!seen.Add(reading.Outcome) || (hasNonApproximate && nonApproximate))
+                    bool approximate = reading.Outcome == GoldfishReadingOutcome.Approximate;
+                    if (!seen.Add(approximate))
                     {
                         errors.Add($"$[{reading.EntryIndex}].line: duplicate reading for this card and line.");
                     }
 
-                    hasNonApproximate |= nonApproximate;
-                    if (reading.IsExact || (reading.Outcome == GoldfishReadingOutcome.Approximate && !winner.IsExact))
+                    if (reading.IsExact || (approximate && !winner.IsExact))
                     {
                         winner = reading;
                     }
                 }
 
-                if (seen.Contains(GoldfishReadingOutcome.Approximate) && seen.Count > 1)
+                if (seen.Count == 2)
                 {
                     warnings.Add($"$[{winner.EntryIndex}].line: kept the {(winner.IsExact ? "exact" : "approximate")} reading for {winner.Card}.");
                 }
@@ -225,7 +222,7 @@ public static class GoldfishReadingReader
             };
         }
 
-        if (!approximate && (trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell))
+        if (!approximate && GoldfishEffects.RequiresApproximation(trigger))
         {
             throw Invalid(path + ".trigger", "this trigger requires an approximate reading");
         }
@@ -249,8 +246,8 @@ public static class GoldfishReadingReader
         }
 
         string amountField = kind == EffectKind.Tokens ? "count" : "amount";
-        decimal amount = approximate ? DecimalNumber(fields, amountField, 10, path) : Number(fields, amountField, 10, path);
-        int power = kind == EffectKind.Tokens ? Number(fields, "power", 10, path) : 0;
+        decimal amount = approximate ? DecimalNumber(fields, amountField, GoldfishApproximation.AmountCap, path) : Number(fields, amountField, GoldfishApproximation.AmountCap, path);
+        int power = kind == EffectKind.Tokens ? Number(fields, "power", GoldfishApproximation.AmountCap, path) : 0;
         bool untilEndOfTurn = false;
         bool excludesSource = false;
         if (kind == EffectKind.TeamPump)
@@ -317,7 +314,7 @@ public static class GoldfishReadingReader
 
     private static int DrainAmount(IEnumerable<Effect> effects) =>
         effects.Where(effect => effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss).Sum(effect => effect.Approximation is { } approximation
-            ? approximation.Input.HasValue ? 10 : approximation.MaximumBase
+            ? approximation.Input.HasValue ? GoldfishApproximation.AmountCap : approximation.MaximumBase
             : effect.Amount);
 
     private static GoldfishApproximation ReadApproximation(Dictionary<string, JsonElement> fields, string path, decimal amount, bool lasting)
@@ -338,14 +335,14 @@ public static class GoldfishReadingReader
             "livingOpponents" => GoldfishApproximationInput.LivingOpponents,
             _ => throw Invalid(path + ".input", "unknown input"),
         } : null;
-        decimal perInput = input.HasValue ? DecimalNumber(fields, "perInput", 10, path) : 0;
+        decimal perInput = input.HasValue ? DecimalNumber(fields, "perInput", GoldfishApproximation.AmountCap, path) : 0;
         decimal chance = fields.ContainsKey("chance") ? DecimalNumber(fields, "chance", 1, path) : 1;
         decimal? low = null;
         decimal? high = null;
         if (fields.ContainsKey("low") || fields.ContainsKey("high"))
         {
-            low = DecimalNumber(fields, "low", 10, path);
-            high = DecimalNumber(fields, "high", 10, path);
+            low = DecimalNumber(fields, "low", GoldfishApproximation.AmountCap, path);
+            high = DecimalNumber(fields, "high", GoldfishApproximation.AmountCap, path);
             if (low > amount || high < amount)
             {
                 throw Invalid(path, "expected low <= amount <= high");

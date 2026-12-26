@@ -32,8 +32,8 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
                 double leastShare = PlayedShare(least);
                 if ((decimal)bestShare - (decimal)leastShare >= 0.15m)
                 {
-                    string coverage = (best.ApproximateCoverage?.ApproximateCopies ?? 0) > 0
-                        || (least.ApproximateCoverage?.ApproximateCopies ?? 0) > 0 ? "read or simplified" : "read";
+                    string coverage = best.ApproximateCoverage?.ApproximateCopies is not null
+                        || least.ApproximateCoverage?.ApproximateCopies is not null ? "read or simplified" : "read";
                     notes.Add(
                         Invariant($"Deck {best.Position} ({best.Name}) is {bestShare:0.0%} {coverage} and ") +
                         Invariant($"Deck {least.Position} ({least.Name}) is {leastShare:0.0%} {coverage}, so the result favors ") +
@@ -57,7 +57,7 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
     }
 
     private static double PlayedShare(SeatResult seat) =>
-        seat.ApproximateCoverage is { ApproximateCopies: int simplified } coverage && simplified > 0
+        seat.ApproximateCoverage is { ApproximateCopies: int simplified } coverage
             ? (double)(coverage.FullCopies + simplified) / coverage.NonlandCopies
             : seat.ReadShare;
 }

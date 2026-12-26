@@ -151,8 +151,8 @@ internal sealed partial class GoldfishPlayer
 
     internal Cost CostToPay(int id, out int tax) => CostToPay(id, out tax, out _);
 
-    internal static double ManaNeeded(Cost cost, int tax, double? printedManaValue = null) =>
-        printedManaValue is double value ? value + tax : cost.Generic + cost.Symbols.Count + tax;
+    internal static double ManaNeeded(Cost cost, int tax) =>
+        cost.Generic + cost.Symbols.Count + tax;
 
     internal Cost CostToPay(int id, out int tax, out bool discounted)
     {
@@ -447,7 +447,7 @@ internal sealed partial class GoldfishPlayer
 
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false)
     {
-        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, Card(id), IsCommander(id)))
+        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, id))
         {
             return false;
         }
@@ -514,15 +514,6 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void RivalCastsSpells()
-    {
-        int casts = PodRules.RivalSpellsPerTurn.Resolve(0, ApproximationRandom);
-        for (int i = 0; i < casts && !Driver.Finished; i++)
-        {
-            Fire(Trigger.OpponentCastsSpell);
-        }
-    }
-
     internal int ResolveAmount(GoldfishApproximation approximation, Permanent? source)
     {
         int input = approximation.Input switch
@@ -578,6 +569,36 @@ internal sealed partial class GoldfishPlayer
         Driver.ResolveSweep(card);
     }
 
+    internal bool FiresOnEntry(GoldfishCard card, Effect effect, ref int? entryCharge, bool isCommander)
+    {
+        if (effect.Approximation is null)
+        {
+            return false;
+        }
+
+        Trigger trigger = effect.Trigger;
+        bool fires = GoldfishEffects.Matches(trigger, Trigger.Resolution)
+            || GoldfishEffects.Matches(trigger, Trigger.EntersAndUpkeep)
+            || (isCommander && GoldfishEffects.Matches(trigger, Trigger.CommanderEntersOrAttacks))
+            || (card.IsCreature && GoldfishEffects.Matches(trigger, Trigger.CreatureEnters));
+        if (!fires && effect.Kind == EffectKind.LifeLoss && card.Station is { } station
+            && (trigger == Trigger.FirstCharge || (trigger == Trigger.CreatureEnters && station.CreatureTier is not null)))
+        {
+            entryCharge ??= GoldfishStation.EntryCharge(this, card);
+            fires = trigger == Trigger.FirstCharge
+                ? entryCharge.Value > 0
+                : Permanent.IsCreatureAtCharge(card, entryCharge.Value);
+        }
+
+        if (!fires || effect.MinimumCharge <= 0)
+        {
+            return fires;
+        }
+
+        entryCharge ??= card.Station is null ? 0 : GoldfishStation.EntryCharge(this, card);
+        return entryCharge.Value >= effect.MinimumCharge;
+    }
+
     internal Permanent CopyAttacking(Permanent original)
     {
         GoldfishCard card = original.Card;
@@ -600,7 +621,7 @@ internal sealed partial class GoldfishPlayer
             if (!card.IsPermanent
                 && ((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
                 && (best < 0 || Policy.Compare(id, best) < 0)
-                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(this, card, IsCommander(id))))
+                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(this, id)))
             {
                 best = id;
             }
@@ -618,7 +639,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(this, answer, IsCommander(best))))
+        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(this, best)))
         {
             return false;
         }

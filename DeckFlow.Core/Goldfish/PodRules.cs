@@ -11,8 +11,6 @@ internal static class PodRules
     internal const int RivalLibrarySize = 99;
     internal const int Rivals = 3;
 
-    // Why: One-deck games model one spell on each living rival's turn because those rivals have no decks.
-    internal static readonly GoldfishApproximation RivalSpellsPerTurn = new(1.0m, null, 0, 1, null, null);
     internal const int HandSize = 7;
     internal const int MinimumHand = 5;
     internal const int EarliestSweeperTurn = 4;
@@ -36,6 +34,17 @@ internal static class PodRules
     internal const double AttackerDeath = .10;
     internal const double AheadPressureMultiplier = 1.5;
     internal const double WideBoardPressureMultiplier = .7;
+
+    internal const int DeckStream = 0;
+    internal const int PolicyStream = 1;
+    internal const int FirstRivalStream = 2;
+    internal const int LineupStream = 5;
+    internal const int ChoiceStream = 6;
+    internal const int ApproximationStream = 7;
+    internal const int TableOrderStream = 16;
+    internal const int FirstTableDeckStream = 17;
+    internal const int FirstTableApproximationStream = 25;
+    internal const int TablePlacementStream = 29;
 
     internal static Random Stream(int seed, int game, int stream) => new(StreamSeed(seed, game, stream));
 

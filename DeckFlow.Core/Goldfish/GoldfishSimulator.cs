@@ -3,8 +3,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Runs reproducible Commander goldfish games.</summary>
 public static class GoldfishSimulator
 {
-    private const int LineupStream = 5;
-
     /// <summary>Simulates solo games, bracket games and passive pod clocks.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Games, a requested bracket, or the rival delay is out of range.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
@@ -138,7 +136,7 @@ public static class GoldfishSimulator
     internal static PodProfile[] DrawLineup(IReadOnlyList<(PodProfile Profile, double Odds)> archetypes,
         PodProfile[]? namedLineup, int seed, int game)
     {
-        Random random = PodRules.Stream(seed, game, LineupStream);
+        Random random = PodRules.Stream(seed, game, PodRules.LineupStream);
         if (namedLineup is not null)
         {
             var shuffled = (PodProfile[])namedLineup.Clone();

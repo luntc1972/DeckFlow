@@ -71,7 +71,7 @@ internal sealed partial class GoldfishPlayer
                     (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
             if (matches && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
             {
-                _triggers!.Enqueue(this, source, index, subject, amount, trigger == Trigger.OpponentCastsSpell, casterPosition);
+                _triggers!.Enqueue(this, source, index, subject, amount, casterPosition);
             }
         }
     }
