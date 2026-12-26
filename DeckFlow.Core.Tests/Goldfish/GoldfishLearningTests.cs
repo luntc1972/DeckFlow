@@ -8,7 +8,7 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Tests the weighted fit and the one-deck learning workflow.</summary>
 public sealed class GoldfishLearningTests
 {
-    private static GoldfishLearnSettings Settings => new(300, 1600, 1600, 512, 768) { Workers = 1 };
+    internal static GoldfishLearnSettings Settings => new(300, 1600, 1600, 512, 768) { Workers = 1 };
 
     /// <summary>Checks known coefficients, shrinking errors and the practice requirement.</summary>
     [Fact]
@@ -230,10 +230,78 @@ public sealed class GoldfishLearningTests
         }
     }
 
-    private static GoldfishDeck ToyDeck()
+    /// <summary>Checks that wins-trained and speed-trained brackets can run in either order.</summary>
+    [Fact]
+    public void WinningBracketMatchesSeparateInstancesInBothOrders()
     {
-        var decoy = Spell("Decoy", 6) with { IsPermanent = true, Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)] };
-        var win = Spell("Win", 6) with { Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 60)] };
+        var deck = ToyDeck(cost: 10);
+        var options = new GoldfishOptions { Seed = 17 };
+        var settings = Settings with { ComparisonGames = 64 };
+        int[] brackets = [3, 4, 5];
+        var expected = brackets.ToDictionary(bracket => bracket,
+            bracket => new GoldfishLearning(deck, options, settings).Run(bracket, default, keptTables: []));
+
+        Assert.Equal("Wins at this bracket", expected[3].Score);
+        Assert.True(expected[3].RoundsKept > 0);
+        Assert.Contains(expected.Values, report => report.Score == "Speed without rivals");
+
+        foreach (var order in new[] { brackets, brackets.Reverse().ToArray() })
+        {
+            var learning = new GoldfishLearning(deck, options, settings);
+            foreach (int bracket in order)
+            {
+                Assert.Equal(JsonSerializer.Serialize(expected[bracket]), JsonSerializer.Serialize(learning.Run(bracket, default)));
+            }
+        }
+    }
+
+    /// <summary>Checks that a second run cannot use a different instance's speed practice.</summary>
+    [Fact]
+    public void SpeedTrainingBelongsToItsLearningInstance()
+    {
+        var deck = Deck([Blank], []);
+        var settings = new GoldfishLearnSettings(1, 37, 37, 2, 2) { Workers = 1 };
+        var first = new GoldfishLearning(deck, new() { Seed = 17 }, settings).Run(5, default);
+
+        var second = new GoldfishLearning(deck, new() { Seed = 29 },
+            settings with { PracticeSamples = 19 }).Run(5, default);
+
+        Assert.Equal(37, Assert.Single(first.UsableSamples));
+        Assert.Equal(19, Assert.Single(second.UsableSamples));
+        Assert.Equal(0, second.RoundsKept);
+    }
+
+    /// <summary>Checks that speed reports own their lists and arrays even when practice is reused.</summary>
+    [Fact]
+    public void SpeedReportsOwnTheirSampleCountsAndHelpfulArrays()
+    {
+        var options = new GoldfishOptions
+        {
+            Seed = 17,
+            Pod = [PodArchetype.Combo, PodArchetype.Combo, PodArchetype.Combo],
+        };
+        var learning = new GoldfishLearning(ToyDeck(cost: 10), options,
+            Settings with { ComparisonGames = 4 });
+        var first = learning.Run(5, default);
+        var second = learning.Run(4, default);
+
+        Assert.Equal("Speed without rivals", first.Score);
+        Assert.Equal(first.Score, second.Score);
+        Assert.True(first.RoundsKept > 0);
+        Assert.NotSame(first.UsableSamples, second.UsableSamples);
+        var firstHelpful = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(first.HelpfulCards);
+        var secondHelpful = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(second.HelpfulCards);
+        foreach (var (threat, cards) in firstHelpful)
+        {
+            Assert.Equal(cards, secondHelpful[threat]);
+            Assert.NotSame(cards, secondHelpful[threat]);
+        }
+    }
+
+    internal static GoldfishDeck ToyDeck(int cost = 6)
+    {
+        var decoy = Spell("Decoy", cost) with { IsPermanent = true, Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)] };
+        var win = Spell("Win", cost) with { Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 60)] };
         return new([decoy], Enumerable.Repeat(Land, 46).Concat(Enumerable.Repeat(win, 14)).ToArray(), []);
     }
 

@@ -42,9 +42,16 @@ internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
         foreach (var group in _opportunities.GroupBy(entry => (entry.Key.Card, entry.Key.Threat)))
         {
             token.ThrowIfCancellationRequested();
-            int count = group.Sum(entry => entry.Value);
+            var supported = group.Where(entry =>
+                fit.IsSupported(entry.Key.Cast) && fit.IsSupported(entry.Key.Hold)).ToArray();
+            if (supported.Length == 0)
+            {
+                continue;
+            }
+
+            int count = supported.Sum(entry => entry.Value);
             var contrast = new Dictionary<int, double>();
-            foreach (var (key, occurrences) in group)
+            foreach (var (key, occurrences) in supported)
             {
                 double share = (double)occurrences / count;
                 for (int i = 0; i < 3; i++)

@@ -60,10 +60,13 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         return new(target, meat, support);
     }
 
+    internal bool IsSupported(GoldfishLearnTerms terms) =>
+        support[GoldfishLearnFeatures.SupportIndex(terms)] >= MinimumSupport;
+
     internal int Choose((int Id, GoldfishLearnTerms Terms)[] options, int current)
     {
         var currentTerms = options.First(option => option.Id == current).Terms;
-        if (support[GoldfishLearnFeatures.SupportIndex(currentTerms)] < MinimumSupport)
+        if (!IsSupported(currentTerms))
         {
             return current;
         }
@@ -77,7 +80,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
                 continue;
             }
 
-            if (support[GoldfishLearnFeatures.SupportIndex(alternative)] < MinimumSupport)
+            if (!IsSupported(alternative))
             {
                 continue;
             }

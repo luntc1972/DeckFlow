@@ -1,0 +1,271 @@
+using System.Reflection;
+using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishLearningTests;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+/// <summary>Tests the evidence required before learned play changes a choice.</summary>
+public sealed class GoldfishLearningGuardTests
+{
+    /// <summary>Checks that a positive estimate smaller than its error cannot change play.</summary>
+    [Fact]
+    public void ChooseRequiresGainAboveStandardError()
+    {
+        var fit = new GoldfishLearnFit([0d, 1d], new double[,] { { 0, 0 }, { 0, 4 } }, [50, 50]);
+
+        Assert.Equal(1, fit.Choose([(1, default), (2, new(1))], 1));
+    }
+
+    /// <summary>Checks the practice boundary on both sides of a choice.</summary>
+    [Theory]
+    [InlineData(49, 50, 1)]
+    [InlineData(50, 49, 1)]
+    [InlineData(50, 50, 2)]
+    public void ChooseRequiresFiftySamplesForBothChoices(int currentSupport, int alternativeSupport, int expected)
+    {
+        var fit = new GoldfishLearnFit([0d, 1d], new double[2, 2], [currentSupport, alternativeSupport]);
+
+        Assert.Equal(expected, fit.Choose([(1, default), (2, new(1))], 1));
+    }
+
+    /// <summary>Checks the direction and three-standard-error threshold for helpful cards.</summary>
+    [Theory]
+    [InlineData(-4, false)]
+    [InlineData(2, false)]
+    [InlineData(4, true)]
+    public void HelpfulRequiresPositiveCastGainAboveThreeStandardErrors(double gain, bool listed)
+    {
+        Assert.Equal(listed, HelpfulCards(gain, 50, 50, variance: 1).Contains("Spell"));
+    }
+
+    /// <summary>Checks the practice boundary for both casting and holding.</summary>
+    [Theory]
+    [InlineData(49, 50, false)]
+    [InlineData(50, 49, false)]
+    [InlineData(50, 50, true)]
+    public void HelpfulRequiresFiftyPracticeSamplesForCastAndHold(int castSupport, int holdSupport, bool listed)
+    {
+        Assert.Equal(listed, HelpfulCards(4, castSupport, holdSupport, variance: 0).Contains("Spell"));
+    }
+
+    /// <summary>Checks that fitting and the covariance solve honor cancellation.</summary>
+    [Fact]
+    public void FitAndCovarianceSolveHonorCancellation()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var fitError = Assert.Throws<OperationCanceledException>(() =>
+        {
+            GoldfishLearnFit.Fit([], 2, 1, 1, source.Token);
+        });
+        Assert.Equal(source.Token, fitError.CancellationToken);
+
+        var solve = typeof(GoldfishLearnFit).GetMethod("SolveColumns", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var error = Assert.Throws<TargetInvocationException>(() =>
+        {
+            solve.Invoke(null, new object[] { new double[,] { { 1 } }, new double[1, 1], false, 1, source.Token });
+        });
+        Assert.Equal(source.Token, Assert.IsType<OperationCanceledException>(error.InnerException).CancellationToken);
+    }
+
+    /// <summary>Checks that an observed gain still has to clear the choosing threshold.</summary>
+    [Fact]
+    public void ChoosingRejectsPositiveGainWithInsufficientEvidence()
+    {
+        var deck = ToyDeck();
+        const int first = 2_000_000;
+        foreach (int seed in new[] { 17, 29, 71, 101 })
+        {
+            var options = new GoldfishOptions { Seed = seed };
+            var learning = new GoldfishLearning(deck, options, Settings);
+            var games = Games(deck, options, 3);
+            var samples = Practice(learning, games, [], 0, false, Settings.PracticeSamples);
+            var fit = GoldfishLearnFit.Fit(samples, Features(deck).Size, 1, 1, default);
+            int gain = 0;
+            int changed = 0;
+            for (int count = 1; count <= 64; count++)
+            {
+                var single = Compare(learning, games, [], [fit], first + count - 1, 1);
+                int difference = (int)(single.WinRate.Learned!.Value - single.WinRate.Today!.Value);
+                gain += difference;
+                changed += Math.Abs(difference);
+                if (count >= 2 && gain == 1 && 1d / count <= Math.Sqrt((changed - 1d / count) / (count - 1) / count))
+                {
+                    var screened = new GoldfishLearning(deck, options, Settings with { ChoosingGames = count });
+                    List<GoldfishLearnFit> kept = [];
+                    Train(screened, games, speed: false, kept);
+                    Assert.Empty(kept);
+                    return;
+                }
+            }
+        }
+
+        Assert.Fail("Expected a choosing window with a one-win gain and an error at least as large.");
+    }
+
+    /// <summary>Checks the reported result against games in the fresh comparison window.</summary>
+    [Fact]
+    public void FinalComparisonPlaysFreshGames()
+    {
+        var deck = ToyDeck();
+        var options = new GoldfishOptions { Seed = 17 };
+        var settings = Settings with { ComparisonGames = 64 };
+        var learning = new GoldfishLearning(deck, options, settings);
+        List<GoldfishLearnFit> kept = [];
+        var report = learning.Run(3, default, kept);
+        Assert.NotEmpty(kept);
+
+        var games = Games(deck, options, 3);
+        var fresh = Compare(learning, games, [], kept, 3_000_000, settings.ComparisonGames);
+        var choosing = Compare(learning, games, [], kept, 2_000_000, settings.ComparisonGames);
+        Assert.NotEqual(choosing, fresh);
+        Assert.Equal(fresh, report.Comparison);
+    }
+
+    /// <summary>Checks that later rounds record choices under the policy already kept.</summary>
+    [Fact]
+    public void LaterPracticeUsesKeptPolicy()
+    {
+        var deck = ToyDeck();
+        var options = new GoldfishOptions { Seed = 17 };
+        const int count = 64;
+        var learning = new GoldfishLearning(deck, options, Settings with { PracticeGames = count });
+        var games = Games(deck, options, null);
+        var features = Features(deck);
+        var fit = PreferWinningSpell(features);
+        var expected = new List<(GoldfishLearnTerms Current, GoldfishLearnTerms Alternative, int Weight)>();
+        for (int number = 20_000_000; number < 20_000_000 + count; number++)
+        {
+            var recorder = new GoldfishRecorder(PodRules.Stream(options.Seed, number, PodRules.ChoiceStream),
+                decision => fit.Choose(features.OptionTerms(decision), decision.DefaultId));
+            new GoldfishGame(deck, null, options.Seed, number, null, chooser: recorder).Play();
+            if (recorder.Sample is { } decision)
+            {
+                var current = decision.Options.Single(option => option.Id == decision.DefaultId);
+                var alternative = recorder.PickAlternative(decision);
+                expected.Add((features.Terms(decision, current), features.Terms(decision, alternative), recorder.Decisions));
+            }
+        }
+
+        var unchanged = Practice(learning, games, [], 1, true, count);
+        var learned = Practice(learning, games, [fit], 1, true, count);
+        Assert.False(expected.SequenceEqual(unchanged.Select(sample => (sample.Current, sample.Alternative, sample.Weight))));
+        Assert.Equal(expected, learned.Select(sample => (sample.Current, sample.Alternative, sample.Weight)));
+    }
+
+    /// <summary>Checks that a candidate must improve on the previously kept policy.</summary>
+    [Fact]
+    public void CandidateMustImproveOnPreviousPolicy()
+    {
+        var deck = ToyDeck();
+        var options = new GoldfishOptions { Seed = 17 };
+        var settings = Settings with { PracticeGames = 1, PracticeSamples = 1, ChoosingGames = 64 };
+        var learning = new GoldfishLearning(deck, options, settings);
+        var games = Games(deck, options, null);
+        var fit = PreferWinningSpell(Features(deck));
+        List<GoldfishLearnFit> kept = [fit];
+        var improved = Compare(learning, games, [], kept, 2_000_000, settings.ChoosingGames);
+        Assert.True(improved.MeanWinTurn.High < 0);
+
+        Assert.Single(Practice(learning, games, [fit], 0, true, 1));
+        Train(learning, games, speed: true, kept);
+
+        Assert.Same(fit, Assert.Single(kept));
+    }
+
+    /// <summary>Checks that a win rate between two and twenty percent uses wins.</summary>
+    [Fact]
+    public void LowButSufficientWinRateDoesNotFallBackToSpeed()
+    {
+        foreach (int cost in new[] { 6, 7, 8 })
+        {
+            var deck = ToyDeck(cost);
+            var options = new GoldfishOptions { Seed = 17 };
+            var settings = new GoldfishLearnSettings(50, 1, 1, 2, 2) { Workers = 1 };
+            var learning = new GoldfishLearning(deck, options, settings);
+            for (int bracket = 3; bracket <= 5; bracket++)
+            {
+                var tally = Compare(learning, Games(deck, options, bracket), [], [], 1_000_000, 50);
+                if (tally.WinRate.Today is >= 0.02 and < 0.20)
+                {
+                    Assert.Equal("Wins at this bracket", learning.Run(bracket, default, keptTables: []).Score);
+                    return;
+                }
+            }
+        }
+
+        Assert.Fail("Expected a fixture with one to nine wins in 50 screening games.");
+    }
+
+    private const BindingFlags InstanceMembers = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    private static object Games(GoldfishDeck deck, GoldfishOptions options, int? bracket)
+    {
+        var type = typeof(GoldfishLearning).GetNestedType("Games", BindingFlags.NonPublic)!;
+        return type.GetConstructors(InstanceMembers).Single().Invoke(
+            [deck, options, bracket is int value ? PodProfile.ForBracket(value) : null]);
+    }
+
+    private static GoldfishLearnSample[] Practice(GoldfishLearning learning, object games,
+        GoldfishLearnFit[] tables, int round, bool speed, int count)
+    {
+        var samples = new GoldfishLearnSample[count];
+        var method = typeof(GoldfishLearning).GetMethod("Practice", InstanceMembers)!;
+        int usable = Assert.IsType<int>(method.Invoke(learning, [games, tables, round, speed, samples, CancellationToken.None]));
+        return samples[..usable];
+    }
+
+    private static GoldfishLearnComparison Compare(GoldfishLearning learning, object games,
+        IReadOnlyList<GoldfishLearnFit> current, IReadOnlyList<GoldfishLearnFit> candidate, int first, int count)
+    {
+        var method = typeof(GoldfishLearning).GetMethod("Pair", InstanceMembers)!;
+        var tally = method.Invoke(learning, [games, current, candidate, first, count, false, false, false, CancellationToken.None])!;
+        return Assert.IsType<GoldfishLearnComparison>(tally.GetType().GetProperty("Comparison", InstanceMembers)!.GetValue(tally));
+    }
+
+    private static void Train(GoldfishLearning learning, object games, bool speed, List<GoldfishLearnFit> kept)
+    {
+        var method = typeof(GoldfishLearning).GetMethod("Train", InstanceMembers)!;
+        method.Invoke(learning, [games, speed, kept, null, CancellationToken.None]);
+    }
+
+    private static GoldfishLearnFeatures Features(GoldfishDeck deck) =>
+        new(deck.Commanders.Concat(deck.Library).Select(card => card.Name));
+
+    private static GoldfishLearnFit PreferWinningSpell(GoldfishLearnFeatures features)
+    {
+        var values = new double[features.Size];
+        var option = new GoldfishOption(1, "Win", 0);
+        foreach (int turn in new[] { 1, 4, 7, 10 })
+        {
+            var decision = new GoldfishDecision(1, GoldfishDecisionKind.Cast, turn, GoldfishCastingPass.Main,
+                option.Id, [option], GoldfishThreat.Normal);
+            values[features.Terms(decision, option).First] = 1;
+        }
+
+        return new(values, new double[features.Size, features.Size], Enumerable.Repeat(50, features.Size).ToArray());
+    }
+
+    private static string[] HelpfulCards(double gain, int castSupport, int holdSupport, double variance)
+    {
+        var features = new GoldfishLearnFeatures(["Spell"]);
+        var hold = new GoldfishOption(GoldfishOption.HoldId, "hold", 2);
+        var cast = new GoldfishOption(1, "Spell", 2);
+        var decision = new GoldfishDecision(1, GoldfishDecisionKind.Cast, 1, GoldfishCastingPass.Main,
+            hold.Id, [hold, cast], GoldfishThreat.Normal);
+        var castTerms = features.Terms(decision, cast);
+        var holdTerms = features.Terms(decision, hold);
+        var values = new double[features.Size];
+        var covariance = new double[features.Size, features.Size];
+        var support = new int[features.Size];
+        values[castTerms.First] = gain;
+        covariance[castTerms.First, castTerms.First] = variance;
+        support[GoldfishLearnFeatures.SupportIndex(castTerms)] = castSupport;
+        support[GoldfishLearnFeatures.SupportIndex(holdTerms)] = holdSupport;
+        var fit = new GoldfishLearnFit(values, covariance, support);
+        var observations = new GoldfishLearnObservations(features);
+        observations.Observe(decision, default);
+
+        return observations.Helpful(fit, name => name, default)[GoldfishLearnObservations.ThreatName(decision.Threat)];
+    }
+}

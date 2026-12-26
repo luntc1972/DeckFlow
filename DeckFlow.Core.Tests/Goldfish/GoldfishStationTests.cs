@@ -196,6 +196,27 @@ public sealed class GoldfishStationTests
         Assert.Equal(8, Assert.Single(player.Hand));
     }
 
+    /// <summary>Checks that a board bonus unlocks a charge-gated entry effect.</summary>
+    [Fact]
+    public void ChargeGatedEntryEffectUsesBonusFromOtherPermanents()
+    {
+        var ship = Ship();
+        var player = Player(ship);
+        var effect = new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)
+        {
+            Approximation = new(1, null, 0, 1, null, null),
+            MinimumCharge = 2,
+        };
+
+        int? entryCharge = null;
+        Assert.False(player.FiresOnEntry(ship, effect, ref entryCharge, isCommander: false));
+
+        Add(player, Creature(1) with { SpacecraftEntryCharge = 2 });
+        entryCharge = null;
+        Assert.True(player.FiresOnEntry(ship, effect, ref entryCharge, isCommander: false));
+        Assert.Equal(2, entryCharge);
+    }
+
     private static GoldfishCard Ship() => Spell("Ship", 0) with
     {
         Power = 6,
