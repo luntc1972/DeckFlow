@@ -205,15 +205,29 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     }
 
     [Fact]
-    public void RunHeaderLayout_DesktopWidth_KeepsZeroMetadataFlexBasis()
+    public void RunHeaderLayout_DesktopWidth_MetadataCannotCollapse()
     {
         var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
 
-        var desktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        var desktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*768px\)\s*\{");
         var metadata = Regex.Match(desktopCss, @"(?m)^\s*\.run-meta\s*\{([^}]*)\}");
         var flex = Assert.Single(Regex.Matches(metadata.Groups[1].Value,
             @"(?:^|(?<=;))\s*(?:flex(?:-basis|-grow|-shrink)?|all)\s*:[^;]+"));
-        Assert.Matches(@"^\s*flex\s*:\s*1\s+1\s+0\s*$", flex.Value);
+        Assert.Matches(@"^\s*flex-basis\s*:\s*100%\s*$", flex.Value);
+
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        var wideMetadata = Regex.Match(wideDesktopCss,
+            @"(?m)^\s*\.run-meta:not\(:has\(~\s*details\[open\]\)\)\s*\{([^}]*)\}");
+        Assert.Matches(@"^\s*order\s*:\s*1\s*;\s*$", wideMetadata.Groups[1].Value);
+    }
+
+    [Fact]
+    public void RunHeaderLayout_ActionsHint_HasBoundedWidth()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+
+        var desktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*768px\)\s*\{");
+        Assert.Matches(@"(?m)^\s*\.run-actions\s+::deep\s+\.disabled-control-hint\s*\{[^}]*\bmax-width:\s*\d+ch\s*;", desktopCss);
     }
 
     /// <summary>Checks that the budget entry rule keeps each counter on one line.</summary>

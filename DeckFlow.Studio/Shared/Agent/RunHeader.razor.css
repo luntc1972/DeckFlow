@@ -63,29 +63,35 @@ header details[open] {
     white-space: nowrap;
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 768px) {
     .run-line {
-        flex-wrap: nowrap;
         min-width: 0;
     }
 
-    .run-heading {
-        display: flex;
-        min-width: 0;
-        overflow-wrap: anywhere;
-    }
-
+    /* Why: Give the counters a full row so the actions cannot squeeze them. */
     .run-meta {
-        flex: 1 1 0;
-        min-width: 0;
+        flex-basis: 100%;
+    }
+
+    .run-meta > div {
+        overflow-wrap: normal;
     }
 
     .run-actions {
         display: flex;
-        flex: none;
-        align-items: baseline;
+        flex-wrap: wrap;
+        align-items: center;
         gap: var(--sp-2);
-        white-space: nowrap;
+    }
+
+    .run-actions ::deep .disabled-control-hint {
+        max-width: 32ch;
+    }
+}
+
+@media (min-width: 1280px) {
+    .run-meta:not(:has(~ details[open])) {
+        order: 1;
     }
 }
 
