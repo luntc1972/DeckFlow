@@ -30,7 +30,7 @@ public sealed class TableAnswerTests
                 island = Prepare(seat, 1, 2);
                 seat.Player.Hand.Add(3);
                 Assert.Equal(4, seat.OwnTurns);
-                Assert.False(seat.Player.Policy.CastNext());
+                Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
                 Assert.False(island.Tapped);
                 Assert.Contains(3, seat.Player.Hand);
             }
@@ -73,7 +73,7 @@ public sealed class TableAnswerTests
             }
 
             seat.Player.Hand.Add(4);
-            Assert.Equal(otherLand, seat.Player.Policy.CastNext());
+            Assert.Equal(otherLand, seat.Player.Policy.CastNext() == GoldfishCastResult.Progress);
             if (otherLand)
             {
                 Assert.True(seat.Player.Board.Single(permanent => permanent.Id == 3).Tapped);
@@ -94,7 +94,7 @@ public sealed class TableAnswerTests
                 var board = player.Board.Select(permanent => (permanent, permanent.Tapped)).ToArray();
                 int mana = player.Mana.Available;
 
-                bool cast = player.Policy.CastNext();
+                bool cast = player.Policy.CastNext() == GoldfishCastResult.Progress;
                 Assert.Contains(1, player.Hand);
                 Assert.True(player.Mana.Pay(player.Card(1).CastingCost, spend: false, untappedOnly: true));
                 if (!cast)
@@ -118,7 +118,7 @@ public sealed class TableAnswerTests
     {
         RunRitualTurn(extraLand: true, player =>
         {
-            Assert.True(player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
             Assert.Contains(player.Board, permanent => permanent.Id == 4);
             Assert.Equal(1, Assert.Single(player.Hand));
             Assert.True(player.Mana.Pay(player.Card(1).CastingCost, spend: false, untappedOnly: true));
@@ -192,7 +192,7 @@ public sealed class TableAnswerTests
             }
 
             var island = Prepare(seat, 1, 2);
-            Assert.True(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
             Assert.True(island.Tapped);
             Assert.True(seat.Player.CommanderInPlay[0]);
             Assert.Contains(1, seat.Player.Hand);
@@ -200,7 +200,7 @@ public sealed class TableAnswerTests
             island.Tapped = false;
             seat.Player.EnterLand(2, false);
             seat.Player.EnterLand(2, false);
-            Assert.False(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
         });
         game.Seats[2].Player.CostToPay(0, out int tax);
         Assert.Equal(2, tax);

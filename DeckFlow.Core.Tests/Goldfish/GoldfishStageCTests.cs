@@ -23,7 +23,7 @@ public sealed class GoldfishStageCTests
         Assert.Equal(3, player.CostToPay(2, out int tax).Generic + tax);
         Assert.False(TableCounterspell.Matches(Interaction("Counter target spell with mana value 3 or less."), player.Card(2)));
         Assert.True(TableCounterspell.Matches(Interaction("Counter target spell with mana value 5 or less."), player.Card(2)));
-        Assert.True(player.Policy.CastNext());
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
         Assert.DoesNotContain(2, player.Hand);
         Assert.Equal(0, player.Mana.Available);
     }
@@ -171,7 +171,7 @@ public sealed class GoldfishStageCTests
             seat.Player.Resolve(0);
             var land = Prepare(seat, 1, 3);
             seat.Player.Hand.Add(2);
-            Assert.True(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
             Assert.True(land.Tapped);
             Assert.Empty(seat.Player.Hand);
             Assert.Equal(TableLossCause.Combo, game.WinCause);

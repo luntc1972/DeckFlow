@@ -34,7 +34,7 @@ public sealed class TableComboTests
             seat.Player.EnterLand(3, false);
             seat.Player.Hand.Add(2);
 
-            Assert.True(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
 
             Assert.False(game.Finished);
             Assert.True(comboLand.Tapped);
@@ -104,7 +104,7 @@ public sealed class TableComboTests
                 seat.Player.Resolve(2);
                 if (castNext)
                 {
-                    Assert.False(seat.Player.Policy.CastNext());
+                    Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
                 }
                 else
                 {
@@ -118,7 +118,7 @@ public sealed class TableComboTests
             else
             {
                 Prepare(seat, 3, 4);
-                Assert.True(seat.Player.Policy.CastNext());
+                Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
                 Assert.Same(seat, game.Winner);
                 Assert.Equal(1, seat.CombosStopped);
             }

@@ -56,7 +56,7 @@ public sealed class GoldfishModelFixTests
         player.Hand.Add(1);
 
         Assert.True(player.Mana.Pay(artifact.CastingCost, spend: false));
-        Assert.Equal(expectedCast, player.Policy.CastNext());
+        Assert.Equal(expectedCast, player.Policy.CastNext() == GoldfishCastResult.Progress);
         Assert.Equal(expectedCast, player.Board.Any(permanent => permanent.Card == artifact));
     }
 
@@ -91,7 +91,7 @@ public sealed class GoldfishModelFixTests
 
         Assert.Equal(hasPressure, game.CanSweep);
         Assert.Equal(ownCreatures, player.CreatureCount);
-        Assert.Equal(expectedCast, player.Policy.CastNext());
+        Assert.Equal(expectedCast, player.Policy.CastNext() == GoldfishCastResult.Progress);
         Assert.Equal(!expectedCast, player.Hand.Contains(1));
         Assert.Equal(expectedSurvivors, player.CreatureCount);
     }

@@ -105,7 +105,7 @@ public sealed class TableRemovalTests
             if (game.Turn == 1)
             {
                 Permanent land = Prepare(seat);
-                Assert.True(seat.Player.Policy.CastNext());
+                Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
                 Assert.True(land.Tapped);
                 Assert.Empty(seat.Player.Hand);
             }
@@ -134,7 +134,7 @@ public sealed class TableRemovalTests
             if (game.Turn == 1)
             {
                 Permanent land = Prepare(seat);
-                Assert.False(seat.Player.Policy.CastNext());
+                Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
                 Assert.Equal(1, Assert.Single(seat.Player.Hand));
                 Assert.False(land.Tapped);
                 Assert.Equal(1, seat.Player.Mana.Available);
@@ -155,7 +155,7 @@ public sealed class TableRemovalTests
             {
                 TableGame.Seat caster = game.Seats[2];
                 Permanent land = Prepare(caster);
-                Assert.False(caster.Player.Policy.CastNext());
+                Assert.Equal(GoldfishCastResult.None, caster.Player.Policy.CastNext());
                 Assert.False(land.Tapped);
                 Assert.False(target.Removed);
                 Assert.Equal(1, Assert.Single(caster.Player.Hand));
@@ -195,7 +195,7 @@ public sealed class TableRemovalTests
             }
 
             Prepare(seat);
-            Assert.True(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
             Assert.True(legal.Removed);
             Assert.False(illegal.Removed);
         });
@@ -227,11 +227,11 @@ public sealed class TableRemovalTests
             Permanent land = Prepare(seat);
             Assert.True(seat.Player.Cast(0));
             Assert.True(seat.Player.CommanderInPlay[0]);
-            Assert.False(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
             Assert.False(land.Tapped);
             Permanent otherEnemy = Add(game, 3, 1);
 
-            Assert.True(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
             Assert.DoesNotContain(sweeperId, seat.Player.Hand);
             Assert.True(land.Tapped);
             Assert.True(enemy.Removed);
@@ -264,11 +264,11 @@ public sealed class TableRemovalTests
             }
 
             Permanent land = Prepare(seat);
-            Assert.False(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
             Assert.False(land.Tapped);
 
             Permanent enemy = Add(game, 3, 4, toughness: 3);
-            Assert.True(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
             Assert.True(own.Removed);
             Assert.True(enemy.Removed);
             Assert.False(survivor.Removed);
@@ -308,7 +308,7 @@ public sealed class TableRemovalTests
             seat.Player.EnterLand(4, false);
             seat.Player.EnterLand(5, false);
 
-            while (seat.Player.Policy.CastNext())
+            while (seat.Player.Policy.CastNext() == GoldfishCastResult.Progress)
             {
             }
 

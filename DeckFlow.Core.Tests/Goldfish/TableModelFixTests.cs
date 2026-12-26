@@ -226,7 +226,7 @@ public sealed class TableModelFixTests
 
             int removalScore = player.Policy.Score(1, removal);
             Assert.Equal(1, player.Policy.Score(2, investigate));
-            Assert.True(player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
             Assert.Equal(0, removalScore);
             Assert.Equal(1, Assert.Single(player.Hand));
             Assert.Equal(1, player.Clues);

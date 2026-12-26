@@ -101,7 +101,7 @@ public sealed class TableAnswerRunTests
 
             var land = Prepare(seat, 1, 3);
             seat.Player.Hand.Add(2);
-            Assert.False(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
             Assert.True(land.Tapped);
             Assert.Equal(new[] { 1, 2 }, seat.Player.Hand);
         });
@@ -134,10 +134,10 @@ public sealed class TableAnswerRunTests
             }
 
             Assert.NotNull(seat.Player.Policy.TableReserve());
-            Assert.True(seat.Player.Policy.CastNext());
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
             if (combo)
             {
-                Assert.True(seat.Player.Policy.CastNext());
+                Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
                 Assert.Same(seat, game.Winner);
             }
 

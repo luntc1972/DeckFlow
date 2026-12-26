@@ -38,13 +38,13 @@ public sealed class GoldfishWordingTests
         player.Hand.Add(8);
         player.Mana.Float(new Mana(ManaColor.Black, 3));
         ((GoldfishGame)player.Driver).Life = 2;
-        Assert.False(player.Policy.CastNext());
+        Assert.Equal(GoldfishCastResult.None, player.Policy.CastNext());
         player.Policy.Activate();
         Assert.Single(player.Hand);
         Assert.Equal(2, ((GoldfishGame)player.Driver).Life);
 
         ((GoldfishGame)player.Driver).Life = 3;
-        Assert.True(player.Policy.CastNext());
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
         Assert.Equal(2, player.Hand.Count);
         Assert.Equal(1, ((GoldfishGame)player.Driver).Life);
 
@@ -65,7 +65,7 @@ public sealed class GoldfishWordingTests
         GoldfishPlayer player = Player([creature], [Blank, Blank]);
         ((GoldfishGame)player.Driver).Life = 2;
 
-        Assert.True(player.Policy.CastNext());
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
         Assert.Single(player.Board);
         Assert.Equal(2, player.Hand.Count);
         Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, ((GoldfishGame)player.Driver).Result);
@@ -394,7 +394,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(3, source.Charge);
         Assert.Single(player.PlayableExile);
         Assert.Equal(libraryBefore - 1, player.Library.Length);
-        Assert.True(land ? player.Policy.PlayLand() : player.Policy.CastNext(exileOnly: true));
+        Assert.True(land ? player.Policy.PlayLand() : player.Policy.CastNext(exileOnly: true) == GoldfishCastResult.Progress);
         Assert.Empty(player.PlayableExile);
         Assert.Equal(land ? 40 : 42, ((GoldfishGame)player.Driver).Life);
     }
@@ -535,7 +535,7 @@ public sealed class GoldfishWordingTests
         player.Board.Add(sick);
         var colorless = GoldfishEffects.CreateToken(player, 1);
 
-        Assert.True(player.Policy.CastNext());
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
 
         Assert.False(attacker.Tapped);
         Assert.True(sick.Tapped);
@@ -551,7 +551,7 @@ public sealed class GoldfishWordingTests
         var spell = Read("Kicked spell", "Sorcery", keyword + " {2}\nDraw a card. If this spell was kicked, draw two cards.");
         var player = Player([spell], [Blank, Blank, Blank]);
 
-        Assert.True(player.Policy.CastNext());
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
 
         Assert.All(spell.Lines, line => Assert.Equal(GoldfishLineStatus.Read, line.Status));
         Assert.Single(player.Hand);

@@ -54,7 +54,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
-        bool allowReadyConvoke = false)
+        bool allowReadyConvoke = false, Span<int> manaLeft = default)
     {
         Refresh(unavailable);
         if (untappedOnly)
@@ -85,6 +85,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         if (!spend)
         {
+            MeasureManaLeft(manaLeft, manaSources);
             return true;
         }
 
@@ -138,7 +139,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     }
 
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0)
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0, Span<int> manaLeft = default)
     {
         if (!cost.IsPayable || !player.Hand.Any(id => player.Card(id).RitualMana.Amount > 0))
         {
@@ -198,6 +199,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife,
                 persistentReserve: table, floatingCount: floatingCount))
             {
+                MeasureManaLeft(manaLeft, _sourceCount);
                 return plan;
             }
         }
@@ -333,6 +335,22 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         _sources[_sourceCount] = mana;
         _owners[_sourceCount++] = owner;
+    }
+
+    private void MeasureManaLeft(Span<int> result, int manaSources)
+    {
+        if (result.IsEmpty)
+        {
+            return;
+        }
+
+        int remaining = 0;
+        for (int i = 0; i < manaSources; i++)
+        {
+            remaining += _sources[i].Amount - _spent[i];
+        }
+
+        result[0] = remaining;
     }
 
     private int Total()

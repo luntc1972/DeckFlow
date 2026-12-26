@@ -21,7 +21,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
                 return;
             }
 
-            int index = tutor.BasicLand || tutor.CardName is not null ? BasicOrNamed(tutor) : BestTutorTarget(tutor);
+            int index = tutor.BasicLand || tutor.CardName is not null ? BasicOrNamed(tutor) : BestTutorTarget(tutor, resolve: true);
             if (index >= 0)
             {
                 int id = _player.Library[index];
@@ -171,13 +171,14 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         _player.Shuffle();
     }
 
-    private int BestTutorTarget(Tutor tutor)
+    private int BestTutorTarget(Tutor tutor, bool resolve = false)
     {
         ReadOnlySpan<int> library = _player.Library;
         int bestIndex = -1;
         int bestId = -1;
         int bestMissing = int.MaxValue;
         int bestThreat = int.MinValue;
+        Dictionary<string, int>? choices = resolve && _policy.Situation is not null ? new(StringComparer.OrdinalIgnoreCase) : null;
         for (int i = 0; i < library.Length; i++)
         {
             int id = library[i];
@@ -187,6 +188,12 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
                 || (tutor.Destination == Destination.Battlefield && !card.IsLand && !card.IsPermanent))
             {
                 continue;
+            }
+
+            if (choices is not null && (!choices.TryGetValue(card.Name, out int copy)
+                || _policy.Compare(id, library[copy]) < 0))
+            {
+                choices[card.Name] = i;
             }
 
             int missing = _combos.MissingFor(card.Name);
@@ -201,7 +208,22 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             }
         }
 
-        return bestIndex;
+        if (choices is not { Count: > 1 })
+        {
+            return bestIndex;
+        }
+
+        choices[_player.Card(bestId).Name] = bestIndex;
+        var options = new List<GoldfishOption>(choices.Count);
+        var positions = new Dictionary<int, int>(choices.Count);
+        foreach (var (name, position) in choices)
+        {
+            int id = library[position];
+            options.Add(new GoldfishOption(id, name));
+            positions.Add(id, position);
+        }
+
+        return positions[_policy.Choose(GoldfishDecisionKind.Tutor, GoldfishCastingPass.None, bestId, options)];
     }
 
     private void PutTutorTarget(int id, Tutor tutor)

@@ -10,16 +10,18 @@ internal sealed class GoldfishGame : IGoldfishDriver
     private readonly int _playerSeat;
     private readonly GoldfishPlayer? _player;
     private readonly GoldfishWipeProbe? _wipeProbe;
+    private readonly GoldfishChooser? _chooser;
 
     internal GoldfishGame(
         GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
         GoldfishScript? script = null, int rivalDelay = 0, IReadOnlyList<PodProfile>? lineup = null,
-        GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishWipeProbe? wipeProbe = null)
+        GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishWipeProbe? wipeProbe = null, GoldfishChooser? chooser = null)
     {
         RivalDelay = rivalDelay;
         Statistics = statistics;
         _health = health;
         _wipeProbe = wipeProbe;
+        _chooser = chooser;
         Random policy = PodRules.Stream(seed, game, 1);
         _playerSeat = script?.PlayerSeat ?? policy.Next(PodRules.Rivals + 1);
         Rivals = new GoldfishRival[PodRules.Rivals];
@@ -29,7 +31,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy,
-            PodRules.StreamSeed(seed, game, 7), script, health: health, playLeftovers: playLeftovers);
+            PodRules.StreamSeed(seed, game, 7), script, health: health, playLeftovers: playLeftovers, chooser: chooser);
     }
 
     private readonly GoldfishHealthRecorder? _health;
@@ -182,6 +184,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             : StopCombo(boardTarget is not null || handTarget >= 0);
         if (stopped == RivalAnswer.Removal && boardTarget is not null)
         {
+            _chooser?.Situation.Removed();
             player.Remove(boardTarget);
         }
 
@@ -485,7 +488,9 @@ internal sealed class GoldfishGame : IGoldfishDriver
             {
                 if (seat == _playerSeat)
                 {
+                    _chooser?.Situation.StartTurn();
                     _player?.TakeTurn();
+                    _chooser?.Situation.EndTurn();
                 }
                 else
                 {
@@ -504,6 +509,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         Turn--;
         _health?.EndGame(Turn, Result);
         Statistics?.AddGame(Result, Turn, Rivals, LosingOpponent);
+        _chooser?.Complete();
     }
 
     bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander)
@@ -531,6 +537,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             stats.Counters++;
         }
 
+        _chooser?.Situation.Countered();
         return true;
     }
 
@@ -555,6 +562,11 @@ internal sealed class GoldfishGame : IGoldfishDriver
             {
                 stats.Counters++;
             }
+        }
+
+        if (stopped == RivalAnswer.Counterspell)
+        {
+            _chooser?.Situation.Countered();
         }
 
         return stopped;
@@ -688,6 +700,12 @@ internal sealed class GoldfishGame : IGoldfishDriver
         if (Turn >= PodRules.EarliestSweeperTurn && rival.Use(RivalAnswer.Sweeper, sweepChance)
             && !player.Protect(PlayerAnswer.Counterspell | PlayerAnswer.Destroy))
         {
+            // Why: a death trigger can tutor during the sweep.
+            if (_chooser is not null && player.CreatureCount > 0)
+            {
+                _chooser.Situation.Wiped();
+            }
+
             player.SweepCreatures();
             if (Statistics is { } stats)
             {
@@ -713,6 +731,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             {
                 if (!player.Protect(PlayerAnswer.Counterspell | PlayerAnswer.TargetedRemoval))
                 {
+                    _chooser?.Situation.Removed();
                     player.Remove(target);
                 }
             }

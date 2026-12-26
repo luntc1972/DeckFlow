@@ -52,7 +52,7 @@ internal sealed partial class GoldfishPlayer
     private Random ApproximationRandom => _approximation ??= new Random(_approximationSeed);
 
     internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, int approximationSeed,
-        GoldfishScript? script, GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false)
+        GoldfishScript? script, GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishChooser? chooser = null)
     {
         Driver = driver;
         _approximationSeed = approximationSeed;
@@ -92,7 +92,7 @@ internal sealed partial class GoldfishPlayer
         _script = script;
         PolicyRandom = policy;
         Mana = new GoldfishMana(this);
-        Policy = new GoldfishPolicy(this, facts.ComboAttempts);
+        Policy = new GoldfishPolicy(this, facts.ComboAttempts, chooser);
     }
 
     internal IGoldfishDriver Driver { get; }
@@ -262,6 +262,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void StartOwnTurn()
     {
+        Policy.StartTurn();
         AfterCombat = false;
         _lastTurn = Driver.Turn;
         foreach (Permanent permanent in Board)
@@ -282,7 +283,7 @@ internal sealed partial class GoldfishPlayer
         while (!Driver.Finished)
         {
             PlayAdditionalLands(ref landPlays);
-            if (Driver.Finished || !Policy.CastNext())
+            if (Driver.Finished || Policy.CastNext() != GoldfishCastResult.Progress)
             {
                 break;
             }
@@ -307,13 +308,12 @@ internal sealed partial class GoldfishPlayer
             GoldfishStation.Play(this, beforeCombat: false);
             AfterCombat = true;
             Policy.ActivateCreatureTaps();
-            while (!Driver.Finished && ((HasLegendaryCreatureMana && Mana.CanTapLegendaryCreature && Policy.CastNext())
-                || (HasConvoke && Policy.CastNext(convokeOnly: true))))
+            while (!Driver.Finished && CastAfterCombat())
             {
                 PlayAdditionalLands(ref landPlays);
             }
             PlayAdditionalLands(ref landPlays);
-            while (_playableExile is { Count: > 0 } && !Driver.Finished && Policy.CastNext(exileOnly: true))
+            while (_playableExile is { Count: > 0 } && !Driver.Finished && Policy.CastNext(exileOnly: true) == GoldfishCastResult.Progress)
             {
                 PlayAdditionalLands(ref landPlays);
             }
@@ -327,6 +327,15 @@ internal sealed partial class GoldfishPlayer
             UseTokens(GoldfishTokenType.Food);
             Fire(Trigger.EndStep);
         }
+    }
+
+    private bool CastAfterCombat()
+    {
+        GoldfishCastResult result = HasLegendaryCreatureMana && Mana.CanTapLegendaryCreature
+            ? Policy.CastNext()
+            : GoldfishCastResult.None;
+        return result == GoldfishCastResult.Progress || (result == GoldfishCastResult.None
+            && HasConvoke && Policy.CastNext(convokeOnly: true) == GoldfishCastResult.Progress);
     }
 
     internal void EndTurnState()
