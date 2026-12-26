@@ -464,6 +464,33 @@ public sealed class GoldfishCardRuleTests
     }
 
     [Fact]
+    public void ProtectKeepsPolicyOrderWithOnlyPaidAnswers()
+    {
+        var paid = TableAnswerTestDecks.Interaction("Destroy target creature.") with { Name = "A Paid Removal" };
+        var deck = Deck([Captain], [paid, PaidCounterspell]);
+        int successes = 0;
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var player = SoloGame(deck, seed).Player!;
+            player.Resolve(0);
+            player.Hand.AddRange([1, 2]);
+            player.Mana.Float(new Mana(ManaColor.Blue, 2));
+
+            if (player.Protect(Answer.Counterspell, stopWin: true))
+            {
+                Assert.Equal(new[] { 2 }, player.Hand);
+                successes++;
+            }
+            else
+            {
+                Assert.Equal(new[] { 1, 2 }, player.Hand);
+            }
+        }
+
+        Assert.InRange(successes, 1, 19);
+    }
+
+    [Fact]
     public void TableUsesFreeCounterspellBeforeEarlierPaidCounterspell()
     {
         var decks = TableTestDecks.Create();
@@ -518,10 +545,13 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(1, player.Mana.Available);
     }
 
-    [Fact]
-    public void LeftoversHoldUnreadFreeSpellAndCastItsPaidVersion()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LeftoversHoldUnreadFreeSpellAndCastItsPaidVersion(bool withCommander)
     {
-        var deck = Deck([Captain], [Guardianship, Guardianship with { FreeWithCommander = false }]);
+        var captain = withCommander ? Captain : Captain with { CastingCost = new Cost { Generic = 8 }, ManaValue = 8 };
+        var deck = Deck([captain], [Guardianship, Guardianship with { FreeWithCommander = false }]);
         var normal = Play(leftovers: false);
         var health = Play(leftovers: true);
         Assert.Contains(1, normal.Hand);
@@ -534,9 +564,14 @@ public sealed class GoldfishCardRuleTests
             var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
             var player = new GoldfishGame(deck, null, 1, 0, null, script, playLeftovers: leftovers).Player!;
             player.Open();
-            player.Resolve(0);
+            if (withCommander)
+            {
+                player.Resolve(0);
+            }
+
             player.Mana.Float(new Mana(ManaColor.Blue, 3));
             player.PlayOwnTurn();
+            Assert.Equal(withCommander, player.CommanderInPlay[0]);
             return player;
         }
     }
