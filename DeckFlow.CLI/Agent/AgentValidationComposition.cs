@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Polly.Timeout;
 using RestSharp;
 
 namespace DeckFlow.CLI.Agent;
@@ -80,19 +81,54 @@ internal static class AgentValidationComposition
         return new AgentDeckValidator(commanderFacts, catalog, () => ReadGameChangerList(services));
     }
 
-    internal static async Task<(AgentRunCardCatalog Catalog, IReadOnlyDictionary<Guid, AgentCardFacts> VerifiedCards)> ResolveCardCatalogAsync(
+    internal static async Task<(AgentRunCardCatalog Catalog, IReadOnlyDictionary<Guid, AgentCardFacts> VerifiedCards,
+        IReadOnlyDictionary<Guid, AgentInitCardWarningReason> UnconfirmedCards)> ResolveCardCatalogAsync(
         IServiceProvider services, AgentCommandRunSpec input, CancellationToken cancellationToken)
     {
         var commanderFacts = services.GetRequiredService<IAgentCommanderFacts>();
-        if (commanderFacts is AgentCommanderFactsResolver scryfall)
+        var scryfall = commanderFacts as AgentCommanderFactsResolver;
+        var commanderIds = input.Commanders.Select(slot => slot.CardId).ToArray();
+        if (scryfall is not null)
         {
-            await scryfall.LoadAsync(input.Commanders.Select(slot => slot.CardId).ToArray(), cancellationToken);
+            try
+            {
+                await scryfall.LoadAsync(commanderIds, cancellationToken);
+            }
+            catch (Exception exception) when (IsLookupFailure(exception, cancellationToken))
+            {
+                // Why: The catalog lookup can still confirm the card independently.
+            }
         }
 
-        return await ResolveCardCatalogAsync(services, commanderFacts,
+        var unconfirmedCards = new Dictionary<Guid, AgentInitCardWarningReason>();
+        var (catalog, verifiedCards) = await ResolveCardCatalogAsync(services, commanderFacts,
             input.CanonicalCards.ToDictionary(pair => pair.Key, pair => (string?)pair.Value.Name),
-            input.CanonicalCards, requireAll: false, cancellationToken);
+            input.CanonicalCards, requireAll: false, cancellationToken, unconfirmedCards);
+        foreach (var id in input.CanonicalCards.Keys)
+        {
+            if (!verifiedCards.ContainsKey(id))
+            {
+                unconfirmedCards.TryAdd(id, AgentInitCardWarningReason.LookupFailed);
+            }
+        }
+
+        if (scryfall is not null)
+        {
+            foreach (var id in commanderIds)
+            {
+                if (verifiedCards.ContainsKey(id) && scryfall.GetFacts(id) is null)
+                {
+                    unconfirmedCards[id] = AgentInitCardWarningReason.LookupFailed;
+                }
+            }
+        }
+
+        return (catalog, verifiedCards, unconfirmedCards);
     }
+
+    private static bool IsLookupFailure(Exception exception, CancellationToken cancellationToken) =>
+        !cancellationToken.IsCancellationRequested
+            && exception is (HttpRequestException or IOException or TimeoutRejectedException or OperationCanceledException);
 
     internal static Task<(AgentRunCardCatalog Catalog, IReadOnlyDictionary<Guid, AgentCardFacts> VerifiedCards)> ResolveCardCatalogAsync(
         IServiceProvider services, IReadOnlyList<Guid> cardIds, CancellationToken cancellationToken) =>
@@ -102,7 +138,8 @@ internal static class AgentValidationComposition
     private static async Task<(AgentRunCardCatalog Catalog, IReadOnlyDictionary<Guid, AgentCardFacts> VerifiedCards)> ResolveCardCatalogAsync(
         IServiceProvider services, IAgentCommanderFacts? commanderFacts, IReadOnlyDictionary<Guid, string?> expectedNames,
         IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? identities,
-        bool requireAll, CancellationToken cancellationToken)
+        bool requireAll, CancellationToken cancellationToken,
+        Dictionary<Guid, AgentInitCardWarningReason>? unconfirmedCards = null)
     {
         // Why: The verified ID response carries legality and identity for the same card.
         var identityResolver = services.GetService<IAgentCardFacts>() ?? (commanderFacts as IAgentCardFacts)
@@ -110,7 +147,17 @@ internal static class AgentValidationComposition
         var verifiedCards = new Dictionary<Guid, AgentCardFacts>();
         foreach (var batch in expectedNames.Keys.Chunk(AgentCostTable.MaxScryfallCollectionIds))
         {
-            var resolved = await identityResolver.ResolveAsync(batch, cancellationToken);
+            IReadOnlyList<AgentCardFacts>? resolved;
+            try
+            {
+                resolved = await identityResolver.ResolveAsync(batch, cancellationToken);
+            }
+            catch (Exception exception) when (unconfirmedCards is not null && IsLookupFailure(exception, cancellationToken))
+            {
+                // Why: Unsent batches would likely fail too. The caller marks the remaining cards.
+                break;
+            }
+
             foreach (var card in resolved ?? [])
             {
                 if (expectedNames.TryGetValue(card.CardId, out var expectedName)
@@ -122,6 +169,11 @@ internal static class AgentValidationComposition
                 {
                     verifiedCards[card.CardId] = card;
                 }
+            }
+
+            if (unconfirmedCards is not null && resolved is not null)
+            {
+                RecordUnconfirmedBatch(unconfirmedCards, verifiedCards, batch, resolved);
             }
         }
 
@@ -165,6 +217,19 @@ internal static class AgentValidationComposition
         }
 
         return (new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, cards), verifiedCards);
+    }
+
+    private static void RecordUnconfirmedBatch(Dictionary<Guid, AgentInitCardWarningReason> unconfirmedCards,
+        Dictionary<Guid, AgentCardFacts> verifiedCards, Guid[] batch, IReadOnlyList<AgentCardFacts> resolved)
+    {
+        var returnedIds = resolved.Select(card => card.CardId).ToHashSet();
+        foreach (var id in batch)
+        {
+            if (!verifiedCards.ContainsKey(id))
+            {
+                unconfirmedCards[id] = returnedIds.Contains(id) ? AgentInitCardWarningReason.NameDiffers : AgentInitCardWarningReason.NotFound;
+            }
+        }
     }
 
     private static bool NeedsLegalityFallback(AgentCardFacts card) =>

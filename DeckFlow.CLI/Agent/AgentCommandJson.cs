@@ -44,20 +44,20 @@ internal static class AgentCommandJson
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
-    internal static byte[] ReadFile(string path)
+    internal static byte[] ReadFile(string path, string? inputName = null)
     {
         using var file = File.OpenRead(path);
         var bytes = new byte[MaximumBytes + 1];
         var length = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
         if (length > MaximumBytes)
         {
-            throw new AgentCommandException("JSON input exceeds 256 KiB.");
+            throw AgentCommandJsonErrors.Size(inputName);
         }
 
         return bytes.AsSpan(0, length).ToArray();
     }
 
-    internal static byte[] ReadPreviewFile(string? inputDir, string name)
+    internal static byte[] ReadPreviewFile(string? inputDir, string name, string inputName)
     {
         if (string.IsNullOrWhiteSpace(inputDir))
         {
@@ -84,7 +84,7 @@ internal static class AgentCommandJson
                 throw new AgentCommandException("--input requires a regular file directly in DECKFLOW_AGENT_INPUT_DIR.");
             }
 
-            return ReadFile(path);
+            return ReadFile(path, inputName);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -93,7 +93,7 @@ internal static class AgentCommandJson
         }
     }
 
-    internal static T Parse<T>(ReadOnlySpan<byte> bytes) where T : class
+    internal static T Parse<T>(ReadOnlySpan<byte> bytes, string? inputName = null) where T : class
     {
         // Permit a UTF-8 BOM in user files. Budget hashes still include it.
         if (bytes.StartsWith(Encoding.UTF8.Preamble))
@@ -101,15 +101,22 @@ internal static class AgentCommandJson
             bytes = bytes[Encoding.UTF8.Preamble.Length..];
         }
 
-        return JsonSerializer.Deserialize<T>(bytes, Input)
-            ?? throw new AgentCommandException("A JSON object is required.");
+        try
+        {
+            return JsonSerializer.Deserialize<T>(bytes, Input)
+                ?? throw AgentCommandJsonErrors.ObjectRequired(inputName);
+        }
+        catch (JsonException exception) when (inputName is not null)
+        {
+            throw AgentCommandJsonErrors.Describe<T>(inputName, bytes, exception, Input);
+        }
     }
 
     internal static async Task<byte[]> ReadImportBytesAsync(TextReader input, CancellationToken cancellationToken)
     {
         if (!ReferenceEquals(input, Console.In))
         {
-            return await ReadUtf8Async(input, cancellationToken);
+            return await ReadUtf8Async(input, inputName: null, cancellationToken);
         }
 
         // Import authorization hashes the wire bytes, including any UTF-8 BOM.
@@ -118,22 +125,24 @@ internal static class AgentCommandJson
         var count = await stream.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, cancellationToken);
         if (count > MaximumBytes)
         {
-            throw new AgentCommandException("JSON input exceeds 256 KiB.");
+            throw AgentCommandJsonErrors.Size(inputName: null);
         }
 
         return bytes.AsSpan(0, count).ToArray();
     }
 
-    internal static async Task<T> ReadAsync<T>(TextReader input, CancellationToken cancellationToken) where T : class =>
-        Parse<T>(await ReadUtf8Async(input, cancellationToken));
+    internal static async Task<T> ReadAsync<T>(TextReader input, string inputName,
+        CancellationToken cancellationToken) where T : class =>
+        Parse<T>(await ReadUtf8Async(input, inputName, cancellationToken), inputName);
 
-    private static async Task<byte[]> ReadUtf8Async(TextReader input, CancellationToken cancellationToken)
+    private static async Task<byte[]> ReadUtf8Async(TextReader input, string? inputName,
+        CancellationToken cancellationToken)
     {
         var chars = new char[MaximumBytes + 1];
         var count = await input.ReadBlockAsync(chars.AsMemory(), cancellationToken);
         if (count > MaximumBytes || Encoding.UTF8.GetByteCount(chars.AsSpan(0, count)) > MaximumBytes)
         {
-            throw new AgentCommandException("JSON input exceeds 256 KiB.");
+            throw AgentCommandJsonErrors.Size(inputName);
         }
 
         return Encoding.UTF8.GetBytes(chars, 0, count);

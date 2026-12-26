@@ -59,10 +59,11 @@ internal sealed class AgentCommandSession(
 
     internal async Task<object?> InitAsync(string specPath, string budgetPath, Request request, CancellationToken cancellationToken)
     {
+        const string inputName = "run spec";
         AgentCommandRunSpec input;
         try
         {
-            input = AgentCommandJson.Parse<AgentCommandRunSpec>(AgentCommandJson.ReadFile(specPath));
+            input = AgentCommandJson.Parse<AgentCommandRunSpec>(AgentCommandJson.ReadFile(specPath, inputName), inputName);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)
@@ -101,8 +102,9 @@ internal sealed class AgentCommandSession(
             CreatedAt = now
         };
         using var resolverServices = BuildCardResolutionServices(spec, requestBudget: null);
-        var (catalog, verifiedCards) = await AgentValidationComposition.ResolveCardCatalogAsync(
+        var (catalog, verifiedCards, unconfirmedCards) = await AgentValidationComposition.ResolveCardCatalogAsync(
             resolverServices, input, cancellationToken);
+        request.Warnings.AddRange(AgentInitCardWarnings.Format(input, unconfirmedCards));
         var apiEnvironment = _isSupervised || (cardResolutionServices is not null && apiRoleServices is null)
             ? null
             : getEnvironment;
@@ -247,9 +249,11 @@ internal sealed class AgentCommandSession(
 
     internal async Task<object?> PreviewAsync(Request request, string? inputName, CancellationToken cancellationToken)
     {
+        const string changeSet = "change set";
         var changes = inputName is null
-            ? await AgentCommandJson.ReadAsync<ChangeInput>(stdin, cancellationToken)
-            : AgentCommandJson.Parse<ChangeInput>(AgentCommandJson.ReadPreviewFile(_inputDir, inputName));
+            ? await AgentCommandJson.ReadAsync<ChangeInput>(stdin, changeSet, cancellationToken)
+            : AgentCommandJson.Parse<ChangeInput>(
+                AgentCommandJson.ReadPreviewFile(_inputDir, inputName, changeSet), changeSet);
         if (changes.BaseRevisionId == Guid.Empty || changes.Adds.Any(IsInvalidChange) || changes.Removes.Any(IsInvalidChange)
             || changes.Rationale?.Length > MaximumRationaleLength)
         {
