@@ -160,14 +160,19 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         foreach (int id in player.Hand)
         {
             GoldfishCard card = player.Card(id);
-            if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id)
-                || life < GoldfishPolicy.LifeLoss(card, player.IsCommander(id)))
+            if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id))
+            {
+                continue;
+            }
+
+            int lifeLoss = GoldfishPolicy.LifeLoss(player, card, player.IsCommander(id));
+            if (life < lifeLoss)
             {
                 continue;
             }
 
             Cost ritualCost = player.CostToPay(id, out int ritualTax);
-            if (!CanPay(ritualCost, ritualTax, table ? reserve : null, life - GoldfishPolicy.LifeLoss(card, player.IsCommander(id)),
+            if (!CanPay(ritualCost, ritualTax, table ? reserve : null, life - lifeLoss,
                 persistentReserve: table, floatingCount: floatingCount))
             {
                 continue;
@@ -195,7 +200,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             Add(default);
             Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
             _sources[floatingCount++] = card.RitualMana;
-            life -= ritualCost.Life + GoldfishPolicy.LifeLoss(card, player.IsCommander(id));
+            life -= ritualCost.Life + lifeLoss;
             if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife,
                 persistentReserve: table, floatingCount: floatingCount))
             {
@@ -212,7 +217,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         foreach (int id in rituals)
         {
             if (player.Driver.Finished || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
-                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id), player.IsCommander(id)))
+                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, player.Card(id), player.IsCommander(id)))
                 || !player.Cast(id))
             {
                 return false;

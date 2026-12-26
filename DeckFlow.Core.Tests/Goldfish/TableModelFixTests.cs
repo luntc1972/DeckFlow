@@ -43,6 +43,43 @@ public sealed class TableModelFixTests
         Assert.Equal(new[] { 1, 2, 3 }, produced);
     }
 
+    /// <summary>Ordinary entry and attacking copies both count from their controller's turn.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LaterSeatTurnStartCountsOwnerTurnsSinceEntry(bool copyAttacking)
+    {
+        var game = new TableGame(TableTestDecks.Create(TurnCounter), 7, 0, [0, 2, 3, 1],
+            new GoldfishScript { KeepOpeningHand = true });
+        var produced = new List<int>();
+        int lastClueCount = 0;
+        game.Run(default, seat =>
+        {
+            if (seat.Position != 2)
+            {
+                return;
+            }
+
+            if (game.Round == 1)
+            {
+                Assert.True(seat.Player.Cast(0));
+                if (copyAttacking)
+                {
+                    var original = Assert.Single(seat.Player.Board, permanent => permanent.Id == 0);
+                    seat.Player.CopyAttacking(original);
+                    seat.Player.RemoveFromBoard(original);
+                }
+            }
+            else if (game.Round <= 4)
+            {
+                produced.Add(seat.Player.Clues - lastClueCount);
+                lastClueCount = seat.Player.Clues;
+            }
+        });
+
+        Assert.Equal(new[] { 1, 2, 3 }, produced);
+    }
+
     /// <summary>Favor notes compare the share of cards the simulator plays.</summary>
     [Theory]
     [InlineData(6, 4, 10, 0, false)]

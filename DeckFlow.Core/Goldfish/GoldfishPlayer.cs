@@ -15,8 +15,9 @@ internal sealed partial class GoldfishPlayer
         internal int Charge { get; set; }
         internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
         internal bool Removed { get; set; }
-        internal bool Creature => !Land && (LeavesAfterCombat || Card.IsCreature
-            || (Card.Station?.CreatureTier is int tier && Charge >= tier));
+        internal bool Creature => !Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge));
+        internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
+            card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
         internal int Power { get; set; } = power;
         internal int PowerCounters { get; set; }
         internal int LastChargeTurn { get; set; } = -1;
@@ -446,7 +447,7 @@ internal sealed partial class GoldfishPlayer
 
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false)
     {
-        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(Card(id), IsCommander(id)))
+        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, Card(id), IsCommander(id)))
         {
             return false;
         }
@@ -599,7 +600,7 @@ internal sealed partial class GoldfishPlayer
             if (!card.IsPermanent
                 && ((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
                 && (best < 0 || Policy.Compare(id, best) < 0)
-                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(card, IsCommander(id))))
+                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(this, card, IsCommander(id))))
             {
                 best = id;
             }
@@ -617,7 +618,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(answer, IsCommander(best))))
+        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(this, answer, IsCommander(best))))
         {
             return false;
         }

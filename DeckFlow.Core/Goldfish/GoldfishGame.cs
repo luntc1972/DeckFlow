@@ -11,6 +11,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     private readonly GoldfishPlayer? _player;
     private readonly GoldfishWipeProbe? _wipeProbe;
     private readonly GoldfishChooser? _chooser;
+    private int _ownTurns;
 
     internal GoldfishGame(
         GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
@@ -39,7 +40,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal int RivalDelay { get; }
     internal GoldfishStatistics? Statistics { get; }
     internal GoldfishRival[] Rivals { get; }
-    int IGoldfishDriver.OwnTurns => Turn;
+    int IGoldfishDriver.OwnTurns => _ownTurns;
     int IGoldfishDriver.LivingOpponents => HasActiveOpponents ? Rivals.Count(rival => rival.Alive) : 0;
 
     private bool HasActiveOpponents => Rivals[0].Profile is not null;
@@ -488,6 +489,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             {
                 if (seat == _playerSeat)
                 {
+                    _ownTurns++;
                     _chooser?.Situation.StartTurn();
                     _player?.TakeTurn();
                     _chooser?.Situation.EndTurn();

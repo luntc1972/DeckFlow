@@ -35,7 +35,7 @@ internal sealed partial class TableGame
 
             GoldfishPlayer player = seat.Player;
             int index = player.Hand.FindIndex(id => TableCounterspell.Matches(player.Card(id), spell)
-                && player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player.Card(id), player.IsCommander(id))));
+                && player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, player.Card(id), player.IsCommander(id))));
             if (index < 0)
             {
                 continue;
@@ -68,7 +68,7 @@ internal sealed partial class TableGame
             GoldfishCard spell = player.Card(id);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
                 || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: RemainingCost(player, pending[(i + 1)..]),
-                    unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(spell, player.IsCommander(id)), persistentReserve: false))
+                    unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, spell, player.IsCommander(id)), persistentReserve: false))
             {
                 return false;
             }
@@ -142,7 +142,7 @@ internal sealed partial class TableGame
             GoldfishCard card = player.Card(id);
             Cost cost = player.CostToPay(id, out int tax);
             generic += cost.Generic + tax;
-            life += cost.Life + GoldfishPolicy.LifeLoss(card, player.IsCommander(id));
+            life += cost.Life + GoldfishPolicy.LifeLoss(player, card, player.IsCommander(id));
             symbols.AddRange(cost.Symbols);
         }
 
@@ -186,7 +186,7 @@ internal sealed partial class TableGame
             var removal = spell.TableInteraction;
             if (!spell.Types.HasFlag(CardType.Instant) || removal.Kind != TableRemoval.Kind.Targeted
                 || !removal.Matches(owner, permanent)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: reserve, effectLife: GoldfishPolicy.LifeLoss(spell, player.IsCommander(id))))
+                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: reserve, effectLife: GoldfishPolicy.LifeLoss(player, spell, player.IsCommander(id))))
             {
                 continue;
             }
