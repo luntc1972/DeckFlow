@@ -1,0 +1,176 @@
+using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Goldfish.Swaps;
+using Xunit;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+public sealed class SwapTesterTests
+{
+    private const int Bracket = 3;
+    private const int Seed = 71;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BatchesReproduceOneLongRun(bool withOpponents)
+    {
+        var deck = AttackerDeck(20);
+        var options = new GoldfishOptions { Games = 1_000, Seed = Seed, RivalDelay = 4, Brackets = withOpponents ? [Bracket] : [] };
+        var profile = withOpponents ? PodProfile.ForBracket(Bracket) : null;
+        var report = GoldfishSimulator.Run(deck, options);
+        var whole = withOpponents ? Assert.Single(report.Pods) : report.Solo;
+        var batches = Enumerable.Range(0, 4).Select(batch => GoldfishSimulator.SimulateSetting(
+            deck, options with { Games = 250, FirstGame = batch * 250 }, profile, 4, default)).ToArray();
+
+        Assert.Equal(whole.Wins, (batches.Sum(p => p.Wins.Combo), batches.Sum(p => p.Wins.Combat),
+            batches.Sum(p => p.Wins.CommanderDamage), batches.Sum(p => p.Wins.Drain)));
+        Assert.Equal(whole.Losses, (batches.Sum(p => p.Losses.RivalWin), batches.Sum(p => p.Losses.LifeTotal)));
+        for (int turn = 0; turn < whole.CumulativeWins.Count; turn++)
+        {
+            Assert.Equal(whole.CumulativeWins[turn], batches.Average(p => p.CumulativeWins[turn]), 12);
+        }
+
+        Assert.Equal(whole.WinRate, GoldfishSimulator.SimulateSetting(deck, options, profile, 4, default).WinRate);
+        if (profile is not null)
+        {
+            var lineup = new GoldfishSimulator.OpponentLineup(profile, options);
+            for (int batch = 0; batch < batches.Length; batch++)
+            {
+                var statistics = new GoldfishStatistics();
+                for (int game = batch * 250; game < (batch + 1) * 250; game++)
+                {
+                    GoldfishWipeTally.Play(deck, profile, Seed, game, statistics, null, 4, lineup.Draw(game));
+                }
+
+                var expected = new PodResult(Bracket, statistics, null, null, 4, randomPod: true);
+                Assert.Equal(Snapshot(expected), Snapshot(batches[batch]));
+            }
+        }
+    }
+
+    [Fact]
+    public void SameDeckGivesExactlyZero()
+    {
+        var deck = AttackerDeck(20);
+        var result = Measure(deck, [new("same", deck)]);
+        var measurement = result.Confirmed["same"];
+        var zero = new SwapDifference(0, 0);
+
+        Assert.Equal(zero, result.Screened["same"]);
+        Assert.Equal(zero, measurement.Headline);
+        Assert.Equal(zero, measurement.CappedWinTurn);
+        int delay = Assert.IsType<int>(result.OpponentDelay);
+        int[] expectedDelays = [.. new[] { Math.Max(0, delay - 2), delay, Math.Min(8, delay + 2) }.Distinct()];
+        Assert.Equal(expectedDelays, measurement.Opponents.Select(opponent => opponent.Delay));
+        Assert.All(measurement.Opponents, opponent => Assert.Equal(zero, opponent.WinRate));
+    }
+
+    [Fact]
+    public void SameSeedGivesSameResult()
+    {
+        var deck = NoWinDeck();
+        SwapVariant[] variants = [new("attacker", AttackerDeck())];
+
+        Assert.Equal(Snapshot(Measure(deck, variants)), Snapshot(Measure(deck, variants)));
+    }
+
+    [Fact]
+    public void BetterCardIsAGain()
+    {
+        var result = Measure(NoWinDeck(), [new("attacker", AttackerDeck())]);
+
+        Assert.True(result.Confirmed["attacker"].Headline.IsGain);
+        Assert.True(result.Confirmed["attacker"].CappedWinTurn.IsLoss);
+    }
+
+    [Fact]
+    public void MarginUsesBatchDifferences()
+    {
+        // Ten 1-point and ten 3-point gains have mean 2 points and squared deviations summing to .002.
+        var difference = SwapDifference.From(Enumerable.Repeat(.01, 10).Concat(Enumerable.Repeat(.03, 10)).ToArray());
+
+        Assert.Equal(.02, difference.Mean, 12);
+        Assert.Equal(2.093 * Math.Sqrt(.002 / 19) / Math.Sqrt(20), difference.Margin, 12);
+        Assert.False(new SwapDifference(.02, .02).IsGain);
+        Assert.False(new SwapDifference(-.02, .02).IsLoss);
+    }
+
+    [Fact]
+    public void HeadlineTurnIsNearestHalfAndEarlierOnTies()
+    {
+        Assert.Equal(2, SwapTester.HeadlineTurn([0, 9, 11, 18], 20));
+        Assert.Equal(3, SwapTester.HeadlineTurn([0, 5, 11, 18], 20));
+        Assert.Equal(5, SwapTester.HeadlineTurn([0, 0, 0, 0, 0], 20));
+        Assert.Equal(4, SwapTester.HeadlineTurn([0, 0, 0, 1, 1], 20));
+    }
+
+    [Fact]
+    public void DeckThatNeverWinsFinishesWithNoOpponentDelay()
+    {
+        var deck = NoWinDeck();
+        var result = Measure(deck, [new("same", deck)]);
+
+        Assert.Null(result.OpponentDelay);
+        Assert.Empty(result.Confirmed["same"].Opponents);
+    }
+
+    [Fact]
+    public void HealthEqualsASingleGoldfishRun()
+    {
+        var deck = AttackerDeck(20);
+        var result = Measure(deck, [new("same", deck)]);
+        int delay = Assert.IsType<int>(result.OpponentDelay);
+        var options = new GoldfishOptions { Health = true, Games = 100, Brackets = [Bracket], RivalDelay = delay, Seed = Seed };
+
+        var report = GoldfishSimulator.Run(deck, options);
+        var measurement = result.Confirmed["same"];
+        Assert.NotNull(report.Health);
+        Assert.Equal(Snapshot(report.Health), Snapshot(measurement.Before));
+        Assert.Equal(report.Solo.Games, measurement.SoloBefore.Games);
+        Assert.Equal(report.Solo.Wins, measurement.SoloBefore.Wins);
+        Assert.Equal(report.Solo.CumulativeWins.Select(rate => Math.Round(rate * report.Solo.Games)),
+            measurement.SoloBefore.CumulativeWins);
+    }
+
+    [Fact]
+    public void SixVariantsConfirmFive()
+    {
+        var deck = NoWinDeck();
+        SwapVariant[] variants = [.. Enumerable.Range(0, 5).Select(i => new SwapVariant(i.ToString(), deck)),
+            new("attacker", AttackerDeck())];
+        var result = Measure(deck, variants);
+
+        Assert.Equal(5, result.Confirmed.Count);
+        Assert.Equal(6, result.Screened.Count);
+        Assert.Contains("attacker", result.Confirmed.Keys);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    public void InvalidFirstGameIsRejected(int firstGame, bool learn)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            GoldfishSimulator.Run(NoWinDeck(), new() { Games = 100, FirstGame = firstGame, Learn = learn }));
+    }
+
+    private static SwapTestResult Measure(GoldfishDeck deck, SwapVariant[] variants) =>
+        SwapTester.Run(deck, variants, Bracket, Seed, 20, 5, default);
+
+    private static GoldfishDeck NoWinDeck() => new([Blank], Enumerable.Repeat(Blank, 60).ToArray(), []);
+
+    private static GoldfishDeck AttackerDeck(int copies = 1)
+    {
+        var attacker = Spell("Attacker", 0) with
+        {
+            IsPermanent = true,
+            IsCreature = true,
+            Types = CardType.Creature,
+            Power = 120,
+            HasHaste = true,
+        };
+        return new GoldfishDeck([Blank], [.. Enumerable.Repeat(attacker, copies), .. Enumerable.Repeat(Blank, 60 - copies)], []);
+    }
+}

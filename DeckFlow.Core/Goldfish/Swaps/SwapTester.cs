@@ -1,0 +1,146 @@
+namespace DeckFlow.Core.Goldfish.Swaps;
+
+/// <summary>Screens and confirms deck variants on matching game numbers.</summary>
+public static class SwapTester
+{
+    private const int Batches = 20;
+    private const int ScreenFirstGame = 1_000_000;
+    private const int ScreenGamesPerBatch = 200;
+    private const int ConfirmGamesPerBatch = 500;
+    private const int MaximumDelay = 8;
+
+    /// <summary>Screens every variant and confirms up to five on a separate set of games.</summary>
+    public static SwapTestResult Run(GoldfishDeck current, IReadOnlyList<SwapVariant> variants, int bracket, int seed,
+        CancellationToken ct = default) =>
+        Run(current, variants, bracket, seed, ScreenGamesPerBatch, ConfirmGamesPerBatch, ct);
+
+    internal static SwapTestResult Run(GoldfishDeck current, IReadOnlyList<SwapVariant> variants, int bracket, int seed,
+        int screenGamesPerBatch, int confirmGamesPerBatch, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(variants);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var variant in variants)
+        {
+            ArgumentNullException.ThrowIfNull(variant);
+            ArgumentException.ThrowIfNullOrEmpty(variant.Id);
+            ArgumentNullException.ThrowIfNull(variant.Deck);
+            if (!ids.Add(variant.Id))
+            {
+                throw new ArgumentException("Variant IDs must be unique.", nameof(variants));
+            }
+        }
+
+        var profile = PodProfile.ForBracket(bracket);
+        GoldfishDeck[] decks = [current, .. variants.Select(variant => variant.Deck)];
+        var screen = MeasureBatches(decks, null, [0], seed, ScreenFirstGame, screenGamesPerBatch, ct);
+        var screenTotals = Pool(screen[0]);
+        int turn = HeadlineTurn(screenTotals.CumulativeWins, screenTotals.Games);
+        var screened = variants.Select((variant, index) =>
+            (variant.Id, Difference: Difference(screen[0], screen[index + 1], pod => pod.CumulativeWins[turn - 1])))
+            .ToDictionary(entry => entry.Id, entry => entry.Difference, StringComparer.Ordinal);
+
+        int? delay = null;
+        for (int candidate = 0; candidate <= MaximumDelay; candidate++)
+        {
+            var pod = MeasureBatches([current], profile, [candidate], seed, ScreenFirstGame, screenGamesPerBatch, ct);
+            double wins = pod[0].Sum(batch => Math.Round(batch.WinRate * batch.Games));
+            if (10 * wins >= Batches * screenGamesPerBatch)
+            {
+                delay = candidate;
+                break;
+            }
+        }
+
+        var selected = variants.Count <= 5
+            ? variants.ToArray()
+            : variants.OrderByDescending(variant => screened[variant.Id].Mean).Take(5).ToArray();
+        var confirmed = Confirm(current, selected, turn, delay, profile, seed, confirmGamesPerBatch, ct);
+        return new SwapTestResult(turn, delay, screened, confirmed);
+    }
+
+    internal static SwapMeasurement Confirm(GoldfishDeck current, SwapVariant variant, int headlineTurn, int? delay,
+        int bracket, int seed, CancellationToken ct) =>
+        Confirm(current, [variant], headlineTurn, delay, PodProfile.ForBracket(bracket), seed, ConfirmGamesPerBatch, ct)[variant.Id];
+
+    private static Dictionary<string, SwapMeasurement> Confirm(GoldfishDeck current, SwapVariant[] variants, int headlineTurn,
+        int? delay, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct)
+    {
+        var confirmed = new Dictionary<string, SwapMeasurement>(StringComparer.Ordinal);
+        if (variants.Length == 0)
+        {
+            return confirmed;
+        }
+
+        int[] delays = delay is int middle
+            ? new[] { Math.Max(0, middle - 2), middle, Math.Min(MaximumDelay, middle + 2) }.Distinct().ToArray()
+            : [];
+        GoldfishDeck[] decks = [current, .. variants.Select(variant => variant.Deck)];
+        var solo = MeasureBatches(decks, null, [0], seed, 0, gamesPerBatch, ct);
+        var pods = MeasureBatches(decks, profile, delays, seed, 0, gamesPerBatch, ct);
+        var healthOptions = new GoldfishOptions
+        {
+            Health = true,
+            Games = Batches * gamesPerBatch,
+            Seed = seed,
+            Brackets = delay.HasValue ? [profile.Bracket] : [],
+            RivalDelay = delay,
+        };
+        var before = GoldfishSimulator.Run(current, healthOptions, ct).Health;
+        var soloBefore = Pool(solo[0]);
+        for (int i = 0; i < variants.Length; i++)
+        {
+            var after = GoldfishSimulator.Run(variants[i].Deck, healthOptions, ct).Health;
+            var opponents = delays.Select((rivalDelay, index) =>
+                (rivalDelay, Difference(pods[index], pods[(i + 1) * delays.Length + index], pod => pod.WinRate))).ToArray();
+            var soloAfter = solo[i + 1];
+            confirmed.Add(variants[i].Id, new SwapMeasurement(
+                Difference(solo[0], soloAfter, pod => pod.CumulativeWins[headlineTurn - 1]),
+                Difference(solo[0], soloAfter, CappedWinTurn), opponents, before, after, soloBefore, Pool(soloAfter)));
+        }
+
+        return confirmed;
+    }
+
+    private static PodResult[][] MeasureBatches(GoldfishDeck[] decks, PodProfile? profile, int[] delays, int seed,
+        int firstGame, int gamesPerBatch, CancellationToken ct)
+    {
+        var results = Enumerable.Range(0, decks.Length * delays.Length).Select(_ => new PodResult[Batches]).ToArray();
+        var parallel = new ParallelOptions
+        {
+            CancellationToken = ct,
+            MaxDegreeOfParallelism = Math.Max(1, (int)(Environment.ProcessorCount * 2L / 3)),
+        };
+        Parallel.For(0, results.Length * Batches, parallel, index =>
+        {
+            int setting = index / Batches;
+            int batch = index % Batches;
+            var options = new GoldfishOptions { Games = gamesPerBatch, Seed = seed, FirstGame = firstGame + batch * gamesPerBatch };
+            results[setting][batch] = GoldfishSimulator.SimulateSetting(
+                decks[setting / delays.Length], options, profile, delays[setting % delays.Length], ct);
+        });
+        return results;
+    }
+
+    internal static int HeadlineTurn(IReadOnlyList<double> cumulativeWins, int games) =>
+        // Use the full turn limit when the current deck never wins so later variant wins count.
+        cumulativeWins[^1] == 0
+            ? cumulativeWins.Count
+            : Enumerable.Range(1, cumulativeWins.Count).MinBy(turn => Math.Abs(2 * cumulativeWins[turn - 1] - games));
+
+    private static SwapDifference Difference(PodResult[] before, PodResult[] after, Func<PodResult, double> metric) =>
+        SwapDifference.From(before.Zip(after, (current, variant) => metric(variant) - metric(current)).ToArray());
+
+    // Each turn's cumulative win fraction removes games from the count still waiting to win.
+    private static double CappedWinTurn(PodResult pod) => PodRules.TurnLimit + 1 - pod.CumulativeWins.Sum();
+
+    private static SwapTotals Pool(PodResult[] batches)
+    {
+        // Recover counts before summing to avoid accumulating roundoff from the reported fractions.
+        var cumulativeWins = Enumerable.Range(0, batches[0].CumulativeWins.Count)
+            .Select(turn => batches.Sum(batch => Math.Round(batch.CumulativeWins[turn] * batch.Games))).ToArray();
+        return new SwapTotals(batches.Sum(batch => batch.Games), Array.AsReadOnly(cumulativeWins),
+            (batches.Sum(batch => batch.Wins.Combo), batches.Sum(batch => batch.Wins.Combat),
+                batches.Sum(batch => batch.Wins.CommanderDamage), batches.Sum(batch => batch.Wins.Drain)));
+    }
+}

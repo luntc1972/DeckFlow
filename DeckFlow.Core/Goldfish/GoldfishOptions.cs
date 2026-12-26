@@ -21,6 +21,8 @@ public sealed record GoldfishOptions
     /// <summary>Practice and compare learned play in one-deck mode.</summary>
     public bool Learn { get; init; }
 
+    internal int FirstGame { get; init; }
+
     internal GoldfishLearnSettings? LearnSettings { get; init; }
 
     /// <summary>Seed for repeatable games and matched opening shuffles.</summary>
