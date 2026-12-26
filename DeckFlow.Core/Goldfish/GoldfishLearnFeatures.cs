@@ -23,12 +23,17 @@ internal sealed class GoldfishLearnFeatures
 
     internal static int Band(int turn) => turn switch { <= 3 => 0, <= 6 => 1, <= 9 => 2, _ => 3 };
 
+    private static int TutorBand(int turn) => turn <= 5 ? 0 : 1;
+
     internal static string BandName(GoldfishDecision decision) => decision.Kind switch
     {
         GoldfishDecisionKind.OpeningHand => "before turn 1",
-        GoldfishDecisionKind.Tutor => decision.Turn <= 5 ? "1-5" : "6+",
+        GoldfishDecisionKind.Tutor => TutorBand(decision.Turn) == 0 ? "1-5" : "6+",
         _ => Band(decision.Turn) switch { 0 => "1-3", 1 => "4-6", 2 => "7-9", _ => "10+" },
     };
+
+    internal (int Id, GoldfishLearnTerms Terms)[] OptionTerms(GoldfishDecision decision) =>
+        decision.Options.Select(option => (option.Id, Terms(decision, option))).ToArray();
 
     internal GoldfishLearnTerms Terms(GoldfishDecision decision, GoldfishOption option)
     {
@@ -38,18 +43,18 @@ internal sealed class GoldfishLearnFeatures
             int lands = Math.Clamp(hand.Lands - 1, 0, 5);
             int cheapMana = Math.Min(hand.CheapMana, 2);
             int kept = hand.CardsKept == PodRules.HandSize ? 0 : 1;
-            return option.Id == 0 ? new(KeepOffset + (lands * 3 + cheapMana) * 2 + kept) : default;
+            return option.Id == GoldfishOption.KeepId ? new(KeepOffset + (lands * 3 + cheapMana) * 2 + kept) : default;
         }
 
         if (decision.Kind == GoldfishDecisionKind.Tutor)
         {
-            return new(CardOffset + _cards[option.Name] * CardStride + CastBands + ThreatKinds + (decision.Turn <= 5 ? 0 : 1));
+            return new(CardOffset + _cards[option.Name] * CardStride + CastBands + ThreatKinds + TutorBand(decision.Turn));
         }
 
         int band = Band(decision.Turn);
         int threat = (int)decision.Threat;
         int mana = ManaOffset + band * 4 + Math.Clamp(option.ManaLeft!.Value, 0, 3);
-        if (option.Id == -1)
+        if (option.Id == GoldfishOption.HoldId)
         {
             return new(HoldOffset + band * ThreatKinds + threat, mana);
         }

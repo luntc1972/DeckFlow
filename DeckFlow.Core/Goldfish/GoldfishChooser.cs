@@ -3,7 +3,11 @@ namespace DeckFlow.Core.Goldfish;
 internal enum GoldfishDecisionKind { Cast, Tutor, OpeningHand }
 internal enum GoldfishCastingPass { None, Main, AfterCombat }
 
-internal sealed record GoldfishOption(int Id, string Name, int? ManaLeft = null);
+internal sealed record GoldfishOption(int Id, string Name, int? ManaLeft = null)
+{
+    internal const int HoldId = -1;
+    internal const int KeepId = 0;
+}
 
 internal sealed record GoldfishDecision(int Number, GoldfishDecisionKind Kind, int Turn, GoldfishCastingPass Pass,
     int DefaultId, IReadOnlyList<GoldfishOption> Options, GoldfishThreat Threat,

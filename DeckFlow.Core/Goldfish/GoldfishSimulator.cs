@@ -109,15 +109,12 @@ public static class GoldfishSimulator
     {
         var statistics = new GoldfishStatistics();
         var wipes = measureWipes ? new GoldfishWipeTally() : null;
-        var archetypes = profile is null ? null : PodProfile.ArchetypesForBracket(profile.Bracket);
-        var namedLineup = archetypes is not null && options.Pod is { } pod
-            ? pod.Select(archetype => archetypes.Single(entry => entry.Profile.Archetype == archetype).Profile).ToArray()
-            : null;
+        var opponentLineup = new OpponentLineup(profile, options);
         var clocks = new int[PodRules.TurnLimit + 2];
         for (int i = 0; i < options.Games; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var lineup = archetypes is null ? null : DrawLineup(archetypes, namedLineup, options.Seed, i);
+            var lineup = opponentLineup.Draw(i);
             GoldfishWipeTally.Play(deck, profile, options.Seed, i, statistics, wipes, delay, lineup);
             if (solo is not null)
             {
@@ -129,8 +126,30 @@ public static class GoldfishSimulator
 
         double? clock = solo is null ? null : GoldfishStatistics.Quantile(clocks, options.Games, .5);
         double? soloWinRateByPodClock = clock is { } turn ? SoloWinRateAtClock(solo!.CumulativeWins, turn) : null;
-        return (new PodResult(profile?.Bracket, statistics, clock, soloWinRateByPodClock, delay, namedLineup is null),
+        return (new PodResult(profile?.Bracket, statistics, clock, soloWinRateByPodClock, delay, opponentLineup.IsMixed),
             wipes?.Report(profile?.Bracket));
+    }
+
+    internal sealed class OpponentLineup
+    {
+        private readonly IReadOnlyList<(PodProfile Profile, double Odds)>? _archetypes;
+        private readonly PodProfile[]? _namedLineup;
+        private readonly int _seed;
+
+        internal OpponentLineup(PodProfile? profile, GoldfishOptions options)
+        {
+            var archetypes = profile is null ? null : PodProfile.ArchetypesForBracket(profile.Bracket);
+            _archetypes = archetypes;
+            _namedLineup = archetypes is not null && options.Pod is { } pod
+                ? pod.Select(archetype => archetypes.Single(entry => entry.Profile.Archetype == archetype).Profile).ToArray()
+                : null;
+            _seed = options.Seed;
+        }
+
+        internal bool IsMixed => _namedLineup is null;
+
+        internal PodProfile[]? Draw(int game) =>
+            _archetypes is null ? null : DrawLineup(_archetypes, _namedLineup, _seed, game);
     }
 
     internal static PodProfile[] DrawLineup(IReadOnlyList<(PodProfile Profile, double Odds)> archetypes,

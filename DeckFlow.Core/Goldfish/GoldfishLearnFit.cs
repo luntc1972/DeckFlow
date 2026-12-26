@@ -10,7 +10,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
     internal double[,] Covariance { get; } = covariance;
 
     internal static GoldfishLearnFit Fit(ReadOnlySpan<GoldfishLearnSample> samples, int size, int scoreScale,
-        CancellationToken token)
+        int workers, CancellationToken token)
     {
         var normal = new double[size, size];
         var target = new double[size];
@@ -55,14 +55,14 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         }
 
         // Why: Solving on both sides gives inverse(normal) * meat * inverse(normal).
-        SolveColumns(normal, meat, transpose: false, token);
-        SolveColumns(normal, meat, transpose: true, token);
+        SolveColumns(normal, meat, transpose: false, workers, token);
+        SolveColumns(normal, meat, transpose: true, workers, token);
         return new(target, meat, support);
     }
 
-    internal int Choose(GoldfishLearnFeatures features, GoldfishDecision decision, int current)
+    internal int Choose((int Id, GoldfishLearnTerms Terms)[] options, int current)
     {
-        var currentTerms = features.Terms(decision, decision.Options.First(option => option.Id == current));
+        var currentTerms = options.First(option => option.Id == current).Terms;
         if (support[GoldfishLearnFeatures.SupportIndex(currentTerms)] < MinimumSupport)
         {
             return current;
@@ -70,14 +70,13 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
 
         int best = current;
         double bestGain = 0;
-        foreach (var option in decision.Options)
+        foreach (var (id, alternative) in options)
         {
-            if (option.Id == current)
+            if (id == current)
             {
                 continue;
             }
 
-            var alternative = features.Terms(decision, option);
             if (support[GoldfishLearnFeatures.SupportIndex(alternative)] < MinimumSupport)
             {
                 continue;
@@ -86,7 +85,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
             double gain = alternative.Value(Values) - currentTerms.Value(Values);
             if (gain > bestGain && gain > Error(currentTerms, alternative))
             {
-                best = option.Id;
+                best = id;
                 bestGain = gain;
             }
         }
@@ -172,10 +171,12 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         }
     }
 
-    private static void SolveColumns(double[,] factor, double[,] matrix, bool transpose, CancellationToken token)
+    private static void SolveColumns(double[,] factor, double[,] matrix, bool transpose, int workers,
+        CancellationToken token)
     {
-        var column = new double[matrix.GetLength(0)];
-        for (int i = 0; i < column.Length; i++)
+        int size = matrix.GetLength(0);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = token };
+        Parallel.For(0, size, options, () => new double[size], (i, _, column) =>
         {
             for (int j = 0; j < column.Length; j++)
             {
@@ -194,6 +195,8 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
                     matrix[j, i] = column[j];
                 }
             }
-        }
+
+            return column;
+        }, _ => { });
     }
 }

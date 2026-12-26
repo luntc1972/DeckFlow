@@ -7,6 +7,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
     internal const int ComparisonStart = 3_000_000;
     internal const int RoundLimit = 3;
     private const int PracticeBatch = 4096;
+    private Training? _speedTraining;
 
     private readonly GoldfishLearnFeatures _features = new(deck.Commanders.Concat(deck.Library).Select(card => card.Name));
     private readonly HashSet<string> _simplified = deck.Commanders.Concat(deck.Library)
@@ -30,8 +31,46 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             return chunkWins;
         }).Sum();
         bool speed = wins * 50 < settings.ScreeningGames;
-        var practice = speed ? solo : opposed;
-        var tables = keptTables ?? [];
+        bool reuseSpeed = speed && keptTables is null && controlSigns is null;
+        var shared = reuseSpeed ? _speedTraining : null;
+        token.ThrowIfCancellationRequested();
+        var training = shared ?? Train(speed ? solo : opposed, speed, keptTables ?? [], controlSigns, token);
+        if (reuseSpeed)
+        {
+            _speedTraining = training;
+        }
+
+        var tables = training.Tables;
+        var comparison = Pair(opposed, [], tables, ComparisonStart, settings.ComparisonGames, speed: false,
+            observe: false, countChanges: tables.Count != 0, token);
+        var soloComparison = bracket == 3
+            ? Pair(solo, [], tables, ComparisonStart, settings.ComparisonGames, speed: true,
+                observe: false, countChanges: false, token).Comparison
+            : null;
+        var changes = comparison.Changes?.OrderByDescending(entry => entry.Value)
+            .ThenBy(entry => entry.Key.From, StringComparer.Ordinal).ThenBy(entry => entry.Key.To, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Key.TurnBand, StringComparer.Ordinal).ThenBy(entry => entry.Key.Threat, StringComparer.Ordinal)
+            .Take(10).Select(entry => entry.Key with { Count = entry.Value }).ToArray();
+        var result = comparison.Comparison;
+        string summary = tables.Count == 0 ? "Today's play was kept."
+            : result.WinRate.Low > 0 ? "Learned play won more often."
+            : result.WinRate.High < 0 ? "Learned play won less often."
+            : result.MeanWinTurn.High < 0 ? "Learned play won sooner when both ways won."
+            : "Learned play did not show an improvement.";
+        // Why: Each bracket report owns its sample counts and helpful-card arrays.
+        var sampleCounts = shared is null ? training.SampleCounts : training.SampleCounts.ToList();
+        var helpful = shared is null ? training.Helpful : training.Helpful?.ToDictionary(
+            entry => entry.Key, entry => (string[])entry.Value.Clone());
+        return new(bracket, speed ? "Speed without rivals" : "Wins at this bracket",
+            sampleCounts, tables.Count, result, soloComparison, helpful, changes, summary);
+    }
+
+    private sealed record Training(List<GoldfishLearnFit> Tables, List<int> SampleCounts,
+        IReadOnlyDictionary<string, string[]>? Helpful);
+
+    private Training Train(Games practice, bool speed, List<GoldfishLearnFit> tables, Random? controlSigns,
+        CancellationToken token)
+    {
         List<int> sampleCounts = [];
         IReadOnlyDictionary<string, string[]>? helpful = null;
         for (int round = 0; round < RoundLimit; round++)
@@ -58,7 +97,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
                 }
             }
 
-            var fit = GoldfishLearnFit.Fit(samples.AsSpan(0, usable), _features.Size, scoreScale, token);
+            var fit = GoldfishLearnFit.Fit(samples.AsSpan(0, usable), _features.Size, scoreScale, settings.Workers, token);
             GoldfishLearnFit[] candidate = [.. tables, fit];
             var chosen = Pair(practice, tables, candidate, ChoosingStart, settings.ChoosingGames, speed,
                 observe: true, countChanges: false, token);
@@ -71,24 +110,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             helpful = chosen.Opportunities!.Helpful(fit, Label, token);
         }
 
-        var comparison = Pair(opposed, [], tables, ComparisonStart, settings.ComparisonGames, speed: false,
-            observe: false, countChanges: tables.Count != 0, token);
-        var soloComparison = bracket == 3
-            ? Pair(solo, [], tables, ComparisonStart, settings.ComparisonGames, speed: true,
-                observe: false, countChanges: false, token).Comparison
-            : null;
-        var changes = comparison.Changes?.OrderByDescending(entry => entry.Value)
-            .ThenBy(entry => entry.Key.From, StringComparer.Ordinal).ThenBy(entry => entry.Key.To, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Key.TurnBand, StringComparer.Ordinal).ThenBy(entry => entry.Key.Threat, StringComparer.Ordinal)
-            .Take(10).Select(entry => entry.Key with { Count = entry.Value }).ToArray();
-        var result = comparison.Comparison;
-        string summary = tables.Count == 0 ? "Today's play was kept."
-            : result.WinRate.Low > 0 ? "Learned play won more often."
-            : result.WinRate.High < 0 ? "Learned play won less often."
-            : result.MeanWinTurn.High < 0 ? "Learned play won sooner when both ways won."
-            : "Learned play did not show an improvement.";
-        return new(bracket, speed ? "Speed without rivals" : "Wins at this bracket",
-            sampleCounts, tables.Count, result, soloComparison, helpful, changes, summary);
+        return new(tables, sampleCounts, helpful);
     }
 
     private int Practice(Games games, IReadOnlyList<GoldfishLearnFit> tables, int round, bool speed,
@@ -196,10 +218,17 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
     private int Choose(IReadOnlyList<GoldfishLearnFit> tables, GoldfishDecision decision, CancellationToken token)
     {
         int choice = decision.DefaultId;
+        if (tables.Count == 0)
+        {
+            return choice;
+        }
+
+        token.ThrowIfCancellationRequested();
+        var options = _features.OptionTerms(decision);
         foreach (var table in tables)
         {
             token.ThrowIfCancellationRequested();
-            choice = table.Choose(_features, decision, choice);
+            choice = table.Choose(options, choice);
         }
 
         return choice;
@@ -208,7 +237,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
     private string Label(string name) => _simplified.Contains(name) ? name + " (simplified)" : name;
 
     private string OptionLabel(GoldfishDecision decision, GoldfishOption option) =>
-        decision.Kind == GoldfishDecisionKind.OpeningHand || (decision.Kind == GoldfishDecisionKind.Cast && option.Id == -1)
+        decision.Kind == GoldfishDecisionKind.OpeningHand || (decision.Kind == GoldfishDecisionKind.Cast && option.Id == GoldfishOption.HoldId)
             ? option.Name : Label(option.Name);
 
     private sealed class PolicyChooser(Func<GoldfishDecision, int> choose) : GoldfishChooser
@@ -221,25 +250,20 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         private readonly GoldfishDeck _deck;
         private readonly GoldfishOptions _options;
         private readonly PodProfile? _profile;
-        private readonly IReadOnlyList<(PodProfile Profile, double Odds)>? _archetypes;
-        private readonly PodProfile[]? _namedLineup;
+        private readonly GoldfishSimulator.OpponentLineup _lineup;
 
         internal Games(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile)
         {
             _deck = deck;
             _options = options;
             _profile = profile;
-            var archetypes = profile is null ? null : PodProfile.ArchetypesForBracket(profile.Bracket);
-            _archetypes = archetypes;
-            _namedLineup = archetypes is not null && options.Pod is { } pod
-                ? pod.Select(archetype => archetypes.Single(entry => entry.Profile.Archetype == archetype).Profile).ToArray()
-                : null;
+            _lineup = new(profile, options);
         }
 
         internal Outcome Play(int number, GoldfishChooser? chooser, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            var lineup = _archetypes is null ? null : GoldfishSimulator.DrawLineup(_archetypes, _namedLineup, _options.Seed, number);
+            var lineup = _lineup.Draw(number);
             var game = new GoldfishGame(_deck, _profile, _options.Seed, number, null,
                 rivalDelay: _options.RivalDelay ?? 0, lineup: lineup, chooser: chooser);
             game.Play(token);
@@ -335,6 +359,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
 
         internal GoldfishLearnMetric Metric(double? today, double? learned) =>
             new(today, learned, Count == 0 ? null : Mean,
-                HasMean ? Mean - 1.96 * Error : null, HasMean ? Mean + 1.96 * Error : null);
+                HasMean ? Mean - GoldfishStatistics.Normal95Multiplier * Error : null,
+                HasMean ? Mean + GoldfishStatistics.Normal95Multiplier * Error : null);
     }
 }

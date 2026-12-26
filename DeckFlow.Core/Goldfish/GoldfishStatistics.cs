@@ -2,6 +2,8 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishStatistics
 {
+    internal const double Normal95Multiplier = 1.96;
+
     internal enum Outcome { None, Combo, Combat, CommanderDamage, Drain, RivalWin, LifeTotal }
 
     private readonly int[] _winsByTurn = new int[PodRules.TurnLimit + 1];

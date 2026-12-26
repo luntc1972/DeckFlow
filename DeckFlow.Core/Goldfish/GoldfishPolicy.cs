@@ -70,8 +70,9 @@ internal sealed class GoldfishPolicy
 
         int halfLands = 2 * lands + cheapManaWithoutLandFaces;
         bool keep = halfLands is >= 4 and <= 10 && earlySpell;
-        return _chooser is null ? keep : Choose(GoldfishDecisionKind.OpeningHand, GoldfishCastingPass.None, keep ? 0 : 1,
-            [new(0, "keep"), new(1, "mulligan")], new(lands, cheapMana, PodRules.HandSize - bottoms)) == 0;
+        return _chooser is null ? keep : Choose(GoldfishDecisionKind.OpeningHand, GoldfishCastingPass.None,
+            keep ? GoldfishOption.KeepId : 1, [new(GoldfishOption.KeepId, "keep"), new(1, "mulligan")],
+            new(lands, cheapMana, PodRules.HandSize - bottoms)) == GoldfishOption.KeepId;
     }
 
     internal int Discard()
@@ -211,7 +212,7 @@ internal sealed class GoldfishPolicy
                 choices.Add(candidate.Option);
             }
 
-            choices.Add(new GoldfishOption(-1, "hold", available));
+            choices.Add(new GoldfishOption(GoldfishOption.HoldId, "hold", available));
             best = Choose(GoldfishDecisionKind.Cast, _player.AfterCombat ? GoldfishCastingPass.AfterCombat : GoldfishCastingPass.Main,
                 best, choices);
             if (best < 0)

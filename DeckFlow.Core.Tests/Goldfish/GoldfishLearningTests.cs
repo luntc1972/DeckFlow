@@ -24,16 +24,16 @@ public sealed class GoldfishLearningTests
         var after = features.Terms(decision, practiced);
         var data = Enumerable.Range(0, 1000)
             .Select(i => new GoldfishLearnSample(before, after, 1, i % 4 == 0 ? 0 : 1)).ToArray();
-        var small = GoldfishLearnFit.Fit(data.AsSpan(0, 100), features.Size, 1, default);
-        var large = GoldfishLearnFit.Fit(data, features.Size, 1, default);
+        var small = GoldfishLearnFit.Fit(data.AsSpan(0, 100), features.Size, 1, 1, default);
+        var large = GoldfishLearnFit.Fit(data, features.Size, 1, 1, default);
 
         Assert.Equal(3750d / 5001, after.Value(large.Values) - before.Value(large.Values), 10);
         Assert.InRange(large.Error(before, after), .01, .02);
         Assert.True(large.Error(before, after) < small.Error(before, after));
-        Assert.Equal(1, large.Choose(features, decision, -1));
+        Assert.Equal(1, large.Choose(features.OptionTerms(decision), -1));
         Assert.True(features.Terms(decision, unseen).Value(large.Values) > 0);
-        Assert.Equal(-1, large.Choose(features, decision with { Options = [hold, unseen] }, -1));
-        Assert.Equal(2, large.Choose(features, decision, 2));
+        Assert.Equal(-1, large.Choose(features.OptionTerms(decision with { Options = [hold, unseen] }), -1));
+        Assert.Equal(2, large.Choose(features.OptionTerms(decision), 2));
     }
 
     /// <summary>Checks the recorded hand row for a paid mulligan and the zero point.</summary>
@@ -105,8 +105,8 @@ public sealed class GoldfishLearningTests
         var shortWins = Enumerable.Repeat(new GoldfishLearnSample(default, keep, 1, 1), 800);
         var longLosses = Enumerable.Repeat(new GoldfishLearnSample(default, keep, 8, -1), 100);
         var samples = shortWins.Concat(longLosses).ToArray();
-        var weighted = GoldfishLearnFit.Fit(samples, 2, 1, default);
-        var unweighted = GoldfishLearnFit.Fit(samples.Select(sample => sample with { Weight = 1 }).ToArray(), 2, 1, default);
+        var weighted = GoldfishLearnFit.Fit(samples, 2, 1, 1, default);
+        var unweighted = GoldfishLearnFit.Fit(samples.Select(sample => sample with { Weight = 1 }).ToArray(), 2, 1, 1, default);
         Assert.Equal(0, weighted.Values[1]);
         Assert.True(weighted.Error(default, keep) > 0);
         Assert.True(unweighted.Values[1] > unweighted.Error(default, keep));
@@ -135,6 +135,31 @@ public sealed class GoldfishLearningTests
         Assert.Equal("Today's play was kept.", report.Summary);
         Assert.Null(report.HelpfulCards);
         Assert.Null(report.FrequentChanges);
+    }
+
+    /// <summary>Checks that shared speed training produces the same reports as separate runs.</summary>
+    [Fact]
+    public void SpeedBracketsMatchSeparateReports()
+    {
+        var deck = Deck([Blank], []);
+        int[] brackets = [4, 5];
+        var options = new GoldfishOptions
+        {
+            Games = GoldfishOptions.MinimumGames,
+            Brackets = brackets,
+            Learn = true,
+            LearnSettings = new(40, 100, 23, 30, 40) { Workers = 1 },
+        };
+
+        var combined = GoldfishSimulator.Run(deck, options).LearnedPlay!;
+        Assert.Equal(brackets, combined.Select(report => report.Bracket));
+        for (int i = 0; i < brackets.Length; i++)
+        {
+            var separate = Assert.Single(GoldfishSimulator.Run(deck, options with { Brackets = [brackets[i]] }).LearnedPlay!);
+            Assert.Equal("Speed without rivals", combined[i].Score);
+            Assert.Equal(23, Assert.Single(combined[i].UsableSamples));
+            Assert.Equal(JsonSerializer.Serialize(separate), JsonSerializer.Serialize(combined[i]));
+        }
     }
 
     /// <summary>Checks the reserved game ranges, including all practice attempts.</summary>

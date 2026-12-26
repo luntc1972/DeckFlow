@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
@@ -12,14 +14,14 @@ internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
             return;
         }
 
-        var hold = features.Terms(decision, decision.Options.First(option => option.Id == -1));
+        var hold = features.Terms(decision, decision.Options.First(option => option.Id == GoldfishOption.HoldId));
         foreach (var option in decision.Options)
         {
             token.ThrowIfCancellationRequested();
-            if (option.Id != -1)
+            if (option.Id != GoldfishOption.HoldId)
             {
                 var key = (option.Name, decision.Threat, features.Terms(decision, option), hold);
-                _opportunities[key] = _opportunities.GetValueOrDefault(key) + 1;
+                CollectionsMarshal.GetValueRefOrAddDefault(_opportunities, key, out _)++;
             }
         }
     }
@@ -29,7 +31,7 @@ internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
         foreach (var (key, count) in other._opportunities)
         {
             token.ThrowIfCancellationRequested();
-            _opportunities[key] = _opportunities.GetValueOrDefault(key) + count;
+            CollectionsMarshal.GetValueRefOrAddDefault(_opportunities, key, out _) += count;
         }
     }
 

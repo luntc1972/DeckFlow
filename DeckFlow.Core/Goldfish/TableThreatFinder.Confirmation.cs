@@ -116,7 +116,7 @@ internal sealed partial class TableThreatFinder
             return null;
         }
 
-        return new TableConfirmedThreat(threat.CardName, threat.Owner + 1, loss, 1.96 * total.StandardError,
+        return new TableConfirmedThreat(threat.CardName, threat.Owner + 1, loss, GoldfishStatistics.Normal95Multiplier * total.StandardError,
             total.PresentWinRate, total.AbsentWinRate, total.Count, OwnCards(threat.Seat, total, early))
         {
             Simplified = threat.Simplified,
@@ -149,7 +149,7 @@ internal sealed partial class TableThreatFinder
             if (difference != 0 && Math.Abs(difference) >= 4 * error)
             {
                 var card = _decks[seat].Facts.Cards[id];
-                ownCards.Add(new TableThreatOwnCard(card.Name, difference, 1.96 * error,
+                ownCards.Add(new TableThreatOwnCard(card.Name, difference, GoldfishStatistics.Normal95Multiplier * error,
                     early[id].PresentWinRate, other.PresentWinRate)
                 { Simplified = card.HasApproximateReading });
             }
