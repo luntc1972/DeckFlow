@@ -1,0 +1,36 @@
+namespace DeckFlow.Core.Goldfish;
+
+internal interface IGoldfishDriver
+{
+    int Turn { get; }
+    int OwnTurns { get; }
+    int LivingOpponents { get; }
+    double Life { get; }
+    bool Finished { get; }
+    bool ShouldHoldAnswers { get; }
+    bool CanAttemptCombos { get; }
+    bool RequiresCastProgress { get; }
+    bool KeepsReserveUntapped { get; }
+
+    void EmptyLibrary();
+
+    void ChangeLife(double amount, bool checkForLoss);
+    int? DrainOpponents(bool singleTarget, int amount, int? casterPosition);
+    void ProliferatePoison();
+    void Attack(GoldfishPlayer.Permanent[] attackers);
+    bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power);
+    bool AnswerSpell(GoldfishCard spell, bool commander);
+    void SpellCast() { }
+    GoldfishTriggerQueue.CastScope DeferCastTriggers() => default;
+    bool ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces);
+    void WinByCombo();
+    void ResolveSweep(GoldfishCard card);
+    bool ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep = false);
+    bool SupportsInteraction(GoldfishCard card);
+    bool CanPlay(GoldfishCard card);
+    int? InteractionScore(GoldfishCard card);
+    bool CanReserveFor(GoldfishCard card, int amount, int available);
+    void SetMainPhase(bool active);
+    void AfterDraw();
+    void RecordCommanderRemoval();
+}

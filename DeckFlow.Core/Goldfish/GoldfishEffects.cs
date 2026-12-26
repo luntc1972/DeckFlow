@@ -1,0 +1,258 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Goldfish.GoldfishStatistics;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal static class GoldfishEffects
+{
+    private static GoldfishCard Token { get; } = new() { Name = "Creature token", IsCreature = true };
+
+    private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true };
+
+    internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
+        bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null)
+    {
+        GoldfishCard card = evasive ? EvasiveToken : Token;
+        if (subtypes is { Count: > 0 })
+        {
+            card = card with { CreatureSubtypes = subtypes };
+        }
+        var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power, player.Driver.OwnTurns)
+        { LeavesAtEndOfTurn = attacking, BaseToughness = toughness };
+        player.Board.Add(token);
+        player.CreatureEntered(token);
+        return token;
+    }
+
+    internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
+    {
+        foreach (Effect effect in card.Effects)
+        {
+            if (!Matches(effect.Trigger, trigger) || player.Driver.Finished
+                || (source?.Charge ?? 0) < effect.MinimumCharge || (free && effect.AmountFromX))
+            {
+                continue;
+            }
+
+            ApplyEffect(player, effect, source, damage);
+        }
+    }
+
+    internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
+        int? casterPosition = null)
+    {
+        int fixedAmount = effect.Amount;
+        if (effect.Approximation is { } approximation)
+        {
+            fixedAmount = player.ResolveAmount(approximation, source);
+            if (fixedAmount == 0)
+            {
+                return;
+            }
+        }
+
+        int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : fixedAmount;
+        switch (effect.Kind)
+        {
+            case EffectKind.RevealLands:
+                player.RevealLands(amount, effect.LandsEnterTapped);
+                break;
+            case EffectKind.ExilePermanents:
+                player.ExilePermanents(amount);
+                break;
+            case EffectKind.PlayExiledTop:
+                player.ExilePlayableTop();
+                break;
+            case EffectKind.CommanderCounter:
+                var commander = player.Board.Find(permanent => permanent.Id == eventAmount);
+                if (commander is not null)
+                {
+                    AddPowerCounters(commander, amount);
+                }
+                break;
+            case EffectKind.Investigate:
+                player.MakeTokens(GoldfishTokenType.Clue, amount);
+                break;
+            case EffectKind.Food:
+                player.MakeTokens(GoldfishTokenType.Food, amount);
+                break;
+            case EffectKind.Blood:
+                player.MakeTokens(GoldfishTokenType.Blood, amount);
+                break;
+            case EffectKind.Proliferate:
+                player.Proliferate();
+                break;
+            case EffectKind.Explore:
+                if (source is { Creature: true, Removed: false })
+                {
+                    player.Explore(source);
+                }
+                break;
+            case EffectKind.RevealTop:
+                player.RevealTop();
+                break;
+            case EffectKind.Draw:
+                player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
+                if (!player.Driver.Finished && effect.LandFollowup is { } lands)
+                {
+                    ApplyEffect(player, lands, source);
+                }
+                break;
+            case EffectKind.TargetCharge:
+                if (GoldfishStation.ChooseChargeTarget(player) is { } target)
+                {
+                    player.AddCharge(target, amount);
+                }
+                break;
+            case EffectKind.SourceCounter:
+                if (source is { Removed: false })
+                {
+                    AddPowerCounters(source, amount);
+                }
+                break;
+            case EffectKind.LandsFromHand:
+                for (int i = 0; i < amount && !player.Driver.Finished; i++)
+                {
+                    if (!player.Policy.PutLandFromHand(effect.LandsEnterTapped))
+                    {
+                        break;
+                    }
+                }
+                break;
+            case EffectKind.Charge:
+                if (source is not null)
+                {
+                    player.AddCharge(source, amount);
+                }
+                break;
+            case EffectKind.Tokens:
+                string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < fixedAmount; i++)
+                {
+                    CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness);
+                }
+                break;
+            case EffectKind.Prowess:
+                if (source is { Creature: true, Removed: false })
+                {
+                    source.TemporaryPower += amount;
+                    source.TemporaryToughness += amount;
+                }
+                break;
+            case EffectKind.Afterlife:
+                for (int i = 0; i < amount && !player.Driver.Finished; i++)
+                {
+                    CreateToken(player, 1, evasive: true);
+                }
+                break;
+            case EffectKind.Fabricate:
+                if (source is { Removed: false })
+                {
+                    bool tokens = player.Board.Any(permanent => permanent.Creature && permanent != source)
+                        || player.Board.Any(permanent => !permanent.Land && permanent.Card.Effects.Any(payoff =>
+                            payoff.MinimumCharge <= permanent.Charge
+                            && payoff.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters));
+                    if (tokens)
+                    {
+                        for (int i = 0; i < amount && !player.Driver.Finished; i++)
+                        {
+                            CreateToken(player, 1);
+                        }
+                    }
+                    else
+                    {
+                        AddPowerCounters(source, amount);
+                    }
+                }
+                break;
+            case EffectKind.Treasure:
+                player.MakeTokens(GoldfishTokenType.Treasure, fixedAmount);
+                break;
+            case EffectKind.LifeGain:
+                player.GainLife(amount);
+                break;
+            case EffectKind.LifeLoss:
+                player.Driver.ChangeLife(-(double)amount, checkForLoss: true);
+                break;
+            case EffectKind.OpponentLifeLoss:
+            case EffectKind.TargetOpponentLifeLoss:
+                player.Drain(effect, amount, casterPosition);
+                break;
+            case EffectKind.RevealLandOrDraw:
+                player.RevealTop(allowFreeCast: false);
+                break;
+            case EffectKind.Discover:
+                player.Discover(amount);
+                break;
+            case EffectKind.TeamPump:
+                foreach (var permanent in player.Board)
+                {
+                    if (permanent.Creature && PumpApplies(effect, permanent, source))
+                    {
+                        if (effect.UntilEndOfTurn)
+                        {
+                            permanent.TemporaryPower += fixedAmount;
+                            permanent.TemporaryToughness += effect.Toughness ?? fixedAmount;
+                        }
+                        else
+                        {
+                            AddPowerCounters(permanent, fixedAmount);
+                            permanent.ToughnessAdjustment += (effect.Toughness ?? fixedAmount) - fixedAmount;
+                        }
+                    }
+                }
+                break;
+        }
+    }
+
+    internal static void AddPowerCounters(GoldfishPlayer.Permanent creature, int amount)
+    {
+        creature.PowerCounters += amount;
+        creature.Power += amount;
+    }
+
+    internal static bool RequiresApproximation(Trigger trigger) =>
+        trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell;
+
+    internal static bool Matches(Trigger ability, Trigger trigger) =>
+        ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
+        || (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
+
+    internal static int Power(GoldfishPlayer player, GoldfishPlayer.Permanent attacker) => Stat(player, attacker, toughness: false);
+
+    internal static int Toughness(GoldfishPlayer player, GoldfishPlayer.Permanent creature) => Stat(player, creature, toughness: true);
+
+    private static int Stat(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, bool toughness)
+    {
+        int power = toughness
+            ? (attacker.BaseToughness ?? attacker.StartingPower) + attacker.PowerCounters + attacker.ToughnessAdjustment + attacker.TemporaryToughness
+            : attacker.Power + attacker.TemporaryPower;
+        if (attacker.Card.PowerFromLandNames && (!toughness || attacker.BaseToughness is null))
+        {
+            power += player.Policy.DistinctLandNames();
+        }
+
+        foreach (var permanent in player.Board)
+        {
+            if (permanent.Land)
+            {
+                continue;
+            }
+
+            foreach (Effect effect in permanent.Card.Effects)
+            {
+                if (effect.Trigger == Trigger.Continuous && effect.Kind == EffectKind.TeamPump
+                    && permanent.IsActive(effect) && PumpApplies(effect, attacker, permanent))
+                {
+                    power += toughness ? effect.Toughness ?? effect.Amount : effect.Amount;
+                }
+            }
+        }
+
+        return power;
+    }
+
+    private static bool PumpApplies(Effect effect, GoldfishPlayer.Permanent creature, GoldfishPlayer.Permanent? source) =>
+        (!effect.ExcludesSource || creature != source)
+        && (!effect.SpacecraftOnly || (creature.Creature && creature.Card.Types.HasFlag(CardType.Spacecraft)));
+}

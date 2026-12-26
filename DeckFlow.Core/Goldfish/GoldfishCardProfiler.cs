@@ -1,0 +1,283 @@
+using System.Text.RegularExpressions;
+using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Manabase;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using SourceColor = DeckFlow.Core.Manabase.ManaColor;
+using ColorMask = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
+
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Builds gameplay profiles from resolved and unresolved deck entries.</summary>
+public static partial class GoldfishCardProfiler
+{
+    private static readonly Regex FirstTapUntap = Pattern(
+        @"(?:^|[.!?\n])\s*Whenever a creature you control becomes tapped during your turn, if it['’]s the first time that creature has become tapped this turn, untap it(?:\.(?=\s|$)|$)");
+    private static readonly Regex FreeWithCommander = Pattern(
+        @"(?:^|[.!?\n])\s*If you control a commander, you may cast this spell without paying its mana cost(?:\.(?=\s|$)|$)");
+    private static readonly Regex QuotedOrReminder = Pattern(
+        @"""[^""]{0,2000}""|“[^”]{0,2000}”|\([^()]{0,1000}\)");
+    private static readonly Regex Signet = Pattern(
+        @"(?:^|\n)\s*\{(?<cost>[0-9]{1,3})\}, \{T\}: add (?<mana>(?:\{[WUBRGC]\})+)\.");
+    private static readonly Regex SacrificeForMana = Pattern(
+        @"(?:^|\n)\s*\{T\}, sacrifice this artifact: add one mana of any color\.");
+    private static readonly Regex OwnTapMana = Pattern(
+        @"(?:^|\n)\s*\{T\}:\s*add\b");
+    private static readonly Regex BoardProtection = Pattern(
+        @"\b(?:ward|hexproof|shroud|indestructible|protection from)\b");
+    private static readonly Regex TapAbility = Pattern(
+        @"\{T\}[^:\n]{0,100}:");
+    private static readonly Regex InstantTargetProtection = Pattern(
+        @"\b(?:gain(?:s)?|have|has)\b[^.\n]{0,100}\b(?:hexproof|shroud|protection)\b|\bphases? out\b");
+    private static readonly Regex InstantDestroyProtection = Pattern(
+        @"\b(?:gain(?:s)?|have|has)\b[^.\n]{0,100}\bindestructible\b");
+    private static readonly Regex Unblockable = Pattern(
+        @"(?:^|\n)this creature can['’]t be blocked\.");
+    private static readonly Regex Evasion = Pattern(
+        @"\b(?:flying|menace|trample|shadow|fear|intimidate|skulk|horsemanship)\b");
+
+    /// <summary>Profiles the deck and expands library and commander quantities.</summary>
+    /// <param name="entries">Deck entries. An unresolved card has a name and no type data.</param>
+    /// <param name="combos">Winning combos identified by the caller, when available.</param>
+    public static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos = null)
+    {
+        DeckCardEntry[] deckEntries = entries.ToArray();
+        IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
+        ManabaseDeck manabase = ManabaseClassifier.Classify(facts);
+        var lands = manabase.Sources.Where(source => source.IsLand)
+            .ToLookup(source => source.Name, StringComparer.OrdinalIgnoreCase);
+        var rituals = manabase.OneShots.Where(ritual => ritual.Condition == OneShotManaCondition.None)
+            .ToLookup(ritual => ritual.Name, StringComparer.OrdinalIgnoreCase);
+
+        var commanders = new List<GoldfishCard>();
+        var library = new List<GoldfishCard>();
+        var profiles = new Dictionary<ScryfallCardData, GoldfishCard>();
+        int index = 0;
+        foreach (DeckCardEntry entry in deckEntries)
+        {
+            CardFact fact = facts[index++];
+            if (!profiles.TryGetValue(entry.Card, out GoldfishCard? profile))
+            {
+                profile = BuildCard(fact, entry.Card, lands[fact.Name].FirstOrDefault(),
+                    rituals[fact.Name].FirstOrDefault());
+                profiles.Add(entry.Card, profile);
+            }
+
+            (entry.IsCommander ? commanders : library).AddRange(Enumerable.Repeat(profile, entry.Quantity));
+        }
+
+        return new GoldfishDeck(commanders, library, combos ?? Array.Empty<GoldfishCombo>());
+    }
+
+    private static GoldfishCard BuildCard(CardFact fact, ScryfallCardData card, ManaSource? land, OneShotMana? ritual)
+    {
+        string type = fact.TypeLine.Split('—')[0];
+        int subtypeStart = fact.TypeLine.IndexOf('—');
+        CardType types = GoldfishOracle.Types(type);
+        if (fact.TypeLine.Contains('—'))
+        {
+            types |= GoldfishOracle.Types(fact.TypeLine.Split('—')[1])
+                & (CardType.Aura | CardType.Equipment | CardType.Spacecraft);
+        }
+        bool isLand = types.HasFlag(CardType.Land);
+        bool hasLandFace = isLand || fact.HasLandFace;
+        bool creature = types.HasFlag(CardType.Creature);
+        bool spacecraft = types.HasFlag(CardType.Spacecraft);
+        bool permanent = isLand || creature || spacecraft || types.HasFlag(CardType.Artifact)
+            || types.HasFlag(CardType.Enchantment) || HasWord(type, "Planeswalker") || HasWord(type, "Battle");
+        string text = QuotedOrReminder.Replace(fact.FrontOracleText, "");
+        Cost? cyclingCost = text.Split('\n').Select(line => GoldfishOracle.Cycling.Match(line.Trim()))
+            .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
+            .FirstOrDefault(cost => cost.IsPayable);
+        string keywords = string.Join(", ", card.Keywords ?? Array.Empty<string>());
+        string keywordLines = keywords + "\n" + string.Join("\n", text.Split('\n')
+            .Select(line => spacecraft && GoldfishStation.TryTier(line.Trim(), out _, out string tierText) ? tierText : line)
+            .Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
+        bool spellIsInstant = types.HasFlag(CardType.Instant);
+        bool counterspell = DeckStatClassifier.IsCounterspellCard(text);
+        bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
+        bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
+        string[] frontLines = OracleLines(text);
+        bool powerFromLandNames = creature && (card.Power ?? card.CardFaces?.FirstOrDefault()?.Power) == "*"
+            && frontLines.Any(line => GoldfishOracle.LandNamePower.IsMatch(line));
+        var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft, permanent).ToArray();
+        var (searchAbility, searchTiming, searchCharge, searchLine) = GoldfishOracle.FindSearch(abilities);
+        var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) =
+            searchTiming == Trigger.Resolution && searchCharge == 0 ? GoldfishOracle.LandRamp(searchAbility) : default;
+        Tutor? search = toBattlefield + toHand > 0 ? null : GoldfishOracle.Search(searchAbility, searchTiming, searchCharge);
+        Cost castingCost = GoldfishCostParser.Parse(fact.ManaCost);
+        bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
+        IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
+            out IReadOnlyList<int> effectLineIndexes, out var reads);
+        if (search is not null || toBattlefield + toHand > 0)
+        {
+            if (!reads.TryGetValue(searchLine, out var spans))
+            {
+                reads.Add(searchLine, spans = new());
+            }
+
+            spans.Add((searchAbility.Index, searchAbility.Index + searchAbility.Length));
+        }
+
+        foreach (var ability in abilities)
+        {
+            if (!reads.TryGetValue(ability.LineIndex, out var spans))
+            {
+                continue;
+            }
+
+            int prefixLength = frontLines[ability.LineIndex].Length - ability.Text.Length;
+            for (int index = 0; index < spans.Count; index++)
+            {
+                var (start, end) = spans[index];
+                spans[index] = (start == 0 ? 0 : start + prefixLength, end + prefixLength);
+            }
+        }
+        bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines)
+            || DeckStatClassifier.IsProtectionCard(fact.Name, text));
+        ColorMask colors = fact.ProducedMana.Aggregate(ColorMask.None,
+            (mask, symbol) => mask | GoldfishCostParser.Color(symbol));
+        Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
+            ? new Mana(colors, text == fact.OracleText ? fact.ManaAmount : ManaProductionAmount.Parse(text))
+            : default;
+        Match signet = Signet.Match(text);
+        if (!isLand && permanent && signet.Success)
+        {
+            int amount = signet.Groups["mana"].Length / 3
+                - int.Parse(signet.Groups["cost"].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (amount > 0)
+            {
+                foreach (Match pip in Regex.Matches(signet.Groups["mana"].Value, @"\{([WUBRGC])\}", RegexOptions.IgnoreCase))
+                {
+                    colors |= GoldfishCostParser.Color(pip.Groups[1].Value.ToUpperInvariant());
+                }
+
+                permanentMana = new Mana(colors, amount);
+            }
+        }
+
+        Mana sacrificeMana = permanent && SacrificeForMana.IsMatch(text)
+            ? new Mana(ColorMask.White | ColorMask.Blue | ColorMask.Black | ColorMask.Red | ColorMask.Green, 1)
+            : default;
+        Mana ritualMana = ritual is null || permanent
+            ? default : new Mana(Mask(ritual.ProducedColors), ritual.ProducedAmount);
+        bool instantSpeed = spellIsInstant || HasWord(keywordLines, "Flash");
+        Answer answers = instantSpeed && counterspell ? Answer.Counterspell : Answer.None;
+        if (spellIsInstant && InstantTargetProtection.IsMatch(text))
+        {
+            answers |= Answer.TargetedRemoval;
+        }
+
+        if (spellIsInstant && InstantDestroyProtection.IsMatch(text))
+        {
+            answers |= Answer.Destroy;
+        }
+
+        var profile = new GoldfishCard
+        {
+            Name = fact.Name,
+            ManaValue = fact.ManaValue,
+            CastingCost = castingCost,
+            HasConvoke = HasWord(keywordLines, "Convoke"),
+            CreatureColors = creature && !HasWord(keywordLines, "Devoid")
+                ? castingCost.Symbols.Aggregate(GoldfishCard.ManaColor.None, (colors, symbol) => colors | symbol.Colors) & GoldfishMana.AnyColor
+                : GoldfishCard.ManaColor.None,
+            IsLand = isLand,
+            HasLandFace = hasLandFace,
+            EntersUntapped = land?.EntersUntapped ?? false,
+            IsBasicLand = isLand && HasWord(type, "Basic"),
+            LandMana = land is null ? default : new Mana(Mask(land.Produces)
+                | (land.ProducesColorless ? ColorMask.Colorless : ColorMask.None), land.ManaAmount),
+            PermanentMana = permanentMana,
+            RitualMana = ritualMana,
+            LandsToBattlefield = toBattlefield,
+            LandsToHand = toHand,
+            SearchedLandsEnterTapped = tapped,
+            SearchesBasicLandsOnly = basicsOnly,
+            SearchesXLands = GoldfishOracle.SearchesXLands(searchAbility, hasXCost),
+            SearchedLandTypes = searchedTypes,
+            LandTypes = hasLandFace ? GoldfishOracle.LandTypes(fact.TypeLine.Split('—').Last()) : ColorMask.None,
+            SacrificeMana = sacrificeMana,
+            IsPermanent = permanent,
+            Types = types,
+            IsInstantSpeed = instantSpeed,
+            IsTargetedRemoval = targeted,
+            IsPlaneswalker = HasWord(type, "Planeswalker"),
+            TableInteraction = TableRemoval.Profile(text, types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery),
+                targeted, sweeper, fact.Name, hasXCost),
+            IsSweeper = sweeper,
+            Answers = answers,
+            HasBoardProtection = boardProtection,
+            IsCreature = creature,
+            IsLegendary = HasWord(type, "Legendary"),
+            CyclingCost = cyclingCost,
+            CreatureSubtypes = creature && subtypeStart >= 0
+                ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [],
+            Power = powerFromLandNames ? 0 : creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
+            PowerFromLandNames = powerFromLandNames,
+            Toughness = int.TryParse(card.Toughness ?? card.CardFaces?.FirstOrDefault()?.Toughness,
+                System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int toughness)
+                ? toughness : null,
+            Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
+            StationMultiplier = GoldfishStation.Multiplier(text),
+            UntapsFirstTap = permanent && FirstTapUntap.IsMatch(text),
+            FreeWithCommander = FreeWithCommander.IsMatch(text),
+            SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
+            IsEvasive = (creature || spacecraft) && (Evasion.IsMatch(keywordLines) || Unblockable.IsMatch(text)),
+            HasHaste = (creature || spacecraft) && HasWord(keywordLines, "Haste"),
+            HasVigilance = (creature || spacecraft) && HasWord(keywordLines, "Vigilance"),
+            HasTapAbility = TapAbility.IsMatch(text),
+            Search = search,
+            Effects = effects,
+            EffectLineIndexes = effectLineIndexes,
+        };
+        var frontProfiledLines = new List<GoldfishOracleLine>(frontLines.Length);
+        int minimumCharge = 0;
+        for (int index = 0; index < frontLines.Length; index++)
+        {
+            string line = frontLines[index];
+            GoldfishOracle.ReadTier(line, spacecraft, ref minimumCharge);
+            frontProfiledLines.Add(ReadLine(profile, fact.TypeLine, line, reads.GetValueOrDefault(index), land is not null && isLand)
+                with
+            { MinimumCharge = minimumCharge });
+        }
+
+        IEnumerable<GoldfishOracleLine> lines = frontProfiledLines;
+        if (fact.FaceOracleTexts.Count > 1)
+        {
+            lines = lines.Concat(fact.FaceOracleTexts.Skip(1).SelectMany((face, index) =>
+            {
+                bool landFace = index == 0 && !isLand && land is not null && fact.LandFaceOracleText is not null;
+                return OracleLines(QuotedOrReminder.Replace(face, ""))
+                    .Select(line => ReadLine(profile, fact.TypeLine, line, null, landFace, backFace: true));
+            }));
+        }
+
+        profile = profile with
+        {
+            Lines = Array.AsReadOnly(lines.ToArray()),
+            IsModelled = profile.HasModelledRole || effects.Count > 0,
+            OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
+        };
+        return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
+    }
+
+    private static ColorMask Mask(IEnumerable<SourceColor> colors) =>
+        colors.Aggregate(ColorMask.None, (mask, color) => mask | (color switch
+        {
+            SourceColor.White => ColorMask.White,
+            SourceColor.Blue => ColorMask.Blue,
+            SourceColor.Black => ColorMask.Black,
+            SourceColor.Red => ColorMask.Red,
+            SourceColor.Green => ColorMask.Green,
+            SourceColor.Colorless => ColorMask.Colorless,
+            _ => ColorMask.None,
+        }));
+
+    internal static bool HasWord(string text, string word) =>
+        text.Split([' ', '\n', '\r', ',', '.', '—', ':', ';'], StringSplitOptions.RemoveEmptyEntries)
+            .Contains(word, StringComparer.OrdinalIgnoreCase);
+
+    internal static Regex Pattern(string pattern) =>
+        new(pattern, RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(250));
+}

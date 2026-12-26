@@ -1,0 +1,773 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Goldfish.GoldfishCardProfiler;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal static class GoldfishOracle
+{
+    private const string Number = @"(?:[0-9]{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|X)";
+    private const string ToBattlefield = @"onto the battlefield(?<tapped> tapped)?";
+
+    private static readonly Regex LibrarySearch = Pattern(
+        @"^\s*(?:you may )?search your library(?: and/or graveyard)? for (?<query>[^\n]{1,120}?(?:\bcards?| or less|\bcard named [^\n]{1,100}?(?=,\s*(?:reveal|put)\b))),[^.\n]{0,40}?\bput\s+(?<put>[^.\n]{1,160})");
+    private static readonly Regex RampQuery = Pattern(
+        $@"^(?:up to )?(?<count>{Number}) (?:(?<basic>basic )?land|(?<types>(?:Plains|Island|Swamp|Mountain|Forest)(?:(?:, (?:or )?| or )(?:Plains|Island|Swamp|Mountain|Forest))*)) cards?$");
+    private static readonly Regex RampBattlefield = Pattern(
+        $@"^(?:it|them|that card|(?<count>{Number}) of them|(?<count>{Number})) {ToBattlefield}(?<hand> and (?:the other|the rest) into your hand)?(?:,? then shuffle)?$");
+    private static readonly Regex TutorQuery = Pattern(
+        @"^an? (?:(?<type>(?:creature|artifact|enchantment|instant|sorcery|land|aura|equipment|spacecraft)(?:(?:,? or |, )(?:creature|artifact|enchantment|instant|sorcery|land|aura|equipment|spacecraft)){0,7}) )?card(?: with mana value (?<maximum>[0-9]{1,3}|X) or less)?$");
+    private static readonly Regex NamedOrBasic = Pattern(
+        @"^(?:(?<basic>a basic land card)(?: or )?)?(?:a card named (?<name>[^\n]{1,100}))?$");
+    private static readonly Regex RevealTop = Pattern(
+        @"^reveal the top card of your library\. You may cast that card without paying its mana cost if that spell's mana value is equal to or less than the number of differently named lands you control\. If it's a land card, you may put it onto the battlefield tapped\. If that card is still on top of your library, draw a card\.$");
+
+    private static readonly Regex Activation = Pattern(
+        @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
+    private static readonly Regex LegendaryCreatureMana = Pattern(
+        @"^tap an untapped legendary creature you control: add one mana of any color\.?$");
+    internal static readonly Regex Cycling = Pattern(@"^cycling (?<cost>(?:\{[0-9WUBRGC/]+\})+)\.?$");
+    internal static readonly Regex Kicker = Pattern(@"^(?:multi)?kicker (?:\{[0-9WUBRGC/]+\})+\.?$");
+    internal static readonly Regex KickedRider = Pattern(@"^if (?:this spell|it) was kicked, .+$");
+    private static readonly Regex TapCreatures = Pattern(
+        $@"^tap (?<count>{Number}) untapped (?<subtype>[a-z]+)s you control: search your library for a spacecraft card, put it onto the battlefield with (?<charge>{Number}) charge counters on it, then shuffle\.?$");
+    private static readonly Regex DeployFromHand = Pattern(
+        @"^(?:strange new worlds — )?you may put a creature or spacecraft card from your hand onto the battlefield\. it enters with x additional \+1/\+1 counters on it if it's a creature and x additional charge counters on it if it's a spacecraft, where x is the number of differently named lands you control\.?$");
+    private static readonly Regex TypedToken = Pattern(
+        @"^\d+/\d+ (?:(?:white|blue|black|red|green|colorless) )?(?<types>[a-z]+(?: [a-z]+)*) creature tokens?$");
+    private static readonly Regex RevealLands = Pattern(
+        $@"^reveal cards from the top of your library until you reveal (?<count>{Number}) land cards?\. put (?:those land cards|that card) onto the battlefield(?<tapped> tapped)? and (?:put )?the rest on the bottom of your library in a random order\.?$");
+    private static readonly Regex ExilePermanents = Pattern(
+        $@"^exile the top (?<count>{Number}) cards? of your library\. put all permanent cards exiled this way onto the battlefield\.?$");
+    private static readonly Regex PlayExiledTop = Pattern(
+        @"^exile the top card of your library\. you may play that card this turn\.?$");
+    private static readonly Regex FirstCharge = Pattern(
+        @"^one or more charge counters are put on (?<subject>.+) for the first time each turn$");
+    private static readonly Regex CommanderCounter = Pattern(
+        @"^put a \+1/\+1 counter on it,? then ");
+    private static readonly Regex RevealLandOrDraw = Pattern(
+        @"^scry [0-9]+(?:\. |, then )(?<reveal>reveal the top card of your library\. If it's a land card, put it onto the battlefield tapped\. Otherwise, draw a card\.?)$");
+    private static readonly Regex LifeGain = Pattern($@"^(?:you )?gain (?<count>{Number}) life\b");
+    private static readonly Regex DrawLifeLoss = Pattern($@"^ and you lose (?<count>{Number}) life\b");
+    private static readonly Regex LifeLoss = Pattern($@"^you lose (?<count>{Number}) life\b");
+    private static readonly Regex TargetDrain = Pattern($@"^target opponent loses (?<count>{Number}) life\b");
+    private static readonly Regex DrainGain = Pattern($@"^ and (?:you )?gain (?:(?<count>{Number}) life|(?<lost>life equal to the life lost this way))\b");
+    private static readonly Regex GainLifeLost = Pattern(@"^(?:you )?gain life equal to the life lost this way$");
+    private static readonly Regex Discover = Pattern($@"^discover (?<count>{Number})\b");
+    private static readonly Regex AdditionalLand = Pattern(@"^you may play an additional land on each of your turns$");
+    internal static readonly Regex LandNamePower = Pattern(
+        @"^.+(?:'|’)s (?:power is|power and toughness are each) equal to the number of differently named lands you control\.?$");
+
+    private static readonly Regex TutorDestination = Pattern(
+        $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
+    private static readonly Regex TargetCharge = Pattern(
+        $@"^put (?<count>{Number}) charge counters? on target (?:spacecraft|artifact)$");
+    private static readonly Regex SourceCounter = Pattern($@"^put (?<count>{Number}) \+1/\+1 counters? on (?<target>.+)$");
+    private static readonly Regex LandsFromHand = Pattern(
+        $@"^(?:you may )?put (?:up to )?(?<count>{Number}) land cards? from your hand onto the battlefield(?<tapped> tapped)?$");
+    private static readonly Regex LandsFromTop = Pattern(@"^you may play lands from the top of your library$");
+    private static readonly Regex SorceryRider = Pattern(@"\. Activate only as a sorcery$");
+    private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
+    private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
+    private static readonly Regex Tokens = Pattern(
+        $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/(?<toughness>[0-9]{{1,3}}) [^.\n]{{0,90}}\bcreature tokens?\b");
+    private static readonly Regex Drain = Pattern(
+        $@"(?:^each opponent loses (?<count>{Number}) life\b|\bdeals? (?<count>{Number}) damage to each opponent\b)");
+    private static readonly Regex Pump = Pattern(
+        @"^(?<other>other )?(?:[a-z ,]{1,80}(?:, | and | or ))?(?<ship>spacecraft creatures)(?:(?:, | and | or )[a-z ,]{1,80})? you control get \+(?<power>[0-9]{1,3}|X)/(?<toughness>[+-]?[0-9X]{1,3})(?<temporary> until end of turn)?");
+
+    private static readonly Regex TeamPump = Pattern(
+        @"^(?<other>other )?creatures you control get \+(?<power>[0-9]{1,3}|X)/(?<toughness>[+-]?[0-9X]{1,3})(?<temporary> until end of turn)?");
+    private static readonly Regex DamageDraw = Pattern(@"^(?:you may )?draw that many cards\b");
+
+    internal static readonly Regex ActionBoundary = Pattern(
+        @"\.\s*|,?\s+(?:then|and)\s+(?=(?:draw|create|put|reveal|you draw|you may put|investigate|proliferate)\b)");
+    private static readonly Regex CounterPump = Pattern(
+        $@"^put (?<count>{Number}) \+1/\+1 counters? on each creature you control\b");
+
+    private static readonly Regex TriggerPrefix = Pattern(
+        @"^(?:[^—:\n]{1,70}\s*—\s*)?(?<prefix>when(?:ever)? |at )(?<condition>[^\n]{1,160}?),\s*(?<effect>[^\n]{1,1000})$");
+    private static readonly Regex Entry = Pattern(
+        @"^(?:this [a-z ]{1,24}|[^,]{1,80}) enters(?: the battlefield)?$");
+    private static readonly Regex Attack = Pattern(
+        @"^(?:this [a-z ]{1,24}|[^,]{1,80}) attacks$");
+    private static readonly Regex TriggeredOrActivated = Pattern(
+        @"^(?:when\b|whenever\b|at\b|landfall\b)|^[^:.]{1,100}:");
+
+    internal static (int Battlefield, int Hand, bool Tapped, bool BasicsOnly, ManaColor Types) LandRamp(Match search)
+    {
+        Match query = RampQuery.Match(search.Groups["query"].Value);
+        Match place = RampBattlefield.Match(search.Groups["put"].Value);
+        if (!query.Success || !place.Success)
+        {
+            return default;
+        }
+
+        int total = Count(query.Groups["count"].Value);
+        int battlefield = place.Groups["count"].Success ? Count(place.Groups["count"].Value) : total;
+        return (battlefield, place.Groups["hand"].Success ? total - battlefield : 0,
+            place.Groups["tapped"].Success, query.Groups["basic"].Success, LandTypes(query.Groups["types"].Value));
+    }
+
+    internal static ManaColor LandTypes(string text)
+    {
+        ManaColor types = ManaColor.None;
+        foreach (string word in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            types |= word.ToLowerInvariant() switch
+            {
+                "plains" => ManaColor.White,
+                "island" => ManaColor.Blue,
+                "swamp" => ManaColor.Black,
+                "mountain" => ManaColor.Red,
+                "forest" => ManaColor.Green,
+                _ => ManaColor.None,
+            };
+        }
+
+        return types;
+    }
+
+    internal static bool SearchesXLands(Match search, bool hasXCost) =>
+        hasXCost && IsX(RampQuery.Match(search.Groups["query"].Value), "count");
+
+    internal static Tutor? Search(Match search, Trigger timing, int charge)
+    {
+        Match query = TutorQuery.Match(search.Groups["query"].Value);
+        Match special = NamedOrBasic.Match(search.Groups["query"].Value);
+        Match place = TutorDestination.Match(search.Groups["put"].Value);
+        bool basic = special.Groups["basic"].Success;
+        string? name = special.Groups["name"].Success ? special.Groups["name"].Value : null;
+        if ((!query.Success && !basic && name is null) || !place.Success)
+        {
+            return null;
+        }
+
+        string destination = place.Groups["where"].Value.ToLowerInvariant();
+        string cap = query.Groups["maximum"].Value;
+        int? maximum = cap.Length == 0 ? null : cap.Equals("X", StringComparison.OrdinalIgnoreCase) ? 0 : Count(cap);
+        return new Tutor(Types(query.Groups["type"].Value), maximum, destination switch
+        {
+            "into your hand" => Destination.Hand,
+            "on top" or "on top of your library" => Destination.LibraryTop,
+            _ => Destination.Battlefield,
+        }, place.Groups["tapped"].Success)
+        {
+            BasicLand = basic,
+            CardName = name,
+            Trigger = timing,
+            MinimumCharge = charge,
+        };
+    }
+
+    internal static (Match Match, Trigger Timing, int Charge, int LineIndex) FindSearch(
+        IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities)
+    {
+        foreach (var (timing, text, charge, lineIndex, _) in abilities)
+        {
+            if (timing is Trigger.Resolution or Trigger.EntersOrAttacks)
+            {
+                Match search = LibrarySearch.Match(text);
+                if (search.Success)
+                {
+                    return (search, timing, charge, lineIndex);
+                }
+            }
+        }
+
+        return (Match.Empty, Trigger.Resolution, 0, -1);
+    }
+
+    internal static IReadOnlyList<Effect> Effects(
+        IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities,
+        string cardName, bool hasXCost, out IReadOnlyList<int> lineIndexes,
+        out Dictionary<int, List<(int Start, int End)>> reads)
+    {
+        var effects = new List<Effect>();
+        var indexes = new List<int>();
+        reads = new();
+        foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
+        {
+            if (timing == Trigger.Activation)
+            {
+                Match tapCreatures = TapCreatures.Match(text);
+                if (tapCreatures.Success)
+                {
+                    effects.Add(new Effect(EffectKind.ChargedSpacecraftSearch, timing, Count(tapCreatures.Groups["charge"].Value))
+                    {
+                        MinimumCharge = charge,
+                        ActivationSubtype = tapCreatures.Groups["subtype"].Value,
+                        ActivationCreatures = Count(tapCreatures.Groups["count"].Value),
+                    });
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, text.Length)]);
+                    continue;
+                }
+
+                if (LegendaryCreatureMana.IsMatch(text))
+                {
+                    effects.Add(new Effect(EffectKind.LegendaryCreatureMana, Trigger.Continuous, 1) { MinimumCharge = charge });
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, text.Length)]);
+                    continue;
+                }
+
+                Match activation = Activation.Match(text);
+                Cost cost = GoldfishCostParser.Parse(activation.Groups["cost"].Value);
+                if (!cost.IsPayable)
+                {
+                    continue;
+                }
+
+                Group instruction = activation.Groups["effect"];
+                Match reveal = RevealLandOrDraw.Match(instruction.Value);
+                var selected = new List<Effect>(1);
+                string action = instruction.Value.TrimEnd('.');
+                Match sorcery = SorceryRider.Match(action);
+                if (sorcery.Success)
+                {
+                    action = action[..sorcery.Index];
+                }
+                bool deploy = DeployFromHand.IsMatch(action);
+                int length = reveal.Success || deploy
+                    ? action.Length
+                    : AddEffect(selected, timing, action, cardName, hasXCost: false);
+                if (reveal.Success)
+                {
+                    selected.Add(new Effect(EffectKind.RevealLandOrDraw, timing, 0));
+                }
+
+                if (deploy)
+                {
+                    selected.Add(new Effect(EffectKind.DeployFromHand, timing, 0));
+                }
+
+                if (selected.Count == 1 && selected[0].Kind == EffectKind.Draw && length < action.Length)
+                {
+                    Match separator = ActionBoundary.Match(action, length);
+                    if (separator.Success && separator.Index == length
+                        && LandPlacement(action[(separator.Index + separator.Length)..], timing) is { } placement)
+                    {
+                        selected[0] = selected[0] with { LandFollowup = placement };
+                        length = action.Length;
+                    }
+                }
+
+                if (selected.Count == 1 && selected[0].Trigger == timing && length == action.Length)
+                {
+                    effects.Add(selected[0] with
+                    {
+                        MinimumCharge = charge,
+                        ActivationCost = cost,
+                        ActivationTaps = activation.Groups["tap"].Success,
+                    });
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, instruction.Index + length + sorcery.Length)]);
+                }
+
+                continue;
+            }
+
+            if (timing == Trigger.Resolution && AddCombatKeywords(effects, indexes, text, charge, lineIndex))
+            {
+                continue;
+            }
+
+            if (timing == Trigger.EntersOrAttacks && RevealTop.IsMatch(text))
+            {
+                effects.Add(new Effect(EffectKind.RevealTop, timing, 0) { MinimumCharge = charge });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
+            Match commander = timing == Trigger.CommanderEntersOrAttacks ? CommanderCounter.Match(text) : Match.Empty;
+            Match lands = RevealLands.Match(text[commander.Length..]);
+            Match exiled = ExilePermanents.Match(text);
+            if (lands.Success || exiled.Success || PlayExiledTop.IsMatch(text))
+            {
+                if (commander.Success)
+                {
+                    effects.Add(new Effect(EffectKind.CommanderCounter, timing, 1) { MinimumCharge = charge });
+                    indexes.Add(lineIndex);
+                }
+
+                EffectKind kind = lands.Success ? EffectKind.RevealLands
+                    : exiled.Success ? EffectKind.ExilePermanents : EffectKind.PlayExiledTop;
+                effects.Add(new Effect(kind, timing, lands.Success ? Count(lands.Groups["count"].Value) : exiled.Success ? Count(exiled.Groups["count"].Value) : 0)
+                {
+                    MinimumCharge = charge,
+                    LandsEnterTapped = lands.Groups["tapped"].Success,
+                });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
+            int first = effects.Count;
+            int offset = 0;
+            var spans = new List<(int Start, int End)>();
+            foreach (string instruction in ActionBoundary.Split(text))
+            {
+                string action = instruction.Trim();
+                if (action.Length == 0)
+                {
+                    continue;
+                }
+
+                int start = text.IndexOf(action, offset, StringComparison.Ordinal);
+                offset = start + action.Length;
+                int length;
+                if (effects.Count > first && GainLifeLost.IsMatch(action)
+                    && effects[^1].Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss)
+                {
+                    effects[^1] = effects[^1] with { GainLifeLost = true };
+                    length = action.Length;
+                }
+                else
+                {
+                    length = AddEffect(effects, timing, action, cardName, hasXCost, sourceEnters);
+                }
+                if (length > 0)
+                {
+                    spans.Add((start, start + length));
+                }
+            }
+
+            if (effects.Count > first)
+            {
+                reads.Add(lineIndex, spans);
+                indexes.AddRange(Enumerable.Repeat(lineIndex, effects.Count - first));
+            }
+
+            for (int i = first; charge > 0 && i < effects.Count; i++)
+            {
+                effects[i] = effects[i] with { MinimumCharge = charge };
+            }
+        }
+
+        lineIndexes = indexes.AsReadOnly();
+        return effects.AsReadOnly();
+    }
+
+    internal static IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> Abilities(
+        IReadOnlyList<string> lines, string cardName, bool spacecraft, bool permanent)
+    {
+        int charge = 0;
+        for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
+        {
+            string ability = ReadTier(lines[lineIndex], spacecraft, ref charge);
+
+            if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability)
+                || LegendaryCreatureMana.IsMatch(ability)))
+            {
+                yield return (Trigger.Activation, ability, charge, lineIndex, false);
+                continue;
+            }
+
+            Match trigger = TriggerPrefix.Match(ability);
+            if (!trigger.Success && TriggeredOrActivated.IsMatch(ability))
+            {
+                continue;
+            }
+
+            Trigger? timing = trigger.Success
+                ? GetTrigger(trigger.Groups["prefix"].Value, trigger.Groups["condition"].Value, cardName)
+                : Trigger.Resolution;
+            if (timing is not null && !KickedRider.IsMatch(trigger.Success ? trigger.Groups["effect"].Value : ability))
+            {
+                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge, lineIndex, trigger.Success && timing == Trigger.Resolution);
+            }
+        }
+    }
+
+    internal static string ReadTier(string line, bool spacecraft, ref int charge)
+    {
+        if (spacecraft && GoldfishStation.TryTier(line, out int threshold, out string tierText))
+        {
+            charge = threshold;
+            return tierText;
+        }
+
+        return line;
+    }
+
+    private static readonly Regex CombatKeyword = Pattern(
+        @"^(?<name>double strike|lifelink|infect|toxic|prowess|exalted|battle cry|myriad|mobilize|afterlife|fabricate)(?: (?<number>[0-9]{1,3}))?$");
+
+    private static bool AddCombatKeywords(List<Effect> effects, List<int> indexes, string text, int charge, int lineIndex)
+    {
+        int first = effects.Count;
+        foreach (string keyword in text.TrimEnd('.').Split(','))
+        {
+            Match match = CombatKeyword.Match(keyword.Trim());
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            EffectKind kind = match.Groups["name"].Value.ToLowerInvariant() switch
+            {
+                "double strike" => EffectKind.DoubleStrike,
+                "lifelink" => EffectKind.Lifelink,
+                "infect" => EffectKind.Infect,
+                "toxic" => EffectKind.Toxic,
+                "prowess" => EffectKind.Prowess,
+                "exalted" => EffectKind.Exalted,
+                "battle cry" => EffectKind.BattleCry,
+                "mobilize" => EffectKind.Mobilize,
+                "myriad" => EffectKind.Myriad,
+                "afterlife" => EffectKind.Afterlife,
+                _ => EffectKind.Fabricate,
+            };
+            bool numbered = kind is EffectKind.Toxic or EffectKind.Mobilize or EffectKind.Afterlife or EffectKind.Fabricate;
+            if (numbered != match.Groups["number"].Success)
+            {
+                continue;
+            }
+
+            Trigger trigger = kind switch
+            {
+                EffectKind.Prowess => Trigger.NoncreatureCast,
+                EffectKind.Afterlife => Trigger.CreatureDies,
+                EffectKind.Fabricate => Trigger.Resolution,
+                _ => Trigger.Continuous,
+            };
+            effects.Add(new Effect(kind, trigger, numbered ? Count(match.Groups["number"].Value) : 1)
+            { MinimumCharge = charge });
+            indexes.Add(lineIndex);
+        }
+
+        return effects.Count != first;
+    }
+
+    private static Effect? LandPlacement(string text, Trigger timing)
+    {
+        Match match = LandsFromHand.Match(text);
+        return match.Success
+            ? new Effect(EffectKind.LandsFromHand, timing, Count(match.Groups["count"].Value))
+            { LandsEnterTapped = match.Groups["tapped"].Success }
+            : null;
+    }
+
+    private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
+    {
+        if (timing == Trigger.Resolution && text.Equals("Lands you control enter untapped", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.UntappedLands, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
+        if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
+        {
+            EffectKind kind = text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
+                ? EffectKind.Investigate : EffectKind.Proliferate;
+            effects.Add(new Effect(kind, timing, 1));
+            return text.Length;
+        }
+
+        if (timing == Trigger.Resolution && text.Equals("If you would proliferate, proliferate twice instead", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.DoubleProliferate, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
+        string explorerName = cardName.Split(',')[0];
+        if (timing != Trigger.Resolution || sourceEnters)
+        {
+            if (text.Equals("this creature explores", StringComparison.OrdinalIgnoreCase)
+                || text.Equals(explorerName + " explores", StringComparison.OrdinalIgnoreCase)
+                || (sourceEnters && text.Equals("it explores", StringComparison.OrdinalIgnoreCase)))
+            {
+                effects.Add(new Effect(EffectKind.Explore, timing, 1));
+                return text.Length;
+            }
+        }
+
+        Match targetCharge = TargetCharge.Match(text);
+        if (targetCharge.Success)
+        {
+            effects.Add(new Effect(EffectKind.TargetCharge, timing, Count(targetCharge.Groups["count"].Value)));
+            return text.Length;
+        }
+
+        Match sourceCounter = SourceCounter.Match(text);
+        string target = sourceCounter.Groups["target"].Value;
+        string name = cardName.Split(" // ")[0];
+        if (sourceCounter.Success && (target.Equals(name, StringComparison.OrdinalIgnoreCase)
+            || target.Equals(name.Split(',')[0], StringComparison.OrdinalIgnoreCase)
+            || target.Equals("this creature", StringComparison.OrdinalIgnoreCase)
+            || (target.Equals("it", StringComparison.OrdinalIgnoreCase)
+                && (sourceEnters || timing is Trigger.EntersOrAttacks or Trigger.SelfAttack or Trigger.CombatDamage))))
+        {
+            effects.Add(new Effect(EffectKind.SourceCounter, timing, Count(sourceCounter.Groups["count"].Value)));
+            return text.Length;
+        }
+
+        if (LandPlacement(text, timing) is { } lands)
+        {
+            effects.Add(lands);
+            return text.Length;
+        }
+
+        if (timing == Trigger.Resolution && LandsFromTop.IsMatch(text))
+        {
+            effects.Add(new Effect(EffectKind.LandsFromTop, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
+        Match lifeLoss = LifeLoss.Match(text);
+        Match lifeGain = LifeGain.Match(text);
+        Match targetDrain = TargetDrain.Match(text);
+        Match discover = Discover.Match(text);
+        if (lifeLoss.Success || lifeGain.Success || discover.Success)
+        {
+            Match match = lifeLoss.Success ? lifeLoss : lifeGain.Success ? lifeGain : discover;
+            EffectKind kind = lifeLoss.Success ? EffectKind.LifeLoss : lifeGain.Success ? EffectKind.LifeGain : EffectKind.Discover;
+            effects.Add(new Effect(kind, timing, Count(match.Groups["count"].Value)));
+            return match.Length;
+        }
+
+        if (timing == Trigger.Resolution && AdditionalLand.IsMatch(text))
+        {
+            effects.Add(new Effect(EffectKind.AdditionalLand, Trigger.Continuous, 1));
+            return text.Length;
+        }
+
+        Match draw = Draw.Match(text);
+        Match drawLoss = draw.Success ? DrawLifeLoss.Match(text[draw.Length..]) : Match.Empty;
+        int drawEnd = draw.Length + drawLoss.Length;
+        Match treasure = Treasure.Match(text);
+        int readEnd = treasure.Length;
+        if (treasure.Success)
+        {
+            effects.Add(new Effect(EffectKind.Treasure, timing, Count(treasure.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(treasure, "count") });
+        }
+
+        Match tokens = Tokens.Match(text);
+        Match drain = Drain.Match(text);
+        Match pump = Pump.Match(text);
+        if (!pump.Success)
+        {
+            pump = TeamPump.Match(text);
+        }
+
+        if (timing == Trigger.CombatDamage)
+        {
+            Match damageDraw = DamageDraw.Match(text);
+            if (damageDraw.Success)
+            {
+                effects.Add(new Effect(EffectKind.Draw, timing, 0) { AmountFromDamage = true });
+            }
+            else if (draw.Success)
+            {
+                effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value))
+                { DrawLifeLoss = drawLoss.Success ? Count(drawLoss.Groups["count"].Value) : 0 });
+            }
+
+            return Math.Max(readEnd, Math.Max(damageDraw.Length, drawEnd));
+        }
+
+        int charge = GoldfishStation.SelfCharge(text, cardName, out int chargeEnd);
+        if (charge > 0)
+        {
+            effects.Add(new Effect(EffectKind.Charge, timing, charge));
+        }
+        Match counters = CounterPump.Match(text);
+        if (draw.Success)
+        {
+            effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value))
+            {
+                AmountFromX = hasXCost && IsX(draw, "count"),
+                DrawLifeLoss = drawLoss.Success ? Count(drawLoss.Groups["count"].Value) : 0,
+            });
+        }
+
+        if (tokens.Success)
+        {
+            effects.Add(new Effect(EffectKind.Tokens, timing, Count(tokens.Groups["count"].Value),
+                TokenPower: Count(tokens.Groups["power"].Value))
+            {
+                AmountFromX = hasXCost && IsX(tokens, "count"),
+                Toughness = Count(tokens.Groups["toughness"].Value),
+                TokenSubtypes = TypedToken.Match(tokens.Value[(tokens.Groups["power"].Index - tokens.Index)..]).Groups["types"]
+                    .Value,
+            });
+        }
+
+        if (targetDrain.Success)
+        {
+            drain = targetDrain;
+        }
+
+        int drainEnd = drain.Index + drain.Length;
+        if (drain.Success)
+        {
+            Match gain = DrainGain.Match(text[drainEnd..]);
+            effects.Add(new Effect(targetDrain.Success ? EffectKind.TargetOpponentLifeLoss : EffectKind.OpponentLifeLoss,
+                timing, Count(drain.Groups["count"].Value))
+            {
+                AmountFromX = hasXCost && IsX(drain, "count"),
+                DrainLifeGain = gain.Groups["count"].Success ? Count(gain.Groups["count"].Value) : 0,
+                GainLifeLost = gain.Groups["lost"].Success,
+            });
+            drainEnd += gain.Length;
+        }
+
+        if (counters.Success)
+        {
+            effects.Add(new Effect(EffectKind.TeamPump, timing, Count(counters.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(counters, "count") });
+        }
+
+        if (pump.Success)
+        {
+            bool temporary = pump.Groups["temporary"].Success;
+            // An untriggered, lasting anthem only applies while its source is in play.
+            Trigger pumpTiming = timing == Trigger.Resolution && !temporary ? Trigger.Continuous : timing;
+            effects.Add(new Effect(EffectKind.TeamPump, pumpTiming, Count(pump.Groups["power"].Value),
+                UntilEndOfTurn: temporary)
+            {
+                ExcludesSource = pump.Groups["other"].Success,
+                SpacecraftOnly = pump.Groups["ship"].Success,
+                AmountFromX = hasXCost && IsX(pump, "power"),
+                Toughness = int.TryParse(pump.Groups["toughness"].Value, out int toughness) ? toughness : 0,
+            });
+        }
+
+        return Math.Max(Math.Max(Math.Max(readEnd, chargeEnd), Math.Max(drawEnd, tokens.Length)),
+            Math.Max(Math.Max(drainEnd, counters.Length), pump.Length));
+    }
+
+    private static Trigger? GetTrigger(string prefix, string condition, string cardName)
+    {
+        condition = condition.ToLowerInvariant();
+        if (prefix.Equals("at ", StringComparison.OrdinalIgnoreCase))
+        {
+            return condition switch
+            {
+                "the beginning of your upkeep" or "the beginning of each upkeep" => Trigger.TurnStart,
+                "the beginning of combat on your turn" or "the beginning of each combat" => Trigger.CombatStart,
+                "the beginning of your end step" or "the beginning of each end step" => Trigger.EndStep,
+                _ => null,
+            };
+        }
+
+        string subject = cardName.ToLowerInvariant().Split(" // ")[0];
+        string shortName = subject.Split(',')[0];
+        bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
+            || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
+            || condition.StartsWith("this ", StringComparison.Ordinal);
+        if (condition == "you sacrifice a clue")
+        {
+            return Trigger.ClueSacrificed;
+        }
+
+        if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
+        {
+            return Trigger.CommanderEntersOrAttacks;
+        }
+
+        Match charge = FirstCharge.Match(condition);
+        string charged = charge.Groups["subject"].Value;
+        if (charge.Success && (charged == subject || charged == shortName || charged.StartsWith("this ", StringComparison.Ordinal)))
+        {
+            return Trigger.FirstCharge;
+        }
+
+        if (self && (condition.EndsWith(" enters and at the beginning of your upkeep", StringComparison.Ordinal)
+            || condition.EndsWith(" enters the battlefield and at the beginning of your upkeep", StringComparison.Ordinal)))
+        {
+            return Trigger.EntersAndUpkeep;
+        }
+
+        if (self && (condition.EndsWith(" enters or attacks", StringComparison.Ordinal)
+            || condition.EndsWith(" enters the battlefield or attacks", StringComparison.Ordinal)))
+        {
+            return Trigger.EntersOrAttacks;
+        }
+
+        if (self && condition.EndsWith(" or another creature you control dies", StringComparison.Ordinal))
+        {
+            return Trigger.CreatureDies;
+        }
+
+        if (self && Entry.IsMatch(condition))
+        {
+            return Trigger.Resolution;
+        }
+
+        if (self && condition.EndsWith(" deals combat damage to a player", StringComparison.Ordinal))
+        {
+            return Trigger.CombatDamage;
+        }
+
+        if (self && Attack.IsMatch(condition))
+        {
+            return Trigger.SelfAttack;
+        }
+
+        return condition switch
+        {
+            "you attack" or "one or more creatures you control attack" or "a creature you control attacks" => Trigger.TeamAttack,
+            "a creature you control dies" => Trigger.CreatureDies,
+            "another creature you control dies" => Trigger.OtherCreatureDies,
+            "a creature you control enters" or "a creature enters" or "a creature enters the battlefield"
+                or "a creature enters under your control" or "a creature enters the battlefield under your control" => Trigger.CreatureEnters,
+            "another creature you control enters" or "another creature enters" or "another creature enters the battlefield"
+                or "another creature enters under your control" or "another creature enters the battlefield under your control" => Trigger.OtherCreatureEnters,
+            "you draw a card" => Trigger.CardDrawn,
+            "you draw your second card each turn" => Trigger.SecondCardDrawn,
+            "you gain life" => Trigger.LifeGained,
+            "you cast a creature spell" => Trigger.CreatureCast,
+            "you cast a creature or spacecraft spell" => Trigger.CreatureOrSpacecraftCast,
+            "you cast a spell" => Trigger.SpellCast,
+            "you cast an instant or sorcery spell" => Trigger.InstantOrSorceryCast,
+            "you cast a noncreature spell" => Trigger.NoncreatureCast,
+            "a land enters the battlefield under your control" or "a land you control enters" => Trigger.Landfall,
+            _ => null,
+        };
+    }
+
+    internal static CardType Types(string text)
+    {
+        CardType types = CardType.None;
+        foreach (string word in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            types |= word.ToLowerInvariant() switch
+            {
+                "creature" => CardType.Creature,
+                "artifact" => CardType.Artifact,
+                "enchantment" => CardType.Enchantment,
+                "instant" => CardType.Instant,
+                "sorcery" => CardType.Sorcery,
+                "land" => CardType.Land,
+                "spacecraft" => CardType.Spacecraft,
+                "aura" => CardType.Aura,
+                "equipment" => CardType.Equipment,
+                _ => CardType.None,
+            };
+        }
+
+        return types;
+    }
+
+    private static bool IsX(Match match, string group) =>
+        match.Groups[group].Value.Equals("X", StringComparison.OrdinalIgnoreCase);
+
+    internal static int Count(string text) => text.ToLowerInvariant() switch
+    {
+        "a" or "an" or "one" => 1,
+        "two" or "x" => 2,
+        "three" => 3,
+        "four" => 4,
+        "five" => 5,
+        "six" => 6,
+        "seven" => 7,
+        "eight" => 8,
+        "nine" => 9,
+        "ten" => 10,
+        _ => int.Parse(text, CultureInfo.InvariantCulture),
+    };
+}

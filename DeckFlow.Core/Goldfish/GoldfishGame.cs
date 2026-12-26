@@ -1,0 +1,796 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Goldfish.GoldfishStatistics;
+using RivalAnswer = DeckFlow.Core.Goldfish.GoldfishRival.Answer;
+using PlayerAnswer = DeckFlow.Core.Goldfish.GoldfishCard.Answer;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed class GoldfishGame : IGoldfishDriver
+{
+    private readonly int _playerSeat;
+    private readonly GoldfishPlayer? _player;
+    private readonly GoldfishWipeProbe? _wipeProbe;
+    private readonly GoldfishChooser? _chooser;
+    private int _ownTurns;
+
+    internal GoldfishGame(
+        GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
+        GoldfishScript? script = null, int rivalDelay = 0, IReadOnlyList<PodProfile>? lineup = null,
+        GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishWipeProbe? wipeProbe = null, GoldfishChooser? chooser = null)
+    {
+        RivalDelay = rivalDelay;
+        Statistics = statistics;
+        _health = health;
+        _wipeProbe = wipeProbe;
+        _chooser = chooser;
+        Random policy = PodRules.Stream(seed, game, PodRules.PolicyStream);
+        _playerSeat = script?.PlayerSeat ?? policy.Next(PodRules.Rivals + 1);
+        Rivals = new GoldfishRival[PodRules.Rivals];
+        for (int i = 0; i < Rivals.Length; i++)
+        {
+            Rivals[i] = new GoldfishRival(lineup?[i] ?? profile, PodRules.Stream(seed, game, i + PodRules.FirstRivalStream), i, script, rivalDelay);
+        }
+
+        _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, PodRules.DeckStream), policy,
+            PodRules.StreamSeed(seed, game, PodRules.ApproximationStream), script, health: health, playLeftovers: playLeftovers, chooser: chooser);
+    }
+
+    private readonly GoldfishHealthRecorder? _health;
+
+    internal int RivalDelay { get; }
+    internal GoldfishStatistics? Statistics { get; }
+    internal GoldfishRival[] Rivals { get; }
+    int IGoldfishDriver.OwnTurns => _ownTurns;
+    int IGoldfishDriver.LivingOpponents => HasActiveOpponents ? Rivals.Count(rival => rival.Alive) : 0;
+
+    private bool HasActiveOpponents => Rivals[0].Profile is not null;
+    internal GoldfishPlayer? Player => _player;
+    internal int Turn { get; private set; }
+    internal double Life { get; set; } = PodRules.StartingLife;
+    internal Outcome Result { get; set; }
+    internal PodArchetype? LosingOpponent { get; private set; }
+    internal bool Finished => Result != Outcome.None;
+
+    int IGoldfishDriver.Turn => Turn;
+    double IGoldfishDriver.Life => Life;
+    bool IGoldfishDriver.Finished => Finished;
+
+    bool IGoldfishDriver.ShouldHoldAnswers
+    {
+        get
+        {
+            foreach (GoldfishRival rival in Rivals)
+            {
+                if (rival.Alive && rival.Profile is { } profile && Turn >= profile.WinTurns.Mode + RivalDelay - 2)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    bool IGoldfishDriver.CanAttemptCombos => true;
+
+    void IGoldfishDriver.EmptyLibrary() { }
+
+    void IGoldfishDriver.ChangeLife(double amount, bool checkForLoss)
+    {
+        Life += amount;
+        if (amount > 0)
+        {
+            _player!.QueueTrigger(Trigger.LifeGained, amount: (int)amount);
+        }
+
+        if (checkForLoss)
+        {
+            CheckLife();
+        }
+    }
+
+    void IGoldfishDriver.RecordCommanderRemoval()
+    {
+        if (Statistics is { } stats)
+        {
+            stats.CommanderRemovals++;
+        }
+    }
+
+    bool IGoldfishDriver.RequiresCastProgress => false;
+    bool IGoldfishDriver.KeepsReserveUntapped => false;
+    void IGoldfishDriver.SetMainPhase(bool active) { }
+    void IGoldfishDriver.AfterDraw() { }
+    bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep) => true;
+    bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => false;
+    bool IGoldfishDriver.CanPlay(GoldfishCard card) => !GoldfishPolicy.IsHeldAnswer(card);
+    bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
+        GoldfishPolicy.IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
+
+    int? IGoldfishDriver.InteractionScore(GoldfishCard card) =>
+        !card.IsPermanent && card.IsSweeper ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;
+
+    void IGoldfishDriver.ResolveSweep(GoldfishCard card)
+    {
+        if (!card.IsPermanent && card.IsSweeper && !Finished)
+        {
+            Sweep();
+        }
+    }
+
+    void IGoldfishDriver.ProliferatePoison()
+    {
+        foreach (var rival in Rivals)
+        {
+            if (rival.Alive && rival.Poison > 0)
+            {
+                rival.Poison++;
+            }
+        }
+        CheckOpponents(Outcome.Combat);
+    }
+
+    int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition)
+    {
+        GoldfishRival? target = null;
+        if (singleTarget)
+        {
+            foreach (GoldfishRival rival in Rivals)
+            {
+                if (rival.Alive && (target is null || rival.Life < target.Life))
+                {
+                    target = rival;
+                }
+            }
+
+            if (target is null)
+            {
+                return null;
+            }
+        }
+
+        int lost = 0;
+        foreach (GoldfishRival rival in Rivals)
+        {
+            if (rival.Alive && (target is null || target == rival))
+            {
+                rival.Life -= amount;
+                lost += amount;
+                if (amount > 0)
+                {
+                    _player!.QueueTrigger(Trigger.OpponentLifeLost, amount: amount);
+                }
+            }
+        }
+
+        CheckOpponents(Outcome.Drain);
+        return lost;
+    }
+
+    bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
+    {
+        var player = _player!;
+        var boardTarget = boardPieces?.Find(piece => !piece.Land);
+        int handTarget = -1;
+        foreach (int id in pending)
+        {
+            if (player.Card(id).IsPermanent)
+            {
+                handTarget = id;
+                break;
+            }
+        }
+
+        var stopped = Finished ? RivalAnswer.Blank
+            : StopCombo(boardTarget is not null || handTarget >= 0);
+        if (stopped == RivalAnswer.Removal)
+        {
+            _chooser?.Situation.Removed();
+            if (boardTarget is not null)
+            {
+                player.Remove(boardTarget);
+            }
+        }
+
+        for (int i = 0; i < pending.Length && !Finished; i++)
+        {
+            int id = pending[i];
+            if ((stopped == RivalAnswer.Counterspell && i == 0)
+                || (stopped == RivalAnswer.Removal && boardTarget is null && id == handTarget))
+            {
+                continue;
+            }
+
+            player.Resolve(id);
+        }
+
+        return !Finished && stopped == RivalAnswer.Blank;
+    }
+
+    void IGoldfishDriver.WinByCombo() => Result = Outcome.Combo;
+
+    bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) =>
+        Rivals.Any(rival => rival.Alive && IsLethal(_player!, permanent, rival, power));
+
+    void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers)
+    {
+        var player = _player!;
+        var rivals = Rivals.Where(rival => rival.Alive).OrderBy(rival => rival.Life)
+            .ThenBy(_ => player.PolicyRandom.Next()).ToArray();
+        if (rivals.Length == 0)
+        {
+            return;
+        }
+
+        int exalted = 0;
+        GoldfishRival? soloTarget = null;
+        if (player.HasCombatKeywords)
+        {
+            foreach (var source in player.Board)
+            {
+                exalted += Keyword(source, EffectKind.Exalted);
+            }
+
+            if (exalted > 0 && attackers.Length > 1 && !FullAttackIsLethal(player, attackers, rivals[0]))
+            {
+                foreach (var attacker in attackers)
+                {
+                    int power = GoldfishEffects.Power(player, attacker) + exalted;
+                    soloTarget = Array.Find(rivals, rival => IsLethal(player, attacker, rival, power));
+                    if (soloTarget is not null)
+                    {
+                        attackers = [attacker];
+                        break;
+                    }
+                }
+            }
+
+            if (attackers.Length == 1)
+            {
+                attackers[0].TemporaryPower += exalted;
+            }
+        }
+
+        // Lock in targets and finish declaring before any trigger can change power or create tokens.
+        var targets = new GoldfishRival[attackers.Length];
+        int targetIndex = 0;
+        int assignedPower = 0;
+        int assignedPoison = 0;
+        for (int i = 0; i < attackers.Length; i++)
+        {
+            var creature = attackers[i];
+            if (!creature.Card.HasVigilance)
+            {
+                player.Tap(creature);
+            }
+
+            var target = soloTarget ?? rivals[targetIndex];
+            targets[i] = target;
+            int power = Math.Max(0, GoldfishEffects.Power(player, creature));
+            if (player.HasCombatKeywords)
+            {
+                var (life, poison, _) = DamageEstimate(creature, power);
+                assignedPower += life;
+                assignedPoison += poison;
+            }
+            else
+            {
+                assignedPower += power;
+            }
+
+            if ((assignedPower >= target.Life || assignedPoison + target.Poison >= PodRules.LethalPoison)
+                && targetIndex < rivals.Length - 1)
+            {
+                targetIndex++;
+                assignedPower = 0;
+                assignedPoison = 0;
+            }
+        }
+
+        foreach (var creature in attackers)
+        {
+            if (Finished)
+            {
+                return;
+            }
+
+            player.FireAttackTriggers(creature);
+        }
+
+        List<(GoldfishPlayer.Permanent Token, GoldfishRival Target)>? extraAttackers = null;
+        if (player.HasCombatKeywords && !Finished)
+        {
+            int battleCry = 0;
+            for (int i = 0; i < attackers.Length && !Finished; i++)
+            {
+                var attacker = attackers[i];
+                battleCry += Keyword(attacker, EffectKind.BattleCry);
+                int count = Keyword(attacker, EffectKind.Mobilize);
+                for (int j = 0; j < count && !Finished; j++)
+                {
+                    var token = GoldfishEffects.CreateToken(player, 1, attacking: true);
+                    (extraAttackers ??= new()).Add((token, targets[i]));
+                }
+
+                int myriad = Keyword(attacker, EffectKind.Myriad);
+                for (int j = 0; j < myriad && !Finished; j++)
+                {
+                    foreach (GoldfishRival rival in rivals)
+                    {
+                        if (rival != targets[i] && rival.Alive && !Finished)
+                        {
+                            var copy = player.CopyAttacking(attacker);
+                            (extraAttackers ??= new()).Add((copy, rival));
+                        }
+                    }
+                }
+            }
+
+            foreach (var attacker in attackers)
+            {
+                attacker.TemporaryPower += battleCry - Keyword(attacker, EffectKind.BattleCry);
+            }
+
+            if (extraAttackers is not null)
+            {
+                foreach (var (token, _) in extraAttackers)
+                {
+                    token.TemporaryPower += battleCry;
+                }
+            }
+        }
+
+        if (!Finished)
+        {
+            player.Fire(Trigger.TeamAttack);
+        }
+
+        Outcome method = Outcome.Combat;
+        List<GoldfishPlayer.Permanent>? deaths = player.BatchDeaths ? new() : null;
+        bool passive = !HasActiveOpponents;
+        int countAttacking = attackers.Length + (extraAttackers?.Count ?? 0);
+        for (int i = 0; i < countAttacking && !Finished; i++)
+        {
+            var (creature, target) = i < attackers.Length ? (attackers[i], targets[i]) : extraAttackers![i - attackers.Length];
+            double fail = creature.Card.IsEvasive ? PodRules.EvasiveAttackFailure : PodRules.GroundAttackFailure;
+            if (creature.Removed)
+            {
+                continue;
+            }
+
+            if (target.Alive && (passive || player.CombatRoll() >= fail))
+            {
+                bool infect = player.HasCombatKeywords && Keyword(creature, EffectKind.Infect) > 0;
+                bool lifelink = player.HasCombatKeywords && Keyword(creature, EffectKind.Lifelink) > 0;
+                int toxic = player.HasCombatKeywords ? Keyword(creature, EffectKind.Toxic) : 0;
+                int strikes = player.HasCombatKeywords && Keyword(creature, EffectKind.DoubleStrike) > 0 ? 2 : 1;
+                for (int strike = 0; strike < strikes && target.Alive && !creature.Removed && !Finished; strike++)
+                {
+                    int power = Math.Max(0, GoldfishEffects.Power(player, creature));
+                    target.Life -= infect ? 0 : power;
+                    if (power > 0)
+                    {
+                        target.Poison += toxic + (infect ? power : 0);
+                        if (target.Poison >= PodRules.LethalPoison)
+                        {
+                            method = Outcome.Combat;
+                        }
+                        if (lifelink)
+                        {
+                            player.GainLife(power);
+                        }
+
+                        GoldfishEffects.Apply(player, creature.Card, Trigger.CombatDamage, creature, power);
+                    }
+
+                    if (player.IsCommander(creature.Id))
+                    {
+                        int damage = target.CommanderDamage[creature.Id] += power;
+                        if (damage >= PodRules.CommanderDamage && target.Alive)
+                        {
+                            target.Life = 0;
+                            method = Outcome.CommanderDamage;
+                        }
+                    }
+                }
+            }
+
+            if (!passive && player.CombatRoll() < PodRules.AttackerDeath)
+            {
+                if (deaths is not null)
+                {
+                    deaths.Add(creature);
+                }
+                else
+                {
+                    player.Remove(creature);
+                }
+            }
+        }
+
+        if (!Finished)
+        {
+            CheckOpponents(method);
+        }
+
+        if (deaths is { Count: > 0 })
+        {
+            player.RemoveCreatures(deaths);
+        }
+
+        if (extraAttackers is not null)
+        {
+            foreach (var (token, _) in extraAttackers)
+            {
+                if (token.LeavesAfterCombat && !token.Removed)
+                {
+                    player.RemoveFromBoard(token);
+                }
+            }
+        }
+    }
+
+    private static bool FullAttackIsLethal(GoldfishPlayer player, GoldfishPlayer.Permanent[] attackers, GoldfishRival target)
+    {
+        int life = 0;
+        int poison = target.Poison;
+        foreach (var attacker in attackers)
+        {
+            var (lifeDamage, poisonDamage, damage) = DamageEstimate(attacker, Math.Max(0, GoldfishEffects.Power(player, attacker)));
+            life += lifeDamage;
+            poison += poisonDamage;
+            if (life >= target.Life || poison >= PodRules.LethalPoison
+                || (player.IsCommander(attacker.Id)
+                    && damage + target.CommanderDamage[attacker.Id] >= PodRules.CommanderDamage))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsLethal(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, GoldfishRival rival, int power)
+    {
+        var (life, poison, damage) = DamageEstimate(attacker, Math.Max(0, power));
+        return life >= rival.Life || poison + rival.Poison >= PodRules.LethalPoison
+            || (player.IsCommander(attacker.Id)
+                && damage + rival.CommanderDamage[attacker.Id] >= PodRules.CommanderDamage);
+    }
+
+    private static (int Life, int Poison, int Damage) DamageEstimate(GoldfishPlayer.Permanent attacker, int power)
+    {
+        int strikes = Keyword(attacker, EffectKind.DoubleStrike) > 0 ? 2 : 1;
+        bool infect = Keyword(attacker, EffectKind.Infect) > 0;
+        int damage = power * strikes;
+        int poison = power > 0 ? Keyword(attacker, EffectKind.Toxic) * strikes : 0;
+        return (infect ? 0 : damage, poison + (infect ? damage : 0), damage);
+    }
+
+    private static int Keyword(GoldfishPlayer.Permanent permanent, EffectKind kind)
+    {
+        if (permanent.Removed || permanent.Land || (!permanent.Creature && kind != EffectKind.Exalted))
+        {
+            return 0;
+        }
+
+        int amount = 0;
+        foreach (var effect in permanent.Card.Effects)
+        {
+            if (effect.Kind == kind && permanent.IsActive(effect))
+            {
+                amount += effect.Amount;
+            }
+        }
+
+        return amount;
+    }
+
+    internal void Play(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _player?.Open();
+        for (Turn = 1; Turn <= PodRules.TurnLimit && !Finished; Turn++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int rivalSeat = 0;
+            for (int seat = 0; seat <= Rivals.Length && !Finished; seat++)
+            {
+                if (seat == _playerSeat)
+                {
+                    _ownTurns++;
+                    _chooser?.Situation.StartTurn();
+                    _player?.TakeTurn();
+                    _chooser?.Situation.EndTurn();
+                }
+                else
+                {
+                    _player?.BeginTriggerTurn();
+                    RivalTurn(rivalSeat++);
+                }
+
+                _player?.Mana.ClearFloating();
+                if (seat == _playerSeat && _player is { } player)
+                {
+                    _wipeProbe?.AfterPlayerTurn(player, Turn, Result);
+                }
+            }
+        }
+
+        Turn--;
+        _health?.EndGame(Turn, Result);
+        Statistics?.AddGame(Result, Turn, Rivals, LosingOpponent);
+        _chooser?.Complete();
+    }
+
+    bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander)
+    {
+        if (!HasActiveOpponents)
+        {
+            return false;
+        }
+
+        int step = spell.ManaValue >= 7 ? 3 : spell.ManaValue >= 5 ? 2 : spell.ManaValue >= 3 ? 1 : 0;
+        double chance = Math.Min(3, step + (commander ? 1 : 0)) switch
+        {
+            1 => PodRules.LowSpellCounterChance,
+            2 => PodRules.MediumSpellCounterChance,
+            3 => PodRules.HighSpellCounterChance,
+            _ => 0,
+        };
+        if (!UseAnswer(RivalAnswer.Counterspell, chance) || _player?.Protect(PlayerAnswer.Counterspell) == true)
+        {
+            return false;
+        }
+
+        if (Statistics is { } stats)
+        {
+            stats.Counters++;
+        }
+
+        _chooser?.Situation.Countered();
+        return true;
+    }
+
+    private RivalAnswer StopCombo(bool permanentPiece)
+    {
+        RivalAnswer stopped = RivalAnswer.Blank;
+        if (UseAnswer(RivalAnswer.Counterspell, 1)
+            && _player?.Protect(PlayerAnswer.Counterspell) != true)
+        {
+            stopped = RivalAnswer.Counterspell;
+        }
+        else if (permanentPiece && UseAnswer(RivalAnswer.Removal, PodRules.ComboRemovalChance)
+            && _player?.Protect(PlayerAnswer.Counterspell | PlayerAnswer.TargetedRemoval) != true)
+        {
+            stopped = RivalAnswer.Removal;
+        }
+
+        if (stopped != RivalAnswer.Blank && Statistics is { } stats)
+        {
+            stats.Stopped++;
+            if (stopped == RivalAnswer.Counterspell)
+            {
+                stats.Counters++;
+            }
+        }
+
+        if (stopped == RivalAnswer.Counterspell)
+        {
+            _chooser?.Situation.Countered();
+        }
+
+        return stopped;
+    }
+
+    internal bool CanSweep => Array.Exists(Rivals, static rival =>
+        rival.Alive && rival.Profile is { } profile && rival.Pressure >= profile.PressureGrace);
+
+    internal void Sweep()
+    {
+        foreach (GoldfishRival rival in Rivals)
+        {
+            rival.Pressure = 0;
+            if (rival.Profile?.SweepDelaysWin == true)
+            {
+                rival.WinTurn++;
+            }
+        }
+
+        _player?.SweepCreatures();
+    }
+
+    private void CheckLife(PodArchetype? opponent = null)
+    {
+        if (Life <= 0)
+        {
+            Result = Outcome.LifeTotal;
+            LosingOpponent = opponent;
+        }
+    }
+
+    private void CheckOpponents(Outcome method)
+    {
+        foreach (GoldfishRival rival in Rivals)
+        {
+            if (rival.Alive)
+            {
+                return;
+            }
+        }
+
+        Result = method;
+    }
+
+    private bool UseAnswer(RivalAnswer answer, double chance)
+    {
+        foreach (GoldfishRival rival in Rivals)
+        {
+            if (rival.Alive && rival.Use(answer, chance))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal void RivalTurn(int seat)
+    {
+        GoldfishRival rival = Rivals[seat];
+        if (rival.Profile is not { } profile || !rival.Alive)
+        {
+            return;
+        }
+
+        rival.TakeTurn();
+        if (rival.Alive && _player is { HasOpponentCastEvents: true } playerWithCastEvents)
+        {
+            // Why: One-deck games model one spell on each living rival's turn because those rivals have no decks.
+            playerWithCastEvents.Fire(Trigger.OpponentCastsSpell);
+            if (Finished || !rival.Alive)
+            {
+                return;
+            }
+        }
+
+        if (Turn >= rival.WinTurn)
+        {
+            if (!StopRivalWin(seat))
+            {
+                Result = Outcome.RivalWin;
+                LosingOpponent = profile.Archetype;
+                return;
+            }
+
+            rival.WinTurn += profile.RetryDelay;
+        }
+
+        rival.Use(RivalAnswer.Counterspell, PodRules.AnswerUsedElsewhereChance);
+        if (_player is { } player)
+        {
+            FightPlayer(rival, player);
+        }
+        else
+        {
+            rival.Use(RivalAnswer.Removal, PodRules.AnswerUsedElsewhereChance);
+        }
+
+        ApplyPressure(rival, profile);
+    }
+
+    private bool StopRivalWin(int seat)
+    {
+        for (int offset = 1; offset < Rivals.Length; offset++)
+        {
+            GoldfishRival other = Rivals[(seat + offset) % Rivals.Length];
+            if (other.Alive && (other.Use(RivalAnswer.Counterspell, 1)
+                || other.Use(RivalAnswer.Removal, PodRules.ComboRemovalChance)))
+            {
+                return true;
+            }
+        }
+
+        if (_player is null || !_player.Protect(PlayerAnswer.Counterspell, stopWin: true))
+        {
+            return false;
+        }
+
+        if (Statistics is { } stats)
+        {
+            stats.RivalWinsStopped++;
+        }
+
+        return true;
+    }
+
+    private void FightPlayer(GoldfishRival rival, GoldfishPlayer player)
+    {
+        int creatures = player.CreatureCount;
+        double sweepChance = PodRules.SweeperChance * (creatures >= 3 ? PodRules.ThreeCreatureSweeperMultiplier
+            : creatures == 2 ? PodRules.TwoCreatureSweeperMultiplier : 1);
+        if (Turn >= PodRules.EarliestSweeperTurn && rival.Use(RivalAnswer.Sweeper, sweepChance)
+            && !player.Protect(PlayerAnswer.Counterspell | PlayerAnswer.Destroy))
+        {
+            // Why: a death trigger can tutor during the sweep.
+            if (_chooser is not null && player.CreatureCount > 0)
+            {
+                _chooser.Situation.Wiped();
+            }
+
+            player.SweepCreatures();
+            if (Statistics is { } stats)
+            {
+                stats.Sweepers++;
+            }
+        }
+
+        var target = player.RemovalTarget();
+        if (target is null)
+        {
+            rival.Use(RivalAnswer.Removal, PodRules.AnswerUsedElsewhereChance);
+        }
+        else if (!rival.Use(RivalAnswer.Removal, PodRules.AnswerUsedElsewhereChance))
+        {
+            double chance = player.Ahead ? PodRules.AheadRemovalChance
+                : creatures <= 1 ? PodRules.LittleRemovalChance : PodRules.NormalRemovalChance;
+            if (target.Card.HasBoardProtection)
+            {
+                chance *= PodRules.BoardProtectionMultiplier;
+            }
+
+            if (rival.Use(RivalAnswer.Removal, chance))
+            {
+                if (!player.Protect(PlayerAnswer.Counterspell | PlayerAnswer.TargetedRemoval))
+                {
+                    _chooser?.Situation.Removed();
+                    player.Remove(target);
+                }
+            }
+        }
+    }
+
+    private void ApplyPressure(GoldfishRival rival, PodProfile profile)
+    {
+        if (rival.Pressure <= profile.PressureGrace)
+        {
+            return;
+        }
+
+        Span<int> targets = stackalloc int[PodRules.Rivals];
+        int count = 0;
+        // A passive player has a seat but does not end the clock when eliminated.
+        if (Life > 0)
+        {
+            targets[count++] = -1;
+        }
+
+        for (int i = 0; i < Rivals.Length; i++)
+        {
+            if (Rivals[i].Alive && Rivals[i] != rival)
+            {
+                targets[count++] = i;
+            }
+        }
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        int target = targets[(int)(rival.Roll() * count)];
+        double damage = rival.Roll() * profile.PressureGrowth * (rival.Pressure - profile.PressureGrace);
+        if (target >= 0)
+        {
+            Rivals[target].Life -= damage;
+            return;
+        }
+
+        Life -= damage * (_player?.Ahead == true ? PodRules.AheadPressureMultiplier : 1)
+            * (_player?.CreatureCount >= 3 ? PodRules.WideBoardPressureMultiplier : 1);
+        if (_player is not null)
+        {
+            CheckLife(profile.Archetype);
+        }
+    }
+}

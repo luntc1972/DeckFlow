@@ -1,0 +1,56 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed class GoldfishDeckFacts
+{
+    internal GoldfishDeckFacts(GoldfishDeck deck)
+    {
+        Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());
+        HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
+        HasFirstChargeEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
+        HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop));
+        HasFirstTapUntap = Cards.Any(card => card.UntapsFirstTap);
+        HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
+        HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
+        HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
+        NeedsTriggerQueue = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
+                or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge
+                or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
+            || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
+                && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));
+        HasAdditionalLands = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
+        HasUntappedLands = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.UntappedLands));
+        HasLegendaryCreatureMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LegendaryCreatureMana));
+        HasConvoke = Cards.Any(card => card.HasConvoke);
+        HasCycling = Cards.Any(card => card.CyclingCost is not null);
+        HasCreatureTapActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
+        HasLandsFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
+        HasCombatKeywords = Cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
+        HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
+        BatchDeaths = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
+        ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos);
+    }
+
+    internal IReadOnlyList<GoldfishCard> Cards { get; }
+    internal bool HasCommanderEvents { get; }
+    internal bool HasFirstChargeEvents { get; }
+    internal bool HasAdditionalLands { get; }
+    internal bool HasUntappedLands { get; }
+    internal bool HasLegendaryCreatureMana { get; }
+    internal bool HasConvoke { get; }
+    internal bool HasCycling { get; }
+    internal bool HasCreatureTapActivations { get; }
+    internal bool HasLandsFromTop { get; }
+    internal bool HasCombatKeywords { get; }
+    internal bool HasActivations { get; }
+    internal bool BatchDeaths { get; }
+    internal bool HasPlayableExile { get; }
+    internal bool HasFirstTapUntap { get; }
+    internal bool HasCostReducers { get; }
+    internal bool HasTokenEvents { get; }
+    internal bool HasOpponentCastEvents { get; }
+    internal bool NeedsTriggerQueue { get; }
+    internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
+}

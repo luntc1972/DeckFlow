@@ -37,6 +37,7 @@ internal static class AgentToolHost
         }
 
         var services = new ServiceCollection();
+        services.AddSingleton(options);
         if (sealedFlags is null)
         {
             Environment.SetEnvironmentVariable("MTG_DATA_DIR", dataDir);

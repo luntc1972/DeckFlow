@@ -1,0 +1,615 @@
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Gameplay facts for one card, classified before simulation.</summary>
+public sealed record GoldfishCard
+{
+    /// <summary>Card name used for deck and combo matching.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Printed mana value of the playable spell face.</summary>
+    public double ManaValue { get; init; }
+
+    /// <summary>Payments required to cast the spell face.</summary>
+    public Cost CastingCost { get; init; } = new();
+
+    /// <summary>Whether the front face is a land.</summary>
+    public bool IsLand { get; init; }
+
+    /// <summary>Whether the card can be played as a land.</summary>
+    public bool HasLandFace { get; init; }
+
+    /// <summary>Whether the land face is treated as entering untapped.</summary>
+    public bool EntersUntapped { get; init; }
+
+    /// <summary>Whether the land face is basic.</summary>
+    public bool IsBasicLand { get; init; }
+
+    /// <summary>Basic land subtypes present on the land face.</summary>
+    public ManaColor LandTypes { get; init; }
+
+    /// <summary>Allowed basic land subtypes for a ramp search.</summary>
+    public ManaColor SearchedLandTypes { get; init; }
+
+    /// <summary>Mana available once by sacrificing this permanent.</summary>
+    public Mana SacrificeMana { get; init; }
+
+    /// <summary>Mana available from the land face.</summary>
+    public Mana LandMana { get; init; }
+
+    /// <summary>Mana available from the permanent’s own tap ability.</summary>
+    public Mana PermanentMana { get; init; }
+
+    /// <summary>Temporary mana produced by resolving the spell.</summary>
+    public Mana RitualMana { get; init; }
+
+    /// <summary>Lands searched onto the battlefield.</summary>
+    public int LandsToBattlefield { get; init; }
+
+    /// <summary>Lands searched into hand.</summary>
+    public int LandsToHand { get; init; }
+
+    /// <summary>Whether lands searched onto the battlefield enter tapped.</summary>
+    public bool SearchedLandsEnterTapped { get; init; }
+
+    /// <summary>Whether land ramp is limited to basic lands.</summary>
+    public bool SearchesBasicLandsOnly { get; init; }
+
+    /// <summary>Whether the spell resolves as a permanent.</summary>
+    public bool IsPermanent { get; init; }
+
+    /// <summary>Front-face types used to match tutors.</summary>
+    public CardType Types { get; init; }
+
+    /// <summary>Whether the spell can be cast at instant speed.</summary>
+    public bool IsInstantSpeed { get; init; }
+
+    /// <summary>Whether the card is classified as targeted removal.</summary>
+    public bool IsTargetedRemoval { get; init; }
+
+    /// <summary>Whether the spell is classified as a board wipe.</summary>
+    public bool IsSweeper { get; init; }
+
+    internal int? Toughness { get; init; }
+    internal bool IsPlaneswalker { get; init; }
+    internal TableCounterspell.Profile? Counterspell { get; init; }
+    internal TableRemoval.Interaction TableInteraction { get; init; }
+
+    /// <summary>Events the card can stop from hand.</summary>
+    public Answer Answers { get; init; }
+
+    /// <summary>Whether the permanent provides protection on the battlefield.</summary>
+    public bool HasBoardProtection { get; init; }
+
+    /// <summary>Whether the front face is a creature.</summary>
+    public bool IsCreature { get; init; }
+
+    /// <summary>Creature power used in combat.</summary>
+    public int Power { get; init; }
+
+    /// <summary>Whether base power tracks the number of differently named lands.</summary>
+    public bool PowerFromLandNames { get; init; }
+
+    /// <summary>Whether the creature has a modeled form of evasion.</summary>
+    public bool IsEvasive { get; init; }
+
+    /// <summary>Whether the creature has haste.</summary>
+    public bool HasHaste { get; init; }
+
+    /// <summary>Whether the creature has vigilance.</summary>
+    public bool HasVigilance { get; init; }
+
+    /// <summary>Creature subtypes given by the type line or token instruction.</summary>
+    public IReadOnlyList<string> CreatureSubtypes { get; init; } = [];
+
+    /// <summary>The mana cost to cycle this card from hand.</summary>
+    public Cost? CyclingCost { get; init; }
+
+    /// <summary>Untapped creatures may help pay to cast this spell.</summary>
+    public bool HasConvoke { get; init; }
+
+    /// <summary>Whether the permanent has the legendary supertype.</summary>
+    public bool IsLegendary { get; init; }
+
+    /// <summary>Colors used when this creature convokes a spell.</summary>
+    public ManaColor CreatureColors { get; init; }
+
+    /// <summary>Whether the front face has a tap ability.</summary>
+    public bool HasTapAbility { get; init; }
+
+    /// <summary>Supported tutor restriction and destination.</summary>
+    public Tutor? Search { get; init; }
+
+    private IReadOnlyList<Effect> _effects = Array.Empty<Effect>();
+
+    /// <summary>Supported effects and their triggers.</summary>
+    public IReadOnlyList<Effect> Effects
+    {
+        get => _effects;
+        init
+        {
+            _effects = value;
+            HasApproximateEffects = value.Any(effect => effect.Approximation is not null);
+            HasCostReducer = value.Any(effect => effect.Kind == EffectKind.SpellsCostLess && effect.Trigger == Trigger.Continuous);
+        }
+    }
+
+    internal bool HasApproximateEffects { get; private set; }
+    internal bool HasCostReducer { get; private set; }
+
+    /// <summary>Zero-based source line indexes, in the same order as <see cref="Effects"/>.</summary>
+    public IReadOnlyList<int> EffectLineIndexes { get; init; } = Array.Empty<int>();
+
+    /// <summary>Oracle lines and their reading status.</summary>
+    public IReadOnlyList<GoldfishOracleLine> Lines { get; init; } = Array.Empty<GoldfishOracleLine>();
+
+    internal string OracleText { get; init; } = "";
+
+    /// <summary>Computes the fingerprint used to detect changes to a saved reading's Oracle text.</summary>
+    public string ComputeOracleHash() =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(OracleText)));
+
+    /// <summary>Reading status derived from the card's Oracle lines.</summary>
+    public GoldfishCardStatus ReadingStatus => Lines.All(line => !line.NeedsReading && line.Status != GoldfishLineStatus.Approximate)
+        ? GoldfishCardStatus.Full
+        : Lines.All(line => line.Status == GoldfishLineStatus.Unread)
+            ? GoldfishCardStatus.None
+            : GoldfishCardStatus.Partial;
+
+    internal bool HasApproximateReading => Lines.Any(line => line.Status == GoldfishLineStatus.Approximate);
+
+    /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
+    public bool IsModelled { get; init; }
+
+    internal bool HasModelledRole =>
+        HasLandFace || IsCreature || (Types & CardType.Spacecraft) != 0 || PermanentMana.Amount > 0 || RitualMana.Amount > 0
+        || SacrificeMana.Amount > 0 || LandsToBattlefield + LandsToHand > 0 || Search is not null
+        || IsTargetedRemoval || IsSweeper || HasBoardProtection || Answers != Answer.None;
+
+    /// <summary>Whether the number of lands searched for comes from X in the mana cost.</summary>
+    public bool SearchesXLands { get; init; }
+
+    /// <summary>Printed Station thresholds and the threshold for becoming a creature.</summary>
+    public StationProfile? Station { get; init; }
+
+    /// <summary>Multiplier this creature uses when paying a Station cost.</summary>
+    public int StationMultiplier { get; init; } = 1;
+
+    /// <summary>Untaps creatures you control the first time they tap on your turn.</summary>
+    public bool UntapsFirstTap { get; init; }
+
+    /// <summary>Can be cast without paying its mana cost while you control a commander.</summary>
+    public bool FreeWithCommander { get; init; }
+
+    /// <summary>Extra charge counters on Spacecraft entering under your control.</summary>
+    public int SpacecraftEntryCharge { get; init; }
+
+    /// <summary>Station thresholds in printed order and the threshold for becoming a creature.</summary>
+    /// <param name="Tiers">Printed charge thresholds.</param>
+    /// <param name="CreatureTier">Charge needed to become a creature, if it can.</param>
+    public sealed record StationProfile(IReadOnlyList<int> Tiers, int? CreatureTier);
+
+    /// <summary>Mana colors accepted or produced by a source.</summary>
+    [Flags]
+    public enum ManaColor
+    {
+        /// <summary>No mana colors.</summary>
+        None = 0,
+
+        /// <summary>White mana.</summary>
+        White = 1,
+
+        /// <summary>Blue mana.</summary>
+        Blue = 2,
+
+        /// <summary>Black mana.</summary>
+        Black = 4,
+
+        /// <summary>Red mana.</summary>
+        Red = 8,
+
+        /// <summary>Green mana.</summary>
+        Green = 16,
+
+        /// <summary>Colorless mana.</summary>
+        Colorless = 32,
+    }
+
+    /// <summary>Card types that a tutor can match.</summary>
+    [Flags]
+    public enum CardType
+    {
+        /// <summary>No supported type.</summary>
+        None = 0,
+
+        /// <summary>Creature card.</summary>
+        Creature = 1,
+
+        /// <summary>Artifact card.</summary>
+        Artifact = 2,
+
+        /// <summary>Enchantment card.</summary>
+        Enchantment = 4,
+
+        /// <summary>Instant card.</summary>
+        Instant = 8,
+
+        /// <summary>Sorcery card.</summary>
+        Sorcery = 16,
+
+        /// <summary>Land card.</summary>
+        Land = 32,
+
+        /// <summary>Spacecraft card.</summary>
+        Spacecraft = 64,
+
+        /// <summary>Aura card.</summary>
+        Aura = 128,
+
+        /// <summary>Equipment card.</summary>
+        Equipment = 256,
+    }
+
+    /// <summary>Events that a held spell can stop.</summary>
+    [Flags]
+    public enum Answer
+    {
+        /// <summary>No supported answer.</summary>
+        None = 0,
+
+        /// <summary>Counters a spell on the stack.</summary>
+        Counterspell = 1,
+
+        /// <summary>Stops targeted removal.</summary>
+        TargetedRemoval = 2,
+
+        /// <summary>Stops destroy-style removal and sweepers.</summary>
+        Destroy = 4,
+    }
+
+    /// <summary>Where a tutor puts the card it finds.</summary>
+    public enum Destination
+    {
+        /// <summary>Into hand.</summary>
+        Hand = 0,
+
+        /// <summary>On top of the library.</summary>
+        LibraryTop = 1,
+
+        /// <summary>Onto the battlefield.</summary>
+        Battlefield = 2,
+    }
+
+    /// <summary>Supported changes to the game state.</summary>
+    public enum EffectKind
+    {
+        /// <summary>Draws cards.</summary>
+        Draw = 0,
+
+        /// <summary>Creates creature tokens.</summary>
+        Tokens = 1,
+
+        /// <summary>Deals damage to or drains each opponent.</summary>
+        OpponentLifeLoss = 2,
+
+        /// <summary>Adds power to creatures you control.</summary>
+        TeamPump = 3,
+
+        /// <summary>Creates Treasure tokens that can each pay for one colored mana.</summary>
+        Treasure = 4,
+
+        /// <summary>Adds charge counters to the source.</summary>
+        Charge = 5,
+
+        /// <summary>Reveals the top card and plays it or draws it.</summary>
+        RevealTop = 6,
+
+        /// <summary>Adds life to your life total.</summary>
+        LifeGain,
+
+        /// <summary>Subtracts life from your life total.</summary>
+        LifeLoss,
+
+        /// <summary>Subtracts life from one opponent.</summary>
+        TargetOpponentLifeLoss,
+
+        /// <summary>Plays the top land tapped or draws the top card.</summary>
+        RevealLandOrDraw,
+
+        /// <summary>Finds a spell to cast or keep.</summary>
+        Discover,
+
+        /// <summary>Allows an additional land play.</summary>
+        AdditionalLand,
+
+        /// <summary>Adds charge counters to the Spacecraft selected by the policy.</summary>
+        TargetCharge,
+
+        /// <summary>Permanently adds power to the source.</summary>
+        SourceCounter,
+
+        /// <summary>Puts lands from hand onto the battlefield without using a land play.</summary>
+        LandsFromHand,
+
+        /// <summary>Allows land plays from the top of the library.</summary>
+        LandsFromTop,
+
+        /// <summary>Deals combat damage in both damage steps.</summary>
+        DoubleStrike,
+
+        /// <summary>Gains life equal to the damage dealt.</summary>
+        Lifelink,
+
+        /// <summary>Deals damage to rivals as poison counters.</summary>
+        Infect,
+
+        /// <summary>Adds poison counters when combat damage is dealt.</summary>
+        Toxic,
+
+        /// <summary>Adds temporary power when you cast a noncreature spell.</summary>
+        Prowess,
+
+        /// <summary>Adds temporary power to a lone attacker.</summary>
+        Exalted,
+
+        /// <summary>Adds temporary power to each other attacker.</summary>
+        BattleCry,
+
+        /// <summary>Creates temporary attacking tokens.</summary>
+        Mobilize,
+
+        /// <summary>Creates temporary attacking copies against the other rivals.</summary>
+        Myriad,
+
+        /// <summary>Creates evasive creature tokens when the source dies.</summary>
+        Afterlife,
+
+        /// <summary>Chooses between source counters and creature tokens on entry.</summary>
+        Fabricate,
+
+        /// <summary>Put the first matching lands from the library onto the battlefield.</summary>
+        RevealLands,
+        /// <summary>Exile cards and put the permanents onto the battlefield.</summary>
+        ExilePermanents,
+        /// <summary>Exile a card that can be played this turn.</summary>
+        PlayExiledTop,
+        /// <summary>Put a +1/+1 counter on the commander that caused the event.</summary>
+        CommanderCounter,
+
+        /// <summary>Lands enter untapped while the source is on the battlefield.</summary>
+        UntappedLands,
+
+        /// <summary>Search for a Spacecraft that enters with charge counters.</summary>
+        ChargedSpacecraftSearch,
+
+        /// <summary>Put a creature or Spacecraft from hand into play with land-based counters.</summary>
+        DeployFromHand,
+
+        /// <summary>Create a Clue.</summary>
+        Investigate,
+
+        /// <summary>Add counters to permanents and opponents that already have them.</summary>
+        Proliferate,
+
+        /// <summary>Double proliferate while the source is on the battlefield.</summary>
+        DoubleProliferate,
+
+        /// <summary>Reveal the next card and give the exploring creature a counter or a land.</summary>
+        Explore,
+
+        /// <summary>Untapped legendary creatures can be tapped for mana.</summary>
+        LegendaryCreatureMana,
+
+        /// <summary>Creates Food tokens.</summary>
+        Food,
+
+        /// <summary>Creates Blood tokens.</summary>
+        Blood,
+
+        /// <summary>Reduces the generic mana required by eligible spells.</summary>
+        SpellsCostLess,
+    }
+
+    /// <summary>When an effect applies.</summary>
+    public enum Trigger
+    {
+        /// <summary>On spell resolution or entering the battlefield.</summary>
+        Resolution = 0,
+
+        /// <summary>At upkeep.</summary>
+        TurnStart = 1,
+
+        /// <summary>At the beginning of combat on your turn.</summary>
+        CombatStart = 2,
+
+        /// <summary>At your end step.</summary>
+        EndStep = 3,
+
+        /// <summary>When this creature attacks.</summary>
+        SelfAttack = 4,
+
+        /// <summary>When creatures you control attack.</summary>
+        TeamAttack = 5,
+
+        /// <summary>When you cast a spell.</summary>
+        SpellCast = 6,
+
+        /// <summary>When you cast an instant or sorcery spell.</summary>
+        InstantOrSorceryCast = 7,
+
+        /// <summary>When you cast a noncreature spell.</summary>
+        NoncreatureCast = 8,
+
+        /// <summary>When a land enters under your control.</summary>
+        Landfall = 9,
+
+        /// <summary>While the source is on the battlefield.</summary>
+        Continuous = 10,
+
+        /// <summary>When the source deals combat damage to a player.</summary>
+        CombatDamage = 11,
+
+        /// <summary>When the source enters or attacks.</summary>
+        EntersOrAttacks = 12,
+
+        /// <summary>When a creature you control dies.</summary>
+        CreatureDies,
+
+        /// <summary>When another creature you control dies.</summary>
+        OtherCreatureDies,
+
+        /// <summary>When a creature enters under your control.</summary>
+        CreatureEnters,
+
+        /// <summary>When another creature enters under your control.</summary>
+        OtherCreatureEnters,
+
+        /// <summary>When you draw a card.</summary>
+        CardDrawn,
+
+        /// <summary>When you draw your second card this turn.</summary>
+        SecondCardDrawn,
+
+        /// <summary>When you gain life.</summary>
+        LifeGained,
+
+        /// <summary>When you cast a creature spell.</summary>
+        CreatureCast,
+
+        /// <summary>When you cast a creature or Spacecraft spell.</summary>
+        CreatureOrSpacecraftCast,
+
+        /// <summary>When you pay to activate the ability.</summary>
+        Activation,
+
+        /// <summary>When an opponent loses life.</summary>
+        OpponentLifeLost,
+
+        /// <summary>The source enters or its controller starts an upkeep.</summary>
+        EntersAndUpkeep,
+        /// <summary>A commander controlled by the player enters or attacks.</summary>
+        CommanderEntersOrAttacks,
+        /// <summary>The source receives charge counters for the first time this turn.</summary>
+        FirstCharge,
+
+        /// <summary>A Clue is sacrificed.</summary>
+        ClueSacrificed,
+
+        /// <summary>Fires for each artifact token made by this player.</summary>
+        TokenMade,
+
+        /// <summary>Fires for each artifact token sacrificed by this player.</summary>
+        TokenSacrificed,
+
+        /// <summary>Fires when an opponent casts a spell.</summary>
+        OpponentCastsSpell,
+    }
+
+    /// <summary>Available mana and its eligible colors.</summary>
+    /// <param name="Colors">Colors available for each unit of mana.</param>
+    /// <param name="Amount">Number of units available.</param>
+    public readonly record struct Mana(ManaColor Colors, int Amount);
+
+    /// <summary>One mana symbol with one or more permitted payments.</summary>
+    /// <param name="Colors">Colors that pay the symbol with one mana.</param>
+    /// <param name="GenericAlternative">Generic mana required by a two-brid symbol, or zero.</param>
+    public readonly record struct Symbol(ManaColor Colors, int GenericAlternative = 0);
+
+    /// <summary>Mana and life required to cast a spell.</summary>
+    public sealed record Cost
+    {
+        /// <summary>Generic mana required in addition to the symbols.</summary>
+        public int Generic { get; init; }
+
+        /// <summary>Symbols to match against available mana.</summary>
+        public IReadOnlyList<Symbol> Symbols { get; init; } = Array.Empty<Symbol>();
+
+        /// <summary>Life required by Phyrexian symbols.</summary>
+        public int Life { get; init; }
+
+        /// <summary>Whether the printed cost can be cast using the modeled payments.</summary>
+        public bool IsPayable { get; init; } = true;
+    }
+
+    /// <summary>A supported search of the library.</summary>
+    /// <param name="Types">Allowed types. None permits any card.</param>
+    /// <param name="MaximumManaValue">Maximum mana value, if restricted.</param>
+    /// <param name="Destination">Where the found card goes.</param>
+    /// <param name="EntersTapped">Whether a card put onto the battlefield enters tapped.</param>
+    public sealed record Tutor(CardType Types, int? MaximumManaValue, Destination Destination, bool EntersTapped = false)
+    {
+        /// <summary>Exact name of a card that the search can find.</summary>
+        public string? CardName { get; init; }
+
+        /// <summary>Whether the search can find a basic land.</summary>
+        public bool BasicLand { get; init; }
+
+        /// <summary>When the search takes place.</summary>
+        public Trigger Trigger { get; init; }
+
+        /// <summary>Charge counters required before this search can occur.</summary>
+        public int MinimumCharge { get; init; }
+    }
+
+    /// <summary>A supported effect and when it applies.</summary>
+    /// <param name="Kind">The change to make.</param>
+    /// <param name="Trigger">When to apply the change.</param>
+    /// <param name="Amount">Number of cards, tokens, life, or points of bonus power.</param>
+    /// <param name="TokenPower">Power per token, for token creation.</param>
+    /// <param name="UntilEndOfTurn">Whether a team pump expires at end of turn.</param>
+    public sealed record Effect(EffectKind Kind, Trigger Trigger, int Amount, int TokenPower = 0, bool UntilEndOfTurn = false)
+    {
+        internal GoldfishApproximation? Approximation { get; init; }
+        internal GoldfishTokenType? TokenType { get; init; }
+        internal GoldfishSpellFilter SpellFilter { get; init; }
+
+        /// <summary>Whether a team pump applies only to other creatures.</summary>
+        public bool ExcludesSource { get; init; }
+
+        /// <summary>Whether lands put onto the battlefield by this effect enter tapped.</summary>
+        public bool LandsEnterTapped { get; init; }
+
+        /// <summary>Land placement instruction following an activated draw.</summary>
+        public Effect? LandFollowup { get; init; }
+
+        /// <summary>Charge counters required on the source.</summary>
+        public int MinimumCharge { get; init; }
+
+        /// <summary>Whether the pump applies only to Spacecraft creatures.</summary>
+        public bool SpacecraftOnly { get; init; }
+
+        /// <summary>Whether the amount equals the combat damage dealt.</summary>
+        public bool AmountFromDamage { get; init; }
+
+        /// <summary>Whether the amount comes from the event that triggered the ability.</summary>
+        public bool AmountFromLifeEvent { get; init; }
+
+        /// <summary>Life gained as part of a fixed drain, or zero for no fixed gain.</summary>
+        public int DrainLifeGain { get; init; }
+
+        /// <summary>Whether the drain gains the total life lost.</summary>
+        public bool GainLifeLost { get; init; }
+
+        /// <summary>Mandatory life loss after drawing the cards.</summary>
+        public int DrawLifeLoss { get; init; }
+
+        /// <summary>Mana cost of an activated effect.</summary>
+        public Cost? ActivationCost { get; init; }
+
+        /// <summary>The subtype of untapped creatures tapped to pay the cost.</summary>
+        public string? ActivationSubtype { get; init; }
+
+        /// <summary>The number of creatures tapped to pay the cost.</summary>
+        public int ActivationCreatures { get; init; }
+
+        /// <summary>Explicit creature subtypes for the created token.</summary>
+        public string TokenSubtypes { get; init; } = "";
+
+        /// <summary>Whether activating the effect taps its source.</summary>
+        public bool ActivationTaps { get; init; }
+
+        /// <summary>Whether this amount comes from X in the mana cost and is zero on a free cast.</summary>
+        public bool AmountFromX { get; init; }
+
+        internal int? Toughness { get; init; }
+    }
+}

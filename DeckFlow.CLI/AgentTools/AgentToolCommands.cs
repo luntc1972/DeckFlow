@@ -31,6 +31,7 @@ internal static class AgentToolCommands
         command.AddCommand(DiscoverTool.Create(context));
         command.AddCommand(DraftRunSpecTool.Create(context));
         command.AddCommand(BracketTool.Create(context));
+        command.AddCommand(GoldfishTool.Create(context));
         return command;
     }
 

@@ -13,6 +13,7 @@ using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.Edhrec;
+using DeckFlow.Web.Services.Goldfish;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,6 +93,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddDeckFlowManabaseServices();
         services.AddDeckFlowManabaseRunService();
         services.AddDeckFlowBracketClassification();
+        services.AddScoped<IGoldfishPodService, GoldfishPodService>();
 
         return services;
     }
