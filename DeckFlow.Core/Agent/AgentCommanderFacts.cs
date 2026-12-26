@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>
@@ -8,6 +10,10 @@ public sealed record AgentCommanderFacts
 {
     /// <summary>The rules type line.</summary>
     public string? TypeLine { get; init; }
+
+    /// <summary>Whether the front face has a power/toughness box, or null when unknown.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasPowerToughness { get; init; }
 
     /// <summary>Card-level Oracle text; empty when all rules text resides on known faces.</summary>
     public string? OracleText { get; init; }

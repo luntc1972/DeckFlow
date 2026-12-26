@@ -10,8 +10,9 @@ public static class CommanderEligibility
     /// </summary>
     /// <param name="typeLine">The card type line.</param>
     /// <param name="oracleText">The card oracle text, including joined face text when applicable.</param>
+    /// <param name="hasPowerToughness">Whether the front face has a power/toughness box, or null when unknown.</param>
     /// <returns><see langword="true"/> when the card is eligible to be a commander.</returns>
-    public static bool IsEligible(string typeLine, string? oracleText)
+    public static bool IsEligible(string typeLine, string? oracleText, bool? hasPowerToughness = null)
     {
         typeLine ??= string.Empty;
         oracleText ??= string.Empty;
@@ -21,7 +22,8 @@ public static class CommanderEligibility
             return true;
         }
 
-        if (IsLegendaryType(typeLine, "Vehicle"))
+        if (IsLegendaryType(typeLine, "Vehicle")
+            || (hasPowerToughness is not false && IsLegendaryType(typeLine, "Spacecraft")))
         {
             return true;
         }

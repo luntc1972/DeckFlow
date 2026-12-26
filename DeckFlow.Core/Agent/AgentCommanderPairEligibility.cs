@@ -21,7 +21,7 @@ internal static class AgentCommanderPairEligibility
         // Why: Only the front face supplies a card's commander characteristics.
         var typeLine = FrontTypeLine(facts);
         var oracleText = facts.FaceTexts!.Count >= 2 ? facts.FaceTexts[0]! : facts.OracleText!;
-        return CommanderEligibility.IsEligible(typeLine, oracleText)
+        return CommanderEligibility.IsEligible(typeLine, oracleText, facts.HasPowerToughness)
             || oracleText.Contains("can be your commander", StringComparison.OrdinalIgnoreCase)
             || IsCreatureOutsideBattlefield(typeLine, oracleText);
     }

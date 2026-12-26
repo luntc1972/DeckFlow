@@ -95,6 +95,26 @@ public sealed class AgentDraftLegalityTests
         Assert.Empty(warnings);
     }
 
+    /// <summary>Checks that a legendary Spacecraft with power and toughness can lead a draft.</summary>
+    [Fact]
+    public void Evaluate_LegendarySpacecraftCommander_OmitsIneligibleWarning()
+    {
+        var commander = Card("Fixture Spacecraft", "Legendary Artifact — Spacecraft") with { Power = "3", Toughness = "4" };
+        var warnings = AgentDraftLegality.Evaluate([(commander, 0, true), (Card("Wastes"), 99, false)], 100);
+
+        Assert.DoesNotContain(warnings, warning => warning.Code == "commander-not-eligible");
+    }
+
+    /// <summary>Checks that a legendary Spacecraft without power and toughness cannot lead a draft.</summary>
+    [Fact]
+    public void Evaluate_LegendarySpacecraftWithoutPowerToughness_ReportsIneligibleWarning()
+    {
+        var commander = Card("Fixture Spacecraft", "Legendary Artifact — Spacecraft");
+        var warnings = AgentDraftLegality.Evaluate([(commander, 0, true), (Card("Wastes"), 99, false)], 100);
+
+        Assert.Contains(warnings, warning => warning.Code == "commander-not-eligible");
+    }
+
     /// <summary>Checks that existing commander pairing rules apply at draft time.</summary>
     [Theory]
     [InlineData("Partner", "Legendary Creature — Human", "Partner")]

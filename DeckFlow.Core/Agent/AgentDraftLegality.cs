@@ -8,6 +8,21 @@ namespace DeckFlow.Core.Agent;
 
 internal static class AgentDraftLegality
 {
+    private static bool? FrontHasPowerToughness(ScryfallCard card)
+    {
+        // Why: A back face cannot supply a power/toughness box for its front face.
+        var (power, toughness) = card.CardFaces?.FirstOrDefault() is { } front
+            ? (front.Power, front.Toughness)
+            : (card.Power, card.Toughness);
+
+        return (power, toughness) switch
+        {
+            (not null, not null) => true,
+            (null, null) => false,
+            _ => null
+        };
+    }
+
     internal static IReadOnlyList<AgentDraftLegalityWarning> Evaluate(
         IReadOnlyList<(ScryfallCard Card, long Quantity, bool IsCommander)> cards, long total)
     {
@@ -16,6 +31,7 @@ internal static class AgentDraftLegality
         var commanderFacts = commanders.Select(card => new AgentCommanderFacts
         {
             TypeLine = card.TypeLine,
+            HasPowerToughness = FrontHasPowerToughness(card),
             OracleText = card.OracleText ?? card.CardFaces?.FirstOrDefault()?.OracleText,
             Keywords = card.Keywords,
             FaceTexts = card.CardFaces?.Select(face => face.OracleText).ToArray() ?? []

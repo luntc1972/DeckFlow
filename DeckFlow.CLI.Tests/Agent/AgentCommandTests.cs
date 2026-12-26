@@ -545,6 +545,34 @@ public sealed partial class AgentCommandTests
         };
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void SerializeCatalog_HasPowerToughness_OmitsNullAndRoundTrips(bool? hasPowerToughness)
+    {
+        var cardId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentRunCatalogCard>
+            {
+                [cardId] = new()
+                {
+                    Name = "Fixture Commander",
+                    CommanderFacts = new AgentCommanderFacts { HasPowerToughness = hasPowerToughness }
+                }
+            });
+
+        var bytes = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(catalog, AgentCommandJson.Stored));
+
+        using var document = JsonDocument.Parse(bytes);
+        var commanderFacts = document.RootElement.GetProperty("cards").GetProperty(cardId.ToString())
+            .GetProperty("commanderFacts");
+        Assert.Equal(hasPowerToughness.HasValue, commanderFacts.TryGetProperty("hasPowerToughness", out _));
+
+        var restored = JsonSerializer.Deserialize<AgentRunCardCatalog>(bytes, AgentCommandJson.Stored);
+        Assert.Equal(hasPowerToughness, restored!.Cards[cardId].CommanderFacts!.HasPowerToughness);
+    }
+
     [Fact]
     public void Open_VersionOneStateWithoutCandidateBoards_Loads()
     {
