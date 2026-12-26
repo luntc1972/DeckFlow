@@ -94,6 +94,7 @@ public sealed partial class AgentWorkbench
     {
         base.OnInitialized();
         SetupCoordinator.Changed += OnSetupChanged;
+        Session.DraftPreparationChanged += OnDraftPreparationChanged;
         _setup = SetupCheck.Check();
     }
 
@@ -123,9 +124,8 @@ public sealed partial class AgentWorkbench
 
     private async Task LoadAsync(bool force = false)
     {
-        if (RunId is null && Session.LastRunId is { } lastRunId)
+        if (_disposed)
         {
-            Navigation.NavigateTo($"agent-workbench?run={Uri.EscapeDataString(lastRunId)}", replace: true);
             return;
         }
 
@@ -134,10 +134,17 @@ public sealed partial class AgentWorkbench
             return;
         }
 
+        if (RunId is null && Session.LastRunId is { } lastRunId)
+        {
+            NavigateToRun(lastRunId, replace: true);
+            return;
+        }
+
         var runId = _requestedRunId = RunId;
         var version = ++_loadVersion;
         var cancellationToken = Cts.Token;
         _loading = true;
+        _libraryWasVisible = false;
         StopFirstActionTimer();
         _firstActionStatus = null;
         _firstRenderLimit = null;
@@ -300,6 +307,7 @@ public sealed partial class AgentWorkbench
         StopFirstActionTimer();
         StopDeadlineTimer();
         SetupCoordinator.Changed -= OnSetupChanged;
+        Session.DraftPreparationChanged -= OnDraftPreparationChanged;
         DisposeRunCompletion();
         base.Dispose();
     }
@@ -330,7 +338,7 @@ public sealed partial class AgentWorkbench
         await UpdateFirstActionAsync(snapshot);
     }
 
-    private Task OpenLibrary()
+    private async Task OpenLibrary()
     {
         StopFirstActionTimer();
         Session.SetupVisible = false;
@@ -338,44 +346,501 @@ public sealed partial class AgentWorkbench
         if (RunId is not null)
         {
             Navigation.NavigateTo("agent-workbench");
-            return Task.CompletedTask;
+            return;
         }
 
-        return LoadAsync(force: true);
+        await LoadAsync(force: true);
     }
 
-    private void ShowSetup()
+    private void ShowSetup() => OpenSetup(continueExisting: false);
+
+    private void ReopenDraft()
     {
-        StopFirstActionTimer();
-        StopDeadlineTimer();
-        Session.SetupVisible = true;
-        Session.LastRunId = null;
-        Session.Draft ??= (new AgentRunDraftState(), 1);
-        if (RunId is not null)
+        if (!_disposed && !_changingDraft && !DraftInitializing && Session.Draft is not null)
         {
-            Navigation.NavigateTo("agent-workbench");
+            Session.SetupVisible = true;
+            _focusWizardHeading = true;
         }
     }
 
-    private void CancelSetup()
+    private void ShowSetupFromBanner() => OpenSetup(continueExisting: true);
+
+    private void OpenSetup(bool continueExisting)
     {
-        if (Session.Draft?.Fields is { } draft
-            && (draft.IsDrafting || draft.InitializePhase == AgentRunInitializePhase.Initializing))
+        if (_disposed || _changingDraft || DraftInitializing || (!continueExisting && UnsavedDraftPending) || (Session.SetupVisible && RunId is null))
         {
             return;
         }
 
-        Session.Draft = null;
-        Session.SetupVisible = false;
-        _operationMessage = null;
+        if (Session.Draft is { } draft && (Session.SetupVisible || continueExisting || draft.Fields.InitializePhase is AgentRunInitializePhase.Unknown or AgentRunInitializePhase.Failed))
+        {
+            StopFirstActionTimer();
+            StopDeadlineTimer();
+            Session.LastRunId = null;
+            Session.SetupVisible = true;
+        }
+        else
+        {
+            OpenWizard(Guid.NewGuid(), new AgentRunDraftState(), 1, default, allowMissing: true);
+        }
+        if (RunId is not null)
+        {
+            Navigation.NavigateTo("agent-workbench");
+        }
     }
 
-    private void RememberWizardStep(AgentRunDraftState draft, int step)
+    private void OpenWizard(Guid id, AgentRunDraftState fields, int step, (long Counter, Guid Writer) revision,
+        bool allowMissing)
     {
-        if (Session.Draft?.Fields == draft)
+        StopFirstActionTimer();
+        StopDeadlineTimer();
+        Session.LastRunId = null;
+        Session.DraftId = id;
+        Session.WizardId = Guid.NewGuid();
+        SetWizardDraft(fields, step, revision, allowMissing);
+        Session.SetupVisible = true;
+        _operationMessage = null;
+        _libraryDraftNotice = null;
+    }
+
+    private void SetWizardDraft(AgentRunDraftState fields, int step, (long Counter, Guid Writer) revision,
+        bool allowMissing)
+    {
+        Session.Draft = (fields, step);
+        Session.DraftRevision = revision;
+        Session.DraftNeverSaved = allowMissing;
+        Session.AllowMissingDraft = false;
+        Session.DraftClearedForInitialize = false;
+        Session.DraftChangedElsewhere = false;
+        Session.DraftRemovedElsewhere = false;
+        _draftRestoreNotice = allowMissing ? null : "Your saved draft was restored.";
+        Session.DraftSaveFailed = false;
+        _draftSaveFailed = false;
+    }
+
+    private Task ResumeDraft(Guid id) => ChangeDraftAsync(async () =>
+    {
+        if (Session.SetupVisible || DraftInitializing)
+        {
+            return;
+        }
+
+        if (id == Session.DraftId && Session.Draft is not null)
+        {
+            var saved = await DraftStorage.LoadAsync(id, Cts.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (saved is not null && (saved.SaveCounter, saved.SavingSessionId) != Session.DraftRevision)
+            {
+                Session.DraftRemovedElsewhere = false;
+                Session.DraftChangedElsewhere = true;
+            }
+
+            Session.SetupVisible = true;
+            _libraryDraftNotice = null;
+            _focusWizardHeading = true;
+            return;
+        }
+
+        if (UnknownDraftPending || UnsavedDraftPending)
+        {
+            return;
+        }
+
+        var draft = await DraftStorage.LoadAsync(id, Cts.Token, reportReadFailure: true);
+        if (_disposed || Session.SetupVisible || DraftInitializing || UnknownDraftPending || UnsavedDraftPending)
+        {
+            return;
+        }
+
+        if (draft is null)
+        {
+            RemoveSavedDraft(id);
+            return;
+        }
+
+        OpenWizard(draft.Id, draft.Fields, draft.Step, (draft.SaveCounter, draft.SavingSessionId),
+            allowMissing: false);
+        _focusWizardHeading = true;
+    });
+
+    private Task CancelSetup()
+    {
+        if (Session.Draft?.Fields is { } draft
+            && (draft.IsDrafting || draft.InitializePhase == AgentRunInitializePhase.Initializing))
+        {
+            return Task.CompletedTask;
+        }
+
+        return Session.DraftId == Guid.Empty
+            || (Session.DraftSaveFailed && (Session.DraftNeverSaved || Session.DraftClearedForInitialize))
+            ? ChangeDraftAsync(CloseDraftAsync)
+            : DiscardDraftAsync(Session.DraftId);
+    }
+
+    private Task DiscardDraftAsync(Guid id) => ChangeDraftAsync(async () =>
+    {
+        if (id == Session.DraftId && DraftInitializing)
+        {
+            return;
+        }
+
+        var index = _savedDrafts.Rows.ToList().FindIndex(row => row.Id == id);
+        try
+        {
+            await DraftStorage.ClearAsync(id, Cts.Token);
+            if (!_disposed)
+            {
+                RemoveSavedDraft(id);
+                if (_libraryDraftNotice == DiscardDraftFailure)
+                {
+                    _libraryDraftNotice = null;
+                }
+                if (_operationMessage == DiscardDraftFailure)
+                {
+                    _operationMessage = null;
+                }
+                _libraryWasVisible = false;
+                if (id == Session.DraftId)
+                {
+                    await CloseDraftAsync();
+                }
+
+                _discardFocusIndex = Math.Max(0, index);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Logger.LogWarning("Could not clear wizard draft ({ExceptionType}).", exception.GetType().Name);
+            _libraryDraftNotice = _operationMessage = DiscardDraftFailure;
+        }
+    });
+
+    private Task CloseDraftAsync()
+    {
+        if (DraftInitializing)
+        {
+            return Task.CompletedTask;
+        }
+
+        Session.Draft = null;
+        Session.DraftSaveFailed = false;
+        Session.DraftNeverSaved = false;
+        Session.AllowMissingDraft = false;
+        Session.DraftClearedForInitialize = false;
+        Session.SetupVisible = false;
+        _operationMessage = null;
+        _draftRestoreNotice = null;
+        _libraryDraftNotice = null;
+        _libraryWasVisible = false;
+        return Task.CompletedTask;
+    }
+
+    private async Task ChangeDraftAsync(Func<Task> change)
+    {
+        if (_disposed || _changingDraft)
+        {
+            return;
+        }
+
+        _changingDraft = true;
+        await _draftFileOperation.WaitAsync();
+        try
+        {
+            if (!_disposed)
+            {
+                await change();
+            }
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Logger.LogWarning("Could not open wizard draft ({ExceptionType}).", exception.GetType().Name);
+            _libraryDraftNotice = "The saved draft could not be opened. Try again.";
+        }
+        finally
+        {
+            _changingDraft = false;
+            _draftFileOperation.Release();
+        }
+    }
+
+    private async Task RememberWizardStep(AgentRunDraftState draft, int step)
+    {
+        if (!_disposed && !DraftInitializing && Session.Draft?.Fields == draft)
         {
             Session.Draft = (draft, step);
+            _draftRestoreNotice = null;
+            await SaveWizardDraftAsync();
         }
+    }
+
+    [Inject] private AgentRunDraftStorage DraftStorage { get; set; } = default!;
+    private readonly SemaphoreSlim _draftFileOperation = new(1);
+    private (IReadOnlyList<AgentRunDraftSummary> Rows, int OlderCount) _savedDrafts = ([], 0);
+    private int _draftLoadVersion;
+    private string? _draftRestoreNotice;
+    private string? _libraryDraftNotice;
+    private bool _libraryWasVisible;
+    private bool _focusWizardHeading;
+    private int? _discardFocusIndex;
+    private DeckFlow.Studio.Shared.Agent.RunLibrary? _runLibrary;
+    private DeckFlow.Studio.Shared.Agent.RunSetupWizard? _runSetupWizard;
+    private bool DraftInitializing => Session.Draft?.Fields.InitializePhase == AgentRunInitializePhase.Initializing;
+    private bool UnknownDraftPending => Session.Draft?.Fields.InitializePhase == AgentRunInitializePhase.Unknown;
+    private const string DiscardDraftFailure = "The saved draft could not be discarded. Try again.";
+    private bool UnsavedDraftPending => !UnknownDraftPending && Session.Draft is { } draft
+        && (Session.DraftRemovedElsewhere || Session.AllowMissingDraft || Session.DraftSaveFailed
+            || (Session.DraftClearedForInitialize && draft.Fields.InitializePhase == AgentRunInitializePhase.Failed));
+    private bool _draftSaveFailed;
+    private bool _changingDraft;
+
+    private Task SaveWizardDraftAsync() => SaveWizardDraftAsync(overwrite: false);
+
+    private async Task SaveCompletedImportAsync(AgentRunDraftState draft)
+    {
+        await SaveWizardDraftAsync(overwrite: false, edited: true, completedImport: draft);
+        if (!_disposed)
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task SaveWizardDraftAsync(bool overwrite, bool recoverInitialize = false, bool edited = false,
+        AgentRunDraftState? completedImport = null)
+    {
+        // A save requested by a live page can finish after that page leaves the workbench.
+        var fields = Session.Draft?.Fields;
+        if (completedImport is null && !recoverInitialize && (_disposed || !Session.SetupVisible || DraftInitializing))
+        {
+            return;
+        }
+
+        await _draftFileOperation.WaitAsync();
+        try
+        {
+            if (Session.Draft is not { } draft || draft.Fields != fields
+                || (completedImport is not null && completedImport != draft.Fields)
+                || (recoverInitialize && draft.Fields.InitializePhase != AgentRunInitializePhase.Failed)
+                || Session.DraftRemovedElsewhere || (Session.DraftChangedElsewhere && !overwrite)
+                || draft.Fields.InitializePhase == AgentRunInitializePhase.Initializing
+                || (draft.Fields.InitializePhase == AgentRunInitializePhase.Unknown
+                    && (!draft.Fields.LibraryChecked || (Session.DraftClearedForInitialize && !edited && !overwrite))))
+            {
+                return;
+            }
+
+            if (Session.DraftId == Guid.Empty)
+            {
+                Session.DraftId = Guid.NewGuid();
+            }
+
+            var allowMissing = !overwrite && (Session.AllowMissingDraft || Session.DraftNeverSaved
+                || Session.DraftClearedForInitialize);
+            var result = await DraftStorage.SaveAsync(Session.DraftId, Session.WizardId, Session.DraftRevision,
+                allowMissing, overwrite, draft.Fields, draft.Step, CancellationToken.None);
+            Session.DraftRemovedElsewhere = result.Removed;
+            Session.DraftChangedElsewhere = result.Changed;
+            Session.DraftClearedForInitialize = false;
+            if (!result.Removed && !result.Changed)
+            {
+                Session.AllowMissingDraft = false;
+                Session.DraftNeverSaved = false;
+                Session.DraftRevision = (result.Counter, Session.WizardId);
+                Session.DraftSaveFailed = false;
+                _draftSaveFailed = false;
+            }
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
+        }
+        catch (Exception exception)
+        {
+            Session.DraftSaveFailed = true;
+            if (!_draftSaveFailed)
+            {
+                _draftSaveFailed = true;
+                Logger.LogWarning("Could not save wizard draft ({ExceptionType}).", exception.GetType().Name);
+            }
+        }
+        finally
+        {
+            _draftFileOperation.Release();
+        }
+    }
+
+    private Task LoadOtherVersionAsync() => ChangeDraftAsync(async () =>
+    {
+        if (DraftInitializing || UnknownDraftPending)
+        {
+            return;
+        }
+
+        Session.AllowMissingDraft = false;
+        if (await DraftStorage.LoadAsync(Session.DraftId, Cts.Token) is { } other && !_disposed
+            && !DraftInitializing && !UnknownDraftPending)
+        {
+            SetWizardDraft(other.Fields, other.Step, (other.SaveCounter, other.SavingSessionId), allowMissing: false);
+            Session.WizardId = Guid.NewGuid();
+            _focusWizardHeading = true;
+        }
+        else if (!_disposed && !DraftInitializing && !UnknownDraftPending)
+        {
+            Session.DraftChangedElsewhere = false;
+            Session.DraftRemovedElsewhere = true;
+            Session.DraftClearedForInitialize = false;
+        }
+    });
+
+    private Task KeepMineAsync() => SaveWizardDraftAsync(overwrite: true);
+
+    private Task KeepWorking()
+    {
+        Session.AllowMissingDraft = true;
+        Session.DraftRemovedElsewhere = false;
+        _focusWizardHeading = true;
+        return SaveWizardDraftAsync();
+    }
+
+    private bool LibraryVisible => !_disposed && !_loading && _setup is { IsReady: true }
+        && RenderedRun is null && !Session.SetupVisible;
+
+    private void RemoveSavedDraft(Guid id) =>
+        _savedDrafts = (_savedDrafts.Rows.Where(row => row.Id != id).ToArray(), _savedDrafts.OlderCount);
+
+    private async Task LoadSavedDraftAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var token = Cts.Token;
+        var version = ++_draftLoadVersion;
+        try
+        {
+            var drafts = await DraftStorage.ListAsync(token);
+            if (version == _draftLoadVersion && _libraryWasVisible && LibraryVisible
+                && (drafts.SkippedUnreadable || drafts.OlderCount != _savedDrafts.OlderCount
+                    || !drafts.Rows.SequenceEqual(_savedDrafts.Rows)))
+            {
+                _savedDrafts = (drafts.Rows, drafts.OlderCount);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Could not list wizard drafts ({ExceptionType}).", exception.GetType().Name);
+        }
+    }
+
+    private async Task InitializeWizardAsync(AgentInitializeRunRequest? request)
+    {
+        if (request is null || _disposed || _changingDraft || !SetupCoordinator.MayInitialize
+            || Session.Draft?.Fields is not { } draft
+            || Session.DraftRemovedElsewhere || Session.DraftChangedElsewhere)
+        {
+            return;
+        }
+
+        var previousPhase = draft.InitializePhase;
+        draft.InitializePhase = AgentRunInitializePhase.Initializing;
+        Session.NotifyDraftPreparationChanged();
+        Task? initialization = null;
+        try
+        {
+            await ChangeDraftAsync(InitializeAfterClearingDraftAsync);
+        }
+        finally
+        {
+            if (initialization is null)
+            {
+                draft.InitializePhase = previousPhase;
+                Session.NotifyDraftPreparationChanged();
+            }
+        }
+
+        if (initialization is not null)
+        {
+            await initialization;
+            if (Session.Draft is null)
+            {
+                Session.DraftId = Guid.Empty;
+                Session.DraftNeverSaved = false;
+                Session.DraftClearedForInitialize = false;
+            }
+
+            if (Session.Draft?.Fields == draft && draft.InitializePhase == AgentRunInitializePhase.Failed)
+            {
+                await SaveWizardDraftAsync(overwrite: false, recoverInitialize: true);
+                Session.NotifyDraftPreparationChanged();
+            }
+        }
+
+        async Task InitializeAfterClearingDraftAsync()
+        {
+            if (Session.DraftRemovedElsewhere || Session.DraftChangedElsewhere)
+            {
+                return;
+            }
+
+            // An explicitly confirmed retry can still own a draft whose file this session removed.
+            var allowMissing = Session.AllowMissingDraft || Session.DraftNeverSaved
+                || Session.DraftClearedForInitialize;
+            Session.AllowMissingDraft = false;
+            try
+            {
+                if (Session.DraftId != Guid.Empty)
+                {
+                    var conflict = await DraftStorage.ClearForInitializeAsync(Session.DraftId, Session.DraftRevision,
+                        allowMissing, Cts.Token);
+                    Session.DraftRemovedElsewhere = conflict.Removed;
+                    Session.DraftChangedElsewhere = conflict.Changed;
+                    if (conflict.Removed || conflict.Changed)
+                    {
+                        Session.DraftClearedForInitialize = false;
+                        return;
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                or System.Text.Json.JsonException or InvalidDataException)
+            {
+                Logger.LogWarning("Could not clear wizard draft ({ExceptionType}).", exception.GetType().Name);
+                _operationMessage = "The saved draft could not be cleared, so the run was not started. Try again.";
+                return;
+            }
+
+            Session.DraftClearedForInitialize = true;
+            _operationMessage = null;
+            draft.InitializePhase = previousPhase;
+            initialization = SetupCoordinator.InitializeAsync(request);
+        }
+    }
+
+    private void OnDraftPreparationChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            StateHasChanged();
+            if (LibraryVisible && Session.Draft?.Fields.InitializePhase == AgentRunInitializePhase.Failed)
+            {
+                await LoadSavedDraftAsync();
+            }
+        });
     }
 
     private void OnSetupChanged(Guid? createdRunId)
@@ -389,13 +854,23 @@ public sealed partial class AgentWorkbench
 
             if (createdRunId is { } runId)
             {
-                Navigation.NavigateTo($"agent-workbench?run={runId}");
+                _draftRestoreNotice = null;
+                NavigateToRun(runId.ToString());
             }
             else
             {
                 StateHasChanged();
             }
         });
+    }
+
+    private void NavigateToRun(string runId, bool replace = false)
+    {
+        var destination = $"agent-workbench?run={Uri.EscapeDataString(runId)}";
+        if (Navigation.Uri != Navigation.ToAbsoluteUri(destination).AbsoluteUri)
+        {
+            Navigation.NavigateTo(destination, replace: replace);
+        }
     }
 
     private async Task ShowResultAsync(Func<CancellationToken, Task<string>> operation)
@@ -748,35 +1223,50 @@ public sealed partial class AgentWorkbench
         }
     }
 
+    private static async Task RestoreFocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser may disconnect before focus can be restored.
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or OperationCanceledException)
+        {
+            // The renderer or browser may disconnect before focus can be restored.
+        }
+    }
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        var libraryVisible = LibraryVisible;
+        var libraryOpened = libraryVisible && !_libraryWasVisible;
+        _libraryWasVisible = libraryVisible;
+        var draftLoad = libraryOpened ? LoadSavedDraftAsync() : Task.CompletedTask;
+
         UpdateDeadlineTimer();
+        if (!_disposed && _focusWizardHeading && Session.SetupVisible && _runSetupWizard is { } wizard)
+        {
+            _focusWizardHeading = false;
+            await RestoreFocusAsync(wizard.Heading);
+        }
+
+        if (!_disposed && _discardFocusIndex is { } index && !Session.SetupVisible && RenderedRun is null
+            && _runLibrary is { } library)
+        {
+            _discardFocusIndex = null;
+            await RestoreFocusAsync(library.DraftFocusTarget(index));
+        }
+
         if (_dockFocus is { } view)
         {
             _dockFocus = null;
             if (_snapshot is not null && _dockButtons.TryGetValue(view, out var button))
             {
-                try
-                {
-                    await button.FocusAsync();
-                }
-                catch (JSDisconnectedException)
-                {
-                    // Why: The circuit may disconnect before focus can be restored.
-                }
-                catch (JSException)
-                {
-                    // Why: The browser may no longer be able to focus the button.
-                }
-                catch (InvalidOperationException)
-                {
-                    // Why: The renderer may no longer support interop.
-                }
-                catch (OperationCanceledException)
-                {
-                    // Why: Renderer shutdown may cancel the focus request.
-                }
+                await RestoreFocusAsync(button);
             }
         }
 
@@ -784,6 +1274,8 @@ public sealed partial class AgentWorkbench
         {
             await RestoreDeckGroupingAsync(Cts.Token);
         }
+
+        await draftLoad;
     }
 
     private static string? RevisionLabel(AgentWorkbenchSnapshot snapshot, string? revisionId) =>

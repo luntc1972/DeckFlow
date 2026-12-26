@@ -121,6 +121,131 @@ public sealed class AgentRunSetupWizardTests : BunitContext
     }
 
     [Fact]
+    public void DraftDeck_LegalityWarning_ShowsSeparateGroupAndEncodesCardName()
+    {
+        var wizard = OpenWizard(import: () => DraftWithLegality(new()
+        {
+            Code = "banned-in-commander",
+            Cards = ["<em>Island & Swamp</em>"],
+            Count = 1
+        }));
+
+        DraftUrl(wizard);
+
+        var heading = wizard.FindAll("h3").Single(item => item.TextContent == "Legality check");
+        var group = heading.ParentElement!;
+        Assert.Contains("These are warnings only. You can continue.", group.TextContent);
+        Assert.Contains("Banned in Commander: <em>Island & Swamp</em>.", group.TextContent);
+        Assert.Empty(group.QuerySelectorAll("em"));
+        Assert.Contains("Unresolved card: Unknown card", wizard.Markup);
+        Assert.DoesNotContain("Unresolved card: Unknown card", group.TextContent);
+
+        Button(wizard, "Continue").Click();
+
+        Assert.DoesNotContain("Legality check", wizard.Markup);
+        Assert.DoesNotContain("Unresolved card: Unknown card", wizard.Markup);
+    }
+
+    [Fact]
+    public void DraftDeck_NoLegalityWarnings_HidesLegalityGroup()
+    {
+        var wizard = OpenWizard();
+
+        DraftUrl(wizard);
+
+        Assert.DoesNotContain("Legality check", wizard.Markup);
+        Assert.DoesNotContain("These are warnings only. You can continue.", wizard.Markup);
+    }
+
+    [Theory]
+    [InlineData(AgentMode.Tune, 90, true)]
+    [InlineData(AgentMode.Tune, 110, true)]
+    [InlineData(AgentMode.Build, 90, false)]
+    [InlineData(AgentMode.Build, 110, true)]
+    [InlineData(AgentMode.Trim, 90, true)]
+    [InlineData(AgentMode.Trim, 110, false)]
+    public void DraftDeck_DeckSizeWarning_FollowsDraftMode(AgentMode mode, int size, bool shown)
+    {
+        var wizard = OpenWizard(state: new AgentRunDraftState { Mode = mode },
+            import: () => DraftWithLegality(new() { Code = "deck-size", Cards = [], Count = 0, Total = size }));
+
+        DraftUrl(wizard);
+
+        Assert.Equal(shown, wizard.Markup.Contains($"This list has {size} cards including commanders.", StringComparison.Ordinal));
+        Assert.Equal(shown, wizard.Markup.Contains("Legality check", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DraftDeck_SecondDraft_ReplacesLegalityWarnings()
+    {
+        var drafts = new Queue<AgentWorkbenchResult<AgentRunSpecDraft>>(
+        [
+            DraftWithLegality(new() { Code = "duplicate-cards", Cards = ["First card"], Count = 1 }),
+            DraftWithLegality(new() { Code = "duplicate-cards", Cards = ["Second card"], Count = 1 })
+        ]);
+        var wizard = OpenWizard(import: drafts.Dequeue);
+
+        DraftUrl(wizard);
+        Assert.Contains("More than one copy: First card.", wizard.Markup);
+        Button(wizard, "Draft deck").Click();
+
+        Assert.DoesNotContain("First card", wizard.Markup);
+        Assert.Contains("More than one copy: Second card.", wizard.Markup);
+    }
+
+    [Fact]
+    public void DraftDeck_FailedRedraft_ClearsLegalityWarnings()
+    {
+        var drafts = new Queue<AgentWorkbenchResult<AgentRunSpecDraft>>(
+        [
+            DraftWithLegality(new() { Code = "duplicate-cards", Cards = ["First card"], Count = 1 }),
+            AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(Guid.NewGuid(), "Draft failed.")
+        ]);
+        var wizard = OpenWizard(import: drafts.Dequeue);
+
+        DraftUrl(wizard);
+        Assert.Contains("More than one copy: First card.", wizard.Markup);
+        Button(wizard, "Draft deck").Click();
+
+        Assert.Contains("Draft failed.", wizard.Markup);
+        Assert.DoesNotContain("Legality check", wizard.Markup);
+        Assert.DoesNotContain("First card", wizard.Markup);
+    }
+
+    [Fact]
+    public void InitializeRun_LegalityWarnings_LeaveNavigationEnabledAndSubmitSameRequest()
+    {
+        var withoutWarnings = SuccessfulDraft();
+        var withWarnings = AgentWorkbenchResult<AgentRunSpecDraft>.Succeeded(Guid.NewGuid(),
+            withoutWarnings.Value! with
+            {
+                LegalityWarnings = [new() { Code = "duplicate-cards", Cards = ["Island"], Count = 1 }]
+            }, "Draft ready.");
+
+        Assert.Equal(Submit(withoutWarnings), Submit(withWarnings));
+
+        string Submit(AgentWorkbenchResult<AgentRunSpecDraft> import)
+        {
+            AgentInitializeRunRequest? request = null;
+            var wizard = OpenWizard(initialize: value => request = value, import: () => import);
+            DraftUrl(wizard);
+            Assert.False(Button(wizard, "Continue").HasAttribute("disabled"));
+            Button(wizard, "Continue").Click();
+            wizard.FindAll("select")[0].Change("Trim");
+            Button(wizard, "Continue").Click();
+            Button(wizard, "Continue").Click();
+            Assert.False(Button(wizard, "Initialize run").HasAttribute("disabled"));
+            Button(wizard, "Initialize run").Click();
+            Assert.NotNull(request);
+            return System.Text.Json.JsonSerializer.Serialize(request);
+        }
+    }
+
+    private static AgentWorkbenchResult<AgentRunSpecDraft> DraftWithLegality(AgentDraftLegalityNotice notice) =>
+        AgentWorkbenchResult<AgentRunSpecDraft>.Succeeded(Guid.NewGuid(),
+            SuccessfulDraft().Value! with { LegalityWarnings = [notice] }, "Draft ready.");
+
+    [Fact]
     public void Continue_NoRulesetMetadata_HidesRulesetLine()
     {
         var wizard = OpenConstraints();

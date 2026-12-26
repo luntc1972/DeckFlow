@@ -60,7 +60,8 @@ public sealed class AgentWorkbenchCoordinator(
         string? HistoryFailure = null,
         string? DetailFailure = null,
         (DateTimeOffset? Observations, DateTimeOffset? Proposals, DateTimeOffset? AcceptedRevisions) RunOutTimes = default,
-        AgentConstraints? Constraints = null);
+        AgentConstraints? Constraints = null,
+        bool FinishReadFailed = false);
 
     /// <summary>Whether the run library is showing sample runs.</summary>
     public bool IsPreviewLibrary { get; private set; }
@@ -294,6 +295,36 @@ public sealed class AgentWorkbenchCoordinator(
     public AgentWorkbenchSnapshot? GetSnapshot(string runId) =>
         _runs.GetValueOrDefault(Guid.TryParse(runId, out var id) ? id.ToString() : runId)?.Snapshot;
 
+    private async Task<AgentRunOutcome?> ReadFinishOutcomeAsync(Guid runId, Guid selectedRevisionId, CancellationToken token)
+    {
+        try
+        {
+            var result = await runs.GetOutcomeAsync(runId, token);
+            token.ThrowIfCancellationRequested();
+            if (result.Value is { IsFinalized: true } outcome && outcome.SelectedRevisionId == selectedRevisionId)
+            {
+                return outcome;
+            }
+
+            logger.LogWarning("Finish evidence read failed for run {RunId} revision {RevisionId} with outcome {Outcome}.",
+                runId, selectedRevisionId, result.Outcome);
+        }
+        catch (Exception exception)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                logger.LogWarning("Finish evidence read failed with exception type {ExceptionType}.", exception.GetType().Name);
+            }
+            catch (Exception)
+            {
+                // A logging provider failure must still leave the owner with a usable run.
+            }
+        }
+
+        return null;
+    }
+
     private async Task<AgentWorkbenchSnapshot?> LoadStatusAsync(string runId, AgentRunStatus status, CancellationToken token, bool refresh)
     {
         var history = await runs.GetRevisionHistoryAsync(status.RunId, token);
@@ -308,29 +339,26 @@ public sealed class AgentWorkbenchCoordinator(
         var selectedRevision = status.Status.SelectedRevisionId;
         IReadOnlyList<string> finishGaps = [];
         AgentEvaluationStoppingReason? finishReason = null;
+        var finishReadFailed = false;
         if (selectedRevision is { } selected)
         {
-            if (previous?.Snapshot.SelectedFinalRevisionId == selected)
+            if (previous?.Snapshot.SelectedFinalRevisionId == selected && (refresh || !previous.FinishReadFailed))
             {
                 finishReason = previous.Snapshot.StoppingReason;
                 finishGaps = previous.Snapshot.FinishEvidenceGaps;
+                finishReadFailed = previous.FinishReadFailed;
             }
             else
             {
-                var finish = await runs.GetOutcomeAsync(status.RunId, token);
-                if (finish.Value is { IsFinalized: true } outcome && outcome.SelectedRevisionId == selected)
-                {
-                    finishReason = outcome.StoppingReason;
-                    finishGaps = outcome.Uncertainties;
-                }
-                else
-                {
-                    logger.LogWarning("Finish evidence read failed for run {RunId} revision {RevisionId} with outcome {Outcome}.",
-                        status.RunId, selected, finish.Outcome);
-                    finishGaps = ["Finish evidence could not be read."];
-                }
+                var outcome = await ReadFinishOutcomeAsync(status.RunId, selected, token);
+                finishReadFailed = outcome is null;
+                finishReason = outcome?.StoppingReason;
+                finishGaps = outcome is null
+                    ? [AgentRevisionExport.UnreadableFinishEvidence]
+                    : AgentRevisionExport.FormatFinishUncertainties(outcome.Uncertainties.Count);
 
-                if (refresh && !_runs.ContainsKey(runId))
+                previous = _runs.GetValueOrDefault(runId);
+                if (refresh && previous is null)
                 {
                     return null;
                 }
@@ -359,10 +387,16 @@ public sealed class AgentWorkbenchCoordinator(
         string ProposalLabel(Guid id) => RevisionLabel(id, HistoryLabel(history.Value, id),
             LineageLabel(revisionDetail, id) ?? (id == proposal?.BaseRevisionId
                 ? previousProposal?.BaseRevisionLabel : previousProposal?.CandidateRevisionLabel));
-        var commanders = summary?.Commanders ?? cards.Where(card => card.Zone == AgentZone.CommandZone).Select(card => card.Name).ToArray();
-        var startedAt = _readCache is not null
+        var settings = _readCache is not null
             && _readCache.TryGet<AgentRunSpec>(status.RunId, AgentRunService.SettingsKind, out var spec, out _)
-            ? spec.Authorization.Budget.StartedAt : default;
+            ? spec : null;
+        var commandZone = cards.Where(card => card.Zone == AgentZone.CommandZone);
+        var commanders = summary?.Commanders ?? (settings?.Commanders is { Count: > 0 } slots
+            ? slots.OrderBy(commander => commander.Slot)
+                .Join(commandZone, commander => (Guid?)commander.CardId, card => card.CardId, (_, card) => card.Name)
+                .ToArray()
+            : commandZone.Select(card => card.Name).ToArray());
+        var startedAt = settings?.Authorization.Budget.StartedAt ?? default;
         var snapshot = new AgentWorkbenchSnapshot(false,
             new(runId, summary?.DisplayName ?? AgentRunDisplayName.Format(status.RunId, commanders, status.Mode,
                 startedAt == default ? null : startedAt, timeProvider.LocalTimeZone),
@@ -396,7 +430,7 @@ public sealed class AgentWorkbenchCoordinator(
         snapshot = MapStatusSummary(snapshot, status.Status);
         _runs[runId] = new(snapshot, status.Status, proposal, changes, previous?.ProposalDeck, history.Value,
             history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null,
-            ReadRunOutTimes(status.RunId, status.Status), status.Constraints);
+            ReadRunOutTimes(status.RunId, status.Status), status.Constraints, finishReadFailed);
         return snapshot;
     }
 
@@ -783,8 +817,9 @@ public sealed class AgentWorkbenchCoordinator(
                     {
                         SelectedFinalRevisionId = outcome.SelectedRevisionId,
                         StoppingReason = outcome.StoppingReason,
-                        FinishEvidenceGaps = outcome.Uncertainties
-                    }
+                        FinishEvidenceGaps = AgentRevisionExport.FormatFinishUncertainties(outcome.Uncertainties.Count)
+                    },
+                    FinishReadFailed = false
                 });
             }
 
@@ -927,23 +962,23 @@ public sealed class AgentWorkbenchCoordinator(
             : detail.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
         var evaluation = detail.Evaluation;
         var isSelectedFinal = snapshot.SelectedFinalRevisionId == revision;
-        var gates = evaluation?.Gates.Select(MapGate).ToArray() ?? [];
+        var gates = (evaluation?.Gates.Select(MapGate) ?? [])
+            .Concat(isSelectedFinal ? snapshot.UnverifiedGates : []).ToArray();
         var unmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false)
             .Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Goal.Kind, goal.Reason)) ?? [])
             .Concat(isSelectedFinal && snapshot.UnmetGoals is { } statusGoals
                 ? statusGoals.Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Kind, goal.Reason)) : [])
             .Distinct().ToArray();
-        var evidenceGaps = (evaluation?.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
-            .Select(gate => gate.Reason) ?? []).Concat(isSelectedFinal ? snapshot.FinishEvidenceGaps : []).Distinct().ToArray();
+        var evidenceGaps = AgentRevisionExport.ExportEvidenceGaps(snapshot, revision.ToString(), gates, isSelectedFinal);
         return new()
         {
             RevisionId = revisionId,
             Deck = MapDeckRows(detail.Decklist, detailsById, _runs.GetValueOrDefault(runId.ToString())?.Constraints),
             CardDetailState = detail.CardDetailState,
             CategoryDataAvailable = detail.CategoryDataAvailable,
-            Status = AgentRevisionExport.ExportStatus(gates, isSelectedFinal
-                && AgentRevisionExport.MeetsFinishConditions(snapshot) && unmetGoals.Length == 0 && evidenceGaps.Length == 0,
-                evaluation?.Decision == AgentEvaluationDecision.Rejected),
+            Status = AgentRevisionExport.ExportStatus(gates, evaluation?.Decision == AgentEvaluationDecision.Rejected,
+                isSelectedFinal, snapshot.StoppingReason, snapshot.UnmetGoals is not null && unmetGoals.Length == 0,
+                isSelectedFinal && snapshot.UnverifiedGates.Count > 0, evidenceGaps),
             UnmetGoals = unmetGoals,
             EvidenceGaps = evidenceGaps,
             StoppingReason = isSelectedFinal ? snapshot.StoppingReason : evaluation?.StoppingReason

@@ -38,6 +38,21 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.DoesNotContain("Sample data", page.Markup);
     }
 
+    /// <summary>Reports that initialization did not start when the CLI already has an initialization in flight.</summary>
+    [Fact]
+    public async Task InitializeAsync_AlreadyRunning_ReportsNotCreated()
+    {
+        var runner = RegisterRunner();
+        runner.Enqueue(CliResult(AgentCliCompletion.AlreadyRunning));
+
+        var result = await RunService.InitializeAsync(InitializeRequest(), CreateContext());
+
+        Assert.Equal(AgentRunInitializationKind.NotCreated, result.Kind);
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
+        Assert.Null(result.RunId);
+        Assert.Equal("Another run is being created. Try again when it finishes.", result.Message);
+    }
+
     /// <summary>Checks that filtering by mode returns only matching runs.</summary>
     [Fact]
     public async Task ListRunsAsync_FilterByMode_ExcludesOtherModes()

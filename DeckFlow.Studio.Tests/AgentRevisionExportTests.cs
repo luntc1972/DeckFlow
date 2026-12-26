@@ -71,9 +71,15 @@ public sealed class AgentRevisionExportTests
             Gates = [PassingGate, PassingGate with { Status = AgentDisplayStatus.Fail }]
         });
 
-    [Fact]
-    public void FromSnapshot_RejectedRevision_ReturnsFail() =>
-        AssertStatus(AgentDisplayStatus.Fail, Satisfied with { CurrentRevisionStatus = AgentDisplayStatus.Fail });
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FromSnapshot_RejectedRevisionWithOrWithoutGates_ReturnsFail(bool hasGates) =>
+        AssertStatus(AgentDisplayStatus.Fail, Satisfied with
+        {
+            CurrentRevisionStatus = AgentDisplayStatus.Fail,
+            Gates = hasGates ? [PassingGate] : []
+        });
 
     [Fact]
     public void FromSnapshot_NoGates_ReturnsUnknown() =>

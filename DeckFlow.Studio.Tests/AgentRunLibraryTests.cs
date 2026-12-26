@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
@@ -15,6 +16,36 @@ public sealed class AgentRunLibraryTests : BunitContext
 {
     private const string EmptyHeading = "No runs found.";
     private const string EmptyBody = "Select New run to start one.";
+
+    [Fact]
+    public async Task RunLibrary_SavedDraftTwins_ShowsCapNoticeAndRoutesActionsById()
+    {
+        var clock = new ManualAgentTimeProvider { Zone = TimeZoneInfo.Utc };
+        Services.AddSingleton<TimeProvider>(clock);
+        var first = new AgentRunDraftSummary(Guid.NewGuid(), "First + Second · Tune", DateTimeOffset.UnixEpoch);
+        var second = first with { Id = Guid.NewGuid() };
+        Guid resumed = default;
+        Guid discarded = default;
+        var library = Render<DeckFlow.Studio.Shared.Agent.RunLibrary>(parameters => parameters
+            .Add(component => component.SavedDrafts, [first, second])
+            .Add(component => component.OlderDraftCount, 2)
+            .Add(component => component.OnResumeDraft, id => { resumed = id; })
+            .Add(component => component.OnDiscardDraft, id => { discarded = id; }));
+
+        Assert.Contains("Saved drafts", library.Markup);
+        Assert.Contains("2 older drafts are not shown.", library.Markup);
+        Assert.Collection(library.FindAll("section[aria-labelledby='saved-drafts-heading'] li span"),
+            row => Assert.Equal("First + Second · Tune · saved 1970-01-01 00:00", row.TextContent),
+            row => Assert.Equal("First + Second · Tune · saved 1970-01-01 00:00", row.TextContent));
+        var buttons = library.FindAll("button[aria-label^='Resume draft:']");
+        Assert.NotEqual(buttons[0].GetAttribute("aria-label"), buttons[1].GetAttribute("aria-label"));
+
+        await buttons[1].ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await library.Find("button[aria-label^='Discard draft:']")
+            .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        Assert.Equal(second.Id, resumed);
+        Assert.Equal(first.Id, discarded);
+    }
 
     [Fact]
     public void RunLibrary_StoredActivityTime_UsesRunPageLocalTimeFormat()
@@ -37,7 +68,10 @@ public sealed class AgentRunLibraryTests : BunitContext
     {
         using var folder = new RunFolder();
         ConfigureStore(folder);
-        var clock = new ManualAgentTimeProvider { Zone = TimeZoneInfo.Utc };
+        var clock = new ManualAgentTimeProvider
+        {
+            Zone = TimeZoneInfo.CreateCustomTimeZone("UTC+03:00", TimeSpan.FromHours(3), "UTC+03:00", "UTC+03:00")
+        };
         var runner = new FakeAgentCliRunner();
         Services.AddSingleton<TimeProvider>(clock);
         Services.AddSingleton<IAgentCliRunner>(runner);
@@ -51,7 +85,7 @@ public sealed class AgentRunLibraryTests : BunitContext
         Assert.Equal(new[] { RunLink(newer.RunId), RunLink(older.RunId) },
             page.FindAll(".run-library a").Select(link => link.GetAttribute("href")));
         AssertNoPreview(page);
-        const string label = "Tune · 1970-01-01 00:00";
+        const string label = "Tune · 1970-01-01 03:00";
         var olderLink = page.Find($".run-library a[href='{RunLink(older.RunId)}']");
         var newerLink = page.Find($".run-library a[href='{RunLink(newer.RunId)}']");
         Assert.Equal(label, olderLink.TextContent);
@@ -60,9 +94,10 @@ public sealed class AgentRunLibraryTests : BunitContext
         Assert.Equal(newer.RunId.ToString("D"), newerLink.GetAttribute("title"));
         Assert.Equal("deadbeef", page.Find($".run-library small[title='{older.RunId:D}']").TextContent);
         Assert.Equal("cafefeed", page.Find($".run-library small[title='{newer.RunId:D}']").TextContent);
+        Assert.Contains($"{label} cafefeed", newerLink.Closest("li")!.TextContent);
         var href = Assert.IsType<string>(olderLink.GetAttribute("href"));
         Assert.EndsWith($"?run={older.RunId:D}", href);
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var reopened = OpenWorkbench(href);
         Assert.EndsWith($"/{href}", Navigation.Uri);
@@ -75,7 +110,7 @@ public sealed class AgentRunLibraryTests : BunitContext
     }
 
     [Fact]
-    public void RunHeader_DirectStoredRunUrl_ShowsDerivedLabelAndRunId()
+    public async Task RunHeader_PartnerRun_UsesLibraryCommanderSlotOrder()
     {
         using var folder = new RunFolder();
         ConfigureStore(folder);
@@ -86,15 +121,73 @@ public sealed class AgentRunLibraryTests : BunitContext
         var runner = new FakeAgentCliRunner();
         Services.AddSingleton<TimeProvider>(clock);
         Services.AddSingleton<IAgentCliRunner>(runner);
-        var run = CreateRun(CreateStore(folder, clock), clock, Guid.Parse("1234abcd-0000-0000-0000-000000000001"));
-        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, StatusReply(run.RunId, run.CurrentRevisionId)));
+        var runId = Guid.Parse("1234abcd-0000-0000-0000-000000000001");
+        var tymna = Guid.NewGuid();
+        var kraum = Guid.NewGuid();
+        var startedAt = clock.GetUtcNow();
+        var revision = new AgentDeckRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            DeckHash = Guid.NewGuid().ToString("D"),
+            IntentRevisionId = Guid.NewGuid(),
+            CreatedAt = startedAt,
+            Entries =
+            [
+                new() { CardId = kraum, Zone = AgentZone.CommandZone, Quantity = 1 },
+                new() { CardId = tymna, Zone = AgentZone.CommandZone, Quantity = 1 }
+            ]
+        };
+        var spec = new AgentRunSpec
+        {
+            RunId = runId,
+            Mode = AgentMode.Tune,
+            InitialDeckHash = revision.DeckHash,
+            Commanders = [new() { CardId = tymna, Slot = 1 }, new() { CardId = kraum, Slot = 2 }],
+            Authorization = new()
+            {
+                AuthorizedBy = AgentAuthority.User,
+                RunFamilyId = runId,
+                Mode = AgentMode.Tune,
+                InputHash = revision.DeckHash,
+                Budget = new()
+                {
+                    Limits = new() { Duration = TimeSpan.FromMinutes(5) },
+                    StartedAt = startedAt,
+                    Deadline = startedAt.AddMinutes(5)
+                }
+            }
+        };
+        var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind, new Dictionary<Guid, AgentRunCatalogCard>
+        {
+            [tymna] = new() { Name = "Tymna the Weaver" },
+            [kraum] = new() { Name = "Kraum, Ludevic's Opus" }
+        });
+        Assert.Null(CreateStore(folder, clock).Create(spec, revision,
+            [JsonSerializer.SerializeToElement(catalog, new JsonSerializerOptions(JsonSerializerDefaults.Web))]).Error);
+        var status = StatusReply(runId, revision.RevisionId).Replace("\"decklist\": [", $$"""
+            "decklist": [
+                {"cardId": "{{kraum}}", "name": "Kraum, Ludevic's Opus", "quantity": 1, "zone": "CommandZone"},
+                {"cardId": "{{tymna}}", "name": "Tymna the Weaver", "quantity": 1, "zone": "CommandZone"},
+            """);
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, status));
+        runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, status));
 
-        var page = OpenWorkbench(RunLink(run.RunId));
+        var page = OpenWorkbench(RunLink(runId));
 
         var heading = page.Find("h1");
-        Assert.Equal("Tune · 1970-01-01 03:00", heading.TextContent);
-        Assert.Equal(run.RunId.ToString("D"), heading.GetAttribute("title"));
-        Assert.Equal("1234abcd", page.Find($".run-heading small[title='{run.RunId:D}']").TextContent);
+        const string label = "Tymna the Weaver + Kraum, Ludevic's Opus · Tune · 1970-01-01 03:00";
+        Assert.Equal(label, heading.TextContent);
+        Assert.Equal(runId.ToString("D"), heading.GetAttribute("title"));
+        Assert.Equal("1234abcd", page.Find($".run-heading small[title='{runId:D}']").TextContent);
+
+        await page.Find("button.run-library-link").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        var link = Assert.Single(page.FindAll(".run-library a"));
+        Assert.Equal(label, link.TextContent);
+        var href = Assert.IsType<string>(link.GetAttribute("href"));
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        var reopened = OpenWorkbench(href);
+        Assert.Equal(label, reopened.Find("h1").TextContent);
     }
 
     /// <summary>Shows the empty guidance for a configured CLI with no stored runs.</summary>
@@ -194,7 +287,7 @@ public sealed class AgentRunLibraryTests : BunitContext
             .InitializeAsync(InitializeRequest(), CreateContext());
         Assert.Equal(AgentRunInitializationKind.Created, result.Kind);
         var runId = Assert.IsType<Guid>(result.RunId);
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var opened = OpenWorkbench(RunLink(runId));
         Assert.Contains("Island", opened.Find("#workbench-deck").TextContent);

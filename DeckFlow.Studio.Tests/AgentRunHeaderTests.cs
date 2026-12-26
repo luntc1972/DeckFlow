@@ -96,7 +96,7 @@ public sealed class AgentRunHeaderTests : BunitContext
     {
         var active = Snapshot with { Run = Snapshot.Run with { Deadline = _clock.GetUtcNow().AddMinutes(2) } };
         Render<RunHeader>(p => p.Add(x => x.Snapshot, active));
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var reads = 0;
         _clock.OnReadUtcNow = () => reads++;

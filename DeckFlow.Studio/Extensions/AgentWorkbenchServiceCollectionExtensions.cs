@@ -44,6 +44,14 @@ public static class AgentWorkbenchServiceCollectionExtensions
         services.AddScoped<AgentWorkbenchCoordinator>();
         services.AddScoped<AgentWorkbenchSessionState>();
         services.AddScoped<AgentRunSetupCoordinator>();
+        // Match Program.ResolveStudioDataDirectory, which owns the Studio startup path.
+        var dataDir = Environment.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable);
+        var studioDirectory = Path.GetFullPath(string.IsNullOrWhiteSpace(dataDir)
+            ? Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "studio")
+            : Path.Combine(dataDir, "studio"));
+        services.TryAddSingleton(provider => new AgentRunDraftStorage(
+            studioDirectory, provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AgentRunDraftStorage>>()));
         return services;
     }
 }

@@ -511,7 +511,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             AgentWorkbenchPageTests.WaitForWorkbenchLoad(first);
             Assert.Contains("Island", first.Find("#workbench-deck").TextContent);
             Assert.DoesNotContain(StaleNote, first.Markup);
-            await DisposeComponentsAsync();
+            await this.DisposeComponentsOnDispatcherAsync();
 
             var reopened = Render<AgentWorkbench>();
             AgentWorkbenchPageTests.WaitForWorkbenchLoad(reopened);
@@ -600,7 +600,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
         }
         else
         {
-            await DisposeComponentsAsync();
+            await this.DisposeComponentsOnDispatcherAsync();
             command.Dispose();
         }
 
@@ -629,7 +629,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
             });
             Assert.True(dispatched.Wait(TestTimeout));
             Assert.Equal(1, service.Count(run.RunId));
-            await DisposeComponentsAsync();
+            await this.DisposeComponentsOnDispatcherAsync();
             await release.WaitAsync(TestTimeout);
         }).WaitAsync(TestTimeout);
 

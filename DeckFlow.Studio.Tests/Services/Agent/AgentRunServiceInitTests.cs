@@ -568,7 +568,7 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
 
     /// <summary>Confirms that two scopes share the init reservation and only one process starts.</summary>
     [Fact]
-    public async Task InitializeAsync_AnotherScopeIsInitializing_ReturnsUnknownWithoutStarting()
+    public async Task InitializeAsync_AnotherScopeIsInitializing_ReturnsNotCreatedWithoutStarting()
     {
         RegisterProcessRunner();
         using var firstScope = Services.CreateScope();
@@ -591,10 +591,10 @@ public sealed class AgentRunServiceInitTests : BunitContext, IDisposable
             var duplicateContext = CreateContext();
             var duplicate = await second.InitializeAsync(InitializeRequest(), duplicateContext);
 
-            Assert.Equal(AgentRunInitializationKind.Unknown, duplicate.Kind);
+            Assert.Equal(AgentRunInitializationKind.NotCreated, duplicate.Kind);
             Assert.Null(duplicate.RunId);
             Assert.False(duplicate.ErrorReplyReceived);
-            Assert.Contains("Studio is already initializing a run.", duplicate.Message);
+            Assert.Equal("Another run is being created. Try again when it finishes.", duplicate.Message);
             AssertRecordedFailure(duplicateContext, duplicate, secondJournal);
             Assert.Single(_starter.Calls);
         }

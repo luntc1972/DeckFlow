@@ -72,7 +72,7 @@ public sealed class AgentRunLaunchBlockTests : BunitContext
         await block.InvokeAsync(() => { click = CopyButton(block).ClickAsync(new MouseEventArgs()); });
         Assert.True(_clock.IsTimerArmedAt(due));
 
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         await click;
 
         Assert.False(_clock.IsTimerArmedAt(due));

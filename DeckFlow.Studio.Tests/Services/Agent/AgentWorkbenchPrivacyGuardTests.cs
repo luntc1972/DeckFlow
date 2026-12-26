@@ -32,7 +32,7 @@ public sealed class AgentWorkbenchPrivacyGuardTests
             Assert.False(sanitized.Contains(token, StringComparison.Ordinal), $"{allowedSource} contains forbidden token '{token}'."));
 
         var sources = SourceFiles(studio).Append(ReaderPath(root));
-        AssertSourceExcludes(sources.Where(source => !string.Equals(source, allowedSource, StringComparison.Ordinal)), forbidden);
+        AssertSourceExcludes(sources.Where(source => !string.Equals(source, allowedSource, StringComparison.Ordinal)), forbidden, SourceIO.ReadAllText);
     }
 
     /// <summary>Checks that Studio sources which name the key file setting cannot access files or directories.</summary>
@@ -61,13 +61,39 @@ public sealed class AgentWorkbenchPrivacyGuardTests
             .SelectMany(folder => SourceFiles(Path.Combine(studio, folder, "Agent")))
             .Concat(new DirectoryInfo(Path.Combine(studio, "Pages")).GetFiles("AgentWorkbench.*")
                 .Select(file => file.FullName).Where(IsSource));
-        AssertSourceExcludes(sources,
-        [
-            .. FileContentTokens,
-            "Directory." + "Enumerate", "Directory." + "GetFiles", "Directory." + "GetDirectories",
-            "Directory." + "GetFileSystemEntries", ".Enumerate" + "Files(", ".Enumerate" + "Directories(",
-            ".Enumerate" + "FileSystemInfos("
-        ]);
+        AssertStudioSourceExcludesFileAccess(sources, SourceIO.ReadAllText);
+    }
+
+    /// <summary>Checks that another filename remains guarded for every token allowed in the draft store.</summary>
+    [Fact]
+    public void StudioAgentSource_DraftStoreExemptionDoesNotApplyToOtherFiles()
+    {
+        const string draftStore = "AgentRunDraftStorage.cs";
+        const string otherSource = "OtherAgentRunDraftStorage.cs";
+        foreach (var token in StudioFileAccessTokens)
+        {
+            AssertStudioSourceExcludesFileAccess([draftStore], _ => token);
+            var failure = Assert.Throws<Xunit.Sdk.FalseException>(() =>
+                AssertStudioSourceExcludesFileAccess([draftStore, otherSource], _ => token));
+            Assert.Contains($"{otherSource} contains forbidden token '{token}'.", failure.Message);
+        }
+    }
+
+    private static readonly string[] StudioFileAccessTokens =
+    [
+        .. FileContentTokens,
+        "Directory." + "Enumerate", "Directory." + "GetFiles", "Directory." + "GetDirectories",
+        "Directory." + "GetFileSystemEntries", ".Enumerate" + "Files(", ".Enumerate" + "Directories(",
+        ".Enumerate" + "FileSystemInfos("
+    ];
+
+    private static void AssertStudioSourceExcludesFileAccess(IEnumerable<string> sources, Func<string, string> readSource)
+    {
+        // Why: The owner decided on 2026-12-25 that wizard drafts are saved to disk.
+        AssertSourceExcludes(
+            sources.Where(source => !string.Equals(Path.GetFileName(source), "AgentRunDraftStorage.cs", StringComparison.Ordinal)),
+            StudioFileAccessTokens,
+            readSource);
     }
 
     /// <summary>Checks that the Core reader delegates file-content access to the run store.</summary>
@@ -75,14 +101,14 @@ public sealed class AgentWorkbenchPrivacyGuardTests
     public void ReaderSource_ReadsFileContentOnlyThroughStoreHelpers()
     {
         // A key-name scan alone would miss direct reads of private run files. The store helpers confine paths to the run root.
-        AssertSourceExcludes([ReaderPath(GetRepoRoot())], FileContentTokens);
+        AssertSourceExcludes([ReaderPath(GetRepoRoot())], FileContentTokens, SourceIO.ReadAllText);
     }
 
-    private static void AssertSourceExcludes(IEnumerable<string> sources, string[] tokens)
+    private static void AssertSourceExcludes(IEnumerable<string> sources, string[] tokens, Func<string, string> readSource)
     {
         foreach (var source in sources)
         {
-            var contents = SourceIO.ReadAllText(source);
+            var contents = readSource(source);
             foreach (var token in tokens)
             {
                 Assert.False(contents.Contains(token, StringComparison.Ordinal), $"{source} contains forbidden token '{token}'.");

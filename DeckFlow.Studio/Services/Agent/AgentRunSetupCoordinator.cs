@@ -74,8 +74,6 @@ public sealed class AgentRunSetupCoordinator(
 
         draft.InitializePhase = AgentRunInitializePhase.Initializing;
         draft.LibraryChecked = false;
-        Changed?.Invoke(null);
-
         var context = new AgentWorkbenchOperationContext
         {
             Caller = AgentWorkbenchCaller.Owner,
@@ -84,7 +82,9 @@ public sealed class AgentRunSetupCoordinator(
         AgentRunInitializationResult result;
         try
         {
-            result = await runs.InitializeAsync(request, context);
+            var pending = runs.InitializeAsync(request, context);
+            Changed?.Invoke(null);
+            result = await pending;
         }
         catch (Exception exception)
         {

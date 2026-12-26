@@ -21,7 +21,27 @@
     {
         <p>Preview runs · Sample data</p>
     }
-    <button type="button" class="btn btn-primary" @onclick="OnNewRun">New run</button>
+    @if (DraftNotice is not null)
+    {
+        <p role="alert">@DraftNotice</p>
+    }
+    @if (DraftInitializing)
+    {
+        <p role="status">A run is being created. Wait for it to finish.</p>
+    }
+    else if (UnsavedDraftId is not null)
+    {
+        <p role="status">Your current draft is not saved yet. Reopen it and fix the problem, or cancel it, before opening another.</p>
+        <button type="button" class="btn btn-secondary" @onclick="OnReopenDraft">Reopen draft</button>
+    }
+    else if (PendingUnknownDraftId is not null)
+    {
+        <p role="status">Finish or cancel the draft whose run could not be confirmed before opening another.</p>
+    }
+    <SavedDraftList @ref="_savedDraftList" Drafts="SavedDrafts" OlderCount="OlderDraftCount"
+                    DraftInitializing="DraftInitializing" PendingUnknownDraftId="PendingUnknownDraftId" UnsavedDraftId="UnsavedDraftId"
+                    OnResume="OnResumeDraft" OnDiscard="OnDiscardDraft" />
+    <button type="button" class="btn btn-primary" @ref="_newRunButton" disabled="@(DraftInitializing || UnsavedDraftId is not null)" @onclick="OnNewRun">New run</button>
     <label>Mode
         <select class="form-select" @bind="_mode">
             <option value="">All modes</option>
@@ -54,11 +74,13 @@
             @foreach (var run in VisibleRuns)
             {
                 <li>
-                    <a href="@($"agent-workbench?run={Uri.EscapeDataString(run.RunId)}")" title="@run.RunId">@run.DisplayName</a>
-                    @if (Guid.TryParse(run.RunId, out var runGuid))
-                    {
-                        <small class="text-muted" title="@run.RunId">@AgentRunDisplayName.ShortId(runGuid)</small>
-                    }
+                    <div class="d-inline-flex gap-3 align-items-center">
+                        <a href="@($"agent-workbench?run={Uri.EscapeDataString(run.RunId)}")" title="@run.RunId">@run.DisplayName</a>
+                        @if (Guid.TryParse(run.RunId, out var runGuid))
+                        {
+                            @(" ")<small class="text-muted" title="@run.RunId">@AgentRunDisplayName.ShortId(runGuid)</small>
+                        }
+                    </div>
                     <span>@string.Join(", ", run.Commanders) · @AgentDisplayText.Format(run.Mode) · @run.CurrentRevisionLabel · @run.State</span>
                     <time datetime="@run.LastActivity.ToString("O")">@(run.LastActivityLabel ?? AgentRunClockText.FormatLocalTime(run.LastActivity, Clock.GetUtcNow(), Clock.LocalTimeZone))</time>
                     @if (run.StaleSince is { } staleSince)
@@ -86,6 +108,24 @@
 
     /// <summary>The failure sentence from the last listing, when present.</summary>
     [Parameter] public string? Failure { get; set; }
+
+    [Parameter] public IReadOnlyList<AgentRunDraftSummary> SavedDrafts { get; set; } = [];
+    [Parameter] public int OlderDraftCount { get; set; }
+    /// <summary>Gets or sets the draft that must be resolved before resuming other drafts.</summary>
+    [Parameter] public bool DraftInitializing { get; set; }
+    [Parameter] public Guid? PendingUnknownDraftId { get; set; }
+    [Parameter] public Guid? UnsavedDraftId { get; set; }
+    [Parameter] public EventCallback OnReopenDraft { get; set; }
+
+    private SavedDraftList? _savedDraftList;
+    private ElementReference _newRunButton;
+
+    internal ElementReference DraftFocusTarget(int index) => index < SavedDrafts.Count
+        && _savedDraftList is { } list ? list.FirstButton(SavedDrafts[index].Id) : _newRunButton;
+
+    [Parameter] public string? DraftNotice { get; set; }
+    [Parameter] public EventCallback<Guid> OnResumeDraft { get; set; }
+    [Parameter] public EventCallback<Guid> OnDiscardDraft { get; set; }
 
     private string _mode = "";
     private string _status = "";

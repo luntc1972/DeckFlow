@@ -1,0 +1,54 @@
+@using DeckFlow.Studio.Services.Agent
+@inject TimeProvider Clock
+
+@if (Drafts.Count > 0)
+{
+    <section aria-labelledby="saved-drafts-heading">
+        <h3 id="saved-drafts-heading">Saved drafts</h3>
+        <ul class="saved-draft-list mt-3">
+            @for (var index = 0; index < Drafts.Count; index++)
+            {
+                var draft = Drafts[index];
+                var time = TimeZoneInfo.ConvertTime(draft.SavedAtUtc, Clock.LocalTimeZone)
+                    .ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                var label = $"{draft.DeckLabel} · saved {time}";
+                var accessibleLabel = $"{label}, draft {index + 1} of {Drafts.Count}";
+                <li @key="draft.Id">
+                    <span>@label</span>
+                    <button type="button" class="btn btn-secondary" aria-label="@($"Resume draft: {accessibleLabel}")"
+                            @ref="_resumeButtons[draft.Id]" disabled="@ResumeDisabled(draft.Id)"
+                            @onclick="() => OnResume.InvokeAsync(draft.Id)">Resume draft</button>
+                    <button type="button" class="btn btn-secondary" aria-label="@($"Discard draft: {accessibleLabel}")"
+                            @ref="_discardButtons[draft.Id]"
+                            @onclick="() => OnDiscard.InvokeAsync(draft.Id)">Discard draft</button>
+                </li>
+            }
+        </ul>
+        @if (OlderCount > 0)
+        {
+            <p>@OlderCount older drafts are not shown.</p>
+        }
+    </section>
+}
+
+@code {
+    private readonly Dictionary<Guid, ElementReference> _resumeButtons = new();
+    private readonly Dictionary<Guid, ElementReference> _discardButtons = new();
+
+    /// <summary>Gets or sets the draft that must be resolved before resuming other drafts.</summary>
+    [Parameter] public bool DraftInitializing { get; set; }
+    [Parameter] public Guid? PendingUnknownDraftId { get; set; }
+
+    [Parameter] public Guid? UnsavedDraftId { get; set; }
+
+    private bool ResumeDisabled(Guid id) => DraftInitializing
+        || ((UnsavedDraftId ?? PendingUnknownDraftId) is { } pending && pending != id);
+
+    internal ElementReference FirstButton(Guid id) =>
+        ResumeDisabled(id) ? _discardButtons[id] : _resumeButtons[id];
+
+    [Parameter] public IReadOnlyList<AgentRunDraftSummary> Drafts { get; set; } = [];
+    [Parameter] public int OlderCount { get; set; }
+    [Parameter] public EventCallback<Guid> OnResume { get; set; }
+    [Parameter] public EventCallback<Guid> OnDiscard { get; set; }
+}

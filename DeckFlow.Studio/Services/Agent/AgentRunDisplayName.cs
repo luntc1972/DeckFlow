@@ -9,7 +9,7 @@ internal static class AgentRunDisplayName
     public static string Format(Guid runId, IReadOnlyList<string>? commanders, AgentMode mode,
         DateTimeOffset? startedAt, TimeZoneInfo timeZone, string? displayName = null)
     {
-        if (displayName is not null)
+        if (!string.IsNullOrWhiteSpace(displayName))
             return displayName;
 
         var names = commanders is null ? "" : string.Join(" + ", commanders.Where(name => !string.IsNullOrWhiteSpace(name)));

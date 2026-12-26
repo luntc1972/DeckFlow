@@ -7,7 +7,30 @@
 
 <section aria-labelledby="run-setup-heading">
     <h2 id="run-setup-heading">New run</h2>
-    <p>Step @_step of 4</p>
+    <p role="heading" aria-level="3" tabindex="-1" @ref="_heading">Step @_step of 4</p>
+    @if (RestoreNotice is not null)
+    {
+        <p role="status">@RestoreNotice</p>
+    }
+    @if (DraftRemovedElsewhere)
+    {
+        <p role="alert">This draft was removed in another window.</p>
+        <button type="button" class="btn btn-secondary" @onclick="OnKeepWorking">Keep working</button>
+        <button type="button" class="btn btn-secondary" @onclick="OnCloseDraft">Close</button>
+    }
+    else if (DraftChangedElsewhere)
+    {
+        <p role="alert">This draft was changed in another window.</p>
+        @if (!HideLoadOtherVersion)
+        {
+            <button type="button" class="btn btn-secondary" @onclick="OnLoadOtherVersion">Load the other version</button>
+        }
+        <button type="button" class="btn btn-secondary" @onclick="OnKeepMine">Keep mine</button>
+    }
+    @if (DraftSaveFailed)
+    {
+        <p role="status">Your draft could not be saved.</p>
+    }
     <fieldset disabled="@Busy" aria-describedby="@BusyNavigationHintId">
         @switch (_step)
         {
@@ -59,6 +82,18 @@
                     {
                         <p>@warning</p>
                     }
+                    var legalityNotices = LegalityNotices.ToArray();
+                    @if (legalityNotices.Length > 0)
+                    {
+                        <div>
+                            <h3>Legality check</h3>
+                            <p>These are warnings only. You can continue.</p>
+                            @foreach (var notice in legalityNotices)
+                            {
+                                <p>@AgentDraftLegalityText.Format(notice)</p>
+                            }
+                        </div>
+                    }
                 }
                 break;
             case 2:
@@ -86,7 +121,7 @@
                 </label>
                 @if (Draft.Pool == AgentPoolMode.AllLegal)
                 {
-                    <label><input class="form-check-input" type="checkbox" @bind="Draft.ApproveAllLegal" /> I approve the all-legal card pool</label>
+                    <label><input class="form-check-input" type="checkbox" @bind="Draft.ApproveAllLegal" @bind:after="NotifyDraftChangedAsync" /> I approve the all-legal card pool</label>
                 }
                 @if (Draft.Pool == AgentPoolMode.ApprovedList)
                 {
@@ -108,7 +143,7 @@
                 <legend tabindex="-1" @ref="_legend">Goals and constraints</legend>
                 <h3>Required constraints</h3>
                 <p>Unknown evidence does not establish compliance.</p>
-                <label>Game Changer cap <input class="form-control" type="number" min="0" @bind="Draft.GameChangerCap" @bind:event="oninput" /></label>
+                <label>Game Changer cap <input class="form-control" type="number" min="0" @bind="Draft.GameChangerCap" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
                 @foreach (var card in Imported?.InitialDeck.DistinctBy(card => card.CardId) ?? [])
                 {
                     <label><input class="form-check-input" type="checkbox" checked="@Draft.ProtectedCards.Contains(card.CardId)"
@@ -120,7 +155,7 @@
                 }
                 @if (Imported is { } packageSpec)
                 {
-                    <label>New required package name <input class="form-control" @bind="Draft.PackageName" @bind:event="oninput" /></label>
+                    <label>New required package name <input class="form-control" @bind="Draft.PackageName" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
                     @foreach (var card in packageSpec.InitialDeck.DistinctBy(card => card.CardId))
                     {
                         <label><input class="form-check-input" type="checkbox" checked="@Draft.PackageCards.Contains(card.CardId)"
@@ -140,23 +175,23 @@
                     }
                 }
                 <h3>Optimization objectives</h3>
-                <label><input class="form-check-input" type="checkbox" @bind="Draft.ImproveCastability" /> Improve castability</label>
-                <label>Bracket floor measurement <input class="form-control" type="number" min="1" max="5" @bind="Draft.BracketFloor" @bind:event="oninput" /></label>
+                <label><input class="form-check-input" type="checkbox" @bind="Draft.ImproveCastability" @bind:after="NotifyDraftChangedAsync" /> Improve castability</label>
+                <label>Bracket floor measurement <input class="form-control" type="number" min="1" max="5" @bind="Draft.BracketFloor" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
                 <p>The bracket floor is an objective. A strict bracket ceiling is unavailable.</p>
-                <label>Strategy notes <textarea class="form-control" @bind="Draft.Strategy"></textarea></label>
+                <label>Strategy notes <textarea class="form-control" @bind="Draft.Strategy" @bind:after="NotifyDraftChangedAsync"></textarea></label>
                 break;
             case 4:
                 <legend tabindex="-1" @ref="_legend">Budget, knowledge and permissions</legend>
-                <label>Observations <input class="form-control" type="number" min="0" @bind="Draft.ObservationsText" @bind:event="oninput" /></label>
-                <label>Proposals <input class="form-control" type="number" min="0" @bind="Draft.ProposalsText" @bind:event="oninput" /></label>
-                <label>Accepted revisions <input class="form-control" type="number" min="0" @bind="Draft.RevisionsText" @bind:event="oninput" /></label>
-                <label>Duration in minutes <input class="form-control" type="number" min="1" @bind="Draft.DurationMinutesText" @bind:event="oninput" /></label>
+                <label>Observations <input class="form-control" type="number" min="0" @bind="Draft.ObservationsText" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
+                <label>Proposals <input class="form-control" type="number" min="0" @bind="Draft.ProposalsText" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
+                <label>Accepted revisions <input class="form-control" type="number" min="0" @bind="Draft.RevisionsText" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
+                <label>Duration in minutes <input class="form-control" type="number" min="1" @bind="Draft.DurationMinutesText" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
                 @if (DurationHelper is { } durationHelper)
                 {
                     <p>@durationHelper</p>
                 }
                 <label>Knowledge source
-                    <select class="form-select" @bind="Draft.Knowledge">
+                    <select class="form-select" @bind="Draft.Knowledge" @bind:after="NotifyDraftChangedAsync">
                         <option value="@AgentProvider.Local">@AgentDisplayText.Format(AgentProvider.Local)</option>
                         <option value="@AgentProvider.ProductionCategories">@AgentDisplayText.Format(AgentProvider.ProductionCategories)</option>
                     </select>
@@ -263,6 +298,28 @@
     /// <summary>Gets or sets the callback that remembers a step change.</summary>
     [Parameter] public EventCallback<int> OnStepChanged { get; set; }
 
+    /// <summary>Gets or sets the callback that saves changes to the setup draft.</summary>
+    [Parameter] public EventCallback OnDraftChanged { get; set; }
+
+    /// <summary>Gets or sets the notice shown after restoring a saved draft.</summary>
+    [Parameter] public string? RestoreNotice { get; set; }
+    [Parameter] public bool DraftRemovedElsewhere { get; set; }
+    [Parameter] public bool DraftChangedElsewhere { get; set; }
+    [Parameter] public bool HideLoadOtherVersion { get; set; }
+    [Parameter] public EventCallback OnKeepWorking { get; set; }
+    [Parameter] public EventCallback OnCloseDraft { get; set; }
+    [Parameter] public EventCallback OnLoadOtherVersion { get; set; }
+    [Parameter] public EventCallback OnKeepMine { get; set; }
+    [Parameter] public bool DraftSaveFailed { get; set; }
+
+    /// <summary>Gets or sets the callback that saves an import even after the wizard is disposed.</summary>
+    [Parameter] public Func<AgentRunDraftState, Task>? SaveCompletedImport { get; set; }
+
+    private ElementReference _heading;
+    internal ElementReference Heading => _heading;
+
+    private Task NotifyDraftChangedAsync() => OnDraftChanged.InvokeAsync();
+
     /// <summary>Gets or sets the callback that discards the setup draft.</summary>
     [Parameter] public EventCallback OnCancel { get; set; }
 
@@ -328,6 +385,14 @@
 
     private IEnumerable<string> ImportNotices => Draft.Import?.Value is { } draft
         ? draft.Warnings : [];
+
+    private IEnumerable<AgentDraftLegalityNotice> LegalityNotices =>
+        Draft.Import?.Value?.LegalityWarnings.Where(notice => notice.Code != "deck-size" || (Draft.Mode switch
+        {
+            AgentMode.Build => notice.Total is not < DeckLegality.CommanderDeckSize,
+            AgentMode.Trim => notice.Total is not > DeckLegality.CommanderDeckSize,
+            _ => true
+        })) ?? [];
 
     private Guid[] CandidateCards => Imported?.CandidateBoards?.SelectMany(board => board.CardIds)
         .Where(id => Imported?.CanonicalCards.ContainsKey(id) == true).Distinct().ToArray() ?? [];
@@ -406,26 +471,31 @@
         return $"Imported cards: {importedCount}. Target deck size: {target}. {action}";
     }
 
-    private void ChangeMode()
+    private Task ChangeMode()
     {
         Draft.Pool = Draft.Mode == AgentMode.Trim ? AgentPoolMode.OriginalOnly : null;
 
-        ClearPoolApproval();
+        return ClearPoolApproval();
     }
 
-    private void ClearPoolApproval()
+    private Task ClearPoolApproval()
     {
         Draft.ApprovedCards.Clear();
         Draft.ApproveAllLegal = false;
+        return NotifyDraftChangedAsync();
     }
 
-    private void ChangeSourceKind()
+    private Task ChangeSourceKind()
     {
         Draft.Source = "";
-        ClearImport();
+        return ClearImport();
     }
 
-    private void ClearImport() => Draft.ClearImport();
+    private Task ClearImport()
+    {
+        Draft.ClearImport();
+        return NotifyDraftChangedAsync();
+    }
 
     private Task NextAsync() => ContinueHint is not null
         ? Task.CompletedTask : MoveToStepAsync(_step + 1);
@@ -443,14 +513,37 @@
         var request = new AgentDraftRunSpecRequest { SourceKind = Draft.SourceKind, Source = Draft.Source };
         if (SetupCoordinator is { } setup)
         {
+            // A restored draft can have selections even when its import was too large to save.
+            var draft = Draft;
+            var sourceVersion = draft.SourceVersion;
+            var protectedCards = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded
+                ? draft.ProtectedCards.ToArray() : [];
+            var approvedCards = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded
+                ? draft.ApprovedCards.ToArray() : [];
             await setup.DraftAsync(request);
+            if (Draft == draft && draft.SourceVersion == sourceVersion + 1)
+            {
+                draft.ProtectedCards.UnionWith(Imported is { } imported
+                    ? protectedCards.Intersect(imported.InitialDeck.Select(card => card.CardId)) : protectedCards);
+                draft.ApprovedCards.UnionWith(Imported is not null
+                    ? approvedCards.Intersect(CandidateCards) : approvedCards);
+            }
+
+            if (SaveCompletedImport is { } saveImport)
+            {
+                await saveImport(draft);
+            }
+            else
+            {
+                await NotifyDraftChangedAsync();
+            }
             return;
         }
 
         _callbackBusy = true;
         try
         {
-            ClearImport();
+            await ClearImport();
             await OnDraft.InvokeAsync(request);
         }
         finally
@@ -464,7 +557,7 @@
     private string SelectedNames(IEnumerable<Guid> ids) =>
         ids.Any() ? string.Join(", ", ids.Select(Name).Order()) : "None";
 
-    private static void Toggle<T>(HashSet<T> values, T value, ChangeEventArgs change)
+    private Task Toggle<T>(HashSet<T> values, T value, ChangeEventArgs change)
     {
         if (change.Value is true)
         {
@@ -474,6 +567,8 @@
         {
             values.Remove(value);
         }
+
+        return NotifyDraftChangedAsync();
     }
 
     private async Task InitializeAsync()
@@ -484,7 +579,7 @@
         }
 
         var request = BuildRequest(spec, pool);
-        if (SetupCoordinator is { } setup)
+        if (!OnInitialize.HasDelegate && SetupCoordinator is { } setup)
         {
             await setup.InitializeAsync(request);
             return;

@@ -50,6 +50,15 @@ public sealed class AgentRunDisplayNameTests
             AgentRunDisplayName.Format(RunId, ["Alpha"], AgentMode.Tune, Start, TimeZoneInfo.Utc, "Stored name"));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t")]
+    public void Format_BlankStoredDisplayName_UsesDerivedName(string displayName)
+    {
+        Assert.Equal("Alpha · Tune · 2026-12-25 08:09",
+            AgentRunDisplayName.Format(RunId, ["Alpha"], AgentMode.Tune, Start, TimeZoneInfo.Utc, displayName));
+    }
+
     [Fact]
     public void Format_ExplicitTimeZone_UsesSuppliedOffset()
     {

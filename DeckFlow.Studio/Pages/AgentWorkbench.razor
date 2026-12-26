@@ -84,9 +84,15 @@ else if (RenderedRun is { } snapshot)
     }
     @if (showLimitBanner)
     {
-        <RunLimitBanner Snapshot="snapshot" Limit="@(limit!.RunState)"
-                        ProposalsRanOutAt="@(limit!.ProposalsRanOutAt)" AcceptedRevisionsRanOutAt="@(limit!.AcceptedRevisionsRanOutAt)"
-                        OnStartNewRun="ShowSetup" />
+        <fieldset disabled="@DraftInitializing">
+            <RunLimitBanner Snapshot="snapshot" Limit="@(limit!.RunState)"
+                            ProposalsRanOutAt="@(limit!.ProposalsRanOutAt)" AcceptedRevisionsRanOutAt="@(limit!.AcceptedRevisionsRanOutAt)"
+                            OnStartNewRun="ShowSetupFromBanner" />
+        </fieldset>
+        @if (DraftInitializing)
+        {
+            <p role="status">A run is being created. Wait for it to finish.</p>
+        }
     }
     else if (ShowLaunchBlock(snapshot, limit))
     {
@@ -279,8 +285,13 @@ else
     @if (Session.SetupVisible && Session.Draft is { } draft)
     {
         <AgentRunRootLine RunRoot="@(_setup!.RunRootDisplay)" />
-        <RunSetupWizard @key="draft.Fields" Draft="draft.Fields" InitialStep="draft.Step"
+        <RunSetupWizard @ref="_runSetupWizard" @key="draft.Fields" Draft="draft.Fields" InitialStep="draft.Step"
                         OnStepChanged="step => RememberWizardStep(draft.Fields, step)" OnCancel="CancelSetup"
+                        OnDraftChanged="() => SaveWizardDraftAsync(overwrite: false, edited: true)" OnInitialize="InitializeWizardAsync"
+                        SaveCompletedImport="SaveCompletedImportAsync" RestoreNotice="@_draftRestoreNotice"
+                        DraftSaveFailed="Session.DraftSaveFailed" DraftRemovedElsewhere="Session.DraftRemovedElsewhere"
+                        DraftChangedElsewhere="Session.DraftChangedElsewhere" HideLoadOtherVersion="UnknownDraftPending" OnKeepWorking="KeepWorking"
+                        OnCloseDraft="CloseDraftAsync" OnLoadOtherVersion="LoadOtherVersionAsync" OnKeepMine="KeepMineAsync"
                         SetupCoordinator="SetupCoordinator" OnOpenLibrary="OpenLibrary"
                         HasKeyFile="HasKeyFile"
                         HasPrivateDir="HasPrivateDir"
@@ -291,7 +302,10 @@ else
     else
     {
         <AgentRunRootLine RunRoot="@(_setup!.RunRootDisplay)" />
-        <RunLibrary Runs="_library" IsPreview="Coordinator.IsPreviewLibrary" OnNewRun="ShowSetup" SkippedCount="Coordinator.SkippedRunFolders" Failure="@Coordinator.ListingFailure" />
+        <RunLibrary @ref="_runLibrary" Runs="_library" IsPreview="Coordinator.IsPreviewLibrary" OnNewRun="ShowSetup" SkippedCount="Coordinator.SkippedRunFolders" Failure="@Coordinator.ListingFailure"
+                    SavedDrafts="_savedDrafts.Rows" OlderDraftCount="_savedDrafts.OlderCount" DraftNotice="@_libraryDraftNotice"
+                    DraftInitializing="DraftInitializing" UnsavedDraftId="@(UnsavedDraftPending ? Session.DraftId : null)" OnReopenDraft="ReopenDraft"
+                    PendingUnknownDraftId="@(UnknownDraftPending ? Session.DraftId : null)" OnResumeDraft="ResumeDraft" OnDiscardDraft="DiscardDraftAsync" />
     }
 }
 </div>

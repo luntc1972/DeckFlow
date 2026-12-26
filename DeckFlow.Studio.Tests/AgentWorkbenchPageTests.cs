@@ -16,7 +16,9 @@ using Microsoft.Extensions.Logging;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentFirstActionCheckTests;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
 using AgentDeckGroupMode = DeckFlow.Studio.Models.Agent.AgentDeckGroupMode;
+using AgentDisplayStatus = DeckFlow.Studio.Models.Agent.AgentDisplayStatus;
 using AgentDisplayText = DeckFlow.Studio.Models.Agent.AgentDisplayText;
+using FinishEvidenceLogger = DeckFlow.Studio.Tests.Services.Agent.FinishEvidenceLogger;
 
 namespace DeckFlow.Studio.Tests;
 
@@ -24,11 +26,20 @@ namespace DeckFlow.Studio.Tests;
 public sealed class AgentWorkbenchPageTests : BunitContext
 {
     /// <summary>Registers the sample-data run service for the Workbench.</summary>
-    public AgentWorkbenchPageTests()
+    public AgentWorkbenchPageTests() : this(null)
+    {
+    }
+
+    private AgentWorkbenchPageTests(string? sharedDraftDirectory)
     {
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
         Services.AddPreviewAgentWorkbench();
         Services.AddScoped<NavRailState>();
+        Services.AddSingleton(_ => new TestDraftDirectory(sharedDraftDirectory));
+        Services.AddSingleton(provider => new AgentRunDraftStorage(
+            provider.GetRequiredService<TestDraftDirectory>().Path,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<AgentRunDraftStorage>>()));
     }
 
     private const string DeckGroupSelect = "select[name=deck-group-mode]";
@@ -49,7 +60,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var write = Assert.Single(JSInterop.Invocations["sessionStorage.setItem"]);
         var stored = Assert.IsType<string>(write.Arguments[1]);
 
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         var reopened = OpenRun("sample-analyze");
         Assert.Equal("Role", DeckGroupingValue(reopened));
         Assert.Single(JSInterop.Invocations["sessionStorage.getItem"]);
@@ -98,7 +109,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             .SetException(new Microsoft.JSInterop.JSException("Storage unavailable"));
         Assert.Equal("Type", DeckGroupingValue(OpenRun("sample-tune")));
 
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         Assert.Equal("Type", DeckGroupingValue(OpenRun("sample-analyze")));
 
         Assert.Single(JSInterop.Invocations["sessionStorage.getItem"]);
@@ -116,7 +127,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         Assert.Equal("Role", DeckGroupingValue(page));
         Assert.Single(JSInterop.Invocations["sessionStorage.setItem"]);
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         Assert.Equal("Role", DeckGroupingValue(OpenRun("sample-analyze")));
     }
 
@@ -286,7 +297,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         var initial = OpenRun("sample-tune");
         initial.WaitForAssertion(() => Assert.Equal("Sample Tune run", initial.Find("h1").TextContent.Trim()));
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/agent-workbench");
@@ -308,7 +319,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         page.WaitForAssertion(() => Assert.NotNull(page.Find(".run-library")));
         Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId);
 
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/");
         navigation.NavigateTo("/agent-workbench");
@@ -327,7 +338,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(runId);
         page.WaitForAssertion(() => Assert.Equal(runId,
             Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId));
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         agent.StatusMissing = true;
 
         var navigation = Services.GetRequiredService<NavigationManager>();
@@ -348,6 +359,570 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         });
     }
 
+    private string DraftDirectory => Services.GetRequiredService<TestDraftDirectory>().Path;
+    private Guid DraftId => Services.GetRequiredService<AgentWorkbenchSessionState>().DraftId;
+    private string DraftFolder => System.IO.Path.Combine(DraftDirectory, AgentRunDraftStorage.DraftFolderName);
+    private string DraftPath => PathForDraft(DraftId);
+
+    private string PathForDraft(Guid id) => System.IO.Path.Combine(DraftFolder, $"{id:D}.json");
+
+    private sealed class TestDraftDirectory(string? shared) : IDisposable
+    {
+        internal string Path { get; } = shared ?? Directory.CreateTempSubdirectory().FullName;
+
+        public void Dispose()
+        {
+            if (shared is null)
+            {
+                Directory.Delete(Path, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Wizard_NewScopeWithSavedDraft_OffersResumeWithoutOpeningWizard()
+    {
+        var page = Render<AgentWorkbench>();
+        Assert.DoesNotContain("Resume draft", page.Markup);
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+
+        using var reloaded = new AgentWorkbenchPageTests(DraftDirectory);
+        var restored = reloaded.Render<AgentWorkbench>();
+        restored.WaitForAssertion(() =>
+            Assert.Single(restored.FindAll("button[aria-label^='Resume draft: No deck yet · saved ']")));
+        Assert.Empty(restored.FindAll(".wizard-navigation"));
+        ClickAndWait(FindButton(restored, "Resume draft"));
+        Assert.Contains("Step 1 of 4", restored.Markup);
+        Assert.Equal("https://archidekt.com/decks/123", restored.Find("input[type=url]").GetAttribute("value"));
+        Assert.Contains("Your saved draft was restored.", restored.Markup);
+        ClickAndWait(FindButton(restored, "Cancel"));
+        Assert.Equal(DraftId, reloaded.DraftId);
+        Assert.False(File.Exists(DraftPath));
+    }
+
+    [Fact]
+    public async Task Wizard_ResumeReviewedDraft_RestoresImportAndBuildsSameRequestWithoutDrafting()
+    {
+        var originalAgent = Connect(AgentMode.Tune);
+        var original = OpenReviewedDraft();
+        var saved = await File.ReadAllTextAsync(DraftPath);
+
+        using var reloaded = new AgentWorkbenchPageTests();
+        var reloadAgent = reloaded.Connect(AgentMode.Tune);
+        Directory.CreateDirectory(reloaded.DraftFolder);
+        await File.WriteAllTextAsync(reloaded.PathForDraft(DraftId), saved);
+        reloaded.JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
+        var page = reloaded.Render<AgentWorkbench>();
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<AgentRunDraftSnapshot>(saved)!;
+        var zone = reloaded.Services.GetRequiredService<TimeProvider>().LocalTimeZone;
+        var time = TimeZoneInfo.ConvertTime(snapshot.SavedAtUtc, zone).ToString("yyyy-MM-dd HH:mm",
+            System.Globalization.CultureInfo.InvariantCulture);
+        page.WaitForAssertion(() => Assert.Equal($"Commander · Trim · saved {time}",
+            page.Find(".saved-draft-list li span").TextContent));
+        var listRequests = reloadAgent.ListRequests;
+
+        ClickAndWait(FindButton(page, "Resume draft"));
+
+        Assert.Contains("Step 4 of 4", page.Markup);
+        Assert.Contains("Your saved draft was restored.", page.Markup);
+        Assert.Contains("Commander", page.Markup);
+        Assert.Equal(0, reloadAgent.DraftRequests);
+        Assert.Equal(0, reloadAgent.InitializeRequests);
+        Assert.Equal(listRequests, reloadAgent.ListRequests);
+        Assert.Equal(saved, await File.ReadAllTextAsync(reloaded.DraftPath));
+
+        ClickAndWait(FindButton(page, "Back"));
+        Assert.DoesNotContain("Your saved draft was restored.", page.Markup);
+        ClickAndWait(FindButton(page, "Continue"));
+        Assert.Equal(reloaded.DraftPath, Assert.Single(Directory.GetFiles(reloaded.DraftFolder)));
+        ClickAndWait(FindButton(page, "Initialize run"));
+        ClickAndWait(FindButton(original, "Initialize run"));
+        Assert.NotNull(originalAgent.LastInitializeRequest);
+        Assert.NotNull(reloadAgent.LastInitializeRequest);
+        Assert.Equal(
+            System.Text.Json.JsonSerializer.Serialize(originalAgent.LastInitializeRequest),
+            System.Text.Json.JsonSerializer.Serialize(reloadAgent.LastInitializeRequest));
+    }
+
+    [Fact]
+    public async Task Wizard_NewRunWithSavedDraft_WritesOnlyAfterFirstChange()
+    {
+        var savedId = await SeedDraftAsync("old deck");
+        var original = await File.ReadAllTextAsync(PathForDraft(savedId));
+        var page = Render<AgentWorkbench>();
+
+        ClickAndWait(FindButton(page, "New run"));
+
+        Assert.DoesNotContain("old deck", page.Markup);
+        Assert.NotEqual(Guid.Empty, DraftId);
+        Assert.NotEqual(savedId, DraftId);
+        Assert.False(File.Exists(DraftPath));
+        ClickAndWait(FindButton(page, "Cancel"));
+        Assert.Single(Directory.GetFiles(DraftFolder));
+
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+        Assert.True(File.Exists(DraftPath));
+        Assert.Equal(original, await File.ReadAllTextAsync(PathForDraft(savedId)));
+    }
+
+    /// <summary>Checks that returning to the library refreshes drafts changed by another window.</summary>
+    [Fact]
+    public async Task Library_ReturningFromRun_RefreshesSavedDrafts()
+    {
+        var clock = UseDeadlineClock();
+        var removed = await SeedDraftAsync("old deck");
+        var page = Render<AgentWorkbench>();
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("button[aria-label^='Resume draft:']")));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");
+        page.WaitForAssertion(() => Assert.NotNull(FindButton(page, "Run library")));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var replacement = await SeedDraftAsync("new deck");
+        var savedAt = clock.GetUtcNow().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        File.Delete(PathForDraft(removed));
+
+        await FindButton(page, "Run library").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        page.WaitForAssertion(() => Assert.Contains($"saved {savedAt}",
+            Assert.Single(page.FindAll("button[aria-label^='Resume draft:']")).GetAttribute("aria-label")));
+        await FindButton(page, "Resume draft").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        Assert.Equal(replacement, session.DraftId);
+        Assert.Equal("new deck", session.Draft?.Fields.Source);
+    }
+
+    /// <summary>Checks that draft row actions request focus after changing the rendered view.</summary>
+    [Theory]
+    [InlineData("Resume draft")]
+    [InlineData("Discard draft")]
+    public async Task Library_DraftRowAction_RestoresFocus(string action)
+    {
+        StubFocusInterop();
+        await SeedDraftAsync("saved deck");
+        var page = Render<AgentWorkbench>();
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("button[aria-label^='Resume draft:']")));
+
+        ClickAndWait(FindButton(page, action));
+
+        page.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]));
+    }
+
+    [Fact]
+    public async Task Library_DiscardSavedDraft_DeletesOnlySelectedFile()
+    {
+        var first = await SeedDraftAsync("first");
+        var second = await SeedDraftAsync("second");
+        var page = Render<AgentWorkbench>();
+        page.WaitForAssertion(() => Assert.Collection(page.FindAll("button[aria-label^='Discard draft:']"),
+            button => Assert.Contains("draft 1 of 2", button.OuterHtml),
+            button => Assert.Contains("draft 2 of 2", button.OuterHtml)));
+
+        var expected = (await Services.GetRequiredService<AgentRunDraftStorage>().ListAsync(default)).Rows[0].Id;
+        ClickAndWait(page.Find("button[aria-label^='Discard draft:']"));
+
+        Assert.False(File.Exists(PathForDraft(expected)));
+        Assert.True(File.Exists(PathForDraft(expected == first ? second : first)));
+        Assert.Single(page.FindAll("button[aria-label^='Resume draft:']"));
+        Assert.Empty(page.FindAll(".wizard-navigation"));
+    }
+
+    [Fact]
+    public async Task Wizard_TwoNewWizards_SaveAndCancelOnlyTheirOwnDrafts()
+    {
+        var first = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(first, "New run"));
+        await EditWizardSourceAsync(first);
+        var original = await File.ReadAllTextAsync(DraftPath);
+
+        using var otherTab = new AgentWorkbenchPageTests(DraftDirectory);
+        var second = otherTab.Render<AgentWorkbench>();
+        ClickAndWait(FindButton(second, "New run"));
+        await EditWizardSourceAsync(second, "https://archidekt.com/decks/456");
+
+        Assert.NotEqual(DraftId, otherTab.DraftId);
+        Assert.Equal(original, await File.ReadAllTextAsync(DraftPath));
+        Assert.True(File.Exists(otherTab.DraftPath));
+        ClickAndWait(FindButton(second, "Cancel"));
+        Assert.False(File.Exists(otherTab.DraftPath));
+        Assert.Equal(original, await File.ReadAllTextAsync(DraftPath));
+    }
+
+    [Fact]
+    public async Task Wizard_TwoWindowsResumeSameDraft_WithholdsStaleSavesUntilResolved()
+    {
+        var first = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(first, "New run"));
+        await EditWizardSourceAsync(first);
+        using var otherTab = new AgentWorkbenchPageTests(DraftDirectory);
+        var second = otherTab.Render<AgentWorkbench>();
+        second.WaitForAssertion(() => Assert.Contains("Resume draft", second.Markup));
+        ClickAndWait(FindButton(second, "Resume draft"));
+
+        const string firstSource = "https://archidekt.com/decks/456";
+        const string secondSource = "https://archidekt.com/decks/789";
+        await EditWizardSourceAsync(first, firstSource);
+        var otherVersion = await File.ReadAllTextAsync(DraftPath);
+        await EditWizardSourceAsync(second, secondSource);
+        Assert.Contains("This draft was changed in another window.", second.Markup);
+        Assert.Equal(otherVersion, await File.ReadAllTextAsync(DraftPath));
+
+        ClickAndWait(FindButton(second, "Load the other version"));
+        Assert.Equal(firstSource, second.Find("input[type=url]").GetAttribute("value"));
+        await EditWizardSourceAsync(first, "https://archidekt.com/decks/111");
+        await EditWizardSourceAsync(second, secondSource);
+        ClickAndWait(FindButton(second, "Keep mine"));
+        Assert.DoesNotContain("This draft was changed in another window.", second.Markup);
+
+        var mine = await File.ReadAllTextAsync(DraftPath);
+        Assert.Contains(secondSource, mine);
+        await EditWizardSourceAsync(first);
+        Assert.Contains("This draft was changed in another window.", first.Markup);
+        Assert.Equal(mine, await File.ReadAllTextAsync(DraftPath));
+    }
+
+    [Fact]
+    public async Task Wizard_KeepMineTransfersOwnershipToTheResolvingWindow()
+    {
+        var first = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(first, "New run"));
+        await EditWizardSourceAsync(first);
+        var id = DraftId;
+        using var otherTab = new AgentWorkbenchPageTests(DraftDirectory);
+        var second = otherTab.Render<AgentWorkbench>();
+        second.WaitForAssertion(() => Assert.Contains("Resume draft", second.Markup));
+        ClickAndWait(FindButton(second, "Resume draft"));
+        await EditWizardSourceAsync(first, "https://archidekt.com/decks/456");
+        await EditWizardSourceAsync(second, "https://archidekt.com/decks/789");
+
+        ClickAndWait(FindButton(second, "Keep mine"));
+
+        var owner = otherTab.Services.GetRequiredService<AgentWorkbenchSessionState>().WizardId;
+        var storage = Services.GetRequiredService<AgentRunDraftStorage>();
+        var saved = Assert.IsType<AgentRunDraftFile>(await storage.LoadAsync(id, default));
+        Assert.Equal(owner, saved.SavingSessionId);
+        await EditWizardSourceAsync(first, "https://archidekt.com/decks/111");
+        first.WaitForAssertion(() => Assert.Contains("This draft was changed in another window.", first.Markup));
+        Assert.Equal("https://archidekt.com/decks/789",
+            Assert.IsType<AgentRunDraftFile>(await storage.LoadAsync(id, default)).Fields.Source);
+    }
+
+    /// <summary>Checks that Keep mine cannot recreate a draft that another window removed.</summary>
+    [Fact]
+    public async Task Wizard_KeepMineAfterRemoval_ShowsRemovedNotice()
+    {
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+        using var otherTab = new AgentWorkbenchPageTests(DraftDirectory);
+        var second = otherTab.Render<AgentWorkbench>();
+        second.WaitForAssertion(() => Assert.Contains("Resume draft", second.Markup));
+        ClickAndWait(FindButton(second, "Resume draft"));
+        await EditWizardSourceAsync(second, "https://archidekt.com/decks/456");
+        await EditWizardSourceAsync(page, "https://archidekt.com/decks/789");
+        File.Delete(DraftPath);
+
+        ClickAndWait(FindButton(page, "Keep mine"));
+
+        Assert.Contains("This draft was removed in another window.", page.Markup);
+        Assert.False(File.Exists(DraftPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Wizard_DraftRemovedElsewhere_ClosesOrRecreatesSameFile(bool keepWorking)
+    {
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+        File.Delete(DraftPath);
+
+        await EditWizardSourceAsync(page, "https://archidekt.com/decks/456");
+        Assert.Contains("This draft was removed in another window.", page.Markup);
+        Assert.False(File.Exists(DraftPath));
+
+        if (keepWorking)
+        {
+            var path = DraftPath;
+            ClickAndWait(FindButton(page, "Keep working"));
+            page.WaitForAssertion(() => Assert.True(File.Exists(path)));
+            Assert.Contains("https://archidekt.com/decks/456", await File.ReadAllTextAsync(path));
+            await EditWizardSourceAsync(page);
+            Assert.Equal(path, DraftPath);
+            Assert.Equal(path, Assert.Single(Directory.GetFiles(DraftFolder)));
+        }
+        else
+        {
+            ClickAndWait(FindButton(page, "Close"));
+            Assert.DoesNotContain("Step 1 of 4", page.Markup);
+            Assert.Empty(Directory.GetFiles(DraftFolder));
+        }
+    }
+
+    private async Task<Guid> SeedDraftAsync(string source)
+    {
+        var id = Guid.NewGuid();
+        await Services.GetRequiredService<AgentRunDraftStorage>().SaveAsync(id, Guid.NewGuid(), default, true,
+            false, new AgentRunDraftState { Source = source }, 1, default);
+        return id;
+    }
+
+    [Fact]
+    public void InitializeWizard_FailedDelete_BlocksInitializeAndShowsRetryNotice()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenReviewedDraft();
+        File.Delete(DraftPath);
+        Directory.CreateDirectory(DraftPath);
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+
+        Assert.Equal(0, agent.InitializeRequests);
+        Assert.Contains("The saved draft could not be cleared, so the run was not started. Try again.", page.Markup);
+        Assert.Contains("Step 4 of 4", page.Markup);
+    }
+
+    [Fact]
+    public async Task InitializeWizard_NotCreated_DeletesBeforeInitializeAndSavesAgain()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var calls = new List<string>();
+        agent.InitializeOverride = (context, _) =>
+        {
+            calls.Add(File.Exists(DraftPath) ? "initialize with draft" : "initialize after delete");
+            return Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.NotCreated, null,
+                AgentWorkbenchOutcome.ExecutionFailure, "Not created.", context.OperationId, false));
+        };
+        var page = OpenReviewedDraft();
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+
+        Assert.Equal("initialize after delete", Assert.Single(calls));
+        var saved = await Services.GetRequiredService<AgentRunDraftStorage>().LoadAsync(DraftId, default);
+        Assert.Equal(4, Assert.IsType<AgentRunDraftFile>(saved).Step);
+        Assert.Contains("Step 4 of 4", page.Markup);
+    }
+
+    [Fact]
+    public async Task InitializeWizard_DraftRemovedElsewhere_KeepWorkingAllowsInitializeOnce()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var permissionAtInitialize = true;
+        agent.InitializeOverride = (context, _) =>
+        {
+            permissionAtInitialize = Services.GetRequiredService<AgentWorkbenchSessionState>().AllowMissingDraft;
+            return Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.NotCreated, null,
+                AgentWorkbenchOutcome.Rejected, "Try again.", context.OperationId, false));
+        };
+        var unrelatedDraft = await SeedDraftAsync("another deck");
+        var page = OpenReviewedDraft();
+        File.Delete(DraftPath);
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+
+        Assert.Contains("This draft was removed in another window.", page.Markup);
+        Assert.Equal(0, agent.InitializeRequests);
+        ClickAndWait(FindButton(page, "Keep working"));
+        Assert.Equal(0, agent.InitializeRequests);
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+        Assert.Equal(1, agent.InitializeRequests);
+        Assert.False(permissionAtInitialize);
+        Assert.True(File.Exists(DraftPath));
+        Assert.True(File.Exists(PathForDraft(unrelatedDraft)));
+
+        File.Delete(DraftPath);
+        ClickAndWait(FindButton(page, "Initialize run"));
+        Assert.Contains("This draft was removed in another window.", page.Markup);
+        Assert.Equal(1, agent.InitializeRequests);
+    }
+
+    [Fact]
+    public async Task Wizard_KeepWorkingRecreatesOnOnlyOneSave()
+    {
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+        File.Delete(DraftPath);
+        await EditWizardSourceAsync(page, "https://archidekt.com/decks/456");
+        page.WaitForAssertion(() => Assert.Contains("This draft was removed in another window.", page.Markup));
+
+        ClickAndWait(FindButton(page, "Keep working"));
+        await EditWizardSourceAsync(page, "https://archidekt.com/decks/789");
+        Assert.True(File.Exists(DraftPath));
+
+        File.Delete(DraftPath);
+        await EditWizardSourceAsync(page, "https://archidekt.com/decks/111");
+        page.WaitForAssertion(() => Assert.Contains("This draft was removed in another window.", page.Markup));
+        Assert.False(File.Exists(DraftPath));
+    }
+
+    [Fact]
+    public async Task InitializeWizard_ResumedGuidDraftWithDefaultRevision_RequiresConfirmationWhenRemoved()
+    {
+        var agent = Connect(AgentMode.Tune);
+        Directory.CreateDirectory(DraftFolder);
+        var path = PathForDraft(Guid.NewGuid());
+        var snapshot = AgentRunDraftSnapshot.Capture(new AgentRunDraftState(), 1) with
+        {
+            Version = 1,
+            SavedAtUtc = DateTimeOffset.UnixEpoch
+        };
+        await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(snapshot));
+        var page = Render<AgentWorkbench>();
+        page.WaitForAssertion(() => Assert.Contains("Resume draft", page.Markup));
+        ClickAndWait(FindButton(page, "Resume draft"));
+        File.Delete(path);
+        var request = DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests.InitializeRequest();
+
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "InitializeWizardAsync", request));
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.True(Services.GetRequiredService<AgentWorkbenchSessionState>().DraftRemovedElsewhere);
+            Assert.Equal(0, agent.InitializeRequests);
+        });
+    }
+
+    [Theory]
+    [InlineData("{unreadable draft content", false)]
+    [InlineData("{\"Version\":2,\"Step\":1}", false)]
+    [InlineData(null, true)]
+    public async Task Library_UnreadableGuidDraft_ShowsNoOfferAndLogsOnce(string? content, bool remains)
+    {
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(builder => builder.AddProvider(logs));
+        Directory.CreateDirectory(DraftFolder);
+        var path = PathForDraft(Guid.NewGuid());
+        if (content is not null)
+        {
+            await File.WriteAllTextAsync(path, content);
+        }
+        else
+        {
+            await using var file = File.Create(path);
+            file.SetLength(AgentRunDraftStorage.MaxFileBytes + 1);
+        }
+
+        var page = Render<AgentWorkbench>();
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal(remains, File.Exists(path));
+            var warning = Assert.Single(logs.Logger.Entries, entry => entry.Message.Contains("wizard draft", StringComparison.Ordinal));
+            Assert.Equal(LogLevel.Warning, warning.Level);
+            Assert.Null(warning.Exception);
+            Assert.DoesNotContain("Resume draft", page.Markup);
+            Assert.Contains("New run", page.Markup);
+        });
+        Assert.DoesNotContain(logs.Logger.Entries, entry => entry.Message.Contains("unreadable draft content", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Wizard_FailedSaves_ShowsOneNoticeAndStillAdvances()
+    {
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(builder => builder.AddProvider(logs));
+        Connect(AgentMode.Tune);
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        Directory.CreateDirectory(DraftPath);
+
+        await EditWizardSourceAsync(page);
+        ClickAndWait(FindButton(page, "Draft deck"));
+        ClickAndWait(FindButton(page, "Continue"));
+
+        Assert.Contains("Step 2 of 4", page.Markup);
+        Assert.Single(page.FindAll("[role=status]"), notice => notice.TextContent == "Your draft could not be saved.");
+        Assert.Single(logs.Logger.Entries, entry => entry.Message.Contains("Could not save wizard draft", StringComparison.Ordinal));
+        Directory.Delete(DraftPath);
+        ClickAndWait(FindButton(page, "Back"));
+        Assert.DoesNotContain("Your draft could not be saved.", page.Markup);
+        Assert.True(File.Exists(DraftPath));
+    }
+
+    /// <summary>Checks that a successful save re-arms logging after a previous save failure.</summary>
+    [Fact]
+    public async Task Wizard_SuccessfulSave_ResetsWarningLatch()
+    {
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        Directory.CreateDirectory(DraftPath);
+        await EditWizardSourceAsync(page);
+        var latch = GetPageField("_draftSaveFailed");
+        Assert.True(Assert.IsType<bool>(latch.GetValue(page.Instance)));
+
+        Directory.Delete(DraftPath);
+        await EditWizardSourceAsync(page, "https://archidekt.com/decks/456");
+
+        Assert.False(Assert.IsType<bool>(latch.GetValue(page.Instance)));
+        Assert.True(File.Exists(DraftPath));
+    }
+
+    [Fact]
+    public async Task Dispose_PendingWizardSave_CompletesWithoutThrowing()
+    {
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        Task save = Task.CompletedTask;
+        await page.InvokeAsync(async () =>
+        {
+            save = EditWizardSourceAsync(page);
+            Assert.False(save.IsCompleted);
+            await this.DisposeComponentsOnDispatcherAsync();
+        });
+
+        await save;
+    }
+
+    private static Task EditWizardSourceAsync(IRenderedComponent<AgentWorkbench> page,
+        string source = "https://archidekt.com/decks/123") =>
+        page.Find("input[type=url]").TriggerEventAsync("oninput", new ChangeEventArgs
+        {
+            Value = source
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DraftDeck_CompletionSavesImportWithOrWithoutLivePage(bool disposePage)
+    {
+        const string keyFile = "/private/owner/workbench-api-key.txt";
+        const string privateDir = "/private/owner/workbench-agent";
+        Services.Configure<AgentWorkbenchOptions>(options =>
+        {
+            options.ApiKeyFile = keyFile;
+            options.AgentPrivateDir = privateDir;
+        });
+        var agent = Connect(AgentMode.Tune);
+        var completion = new TaskCompletionSource<AgentWorkbenchResult<AgentRunSpecDraft>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.DraftOverride = _ => completion.Task;
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page).WaitAsync(WorkbenchLoadTimeout);
+
+        var pending = await StartWizardActionAsync(page, "Draft deck");
+        var beforeCompletion = await File.ReadAllTextAsync(DraftPath);
+        if (disposePage)
+        {
+            await this.DisposeComponentsOnDispatcherAsync();
+        }
+
+        var import = AgentRunSetupWizardTests.SuccessfulDraft();
+        completion.SetResult(import);
+        await pending;
+
+        var draft = Services.GetRequiredService<AgentWorkbenchSessionState>().Draft!.Value.Fields;
+        Assert.Same(import, draft.Import);
+        var stored = await File.ReadAllTextAsync(DraftPath);
+        Assert.NotEqual(beforeCompletion, stored);
+        Assert.DoesNotContain(keyFile, stored);
+        Assert.DoesNotContain(privateDir, stored);
+        var saved = System.Text.Json.JsonSerializer.Deserialize<AgentRunDraftSnapshot>(stored)!;
+        Assert.NotNull(saved.ImportedSpec);
+    }
+
     /// <summary>Checks that wizard fields and step survive disposal in the same scope.</summary>
     [Fact]
     public async Task Wizard_ReopenedInSameScope_RestoresFieldsAndStep()
@@ -355,17 +930,17 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         Connect(AgentMode.Tune);
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
-        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
-        FindButton(page, "Draft deck").Click();
-        FindButton(page, "Continue").Click();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page).WaitAsync(WorkbenchLoadTimeout);
+        ClickAndWait(FindButton(page, "Draft deck"));
+        ClickAndWait(FindButton(page, "Continue"));
         Assert.Contains("Step 2 of 4", page.Markup);
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var reopened = Render<AgentWorkbench>();
 
         Assert.Contains("Step 2 of 4", reopened.Markup);
-        FindButton(reopened, "Back").Click();
+        ClickAndWait(FindButton(reopened, "Back"));
         Assert.Equal("https://archidekt.com/decks/123", reopened.Find("input[type=url]").GetAttribute("value"));
     }
 
@@ -378,15 +953,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         var agent = initialize ? Connect(AgentMode.Tune) : null;
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
-        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page).WaitAsync(WorkbenchLoadTimeout);
         if (initialize)
         {
-            FindButton(page, "Draft deck").Click();
-            FindButton(page, "Continue").Click();
+            ClickAndWait(FindButton(page, "Draft deck"));
+            ClickAndWait(FindButton(page, "Continue"));
             page.Find("select").Change("Trim");
-            FindButton(page, "Continue").Click();
-            FindButton(page, "Continue").Click();
+            ClickAndWait(FindButton(page, "Continue"));
+            ClickAndWait(FindButton(page, "Continue"));
             await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
             Assert.Equal(agent!.RunId.ToString(), Services.GetRequiredService<AgentWorkbenchSessionState>().LastRunId);
             Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().Draft);
@@ -400,12 +975,13 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         {
             var cancel = FindButton(page, "Cancel");
             Assert.Contains("btn-outline-secondary", cancel.ClassList);
-            cancel.Click();
+            ClickAndWait(cancel);
         }
 
         page.WaitForAssertion(() => Assert.NotNull(page.Find(".run-library")));
         Assert.Null(Services.GetRequiredService<AgentWorkbenchSessionState>().Draft);
-        await DisposeComponentsAsync();
+        Assert.False(File.Exists(DraftPath));
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var reopened = Render<AgentWorkbench>();
         Assert.NotNull(reopened.Find(".run-library"));
@@ -464,13 +1040,14 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public void DraftDeck_NotConnected_KeepsSourceAndBlocksContinue()
+    public async Task DraftDeck_NotConnected_KeepsSourceAndBlocksContinue()
     {
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         const string url = "https://archidekt.com/decks/123";
-        page.Find("input[type=url]").Input(url);
-        FindButton(page, "Draft deck").Click();
+        await page.Find("input[type=url]").TriggerEventAsync("oninput", new ChangeEventArgs { Value = url })
+            .WaitAsync(WorkbenchLoadTimeout);
+        ClickAndWait(FindButton(page, "Draft deck"));
 
         Assert.Contains("Step 1 of 4", page.Markup);
         Assert.Contains("not connected", page.Find("[role='alert']").TextContent, StringComparison.OrdinalIgnoreCase);
@@ -1363,13 +1940,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var draft = session.Draft!.Value.Fields;
         page.FindAll("input[type=number]")[0].Input("42");
         var pending = await StartWizardActionAsync(page, "Initialize run");
+        page.WaitForState(() => agent.InitializeRequests == 1);
+        Assert.False(File.Exists(DraftPath));
         Assert.Contains("Initializing the run. This can take a few minutes. Do not start it again.", page.Markup);
         Assert.True(page.Find("fieldset").HasAttribute("disabled"));
         var cancel = FindButton(page, "Cancel");
         Assert.NotNull(cancel.GetAttribute("aria-describedby"));
         Assert.True(cancel.HasAttribute("disabled"));
 
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         navigation.NavigateTo("/");
         completion.SetResult(new(kind, kind == AgentRunInitializationKind.Created ? agent.RunId : null,
             AgentWorkbenchOutcome.ExecutionFailure, "Initialization result.", Guid.NewGuid(), false));
@@ -1399,10 +1978,51 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             Assert.Equal(kind == AgentRunInitializationKind.Unknown,
                 FindButton(reopened, "Initialize run").HasAttribute("disabled"));
 
-            FindButton(reopened, "Cancel").Click();
+            ClickAndWait(FindButton(reopened, "Cancel"));
             Assert.Null(session.Draft);
             Assert.False(session.SetupVisible);
         }
+    }
+
+    [Fact]
+    public async Task Library_InitializePending_DisablesDraftSwitchingAndReopensFailedDraft()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        var completion = new TaskCompletionSource<AgentRunInitializationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.InitializeOverride = (_, _) => completion.Task;
+        var original = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = session.Draft!.Value.Fields;
+        var pending = await StartWizardActionAsync(original, "Initialize run");
+        original.WaitForAssertion(() => Assert.Equal(1, agent.InitializeRequests));
+        await this.DisposeComponentsOnDispatcherAsync();
+        var page = Render<AgentWorkbench>();
+        try
+        {
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+            page.Render();
+            page.WaitForAssertion(() =>
+            {
+                Assert.Contains("A run is being created. Wait for it to finish.", page.Markup);
+                Assert.True(FindButton(page, "New run").HasAttribute("disabled"));
+                Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled"));
+            });
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+            Assert.Same(draft, session.Draft!.Value.Fields);
+        }
+        finally
+        {
+            completion.TrySetResult(new(AgentRunInitializationKind.NotCreated, null, AgentWorkbenchOutcome.Rejected,
+                "Try again.", Guid.NewGuid(), false));
+            await pending;
+        }
+
+        page.WaitForAssertion(() => Assert.False(FindButton(page, "New run").HasAttribute("disabled")));
+        ClickAndWait(FindButton(page, "New run"));
+        Assert.Same(draft, session.Draft!.Value.Fields);
+        Assert.True(File.Exists(DraftPath));
     }
 
     [Fact]
@@ -1414,7 +2034,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         agent.InitializeOverride = (_, _) => completion.Task;
         var page = OpenReviewedDraft();
         var pending = await StartWizardActionAsync(page, "Initialize run");
-        await DisposeComponentsAsync();
+        page.WaitForState(() => agent.InitializeRequests == 1);
+        Assert.False(File.Exists(DraftPath));
+        await this.DisposeComponentsOnDispatcherAsync();
         var reopened = Render<AgentWorkbench>();
 
         Assert.True(reopened.Find("fieldset").HasAttribute("disabled"));
@@ -1432,6 +2054,136 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
+    public async Task InitializeRun_ParameterUpdateBeforeCreatedCallback_NavigatesAndLoadsOnce()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var completion = new TaskCompletionSource<AgentRunInitializationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.InitializeOverride = (_, _) => completion.Task;
+        var page = OpenReviewedDraft();
+        var pending = await StartWizardActionAsync(page, "Initialize run");
+        page.WaitForState(() => agent.InitializeRequests == 1);
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        var setup = Services.GetRequiredService<AgentRunSetupCoordinator>();
+        AgentWorkbench? reopenedInstance = null;
+        Task? parameterUpdate = null;
+        setup.Changed += RefreshParametersBeforeCreatedCallback;
+        var reopened = Render<AgentWorkbench>();
+        reopenedInstance = reopened.Instance;
+        var navigation = (Bunit.TestDoubles.BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+        var navigationCount = navigation.History.Count;
+
+        completion.SetResult(new(AgentRunInitializationKind.Created, agent.RunId,
+            AgentWorkbenchOutcome.Succeeded, "Initialized a run.", Guid.NewGuid(), false));
+        await pending.WaitAsync(WorkbenchLoadTimeout);
+        Assert.NotNull(parameterUpdate);
+        await parameterUpdate.WaitAsync(WorkbenchLoadTimeout);
+
+        Assert.Equal(navigationCount + 1, navigation.History.Count);
+        Assert.Equal(agent.RunId.ToString(), reopenedInstance.RunId);
+        Assert.Equal(1, agent.StatusRequests);
+
+        void RefreshParametersBeforeCreatedCallback(Guid? runId)
+        {
+            if (runId is not null)
+            {
+                setup.Changed -= RefreshParametersBeforeCreatedCallback;
+                parameterUpdate = reopenedInstance!.SetParametersAsync(ParameterView.Empty);
+            }
+        }
+    }
+
+    /// <summary>Checks that a queued initialize does not delete its draft after the page is disposed.</summary>
+    [Fact]
+    public async Task InitializeWizard_DisposedWhileWaitingForDraftFile_PreservesDraft()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenReviewedDraft();
+        var gate = Assert.IsType<SemaphoreSlim>(GetPageField("_draftFileOperation").GetValue(page.Instance));
+        Task pending = Task.CompletedTask;
+        await gate.WaitAsync();
+        try
+        {
+            pending = await StartWizardActionAsync(page, "Initialize run");
+            await this.DisposeComponentsOnDispatcherAsync();
+        }
+        finally
+        {
+            gate.Release();
+            await pending;
+        }
+
+        Assert.Equal(0, agent.InitializeRequests);
+        Assert.True(File.Exists(DraftPath));
+    }
+
+    /// <summary>Checks that ordinary draft operations avoid a disposed page's cancellation source.</summary>
+    [Fact]
+    public async Task DraftOperations_AfterDisposal_DoNotUsePageCancellationSource()
+    {
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+        var component = page.Instance;
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var revision = session.DraftRevision;
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        var save = typeof(AgentWorkbench).GetMethod("SaveWizardDraftAsync", PageMembers, null,
+            [typeof(bool), typeof(bool), typeof(bool), typeof(AgentRunDraftState)], null)!;
+        await Assert.IsAssignableFrom<Task>(save.Invoke(component, [false, false, true, null]));
+
+        Assert.Equal(revision, session.DraftRevision);
+        Assert.False(Assert.IsType<bool>(GetPageField("_draftSaveFailed").GetValue(component)));
+        session.SetupVisible = false;
+        await InvokePageTask(component, "LoadSavedDraftAsync");
+    }
+
+    [Fact]
+    public async Task InitializeWizard_InvokedAfterDisposal_DoesNotStart()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenReviewedDraft();
+        var component = page.Instance;
+        var request = DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests.InitializeRequest();
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        await InvokePageTask(component, "InitializeWizardAsync", request);
+
+        Assert.Equal(0, agent.InitializeRequests);
+        Assert.True(File.Exists(DraftPath));
+    }
+
+    [Fact]
+    public async Task Wizard_QueuedEditSurvivesDisposal()
+    {
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+        var path = DraftPath;
+        var gate = Assert.IsType<SemaphoreSlim>(GetPageField("_draftFileOperation").GetValue(page.Instance));
+        const string source = "https://archidekt.com/decks/987";
+        Task pending = Task.CompletedTask;
+        await gate.WaitAsync();
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                pending = EditWizardSourceAsync(page, source);
+            });
+            await this.DisposeComponentsOnDispatcherAsync();
+        }
+        finally
+        {
+            gate.Release();
+            await pending;
+        }
+
+        Assert.Contains(source, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
     public async Task Dispose_RenderedPage_RemovesSetupChangedSubscriber()
     {
         var page = Render<AgentWorkbench>();
@@ -1442,7 +2194,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var handlers = (Delegate)changed.GetValue(setup)!;
         Assert.Contains(handlers.GetInvocationList(), handler => ReferenceEquals(handler.Target, instance));
 
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var remaining = (Delegate?)changed.GetValue(setup);
         Assert.DoesNotContain(remaining?.GetInvocationList() ?? [],
@@ -1474,7 +2226,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             created ? AgentWorkbenchOutcome.Succeeded : AgentWorkbenchOutcome.TimedOut,
             "Initialization result.", context.OperationId, false));
         OpenReviewedDraft();
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
         var draft = session.Draft!.Value.Fields;
         const string unavailableRunId = "unavailable-run";
@@ -1523,7 +2275,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var draft = session.Draft!.Value.Fields;
         var listReads = agent.ListRequests;
 
-        FindButton(page, "Initialize run").Click();
+        ClickAndWait(FindButton(page, "Initialize run"));
         AssertHint(page, "Initialize run");
         Assert.Contains("Check the run library first.", page.Markup);
         Assert.Contains("It may still be running. Wait, then check", page.Find("[role='alert']").TextContent);
@@ -1534,7 +2286,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(listReads + 1, agent.ListRequests);
         Assert.False(session.SetupVisible);
         Assert.Same(draft, session.Draft!.Value.Fields);
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         Assert.True(session.SetupVisible);
         Assert.Same(draft, session.Draft!.Value.Fields);
         Assert.Contains("Step 4 of 4", page.Markup);
@@ -1542,19 +2294,150 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         Assert.Contains("It may still be running. Wait, then check", page.Find("[role='alert']").TextContent);
         page.FindAll("input[type=number]")[0].Input("42");
-        FindButton(page, "Back").Click();
-        FindButton(page, "Continue").Click();
+        ClickAndWait(FindButton(page, "Back"));
+        ClickAndWait(FindButton(page, "Continue"));
         Assert.True(FindButton(page, "Initialize run").HasAttribute("disabled"));
 
         page.FindAll("label").Single(label => label.TextContent.Contains("I checked the run library")).QuerySelector("input")!.Change(true);
         Assert.False(FindButton(page, "Initialize run").HasAttribute("disabled"));
-        FindButton(page, "Initialize run").Click();
+        ClickAndWait(FindButton(page, "Initialize run"));
 
         Assert.Equal(2, agent.InitializeRequests);
         Assert.False(draft.LibraryChecked);
         Assert.True(FindButton(page, "Initialize run").HasAttribute("disabled"));
         Assert.False(page.FindAll("label").Single(label => label.TextContent.Contains("I checked the run library"))
             .QuerySelector("input")!.HasAttribute("checked"));
+    }
+
+    /// <summary>Checks that a second submit is refused both before and after the draft file is cleared.</summary>
+    [Fact]
+    public async Task InitializeWizard_SetsPendingBeforeWaitingForDraftFile()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var gate = Assert.IsType<SemaphoreSlim>(GetPageField("_draftFileOperation").GetValue(page.Instance));
+        var completion = new TaskCompletionSource<AgentRunInitializationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.InitializeOverride = (_, _) => completion.Task;
+        var request = DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests.InitializeRequest();
+        Task SubmitAgainAsync() => page.InvokeAsync(() => InvokePageTask(page.Instance, "InitializeWizardAsync", request));
+
+        Task pending = Task.CompletedTask;
+        try
+        {
+            await gate.WaitAsync();
+            try
+            {
+                pending = await StartWizardActionAsync(page, "Initialize run");
+                Assert.Equal(AgentRunInitializePhase.Initializing, session.Draft!.Value.Fields.InitializePhase);
+                Assert.True(File.Exists(DraftPath));
+                await SubmitAgainAsync();
+                Assert.Equal(0, agent.InitializeRequests);
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            page.WaitForState(() => agent.InitializeRequests == 1);
+            Assert.False(File.Exists(DraftPath));
+            await SubmitAgainAsync();
+            Assert.Equal(1, agent.InitializeRequests);
+        }
+        finally
+        {
+            completion.TrySetResult(new(AgentRunInitializationKind.NotCreated, null, AgentWorkbenchOutcome.Rejected,
+                "Run not created.", Guid.NewGuid(), false));
+            await pending;
+        }
+
+        Assert.True(File.Exists(DraftPath));
+    }
+
+    /// <summary>Checks that a refused initialize preserves the reviewed draft without ambiguous-result controls.</summary>
+    [Fact]
+    public async Task InitializeWizard_AlreadyRunning_KeepsTheDraftWithoutConfirmation()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.NotCreated, null, AgentWorkbenchOutcome.Rejected,
+            "Another run is being created. Try again when it finishes.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = session.Draft!.Value.Fields;
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+
+        Assert.Equal(1, agent.InitializeRequests);
+        Assert.Same(draft, session.Draft!.Value.Fields);
+        Assert.Equal(AgentRunInitializePhase.Failed, draft.InitializePhase);
+        Assert.Contains("Another run is being created. Try again when it finishes.", page.Markup);
+        Assert.DoesNotContain("I checked the run library", page.Markup);
+        Assert.True(File.Exists(DraftPath));
+    }
+
+    /// <summary>Checks that discarding a different draft preserves the pending confirmation.</summary>
+    [Fact]
+    public async Task Library_PendingUnknownDraft_DisablesOtherResumesAndSurvivesDiscard()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = session.Draft!.Value.Fields;
+        await SeedDraftAsync("another deck");
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+        ClickAndWait(FindButton(page, "Open run library"));
+
+        page.WaitForAssertion(() => Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled")));
+        Assert.Contains("Finish or cancel the draft whose run could not be confirmed before opening another.", page.Markup);
+        ClickAndWait(FindButton(page, "Discard draft"));
+        Assert.DoesNotContain("Resume draft", page.Markup);
+        Assert.Same(draft, session.Draft!.Value.Fields);
+
+        ClickAndWait(FindButton(page, "New run"));
+        Assert.Contains("Step 4 of 4", page.Markup);
+        Assert.Same(draft, session.Draft!.Value.Fields);
+    }
+
+    [Fact]
+    public async Task InitializeWizard_Unknown_ResavesOnlyAfterConfirmedEdit()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = session.Draft!.Value.Fields;
+        var path = DraftPath;
+        Assert.True(File.Exists(path));
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+        Assert.False(File.Exists(path));
+        var observations = page.FindAll("input[type=number]")[0];
+        await observations.InputAsync(new ChangeEventArgs { Value = "41" });
+        Assert.False(File.Exists(path));
+
+        var confirmation = Assert.Single(page.FindAll("label"),
+            label => label.TextContent.Contains("I checked the run library")).QuerySelector("input")!;
+        await confirmation.ChangeAsync(new ChangeEventArgs { Value = true });
+        ClickAndWait(FindButton(page, "Back"));
+        ClickAndWait(FindButton(page, "Continue"));
+        Assert.False(File.Exists(path));
+
+        await page.FindAll("input[type=number]")[0].InputAsync(new ChangeEventArgs { Value = "42" });
+        var saved = await Services.GetRequiredService<AgentRunDraftStorage>().LoadAsync(DraftId, default);
+        Assert.Equal("42", Assert.IsType<AgentRunDraftFile>(saved).Fields.ObservationsText);
+        Assert.Same(draft, session.Draft!.Value.Fields);
+
+        ClickAndWait(FindButton(page, "Cancel"));
+        Assert.False(File.Exists(path));
+        Assert.Null(session.Draft);
     }
 
     [Fact]
@@ -1587,17 +2470,539 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.NotNull(FindButton(page, "Initialize run"));
     }
 
+    [Fact]
+    public async Task InitializeWizard_PendingOnSamePage_RejectsCurrentDraftActionsAndAllowsOtherDiscard()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        var otherPath = PathForDraft(other);
+        var completion = new TaskCompletionSource<AgentRunInitializationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.InitializeOverride = (_, _) => completion.Task;
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        var id = DraftId;
+        var path = DraftPath;
+        var originalFile = await File.ReadAllTextAsync(path);
+        var pending = await StartWizardActionAsync(page, "Initialize run");
+        try
+        {
+            page.WaitForAssertion(() => Assert.Equal(1, agent.InitializeRequests));
+            var save = typeof(AgentWorkbench).GetMethod("SaveWizardDraftAsync", PageMembers, null, Type.EmptyTypes, null)!;
+            await page.InvokeAsync(() => Assert.IsAssignableFrom<Task>(save.Invoke(page.Instance, null)));
+            Assert.False(File.Exists(path));
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+            page.Render();
+            await page.InvokeAsync(() =>
+            {
+                typeof(AgentWorkbench).GetMethod("ShowSetup", PageMembers)!.Invoke(page.Instance, null);
+            });
+            Assert.Same(original, session.Draft!.Value.Fields);
+            Assert.False(session.SetupVisible);
+            await File.WriteAllTextAsync(path, originalFile);
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "DiscardDraftAsync", id));
+            Assert.Equal(originalFile, await File.ReadAllTextAsync(path));
+            Assert.Same(original, session.Draft!.Value.Fields);
+            File.Delete(path);
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "DiscardDraftAsync", other));
+            Assert.False(File.Exists(otherPath));
+            page.Render();
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "LoadSavedDraftAsync"));
+            Assert.DoesNotContain("Resume draft", page.Markup);
+        }
+        finally
+        {
+            completion.TrySetResult(new(AgentRunInitializationKind.NotCreated, null, AgentWorkbenchOutcome.Rejected,
+                "Try again.", Guid.NewGuid(), false));
+            await pending;
+        }
+
+        page.WaitForAssertion(() => Assert.NotNull(FindButton(page, "Resume draft")));
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task InitializeWizard_QueuedSaveDoesNotWriteAfterPreparationStarts()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var revision = session.DraftRevision;
+        var save = typeof(AgentWorkbench).GetMethod("SaveWizardDraftAsync", PageMembers, null, Type.EmptyTypes, null)!;
+        var gate = Assert.IsType<SemaphoreSlim>(GetPageField("_draftFileOperation").GetValue(page.Instance));
+        Task savePending = Task.CompletedTask;
+        Task initializePending = Task.CompletedTask;
+        await gate.WaitAsync();
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                savePending = Assert.IsAssignableFrom<Task>(save.Invoke(page.Instance, null));
+            });
+            initializePending = await StartWizardActionAsync(page, "Initialize run");
+            page.WaitForAssertion(() =>
+                Assert.Equal(AgentRunInitializePhase.Initializing, session.Draft!.Value.Fields.InitializePhase));
+        }
+        finally
+        {
+            gate.Release();
+            await Task.WhenAll(savePending, initializePending).WaitAsync(WorkbenchLoadTimeout);
+        }
+
+        Assert.Equal(revision, session.DraftRevision);
+        Assert.Equal(1, agent.InitializeRequests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitializeWizard_FailedRecovery_BlocksReplacementAndCanRetryOrCancel(bool cancel)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        var path = DraftPath;
+        agent.InitializeOverride = (context, _) =>
+        {
+            Directory.CreateDirectory(path);
+            return Task.FromResult(new AgentRunInitializationResult(AgentRunInitializationKind.NotCreated, null,
+                AgentWorkbenchOutcome.Rejected, "Try again.", context.OperationId, false));
+        };
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+        page.WaitForAssertion(() => Assert.Contains("Your draft could not be saved.", page.Markup));
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+        page.Render();
+        page.WaitForAssertion(() =>
+        {
+            Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled"));
+            Assert.True(FindButton(page, "New run").HasAttribute("disabled"));
+            Assert.Contains("Your current draft is not saved yet. Reopen it and fix the problem, or cancel it, before opening another.", page.Markup);
+        });
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+        Assert.Same(original, session.Draft!.Value.Fields);
+        ClickAndWait(FindButton(page, "Reopen draft"));
+
+        if (cancel)
+        {
+            ClickAndWait(FindButton(page, "Cancel"));
+            page.WaitForAssertion(() => Assert.False(FindButton(page, "New run").HasAttribute("disabled")));
+            Assert.Null(session.Draft);
+            Directory.Delete(path);
+            return;
+        }
+
+        Directory.Delete(path);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.NotCreated, null, AgentWorkbenchOutcome.Rejected,
+            "Try again.", context.OperationId, false));
+        ClickAndWait(FindButton(page, "Initialize run"));
+        page.WaitForAssertion(() => Assert.Equal(2, agent.InitializeRequests));
+        Assert.True(File.Exists(path));
+        Assert.DoesNotContain("This draft was removed in another window.", page.Markup);
+    }
+
+    [Fact]
+    public async Task Library_PendingUnknownDraft_ResumeHandlerRefusesDifferentDraft()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        ClickAndWait(FindButton(page, "Initialize run"));
+        ClickAndWait(FindButton(page, "Open run library"));
+        page.WaitForAssertion(() => Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled")));
+
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+
+        Assert.Same(original, session.Draft!.Value.Fields);
+        Assert.False(session.SetupVisible);
+    }
+
+    /// <summary>Checks that the library prioritizes an unknown initialization result over an earlier save failure.</summary>
+    [Fact]
+    public async Task Library_UnknownInitializeResult_TakesPrecedenceOverSaveFailure()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var other = await SeedDraftAsync("another deck");
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        session.DraftSaveFailed = true;
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+        Assert.True(session.DraftSaveFailed);
+        ClickAndWait(FindButton(page, "Open run library"));
+
+        Assert.Contains("Finish or cancel the draft whose run could not be confirmed before opening another.", page.Markup);
+        Assert.DoesNotContain("Your current draft is not saved yet.", page.Markup);
+        Assert.DoesNotContain("Reopen draft", page.Markup);
+        page.WaitForAssertion(() => Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled")));
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+        Assert.False(FindButton(page, "New run").HasAttribute("disabled"));
+
+        ClickAndWait(FindButton(page, "New run"));
+        Assert.Contains("Step 4 of 4", page.Markup);
+        Assert.Same(original, session.Draft!.Value.Fields);
+    }
+
+    /// <summary>Checks that an unsaved new draft cannot be replaced and can be reopened from the library.</summary>
+    [Fact]
+    public async Task Library_FirstDraftSaveFailure_BlocksReplacementAndReopensWizard()
+    {
+        var other = await SeedDraftAsync("another deck");
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        var path = DraftPath;
+        Directory.CreateDirectory(path);
+        await EditWizardSourceAsync(page);
+        Assert.True(session.DraftSaveFailed);
+        Assert.False(File.Exists(path));
+        Assert.NotEqual(other, session.DraftId);
+
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+        page.Render();
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "LoadSavedDraftAsync"));
+        page.Render();
+        Assert.True(FindButton(page, "New run").HasAttribute("disabled"));
+        Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled"));
+        await page.InvokeAsync(() =>
+        {
+            typeof(AgentWorkbench).GetMethod("ShowSetup", PageMembers)!.Invoke(page.Instance, null);
+        });
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+        Assert.Same(original, session.Draft!.Value.Fields);
+        Assert.False(session.SetupVisible);
+
+        ClickAndWait(FindButton(page, "Reopen draft"));
+        Assert.Contains("Step 1 of 4", page.Markup);
+        Assert.Same(original, session.Draft!.Value.Fields);
+        Directory.Delete(path);
+    }
+
+    /// <summary>Checks that keeping a removed draft saves immediately and protects the draft if saving fails.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Wizard_KeepWorking_RecreatesRemovedDraftOrBlocksReplacement(bool failSave)
+    {
+        var agent = Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value;
+        var path = DraftPath;
+        File.Delete(path);
+        ClickAndWait(FindButton(page, "Initialize run"));
+        Assert.Contains("This draft was removed in another window.", page.Markup);
+        Assert.Equal(0, agent.InitializeRequests);
+
+        if (failSave)
+        {
+            Directory.CreateDirectory(path);
+        }
+
+        ClickAndWait(FindButton(page, "Keep working"));
+        if (failSave)
+        {
+            Assert.True(session.DraftSaveFailed);
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+            page.Render();
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "LoadSavedDraftAsync"));
+            page.Render();
+            Assert.True(FindButton(page, "New run").HasAttribute("disabled"));
+            Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled"));
+            await page.InvokeAsync(() =>
+            {
+                typeof(AgentWorkbench).GetMethod("ShowSetup", PageMembers)!.Invoke(page.Instance, null);
+            });
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+            Assert.Same(original.Fields, session.Draft!.Value.Fields);
+            Assert.False(session.SetupVisible);
+            ClickAndWait(FindButton(page, "Reopen draft"));
+            Assert.Contains("Step 4 of 4", page.Markup);
+            Directory.Delete(path);
+        }
+        else
+        {
+            Assert.True(File.Exists(path));
+            var saved = Assert.IsType<AgentRunDraftFile>(
+                await Services.GetRequiredService<AgentRunDraftStorage>().LoadAsync(session.DraftId, default));
+            Assert.Equal(original.Step, saved.Step);
+            Assert.Equal(original.Fields.Source, saved.Fields.Source);
+            Assert.NotNull(saved.Fields.Import);
+        }
+
+        ClickAndWait(FindButton(page, "Initialize run"));
+        Assert.Equal(1, agent.InitializeRequests);
+        Assert.Null(session.Draft);
+    }
+
+    /// <summary>Checks that resuming the current draft reveals a newer version saved by another session.</summary>
+    [Fact]
+    public async Task Library_ResumingCurrentDraftWithNewerFile_ShowsConflict()
+    {
+        Connect(AgentMode.Tune);
+        var page = OpenReviewedDraft();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value;
+        var revision = session.DraftRevision;
+        var storage = Services.GetRequiredService<AgentRunDraftStorage>();
+        var result = await storage.SaveAsync(session.DraftId, Guid.NewGuid(), revision, false, false,
+            original.Fields, original.Step, default);
+        Assert.True(result.Counter > revision.Counter);
+
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+        page.Render();
+        page.WaitForAssertion(() => Assert.False(FindButton(page, "Resume draft").HasAttribute("disabled")));
+        ClickAndWait(FindButton(page, "Resume draft"));
+
+        Assert.Same(original.Fields, session.Draft!.Value.Fields);
+        Assert.Contains("This draft was changed in another window.", page.Markup);
+        Assert.NotNull(FindButton(page, "Keep mine"));
+        Assert.NotNull(FindButton(page, "Load the other version"));
+    }
+
+    [Fact]
+    public async Task DraftDeck_ResumingCurrentDraftDuringImport_PreservesAndSavesResult()
+    {
+        var agent = Connect(AgentMode.Tune);
+        var completion = new TaskCompletionSource<AgentWorkbenchResult<AgentRunSpecDraft>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.DraftOverride = _ => completion.Task;
+        var page = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page);
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        var pending = await StartWizardActionAsync(page, "Draft deck");
+        try
+        {
+            page.WaitForAssertion(() => Assert.True(original.IsDrafting));
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+            page.Render();
+            page.WaitForAssertion(() => Assert.NotNull(FindButton(page, "Resume draft")));
+            ClickAndWait(FindButton(page, "Resume draft"));
+            Assert.Same(original, session.Draft!.Value.Fields);
+            await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+        }
+        finally
+        {
+            completion.TrySetResult(AgentRunSetupWizardTests.SuccessfulDraft());
+            await pending;
+        }
+
+        var saved = await Services.GetRequiredService<AgentRunDraftStorage>().LoadAsync(DraftId, default);
+        Assert.NotNull(saved?.Fields.Import);
+        Assert.NotNull(original.Import);
+    }
+
+    [Fact]
+    public async Task Library_UnreadableResumeAndFailedDiscard_KeepRowAndSuccessfulRetryClearsError()
+    {
+        var id = await SeedDraftAsync("another deck");
+        var path = PathForDraft(id);
+        var page = Render<AgentWorkbench>();
+        page.WaitForAssertion(() => Assert.NotNull(FindButton(page, "Resume draft")));
+
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+        ClickAndWait(FindButton(page, "Resume draft"));
+        Assert.Contains("The saved draft could not be opened. Try again.", page.Markup);
+        Assert.NotNull(FindButton(page, "Resume draft"));
+        ClickAndWait(FindButton(page, "Discard draft"));
+        Assert.Contains("The saved draft could not be discarded. Try again.", page.Markup);
+
+        Directory.Delete(path);
+        ClickAndWait(FindButton(page, "Discard draft"));
+        Assert.DoesNotContain("The saved draft could not be discarded. Try again.", page.Markup);
+        Assert.DoesNotContain("Resume draft", page.Markup);
+    }
+
+    [Fact]
+    public async Task Wizard_KeepMineUpdatesRevisionForTwoSubsequentSaves()
+    {
+        var first = Render<AgentWorkbench>();
+        ClickAndWait(FindButton(first, "New run"));
+        await EditWizardSourceAsync(first);
+        var path = DraftPath;
+        using var otherTab = new AgentWorkbenchPageTests(DraftDirectory);
+        var second = otherTab.Render<AgentWorkbench>();
+        second.WaitForAssertion(() => Assert.NotNull(FindButton(second, "Resume draft")));
+        ClickAndWait(FindButton(second, "Resume draft"));
+        await EditWizardSourceAsync(first, "https://archidekt.com/decks/456");
+        await EditWizardSourceAsync(second, "https://archidekt.com/decks/789");
+        ClickAndWait(FindButton(second, "Keep mine"));
+
+        const string next = "https://archidekt.com/decks/112";
+        await EditWizardSourceAsync(second, next);
+        Assert.Contains(next, await File.ReadAllTextAsync(path));
+        const string last = "https://archidekt.com/decks/113";
+        await EditWizardSourceAsync(second, last);
+        var latest = await File.ReadAllTextAsync(path);
+        Assert.Contains(last, latest);
+        await EditWizardSourceAsync(first, "https://archidekt.com/decks/114");
+        Assert.Contains("This draft was changed in another window.", first.Markup);
+        Assert.Equal(latest, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
+    public async Task InitializeWizard_AfterDisposal_DoesNotPublishPreparation()
+    {
+        Connect(AgentMode.Tune);
+        var page = OpenReviewedDraft();
+        var component = page.Instance;
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var notifications = 0;
+        session.DraftPreparationChanged += () => notifications++;
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        await InvokePageTask(component, "InitializeWizardAsync",
+            DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests.InitializeRequest());
+
+        Assert.Equal(0, notifications);
+    }
+
+    [Fact]
+    public async Task Wizard_ResumedDraftWithDefaultRevision_SaveRefusesToRecreateRemovedFile()
+    {
+        Directory.CreateDirectory(DraftFolder);
+        var path = PathForDraft(Guid.NewGuid());
+        var snapshot = AgentRunDraftSnapshot.Capture(new AgentRunDraftState(), 1) with
+        {
+            Version = 1,
+            SavedAtUtc = DateTimeOffset.UnixEpoch
+        };
+        await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(snapshot));
+        var page = Render<AgentWorkbench>();
+        page.WaitForAssertion(() => Assert.NotNull(FindButton(page, "Resume draft")));
+        ClickAndWait(FindButton(page, "Resume draft"));
+        File.Delete(path);
+
+        await EditWizardSourceAsync(page);
+
+        page.WaitForAssertion(() => Assert.Contains("This draft was removed in another window.", page.Markup));
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task InitializeWizard_UnknownConflict_DoesNotOfferLoadOtherVersion()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        ClickAndWait(FindButton(page, "Initialize run"));
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var storage = Services.GetRequiredService<AgentRunDraftStorage>();
+        await storage.SaveAsync(DraftId, Guid.NewGuid(), session.DraftRevision, true, false,
+            new AgentRunDraftState(), 1, default);
+        await page.InvokeAsync(() => Services.GetRequiredService<AgentRunSetupCoordinator>().RecordLibraryCheck(true));
+
+        var request = DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests.InitializeRequest();
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "InitializeWizardAsync", request));
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("This draft was changed in another window.", page.Markup);
+            Assert.DoesNotContain("Load the other version", page.Markup);
+        });
+        Assert.Equal(1, agent.InitializeRequests);
+    }
+
+    [Fact]
+    public async Task InitializeWizard_DisposedBetweenFileDeletionAndDispatch_StillRecoversFailedDraft()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.NotCreated, null, AgentWorkbenchOutcome.Rejected,
+            "Try again.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        var path = DraftPath;
+        var request = DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests.InitializeRequest();
+        var gate = Assert.IsType<SemaphoreSlim>(typeof(AgentRunDraftStorage).GetField("FileOperations",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null));
+        var continuation = new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task pending = Task.CompletedTask;
+        await gate.WaitAsync();
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                var rendererContext = SynchronizationContext.Current!;
+                SynchronizationContext.SetSynchronizationContext(new PauseFirstPostContext(rendererContext, continuation));
+                try
+                {
+                    pending = InvokePageTask(page.Instance, "InitializeWizardAsync", request);
+                }
+                finally
+                {
+                    SynchronizationContext.SetSynchronizationContext(rendererContext);
+                }
+            });
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        // The file operation finishes before its continuation can dispatch Initialize.
+        var resume = await continuation.Task.WaitAsync(WorkbenchLoadTimeout);
+        try
+        {
+            Assert.False(File.Exists(path));
+            Assert.Equal(0, agent.InitializeRequests);
+            await this.DisposeComponentsOnDispatcherAsync();
+        }
+        finally
+        {
+            resume();
+            await pending.WaitAsync(WorkbenchLoadTimeout);
+        }
+
+        Assert.Equal(1, agent.InitializeRequests);
+        Assert.True(File.Exists(path));
+    }
+
+    private sealed class PauseFirstPostContext(SynchronizationContext rendererContext, TaskCompletionSource<Action> first)
+        : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            if (!first.TrySetResult(() => rendererContext.Post(callback, state)))
+            {
+                rendererContext.Post(callback, state);
+            }
+        }
+    }
+
     private IRenderedComponent<AgentWorkbench> OpenReviewedDraft()
     {
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
-        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
-        FindButton(page, "Draft deck").Click();
-        FindButton(page, "Continue").Click();
+        ClickAndWait(FindButton(page, "New run"));
+        EditWizardSourceAsync(page).WaitAsync(WorkbenchLoadTimeout).GetAwaiter().GetResult();
+        ClickAndWait(FindButton(page, "Draft deck"));
+        ClickAndWait(FindButton(page, "Continue"));
         page.Find("select").Change("Trim");
-        FindButton(page, "Continue").Click();
-        FindButton(page, "Continue").Click();
+        ClickAndWait(FindButton(page, "Continue"));
+        ClickAndWait(FindButton(page, "Continue"));
         return page;
     }
 
@@ -1612,34 +3017,35 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public void InitializeRun_NotConnected_KeepsReviewedDraft()
+    public async Task InitializeRun_NotConnected_KeepsReviewedDraft()
     {
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         var agent = Connect(AgentMode.Tune);
         agent.DisconnectInitialize = true;
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         const string url = "https://archidekt.com/decks/123";
-        page.Find("input[type=url]").Input(url);
-        FindButton(page, "Draft deck").Click();
-        FindButton(page, "Continue").Click();
+        await page.Find("input[type=url]").TriggerEventAsync("oninput", new ChangeEventArgs { Value = url })
+            .WaitAsync(WorkbenchLoadTimeout);
+        ClickAndWait(FindButton(page, "Draft deck"));
+        ClickAndWait(FindButton(page, "Continue"));
         page.Find("select").Change("Trim");
-        FindButton(page, "Continue").Click();
-        FindButton(page, "Continue").Click();
-        FindButton(page, "Initialize run").Click();
+        ClickAndWait(FindButton(page, "Continue"));
+        ClickAndWait(FindButton(page, "Continue"));
+        ClickAndWait(FindButton(page, "Initialize run"));
 
         Assert.Contains("not connected", page.Find("[role='alert']").TextContent);
         Assert.DoesNotContain("not connected", page.Find("[role='status'][aria-live='polite']").TextContent);
         Assert.Contains("Review run policy", page.Markup);
         Assert.Contains("No run was created. Fix the problem shown above, then select Initialize run again.", page.Markup);
         Assert.False(FindButton(page, "Initialize run").HasAttribute("disabled"));
-        FindButton(page, "Initialize run").Click();
+        ClickAndWait(FindButton(page, "Initialize run"));
         Assert.Equal(2, agent.InitializeRequests);
-        FindButton(page, "Back").Click();
-        FindButton(page, "Back").Click();
-        FindButton(page, "Back").Click();
+        ClickAndWait(FindButton(page, "Back"));
+        ClickAndWait(FindButton(page, "Back"));
+        ClickAndWait(FindButton(page, "Back"));
         Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
-        FindButton(page, "Draft deck").Click();
+        ClickAndWait(FindButton(page, "Draft deck"));
         Assert.DoesNotContain("not connected", page.Find("[role='status'][aria-live='polite']").TextContent);
         Assert.Contains("not connected", page.Find("[role='alert']").TextContent);
     }
@@ -1650,7 +3056,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     [InlineData("", false)]
     [InlineData("   ", false)]
     [InlineData("made-up-private/deckflow-key.txt", true)]
-    public void Review_KeyFileSetting_ShowsNoticeWithoutPath(string? keyFile, bool showsNotice)
+    public async Task Review_KeyFileSetting_ShowsNoticeWithoutPath(string? keyFile, bool showsNotice)
     {
         if (keyFile is not null)
         {
@@ -1660,13 +3066,13 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         Connect(AgentMode.Tune);
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
-        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
-        FindButton(page, "Draft deck").Click();
-        FindButton(page, "Continue").Click();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page).WaitAsync(WorkbenchLoadTimeout);
+        ClickAndWait(FindButton(page, "Draft deck"));
+        ClickAndWait(FindButton(page, "Continue"));
         page.Find("select").Change("Trim");
-        FindButton(page, "Continue").Click();
-        FindButton(page, "Continue").Click();
+        ClickAndWait(FindButton(page, "Continue"));
+        ClickAndWait(FindButton(page, "Continue"));
 
         Assert.Contains("Before you initialize", page.Markup);
         const string notice = "Initialize may send this deck's card names to the DeckFlow API to find card categories.";
@@ -1678,7 +3084,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public void DraftDeck_JournalFailure_RendersOnceAndClearsOnSourceEdit()
+    public async Task DraftDeck_JournalFailure_RendersOnceAndClearsOnSourceEdit()
     {
         const string sentence = "The deck could not be imported.";
         var operationId = Guid.NewGuid();
@@ -1688,10 +3094,11 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var journal = Services.GetRequiredService<AgentCliFailureJournal>();
         journal.Record(new AgentCliFailure(sentence, "draft_failed", operationId, []));
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         const string url = "https://archidekt.com/decks/123";
-        page.Find("input[type=url]").Input(url);
-        FindButton(page, "Draft deck").Click();
+        await page.Find("input[type=url]").TriggerEventAsync("oninput", new ChangeEventArgs { Value = url })
+            .WaitAsync(WorkbenchLoadTimeout);
+        ClickAndWait(FindButton(page, "Draft deck"));
 
         Assert.Equal(2, page.Markup.Split(sentence, StringSplitOptions.None).Length);
         Assert.Contains("draft_failed", page.Find("[role='alert']").TextContent);
@@ -1713,10 +3120,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var agent = Connect(AgentMode.Tune);
         agent.DraftOverride = _ => throw new InvalidOperationException("The refused URL reached the run service.");
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         var field = page.Find("input[type=url]");
         field.Input("not-a-url");
-        FindButton(page, "Draft deck").Click();
+        ClickAndWait(FindButton(page, "Draft deck"));
 
         Assert.Equal("Deck source must be an HTTP or HTTPS URL.", page.Find("[role='alert']").TextContent);
         Assert.Contains("Check the deck source and select Draft deck again.", page.Markup);
@@ -1745,12 +3152,13 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var failure = new AgentCliFailure("Draft failed.", "draft_failed", operationId, []);
         Services.GetRequiredService<AgentCliFailureJournal>().Record(failure);
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         const string url = "https://archidekt.com/decks/123";
-        page.Find("input[type=url]").Input(url);
+        await page.Find("input[type=url]").TriggerEventAsync("oninput", new ChangeEventArgs { Value = url })
+            .WaitAsync(WorkbenchLoadTimeout);
 
         var pending = await StartWizardActionAsync(page, "Draft deck");
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
         if (!succeeds)
         {
             completion.SetResult(AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(operationId, failure.Sentence));
@@ -1785,12 +3193,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var agent = Connect(AgentMode.Tune);
         agent.DraftOverride = _ => throw new InvalidOperationException("The refused source reached the run service.");
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         page.Find("input[type=url]").Input("not-a-url");
-        FindButton(page, "Draft deck").Click();
+        ClickAndWait(FindButton(page, "Draft deck"));
         var draft = Services.GetRequiredService<AgentWorkbenchSessionState>().Draft!.Value.Fields;
         Assert.False(draft.IsDrafting);
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         var reopened = Render<AgentWorkbench>();
 
@@ -1811,11 +3219,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var agent = Connect(AgentMode.Tune);
         agent.DraftOverride = _ => completion.Task;
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
+        ClickAndWait(FindButton(page, "New run"));
         var wizard = page.Find("section[aria-labelledby='run-setup-heading']");
         Assert.Equal(@"Run root in use: C:\fake-runs", wizard.PreviousElementSibling!.TextContent.Trim());
         const string url = "https://archidekt.com/decks/123";
-        page.Find("input[type=url]").Input(url);
+        await page.Find("input[type=url]").TriggerEventAsync("oninput", new ChangeEventArgs { Value = url })
+            .WaitAsync(WorkbenchLoadTimeout);
         Task pending = Task.CompletedTask;
         await page.InvokeAsync(() =>
         {
@@ -2144,10 +3553,17 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         finally
         {
             agent.FinishCompletion.TrySetResult(AgentWorkbenchResult<AgentRunOutcome>.Succeeded(Guid.NewGuid(),
-                new() { SelectedRevisionId = agent.OlderRevisionId, IsFinalized = true }, "Finished"));
+                new()
+                {
+                    SelectedRevisionId = agent.OlderRevisionId,
+                    IsFinalized = true,
+                    Uncertainties = [$"Internal combo path for {Guid.NewGuid()}."]
+                }, "Finished"));
             await click;
         }
 
+        Assert.Equal("The finish record lists 1 open uncertainty.",
+            Assert.Single(coordinator.GetSnapshot(agent.RunId.ToString())!.FinishEvidenceGaps));
         Assert.Equal("Finished", page.Find("[role='status'][aria-live='polite']").TextContent);
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
         StubFocusInterop();
@@ -2406,13 +3822,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Theory]
-    [InlineData(null, false, DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Pass)]
-    [InlineData("Bracket evidence could not be verified.", false, DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Provisional)]
-    [InlineData(null, true, DeckFlow.Studio.Models.Agent.AgentDisplayStatus.Provisional)]
-    public async Task LoadRevisionExportAsync_ReopenedSelectedRevision_UsesStoredFinishEvidence(
-        string? uncertainty, bool unmetGoal, DeckFlow.Studio.Models.Agent.AgentDisplayStatus expected)
+    [InlineData(0, false, AgentDisplayStatus.Pass)]
+    [InlineData(1, false, AgentDisplayStatus.Provisional)]
+    [InlineData(3, false, AgentDisplayStatus.Provisional)]
+    [InlineData(0, true, AgentDisplayStatus.Provisional)]
+    public async Task LoadRevisionExportAsync_ReopenedSelectedRevision_UsesStudioFinishEvidenceText(
+        int uncertaintyCount, bool unmetGoal, AgentDisplayStatus expected)
     {
         const string unmetReason = "Deck count is below the target.";
+        var rawId = Guid.NewGuid().ToString();
         var agent = Connect(AgentMode.Tune);
         agent.HasFinalRevision = true;
         agent.RevisionGateStatus = AgentEvaluationGateStatus.Passed;
@@ -2422,7 +3840,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             IsFinalized = true,
             SelectedRevisionId = agent.CurrentRevisionId,
             StoppingReason = AgentEvaluationStoppingReason.Satisfied,
-            Uncertainties = uncertainty is null ? [] : [uncertainty]
+            Uncertainties = Enumerable.Repeat($"Combo paths for removal of {rawId} may be incomplete.", uncertaintyCount).ToArray()
         };
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         var runId = agent.RunId.ToString();
@@ -2440,9 +3858,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             Assert.NotNull(export);
             Assert.Equal(expected, export.Status);
             Assert.Equal(AgentEvaluationStoppingReason.Satisfied, export.StoppingReason);
-            if (uncertainty is not null)
+            if (uncertaintyCount > 0)
             {
-                Assert.Equal(uncertainty, Assert.Single(export.EvidenceGaps));
+                var expectedGap = uncertaintyCount == 1 ? "The finish record lists 1 open uncertainty."
+                    : $"The finish record lists {uncertaintyCount} open uncertainties.";
+                Assert.Equal(expectedGap, Assert.Single(export.EvidenceGaps));
+                var dialog = Render<ExportDialog>(parameters => parameters.Add(component => component.Revision, export));
+                Assert.Contains(expectedGap, dialog.Markup);
+                Assert.DoesNotContain(rawId, dialog.Markup);
+                Assert.DoesNotContain("Combo paths", dialog.Markup);
             }
             else
             {
@@ -2456,6 +3880,275 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
 
         Assert.Equal(1, agent.OutcomeRequests);
+    }
+
+    [Fact]
+    public async Task LoadAsync_OutcomeReadThrows_OpensWithUnreadableFinishEvidence()
+    {
+        using var logs = new FinishEvidenceLogger();
+        Services.AddLogging(builder => builder.AddProvider(logs));
+        var agent = ConnectWithFinalRevision();
+        agent.ThrowOnOutcomeRead = true;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+
+        Assert.NotNull(snapshot);
+        Assert.Null(snapshot.StoppingReason);
+        Assert.Equal("Finish evidence could not be read.", Assert.Single(snapshot.FinishEvidenceGaps));
+        logs.AssertWarning("Finish evidence read failed with exception type {ExceptionType}.",
+            new KeyValuePair<string, object?>("ExceptionType", nameof(InvalidOperationException)));
+    }
+
+    [Fact]
+    public async Task LoadAsync_OutcomeReadFails_RetriesAtNextOpenOnly()
+    {
+        var agent = ConnectWithFinalRevision();
+        var outcome = agent.StoredOutcome;
+        agent.StoredOutcome = null;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+
+        var firstOpen = await coordinator.LoadAsync(runId);
+        Assert.NotNull(firstOpen);
+        Assert.Null(firstOpen.StoppingReason);
+
+        agent.StoredOutcome = outcome;
+        for (var poll = 0; poll < 3; poll++)
+        {
+            var refreshed = await coordinator.RefreshAfterFirstActionAsync(runId, CancellationToken.None);
+            Assert.NotNull(refreshed);
+            Assert.Null(refreshed.StoppingReason);
+        }
+        Assert.Equal(1, agent.OutcomeRequests);
+
+        var reopened = await coordinator.LoadAsync(runId);
+        Assert.NotNull(reopened);
+        Assert.Equal(2, agent.OutcomeRequests);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, reopened.StoppingReason);
+        Assert.Empty(reopened.FinishEvidenceGaps);
+    }
+
+    [Fact]
+    public async Task LoadAsync_ComparisonArrivesDuringOutcomeRead_PreservesComparison()
+    {
+        var agent = ConnectWithFinalRevision();
+        agent.HasFinalRevision = false;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        var initial = await coordinator.LoadAsync(runId);
+        Assert.NotNull(initial);
+        Assert.Empty(initial.Comparisons);
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<AgentWorkbenchResult<AgentRunOutcome>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.OutcomeReader = (_, token) =>
+        {
+            started.TrySetResult();
+            return release.Task.WaitAsync(token);
+        };
+        agent.HasFinalRevision = true;
+        var loading = coordinator.LoadAsync(runId);
+        var outcome = Assert.IsType<AgentRunOutcome>(agent.StoredOutcome);
+        Task<string> comparing;
+        try
+        {
+            await started.Task.WaitAsync(FirstActionTestTimeout);
+            comparing = coordinator.CompareAsync(initial, agent.OlderRevisionId.ToString());
+            Assert.Single(coordinator.GetSnapshot(runId)!.Comparisons);
+            Assert.False(loading.IsCompleted);
+        }
+        finally
+        {
+            release.TrySetResult(AgentWorkbenchResult<AgentRunOutcome>.Succeeded(Guid.NewGuid(), outcome, "Loaded finish evidence."));
+        }
+
+        var loaded = await loading.WaitAsync(FirstActionTestTimeout);
+        await comparing.WaitAsync(FirstActionTestTimeout);
+        Assert.NotNull(loaded);
+        Assert.Single(loaded.Comparisons);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, loaded.StoppingReason);
+    }
+
+    [Theory]
+    [InlineData(AgentEvaluationGateStatus.Failed, AgentDisplayStatus.Fail)]
+    [InlineData(AgentEvaluationGateStatus.Unknown, AgentDisplayStatus.Provisional)]
+    public async Task LoadRevisionExportAsync_OtherRevisionWithNonPassingGate_UsesGateStatus(
+        AgentEvaluationGateStatus gate, AgentDisplayStatus expected)
+    {
+        var agent = ConnectWithFinalRevision();
+        agent.RevisionGateStatus = gate;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+        Assert.Equal(agent.OlderRevisionId, snapshot.SelectedFinalRevisionId);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.HistoricalRevisionId.ToString(), CancellationToken.None);
+
+        Assert.NotNull(export);
+        Assert.Equal(expected, export.Status);
+    }
+
+    [Theory]
+    [InlineData(AgentEvaluationGateStatus.Passed, false, false, AgentDisplayStatus.Pass)]
+    [InlineData(AgentEvaluationGateStatus.Passed, true, false, AgentDisplayStatus.Provisional)]
+    [InlineData(AgentEvaluationGateStatus.Unknown, false, false, AgentDisplayStatus.Provisional)]
+    [InlineData(AgentEvaluationGateStatus.Failed, false, false, AgentDisplayStatus.Fail)]
+    [InlineData(AgentEvaluationGateStatus.Passed, false, true, AgentDisplayStatus.Fail)]
+    [InlineData(null, false, true, AgentDisplayStatus.Fail)]
+    [InlineData(null, false, false, AgentDisplayStatus.Unknown)]
+    public async Task LoadRevisionExportAsync_IdenticalCurrentAndHistoricalFacts_ReturnSameStatus(
+        AgentEvaluationGateStatus? gate, bool provisionalTool, bool rejected, AgentDisplayStatus expected)
+    {
+        var agent = ConnectWithFinalRevision();
+        agent.RevisionGateStatus = gate;
+        agent.RevisionDecision = rejected ? AgentEvaluationDecision.Rejected : AgentEvaluationDecision.Accepted;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+        if (provisionalTool)
+        {
+            snapshot = snapshot with
+            {
+                Evidence = [new("Bracket", AgentProvider.Scryfall, agent.OlderRevisionId,
+                    default, default, default, false, default, true)]
+            };
+        }
+
+        var revisionId = agent.OlderRevisionId.ToString();
+        var current = DeckFlow.Studio.Models.Agent.AgentRevisionExport.FromSnapshot(snapshot with { CurrentRevisionId = revisionId });
+        var historical = await coordinator.LoadRevisionExportAsync(snapshot, revisionId, CancellationToken.None);
+
+        Assert.NotNull(current);
+        Assert.NotNull(historical);
+        Assert.Equal(expected, current.Status);
+        Assert.Equal(current.Status, historical.Status);
+        Assert.Equal(current.EvidenceGaps.ToArray(), historical.EvidenceGaps.ToArray());
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_HistoricalRevisionIsNotSelectedFinal_ReturnsProvisional()
+    {
+        var agent = ConnectWithFinalRevision();
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.HistoricalRevisionId.ToString(), CancellationToken.None);
+
+        Assert.NotNull(export);
+        Assert.Equal(AgentDisplayStatus.Provisional, export.Status);
+        Assert.Null(export.StoppingReason);
+        Assert.Empty(export.EvidenceGaps);
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_HistoricalFinalRevisionWithFinishGap_ReturnsProvisional()
+    {
+        var agent = ConnectWithFinalRevision();
+        agent.StoredOutcome = agent.StoredOutcome! with { Uncertainties = ["Internal diagnostic"] };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.OlderRevisionId.ToString(), CancellationToken.None);
+
+        Assert.NotNull(export);
+        Assert.Equal(AgentDisplayStatus.Provisional, export.Status);
+        Assert.Equal("The finish record lists 1 open uncertainty.", Assert.Single(export.EvidenceGaps));
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_HistoricalFinalRevisionWithUnmetGoal_ReturnsProvisional()
+    {
+        var agent = ConnectWithFinalRevision();
+        agent.UnmetRequirements = [new() { Kind = AgentGoalKind.DeckCount, Reason = "Deck count below target." }];
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.OlderRevisionId.ToString(), CancellationToken.None);
+
+        Assert.NotNull(export);
+        Assert.Equal(AgentDisplayStatus.Provisional, export.Status);
+        Assert.Contains("Deck count below target.", Assert.Single(export.UnmetGoals));
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_SelectedFinalRevisionChanges_DoesNotReuseFinishFacts()
+    {
+        var agent = ConnectWithFinalRevision();
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var runId = agent.RunId.ToString();
+        var first = await coordinator.LoadAsync(runId);
+        Assert.NotNull(first);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, first.StoppingReason);
+
+        agent.SelectedRevisionOverride = agent.HistoricalRevisionId;
+        agent.StoredOutcome = null;
+        var snapshot = await coordinator.RefreshAfterFirstActionAsync(runId, CancellationToken.None);
+        Assert.NotNull(snapshot);
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.HistoricalRevisionId.ToString(), CancellationToken.None);
+
+        Assert.Equal(2, agent.OutcomeRequests);
+        Assert.NotNull(export);
+        Assert.Equal(AgentDisplayStatus.Provisional, export.Status);
+        Assert.Null(export.StoppingReason);
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_AnotherRunSharesSelectedRevision_DoesNotReuseFinishFacts()
+    {
+        var agent = ConnectWithFinalRevision();
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var first = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(first);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, first.StoppingReason);
+
+        var otherRunId = Guid.NewGuid();
+        agent.AdditionalRunId = otherRunId;
+        agent.StoredOutcome = null;
+        var snapshot = await coordinator.LoadAsync(otherRunId.ToString());
+        Assert.NotNull(snapshot);
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.OlderRevisionId.ToString(), CancellationToken.None);
+
+        Assert.Equal(2, agent.OutcomeRequests);
+        Assert.NotNull(export);
+        Assert.Equal(AgentDisplayStatus.Provisional, export.Status);
+        Assert.Null(export.StoppingReason);
+    }
+
+    [Fact]
+    public async Task LoadRevisionExportAsync_OutcomeSelectsDifferentRevision_DoesNotUseItsFinishFacts()
+    {
+        var agent = ConnectWithFinalRevision();
+        agent.StoredOutcome = agent.StoredOutcome! with { SelectedRevisionId = agent.CurrentRevisionId };
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = await coordinator.LoadAsync(agent.RunId.ToString());
+        Assert.NotNull(snapshot);
+
+        var export = await coordinator.LoadRevisionExportAsync(snapshot, agent.OlderRevisionId.ToString(), CancellationToken.None);
+
+        Assert.NotNull(export);
+        Assert.Equal(AgentDisplayStatus.Provisional, export.Status);
+        Assert.Null(export.StoppingReason);
+        Assert.Equal("Finish evidence could not be read.", Assert.Single(export.EvidenceGaps));
+    }
+
+    private FakeAgentServices ConnectWithFinalRevision()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.HasFinalRevision = true;
+        agent.SelectedRevisionOverride = agent.OlderRevisionId;
+        agent.RevisionGateStatus = AgentEvaluationGateStatus.Passed;
+        agent.StoredOutcome = new()
+        {
+            IsFinalized = true,
+            SelectedRevisionId = agent.OlderRevisionId,
+            StoppingReason = AgentEvaluationStoppingReason.Satisfied
+        };
+        return agent;
     }
 
     [Fact]
@@ -3138,15 +4831,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     /// <summary>Checks that every wizard pool option uses its shared display label.</summary>
     [Fact]
-    public void CandidatePool_TuneOptions_UseSharedDisplayText()
+    public async Task CandidatePool_TuneOptions_UseSharedDisplayText()
     {
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
         Connect(AgentMode.Tune);
         var page = Render<AgentWorkbench>();
-        FindButton(page, "New run").Click();
-        page.Find("input[type=url]").Input("https://archidekt.com/decks/123");
-        FindButton(page, "Draft deck").Click();
-        FindButton(page, "Continue").Click();
+        ClickAndWait(FindButton(page, "New run"));
+        await EditWizardSourceAsync(page).WaitAsync(WorkbenchLoadTimeout);
+        ClickAndWait(FindButton(page, "Draft deck"));
+        ClickAndWait(FindButton(page, "Continue"));
 
         var options = page.Find("option[value='OriginalOnly']").ParentElement!.QuerySelectorAll("option");
         Assert.Equal(4, options.Length);
@@ -3771,7 +5464,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         OpenRun(agent.RunId.ToString());
         Assert.True(clock.IsTimerArmedAt(deadline));
 
-        await DisposeComponentsAsync();
+        await this.DisposeComponentsOnDispatcherAsync();
 
         Assert.False(clock.IsTimerArmedAt(deadline));
         Assert.Null(Record.Exception(() => clock.Advance(delay + TimeSpan.FromTicks(1))));
@@ -4264,7 +5957,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("Step 1 of 4", page.Markup));
         Assert.False(clock.IsTimerArmedAt(deadline));
 
-        FindButton(page, "Cancel").Click();
+        ClickAndWait(FindButton(page, "Cancel"));
         page.WaitForAssertion(() => Assert.Equal("Run library", page.Find("#run-library-heading").TextContent));
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}");
 
@@ -4300,6 +5993,24 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         await page.InvokeAsync(() => clock.Advance(newDelay - oldDelay));
         Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+    }
+
+    [Fact]
+    public void RunLimitBanner_InitializePending_DisablesStartAndExplainsWhy()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.Deadline = clock.GetUtcNow().AddMinutes(-1);
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        session.Draft = (new AgentRunDraftState { InitializePhase = AgentRunInitializePhase.Initializing }, 4);
+        var page = OpenRun(agent.RunId.ToString());
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains(page.FindAll("fieldset[disabled] .run-limit-banner button"),
+                button => button.TextContent == "Start a new run");
+            Assert.Contains("A run is being created. Wait for it to finish.", page.Markup);
+        });
     }
 
     /// <summary>Checks that starting from the banner resumes the existing wizard step.</summary>
@@ -4363,6 +6074,27 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     private static readonly TimeSpan WorkbenchLoadTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>Checks that the run-limit action returns to an open wizard from a selected run.</summary>
+    [Fact]
+    public void RunLimitBanner_AlreadyOpenWizard_NavigatesBackToItsStep()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.Deadline = clock.GetUtcNow().AddMinutes(-1);
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = new AgentRunDraftState();
+        session.Draft = (draft, 2);
+        session.SetupVisible = true;
+        StubFocusInterop();
+        var page = OpenRun(agent.RunId.ToString());
+
+        ClickAndWait(FindButton(page, "Start a new run"));
+
+        Assert.EndsWith("/agent-workbench", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Contains("Step 2 of 4", Render<AgentWorkbench>().Markup);
+        Assert.Same(draft, session.Draft?.Fields);
+    }
 
     private IRenderedComponent<AgentWorkbench> OpenRun(string runId)
     {
@@ -4487,6 +6219,8 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal int StatusRequests { get; private set; }
     internal bool StatusMissing { get; set; }
     internal bool HasFinalRevision { get; set; }
+    internal Guid? SelectedRevisionOverride { get; set; }
+    internal Guid? AdditionalRunId { get; set; }
     internal DateTimeOffset? Deadline { get; set; }
     internal AgentWorkbenchRunState? ReportedState { get; set; }
     internal AgentBudgetSnapshot? ReportedBudget { get; set; }
@@ -4522,7 +6256,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     {
         StatusRequests++;
         ReadRequests++;
-        Assert.Equal(RunId, runId);
+        Assert.True(runId == RunId || runId == AdditionalRunId);
         if (StatusMissing)
         {
             return Task.FromResult(new AgentWorkbenchResult<AgentRunStatus>
@@ -4534,7 +6268,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
 
         return Success(new AgentRunStatus
         {
-            RunId = RunId,
+            RunId = runId,
             Mode = mode,
             Pool = AgentPoolMode.OriginalOnly,
             KnowledgeSource = AgentProvider.ProductionCategories,
@@ -4545,7 +6279,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
             {
                 State = ReportedState ?? (HasFinalRevision ? AgentWorkbenchRunState.Finalized : AgentWorkbenchRunState.Active),
                 CurrentRevisionId = CurrentRevisionId,
-                SelectedRevisionId = HasFinalRevision ? CurrentRevisionId : null,
+                SelectedRevisionId = HasFinalRevision ? SelectedRevisionOverride ?? CurrentRevisionId : null,
                 UnmetRequirements = UnmetRequirements,
                 Deadline = Deadline ?? DateTimeOffset.UtcNow.AddDays(1),
                 Budget = ReportedBudget ?? new() { Observations = new(), Proposals = new(), AcceptedRevisions = new() }
@@ -4564,12 +6298,25 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     public AgentEvaluationGateStatus? RevisionGateStatus { get; set; } = AgentEvaluationGateStatus.Diagnostic;
     public IReadOnlyList<AgentUnmetRequirement> UnmetRequirements { get; set; } = [];
     public AgentRunOutcome? StoredOutcome { get; set; }
+    internal Func<Guid, CancellationToken, Task<AgentWorkbenchResult<AgentRunOutcome>>>? OutcomeReader { get; set; }
+    public bool ThrowOnOutcomeRead { get; set; }
+    public AgentEvaluationDecision RevisionDecision { get; set; } = AgentEvaluationDecision.Accepted;
     public int OutcomeRequests { get; private set; }
 
     public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
         CancellationToken cancellationToken = default)
     {
         OutcomeRequests++;
+        if (ThrowOnOutcomeRead)
+        {
+            throw new InvalidOperationException("Internal outcome read failure.");
+        }
+
+        if (OutcomeReader is { } read)
+        {
+            return read(runId, cancellationToken);
+        }
+
         return StoredOutcome is { } outcome ? Success(outcome)
             : Task.FromResult(AgentWorkbenchResult<AgentRunOutcome>.ExecutionFailure(Guid.NewGuid(), "Finish evidence could not be read."));
     }
@@ -4595,7 +6342,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
             Decklist = RevisionDeck,
             Evaluation = new()
             {
-                Decision = AgentEvaluationDecision.Accepted,
+                Decision = RevisionDecision,
                 Reason = "Evaluation complete",
                 Goals = RevisionGoal is { } goal ? [goal] : [],
                 Gates = RevisionGateStatus is { } gate
@@ -4713,10 +6460,13 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal Func<AgentDraftRunSpecRequest, Task<AgentWorkbenchResult<AgentRunSpecDraft>>>? DraftOverride { get; set; }
 
     internal bool DisconnectInitialize { get; set; }
+    internal int DraftRequests { get; private set; }
+    internal AgentInitializeRunRequest? LastInitializeRequest { get; private set; }
 
     public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
         CancellationToken cancellationToken = default)
     {
+        DraftRequests++;
         if (DraftOverride is { } draft)
         {
             return draft(request);
@@ -4750,6 +6500,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
     {
         InitializeRequests++;
+        LastInitializeRequest = request;
         return InitializeOverride is { } initialize
             ? initialize(context, cancellationToken)
             : DisconnectInitialize

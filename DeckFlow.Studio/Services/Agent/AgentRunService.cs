@@ -1,6 +1,7 @@
 using System.Text;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using AgentRevisionExport = DeckFlow.Studio.Models.Agent.AgentRevisionExport;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -11,7 +12,6 @@ internal sealed class AgentRunService(
     AgentRunStoreReader reader,
     ILogger<AgentRunService> logger,
     IAgentCliRunner runner,
-    IAgentRunRootProbe rootProbe,
     IAgentHostEnvironment host,
     AgentCliLimits limits,
     AgentCliFailureLog failureLog,
@@ -137,6 +137,12 @@ internal sealed class AgentRunService(
             {
                 failureKind = AgentRunInitializationKind.NotCreated;
                 return RecordFailure(AgentWorkbenchOutcome.Cancelled, "Initialization was cancelled before the CLI started.", exception);
+            }
+
+            if (run.Completion == AgentCliCompletion.AlreadyRunning)
+            {
+                failureKind = AgentRunInitializationKind.NotCreated;
+                return RecordFailure(AgentWorkbenchOutcome.Rejected, "Another run is being created. Try again when it finishes.");
             }
 
             var parse = AgentCliEnvelopeParser.Parse(run, invocation);
@@ -350,28 +356,39 @@ internal sealed class AgentRunService(
     }
 
     /// <inheritdoc />
-    public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
+    public async Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         var operationId = Guid.NewGuid();
-        var state = reader.ReadRun(runId).Value;
-        if (state?.Finalization is { } final && state.Decisions.Any(decision =>
-            decision.Operation == AgentOperation.Finish && decision.RevisionId == final.SelectedRevisionId
-            && decision.EvidenceHashes.Count > 0))
+        string cause;
+        try
         {
-            var store = new AgentRunStore(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable),
-                rootProbe, timeProvider);
-            var read = store.BuildOutcome(runId.ToString("D"));
+            var read = await Task.Run(() => reader.ReadOutcome(runId), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            if (read.Value is { IsFinalized: true } outcome && outcome.SelectedRevisionId == final.SelectedRevisionId)
+            if (read.Value is { IsFinalized: true } outcome)
             {
-                return Task.FromResult(AgentWorkbenchResult<AgentRunOutcome>.Succeeded(operationId, outcome, "Loaded finish evidence."));
+                return AgentWorkbenchResult<AgentRunOutcome>.Succeeded(operationId, outcome, "Loaded finish evidence.");
             }
+
+            cause = read.Detail ?? read.Status.ToString();
+        }
+        catch (Exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            cause = AgentRunReadStatus.Unreadable.ToString();
+        }
+
+        try
+        {
+            logger.LogWarning("Finish evidence read failed for run {RunId} with cause {Cause}.", runId, cause);
+        }
+        catch (Exception)
+        {
+            // A logging provider failure must still leave the owner with a usable run.
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(AgentWorkbenchResult<AgentRunOutcome>.ExecutionFailure(operationId, "Finish evidence could not be read."));
+        return AgentWorkbenchResult<AgentRunOutcome>.ExecutionFailure(operationId, AgentRevisionExport.UnreadableFinishEvidence);
     }
 
     /// <inheritdoc />

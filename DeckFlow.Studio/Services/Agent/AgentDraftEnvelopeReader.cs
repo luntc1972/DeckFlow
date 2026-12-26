@@ -24,6 +24,7 @@ internal static class AgentDraftEnvelopeReader
                 {
                     Spec = value,
                     Warnings = envelope.Warnings,
+                    LegalityWarnings = ReadLegalityWarnings(data),
                     OwnerSettings = data.TryGetProperty("ownerSettings", out var settings) &&
                         settings.ValueKind == JsonValueKind.Array
                         ? settings.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
@@ -36,5 +37,73 @@ internal static class AgentDraftEnvelopeReader
         {
             return null;
         }
+    }
+
+    private static IReadOnlyList<AgentDraftLegalityNotice> ReadLegalityWarnings(JsonElement data)
+    {
+        if (!data.TryGetProperty("legalityWarnings", out var warnings) || warnings.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var notices = new List<AgentDraftLegalityNotice>();
+        foreach (var warning in warnings.EnumerateArray())
+        {
+            try
+            {
+                if (ReadLegalityWarning(warning) is { } notice)
+                {
+                    notices.Add(notice);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // An invalid JSON string must not discard the draft or its other notices.
+            }
+        }
+
+        return notices.AsReadOnly();
+    }
+
+    private static AgentDraftLegalityNotice? ReadLegalityWarning(JsonElement warning)
+    {
+        if (warning.ValueKind != JsonValueKind.Object ||
+            !warning.TryGetProperty("code", out var codeValue) || codeValue.ValueKind != JsonValueKind.String ||
+            codeValue.GetString() is not { } code || string.IsNullOrWhiteSpace(code) ||
+            !warning.TryGetProperty("cards", out var cards) || cards.ValueKind != JsonValueKind.Array ||
+            !warning.TryGetProperty("count", out var countValue) || countValue.ValueKind != JsonValueKind.Number ||
+            !countValue.TryGetInt32(out var count) || count < cards.GetArrayLength() ||
+            cards.EnumerateArray().Any(card => card.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(card.GetString())))
+        {
+            return null;
+        }
+
+        long? total = null;
+        if (warning.TryGetProperty("total", out var totalValue))
+        {
+            if (totalValue.ValueKind != JsonValueKind.Number || !totalValue.TryGetInt64(out var size) || size < 0)
+            {
+                return null;
+            }
+
+            total = size;
+        }
+
+        if ((code == "deck-size" && total is null) ||
+            (code == "commander-pair-not-legal" && cards.GetArrayLength() != 2) ||
+            (cards.GetArrayLength() == 0 && code is "commander-not-eligible" or "banned-in-commander"
+                or "not-legal-in-commander" or "outside-colour-identity" or "duplicate-cards" or "legality-unchecked"))
+        {
+            return null;
+        }
+
+        return new AgentDraftLegalityNotice
+        {
+            Code = code,
+            Cards = Array.AsReadOnly(cards.EnumerateArray().Select(card => card.GetString()!).ToArray()),
+            Count = count,
+            Total = total
+        };
     }
 }
