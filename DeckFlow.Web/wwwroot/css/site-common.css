@@ -917,10 +917,7 @@ summary:focus-visible,
     display: flex;
     align-items: center;
     gap: 0.65rem;
-    padding: 0.75rem 0;
-    border-width: 1px 0;
-    border-radius: 0;
-    background: transparent;
+    padding: 0.75rem 1.25rem;
   }
 
   .hub-hero__icon {
@@ -951,6 +948,17 @@ summary:focus-visible,
 
 .hub-headline .hub-hero {
   grid-area: 1 / 1;
+  border-color: var(--accent);
+  border-left-color: var(--accent-strong, var(--accent));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, var(--panel)) 0%, var(--panel) 100%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.hub-headline .hub-hero:hover,
+.hub-headline .hub-hero:focus-visible {
+  border-color: var(--focus, var(--accent-strong, var(--accent)));
+  box-shadow: 0 8px 24px rgba(26, 31, 46, 0.08), 0 0 0 1px color-mix(in srgb, var(--focus, var(--accent-strong, var(--accent))) 28%, transparent);
 }
 
 .hub-headline .hub-hero:not(.is-active) {
@@ -998,12 +1006,13 @@ summary:focus-visible,
 
 @media (min-width: 901px) {
   .hub-headline:has(.hub-headline__controls:not([hidden])) .hub-hero {
-    padding-right: calc(6 * 24px + 0.65rem);
+    padding-right: calc(6 * 24px + 1.15rem);
   }
 
   .hub-headline__controls {
     grid-area: 1 / 1;
     place-self: center end;
+    margin-right: 0.5rem;
     z-index: 1;
   }
 

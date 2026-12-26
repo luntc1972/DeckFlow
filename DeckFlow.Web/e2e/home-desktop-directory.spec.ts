@@ -514,6 +514,49 @@ flaggedTest.describe('headline rotation', () => {
     flaggedTest.describe('with two tools', () => {
       flaggedTest.use({ enabledTools: ['Deck Analysis', 'Cut Lab'] });
 
+      for (const theme of ['Classic', 'Dimir']) {
+        flaggedTest(`home headline matches phone card colours on desktop in ${theme}`, async ({ page }) => {
+          if (theme === 'Dimir') {
+            await page.context().addCookies([
+              { name: 'deckflow-theme', value: 'site-dimir.css', url: 'http://localhost:5173' },
+            ]);
+          }
+
+          await page.setViewportSize({ width: 390, height: 900 });
+          await page.goto('/');
+          const headline = page.locator('.hub-headline .hub-hero.is-active');
+          const readCardStyles = async () => {
+            await page.mouse.move(0, 0);
+            await expect(headline).toBeVisible();
+            // Allow the 120ms border and shadow transitions to settle after resizing.
+            await page.waitForTimeout(150);
+            return headline.evaluate((element) => {
+              const style = getComputedStyle(element);
+              return {
+                backgroundImage: style.backgroundImage,
+                borderTopColor: style.borderTopColor,
+                borderLeftColor: style.borderLeftColor,
+                borderLeftWidth: style.borderLeftWidth,
+                boxShadow: style.boxShadow,
+              };
+            });
+          };
+
+          const phoneStyles = await readCardStyles();
+          expect(phoneStyles.backgroundImage).not.toBe('none');
+
+          await page.setViewportSize({ width: 1280, height: 900 });
+          expect(await readCardStyles()).toEqual(phoneStyles);
+
+          const pause = page.locator('[data-headline-pause]');
+          await expect(pause).toBeVisible();
+          const [headlineBox, pauseBox] = await Promise.all([headline.boundingBox(), pause.boundingBox()]);
+          expect(headlineBox).not.toBeNull();
+          expect(pauseBox).not.toBeNull();
+          expect(headlineBox!.x + headlineBox!.width - (pauseBox!.x + pauseBox!.width)).toBeGreaterThanOrEqual(4);
+        });
+      }
+
       flaggedTest('a reload advances the headline', async ({ page }) => {
         await page.clock.install();
         await page.goto('/');
