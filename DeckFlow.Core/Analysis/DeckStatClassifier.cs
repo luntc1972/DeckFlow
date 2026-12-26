@@ -54,6 +54,7 @@ public static partial class DeckStatClassifier
             || rulesText.Contains("Add {", StringComparison.OrdinalIgnoreCase)
             || rulesText.Contains("search your library for a basic land", StringComparison.OrdinalIgnoreCase)
             || rulesText.Contains("search your library for up to", StringComparison.OrdinalIgnoreCase) && rulesText.Contains("land", StringComparison.OrdinalIgnoreCase)
+            || LandSearchClassifier.PutsTypedLandOntoBattlefield(rulesText)
             || rulesText.Contains("Treasure token", StringComparison.OrdinalIgnoreCase)
             || rulesText.Contains("create a Treasure", StringComparison.OrdinalIgnoreCase);
     }

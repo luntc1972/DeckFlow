@@ -312,11 +312,6 @@
   .hub-hero--primary {
     position: relative;
     padding-right: 3rem;
-    border-color: var(--accent);
-    border-left-color: var(--accent-strong, var(--accent));
-    background:
-      linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, var(--panel)) 0%, var(--panel) 100%);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
   }
 
   .hub-hero--primary::after {
@@ -329,12 +324,6 @@
     font-size: var(--fs-xl);
     line-height: 1;
     transform: translateY(-50%);
-  }
-
-  .hub-hero--primary:hover,
-  .hub-hero--primary:focus-visible {
-    border-color: var(--focus, var(--accent-strong, var(--accent)));
-    box-shadow: 0 8px 24px rgba(26, 31, 46, 0.08), 0 0 0 1px color-mix(in srgb, var(--focus, var(--accent-strong, var(--accent))) 28%, transparent);
   }
 
   .page-footer {

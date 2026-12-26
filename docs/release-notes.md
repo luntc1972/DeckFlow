@@ -8,6 +8,9 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Home page headline:** The headline now rotates through the available tools. Each visit starts on the next one, and it moves on every 8 seconds while the page stays open. It has a pause button and a dot for each tool, holds while you point at it or focus it, and does not rotate on its own when reduced motion is on. On desktop it now uses the same card colours as on phones.
+- **Ramp counts:** Farseek, Nature's Lore, Three Visits and other cards that put a land onto the battlefield by searching for a land type now count as ramp in the role tally and in Manabase. Decks running them show more ramp and may get a slightly lower land recommendation.
+- **CLI primer:** `tool primer` now sends the bracket's preset primer sections by default and accepts `--sections` to choose sections. Previously, its prompt listed no sections.
 - **Agent CLI:** Init creates the run even when it cannot confirm cards and reports missing printings, name mismatches, and failed lookups separately. Malformed run specs, budget files, and preview change sets name the input, include the JSON path and line when available, and list missing required root fields when available.
 - **Agent CLI:** Finish, model rollback, and finish reports use stored Spellbook evidence. An observed initial deck can qualify without a preview, and conflicting observations leave a package unverified unless a valid preview pin supplies evidence.
 - **Agent CLI:** A Tune proposal that adds the missing cards of a required package is now accepted as progress by itself. It was previously refused with `RevisionExplorationOnly`.
@@ -18,6 +21,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Cut Lab:** **Start over** in the results toolbar now clears the saved intake form. Previously the pasted deck came back on the fresh page.
 - **Cut Lab:** Cards that deal damage to a target creature or take control of a target permanent now count as Targeted interaction when no community tag covers them. So do removal effects whose text mentions your own permanents, such as Reaper King and Ram Through. No card loses the role.
 - **Category knowledge (SQLite):** The harvest-date backfill now picks the newest timestamp when a source's rows mix old and new timestamp formats.
+- **Cut Lab role floors:** The commander role-floor baseline was regenerated on 2026-12-23 and now covers 1,262 commanders, up from 678. The previous baseline predated the October narrowing of Targeted interaction, so its Targeted interaction floors were too high, most of all for spell-heavy commanders. The drift check's populous-commander threshold is now 95 decks because harvest retention keeps about 100 decks per commander.
 
 ### 2026.12.11 — Mana Base rituals and Category Knowledge rebuilds (2026-12-22)
 

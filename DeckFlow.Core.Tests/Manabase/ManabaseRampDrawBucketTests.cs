@@ -38,7 +38,12 @@ public sealed class ManabaseRampDrawBucketTests
     [InlineData("Karn, Living Legacy", 4, "Legendary Planeswalker — Karn", "+1: Create a tapped Powerstone token. (It's an artifact with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")", false, 0)]
     [InlineData("Gild", 4, "Sorcery", "Exile target creature. Create a Gold token. (It's an artifact with \"Sacrifice this token: Add one mana of any color.\")", false, 0)]
     [InlineData("Cheap Lander maker", 2, "Sorcery", "Create two tapped Lander tokens. (Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.)", true, 1)]
-    public void Classify_ManaTokenMaker_PreservesRampAndLandCredit(string name, double manaValue, string typeLine, string oracleText, bool isLandRamp, int landCredit)
+    [InlineData("Three Visits", 2, "Sorcery", "Search your library for a Forest card, put it onto the battlefield, then shuffle.", true, 1)]
+    [InlineData("Nature's Lore", 2, "Sorcery", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.", true, 1)]
+    [InlineData("Farseek", 2, "Sorcery", "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.", true, 1)]
+    [InlineData("Skyshroud Claim", 4, "Sorcery", "Search your library for up to two Forest cards, put them onto the battlefield, then shuffle.", true, 0)]
+    [InlineData("Wood Elves", 3, "Creature — Elf Scout", "When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle.", true, 0)]
+    public void Classify_ManaTokenMakerOrTypedLandSearch_CountsRampAndLandCredit(string name, double manaValue, string typeLine, string oracleText, bool isLandRamp, int landCredit)
     {
         ManabaseDeck deck = ManabaseClassifier.Classify(new[]
         {
@@ -48,6 +53,22 @@ public sealed class ManabaseRampDrawBucketTests
         Assert.Equal(1.0, deck.RampPieceCount);
         Assert.Equal(landCredit, deck.RampAndDrawUnderThree);
         Assert.Equal(isLandRamp, deck.Sources.Any(source => source.Name == name));
+    }
+
+    [Theory]
+    [InlineData("Typed land to hand", "Sorcery", "Search your library for a Forest card, reveal it, put it into your hand, then shuffle.")]
+    [InlineData("Land to hand, unrelated battlefield clause", "Creature — Treefolk", "When this creature enters, search your library for a Forest card, reveal it, put it into your hand, then shuffle. Whenever you attack, you may put a creature card from your hand onto the battlefield.")]
+    [InlineData("Forest or creature", "Sorcery", "Search your library for a Forest or creature card, put it onto the battlefield, then shuffle.")]
+    [InlineData("Natural Order", "Sorcery", "As an additional cost to cast this spell, sacrifice a green creature.\nSearch your library for a green creature card, put it onto the battlefield, then shuffle.")]
+    public void Classify_SearchThatIsNotTypedLandRamp_IsNotRamp(string name, string typeLine, string oracleText)
+    {
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[]
+        {
+            Nonland(name, 4, typeLine, oracleText),
+        }, rampCreditV2: true, landRampSim: true);
+
+        Assert.Equal(0.0, deck.RampPieceCount);
+        Assert.DoesNotContain(deck.Sources, source => source.Name == name);
     }
 
     [Fact]
