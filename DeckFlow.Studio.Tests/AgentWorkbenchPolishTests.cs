@@ -214,11 +214,45 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         var flex = Assert.Single(Regex.Matches(metadata.Groups[1].Value,
             @"(?:^|(?<=;))\s*(?:flex(?:-basis|-grow|-shrink)?|all)\s*:[^;]+"));
         Assert.Matches(@"^\s*flex-basis\s*:\s*100%\s*$", flex.Value);
+    }
+
+    [Fact]
+    public void RunHeaderLayout_WideDesktop_DetailsOpenDoesNotReorderMetadata()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
 
         var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
-        var wideMetadata = Regex.Match(wideDesktopCss,
-            @"(?m)^\s*\.run-meta:not\(:has\(~\s*details\[open\]\)\)\s*\{([^}]*)\}");
-        Assert.Matches(@"^\s*order\s*:\s*1\s*;\s*$", wideMetadata.Groups[1].Value);
+        var metadataOrder = Assert.Single(Regex.Matches(wideDesktopCss,
+            @"(?m)^\s*(?<selector>[^{}]*\.run-meta\b[^{}]*)\{(?<declarations>[^}]*\border\s*:[^}]*)\}"));
+        Assert.Equal(".run-meta", metadataOrder.Groups["selector"].Value.Trim());
+        Assert.Matches(@"^\s*order\s*:\s*1\s*;\s*$", metadataOrder.Groups["declarations"].Value);
+    }
+
+    [Fact]
+    public void RunHeaderLayout_ResponsiveWidths_RunLineCanWrap()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+
+        foreach (Match media in Regex.Matches(css, @"@media\b[^{}]*\{"))
+        {
+            var mediaCss = ReadBlock(css, media.Index + media.Length - 1);
+            Assert.DoesNotMatch(
+                @"(?im)(?:^|,)\s*\.run-line\s*(?:,[^{}]+)?\{[^}]*\bflex-(?:wrap|flow)\s*:[^;}]*\bnowrap\b",
+                mediaCss);
+        }
+    }
+
+    [Fact]
+    public void RunLaunchLayout_WideDesktop_ReducesVerticalSpacing()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunLaunchBlock.razor.css");
+
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        Assert.Matches(@"\.run-launch-block\s*\{\s*padding-block:\s*var\(--sp-2\);\s*\}", wideDesktopCss);
+        Assert.Matches(@"\.run-launch-block\s*>\s*p,\s*\.run-launch-block\s*>\s*pre\s*\{\s*margin-block-end:\s*var\(--sp-2\);\s*\}",
+            wideDesktopCss);
+        Assert.Matches(@"\.run-launch-block\s*>\s*\.run-launch-waiting\s*\{\s*margin-block-end:\s*0;\s*\}",
+            wideDesktopCss);
     }
 
     [Fact]

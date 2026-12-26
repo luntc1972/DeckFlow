@@ -90,8 +90,33 @@ header details[open] {
 }
 
 @media (min-width: 1280px) {
-    .run-meta:not(:has(~ details[open])) {
+    header {
+        position: relative;
+    }
+
+    .run-meta {
         order: 1;
+    }
+
+    header details[open] {
+        flex-basis: auto;
+        max-height: none;
+        overflow: visible;
+    }
+
+    /* Why: Anchor the disclosure below the header without reflowing its controls. */
+    .run-details {
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline: 0;
+        z-index: 1;
+        max-height: 20dvh;
+        overflow: auto;
+        overflow-wrap: anywhere;
+        margin: 0;
+        padding: var(--sp-2) var(--sp-3);
+        background-color: var(--studio-surface);
+        border: 1px solid var(--studio-border);
     }
 }
 
