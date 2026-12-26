@@ -175,7 +175,7 @@ public sealed partial class AgentCommandTests
 
         var result = await run.InvokeAsync("", "preview", run.RunId, "--input", "changes.json");
 
-        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        Assert.Equal("The change set exceeds 256 KiB.", AssertSetupError(result, "preview", run.Root));
     }
 
     /// <summary>Verifies that a malformed input file does not expose its contents or resolved path.</summary>

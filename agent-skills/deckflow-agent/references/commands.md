@@ -23,6 +23,8 @@ agent finish <runId>
 
 `init`, both of its file arguments, `import` and its authorization argument, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. A supplied rollback authorization file must be readable JSON with matching `runId` and `targetRevisionId`. Failure returns `UserAuthorizationRequired` without charging budget or changing run state. Rollback without the option uses the ordinary budget and deadline checks. Finish selects from stored evidence.
 
+Use the `id` of a Scryfall printing for each `cardId` and each `canonicalCards` key in the run spec. Oracle IDs do not identify printings. Init creates the run and warns when it cannot confirm a card.
+
 ## Status
 
 `agent status <runId>` reports the run mode in `data.mode` as `Build`, `Tune`, `Trim`, or `Analyze`. It lists every sealed goal in order in `data.goals`, with its zero-based `goalIndex` and `kind`, regardless of evaluation state.
@@ -294,7 +296,8 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `InvalidRunInput` with a Commander ruleset diagnostic | This is a ruleset error, not a syntax problem. Do not retry. Stop bracket-dependent observations and tell the owner the run must be re-initialised. |
 | `ObservationUnsupported` for an out-of-range `cutlab` pool | Cut Lab requires an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. A pre-call refusal for a known pool size does not charge the Observation budget. For role evidence on a 100-card deck, use `discover --role`. |
 | `ObservationUnsupported` for `analysis` with `analysis.multi-axis-score` absent or false | Do not retry. The flag is sealed for this run. Tell the owner that a new run is needed with `toolSettings.featureFlags["analysis.multi-axis-score"]` set to `true` in its spec before `agent init`. |
-| `MalformedInput`, other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
+| `MalformedInput` | Check syntax or shape before retrying. For a malformed run spec, budget file, or preview change set, the message names the input and includes the field or object path and line when available. It lists any missing required root fields when it can read them. |
+| Other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check shape or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. While time and Proposals remain, retry against a shallower stored base whose depth plus one fits the limit. The initial revision is a stored base at depth zero. Each retry against another base costs one Proposal. |
 | `UnsupportedMode` | Reserved error identifier. Initialization accepts Build, Trim, Tune, and Analyze. |

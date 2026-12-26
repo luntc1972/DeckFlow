@@ -7,10 +7,11 @@ internal sealed class AgentCommandBudgetFiles : IAgentUserBudgetFiles
     /// <inheritdoc />
     public AgentUserBudgetFile? Read(string path)
     {
+        const string inputName = "budget file";
         byte[] bytes;
         try
         {
-            bytes = AgentCommandJson.ReadFile(path);
+            bytes = AgentCommandJson.ReadFile(path, inputName);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)
@@ -18,7 +19,7 @@ internal sealed class AgentCommandBudgetFiles : IAgentUserBudgetFiles
             return null;
         }
 
-        var budget = AgentCommandJson.Parse<BudgetFile>(bytes);
+        var budget = AgentCommandJson.Parse<BudgetFile>(bytes, inputName);
         if (!double.IsFinite(budget.DurationMinutes) || Math.Abs(budget.DurationMinutes) >= TimeSpan.MaxValue.TotalMinutes)
         {
             throw new AgentCommandException("Budget durationMinutes is outside the supported range.", AgentErrorCode.InvalidUserBudget);

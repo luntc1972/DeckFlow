@@ -18,7 +18,15 @@ On Windows, the CLI accepts WSL mount paths in arguments, including `--option=va
 - For local knowledge, set the run spec's `knowledgeSource` to `Local` and put `category-knowledge.db` in the data directory.
 - For production knowledge, set `knowledgeSource` to `ProductionCategories` and authorize that provider in the run spec. Put the key in `<private-dir>/agent-api.key` as UTF-8 text, set its permissions to `0600`, and run the launcher. On WSL, keep the private directory on a WSL-native filesystem (e.g. under `$HOME`) or a DrvFs mount with `metadata` enabled. The launcher sets `DECKFLOW_AGENT_API_KEY_FILE` and refuses an exported `DECKFLOW_AGENT_API_KEY`, even if empty. `DECKFLOW_AGENT_API_URL` defaults to `https://www.deckflow.gg` and accepts an absolute HTTP or HTTPS URL whose path is `/`, with no user info, query, or fragment. Keep the key out of command arguments and committed files.
 
-Prepare a user-owned run spec and a separate budget JSON file. The run spec uses `schemaVersion: 1`. It identifies the `mode`, `commanders`, `initialDeck`, `canonicalCards`, and `knowledgeSource`. Seal any goals, constraints, card intents, tool settings, and provider permissions needed for the run. See the [run spec fields](../DeckFlow.CLI/Agent/AgentCommandRunSpec.cs). Keep the spec, budget, and authorization files in the private directory.
+Prepare a user-owned run spec and a separate budget JSON file. The run spec uses `schemaVersion: 1`. It identifies the `mode`, `commanders`, `initialDeck`, `canonicalCards`, and `knowledgeSource`. Seal any goals, constraints, card intents, tool settings, and provider permissions needed for the run. See the [run spec fields](../DeckFlow.Core/Agent/AgentCommandRunSpec.cs). Keep the spec, budget, and authorization files in the private directory.
+
+Use the `id` of a Scryfall printing for each `cardId` and each `canonicalCards` key. Oracle IDs do not identify printings. Init creates the run and warns when Scryfall does not find a card, returns a different name, or cannot complete the lookup.
+
+The budget JSON has four required fields. Set `observations`, `proposals`, and `acceptedRevisions` to the respective counts, and set `durationMinutes` to the run duration in minutes.
+
+```json
+{"observations": 10, "proposals": 10, "acceptedRevisions": 6, "durationMinutes": 20}
+```
 
 Use `initialStrategy` to describe how the deck plans to play. For example, a ramp deck might aim to cast its commander early and preserve a named payoff package. Set measurable goals for the changes you want, and use constraints or required packages to protect cards that the strategy depends on. Preview also accepts `strategicAssessments` for qualitative judgments about the baseline and candidate, with entries allowed only for goals of kind `StrategicAssessment`. These judgments cost no budget and never count as measured success. A complete Build preview requires a `Favorable` assessment for every strategic goal on the candidate deck. Finish checks those goals again on the applied deck.
 

@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Agent CLI:** Init creates the run even when it cannot confirm cards and reports missing printings, name mismatches, and failed lookups separately. Malformed run specs, budget files, and preview change sets name the input, include the JSON path and line when available, and list missing required root fields when available.
 - **Agent CLI:** Finish, model rollback, and finish reports use stored Spellbook evidence. An observed initial deck can qualify without a preview, and conflicting observations leave a package unverified unless a valid preview pin supplies evidence.
 - **Agent CLI:** A Tune proposal that adds the missing cards of a required package is now accepted as progress by itself. It was previously refused with `RevisionExplorationOnly`.
 - **Agent CLI:** The `bracket` observation assesses a stored deck revision and reports the Commander ruleset ID, bracket floor, target tier, constraint reasons, and ban findings. The observation is partial when combo data is unavailable.

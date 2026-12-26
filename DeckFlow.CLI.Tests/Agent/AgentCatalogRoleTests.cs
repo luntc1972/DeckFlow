@@ -9,6 +9,7 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration.CategoryKnowledgeApi;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Core.Storage;
@@ -23,7 +24,7 @@ using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
 
 namespace DeckFlow.Core.Tests.Agent;
 
-public sealed class AgentCatalogRoleTests
+public sealed partial class AgentCatalogRoleTests
 {
     private static readonly Guid Ramp = Id(910);
     private static readonly Guid TwoRoles = Id(911);
@@ -99,7 +100,7 @@ public sealed class AgentCatalogRoleTests
         Assert.False(catalog.CardDetails!.CategoryDataAvailable);
         Assert.All(catalog.Cards.Values, card => Assert.Null(card.Roles));
         using var reply = JsonDocument.Parse(api.Stdout.ToString());
-        var warning = Assert.Single(reply.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
+        var warning = Assert.Single(RoleWarnings(reply.RootElement));
         Assert.Contains("Initial catalog role assignment failed.", warning);
         Assert.Contains("DECKFLOW_AGENT_API_URL", warning);
         api.AssertNoLeaks(run);
@@ -201,7 +202,7 @@ public sealed class AgentCatalogRoleTests
         if (scenario == "redirect")
         {
             using var reply = JsonDocument.Parse(api.Stdout.ToString());
-            var warning = Assert.Single(reply.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
+            var warning = Assert.Single(RoleWarnings(reply.RootElement));
             Assert.Contains("Initial catalog category lookup failed.", warning);
             Assert.Contains("DECKFLOW_AGENT_API_URL", warning);
         }
@@ -233,13 +234,13 @@ public sealed class AgentCatalogRoleTests
         using var reply = JsonDocument.Parse(api.Stdout.ToString());
         if (expectWarning)
         {
-            var warning = Assert.Single(reply.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
+            var warning = Assert.Single(RoleWarnings(reply.RootElement));
             Assert.Contains("API was not used because the URL configured by DECKFLOW_AGENT_API_URL is not allowed", warning);
             Assert.DoesNotContain("www.deckflow.gg", warning);
         }
         else
         {
-            Assert.False(reply.RootElement.TryGetProperty("warnings", out _));
+            Assert.Empty(RoleWarnings(reply.RootElement));
         }
 
         api.AssertNoLeaks(run);
@@ -328,9 +329,10 @@ public sealed class AgentCatalogRoleTests
         Assert.Equal(0, api.HostsBuilt);
     }
 
-    private sealed class Run(bool oracleTags = false, Action? onRoleAssignment = null) : IDisposable, IAgentRunRootProbe
+    private sealed class Run(bool oracleTags = false, Action? onRoleAssignment = null, bool confirmMissing = false)
+        : IDisposable, IAgentRunRootProbe
     {
-        private readonly RoleTransport _transport = new();
+        private readonly RoleTransport _transport = new(confirmMissing);
         internal string Folder { get; } = Directory.CreateTempSubdirectory("deckflow-catalog-roles-").FullName;
         internal string KnowledgePath => System.IO.Path.Combine(Folder, "category-knowledge.db");
         internal AgentCommands.Request Request { get; } = new();
@@ -352,7 +354,8 @@ public sealed class AgentCatalogRoleTests
         }
 
         internal async Task<AgentRunCardCatalog> InitAsync(CancellationToken cancellationToken = default, RoleApi? api = null,
-            bool candidateBoard = false, bool previewAddition = false)
+            bool candidateBoard = false, bool previewAddition = false,
+            IReadOnlyDictionary<Guid, string>? canonicalNames = null, ScriptedScryfall? scryfall = null)
         {
             var deck = new[]
             {
@@ -386,7 +389,7 @@ public sealed class AgentCatalogRoleTests
                         AllowedData = [AgentProviderData.CardId, AgentProviderData.CardName]
                     }]
                     : [],
-                CanonicalCards = RoleTransport.Names
+                CanonicalCards = (canonicalNames ?? RoleTransport.Names)
                     .Where(entry => !previewAddition || deck.Any(card => card.CardId == entry.Key)).ToDictionary(entry => entry.Key,
                     entry => new AgentCommandRunSpec.CardIdentity { Name = entry.Value })
             };
@@ -396,7 +399,7 @@ public sealed class AgentCatalogRoleTests
             await File.WriteAllTextAsync(budgetPath, """{"observations":10,"proposals":10,"acceptedRevisions":6,"durationMinutes":20}""",
                 cancellationToken);
             string? GetEnvironment(string name) => name == "MTG_DATA_DIR" ? Folder : api?.GetEnvironment(name);
-            ServiceProvider BuildCardServices() => BuildRoleServices(api);
+            ServiceProvider BuildCardServices() => BuildRoleServices(api, scryfall);
 
             var store = new AgentRunStore(Folder, this, api?.Clock ?? TimeProvider.System);
             AgentRunState state;
@@ -468,18 +471,26 @@ public sealed class AgentCatalogRoleTests
             [CutLabTagRoleMerger.OracleTagRolesFlagKey] = oracleTags
         };
 
-        private ServiceProvider BuildRoleServices(RoleApi? api)
+        private ServiceProvider BuildRoleServices(RoleApi? api, ScriptedScryfall? scryfall = null)
         {
             CardHostsBuilt++;
             return AgentToolHost.Build(
                 new AgentToolHostOptions(AgentKnowledgeSource.Local, Folder, AppContext.BaseDirectory, null),
                 new AgentObservationRequestBudget(() => _transport), sealedFlags: RoleFlags(), needsLocalKnowledge: false,
-                configureServices: services => services.AddSingleton<IOracleTagRoleIndexProvider>(_ =>
+                configureServices: services =>
                 {
-                    onRoleAssignment?.Invoke();
-                    return new RoleIndex();
-                }).AddSingleton<ILogger<CutLabAnalysisContextBuilder>>(
-                    new CaptureLogger<CutLabAnalysisContextBuilder>(api?.Logs)));
+                    if (scryfall is not null)
+                    {
+                        services.AddSingleton<IScryfallCardResolver>(scryfall);
+                    }
+
+                    services.AddSingleton<IOracleTagRoleIndexProvider>(_ =>
+                    {
+                        onRoleAssignment?.Invoke();
+                        return new RoleIndex();
+                    }).AddSingleton<ILogger<CutLabAnalysisContextBuilder>>(
+                        new CaptureLogger<CutLabAnalysisContextBuilder>(api?.Logs));
+                });
         }
 
         AgentRunRootVolume IAgentRunRootProbe.GetVolume(string fullPath) => AgentRunRootVolume.LocalFixedNtfs;
@@ -666,7 +677,7 @@ public sealed class AgentCatalogRoleTests
             new Dictionary<Guid, IReadOnlyList<string>> { [OracleId] = [CutLabRoleKeys.Recursion] });
     }
 
-    private sealed class RoleTransport : HttpMessageHandler
+    private sealed class RoleTransport(bool confirmMissing) : HttpMessageHandler
     {
         internal static readonly IReadOnlyDictionary<Guid, string> Names = new Dictionary<Guid, string>
         {
@@ -693,8 +704,8 @@ public sealed class AgentCatalogRoleTests
             {
                 Content = JsonContent.Create(new
                 {
-                    data = ids.Where(id => id != Unverified).Select(CreateCard).ToArray(),
-                    not_found = ids.Where(id => id == Unverified).Select(id => new { id }).ToArray()
+                    data = ids.Where(id => confirmMissing || id != Unverified).Select(CreateCard).ToArray(),
+                    not_found = ids.Where(id => !confirmMissing && id == Unverified).Select(id => new { id }).ToArray()
                 })
             };
         }
