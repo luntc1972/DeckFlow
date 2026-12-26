@@ -96,6 +96,44 @@ public sealed class AgentRunStoreReader
     /// <summary>Reads the committed state of a run.</summary>
     public AgentRunRead<AgentRunState> ReadRun(Guid runId) => CaptureRun(runId, out _);
 
+    /// <summary>Reads the outcome of a finalized run from its committed state and finish evidence.</summary>
+    public AgentRunRead<AgentRunOutcome> ReadOutcome(Guid runId)
+    {
+        // Blobs are published by hash before the atomic state replacement. Verify the references in that captured state.
+        var read = CaptureRun(runId, out var directory, verifyReferences: true);
+        if (read.Value is not { Finalization: not null } state)
+        {
+            return new()
+            {
+                Status = read.Value is null ? read.Status : AgentRunReadStatus.NotFound,
+                ReadAt = read.ReadAt,
+                Detail = read.Detail
+            };
+        }
+
+        try
+        {
+            var store = new AgentRunStore(_runRoot, _rootProbe, _timeProvider);
+            var outcome = store.BuildOutcome(directory!, state, inventory: null, evaluateBuildDeck: null,
+                readRequiredFinishEvidence: hash => LoadRevisionArtifact<AgentEvaluationResult>(directory!, hash));
+            return new()
+            {
+                Status = AgentRunReadStatus.Ok,
+                Value = outcome,
+                ReadAt = read.ReadAt
+            };
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return new()
+            {
+                Status = AgentRunReadStatus.Unreadable,
+                ReadAt = read.ReadAt,
+                Detail = OutcomeReadError(exception).ToString()
+            };
+        }
+    }
+
     /// <summary>Reads the names in a run's committed card catalog.</summary>
     public AgentRunRead<IReadOnlyDictionary<Guid, string>> ReadCardNames(Guid runId)
     {
@@ -268,7 +306,8 @@ public sealed class AgentRunStoreReader
     private AgentDeckRevision? LoadRevision(string directory, AgentRunState state, Guid revisionId) =>
         Retry(() => AgentRunStore.LoadRevision(directory, state, revisionId, _readBytes));
 
-    private T LoadRevisionArtifact<T>(string directory, string hash) where T : class =>
+    private T LoadRevisionArtifact<T>(string directory, string hash)
+        where T : class =>
         Retry(() => JsonSerializer.Deserialize<T>(ReadBlobBytes(directory, hash), AgentRunStore.JsonOptions)
             ?? throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt));
 
@@ -313,12 +352,12 @@ public sealed class AgentRunStoreReader
     private static AgentRunDecision? LastDecision(AgentRunState state, Guid revisionId, AgentOperation operation) =>
         state.Decisions.LastOrDefault(decision => decision.Operation == operation && decision.RevisionId == revisionId);
 
-    private (AgentRunReadStatus Status, string? Root, string? RunsDirectory, string? Detail) ResolveReadRoot()
+    private (AgentRunReadStatus Status, string? Root, string? RunsDirectory, string? Detail) ResolveReadRoot(bool includeErrorCode = false)
     {
         var root = AgentRunRootRules.Normalize(_runRoot);
         if (root is null || !AgentRunRootRules.IsAcceptedVolume(_rootProbe.GetVolume(root)))
         {
-            return (AgentRunReadStatus.RunRootRejected, null, null, null);
+            return (AgentRunReadStatus.RunRootRejected, null, null, includeErrorCode ? nameof(AgentErrorCode.RunRootRejected) : null);
         }
 
         try
@@ -328,65 +367,102 @@ public sealed class AgentRunStoreReader
             {
                 null => (AgentRunReadStatus.Ok, root, null, null),
                 { } attributes when (attributes & FileAttributes.Directory) != 0 => (AgentRunReadStatus.Ok, root, runsDirectory, null),
-                _ => (AgentRunReadStatus.Unreadable, null, null, null),
+                _ => (AgentRunReadStatus.Unreadable, null, null, includeErrorCode ? nameof(AgentErrorCode.StateMissing) : null),
             };
         }
         catch (AgentRunStore.StoreException exception)
         {
-            return (AgentRunReadStatus.RunRootRejected, null, null, exception.GetType().Name);
+            return (AgentRunReadStatus.RunRootRejected, null, null, includeErrorCode ? exception.Error.ToString() : exception.GetType().Name);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return (AgentRunReadStatus.Unreadable, null, null, exception.GetType().Name);
+            return (AgentRunReadStatus.Unreadable, null, null, includeErrorCode ? nameof(AgentErrorCode.RunStorageFailure) : exception.GetType().Name);
         }
     }
 
-    private AgentRunRead<AgentRunState> CaptureRun(Guid runId, out string? runDirectory)
+    private AgentRunRead<AgentRunState> CaptureRun(Guid runId, out string? runDirectory, bool verifyReferences = false)
     {
         var readAt = _timeProvider.GetUtcNow();
         runDirectory = null;
         if (runId == Guid.Empty)
         {
-            return new() { Status = AgentRunReadStatus.NotFound, ReadAt = readAt };
+            return new()
+            {
+                Status = AgentRunReadStatus.NotFound,
+                ReadAt = readAt,
+                Detail = verifyReferences ? nameof(AgentErrorCode.PathTraversal) : null
+            };
         }
 
-        var (status, root, runsDirectory, detail) = ResolveReadRoot();
+        var (status, root, runsDirectory, detail) = ResolveReadRoot(includeErrorCode: verifyReferences);
         if (runsDirectory is null)
         {
             return new()
             {
                 Status = status == AgentRunReadStatus.Ok ? AgentRunReadStatus.NotFound : status,
                 ReadAt = readAt,
-                Detail = detail,
+                Detail = detail ?? (verifyReferences ? nameof(AgentErrorCode.StateMissing) : null),
             };
         }
 
         try
         {
-            var state = CaptureState(root!, runId, out runDirectory);
+            var state = CaptureState(root!, runId, out runDirectory, verifyReferences);
             if (runDirectory is null)
             {
-                return new() { Status = AgentRunReadStatus.NotFound, ReadAt = readAt };
+                return new()
+                {
+                    Status = AgentRunReadStatus.NotFound,
+                    ReadAt = readAt,
+                    Detail = verifyReferences ? nameof(AgentErrorCode.StateMissing) : null
+                };
             }
 
             return state is null
-                ? new() { Status = AgentRunReadStatus.Unreadable, ReadAt = readAt, Detail = "state.json missing" }
+                ? new()
+                {
+                    Status = AgentRunReadStatus.Unreadable,
+                    ReadAt = readAt,
+                    Detail = verifyReferences ? nameof(AgentErrorCode.StateMissing) : "state.json missing"
+                }
                 : new() { Status = AgentRunReadStatus.Ok, Value = state, ReadAt = readAt };
         }
         catch (AgentRunStore.StoreException exception) when (exception.UnsupportedSchema)
         {
-            return new() { Status = AgentRunReadStatus.UnsupportedFormat, ReadAt = readAt, Detail = UnsupportedFormatDetail };
+            return new()
+            {
+                Status = AgentRunReadStatus.UnsupportedFormat,
+                ReadAt = readAt,
+                Detail = verifyReferences ? exception.Error.ToString() : UnsupportedFormatDetail
+            };
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return new() { Status = AgentRunReadStatus.Unreadable, ReadAt = readAt, Detail = exception.GetType().Name };
+            return new()
+            {
+                Status = AgentRunReadStatus.Unreadable,
+                ReadAt = readAt,
+                Detail = verifyReferences ? OutcomeReadError(exception).ToString() : exception.GetType().Name
+            };
         }
     }
 
-    private AgentRunState? CaptureState(string root, Guid runId, out string? runDirectory)
+    private static AgentErrorCode OutcomeReadError(Exception exception) => exception switch
+    {
+        AgentRunStore.StoreException storeException => storeException.Error,
+        IOException or UnauthorizedAccessException => AgentErrorCode.RunStorageFailure,
+        _ => AgentErrorCode.StateCorrupt
+    };
+
+    private AgentRunState? CaptureState(string root, Guid runId, out string? runDirectory, bool verifyReferences = false)
     {
         var directory = AgentRunStore.ResolveRunDirectory(root, runId);
         runDirectory = AgentRunStore.GetAttributes(directory) is null ? null : directory;
+        if (verifyReferences && !OperatingSystem.IsWindows())
+        {
+            AgentRunStore.ChildPath(directory, "blobs", storeDirectory: true);
+        }
+
         // Why: A second state read could see a catalog extension committed in between, mixing two commits.
         if (runDirectory is null)
         {
@@ -394,7 +470,7 @@ public sealed class AgentRunStoreReader
         }
 
         var state = Retry(
-            () => AgentRunStore.ReadCommittedState(directory, runId, verifyReferences: false, readBytes: _readBytes),
+            () => AgentRunStore.ReadCommittedState(directory, runId, verifyReferences, readBytes: _readBytes),
             retryMissing: () => AgentRunStore.GetAttributes(directory) is not null);
         if (state is null && AgentRunStore.GetAttributes(directory) is null)
         {

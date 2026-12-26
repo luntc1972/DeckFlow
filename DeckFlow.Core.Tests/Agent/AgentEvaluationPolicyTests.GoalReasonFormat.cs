@@ -57,6 +57,19 @@ public sealed partial class AgentEvaluationPolicyTests
         Assert.Equal("Progress 0.83 falls below sealed minimum improvement 2.5.", EvaluateGoalReason(goal, 0, PreciseCastability));
     }
 
+    /// <summary>Keeps progress below the minimum when two decimal places would make them equal.</summary>
+    [Fact]
+    public void Evaluate_NearlyEqualMinimumImprovement_StaysNeutral()
+    {
+        var goal = Castability() with { MinimumImprovement = 1m };
+        var request = Observe(Tune(goal), 0, Measured(0), Measured(0.996m));
+
+        var evaluation = Assert.Single(AgentEvaluationPolicy.Evaluate(request).Goals);
+
+        Assert.Equal(AgentGoalEvaluationStatus.Neutral, evaluation.Status);
+        Assert.Equal("Progress 0.996 falls below sealed minimum improvement 1.", evaluation.Reason);
+    }
+
     /// <summary>Reports tiny nonzero regression to two significant digits.</summary>
     [Fact]
     public void Evaluate_TinyRegression_UsesTwoSignificantDigits()
@@ -74,6 +87,17 @@ public sealed partial class AgentEvaluationPolicyTests
         Assert.Equal(
             "Observed 2.496 violates the sealed floor 2.5. The measurement is unchanged and provides no measured improvement.",
             EvaluateGoalReason(goal, measured, measured));
+    }
+
+    /// <summary>Uses all six decimal places when the measured value is just below the floor.</summary>
+    [Fact]
+    public void Evaluate_FloorViolationAtSixthDecimal_DistinguishesComparedNumbers()
+    {
+        var goal = Castability() with { IsHard = true, Floor = 2.5m };
+
+        Assert.Equal(
+            "Observed 2.499999 violates the sealed floor 2.5. The measurement is unchanged and provides no measured improvement.",
+            EvaluateGoalReason(goal, 2.499999m, 2.499999m));
     }
 
     /// <summary>Preserves wording and short numbers in an existing regression reason.</summary>

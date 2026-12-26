@@ -524,6 +524,40 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(1, attempts);
     }
 
+    /// <summary>Verifies that reading a satisfied outcome matches the locked outcome and preserves every file.</summary>
+    [Fact]
+    public void ReadOutcome_FinalizedSatisfiedRun_MatchesLockedOutcomeWithoutWriting()
+    {
+        using var run = new AgentRunReaderFixture(AgentRunReaderFixture.Deck(100));
+        var store = new AgentRunStore(run.Root, _probe, _clock, retryCount: 0);
+        Assert.Null(store.FinishRevision(run.RunId, run.Initial.RevisionId, evaluation: new()
+        {
+            Decision = AgentEvaluationDecision.Accepted,
+            Reason = "Stored finish evaluation.",
+            StoppingReason = AgentEvaluationStoppingReason.Satisfied,
+            Gates = []
+        }).Error);
+        var expected = Assert.IsType<AgentRunOutcome>(store.BuildOutcome(run.RunId).Value);
+        var lockPath = Path.Combine(run.RunDirectory, "run.lock");
+        File.Delete(lockPath);
+        var before = SnapshotFiles();
+        var reader = new AgentRunStoreReader(run.Root, _probe, _clock, retryCount: 0);
+
+        var read = reader.ReadOutcome(run.RunGuid);
+
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        var outcome = Assert.IsType<AgentRunOutcome>(read.Value);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, outcome.StoppingReason);
+        Assert.Equal(expected.StoppingReason, outcome.StoppingReason);
+        Assert.Equal(expected.SelectedRevisionId, outcome.SelectedRevisionId);
+        Assert.Equal(expected.Uncertainties.ToArray(), outcome.Uncertainties.ToArray());
+        Assert.Equal(before, SnapshotFiles());
+
+        (string Path, DateTime LastWriteTimeUtc)[] SnapshotFiles() =>
+            Directory.EnumerateFileSystemEntries(run.RunDirectory, "*", SearchOption.AllDirectories)
+                .Order(StringComparer.Ordinal).Select(path => (path, File.GetLastWriteTimeUtc(path))).ToArray();
+    }
+
     /// <summary>Exercises every reader member with an exclusive run lock while preserving every file.</summary>
     [Fact]
     public void ReadAll_PopulatedRunWithRunLockHeld_ReturnsOkAndLeavesFilesUnchanged()
@@ -826,6 +860,147 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(2, listing.Runs.Count);
         Assert.Equal(1, attempts[Path.Combine(RunDirectory, "state.json")]);
         Assert.Equal(1, attempts[Path.Combine(RunsDirectory, OtherRunId.ToString("D"), "state.json")]);
+    }
+
+    [Theory]
+    [InlineData("deleted")]
+    [InlineData("truncated")]
+    [InlineData("changed")]
+    public void ReadOutcome_DamagedUnusedPreviewBlob_ReturnsStateCorrupt(string damage)
+    {
+        using var run = new AgentRunReaderFixture(AgentRunReaderFixture.Deck(101,
+            AgentRunReaderFixture.Card(AgentRunReaderFixture.First)));
+        var preview = run.Preview(removes: [AgentRunReaderFixture.Card(AgentRunReaderFixture.First)]);
+        var store = FinishSatisfiedRun(run);
+        var state = run.State;
+        var hash = state.RevisionPreviews[preview.Id];
+        Assert.Contains(hash, state.BlobHashes);
+        var path = AgentRunStore.BlobPath(run.RunDirectory, hash);
+
+        if (damage == "deleted")
+        {
+            File.Delete(path);
+        }
+        else
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (damage == "truncated")
+            {
+                File.WriteAllBytes(path, bytes[..(bytes.Length / 2)]);
+            }
+            else
+            {
+                bytes[0] ^= 1;
+                File.WriteAllBytes(path, bytes);
+            }
+        }
+
+        Assert.Equal(AgentErrorCode.StateCorrupt, store.BuildOutcome(run.RunId).Error);
+        AssertUnreadableOutcome(run, AgentErrorCode.StateCorrupt);
+    }
+
+    private AgentRunStore FinishSatisfiedRun(AgentRunReaderFixture run)
+    {
+        var store = new AgentRunStore(run.Root, _probe, _clock, retryCount: 0);
+        Assert.Null(store.FinishRevision(run.RunId, run.Initial.RevisionId, evaluation: new()
+        {
+            Decision = AgentEvaluationDecision.Accepted,
+            Reason = "Stored finish evaluation.",
+            StoppingReason = AgentEvaluationStoppingReason.Satisfied,
+            Gates = []
+        }).Error);
+        var reader = run.CreateReader();
+        var read = reader.ReadOutcome(run.RunGuid);
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, Assert.IsType<AgentRunOutcome>(read.Value).StoppingReason);
+        return store;
+    }
+
+    private static void AssertUnreadableOutcome(AgentRunReaderFixture run, AgentErrorCode error,
+        AgentRunStoreReader? reader = null)
+    {
+        var read = (reader ?? run.CreateReader()).ReadOutcome(run.RunGuid);
+        Assert.Equal(AgentRunReadStatus.Unreadable, read.Status);
+        Assert.Equal(error.ToString(), read.Detail);
+        Assert.Null(read.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadOutcome_HashValidStateWithInvalidId_ReturnsStateCorrupt(bool wrongRunId)
+    {
+        using var run = new AgentRunReaderFixture(AgentRunReaderFixture.Deck(100));
+        var store = FinishSatisfiedRun(run);
+        var state = run.State;
+        WriteOutcomeState(run, wrongRunId
+            ? state with { RunId = Guid.Empty }
+            : state with { CurrentRevisionId = Guid.Empty });
+
+        Assert.Equal(AgentErrorCode.StateCorrupt, store.BuildOutcome(run.RunId).Error);
+        AssertUnreadableOutcome(run, AgentErrorCode.StateCorrupt);
+    }
+
+    private static void WriteOutcomeState(AgentRunReaderFixture run, AgentRunState state)
+    {
+        var payload = JsonSerializer.SerializeToElement(state, AgentRunStore.JsonOptions);
+        var envelope = new
+        {
+            sha256 = AgentHash.Sha256(AgentRunStore.Canonicalize(payload)),
+            payload
+        };
+        File.WriteAllBytes(Path.Combine(run.RunDirectory, "state.json"), JsonSerializer.SerializeToUtf8Bytes(envelope));
+    }
+
+    [Fact]
+    public void ReadOutcome_SelectedRevisionHashMismatchAfterStateVerification_ReturnsStateCorrupt()
+    {
+        using var run = new AgentRunReaderFixture(AgentRunReaderFixture.Deck(100));
+        var store = FinishSatisfiedRun(run);
+        var hash = run.State.RevisionHashes[run.Initial.RevisionId];
+        var revisionPath = AgentRunStore.BlobPath(run.RunDirectory, hash);
+        var reader = new AgentRunStoreReader(run.Root, _probe, _clock, path =>
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (path == revisionPath)
+            {
+                // Why: The reference check sees the original bytes, and the outcome loads valid JSON with a different hash.
+                File.AppendAllText(revisionPath, " ");
+            }
+
+            return bytes;
+        }, retryCount: 0);
+
+        AssertUnreadableOutcome(run, AgentErrorCode.StateCorrupt, reader);
+        Assert.Equal(AgentErrorCode.StateCorrupt, store.BuildOutcome(run.RunId).Error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadOutcome_UnusableFinishEvidence_ReturnsStateMissing(bool differentRevision)
+    {
+        using var run = new AgentRunReaderFixture(AgentRunReaderFixture.Deck(100), AgentMode.Build);
+        var store = FinishSatisfiedRun(run);
+        var state = run.State;
+        var finish = Assert.Single(state.Decisions, decision => decision.Operation == AgentOperation.Finish);
+        var damagedFinish = differentRevision
+            ? finish with { RevisionId = Guid.NewGuid() }
+            : finish with { EvidenceHashes = [] };
+        WriteOutcomeState(run, state with
+        {
+            Decisions = state.Decisions.Select(decision =>
+                decision.Operation == AgentOperation.Finish ? damagedFinish : decision).ToArray()
+        });
+
+        // Why: The read-only path is intentionally stricter about finish evidence than the locked path.
+        AssertUnreadableOutcome(run, AgentErrorCode.StateMissing);
+        var locked = store.BuildOutcome(run.RunId);
+        Assert.Null(locked.Error);
+        var outcome = Assert.IsType<AgentRunOutcome>(locked.Value);
+        Assert.True(outcome.IsFinalized);
+        Assert.Equal(run.Initial.RevisionId, outcome.SelectedRevisionId);
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, outcome.StoppingReason);
     }
 
     private void WriteNewerSchema(bool runSpec)

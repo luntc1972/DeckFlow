@@ -110,6 +110,97 @@ public sealed class AgentDraftLegalityTests
         Assert.Empty(warnings);
     }
 
+    [Fact]
+    public void Evaluate_LoneBackground_ReportsIneligibleCommander()
+    {
+        var background = Card("Fixture Background", "Legendary Enchantment — Background");
+        var warnings = AgentDraftLegality.Evaluate([(background, 1, true), (Card("Wastes"), 99, false)], 100);
+
+        var warning = Assert.Single(warnings);
+        Assert.Equal("commander-not-eligible", warning.Code);
+        Assert.Equal(background.Name, Assert.Single(warning.Cards));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Evaluate_UnknownCommanderFacts_ReportsOnlyUnchecked(bool hasSecondCommander)
+    {
+        var unknown = Commander("Fixture Unknown") with { TypeLine = "" };
+        var cards = new List<(ScryfallCard Card, long Quantity, bool IsCommander)> { (unknown, 1, true) };
+        if (hasSecondCommander)
+        {
+            cards.Add((Commander(), 1, true));
+        }
+        cards.Add((Card("Wastes"), 100 - cards.Count, false));
+
+        var warning = Assert.Single(AgentDraftLegality.Evaluate(cards, 100));
+        Assert.Equal("legality-unchecked", warning.Code);
+        Assert.Equal(unknown.Name, Assert.Single(warning.Cards));
+    }
+
+    [Fact]
+    public void Evaluate_MissingCommanderColourIdentity_SkipsIdentityCheck()
+    {
+        var commander = Commander() with { ColorIdentity = null };
+        var island = Card("Island") with { ColorIdentity = ["U"] };
+        var warnings = AgentDraftLegality.Evaluate([(commander, 1, true), (island, 99, false)], 100);
+
+        var warning = Assert.Single(warnings);
+        Assert.Equal("legality-unchecked", warning.Code);
+        Assert.Equal(commander.Name, Assert.Single(warning.Cards));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void Evaluate_EligibilityTextOnFrontFace_AllowsCommander(string? oracleText)
+    {
+        var commander = Card("Fixture Front // Fixture Back", "Legendary Planeswalker // Land") with
+        {
+            OracleText = oracleText,
+            CardFaces =
+            [
+                new ScryfallCardFace("Fixture Front", null, "Legendary Planeswalker",
+                    "Fixture Front can be your commander.", null, null),
+                new ScryfallCardFace("Fixture Back", null, "Land", "", null, null)
+            ]
+        };
+
+        Assert.Empty(AgentDraftLegality.Evaluate([(commander, 1, true), (Card("Wastes"), 99, false)], 100));
+    }
+
+    [Fact]
+    public void Evaluate_UnlimitedCopyTextOnFace_AllowsCopies()
+    {
+        var rats = Card("Fixture Rats // Fixture Land", "Creature — Rat // Land") with
+        {
+            CardFaces =
+            [
+                new ScryfallCardFace("Fixture Rats", null, "Creature — Rat",
+                    "A deck can have any number of cards named Fixture Rats.", null, null),
+                new ScryfallCardFace("Fixture Land", null, "Land", "", null, null)
+            ]
+        };
+
+        Assert.Empty(AgentDraftLegality.Evaluate([(Commander(), 1, true), (rats, 4, false), (Card("Wastes"), 95, false)], 100));
+    }
+
+    [Fact]
+    public void Evaluate_RepeatedBannedCardName_ReportsNameOnce()
+    {
+        var warnings = AgentDraftLegality.Evaluate(
+            [
+                (Commander(), 1, true),
+                (Card("Fixture Land", status: "banned"), 1, false),
+                (Card("fixture land", status: "banned"), 1, false),
+                (Card("Wastes"), 97, false)
+            ], 100);
+
+        var warning = Assert.Single(warnings, warning => warning.Code == "banned-in-commander");
+        Assert.Equal("Fixture Land", Assert.Single(warning.Cards));
+    }
+
     private static ScryfallCard Commander(string name = "Fixture Commander", string oracleText = "") =>
         Card(name, "Legendary Creature — Human", oracleText);
 

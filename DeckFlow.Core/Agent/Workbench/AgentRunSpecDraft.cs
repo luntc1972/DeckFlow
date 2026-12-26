@@ -11,4 +11,7 @@ public sealed record AgentRunSpecDraft
 
     /// <summary>Gets envelope warnings, including fallback and omitted inputs, as untrusted text.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>Structured legality warnings for owner review.</summary>
+    public IReadOnlyList<AgentDraftLegalityNotice> LegalityWarnings { get; init; } = [];
 }

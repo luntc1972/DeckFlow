@@ -9,7 +9,7 @@ namespace DeckFlow.Core.Agent;
 internal static class AgentDraftLegality
 {
     internal static IReadOnlyList<AgentDraftLegalityWarning> Evaluate(
-        IReadOnlyList<(ScryfallCard Card, int MainDeckQuantity, bool IsCommander)> cards, long total)
+        IReadOnlyList<(ScryfallCard Card, long Quantity, bool IsCommander)> cards, long total)
     {
         var warnings = new List<AgentDraftLegalityWarning>();
         var commanders = cards.Where(entry => entry.IsCommander).Select(entry => entry.Card).ToArray();
@@ -40,7 +40,7 @@ internal static class AgentDraftLegality
                 : ModularCardLegalityRules.CreateFacts(card.Name, card.TypeLine,
                     (card.CardFaces ?? []).Select(face => face.OracleText).Prepend(card.OracleText).ToArray(),
                     card.ColorIdentity, card.Legalities);
-            return (Card: card, entry.MainDeckQuantity, Facts: facts, NotLegal:
+            return (Card: card, entry.Quantity, Facts: facts, NotLegal:
                 string.Equals(status, CommanderLegalityStatus.NotLegal, StringComparison.OrdinalIgnoreCase));
         }).ToArray();
 
@@ -57,7 +57,9 @@ internal static class AgentDraftLegality
                     == CommanderIdentityCheckResult.Illegal).Select(entry => entry.Card));
         }
 
-        Add("duplicate-cards", checkedCards.Where(entry => entry.Facts?.ExceedsCopyLimit(entry.MainDeckQuantity) == true)
+        Add("duplicate-cards", checkedCards.Where(entry =>
+                entry.Facts?.ExceedsCopyLimit((int)Math.Min(entry.Quantity, int.MaxValue)) == true
+                || (entry.Quantity > int.MaxValue && entry.Facts?.MaxCopies == int.MaxValue))
             .Select(entry => entry.Card));
         if (total != DeckLegality.CommanderDeckSize)
         {

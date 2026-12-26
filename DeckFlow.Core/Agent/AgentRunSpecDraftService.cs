@@ -153,14 +153,12 @@ public sealed class AgentRunSpecDraftService
             CanonicalCards = canonicalCards,
             CandidateBoards = boards.Count > 0 ? boards : null,
         };
-        var mainDeckQuantities = initialDeck.Where(entry => entry.Zone == AgentZone.MainDeck)
-            .ToDictionary(entry => entry.CardId, entry => entry.Quantity);
+        var deckQuantities = initialDeck.GroupBy(entry => entry.CardId)
+            .ToDictionary(group => group.Key, group => group.Sum(entry => (long)entry.Quantity));
         var commanderIds = commanders.Select(slot => slot.CardId).ToHashSet();
-        var candidateIds = boards.SelectMany(board => board.CardIds).ToHashSet();
-        var legalityCards = entries.Where(entry => ids.ContainsKey(DraftNameKey(entry.Name)))
+        var legalityCards = entries.Where(entry => entry.Board is Commander or Mainboard)
             .Select(entry => ids[DraftNameKey(entry.Name)]).Distinct()
-            .Where(id => commanderIds.Contains(id) || mainDeckQuantities.ContainsKey(id) || candidateIds.Contains(id))
-            .Select(id => (resolvedCards[id], mainDeckQuantities.GetValueOrDefault(id), commanderIds.Contains(id)))
+            .Select(id => (resolvedCards[id], deckQuantities[id], commanderIds.Contains(id)))
             .ToArray();
         return new AgentRunSpecDraftResult(spec, warnings, null)
         {

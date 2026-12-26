@@ -21,8 +21,9 @@ public sealed partial class AgentRunStore
         WithLockedState(runId, create: false, (runDirectory, _, state) =>
             AgentRunStoreResult<AgentRunOutcome>.Success(BuildOutcome(runDirectory, state!, inventory, evaluateBuildDeck)));
 
-    private AgentRunOutcome BuildOutcome(string runDirectory, AgentRunState state, AgentComboInventory? inventory,
-        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, bool, AgentEvaluationResult>? evaluateBuildDeck)
+    internal AgentRunOutcome BuildOutcome(string runDirectory, AgentRunState state, AgentComboInventory? inventory,
+        Func<AgentRunState, AgentDeckRevision, AgentRevisionPreview?, bool, AgentEvaluationResult>? evaluateBuildDeck,
+        Func<string, AgentEvaluationResult>? readRequiredFinishEvidence = null)
     {
         var selectedId = state.Finalization?.SelectedRevisionId ?? state.CurrentRevisionId;
         var selected = LoadRevision(runDirectory, state, selectedId)
@@ -84,7 +85,10 @@ public sealed partial class AgentRunStore
         {
             var finish = state.Decisions.LastOrDefault(decision => decision.Operation == AgentOperation.Finish
                 && decision.RevisionId == selectedId);
-            evaluation = ReadOutcomeEvidence<AgentEvaluationResult>(runDirectory, finish);
+            evaluation = readRequiredFinishEvidence is null
+                ? ReadOutcomeEvidence<AgentEvaluationResult>(runDirectory, finish)
+                : readRequiredFinishEvidence(finish?.EvidenceHashes.FirstOrDefault()
+                    ?? throw new StoreException(AgentErrorCode.StateMissing));
         }
         else
         {

@@ -319,6 +319,66 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal(0, data.GetProperty("legalityWarnings").GetArrayLength());
     }
 
+    [Theory]
+    [InlineData(Archidekt, "maybeboard", AgentCandidateBoardKind.Maybeboard)]
+    [InlineData(Moxfield, "sideboard", AgentCandidateBoardKind.Sideboard)]
+    [InlineData(Moxfield, "maybeboard", AgentCandidateBoardKind.Considering)]
+    public async Task Draft_BoardOnlyCardsWithIllegalOrMissingFacts_ReturnsNoLegalityWarnings(
+        string source, string board, AgentCandidateBoardKind kind)
+    {
+        using var fixture = new Fixture(Deck(Entry("Lightning Bolt", board), Entry("Mana Crypt", board),
+            Entry("Fixture Not Legal", board), Entry("Fixture Unchecked", board)));
+        fixture.Transport.Cards = fixture.Transport.Cards.Select(WithLegalFacts).Select(card => card.Name switch
+        {
+            "Lightning Bolt" => card with { ColorIdentity = ["R"] },
+            "Mana Crypt" => card with { Legalities = new Dictionary<string, string> { ["commander"] = "banned" } },
+            "Fixture Not Legal" => card with { Legalities = new Dictionary<string, string> { ["commander"] = "not_legal" } },
+            "Fixture Unchecked" => card with { ColorIdentity = null },
+            _ => card
+        }).ToArray();
+
+        Assert.Equal(0, await fixture.InvokeAsync(source));
+        var spec = fixture.Read();
+        Assert.Single(spec.CandidateBoards!);
+        AssertBoard(spec, 0, kind, "Lightning Bolt", "Mana Crypt", "Fixture Not Legal", "Fixture Unchecked");
+        using var envelope = JsonDocument.Parse(fixture.Output);
+        Assert.Equal(0, envelope.RootElement.GetProperty("data").GetProperty("legalityWarnings").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 0)]
+    public async Task Draft_TwoCommanderCopies_ReportsDuplicate(int commanderQuantity, int mainDeckQuantity)
+    {
+        var entries = Deck().Skip(1).Take(98).Prepend(Entry(Commander, "commander", commanderQuantity));
+        if (mainDeckQuantity > 0)
+        {
+            entries = entries.Append(Entry(Commander, "mainboard", mainDeckQuantity));
+        }
+        using var fixture = new Fixture(entries.ToArray());
+        fixture.Transport.Cards = fixture.Transport.Cards.Select(WithLegalFacts).ToArray();
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+        using var envelope = JsonDocument.Parse(fixture.Output);
+        var warning = Assert.Single(envelope.RootElement.GetProperty("data").GetProperty("legalityWarnings").EnumerateArray());
+        Assert.Equal("duplicate-cards", warning.GetProperty("code").GetString());
+        Assert.Equal(Commander, Assert.Single(warning.GetProperty("cards").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task Draft_RepeatedMainDeckLines_ReportsOneCardName()
+    {
+        using var fixture = new Fixture([.. Deck().Take(99), Entry("Deck 1", "mainboard")]);
+        fixture.Transport.Cards = fixture.Transport.Cards.Select(WithLegalFacts).ToArray();
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+        using var envelope = JsonDocument.Parse(fixture.Output);
+        var warning = Assert.Single(envelope.RootElement.GetProperty("data").GetProperty("legalityWarnings").EnumerateArray());
+        Assert.Equal("duplicate-cards", warning.GetProperty("code").GetString());
+        Assert.Equal("Deck 1", Assert.Single(warning.GetProperty("cards").EnumerateArray()).GetString());
+        Assert.Equal(1, warning.GetProperty("count").GetInt32());
+    }
+
     /// <summary>Checks that the envelope reports the counted total and the draft exits successfully.</summary>
     [Theory]
     [InlineData(4)]
