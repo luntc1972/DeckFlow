@@ -18,7 +18,8 @@ internal sealed class AgentRunDraftStorage(string directory, TimeProvider clock,
 
     // Why: File-system paths from this machine must not be written into a draft file.
     private static readonly Regex FileSystemPathInWarning = new(
-        @"(?<![\p{L}\p{Nd}])[A-Za-z]:[\\/]|\\\\[\p{L}\p{Nd}_.-]|" +
+        @"(?<![\p{L}\p{Nd}])(?:[A-Za-z]|(?i:file)):[\\/]|\\\\[\p{L}\p{Nd}_.-]|" +
+        @"(?:^|[\s'""`‘’“”([{=,;:])~[\\/][\p{L}\p{Nd}_.-]|" +
         @"(?:^|[\s'""`‘’“”([{=,;])//[\p{L}\p{Nd}_.-]|" +
         @"(?:^|[\s'""`‘’“”([{=,;:])/[\p{L}\p{Nd}_.-]+/[\p{L}\p{Nd}_.-]",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);

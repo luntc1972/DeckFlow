@@ -135,6 +135,10 @@ public sealed class AgentRunDraftStorageTests : IDisposable
     [InlineData("Could not read `/home/x/d.txt`.", false)]
     [InlineData("Could not read list,/home/x/d.txt.", false)]
     [InlineData("Could not read “/home/x/d.txt”.", false)]
+    [InlineData("Could not read C:/deck.txt.", false)]
+    [InlineData("Could not read file:///home/x/d.txt.", false)]
+    [InlineData("Could not read file://server/share/a.", false)]
+    [InlineData("Could not read ~/decks/d.txt.", false)]
     public async Task SaveAsync_ImportWarning_RoundTripsOnlyWithoutFileSystemPath(string warning, bool kept)
     {
         var import = Import(Guid.NewGuid(), "Commander");
