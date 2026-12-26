@@ -13,7 +13,7 @@ public sealed class CommanderSpellbookTransport
     /// <summary>Name of the <see cref="HttpClient"/> registration the host must provide.</summary>
     public const string HttpClientName = "commander-spellbook";
 
-    private const string ApiUrl = "https://backend.commanderspellbook.com/find-my-combos";
+    internal const string ApiUrl = "https://backend.commanderspellbook.com/find-my-combos";
 
     private readonly Func<HttpClient> _createHttpClient;
     private readonly ResiliencePipeline<RestResponse> _resiliencePipeline;
@@ -45,11 +45,19 @@ public sealed class CommanderSpellbookTransport
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The response content, or null when the response has none.</returns>
     /// <exception cref="HttpRequestException">Thrown when the response is not successful.</exception>
-    public async Task<string?> PostJsonAsync(string requestBody, CancellationToken cancellationToken)
+    public Task<string?> PostJsonAsync(string requestBody, CancellationToken cancellationToken) =>
+        PostJsonCoreAsync(ApiUrl, requestBody, cancellationToken);
+
+    internal Task<string?> PostPageJsonAsync(
+        string requestBody, int limit, int offset, CancellationToken cancellationToken) =>
+        PostJsonCoreAsync(FormattableString.Invariant($"{ApiUrl}?limit={limit}&offset={offset}"),
+            requestBody, cancellationToken);
+
+    private async Task<string?> PostJsonCoreAsync(string url, string requestBody, CancellationToken cancellationToken)
     {
         var httpClient = _createHttpClient();
         var restClient = new RestClient(httpClient);
-        var request = new RestRequest(ApiUrl, Method.Post);
+        var request = new RestRequest(url, Method.Post);
         request.AddStringBody(requestBody, ContentType.Json);
 
         var response = await _resiliencePipeline.ExecuteAsync(

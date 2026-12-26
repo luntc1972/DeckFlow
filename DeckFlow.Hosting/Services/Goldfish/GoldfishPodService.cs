@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Integration.Scryfall;
@@ -6,8 +5,6 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
-
-using static DeckFlow.Core.Goldfish.GoldfishComboResult;
 
 namespace DeckFlow.Web.Services.Goldfish;
 
@@ -19,40 +16,6 @@ public sealed class GoldfishPodService(
     IDeckEntryLoader loader, IScryfallCardResolver resolver, ICommanderSpellbookService spellbook) : IGoldfishPodService
 {
     private const int MaxDeckSourceChars = 100_000;
-    private static readonly Dictionary<string, GoldfishComboResult> ResultKinds = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["win the game"] = Win,
-        ["wins the game"] = Win,
-        ["lose the game"] = Win,
-        ["loses the game"] = Win,
-        ["infinite damage"] = Win,
-        ["infinite lifeloss"] = Win,
-        ["infinite life loss"] = Win,
-        ["infinite mill"] = Win,
-        ["infinite combat"] = Win,
-        ["infinite turns"] = Win,
-        ["infinite death triggers"] = CreatureDies,
-        ["infinite creature sacrifice triggers"] = CreatureDies,
-        ["infinite creature ETB"] = CreatureEnters,
-        ["infinite creature tokens"] = CreatureEnters,
-        ["infinite creature LTB"] = CreatureLeaves,
-        ["infinite magecraft triggers"] = SpellCast,
-        ["infinite storm count"] = SpellCast,
-        ["infinite lifegain"] = LifeGained,
-        ["infinite lifegain triggers"] = LifeGained,
-        ["infinite card draw"] = CardDraw,
-        ["infinite draw triggers"] = CardDrawn,
-        ["infinite mana"] = Mana,
-        ["infinite colorless mana"] = Mana,
-        ["infinite colored mana"] = ColoredMana,
-        ["infinite mana of any color"] = ColoredMana,
-        ["infinite mana of any colour"] = ColoredMana,
-    };
-
-    private static readonly Regex SymbolMana = new(
-        @"^infinite (?<symbols>(?:\{[WUBRGC]\}\s*)+) mana$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
     /// <inheritdoc />
     public async Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
         CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null)
@@ -250,90 +213,11 @@ public sealed class GoldfishPodService(
 
         GoldfishDeck deck = GoldfishCardProfiler.Profile(resolved);
         var deckCards = deck.Commanders.Concat(deck.Library).ToArray();
-        var deckNames = deckCards.Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var groups = (comboResult?.IncludedCombos ?? []).Select(combo =>
-        {
-            var names = combo.CardNames.Select(name =>
-                !string.IsNullOrWhiteSpace(name) && index.TryResolve(name, out var card) ? card!.Name : name).ToArray();
-            string? reason = combo.HasTemplatePieces || names.Length == 0 || names.Any(string.IsNullOrWhiteSpace)
-                ? "needs a card that is not named"
-                : names.Length > 4 ? "more than four cards"
-                : names.Any(name => !deckNames.Contains(name) || !index.TryResolve(name, out _)) ? "a piece is not in the deck"
-                : null;
-            return (Names: names, Reason: reason, Results: combo.Results);
-        }).GroupBy(combo => string.Join("\0", combo.Names.Order(StringComparer.OrdinalIgnoreCase)),
-            StringComparer.OrdinalIgnoreCase);
-
-        var combos = new List<GoldfishCombo>();
-        var skipped = new List<GoldfishSkippedCombo>();
-        foreach (var group in groups)
-        {
-            var names = group.First().Names;
-            string? reason = group.First().Reason;
-            var valid = group.Where(combo => combo.Reason is null).ToArray();
-            if (valid.Length > 0)
-            {
-                GoldfishComboResult results = None;
-                string? payoffResult = null;
-                foreach (string result in valid.SelectMany(combo => combo.Results))
-                {
-                    GoldfishComboResult kind = ClassifyResult(result);
-                    results |= kind;
-                    if ((kind & ~(Win | CreatureLeaves)) != None)
-                    {
-                        payoffResult ??= result.ToLowerInvariant();
-                    }
-                }
-
-                var combo = new GoldfishCombo(names, results);
-                if (results.HasFlag(Win) || (payoffResult is not null && combo.HasPayoff(deckCards)))
-                {
-                    combos.Add(combo);
-                    continue;
-                }
-
-                reason = payoffResult is null ? "the result is not one the simulator can win with"
-                    : $"no payoff in the deck for {payoffResult}";
-            }
-
-            skipped.Add(new GoldfishSkippedCombo(names, reason!));
-        }
+        var (combos, skipped) = GoldfishComboBuilder.Build(comboResult, deckCards, index);
 
         return new GoldfishPreparedDeck(combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos), warnings, skipped);
     }
 
     private static bool IsBoard(DeckEntry entry, string board) =>
         string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase);
-
-    private static GoldfishComboResult ClassifyResult(string result)
-    {
-        result = result.Trim();
-        if (result.StartsWith("Near-infinite ", StringComparison.OrdinalIgnoreCase))
-        {
-            result = result["Near-".Length..];
-        }
-
-        if (result.Contains("self-mill", StringComparison.OrdinalIgnoreCase)
-            || result.StartsWith("you lose", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("target opponent", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("one opponent", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("an opponent", StringComparison.OrdinalIgnoreCase))
-        {
-            return None;
-        }
-
-        if (ResultKinds.TryGetValue(result, out var kind))
-        {
-            return kind;
-        }
-
-        Match mana = SymbolMana.Match(result);
-        if (mana.Success)
-        {
-            return mana.Groups["symbols"].Value.Any(symbol => "WUBRGwubrg".Contains(symbol)) ? ColoredMana : Mana;
-        }
-
-        return ResultKinds.Any(entry => entry.Value == Win
-            && result.Contains(entry.Key, StringComparison.OrdinalIgnoreCase)) ? Win : None;
-    }
 }

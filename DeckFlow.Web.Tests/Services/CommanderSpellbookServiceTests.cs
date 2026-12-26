@@ -42,6 +42,126 @@ public sealed class CommanderSpellbookServiceTests
     }
 
     [Fact]
+    public async Task FindAllCombosAsync_ReturnsMoreThanTwenty()
+    {
+        var stub = new StubHttpMessageHandler();
+        EnqueuePage(stub, Enumerable.Range(1, 25).Select(id => id.ToString()).ToArray());
+
+        var result = await BuildService(stub).FindAllCombosAsync([MainboardEntry("A"), MainboardEntry("B")]);
+
+        Assert.NotNull(result);
+        Assert.Equal(25, result.IncludedCombos.Count);
+    }
+
+    [Fact]
+    public async Task FindAllCombosAsync_ReadsLaterPages()
+    {
+        var stub = new StubHttpMessageHandler();
+        EnqueuePage(stub, ["first", "repeated", null], "https://example.invalid/other?limit=1000&offset=1000");
+        EnqueuePage(stub, ["repeated", "later", null]);
+        var sut = BuildService(stub);
+        DeckEntry[] deck = [MainboardEntry("A"), MainboardEntry("B")];
+
+        var result = await sut.FindAllCombosAsync(deck);
+
+        Assert.NotNull(result);
+        Assert.Equal(new[] { "first", "repeated", "anonymous", "later", "anonymous" },
+            result.IncludedCombos.Select(combo => combo.Instructions));
+        Assert.Same(result, await sut.FindAllCombosAsync(deck));
+        Assert.Equal(2, stub.CallCount);
+        var page = stub.RecordedRequests[1];
+        Assert.Equal("POST", page.Method);
+        Assert.Equal("https://backend.commanderspellbook.com/find-my-combos?limit=1000&offset=1000",
+            page.RequestUri?.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("/find-my-combos?limit=1000&offset=1000")]
+    [InlineData("/find-my-combos?limit=1000&offset=oops")]
+    public async Task FindAllCombosAsync_ReturnsNullWhenALaterPageFails(string? invalidNext)
+    {
+        var stub = new StubHttpMessageHandler();
+        EnqueuePage(stub, ["first"], "/find-my-combos?limit=1000&offset=1000");
+        if (invalidNext is null)
+        {
+            stub.Enqueue(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("invalid JSON") });
+        }
+        else
+        {
+            EnqueuePage(stub, ["later"], invalidNext);
+        }
+
+        var sut = BuildService(stub);
+        DeckEntry[] deck = [MainboardEntry("A"), MainboardEntry("B")];
+        Assert.Null(await sut.FindAllCombosAsync(deck));
+        Assert.Equal(2, stub.CallCount);
+
+        EnqueuePage(stub, ["retry"]);
+        Assert.NotNull(await sut.FindAllCombosAsync(deck));
+        Assert.Equal(3, stub.CallCount);
+    }
+
+    [Fact]
+    public async Task FindAllCombosAsync_ReturnsNullWhenMoreThanTwentyPagesAreNeeded()
+    {
+        var stub = new StubHttpMessageHandler();
+        for (int page = 1; page <= 20; page++)
+        {
+            EnqueuePage(stub, ["repeated"], $"/find-my-combos?limit=1000&offset={page * 1000}");
+        }
+
+        Assert.Null(await BuildService(stub).FindAllCombosAsync([MainboardEntry("A"), MainboardEntry("B")]));
+        Assert.Equal(20, stub.CallCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FindCombosAsync_StillStopsAtTwenty(bool unlimitedFirst)
+    {
+        var stub = new StubHttpMessageHandler();
+        var ids = Enumerable.Range(1, 25).Select(id => id.ToString()).ToArray();
+        EnqueuePage(stub, ids, unlimitedFirst ? null : "/find-my-combos?limit=1000&offset=1000");
+        var sut = BuildService(stub);
+        DeckEntry[] deck = [MainboardEntry("A"), MainboardEntry("B")];
+        if (unlimitedFirst)
+        {
+            Assert.NotNull(await sut.FindAllCombosAsync(deck));
+            EnqueuePage(stub, ids, "/find-my-combos?limit=1000&offset=1000");
+        }
+
+        var result = await sut.FindCombosAsync(deck);
+
+        Assert.NotNull(result);
+        Assert.Equal(20, result.IncludedCombos.Count);
+        Assert.Equal(unlimitedFirst ? 2 : 1, stub.CallCount);
+    }
+
+    private static void EnqueuePage(StubHttpMessageHandler stub, string?[] ids, string? next = null)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            next,
+            results = new
+            {
+                included = ids.Select(id => new
+                {
+                    id,
+                    uses = new[] { "A", "B" }.Select(name => new { card = new { name } }),
+                    produces = new[] { new { feature = new { name = "Infinite mana" } } },
+                    description = id ?? "anonymous",
+                }),
+                almostIncluded = Array.Empty<object>(),
+            },
+        });
+        stub.Enqueue(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        });
+    }
+
+    [Fact]
     public async Task FindCombosAsync_SingleCombo_ReturnsCombo()
     {
         const string json = """
