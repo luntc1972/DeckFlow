@@ -10,3 +10,18 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+@media (min-width: 1280px) {
+    .run-launch-block {
+        padding-block: var(--sp-2);
+    }
+
+    .run-launch-block > p,
+    .run-launch-block > pre {
+        margin-block-end: var(--sp-2);
+    }
+
+    .run-launch-block > .run-launch-waiting {
+        margin-block-end: 0;
+    }
+}
