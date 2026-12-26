@@ -10,6 +10,7 @@ internal sealed class GoldfishDeckFacts
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
         HasFirstChargeEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
         HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop));
+        HasFirstTapUntap = Cards.Any(card => card.UntapsFirstTap);
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
@@ -46,6 +47,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasActivations { get; }
     internal bool BatchDeaths { get; }
     internal bool HasPlayableExile { get; }
+    internal bool HasFirstTapUntap { get; }
     internal bool HasCostReducers { get; }
     internal bool HasTokenEvents { get; }
     internal bool HasOpponentCastEvents { get; }

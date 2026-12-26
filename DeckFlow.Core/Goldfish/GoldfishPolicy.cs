@@ -464,7 +464,8 @@ internal sealed class GoldfishPolicy
 
                 ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
                 while (used < 5 && !Driver.Finished && !permanent.Removed
-                    && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent) && !WouldAttackForLethal(permanent))))
+                    && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
+                        && (_player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
                 {
                     if (effect.Kind == EffectKind.TargetCharge && GoldfishStation.ChooseChargeTarget(_player) is null)
                     {
@@ -486,7 +487,7 @@ internal sealed class GoldfishPolicy
                     used++;
                     if (effect.ActivationTaps)
                     {
-                        permanent.Tapped = true;
+                        _player.Tap(permanent);
                     }
 
                     if (deploy >= 0)
@@ -535,7 +536,7 @@ internal sealed class GoldfishPolicy
 
                     foreach (var creature in crew)
                     {
-                        creature.Tapped = true;
+                        _player.Tap(creature);
                     }
                     Search.PutChargedSpacecraft(target, effect.Amount);
                 }
@@ -708,6 +709,11 @@ internal sealed class GoldfishPolicy
         foreach (int id in _player.Hand)
         {
             GoldfishCard card = _player.Card(id);
+            if (_player.PaysNoManaWithCommander(id))
+            {
+                continue;
+            }
+
             Cost answerCost = _player.CostToPay(id, out int tax);
             int amount = (int)GoldfishPlayer.ManaNeeded(answerCost, tax);
             if (Driver.CanReserveFor(card, amount, available) && amount < reserve

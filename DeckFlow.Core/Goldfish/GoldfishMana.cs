@@ -113,7 +113,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             {
                 if (i >= manaSources)
                 {
-                    owner.Tapped = true;
+                    player.Tap(owner);
                     continue;
                 }
 
@@ -123,7 +123,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
                 }
                 else
                 {
-                    owner.Tapped = true;
+                    // Count a source once per payment so affordability never assumes a future untap.
+                    player.Tap(owner);
                 }
 
                 Float(remaining);

@@ -119,7 +119,7 @@ internal static class GoldfishStation
                 return;
             }
 
-            bestCrew.Tapped = true;
+            player.Tap(bestCrew);
             player.AddCharge(bestShip, bestCharge);
         }
     }
@@ -184,12 +184,13 @@ internal static class GoldfishStation
         foreach (var crew in player.Board)
         {
             int power = CrewPower(player, ship, crew);
-            if (power == 0 || !player.Policy.CanTapWithReserve([crew.Id]))
+            bool freeTap = power > 0 && player.TapIsFree(crew);
+            if (power == 0 || (!freeTap && !player.Policy.CanTapWithReserve([crew.Id])))
             {
                 continue;
             }
 
-            bool canAttack = beforeCombat && player.Ready(crew);
+            bool canAttack = beforeCombat && !freeTap && player.Ready(crew);
             if (canAttack && !(station.CreatureTier > ship.Charge && ship.Charge + supplied >= station.CreatureTier)
                 && 2L * power >= ship.Power)
             {

@@ -174,6 +174,12 @@ public sealed record GoldfishCard
     /// <summary>Multiplier this creature uses when paying a Station cost.</summary>
     public int StationMultiplier { get; init; } = 1;
 
+    /// <summary>Untaps creatures you control the first time they tap on your turn.</summary>
+    public bool UntapsFirstTap { get; init; }
+
+    /// <summary>Can be cast without paying its mana cost while you control a commander.</summary>
+    public bool FreeWithCommander { get; init; }
+
     /// <summary>Extra charge counters on Spacecraft entering under your control.</summary>
     public int SpacecraftEntryCharge { get; init; }
 

@@ -12,6 +12,7 @@ internal sealed partial class GoldfishPlayer
         internal int EnteredOnOwnerTurn { get; } = ownerTurns ?? turn;
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
+        internal int FirstTapTurn { get; set; } = -1;
         internal int Charge { get; set; }
         internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
         internal bool Removed { get; set; }
@@ -35,7 +36,10 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishHealthRecorder? _health;
     private readonly bool _playLeftovers;
     private readonly bool _hasLandsFromTop;
+    private static readonly Cost FreeCost = new();
+    private readonly bool _hasFirstTapUntap;
     private readonly bool _hasCostReducers;
+    private bool _inOwnTurn;
     private readonly bool _hasUntappedLands;
     private readonly bool _hasCommanderEvents;
     private readonly bool _hasFirstChargeEvents;
@@ -61,6 +65,7 @@ internal sealed partial class GoldfishPlayer
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
         _hasTokenEvents = facts.HasTokenEvents;
+        _hasFirstTapUntap = facts.HasFirstTapUntap;
         _hasCostReducers = facts.HasCostReducers;
         HasOpponentCastEvents = facts.HasOpponentCastEvents;
         _cards = facts.Cards;
@@ -149,6 +154,11 @@ internal sealed partial class GoldfishPlayer
 
     private int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
 
+    internal bool CastsFreeWithCommander(GoldfishCard card) =>
+        card.FreeWithCommander && (CommanderInPlay[0] || CommanderInPlay[1]);
+
+    internal bool PaysNoManaWithCommander(int id) => CastsFreeWithCommander(Card(id)) && Tax(id) == 0;
+
     internal Cost CostToPay(int id, out int tax) => CostToPay(id, out tax, out _);
 
     internal static double ManaNeeded(Cost cost, int tax) =>
@@ -160,6 +170,12 @@ internal sealed partial class GoldfishPlayer
         GoldfishCard card = Card(id);
         Cost cost = card.CastingCost;
         tax = Tax(id);
+        if (CastsFreeWithCommander(card))
+        {
+            discounted = true;
+            return FreeCost;
+        }
+
         if (!_hasCostReducers || cost.Generic + tax == 0)
         {
             return cost;
@@ -261,8 +277,30 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    private bool IsFirstCreatureTap(Permanent permanent) =>
+        _hasFirstTapUntap && _inOwnTurn && permanent.Creature && !permanent.Tapped
+        && permanent.FirstTapTurn != Driver.Turn;
+
+    internal bool TapIsFree(Permanent permanent) =>
+        IsFirstCreatureTap(permanent) && Board.Any(source => source.Card.UntapsFirstTap);
+
+    internal void Tap(Permanent permanent)
+    {
+        if (IsFirstCreatureTap(permanent))
+        {
+            permanent.FirstTapTurn = Driver.Turn;
+            if (Board.Any(source => source.Card.UntapsFirstTap))
+            {
+                return;
+            }
+        }
+
+        permanent.Tapped = true;
+    }
+
     internal void StartOwnTurn()
     {
+        _inOwnTurn = true;
         Policy.StartTurn();
         AfterCombat = false;
         _lastTurn = Driver.Turn;
@@ -341,6 +379,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void EndTurnState()
     {
+        _inOwnTurn = false;
         _playableExile?.Clear();
         AfterCombat = false;
         for (int i = Board.Count - 1; i >= 0; i--)
@@ -613,17 +652,24 @@ internal sealed partial class GoldfishPlayer
 
     internal bool Protect(Answer allowed, bool stopWin = false)
     {
+        // Only prioritize answers when a free card is in hand so other decks keep their recorded play.
+        bool prioritize = Hand.Any(PaysNoManaWithCommander);
         int best = -1;
+        (bool NeedsRoll, bool PaysMana) bestPriority = default;
         foreach (int id in Hand)
         {
             GoldfishCard card = Card(id);
             Cost cost = CostToPay(id, out int tax);
+            bool needsRoll = (card.Answers & allowed) == 0;
+            var priority = (prioritize && needsRoll, prioritize && !PaysNoManaWithCommander(id));
+            int order = priority.CompareTo(bestPriority);
             if (!card.IsPermanent
-                && ((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
-                && (best < 0 || Policy.Compare(id, best) < 0)
+                && (!needsRoll || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
+                && (best < 0 || order < 0 || (order == 0 && Policy.Compare(id, best) < 0))
                 && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(this, id)))
             {
                 best = id;
+                bestPriority = priority;
             }
         }
 
@@ -632,8 +678,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        GoldfishCard answer = Card(best);
-        if ((answer.Answers & allowed) == 0
+        if ((Card(best).Answers & allowed) == 0
             && PolicyRandom.NextDouble() >= PodRules.ComboRemovalChance)
         {
             return false;

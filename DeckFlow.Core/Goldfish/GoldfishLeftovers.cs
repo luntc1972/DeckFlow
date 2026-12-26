@@ -57,7 +57,9 @@ internal static class GoldfishLeftovers
             var card = player.Card(id);
             Cost cost = player.CostToPay(id, out int tax, out bool discounted);
             double value = discounted ? GoldfishPlayer.ManaNeeded(cost, tax) : card.ManaValue + tax;
-            if (value < bestValue || (value == bestValue && player.Policy.Compare(id, best) >= 0)
+            // Hold reactive spells that can be cast for free with a commander.
+            if (card.FreeWithCommander
+                || value < bestValue || (value == bestValue && player.Policy.Compare(id, best) >= 0)
                 || !GoldfishPolicy.IsCastable(player, card)
                 || (player.Policy.IsPiece(id) && !card.IsPermanent) || player.Policy.Score(id, card) != 0)
             {

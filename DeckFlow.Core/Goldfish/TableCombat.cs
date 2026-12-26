@@ -57,7 +57,7 @@ internal static class TableCombat
                 declared.Add(fighter.Permanent);
                 if (!fighter.Permanent.Card.HasVigilance)
                 {
-                    fighter.Permanent.Tapped = true;
+                    attacker.Player.Tap(fighter.Permanent);
                 }
             }
         }

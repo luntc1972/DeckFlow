@@ -10,6 +10,10 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Builds gameplay profiles from resolved and unresolved deck entries.</summary>
 public static partial class GoldfishCardProfiler
 {
+    private static readonly Regex FirstTapUntap = Pattern(
+        @"(?:^|[.!?\n])\s*Whenever a creature you control becomes tapped during your turn, if it['’]s the first time that creature has become tapped this turn, untap it(?:\.(?=\s|$)|$)");
+    private static readonly Regex FreeWithCommander = Pattern(
+        @"(?:^|[.!?\n])\s*If you control a commander, you may cast this spell without paying its mana cost(?:\.(?=\s|$)|$)");
     private static readonly Regex QuotedOrReminder = Pattern(
         @"""[^""]{0,2000}""|“[^”]{0,2000}”|\([^()]{0,1000}\)");
     private static readonly Regex Signet = Pattern(
@@ -215,6 +219,8 @@ public static partial class GoldfishCardProfiler
                 ? toughness : null,
             Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
             StationMultiplier = GoldfishStation.Multiplier(text),
+            UntapsFirstTap = permanent && FirstTapUntap.IsMatch(text),
+            FreeWithCommander = FreeWithCommander.IsMatch(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
             IsEvasive = (creature || spacecraft) && (Evasion.IsMatch(keywordLines) || Unblockable.IsMatch(text)),
             HasHaste = (creature || spacecraft) && HasWord(keywordLines, "Haste"),

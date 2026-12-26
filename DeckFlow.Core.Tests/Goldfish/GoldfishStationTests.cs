@@ -217,7 +217,7 @@ public sealed class GoldfishStationTests
         Assert.Equal(2, entryCharge);
     }
 
-    private static GoldfishCard Ship() => Spell("Ship", 0) with
+    internal static GoldfishCard Ship() => Spell("Ship", 0) with
     {
         Power = 6,
         Types = CardType.Artifact | CardType.Spacecraft,
@@ -233,11 +233,11 @@ public sealed class GoldfishStationTests
         Types = CardType.Creature,
     };
 
-    private static GoldfishPlayer Player(params GoldfishCard[] library) =>
+    internal static GoldfishPlayer Player(params GoldfishCard[] library) =>
         new GoldfishGame(Deck([Blank], library), null, 1, 0, null,
             new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }).Player!;
 
-    private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int entered = 0)
+    internal static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int entered = 0)
     {
         var permanent = new GoldfishPlayer.Permanent(card, -1, entered, false, false, card.Power);
         player.Board.Add(permanent);

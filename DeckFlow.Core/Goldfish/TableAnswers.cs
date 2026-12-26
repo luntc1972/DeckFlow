@@ -34,19 +34,20 @@ internal sealed partial class TableGame
             }
 
             GoldfishPlayer player = seat.Player;
-            int index = player.Hand.FindIndex(id => TableCounterspell.Matches(player.Card(id), spell)
-                && player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id)));
-            if (index < 0)
+            foreach (int id in player.Hand.OrderByDescending(player.PaysNoManaWithCommander))
             {
-                continue;
-            }
+                if (!TableCounterspell.Matches(player.Card(id), spell)
+                    || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id)))
+                {
+                    continue;
+                }
 
-            caster.SpellsCountered++;
-            seat.CounterspellsUsed++;
-            int answer = player.Hand[index];
-            player.TakeFromOrigin(answer);
-            player.Resolve(answer);
-            return true;
+                caster.SpellsCountered++;
+                seat.CounterspellsUsed++;
+                player.TakeFromOrigin(id);
+                player.Resolve(id);
+                return true;
+            }
         }
 
         return false;
@@ -179,7 +180,7 @@ internal sealed partial class TableGame
 
         GoldfishPlayer player = seat.Player;
         Cost? reserve = player.Policy.TableReserve();
-        foreach (int id in player.Hand)
+        foreach (int id in player.Hand.OrderByDescending(player.PaysNoManaWithCommander))
         {
             GoldfishCard spell = player.Card(id);
             var removal = spell.TableInteraction;

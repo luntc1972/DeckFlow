@@ -259,7 +259,11 @@ internal sealed class GoldfishGame : IGoldfishDriver
         for (int i = 0; i < attackers.Length; i++)
         {
             var creature = attackers[i];
-            creature.Tapped = !creature.Card.HasVigilance;
+            if (!creature.Card.HasVigilance)
+            {
+                player.Tap(creature);
+            }
+
             var target = soloTarget ?? rivals[targetIndex];
             targets[i] = target;
             int power = Math.Max(0, GoldfishEffects.Power(player, creature));
