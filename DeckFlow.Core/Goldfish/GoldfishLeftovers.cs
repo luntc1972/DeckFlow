@@ -15,7 +15,7 @@ internal static class GoldfishLeftovers
             }
 
             var card = player.Card(best);
-            if (!player.Mana.Pay(player.CostToPay(best, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(card),
+            if (!player.Mana.Pay(player.CostToPay(best, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(card, player.IsCommander(best)),
                 convoke: card.HasConvoke) || !player.Cast(best))
             {
                 break;
@@ -64,7 +64,7 @@ internal static class GoldfishLeftovers
                 return;
             }
 
-            if (player.Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(card),
+            if (player.Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(card, player.IsCommander(id)),
                 convoke: card.HasConvoke))
             {
                 best = id;

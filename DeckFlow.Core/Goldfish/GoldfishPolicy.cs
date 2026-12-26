@@ -172,7 +172,7 @@ internal sealed class GoldfishPolicy
 
             if (rituals is not null && !_player.Mana.Pay(_player.CostToPay(best, out int ritualTax),
                 ritualTax, spend: false, reserve: SpellReserve(best, reserve),
-                effectLife: LifeLoss(_player.Card(best))))
+                effectLife: LifeLoss(_player.Card(best), _player.IsCommander(best))))
             {
                 return !requiresProgress || _player.CardsTakenFromOrigin != cardsTaken;
             }
@@ -190,7 +190,7 @@ internal sealed class GoldfishPolicy
             return _player.CardsTakenFromOrigin != cardsTaken;
         }
 
-        if (!_player.Mana.Pay(_player.CostToPay(best, out int tax), tax, effectLife: LifeLoss(spell),
+        if (!_player.Mana.Pay(_player.CostToPay(best, out int tax), tax, effectLife: LifeLoss(spell, _player.IsCommander(best)),
             reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null,
             convoke: spell.HasConvoke))
         {
@@ -269,7 +269,7 @@ internal sealed class GoldfishPolicy
             return;
         }
 
-        int lifeLoss = LifeLoss(card);
+        int lifeLoss = LifeLoss(card, _player.IsCommander(id));
         List<int>? plan = useRituals ? _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss) : null;
         if (useRituals ? plan is not null : _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss, convoke: card.HasConvoke))
         {
@@ -289,11 +289,11 @@ internal sealed class GoldfishPolicy
         card.IsModelled || Driver.SupportsInteraction(card);
 
     private bool CanConsider(int id, GoldfishCard card) =>
-        !card.IsLand && Driver.Life > LifeLoss(card) && card.RitualMana.Amount == 0
+        !card.IsLand && Driver.Life > LifeLoss(card, _player.IsCommander(id)) && card.RitualMana.Amount == 0
         && Driver.CanPlay(card)
         && (!IsPiece(id) || card.IsPermanent);
 
-    internal static int LifeLoss(GoldfishCard card)
+    internal static int LifeLoss(GoldfishCard card, bool isCommander)
     {
         if (card.IsPermanent && !card.HasApproximateEffects)
         {
@@ -305,6 +305,8 @@ internal sealed class GoldfishPolicy
         {
             bool resolvesOnCast = effect.Trigger == Trigger.Resolution;
             bool firesOnEntry = card.IsPermanent && (resolvesOnCast || effect.Trigger == Trigger.EntersAndUpkeep
+                || effect.Trigger == Trigger.EntersOrAttacks
+                || (isCommander && effect.Trigger == Trigger.CommanderEntersOrAttacks)
                 || (card.IsCreature && effect.Trigger == Trigger.CreatureEnters));
             if (card.IsPermanent ? effect.Approximation is not null && firesOnEntry : resolvesOnCast)
             {
@@ -525,8 +527,13 @@ internal sealed class GoldfishPolicy
             return 400;
         }
 
-        return IsPiece(id) ? 350 : Math.Max(Threat(card), IsMana(card) ? 1 : 0);
+        return IsPiece(id) ? 350 : Math.Max(Threat(card), IsMana(card) || HasHelpfulApproximation(card) ? 1 : 0);
     }
+
+    private static bool HasHelpfulApproximation(GoldfishCard card) =>
+        card.HasApproximateEffects && card.Effects.Any(effect =>
+            effect.Kind != EffectKind.LifeLoss && effect.Approximation is { Chance: > 0 } approximation
+            && (approximation.Base > 0 || (approximation.Input is not null && approximation.PerInput > 0)));
 
     internal static int Threat(GoldfishCard card)
     {

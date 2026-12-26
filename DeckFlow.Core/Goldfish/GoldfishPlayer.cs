@@ -4,11 +4,12 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishPlayer
 {
-    internal sealed class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power)
+    internal sealed class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power, int? ownerTurns = null)
     {
         internal GoldfishCard Card { get; } = card;
         internal int Id { get; } = id;
         internal int Entered { get; } = turn;
+        internal int EnteredOnOwnerTurn { get; } = ownerTurns ?? turn;
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
         internal int Charge { get; set; }
@@ -430,13 +431,13 @@ internal sealed partial class GoldfishPlayer
             tapped = false;
         }
 
-        Board.Add(new Permanent(card, id, Driver.Turn, true, tapped, 0));
+        Board.Add(new Permanent(card, id, Driver.Turn, true, tapped, 0, Driver.OwnTurns));
         Fire(Trigger.Landfall);
     }
 
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false)
     {
-        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(Card(id)))
+        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(Card(id), IsCommander(id)))
         {
             return false;
         }
@@ -516,7 +517,7 @@ internal sealed partial class GoldfishPlayer
     {
         int input = approximation.Input switch
         {
-            GoldfishApproximationInput.TurnsInPlay => source is null ? 0 : Driver.Turn - source.Entered,
+            GoldfishApproximationInput.TurnsInPlay => source is null ? 0 : Driver.OwnTurns - source.EnteredOnOwnerTurn,
             GoldfishApproximationInput.Artifacts => Board.Count(permanent => permanent.Card.Types.HasFlag(CardType.Artifact)),
             GoldfishApproximationInput.Creatures => Board.Count(permanent => permanent.Creature),
             GoldfishApproximationInput.Lands => Board.Count(permanent => permanent.Land),
@@ -533,7 +534,7 @@ internal sealed partial class GoldfishPlayer
         Permanent? permanent = null;
         if (card.IsPermanent)
         {
-            permanent = new Permanent(card, id, Driver.Turn, false, entersTapped, card.Power);
+            permanent = new Permanent(card, id, Driver.Turn, false, entersTapped, card.Power, Driver.OwnTurns);
             permanent.Charge = charge;
             permanent.PowerCounters = powerCounters;
             permanent.Power += powerCounters;
@@ -570,7 +571,7 @@ internal sealed partial class GoldfishPlayer
     internal Permanent CopyAttacking(Permanent original)
     {
         GoldfishCard card = original.Card;
-        var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power) { LeavesAfterCombat = true };
+        var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns) { LeavesAfterCombat = true };
         GoldfishStation.AddEntryCharge(this, copy);
         Board.Add(copy);
         CreatureEntered(copy);
@@ -589,7 +590,7 @@ internal sealed partial class GoldfishPlayer
             if (!card.IsPermanent
                 && ((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
                 && (best < 0 || Policy.Compare(id, best) < 0)
-                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(card)))
+                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(card, IsCommander(id))))
             {
                 best = id;
             }
@@ -607,7 +608,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(answer)))
+        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(answer, IsCommander(best))))
         {
             return false;
         }

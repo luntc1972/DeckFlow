@@ -26,13 +26,17 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
             var notes = new List<string> { "25% is an even share." };
             if (Seats.Count == TableSimulator.SeatCount)
             {
-                SeatResult best = Seats.MaxBy(seat => seat.ReadShare)!;
-                SeatResult least = Seats.MinBy(seat => seat.ReadShare)!;
-                if ((decimal)best.ReadShare - (decimal)least.ReadShare >= 0.15m)
+                SeatResult best = Seats.MaxBy(PlayedShare)!;
+                SeatResult least = Seats.MinBy(PlayedShare)!;
+                double bestShare = PlayedShare(best);
+                double leastShare = PlayedShare(least);
+                if ((decimal)bestShare - (decimal)leastShare >= 0.15m)
                 {
+                    string coverage = (best.ApproximateCoverage?.ApproximateCopies ?? 0) > 0
+                        || (least.ApproximateCoverage?.ApproximateCopies ?? 0) > 0 ? "read or simplified" : "read";
                     notes.Add(
-                        Invariant($"Deck {best.Position} ({best.Name}) is {best.ReadShare:0.0%} read and ") +
-                        Invariant($"Deck {least.Position} ({least.Name}) is {least.ReadShare:0.0%} read, so the result favors ") +
+                        Invariant($"Deck {best.Position} ({best.Name}) is {bestShare:0.0%} {coverage} and ") +
+                        Invariant($"Deck {least.Position} ({least.Name}) is {leastShare:0.0%} {coverage}, so the result favors ") +
                         $"Deck {best.Position} because cards the simulator cannot read do nothing, and --ai-brief lists the cards to read.");
                 }
             }
@@ -51,4 +55,9 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
             return notes.AsReadOnly();
         }
     }
+
+    private static double PlayedShare(SeatResult seat) =>
+        seat.ApproximateCoverage is { ApproximateCopies: int simplified } coverage && simplified > 0
+            ? (double)(coverage.FullCopies + simplified) / coverage.NonlandCopies
+            : seat.ReadShare;
 }

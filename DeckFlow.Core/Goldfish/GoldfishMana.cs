@@ -160,13 +160,13 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         {
             GoldfishCard card = player.Card(id);
             if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id)
-                || life < GoldfishPolicy.LifeLoss(card))
+                || life < GoldfishPolicy.LifeLoss(card, player.IsCommander(id)))
             {
                 continue;
             }
 
             Cost ritualCost = player.CostToPay(id, out int ritualTax);
-            if (!CanPay(ritualCost, ritualTax, table ? reserve : null, life - GoldfishPolicy.LifeLoss(card),
+            if (!CanPay(ritualCost, ritualTax, table ? reserve : null, life - GoldfishPolicy.LifeLoss(card, player.IsCommander(id)),
                 persistentReserve: table, floatingCount: floatingCount))
             {
                 continue;
@@ -194,7 +194,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             Add(default);
             Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
             _sources[floatingCount++] = card.RitualMana;
-            life -= ritualCost.Life + GoldfishPolicy.LifeLoss(card);
+            life -= ritualCost.Life + GoldfishPolicy.LifeLoss(card, player.IsCommander(id));
             if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife,
                 persistentReserve: table, floatingCount: floatingCount))
             {
@@ -210,7 +210,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         foreach (int id in rituals)
         {
             if (player.Driver.Finished || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
-                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
+                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id), player.IsCommander(id)))
                 || !player.Cast(id))
             {
                 return false;

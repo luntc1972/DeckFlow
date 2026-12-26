@@ -37,6 +37,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal int RivalDelay { get; }
     internal GoldfishStatistics? Statistics { get; }
     internal GoldfishRival[] Rivals { get; }
+    int IGoldfishDriver.OwnTurns => Turn;
     int IGoldfishDriver.LivingOpponents => HasActiveOpponents ? Rivals.Count(rival => rival.Alive) : 0;
 
     private bool HasActiveOpponents => Rivals[0].Profile is not null;
@@ -126,7 +127,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         CheckOpponents(Outcome.Combat);
     }
 
-    int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount)
+    int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition)
     {
         GoldfishRival? target = null;
         if (singleTarget)

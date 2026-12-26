@@ -3,6 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 internal interface IGoldfishDriver
 {
     int Turn { get; }
+    int OwnTurns { get; }
     int LivingOpponents { get; }
     double Life { get; }
     bool Finished { get; }
@@ -14,7 +15,7 @@ internal interface IGoldfishDriver
     void EmptyLibrary();
 
     void ChangeLife(double amount, bool checkForLoss);
-    int? DrainOpponents(bool singleTarget, int amount);
+    int? DrainOpponents(bool singleTarget, int amount, int? casterPosition);
     void ProliferatePoison();
     void Attack(GoldfishPlayer.Permanent[] attackers);
     bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power);

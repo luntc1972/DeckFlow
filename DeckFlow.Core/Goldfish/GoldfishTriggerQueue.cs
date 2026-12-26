@@ -4,7 +4,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
 {
     internal const int Limit = 1_000;
     private readonly record struct Entry(
-        GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount, int Parent);
+        GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount,
+        int Parent, int? CasterPosition);
 
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
@@ -61,7 +62,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         return true;
     }
 
-    internal void Enqueue(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int index, GoldfishPlayer.Permanent? subject, int amount, bool opponentCast = false)
+    internal void Enqueue(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int index, GoldfishPlayer.Permanent? subject, int amount,
+        bool opponentCast = false, int? casterPosition = null)
     {
         if (shared && !HasRoom)
         {
@@ -82,11 +84,11 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         if (opponentCast && _castDepth > 0)
         {
             // Why: A cast can queue reactions before its payment, answers and combo step have settled.
-            (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1));
+            (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1, casterPosition));
         }
         else
         {
-            _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path));
+            _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path, casterPosition));
         }
         if (shared)
         {
@@ -110,7 +112,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
 
             _path = _paths.Count;
             _paths.Add(entry);
-            GoldfishEffects.ApplyEffect(entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.Source, entry.Amount);
+            GoldfishEffects.ApplyEffect(entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.Source,
+                entry.Amount, entry.CasterPosition);
         }
 
         _path = -1;

@@ -88,7 +88,7 @@ public sealed class TableLifeTests
                 eliminated.Draw(53);
                 Assert.Null(game.Seats[0].Loss);
                 eliminated.Draw(1);
-                active.Player.Drain(new Effect(EffectKind.TargetOpponentLifeLoss, Trigger.Resolution, 3), 3);
+                active.Player.Drain(new Effect(EffectKind.TargetOpponentLifeLoss, Trigger.Resolution, 3), 3, null);
             }
         });
 
@@ -166,7 +166,7 @@ public sealed class TableLifeTests
         var backlash = new Effect(EffectKind.LifeLoss, Trigger.OpponentLifeLost, 40);
         AddCreature(game.Seats[2], Creature("Backlash", 1, backlash));
 
-        game.Run(default, active => active.Player.Drain(new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40), 40));
+        game.Run(default, active => active.Player.Drain(new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40), 40, null));
 
         Assert.Null(game.Winner);
         Assert.Equal(1, game.Turn);

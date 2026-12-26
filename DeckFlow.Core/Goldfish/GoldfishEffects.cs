@@ -17,7 +17,7 @@ internal static class GoldfishEffects
         {
             card = card with { CreatureSubtypes = subtypes };
         }
-        var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power)
+        var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power, player.Driver.OwnTurns)
         { LeavesAtEndOfTurn = attacking, BaseToughness = toughness };
         player.Board.Add(token);
         player.CreatureEntered(token);
@@ -38,7 +38,8 @@ internal static class GoldfishEffects
         }
     }
 
-    internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0)
+    internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
+        int? casterPosition = null)
     {
         int fixedAmount = effect.Amount;
         if (effect.Approximation is { } approximation)
@@ -175,7 +176,7 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.OpponentLifeLoss:
             case EffectKind.TargetOpponentLifeLoss:
-                player.Drain(effect, amount);
+                player.Drain(effect, amount, casterPosition);
                 break;
             case EffectKind.RevealLandOrDraw:
                 player.RevealTop(allowFreeCast: false);

@@ -51,7 +51,7 @@ internal sealed partial class TableGame
             {
                 if (seat != this && seat.Player.HasOpponentCastEvents)
                 {
-                    seat.Player.QueueTrigger(Trigger.OpponentCastsSpell);
+                    seat.Player.QueueTrigger(Trigger.OpponentCastsSpell, casterPosition: Position);
                 }
             }
         }
@@ -71,10 +71,12 @@ internal sealed partial class TableGame
         }
 
         void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, null);
-        int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount) => _game.Drain(this, singleTarget, amount);
+        int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition) =>
+            _game.Drain(this, singleTarget, amount, casterPosition);
         void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);
 
         internal int OwnTurns { get; set; }
+        int IGoldfishDriver.OwnTurns => OwnTurns;
         bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
         bool IGoldfishDriver.CanAttemptCombos => MainPhase;
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
@@ -392,14 +394,14 @@ internal sealed partial class TableGame
         }
     }
 
-    private int? Drain(Seat controller, bool singleTarget, int amount)
+    private int? Drain(Seat controller, bool singleTarget, int amount, int? casterPosition)
     {
         Span<LifeChange> changes = stackalloc LifeChange[TableSimulator.SeatCount - 1];
         int count = 0;
         if (singleTarget)
         {
-            Seat? target = OpponentWithHighestThreat(controller);
-            if (target is null)
+            Seat? target = casterPosition is int position ? Seats[position] : OpponentWithHighestThreat(controller);
+            if (target is null || target.Loss is not null)
             {
                 return null;
             }

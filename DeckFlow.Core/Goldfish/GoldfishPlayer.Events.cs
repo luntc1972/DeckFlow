@@ -30,7 +30,8 @@ internal sealed partial class GoldfishPlayer
         _cardsDrawn = 0;
     }
 
-    internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null)
+    internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
+        int? casterPosition = null)
     {
         if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
@@ -39,11 +40,12 @@ internal sealed partial class GoldfishPlayer
 
         foreach (Permanent source in Board)
         {
-            QueueListener(source, trigger, subject, amount, tokenType);
+            QueueListener(source, trigger, subject, amount, tokenType, casterPosition);
         }
     }
 
-    private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0, GoldfishTokenType? tokenType = null)
+    private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
+        GoldfishTokenType? tokenType = null, int? casterPosition = null)
     {
         if (source.Land)
         {
@@ -69,7 +71,7 @@ internal sealed partial class GoldfishPlayer
                     (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
             if (matches && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
             {
-                _triggers!.Enqueue(this, source, index, subject, amount, trigger == Trigger.OpponentCastsSpell);
+                _triggers!.Enqueue(this, source, index, subject, amount, trigger == Trigger.OpponentCastsSpell, casterPosition);
             }
         }
     }
@@ -324,9 +326,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void Drain(Effect effect, int amount)
+    internal void Drain(Effect effect, int amount, int? casterPosition)
     {
-        if (Driver.DrainOpponents(effect.Kind == EffectKind.TargetOpponentLifeLoss, amount) is not int lost)
+        if (Driver.DrainOpponents(effect.Kind == EffectKind.TargetOpponentLifeLoss, amount, casterPosition) is not int lost)
         {
             return;
         }
