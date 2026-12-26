@@ -16,6 +16,18 @@ public sealed class GoldfishLearningGuardTests
         Assert.Equal(1, fit.Choose([(1, default), (2, new(1))], 1));
     }
 
+    /// <summary>Checks that choosing keeps the largest gain that clears its contrast error.</summary>
+    [Fact]
+    public void ChooseUsesLargestGainAboveItsContrastError()
+    {
+        var covariance = new double[4, 4];
+        covariance[1, 1] = 25;
+        var fit = new GoldfishLearnFit([0d, -4d, 3d, 2d], covariance, [50, 50, 50, 50]);
+
+        // Why: Shared term 1 cancels for gains of 3 and 2. Dropping it gains 4 but has error sqrt(25).
+        Assert.Equal(2, fit.Choose([(1, new(1)), (2, new(2, 1)), (3, new(3, 1)), (4, default)], 1));
+    }
+
     /// <summary>Checks the practice boundary on both sides of a choice.</summary>
     [Theory]
     [InlineData(49, 50, 1)]
@@ -48,6 +60,73 @@ public sealed class GoldfishLearningGuardTests
         Assert.Equal(listed, HelpfulCards(4, castSupport, holdSupport, variance: 0).Contains("Spell"));
     }
 
+    /// <summary>Checks which observed cards are helpful and how they are displayed.</summary>
+    [Fact]
+    public void HelpfulSkipsUnsupportedCardsAndRanksLabeledCastGains()
+    {
+        var features = new GoldfishLearnFeatures(["Unsupported", "Smaller", "BelowHold", "Larger"]);
+        var hold = new GoldfishOption(GoldfishOption.HoldId, "hold", 2);
+        var unsupported = new GoldfishOption(1, "Unsupported", 2);
+        var smaller = new GoldfishOption(2, "Smaller", 2);
+        var belowHold = new GoldfishOption(3, "BelowHold", 2);
+        var larger = new GoldfishOption(4, "Larger", 2);
+        var decision = CastDecision(1, hold, [hold, smaller, belowHold, larger]);
+        var observations = new GoldfishLearnObservations(features);
+        observations.Observe(CastDecision(1, hold, [hold, unsupported]), default);
+        observations.Observe(decision, default);
+
+        var values = new double[features.Size];
+        var covariance = new double[features.Size, features.Size];
+        var support = Enumerable.Repeat(50, features.Size).ToArray();
+        var unsupportedTerms = features.Terms(decision, unsupported);
+        var holdTerms = features.Terms(decision, hold);
+        int smallerIndex = features.Terms(decision, smaller).First;
+        support[GoldfishLearnFeatures.SupportIndex(unsupportedTerms)] = 0;
+        values[holdTerms.First] = 6;
+        values[smallerIndex] = 10;
+        values[features.Terms(decision, belowHold).First] = 5;
+        values[features.Terms(decision, larger).First] = 13;
+        covariance[holdTerms.First, holdTerms.First] = 1;
+        covariance[smallerIndex, smallerIndex] = 4;
+        covariance[holdTerms.First, smallerIndex] = covariance[smallerIndex, holdTerms.First] = 2;
+        var fit = new GoldfishLearnFit(values, covariance, support);
+
+        // Why: Cast minus hold gives 7, 4, and -1. The smaller gain clears 3 * sqrt(4 + 1 - 2 * 2).
+        var helpful = observations.Helpful(fit, name => name + " (simplified)", default);
+
+        Assert.Equal(new[] { "Larger (simplified)", "Smaller (simplified)" },
+            helpful[GoldfishLearnObservations.ThreatName(decision.Threat)]);
+    }
+
+    /// <summary>Checks that repeated opportunities retain their weight across merges.</summary>
+    [Fact]
+    public void HelpfulWeightsRepeatedOpportunitiesAcrossMerges()
+    {
+        var features = new GoldfishLearnFeatures(["Spell"]);
+        var hold = new GoldfishOption(GoldfishOption.HoldId, "hold", 2);
+        var cast = new GoldfishOption(1, "Spell", 2);
+        var early = CastDecision(1, hold, [hold, cast]);
+        var late = CastDecision(4, hold, [hold, cast]);
+        var observations = new GoldfishLearnObservations(features);
+        observations.Observe(early, default);
+        observations.Observe(early, default);
+        var other = new GoldfishLearnObservations(features);
+        other.Observe(early, default);
+        other.Observe(late, default);
+        observations.Merge(other, default);
+
+        var values = new double[features.Size];
+        values[features.Terms(early, cast).First] = 2;
+        values[features.Terms(late, cast).First] = -4;
+        var fit = new GoldfishLearnFit(values, new double[features.Size, features.Size],
+            Enumerable.Repeat(50, features.Size).ToArray());
+
+        // Why: The mean gain is (3 * 2 - 4) / 4 = 0.5. Two or fewer early observations put it at or below zero.
+        var helpful = observations.Helpful(fit, name => name, default);
+
+        Assert.Equal(new[] { "Spell" }, helpful[GoldfishLearnObservations.ThreatName(early.Threat)]);
+    }
+
     /// <summary>Checks that fitting and the covariance solve honor cancellation.</summary>
     [Fact]
     public void FitAndCovarianceSolveHonorCancellation()
@@ -68,6 +147,22 @@ public sealed class GoldfishLearningGuardTests
         Assert.Equal(source.Token, Assert.IsType<OperationCanceledException>(error.InnerException).CancellationToken);
     }
 
+    /// <summary>Checks that each practice sample contributes once per support index.</summary>
+    [Fact]
+    public void FitCountsSamplesOncePerSharedSupportIndex()
+    {
+        GoldfishLearnTerms current = new(1);
+        GoldfishLearnTerms alternative = new(2);
+        var samples = Enumerable.Repeat(new GoldfishLearnSample(current, alternative, 2, 0), 50).ToArray();
+
+        // Why: Both terms use the hold support index, so 49 samples contribute 49 despite their weight of 2.
+        var belowMinimum = GoldfishLearnFit.Fit(samples.AsSpan(0, 49), 3, 1, 1, default);
+        var atMinimum = GoldfishLearnFit.Fit(samples, 3, 1, 1, default);
+
+        Assert.False(belowMinimum.IsSupported(current));
+        Assert.True(atMinimum.IsSupported(current));
+    }
+
     /// <summary>Checks that covariance squares the weighted residual.</summary>
     [Fact]
     public void FitCovarianceSquaresWeightedResiduals()
@@ -79,6 +174,19 @@ public sealed class GoldfishLearningGuardTests
         // Why: The ridge denominator along the contrast is 1 + 2 * (1 + 2) = 7.
         // The fitted difference is 2 * (1 * 0 + 2 * 7) / 7 = 4.
         Assert.Equal((4.0 * 4 + 6.0 * 6) / (7 * 7), fit.Covariance[1, 1], precision: 10);
+    }
+
+    /// <summary>Checks covariance when the two solve directions produce different results.</summary>
+    [Fact]
+    public void FitSolvesCovarianceOnBothAxes()
+    {
+        GoldfishLearnSample[] samples = [new(default, new(1), 1, 1), new(new(2), new(1), 1, 0)];
+
+        var fit = GoldfishLearnFit.Fit(samples, 3, 1, 1, default);
+
+        // Why: The inverse normal matrix has first row (2, 1) / 5. The residuals are 3/5 and -1/5,
+        // so the first-feature variance is (2/5 * 3/5)^2 + ((2/5 - 1/5) * -1/5)^2.
+        Assert.Equal(37.0 / 625, fit.Covariance[1, 1], precision: 10);
     }
 
     /// <summary>Checks that an observed gain still has to clear the choosing threshold.</summary>
@@ -201,6 +309,26 @@ public sealed class GoldfishLearningGuardTests
         Assert.Equal(expected, learned.Select(sample => (sample.Current, sample.Alternative, sample.Weight)));
     }
 
+    /// <summary>Checks that a later table can keep an earlier table's choice.</summary>
+    [Fact]
+    public void LaterTableKeepsEarlierChoiceWhenGainsTie()
+    {
+        var deck = ToyDeck();
+        var learning = new GoldfishLearning(deck, new GoldfishOptions(), Settings);
+        var features = Features(deck);
+        var first = PreferWinningSpell(features);
+        var second = new GoldfishLearnFit(new double[features.Size], new double[features.Size, features.Size],
+            Enumerable.Repeat(50, features.Size).ToArray());
+        var hold = new GoldfishOption(GoldfishOption.HoldId, "hold", 0);
+        var win = new GoldfishOption(1, "Win", 0);
+        var decision = CastDecision(1, hold, [hold, win]);
+        var choose = typeof(GoldfishLearning).GetMethod("Choose", InstanceMembers)!;
+
+        // Why: The first table gains 1 by casting Win. The second sees zero gain and should keep that choice.
+        Assert.Equal(win.Id, Assert.IsType<int>(choose.Invoke(learning,
+            [new GoldfishLearnFit[] { first, second }, decision, CancellationToken.None])));
+    }
+
     /// <summary>Checks that a candidate must improve on the previously kept policy.</summary>
     [Fact]
     public void CandidateMustImproveOnPreviousPolicy()
@@ -294,13 +422,15 @@ public sealed class GoldfishLearningGuardTests
         return new(values, new double[features.Size, features.Size], Enumerable.Repeat(50, features.Size).ToArray());
     }
 
+    private static GoldfishDecision CastDecision(int turn, GoldfishOption hold, GoldfishOption[] options) =>
+        new(1, GoldfishDecisionKind.Cast, turn, GoldfishCastingPass.Main, hold.Id, options, GoldfishThreat.Normal);
+
     private static string[] HelpfulCards(double gain, int castSupport, int holdSupport, double variance)
     {
         var features = new GoldfishLearnFeatures(["Spell"]);
         var hold = new GoldfishOption(GoldfishOption.HoldId, "hold", 2);
         var cast = new GoldfishOption(1, "Spell", 2);
-        var decision = new GoldfishDecision(1, GoldfishDecisionKind.Cast, 1, GoldfishCastingPass.Main,
-            hold.Id, [hold, cast], GoldfishThreat.Normal);
+        var decision = CastDecision(1, hold, [hold, cast]);
         var castTerms = features.Terms(decision, cast);
         var holdTerms = features.Terms(decision, hold);
         var values = new double[features.Size];
