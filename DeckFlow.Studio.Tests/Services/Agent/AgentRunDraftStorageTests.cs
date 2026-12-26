@@ -116,6 +116,48 @@ public sealed class AgentRunDraftStorageTests : IDisposable
         Assert.DoesNotContain("ApprovedLocalPaths", before);
     }
 
+    [Theory]
+    [InlineData("Unresolved board card omitted: Fire // Ice", true)]
+    [InlineData("Unresolved board card omitted: Fire /Ice", true)]
+    [InlineData("Unresolved board card omitted: and/or", true)]
+    [InlineData("Unresolved board card omitted: Fire // Ice (C:)", true)]
+    [InlineData("Could not read https://archidekt.com/decks/1.", true)]
+    [InlineData("See https://moxfield.com/decks/abc for the list.", true)]
+    [InlineData(@"Could not read C:\Users\x\d.txt.", false)]
+    [InlineData("Could not read C:/Users/x/d.txt.", false)]
+    [InlineData(@"Could not read \\server\share\a.", false)]
+    [InlineData("//server/share/a could not be read.", false)]
+    [InlineData("Could not read //server/share/a.", false)]
+    [InlineData("/home/x/d.txt could not be read.", false)]
+    [InlineData("Could not read /home/x/d.txt.", false)]
+    [InlineData("Could not read file=/home/x/d.txt.", false)]
+    [InlineData("Could not read [/home/x/d.txt].", false)]
+    [InlineData("Could not read `/home/x/d.txt`.", false)]
+    [InlineData("Could not read list,/home/x/d.txt.", false)]
+    [InlineData("Could not read “/home/x/d.txt”.", false)]
+    public async Task SaveAsync_ImportWarning_RoundTripsOnlyWithoutFileSystemPath(string warning, bool kept)
+    {
+        var import = Import(Guid.NewGuid(), "Commander");
+        var draft = new AgentRunDraftState
+        {
+            Import = import with { Value = import.Value! with { Warnings = [warning] } }
+        };
+        var storage = CreateStorage();
+
+        await SaveAsync(storage, draft, 2);
+
+        var saved = Assert.IsType<AgentRunDraftFile>(await storage.LoadAsync(_draftId, default));
+        var warnings = saved.Fields.Import!.Value!.Warnings;
+        if (kept)
+        {
+            Assert.Equal(warning, Assert.Single(warnings));
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
+    }
+
     /// <summary>Checks that split-card warnings survive a round trip while path warnings are omitted.</summary>
     [Fact]
     public async Task SaveAsync_SplitCardWarningSurvivesWhilePathWarningsAreDropped()

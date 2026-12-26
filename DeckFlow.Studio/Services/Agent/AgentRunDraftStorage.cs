@@ -16,6 +16,15 @@ internal sealed class AgentRunDraftStorage(string directory, TimeProvider clock,
 
     private static readonly SemaphoreSlim FileOperations = new(1);
 
+    // Why: File-system paths from this machine must not be written into a draft file.
+    private static readonly Regex FileSystemPathInWarning = new(
+        @"(?<![\p{L}\p{Nd}])[A-Za-z]:[\\/]|\\\\[\p{L}\p{Nd}_.-]|" +
+        @"(?:^|[\s'""`‘’“”([{=,;])//[\p{L}\p{Nd}_.-]|" +
+        @"(?:^|[\s'""`‘’“”([{=,;:])/[\p{L}\p{Nd}_.-]+/[\p{L}\p{Nd}_.-]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static bool CanStoreImportWarning(string warning) => !FileSystemPathInWarning.IsMatch(warning);
+
     private string DraftFolder => Path.Combine(directory, DraftFolderName);
 
     private string PathFor(Guid id) => Path.Combine(DraftFolder, $"{id:D}.json");
@@ -163,8 +172,7 @@ internal sealed class AgentRunDraftStorage(string directory, TimeProvider clock,
             {
                 ImportedSpec = spec.RootElement.Clone(),
                 LegalityWarnings = imported.LegalityWarnings.ToArray(),
-                ImportWarnings = imported.Warnings.Where(warning =>
-                    !Regex.IsMatch(warning, @"[A-Za-z]:[\\/]|\\\\|(?:^|[\s'""(])/[\w.-]")).ToArray()
+                ImportWarnings = imported.Warnings.Where(CanStoreImportWarning).ToArray()
             };
         }
 
