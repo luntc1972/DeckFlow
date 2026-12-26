@@ -804,7 +804,7 @@ public sealed class GoldfishToolTests
     public async Task RunTableAsyncIncludesReadShareNote()
     {
         using var fixture = new Fixture();
-        var service = new GoldfishPodService(fixture, fixture, fixture);
+        var service = new GoldfishPodService(new GoldfishCardLoader(fixture, fixture), fixture);
         GoldfishCard commander = Blank;
         GoldfishCard[] library = Enumerable.Repeat(Land, 60).ToArray();
         GoldfishPreparedDeck[] prepared =

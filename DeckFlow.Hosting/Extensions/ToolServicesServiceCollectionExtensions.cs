@@ -93,7 +93,9 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddDeckFlowManabaseServices();
         services.AddDeckFlowManabaseRunService();
         services.AddDeckFlowBracketClassification();
+        services.AddScoped<GoldfishCardLoader>();
         services.AddScoped<IGoldfishPodService, GoldfishPodService>();
+        services.AddScoped<IGoldfishSwapService, GoldfishSwapService>();
 
         return services;
     }
