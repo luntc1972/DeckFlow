@@ -70,11 +70,11 @@ public sealed class HomeTilesViewTests
     }
 
     [Fact]
-    public void Home_DeckAnalysisHeroExplainsExternalAiWorkflow()
+    public void Home_HeadlineUsesVisibleWorkflowDescriptions()
     {
         var content = ReadHome();
 
-        Assert.Contains("Five-step external-AI workflow:", content, StringComparison.Ordinal);
+        Assert.Contains("@workflow.Description", content, StringComparison.Ordinal);
     }
 
     [Fact]

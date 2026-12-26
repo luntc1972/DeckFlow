@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { test as flaggedTest } from './support/admin-fixtures';
 
 test('mobile Home accents the hero icon and preserves a 44px Help target', async ({ page }) => {
   test.skip(!test.info().project.name.includes('mobile'), 'mobile-only coverage');
@@ -6,7 +7,7 @@ test('mobile Home accents the hero icon and preserves a 44px Help target', async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  const heroIcon = page.locator('.hub-hero--primary .hub-hero__icon');
+  const heroIcon = page.locator('.hub-hero--primary.is-active .hub-hero__icon');
   const helpLink = page.getByRole('link', { name: 'Help' });
 
   await expect(heroIcon).toBeVisible();
@@ -61,7 +62,7 @@ test('home leads with the directory prompt before the primary Deck Analysis work
   await page.goto('/');
 
   const intro = page.locator('.hub-title');
-  const primaryWorkflow = page.locator('.hub-hero--primary');
+  const primaryWorkflow = page.locator('.hub-hero--primary.is-active');
 
   await expect(intro).toHaveText('Find the right tool for your deck');
   await expect(primaryWorkflow).toHaveAttribute('href', '/deck-analysis');
@@ -83,7 +84,7 @@ test('home gives Deck Analysis a full-width directory lead-in on desktop', async
   await page.goto('/');
 
   const intro = page.locator('.hub-title');
-  const primaryWorkflow = page.locator('.hub-hero--primary');
+  const primaryWorkflow = page.locator('.hub-hero--primary.is-active');
   const directory = page.locator('.hub-grid').first();
 
   await expect(intro).toHaveText('Find the right tool for your deck');
@@ -106,7 +107,7 @@ test('home directory remains usable with the Dimir theme', async ({ page }) => {
   await page.goto('/');
 
   await expect(page.locator('#theme-stylesheet')).toHaveAttribute('href', /site-dimir\.css/);
-  await expect(page.locator('.hub-hero--primary')).toBeVisible();
+  await expect(page.locator('.hub-hero--primary.is-active')).toBeVisible();
   await expect(page.locator('.home-directory .hub-card').first()).toBeVisible();
 });
 
@@ -142,7 +143,7 @@ test('home uses a balanced three-column directory with a calm primary workflow r
   await page.goto('/');
 
   const title = page.locator('.hub-title');
-  const primaryWorkflow = page.locator('.hub-hero--primary');
+  const primaryWorkflow = page.locator('.hub-hero--primary.is-active');
   const directoryGroups = page.locator('.home-directory > .hub-group');
   const lastCard = page.locator('.home-directory .hub-card').last();
 
@@ -449,4 +450,73 @@ test('wide Home footer keeps compact, aligned link, share, and legal zones', asy
   expect(lastCardBox).not.toBeNull();
   expect(footerBox).not.toBeNull();
   expect(footerBox!.y - (lastCardBox!.y + lastCardBox!.height)).toBeLessThanOrEqual(120);
+});
+
+flaggedTest.describe('headline rotation', () => {
+  flaggedTest.use({ enabledTools: ['Deck Analysis', 'Cut Lab', 'Mana Base', 'Bracket Check', 'Deck History'] });
+
+  flaggedTest('a reload advances the headline', async ({ page }) => {
+    flaggedTest.skip(!flaggedTest.info().project.name.includes('desktop'), 'reload coverage runs on desktop');
+    await page.clock.install();
+    await page.goto('/');
+    const active = page.locator('[data-headline-slide].is-active');
+    await expect(active).toHaveAttribute('data-headline-slide', 'deck-analysis');
+    await page.reload();
+    await expect(active).toHaveAttribute('data-headline-slide', 'cut-lab');
+  });
+
+  flaggedTest('headline rotation preserves the layout and control targets', async ({ page }) => {
+    const project = flaggedTest.info().project.name;
+    const desktop = project.includes('desktop');
+    flaggedTest.skip(!desktop && !project.includes('mobile'), 'requires a desktop or mobile project');
+    await page.setViewportSize({ width: desktop ? 1280 : 390, height: 900 });
+    const now = new Date();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now.getTime() + 1000);
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    const rotator = page.getByRole('region', { name: 'Featured tools' });
+    const active = rotator.locator('[data-headline-slide].is-active');
+    const directory = page.locator('.home-directory');
+    const height = (await rotator.boundingBox())!.height;
+    const directoryY = (await directory.boundingBox())!.y;
+    await expect(active).toHaveAttribute('data-headline-slide', 'deck-analysis');
+
+    for (const key of ['cut-lab', 'manabase', 'bracket', 'deck-history', 'deck-analysis']) {
+      await page.clock.runFor(8000);
+      await expect(active).toHaveAttribute('data-headline-slide', key);
+      expect((await rotator.boundingBox())!.height).toBe(height);
+      expect((await directory.boundingBox())!.y).toBe(directoryY);
+    }
+
+    const buttons = rotator.getByRole('button');
+    await expect(buttons).toHaveCount(6);
+    for (const width of desktop ? [1280] : [390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      const minimum = desktop ? 24 : 44;
+      for (const button of await buttons.all()) {
+        const box = (await button.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(minimum);
+        expect(box.height).toBeGreaterThanOrEqual(minimum);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  });
+
+  flaggedTest('Deck Analysis is visible and controls are hidden without JavaScript', async ({ browser, baseURL }) => {
+    flaggedTest.skip(!flaggedTest.info().project.name.includes('desktop'), 'no-script coverage runs on desktop');
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto('/');
+      const rotator = page.getByRole('region', { name: 'Featured tools' });
+      await expect(rotator.getByRole('link', { name: /Deck Analysis/ })).toBeVisible();
+      await expect(rotator.locator('[data-headline-slide]')).toHaveCount(5);
+      await expect(rotator.locator('.hub-headline__controls')).toHaveAttribute('hidden', '');
+      await expect(rotator.getByRole('button')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
 });

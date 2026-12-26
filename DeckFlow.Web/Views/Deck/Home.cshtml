@@ -10,9 +10,7 @@
     ViewData["Description"] = "Free Magic: The Gathering deck tools for Commander and cEDH. Manabase math, bracket check, meta gap, and deck history — with optional one-paste AI prompt export.";
     var sections = ToolVisibility.VisibleBySection(ToolRegistry.All, FlagCache);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
-    var headlineWorkflow = sections
-        .SelectMany(section => section.Tools)
-        .FirstOrDefault(tool => tool.Key == "deck-analysis");
+    var headlineWorkflows = HeadlineWorkflows.Visible(sections);
 
     string HomeDescription(string toolKey, string fallback) => toolKey switch
     {
@@ -41,16 +39,37 @@
 <h1 class="hub-title">Find the right tool for your deck</h1>
 <p class="hub-lede">Choose a tool to analyze, compare, and improve your Commander and cEDH decks.</p>
 
-@if (headlineWorkflow is not null)
+@if (headlineWorkflows.Count > 0)
 {
-    <a class="hub-hero hub-hero--primary" href="@Url.Content("~" + headlineWorkflow.Route)">
-        <span class="hub-hero__icon">
-            @await Html.PartialAsync("_ToolTileIcon", headlineWorkflow.IconKey)
-        </span>
-        <span class="hub-hero__eyebrow">Headline workflow</span>
-        <span class="hub-hero__title">Deck Analysis</span>
-        <span class="hub-hero__description">Five-step external-AI workflow: load your deck, pick your questions, and get back a structured review — one paste, one round-trip.</span>
-    </a>
+    <div class="hub-headline" data-headline-rotator role="region" aria-label="Featured tools">
+        @for (var index = 0; index < headlineWorkflows.Count; index++)
+        {
+            var workflow = headlineWorkflows[index];
+            <a class="hub-hero hub-hero--primary@(index == 0 ? " is-active" : "")"
+               href="@Url.Content("~" + workflow.Tool.Route)" data-headline-slide="@workflow.Tool.Key">
+                <span class="hub-hero__icon">
+                    @await Html.PartialAsync("_ToolTileIcon", workflow.Tool.IconKey)
+                </span>
+                <span class="hub-hero__eyebrow">Headline workflow</span>
+                <span class="hub-hero__title">@workflow.Tool.Label</span>
+                <span class="hub-hero__description">@workflow.Description</span>
+            </a>
+        }
+        @if (headlineWorkflows.Count > 1)
+        {
+            <div class="hub-headline__controls" role="group" aria-label="Headline controls" hidden>
+                @foreach (var workflow in headlineWorkflows)
+                {
+                    <button type="button" data-headline-select="@workflow.Tool.Key" aria-label="Show @workflow.Tool.Label"></button>
+                }
+                <button type="button" data-headline-pause aria-label="Pause rotation" hidden>
+                    <span aria-hidden="true">Ⅱ</span>
+                </button>
+            </div>
+        }
+    </div>
+    @* Choose the starting headline before the rest of the page paints. *@
+    <script src="~/js/home-headline.js" asp-append-version="true"></script>
 }
 
 @{
