@@ -8,6 +8,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Home page headline:** The headline now rotates through the available tools. Each visit starts on the next one, and it moves on every 8 seconds while the page stays open. It has a pause button and a dot for each tool, holds while you point at it or focus it, and does not rotate on its own when reduced motion is on. On desktop it now uses the same card colours as on phones.
+- **Ramp counts:** Farseek, Nature's Lore, Three Visits and other cards that put a land onto the battlefield by searching for a land type now count as ramp in the role tally and in Manabase. Decks running them show more ramp and may get a slightly lower land recommendation.
 - **CLI primer:** `tool primer` now sends the bracket's preset primer sections by default and accepts `--sections` to choose sections. Previously, its prompt listed no sections.
 - **Card identity collision repair:** The CLI previews affected live decks, re-queues eligible decks for a fresh harvest and reports the outcome for each re-queued deck. See the [repair runbook](ops/card-identity-collision-repair.md).
 - **Deck History:** **Start over** now also appears beside **Add a new version** in the results, so you can clear a loaded history while the intake form is collapsed. It clears the saved Deck name, Label, Notes and deck text.
