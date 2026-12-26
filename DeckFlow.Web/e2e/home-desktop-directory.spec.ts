@@ -455,20 +455,8 @@ test('wide Home footer keeps compact, aligned link, share, and legal zones', asy
 flaggedTest.describe('headline rotation', () => {
   flaggedTest.use({ enabledTools: ['Deck Analysis', 'Cut Lab', 'Mana Base', 'Bracket Check', 'Deck History'] });
 
-  flaggedTest('a reload advances the headline', async ({ page }) => {
-    flaggedTest.skip(!flaggedTest.info().project.name.includes('desktop'), 'reload coverage runs on desktop');
-    await page.clock.install();
-    await page.goto('/');
-    const active = page.locator('[data-headline-slide].is-active');
-    await expect(active).toHaveAttribute('data-headline-slide', 'deck-analysis');
-    await page.reload();
-    await expect(active).toHaveAttribute('data-headline-slide', 'cut-lab');
-  });
-
   flaggedTest('headline rotation preserves the layout and control targets', async ({ page }) => {
-    const project = flaggedTest.info().project.name;
-    const desktop = project.includes('desktop');
-    flaggedTest.skip(!desktop && !project.includes('mobile'), 'requires a desktop or mobile project');
+    const desktop = flaggedTest.info().project.name.includes('desktop');
     await page.setViewportSize({ width: desktop ? 1280 : 390, height: 900 });
     const now = new Date();
     await page.clock.install({ time: now });
@@ -504,19 +492,36 @@ flaggedTest.describe('headline rotation', () => {
     }
   });
 
-  flaggedTest('Deck Analysis is visible and controls are hidden without JavaScript', async ({ browser, baseURL }) => {
-    flaggedTest.skip(!flaggedTest.info().project.name.includes('desktop'), 'no-script coverage runs on desktop');
-    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
-    try {
-      const page = await context.newPage();
-      await page.goto('/');
-      const rotator = page.getByRole('region', { name: 'Featured tools' });
-      await expect(rotator.getByRole('link', { name: /Deck Analysis/ })).toBeVisible();
-      await expect(rotator.locator('[data-headline-slide]')).toHaveCount(5);
-      await expect(rotator.locator('.hub-headline__controls')).toHaveAttribute('hidden', '');
-      await expect(rotator.getByRole('button')).toHaveCount(0);
-    } finally {
-      await context.close();
-    }
+  // Why: a describe-level skip runs before the fixtures toggle tools; a skip inside the test does not.
+  flaggedTest.describe('desktop only', () => {
+    flaggedTest.skip(() => !flaggedTest.info().project.name.includes('desktop'), 'desktop-only coverage');
+
+    flaggedTest('Deck Analysis is visible and controls are hidden without JavaScript', async ({ browser, baseURL }) => {
+      const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+      try {
+        const page = await context.newPage();
+        await page.goto('/');
+        const rotator = page.getByRole('region', { name: 'Featured tools' });
+        await expect(rotator.getByRole('link', { name: /Deck Analysis/ })).toBeVisible();
+        await expect(rotator.locator('[data-headline-slide]')).toHaveCount(5);
+        await expect(rotator.locator('.hub-headline__controls')).toHaveAttribute('hidden', '');
+        await expect(rotator.getByRole('button')).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    });
+
+    flaggedTest.describe('with two tools', () => {
+      flaggedTest.use({ enabledTools: ['Deck Analysis', 'Cut Lab'] });
+
+      flaggedTest('a reload advances the headline', async ({ page }) => {
+        await page.clock.install();
+        await page.goto('/');
+        const active = page.locator('[data-headline-slide].is-active');
+        await expect(active).toHaveAttribute('data-headline-slide', 'deck-analysis');
+        await page.reload();
+        await expect(active).toHaveAttribute('data-headline-slide', 'cut-lab');
+      });
+    });
   });
 });

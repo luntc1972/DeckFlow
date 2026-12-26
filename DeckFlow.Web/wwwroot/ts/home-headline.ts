@@ -44,10 +44,12 @@
     }, 8000);
   }
 
-  function updatePause() {
+  function setPaused(value: boolean) {
+    paused = value;
     pause!.setAttribute('aria-label', paused ? 'Resume rotation' : 'Pause rotation');
     // Request text presentation so phones do not render the icon as a color emoji.
     pauseIcon!.textContent = paused ? '\u25B6\uFE0E' : 'Ⅱ';
+    schedule();
   }
 
   try {
@@ -63,27 +65,20 @@
 
   buttons.forEach((button, index) => button.addEventListener('click', () => {
     show(index);
-    paused = true;
-    updatePause();
-    schedule();
+    setPaused(true);
   }));
   pause.addEventListener('click', () => {
-    paused = !paused;
-    updatePause();
+    setPaused(!paused);
     // Give immediate feedback even if the pause control still has focus or hover.
     if (!paused && !motion.matches && !document.hidden) advance();
-    schedule();
   });
-  rotator.addEventListener('pointerenter', event => {
+  function trackHover(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
-    hovered = true;
+    hovered = event.type === 'pointerenter';
     schedule();
-  });
-  rotator.addEventListener('pointerleave', event => {
-    if (event.pointerType !== 'mouse') return;
-    hovered = false;
-    schedule();
-  });
+  }
+  rotator.addEventListener('pointerenter', trackHover);
+  rotator.addEventListener('pointerleave', trackHover);
   rotator.addEventListener('focusin', () => {
     focused = true;
     schedule();

@@ -877,7 +877,6 @@ summary:focus-visible,
   background: var(--panel);
   color: inherit;
   text-decoration: none;
-  margin-bottom: 1.5rem;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
@@ -952,7 +951,6 @@ summary:focus-visible,
 
 .hub-headline .hub-hero {
   grid-area: 1 / 1;
-  margin-bottom: 0;
 }
 
 .hub-headline .hub-hero:not(.is-active) {
@@ -967,8 +965,8 @@ summary:focus-visible,
 .hub-headline__controls button {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -982,7 +980,6 @@ summary:focus-visible,
 }
 
 .hub-headline__controls button:focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
@@ -1008,6 +1005,11 @@ summary:focus-visible,
     grid-area: 1 / 1;
     place-self: center end;
     z-index: 1;
+  }
+
+  .hub-headline__controls button {
+    width: 24px;
+    height: 24px;
   }
 }
 

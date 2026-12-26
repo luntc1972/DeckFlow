@@ -21,6 +21,11 @@ async function mount(slides = keys) {
   await import('../wwwroot/ts/home-headline');
 }
 
+function setHidden(value: boolean) {
+  hidden = value;
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
 function pointer(type: string, pointerType: string) {
   const event = Object.assign(new Event(type), { pointerType });
   rotator().dispatchEvent(event);
@@ -34,13 +39,12 @@ beforeEach(() => {
   hidden = false;
   vi.stubGlobal('matchMedia', () => motion);
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
-  const pageListeners = vi.spyOn(window, 'addEventListener');
-  const documentListeners = vi.spyOn(document, 'addEventListener');
-  const motionListeners = vi.spyOn(motion, 'addEventListener');
+  const targets: EventTarget[] = [window, document, motion];
+  const added = targets.map(target => ({ target, calls: vi.spyOn(target, 'addEventListener').mock.calls }));
   cleanup = () => {
-    for (const [type, listener] of pageListeners.mock.calls) window.removeEventListener(type, listener);
-    for (const [type, listener] of documentListeners.mock.calls) document.removeEventListener(type, listener);
-    for (const [type, listener] of motionListeners.mock.calls) motion.removeEventListener(type, listener);
+    for (const { target, calls } of added) {
+      for (const [type, listener] of calls) target.removeEventListener(type, listener);
+    }
   };
 });
 
@@ -85,23 +89,17 @@ describe('home headline', () => {
     }
   });
 
-  it.each(['hover', 'focus', 'hidden'])('holds during %s and restarts the full interval', async hold => {
+  it.each([
+    ['hover', () => pointer('pointerenter', 'mouse'), () => pointer('pointerleave', 'mouse')],
+    ['focus', () => pause().focus(), () => pause().blur()],
+    ['hidden', () => setHidden(true), () => setHidden(false)],
+  ])('holds during %s and restarts the full interval', async (_hold, start, stop) => {
     await mount();
     tick(4000);
-    if (hold === 'hover') pointer('pointerenter', 'mouse');
-    if (hold === 'focus') pause().focus();
-    if (hold === 'hidden') {
-      hidden = true;
-      document.dispatchEvent(new Event('visibilitychange'));
-    }
+    start();
     tick(16000);
     expect(current()).toBe('deck-analysis');
-    if (hold === 'hover') pointer('pointerleave', 'mouse');
-    if (hold === 'focus') pause().blur();
-    if (hold === 'hidden') {
-      hidden = false;
-      document.dispatchEvent(new Event('visibilitychange'));
-    }
+    stop();
     tick(7999);
     expect(current()).toBe('deck-analysis');
     tick(1);

@@ -10,7 +10,7 @@
     ViewData["Description"] = "Free Magic: The Gathering deck tools for Commander and cEDH. Manabase math, bracket check, meta gap, and deck history — with optional one-paste AI prompt export.";
     var sections = ToolVisibility.VisibleBySection(ToolRegistry.All, FlagCache);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
-    var headlineWorkflows = HeadlineWorkflows.Visible(sections);
+    var headlineWorkflows = HeadlineWorkflows.Visible(sections.SelectMany(section => section.Tools));
 
     string HomeDescription(string toolKey, string fallback) => toolKey switch
     {
@@ -62,7 +62,7 @@
                 {
                     <button type="button" data-headline-select="@workflow.Tool.Key" aria-label="Show @workflow.Tool.Label"></button>
                 }
-                <button type="button" data-headline-pause aria-label="Pause rotation" hidden>
+                <button type="button" data-headline-pause aria-label="Pause rotation">
                     <span aria-hidden="true">Ⅱ</span>
                 </button>
             </div>

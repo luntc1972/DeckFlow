@@ -12,19 +12,13 @@ public static class HeadlineWorkflows
         ("deck-history", "Save deck snapshots with notes, compare versions, and track changes in a file you own.")
     ];
 
-    /// <summary>Returns the configured headlines in rotation order for the available tools.</summary>
-    public static IReadOnlyList<HeadlineWorkflow> Visible(IReadOnlyList<ToolSection> sections)
-    {
-        var visibleTools = sections.SelectMany(section => section.Tools).ToLookup(tool => tool.Key);
-        var workflows = new List<HeadlineWorkflow>();
-        foreach (var (key, description) in Rotation)
-        {
-            if (visibleTools[key].FirstOrDefault() is { } tool)
-            {
-                workflows.Add(new HeadlineWorkflow { Tool = tool, Description = description });
-            }
-        }
-
-        return workflows;
-    }
+    /// <summary>Returns the configured headlines in rotation order for the visible tools.</summary>
+    public static IReadOnlyList<HeadlineWorkflow> Visible(IEnumerable<ToolDefinition> visibleTools) =>
+        Rotation
+            .Join(
+                visibleTools,
+                headline => headline.Key,
+                tool => tool.Key,
+                (headline, tool) => new HeadlineWorkflow { Tool = tool, Description = headline.Description })
+            .ToArray();
 }

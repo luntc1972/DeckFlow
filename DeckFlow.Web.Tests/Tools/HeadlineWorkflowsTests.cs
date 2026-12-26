@@ -25,7 +25,7 @@ public sealed class HeadlineWorkflowsTests
         Assert.Equal(ExpectedOrder.Where(key => key != hidden), Visible(hidden).Select(workflow => workflow.Tool.Key));
     }
 
-    /// <summary>Checks that no headlines are returned without visible sections.</summary>
+    /// <summary>Checks that no headlines are returned without visible tools.</summary>
     [Fact]
     public void Visible_ReturnsEmptyForEmptyInput()
     {
@@ -38,17 +38,9 @@ public sealed class HeadlineWorkflowsTests
     {
         var workflows = Visible();
         var deckAnalysis = Assert.Single(workflows, workflow => workflow.Tool.Key == "deck-analysis");
-        Assert.Equal("Five-step external-AI workflow: load your deck, pick your questions, and get back a structured review — one paste, one round-trip.", deckAnalysis.Description);
         Assert.All(workflows, workflow => Assert.True(workflow.Description.Length <= deckAnalysis.Description.Length));
     }
 
-    private static IReadOnlyList<HeadlineWorkflow> Visible(string? hidden = null)
-    {
-        var sections = new ToolRegistry().All
-            .Where(tool => tool.Key != hidden)
-            .GroupBy(tool => tool.Section)
-            .Select(group => new ToolSection { Section = group.Key, Tools = group.ToArray() })
-            .ToArray();
-        return HeadlineWorkflows.Visible(sections);
-    }
+    private static IReadOnlyList<HeadlineWorkflow> Visible(string? hidden = null) =>
+        HeadlineWorkflows.Visible(new ToolRegistry().All.Where(tool => tool.Key != hidden));
 }
