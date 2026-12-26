@@ -18,6 +18,11 @@ public sealed record GoldfishOptions
     /// <summary>Whether to run the extra solo games for deck health.</summary>
     public bool Health { get; init; }
 
+    /// <summary>Practice and compare learned play in one-deck mode.</summary>
+    public bool Learn { get; init; }
+
+    internal GoldfishLearnSettings? LearnSettings { get; init; }
+
     /// <summary>Seed for repeatable games and matched opening shuffles.</summary>
     public int Seed { get; init; } = 1;
 

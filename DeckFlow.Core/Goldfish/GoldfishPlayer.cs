@@ -230,7 +230,7 @@ internal sealed partial class GoldfishPlayer
             Draw(PodRules.HandSize, opening: true);
             int bottoms = Math.Max(0, mulligans - 1);
             if (_script?.KeepOpeningHand == true || PodRules.HandSize - bottoms == PodRules.MinimumHand
-                || Policy.KeepOpeningHand())
+                || Policy.KeepOpeningHand(bottoms))
             {
                 for (int i = 0; i < bottoms; i++)
                 {

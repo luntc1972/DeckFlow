@@ -104,6 +104,55 @@ public sealed class GoldfishMeasurementTests
             .Choose(expected with { Turn = expected.Turn + 1 }));
     }
 
+    /// <summary>Replay rejects an otherwise identical decision in a different casting pass.</summary>
+    [Fact]
+    public void ReplayThrowsWhenOnlyCastingPassChanges()
+    {
+        var expected = ScriptedDecision;
+        var actual = expected with { Pass = GoldfishCastingPass.AfterCombat };
+
+        Assert.Equal(1, new GoldfishReplay(expected, 1).Choose(expected));
+        Assert.Throws<InvalidOperationException>(() => new GoldfishReplay(expected, 1).Choose(actual));
+    }
+
+    /// <summary>Each position in a short sequence has an equal chance of being recorded.</summary>
+    [Fact]
+    public void RecorderSamplesEveryDecisionPositionEvenly()
+    {
+        const int seeds = 4096;
+        const int positions = 4;
+        var counts = new int[positions];
+        for (int seed = 0; seed < seeds; seed++)
+        {
+            var recorder = new GoldfishRecorder(new Random(seed));
+            for (int number = 1; number <= positions; number++)
+            {
+                recorder.Choose(ScriptedDecision with { Number = number });
+            }
+
+            counts[Assert.IsType<GoldfishDecision>(recorder.Sample).Number - 1]++;
+        }
+
+        Assert.All(counts, count => Assert.InRange(count, 900, 1150));
+    }
+
+    /// <summary>Each legal alternative has an equal chance of being selected.</summary>
+    [Fact]
+    public void PicksEveryNonDefaultOptionEvenly()
+    {
+        const int seeds = 4096;
+        var decision = ScriptedDecision;
+        var counts = new int[decision.Options.Count];
+        for (int seed = 0; seed < seeds; seed++)
+        {
+            var recorder = new GoldfishRecorder(new Random(seed));
+            counts[recorder.PickAlternative(decision).Id]++;
+        }
+
+        Assert.Equal(0, counts[decision.DefaultId]);
+        Assert.All(counts.Skip(1), count => Assert.InRange(count, 1250, 1480));
+    }
+
     /// <summary>Checks that holding leaves the hand and mana available for directly payable exile spells.</summary>
     [Theory]
     [InlineData(1, true, 0)]
@@ -274,54 +323,94 @@ public sealed class GoldfishMeasurementTests
         Assert.Equal(creature && protect, game.Player!.Board.Any(permanent => permanent.Creature));
     }
 
-    /// <summary>Checks ordered measurement and exact choice counts across worker counts.</summary>
+    /// <summary>Removal of a combo piece cast from hand labels the next decision.</summary>
     [Fact]
-    public void MeasurementMergesGameAndChoiceCountsAcrossWorkerCounts()
+    public void ComboPieceRemovedFromHandStartsAfterRemoval()
     {
-        var deck = Deck([Blank], []);
-        const int games = 2049;
-        var result = GoldfishMeasurement.Run(deck, null, 1, 17, games, 1, default);
+        var chooser = new GoldfishRecorder(new Random(1));
+        var piece = Spell("Engine", 0) with { IsPermanent = true };
+        var deck = Deck([Blank], [piece]);
+        var game = WithRivalAnswer(deck, chooser, GoldfishRival.Answer.Removal);
+        var player = game.Player!;
+        player.Open();
+        int id = Assert.Single(player.Hand, cardId => player.Card(cardId).Name == piece.Name);
+        Assert.Empty(player.Board);
 
-        foreach (int workers in new[] { 4, 8 })
-        {
-            var parallel = GoldfishMeasurement.Run(deck, null, 1, 17, games, workers, default);
-            Assert.Equal(result.DecisionsPerGame.ToArray(), parallel.DecisionsPerGame.ToArray());
-            Assert.Equal(result.Samples, parallel.Samples);
-            Assert.Equal(result.Choices.ToArray(), parallel.Choices.ToArray());
-        }
+        Assert.False(((IGoldfishDriver)game).ResolveComboPieces([id], null, []));
+        Assert.Empty(player.Board);
 
-        Assert.Equal(games, result.Games);
-        Assert.Equal(games, result.GamesWithUsableDecision);
-        Assert.Equal(games, result.DecisionsPerGame.Count);
-        Assert.All(result.DecisionsPerGame, decisions => Assert.Equal(3, decisions));
-        var unchanged = new GoldfishMeasurement.Counts(games, 0, 0);
-        Assert.Equal(unchanged, result.Samples);
-        var keep = new GoldfishChoice(GoldfishDecisionKind.OpeningHand, "keep", "before turn 1");
-        var mulligan = keep with { Option = "mulligan" };
-        Assert.Equal(2, result.Choices.Count);
-        Assert.Equal(new GoldfishMeasurement.ChoiceCounts(games, games * 3, unchanged, unchanged), result.Choices[keep]);
-        Assert.Equal(new GoldfishMeasurement.ChoiceCounts(games, games * 3, unchanged, new(0, 0, 0)), result.Choices[mulligan]);
+        AssertNextThreat(player, chooser, GoldfishThreat.AfterRemoval);
     }
 
-    /// <summary>Checks that a delayed win changes only the speed score.</summary>
+    /// <summary>Ordinary rival removal labels the next decision.</summary>
     [Fact]
-    public void MeasurementCountsSpeedChangesSeparatelyFromWinChanges()
+    public void OrdinaryRemovalStartsAfterRemoval()
     {
-        var winner = Drain("Winner", 0) with { Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40)] };
-        const int games = 64;
-        var result = GoldfishMeasurement.Run(Deck([winner], []), null, 7, 0, games, 1, default);
+        var chooser = new GoldfishRecorder(new Random(1));
+        var creature = Spell("Creature", 0) with { IsCreature = true, IsPermanent = true, Power = 1 };
+        // Why: Skip the extra draw and removal elsewhere, then let the rival remove our creature.
+        var rolls = new Queue<double>([.99, .99, 0, 0]);
+        var game = WithRivalAnswer(Deck([creature], []), chooser, GoldfishRival.Answer.Removal, _ => rolls.Dequeue());
+        var player = game.Player!;
+        player.Resolve(0);
 
-        var hold = new GoldfishChoice(GoldfishDecisionKind.Cast, "hold", "1-3");
-        var cast = hold with { Option = winner.Name };
-        Assert.All(result.DecisionsPerGame, decisions => Assert.Equal(4, decisions));
-        Assert.Equal(games, result.Samples.Samples);
-        Assert.Equal(0, result.Samples.WinChanges);
-        Assert.True(result.Samples.SpeedChanges > 0);
-        Assert.Equal(result.Choices[hold].Forced.Samples, result.Samples.SpeedChanges);
-        Assert.Equal(result.Choices[hold].Forced, result.Choices[cast].Samples);
-        Assert.Equal(games, result.Choices[hold].LegalGames);
-        Assert.Equal(games, result.Choices[cast].LegalGames);
-        Assert.Equal(0, result.Choices[cast].Forced.Samples);
+        game.RivalTurn(0);
+
+        Assert.Empty(player.Board);
+        AssertNextThreat(player, chooser, GoldfishThreat.AfterRemoval);
+    }
+
+    /// <summary>Removing a board piece and countering a pending piece label the next decision.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StoppedComboStartsItsThreat(bool countered)
+    {
+        var chooser = new GoldfishRecorder(new Random(1));
+        var piece = Spell("Engine", 0) with { IsPermanent = true };
+        var game = WithRivalAnswer(Deck([piece], []), chooser,
+            countered ? GoldfishRival.Answer.Counterspell : GoldfishRival.Answer.Removal);
+        var player = game.Player!;
+        List<GoldfishPlayer.Permanent>? boardPieces = null;
+        int[] pending = [0];
+        if (!countered)
+        {
+            player.Resolve(0);
+            boardPieces = [Assert.Single(player.Board)];
+            pending = [];
+        }
+
+        Assert.False(((IGoldfishDriver)game).ResolveComboPieces(pending, boardPieces, []));
+        Assert.Empty(player.Board);
+        AssertNextThreat(player, chooser, countered ? GoldfishThreat.AfterCounterspell : GoldfishThreat.AfterRemoval);
+    }
+
+    /// <summary>A countered ordinary spell labels the next decision.</summary>
+    [Fact]
+    public void CounteredSpellStartsAfterCounter()
+    {
+        var chooser = new GoldfishRecorder(new Random(1));
+        var spell = Spell("Spell", 3);
+        var game = WithRivalAnswer(Deck([Blank], []), chooser, GoldfishRival.Answer.Counterspell);
+
+        Assert.True(((IGoldfishDriver)game).AnswerSpell(spell, commander: false));
+
+        AssertNextThreat(game.Player!, chooser, GoldfishThreat.AfterCounterspell);
+    }
+
+    private static GoldfishDecision ScriptedDecision => new(1, GoldfishDecisionKind.Cast, 1, GoldfishCastingPass.Main,
+        0, [new(0, "Default"), new(1, "First"), new(2, "Second"), new(3, "Third")], GoldfishThreat.Normal);
+
+    private static GoldfishGame WithRivalAnswer(GoldfishDeck deck, GoldfishChooser chooser, GoldfishRival.Answer answer,
+        Func<int, double>? roll = null) =>
+        new(deck, PodProfile.ForBracket(3), 1, 0, null,
+            Script with { RivalAnswers = [[answer], [], []], RivalRoll = roll ?? Script.RivalRoll }, chooser: chooser);
+
+    private static void AssertNextThreat(GoldfishPlayer player, GoldfishRecorder chooser, GoldfishThreat threat)
+    {
+        var decision = ScriptedDecision;
+        player.Policy.Choose(decision.Kind, decision.Pass, decision.DefaultId, decision.Options);
+        Assert.Equal(threat, Assert.IsType<GoldfishDecision>(chooser.Sample).Threat);
     }
 
     private static GoldfishCard Setup => Spell("Setup", 0) with

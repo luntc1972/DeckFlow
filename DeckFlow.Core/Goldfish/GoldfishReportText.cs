@@ -147,6 +147,11 @@ public static class GoldfishReportText
         }
 
         text.AppendLine();
+        if (report.LearnedPlay is { Count: > 0 } learned)
+        {
+            AppendLearnedPlay(text, learned);
+        }
+
         text.AppendLine("## Assumptions and limits");
         text.AppendLine(report.Assumptions);
         text.AppendLine("Spacecraft limits — Unsupported ship abilities include phasing and reveal-until effects. Searches cover the library only because the simulator has no graveyard.");
@@ -159,6 +164,71 @@ public static class GoldfishReportText
         text.AppendLine();
         text.AppendLine("What changes to the deck or how I play it would most improve my chances at the bracket I want to play?");
         return text.ToString();
+    }
+
+    private static void AppendLearnedPlay(StringBuilder text, IReadOnlyList<GoldfishLearnReport> reports)
+    {
+        text.AppendLine("## Learned play");
+        foreach (var report in reports)
+        {
+            text.AppendLine();
+            text.AppendLine(FormattableString.Invariant($"### Bracket {report.Bracket}"));
+            string samples = string.Join(", ", report.UsableSamples.Select(count => FormattableString.Invariant($"{count:N0}")));
+            text.AppendLine(FormattableString.Invariant(
+                $"Learned from {report.Score.ToLowerInvariant()}. Usable samples by round — {samples}. Rounds kept — {report.RoundsKept}."));
+            text.AppendLine(report.Summary);
+            AppendLearnComparison(text, report.Comparison);
+            if (report.SoloComparison is { } solo)
+            {
+                text.AppendLine("Without rivals, using the bracket 3 choices");
+                AppendLearnComparison(text, solo);
+            }
+
+            if (report.HelpfulCards is { } helpful)
+            {
+                text.AppendLine("Cards that helped when cast");
+                foreach (var (threat, cards) in helpful)
+                {
+                    text.AppendLine($"- {threat} — {(cards.Length == 0 ? "None qualified." : string.Join(", ", cards))}");
+                }
+            }
+
+            if (report.FrequentChanges is { } changes)
+            {
+                text.AppendLine("Most frequent changes in the bracket games");
+                if (changes.Count == 0)
+                {
+                    text.AppendLine("- No choices changed.");
+                }
+
+                foreach (var change in changes)
+                {
+                    text.AppendLine(FormattableString.Invariant(
+                        $"- {change.From} → {change.To}, {change.TurnBand}, {change.Threat} ({change.Count:N0})"));
+                }
+            }
+        }
+
+        text.AppendLine(reports[0].CardReadingNote);
+        text.AppendLine();
+    }
+
+    private static void AppendLearnComparison(StringBuilder text, GoldfishLearnComparison comparison)
+    {
+        var wins = comparison.WinRate;
+        text.AppendLine(FormattableString.Invariant(
+            $"- Win rate over {comparison.Games:N0} pairs — {wins.Today:P1} today, {wins.Learned:P1} learned. {LearnInterval(wins, 100, "points")}"));
+        var turns = comparison.MeanWinTurn;
+        text.AppendLine(turns.Difference is null ? "- No pairs in which both ways won."
+            : FormattableString.Invariant(
+                $"- Mean win turn over {comparison.BothWon:N0} pairs both ways won — {turns.Today:F2} today, {turns.Learned:F2} learned. {LearnInterval(turns, 1, "turns")}"));
+    }
+
+    private static string LearnInterval(GoldfishLearnMetric metric, int scale, string unit)
+    {
+        string difference = FormattableString.Invariant($"Change {metric.Difference * scale:+0.00;-0.00;0.00} {unit}.");
+        return metric.Low is null ? difference : FormattableString.Invariant(
+            $"{difference} 95% interval {metric.Low * scale:+0.00;-0.00;0.00} to {metric.High * scale:+0.00;-0.00;0.00} {unit}.");
     }
 
     private static void AppendPodLine(StringBuilder text, GoldfishReport report)

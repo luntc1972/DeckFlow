@@ -62,6 +62,10 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
     /// <summary>The Spellbook combos excluded from the simulation and their reasons.</summary>
     public IReadOnlyList<GoldfishSkippedCombo> SkippedCombos { get; } = skippedCombos;
 
+    /// <inheritdoc cref="GoldfishReport.LearnedPlay"/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GoldfishLearnReport>? LearnedPlay { get; } = report.LearnedPlay;
+
     /// <summary>A bracket or solo result with named JSON properties for each statistic.</summary>
     public sealed class PodData(PodResult pod, double? winRateWithoutReadings, GoldfishScenarios? scenarios = null)
     {

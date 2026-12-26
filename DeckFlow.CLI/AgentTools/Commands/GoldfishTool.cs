@@ -32,7 +32,10 @@ internal static class GoldfishTool
         var noAiCards = new Option<bool>("--no-ai-cards", "Ignore saved AI card readings.");
         var threats = new Option<bool>("--threats",
             "Four decks only. Also list the opposing cards that cost each deck the most wins. Plays about a million more games and can take several minutes.");
+        var learn = new Option<bool>("--learn",
+            "One deck only. Practice different choices and compare with today's play. Can take several minutes.");
         command.AddOption(threats);
+        command.AddOption(learn);
         command.AddOption(aiBrief);
         command.AddOption(aiCards);
         command.AddOption(noAiCards);
@@ -77,6 +80,17 @@ internal static class GoldfishTool
 
             bool brief = parsed.GetValueForOption(aiBrief);
             bool analyzeThreats = parsed.GetValueForOption(threats);
+            bool learnPlay = parsed.GetValueForOption(learn);
+            if (learnPlay && decks.Length != 1)
+            {
+                throw new AgentToolInputException("--learn applies to one-deck mode only.");
+            }
+
+            if (learnPlay && brief)
+            {
+                throw new AgentToolInputException("--learn cannot be used with --ai-brief.");
+            }
+
             if (analyzeThreats && decks.Length == 1)
             {
                 throw new AgentToolInputException("--threats applies to four-deck mode only.");
@@ -121,6 +135,7 @@ internal static class GoldfishTool
                 Seed = parsed.GetValueForOption(seed),
                 RivalDelay = delay,
                 Health = decks.Length == 1,
+                Learn = learnPlay,
                 Pod = ParsePod(parsed.GetValueForOption(pod)),
             };
             if (decks.Length == TableSimulator.SeatCount)
@@ -143,7 +158,8 @@ internal static class GoldfishTool
             var result = await RunWithReadingsAsync([prepared.Deck], services, importPath, ignoreSaved, warnings,
                 selection => goldfish.RunAsync(prepared, options, cancellationToken, selection?.Readings[0]), cancellationToken).ConfigureAwait(false);
 
-            return new AgentToolOutcome(new GoldfishData(result.Report, result.SkippedCombos),
+            var data = new GoldfishData(result.Report, result.SkippedCombos);
+            return new AgentToolOutcome(data,
                 GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).ToArray(), null);
         }, requiresKnowledge: false);
         return command;

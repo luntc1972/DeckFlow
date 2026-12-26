@@ -56,4 +56,8 @@ public sealed class GoldfishReport
     /// <summary>Win rates for the low and high scenarios, when run.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GoldfishScenarios>? Scenarios { get; init; }
+
+    /// <summary>Practice results and fresh comparisons when learned play was requested.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GoldfishLearnReport>? LearnedPlay { get; init; }
 }

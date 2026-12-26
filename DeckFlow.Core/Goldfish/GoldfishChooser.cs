@@ -6,7 +6,10 @@ internal enum GoldfishCastingPass { None, Main, AfterCombat }
 internal sealed record GoldfishOption(int Id, string Name, int? ManaLeft = null);
 
 internal sealed record GoldfishDecision(int Number, GoldfishDecisionKind Kind, int Turn, GoldfishCastingPass Pass,
-    int DefaultId, IReadOnlyList<GoldfishOption> Options, GoldfishThreat Threat);
+    int DefaultId, IReadOnlyList<GoldfishOption> Options, GoldfishThreat Threat,
+    GoldfishOpeningHand OpeningHand = default);
+
+internal readonly record struct GoldfishOpeningHand(int Lands, int CheapMana, int CardsKept);
 
 internal abstract class GoldfishChooser
 {
@@ -19,25 +22,20 @@ internal abstract class GoldfishChooser
     }
 }
 
-internal sealed class GoldfishRecorder(Random random) : GoldfishChooser
+internal sealed class GoldfishRecorder(Random random, Func<GoldfishDecision, int>? policy = null) : GoldfishChooser
 {
     internal int Decisions { get; private set; }
     internal GoldfishDecision? Sample { get; private set; }
-    internal Dictionary<GoldfishChoice, int> LegalDecisions { get; } = [];
 
     internal override int Choose(GoldfishDecision decision)
     {
+        int choice = policy?.Invoke(decision) ?? decision.DefaultId;
         if (random.Next(++Decisions) == 0)
         {
-            Sample = decision;
+            Sample = decision with { DefaultId = choice };
         }
 
-        foreach (var choice in decision.Options.Select(option => GoldfishChoice.From(decision, option)).Distinct())
-        {
-            LegalDecisions[choice] = LegalDecisions.GetValueOrDefault(choice) + 1;
-        }
-
-        return decision.DefaultId;
+        return choice;
     }
 
     internal GoldfishOption PickAlternative(GoldfishDecision decision)
@@ -47,23 +45,25 @@ internal sealed class GoldfishRecorder(Random random) : GoldfishChooser
     }
 }
 
-internal sealed class GoldfishReplay(GoldfishDecision expected, int forcedId) : GoldfishChooser
+internal sealed class GoldfishReplay(GoldfishDecision expected, int forcedId,
+    Func<GoldfishDecision, int>? policy = null) : GoldfishChooser
 {
     private bool _forced;
 
     internal override int Choose(GoldfishDecision decision)
     {
+        int choice = policy?.Invoke(decision) ?? decision.DefaultId;
         if (decision.Number < expected.Number && !_forced)
         {
-            return decision.DefaultId;
+            return choice;
         }
 
         if (decision.Number == expected.Number)
         {
             if (_forced || decision.Kind != expected.Kind || decision.Turn != expected.Turn
-                || decision.Pass != expected.Pass || decision.DefaultId != expected.DefaultId
+                || decision.Pass != expected.Pass || choice != expected.DefaultId
                 || !decision.Options.Select(option => option.Id).SequenceEqual(expected.Options.Select(option => option.Id))
-                || forcedId == decision.DefaultId || !decision.Options.Any(option => option.Id == forcedId))
+                || forcedId == choice || !decision.Options.Any(option => option.Id == forcedId))
             {
                 throw new InvalidOperationException("Replay did not match the recorded goldfish decision.");
             }
@@ -73,7 +73,7 @@ internal sealed class GoldfishReplay(GoldfishDecision expected, int forcedId) : 
         }
 
         Complete();
-        return decision.DefaultId;
+        return choice;
     }
 
     internal override void Complete()

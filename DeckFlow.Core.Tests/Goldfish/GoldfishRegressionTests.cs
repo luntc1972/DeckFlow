@@ -192,6 +192,97 @@ public sealed class GoldfishRegressionTests
         AssertEntryCast(Solo(Deck([Blank], [ship])), life, expectedCast, expectedLife);
     }
 
+    /// <summary>Life-loss tiers only affect casting once the entry charge reaches the minimum.</summary>
+    [Theory]
+    [InlineData(Trigger.Resolution, 0, 3, true, 3)]
+    [InlineData(Trigger.EntersOrAttacks, 0, 3, true, 3)]
+    [InlineData(Trigger.EntersAndUpkeep, 0, 3, true, 3)]
+    [InlineData(Trigger.CreatureEnters, 2, 3, true, 3)]
+    [InlineData(Trigger.FirstCharge, 2, 3, true, 3)]
+    [InlineData(Trigger.Resolution, 3, 3, false, 3)]
+    [InlineData(Trigger.Resolution, 3, 4, true, 1)]
+    [InlineData(Trigger.EntersOrAttacks, 3, 3, false, 3)]
+    [InlineData(Trigger.EntersOrAttacks, 3, 4, true, 1)]
+    [InlineData(Trigger.EntersAndUpkeep, 3, 3, false, 3)]
+    [InlineData(Trigger.EntersAndUpkeep, 3, 4, true, 1)]
+    [InlineData(Trigger.CreatureEnters, 4, 3, false, 3)]
+    [InlineData(Trigger.CreatureEnters, 4, 4, true, 1)]
+    [InlineData(Trigger.FirstCharge, 4, 3, false, 3)]
+    [InlineData(Trigger.FirstCharge, 4, 4, true, 1)]
+    public void SpacecraftEntryLifeLossRespectsMinimumCharge(
+        Trigger trigger, int charge, int life, bool expectedCast, int expectedLife)
+    {
+        var ship = Approximate(Spell("Spacecraft", 0) with
+        {
+            IsPermanent = true,
+            Types = CardType.Artifact | CardType.Spacecraft,
+            Station = new([2, 3], 2),
+            SpacecraftEntryCharge = charge,
+        }, new Effect(EffectKind.LifeLoss, trigger, 3)
+        {
+            MinimumCharge = 3,
+            Approximation = new(3, null, 0, 1, null, null),
+        });
+
+        AssertEntryCast(Solo(Deck([Blank], [ship])), life, expectedCast, expectedLife);
+    }
+
+    /// <summary>A token created before its owner's turn ages only when that owner takes a turn.</summary>
+    [Fact]
+    public void RivalTurnTokenCountsZeroThenOneOwnerTurn()
+    {
+        var age = new GoldfishApproximation(0, GoldfishApproximationInput.TurnsInPlay, 1, 1, null, null);
+        var ages = new List<int>();
+        GoldfishPlayer.Permanent? token = null;
+        GoldfishGame? game = null;
+        game = new GoldfishGame(Deck([Blank], []), PodProfile.ForBracket(3), 1, 0, null, Script with
+        {
+            PlayerSeat = 1,
+            RivalRoll = seat =>
+            {
+                if (game is { Turn: 2, Player: { } player })
+                {
+                    if (seat == 0 && token is null)
+                    {
+                        token = GoldfishEffects.CreateToken(player, 1);
+                        ages.Add(player.ResolveAmount(age, token));
+                    }
+                    else if (seat == 1 && token is not null && ages.Count == 1)
+                    {
+                        ages.Add(player.ResolveAmount(age, token));
+                    }
+                }
+
+                return .99;
+            },
+        });
+
+        game.Play();
+
+        Assert.Equal([0, 1], ages);
+    }
+
+    /// <summary>Simplified rolls use a separate seed from the one-deck shuffle.</summary>
+    [Fact]
+    public void OneDeckSimplifiedRollsUseTheirOwnStream()
+    {
+        const int seed = 17;
+        const int number = 2;
+        const int count = 32;
+        var approximation = new GoldfishApproximation(1, null, 0, .5m, null, null);
+        var player = new GoldfishGame(Deck([Blank], []), null, seed, number, null).Player!;
+        var actual = Enumerable.Range(0, count).Select(_ => player.ResolveAmount(approximation, null)).ToArray();
+
+        Assert.Equal(Rolls(7), actual);
+        Assert.False(Rolls(0).SequenceEqual(actual));
+
+        int[] Rolls(int stream)
+        {
+            var random = PodRules.Stream(seed, number, stream);
+            return Enumerable.Range(0, count).Select(_ => approximation.Resolve(0, random)).ToArray();
+        }
+    }
+
     /// <summary>An enters-or-attacks effect on a nonpermanent spell applies at resolution.</summary>
     [Theory]
     [InlineData(3, false, 3)]

@@ -183,10 +183,13 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
         var stopped = Finished ? RivalAnswer.Blank
             : StopCombo(boardTarget is not null || handTarget >= 0);
-        if (stopped == RivalAnswer.Removal && boardTarget is not null)
+        if (stopped == RivalAnswer.Removal)
         {
             _chooser?.Situation.Removed();
-            player.Remove(boardTarget);
+            if (boardTarget is not null)
+            {
+                player.Remove(boardTarget);
+            }
         }
 
         for (int i = 0; i < pending.Length && !Finished; i++)
@@ -479,11 +482,13 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return amount;
     }
 
-    internal void Play()
+    internal void Play(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         _player?.Open();
         for (Turn = 1; Turn <= PodRules.TurnLimit && !Finished; Turn++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int rivalSeat = 0;
             for (int seat = 0; seat <= Rivals.Length && !Finished; seat++)
             {

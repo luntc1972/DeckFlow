@@ -65,6 +65,7 @@ public static class GoldfishSimulator
         return new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage, pacePods, delay, namedPod)
         {
             Health = health,
+            LearnedPlay = options.Learn ? Learn(deck, options, profiles, cancellationToken) : null,
             Scenarios = scenarios,
             Assumptions =
                 GoldfishReport.DefaultAssumptions
@@ -82,7 +83,7 @@ public static class GoldfishSimulator
         }
 
         var report = Run(application.Deck, options, cancellationToken);
-        var baseline = Run(deck, options with { RivalDelay = options.RivalDelay ?? 0, Health = false }, cancellationToken);
+        var baseline = Run(deck, options with { RivalDelay = options.RivalDelay ?? 0, Health = false, Learn = false }, cancellationToken);
         var aiCards = application.Deck.Commanders.Concat(application.Deck.Library)
             .Where(card => !card.HasApproximateReading && card.Lines.Any(line => line.Status == GoldfishLineStatus.AiRead))
             .ToArray();
@@ -95,6 +96,13 @@ public static class GoldfishSimulator
             report.Coverage.FullCopies - aiReadFullCopies)
         { AiApproximateCopies = report.Coverage.ApproximateCopies };
         return report;
+    }
+
+    private static GoldfishLearnReport[] Learn(GoldfishDeck deck, GoldfishOptions options, PodProfile[] profiles,
+        CancellationToken token)
+    {
+        var learning = new GoldfishLearning(deck, options, options.LearnSettings ?? new());
+        return profiles.Select(profile => learning.Run(profile.Bracket, token)).ToArray();
     }
 
     private static (PodResult Pod, GoldfishWipeResult? Wipe) Simulate(

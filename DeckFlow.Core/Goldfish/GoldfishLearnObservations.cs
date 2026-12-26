@@ -1,0 +1,86 @@
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
+{
+    private readonly Dictionary<(string Card, GoldfishThreat Threat, GoldfishLearnTerms Cast, GoldfishLearnTerms Hold), int>
+        _opportunities = [];
+
+    internal void Observe(GoldfishDecision decision, CancellationToken token)
+    {
+        if (decision.Kind != GoldfishDecisionKind.Cast)
+        {
+            return;
+        }
+
+        var hold = features.Terms(decision, decision.Options.First(option => option.Id == -1));
+        foreach (var option in decision.Options)
+        {
+            token.ThrowIfCancellationRequested();
+            if (option.Id != -1)
+            {
+                var key = (option.Name, decision.Threat, features.Terms(decision, option), hold);
+                _opportunities[key] = _opportunities.GetValueOrDefault(key) + 1;
+            }
+        }
+    }
+
+    internal void Merge(GoldfishLearnObservations other, CancellationToken token)
+    {
+        foreach (var (key, count) in other._opportunities)
+        {
+            token.ThrowIfCancellationRequested();
+            _opportunities[key] = _opportunities.GetValueOrDefault(key) + count;
+        }
+    }
+
+    internal IReadOnlyDictionary<string, string[]> Helpful(GoldfishLearnFit fit,
+        Func<string, string> label, CancellationToken token)
+    {
+        var helpful = new List<(string Card, GoldfishThreat Threat, double Gain)>();
+        foreach (var group in _opportunities.GroupBy(entry => (entry.Key.Card, entry.Key.Threat)))
+        {
+            token.ThrowIfCancellationRequested();
+            int count = group.Sum(entry => entry.Value);
+            var contrast = new Dictionary<int, double>();
+            foreach (var (key, occurrences) in group)
+            {
+                double share = (double)occurrences / count;
+                for (int i = 0; i < 3; i++)
+                {
+                    contrast[key.Cast[i]] = contrast.GetValueOrDefault(key.Cast[i]) + share;
+                    contrast[key.Hold[i]] = contrast.GetValueOrDefault(key.Hold[i]) - share;
+                }
+            }
+
+            contrast.Remove(0);
+            double gain = 0;
+            double variance = 0;
+            foreach (var (row, weight) in contrast)
+            {
+                gain += weight * fit.Values[row];
+                foreach (var (col, otherWeight) in contrast)
+                {
+                    variance += weight * otherWeight * fit.Covariance[row, col];
+                }
+            }
+
+            if (gain > 3 * Math.Sqrt(Math.Max(0, variance)))
+            {
+                helpful.Add((group.Key.Card, group.Key.Threat, gain));
+            }
+        }
+
+        return Enum.GetValues<GoldfishThreat>().ToDictionary(ThreatName, threat => helpful
+            .Where(entry => entry.Threat == threat).OrderByDescending(entry => entry.Gain)
+            .ThenBy(entry => entry.Card, StringComparer.Ordinal).Take(5).Select(entry => label(entry.Card)).ToArray());
+    }
+
+    internal static string ThreatName(GoldfishThreat threat) => threat switch
+    {
+        GoldfishThreat.AfterWipe => "After a wipe",
+        GoldfishThreat.AfterRemoval => "After removal",
+        GoldfishThreat.AfterCounterspell => "After a counterspell",
+        GoldfishThreat.RivalAboutToWin => "Rival about to win",
+        _ => "Normal",
+    };
+}

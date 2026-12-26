@@ -36,7 +36,8 @@ internal sealed class GoldfishPolicy
         }
     }
 
-    internal int Choose(GoldfishDecisionKind kind, GoldfishCastingPass pass, int defaultId, IReadOnlyList<GoldfishOption> options)
+    internal int Choose(GoldfishDecisionKind kind, GoldfishCastingPass pass, int defaultId, IReadOnlyList<GoldfishOption> options,
+        GoldfishOpeningHand openingHand = default)
     {
         if (_chooser is null || options.Count < 2)
         {
@@ -44,35 +45,39 @@ internal sealed class GoldfishPolicy
         }
 
         var decision = new GoldfishDecision(++_decisionNumber, kind, Driver.Turn, pass, defaultId, options,
-            _chooser.Situation.Current(Driver.ShouldHoldAnswers));
+            _chooser.Situation.Current(Driver.ShouldHoldAnswers), openingHand);
         int chosen = _chooser.Choose(decision);
         return options.Any(option => option.Id == chosen)
             ? chosen
             : throw new InvalidOperationException("The chooser selected an illegal option.");
     }
 
-    internal bool KeepOpeningHand()
+    internal bool KeepOpeningHand(int bottoms)
     {
-        int halfLands = 0;
+        int lands = 0;
+        int cheapMana = 0;
+        int cheapManaWithoutLandFaces = 0;
         bool earlySpell = false;
         foreach (int id in _player.Hand)
         {
             GoldfishCard card = _player.Card(id);
             if (card.HasLandFace)
             {
-                halfLands += 2;
+                lands++;
             }
-            else if (card.ManaValue <= 2 && IsMana(card))
+            if (card.ManaValue <= 2 && IsMana(card))
             {
-                halfLands++;
+                cheapMana++;
+                cheapManaWithoutLandFaces += card.HasLandFace ? 0 : 1;
             }
 
             earlySpell |= !card.IsLand && card.CastingCost.IsPayable && card.ManaValue <= 3;
         }
 
+        int halfLands = 2 * lands + cheapManaWithoutLandFaces;
         bool keep = halfLands is >= 4 and <= 10 && earlySpell;
         return _chooser is null ? keep : Choose(GoldfishDecisionKind.OpeningHand, GoldfishCastingPass.None, keep ? 0 : 1,
-            [new(0, "keep"), new(1, "mulligan")]) == 0;
+            [new(0, "keep"), new(1, "mulligan")], new(lands, cheapMana, PodRules.HandSize - bottoms)) == 0;
     }
 
     internal int Discard()
@@ -411,6 +416,12 @@ internal sealed class GoldfishPolicy
                 firesOnEntry = effect.Trigger == Trigger.FirstCharge
                     ? entryCharge.Value > 0
                     : GoldfishPlayer.Permanent.IsCreatureAtCharge(card, entryCharge.Value);
+            }
+
+            if (firesOnEntry && effect.MinimumCharge > 0)
+            {
+                entryCharge ??= card.Station is null ? 0 : GoldfishStation.EntryCharge(player, card);
+                firesOnEntry = entryCharge.Value >= effect.MinimumCharge;
             }
 
             if (card.IsPermanent ? firesOnEntry : resolvesOnCast || (simplifiedLifeLoss && effect.Trigger == Trigger.EntersOrAttacks))

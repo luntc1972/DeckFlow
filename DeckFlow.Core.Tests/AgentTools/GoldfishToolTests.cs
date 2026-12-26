@@ -143,6 +143,51 @@ public sealed class GoldfishToolTests
         Assert.Contains(message, fixture.Error);
     }
 
+    /// <summary>Checks the learned section is added only when requested, including for a named pod.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("--pod aggro,combo,control")]
+    public async Task LearnedPlayIsOptInAndAcceptsNamedPods(string pod)
+    {
+        using var fixture = new Fixture
+        {
+            ProvideCommanderInFallback = true,
+            LearnSettings = new(12, 24, 24, 12, 12) { Workers = 1 },
+        };
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 {pod}"));
+        using var baseline = fixture.ReadResult();
+        var before = baseline.RootElement.GetProperty("data");
+        Assert.False(before.TryGetProperty("learnedPlay", out _));
+
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 {pod} --learn"));
+        using var learned = fixture.ReadResult();
+        var after = learned.RootElement.GetProperty("data");
+        var report = Assert.Single(after.GetProperty("learnedPlay").EnumerateArray());
+        Assert.Equal(3, report.GetProperty("bracket").GetInt32());
+        Assert.Equal(12, report.GetProperty("comparison").GetProperty("games").GetInt32());
+        Assert.Equal(12, report.GetProperty("soloComparison").GetProperty("games").GetInt32());
+        Assert.Equal(0, report.GetProperty("roundsKept").GetInt32());
+        Assert.False(report.TryGetProperty("helpfulCards", out _));
+        Assert.False(report.TryGetProperty("frequentChanges", out _));
+        Assert.Contains("## Learned play", learned.RootElement.GetProperty("packet").GetString());
+        foreach (var property in before.EnumerateObject())
+        {
+            Assert.Equal(property.Value.GetRawText(), after.GetProperty(property.Name).GetRawText());
+        }
+    }
+
+    /// <summary>Checks that incompatible modes reject learned play before loading decks.</summary>
+    [Theory]
+    [InlineData("--deck -", "--learn --ai-brief", "--learn cannot be used with --ai-brief.")]
+    [InlineData("--deck a --deck b --deck c --deck d", "--learn", "--learn applies to one-deck mode only.")]
+    public async Task LearnedPlayRejectsIncompatibleModes(string decks, string options, string message)
+    {
+        using var fixture = new Fixture();
+        Assert.Equal(4, await fixture.InvokeAsync(options, deckArguments: decks));
+        Assert.Contains(message, fixture.Error);
+        Assert.Empty(fixture.LoadedSources);
+    }
+
     [Theory]
     [InlineData("aggro,combo,control")]
     [InlineData("  AgGrO , COMBO, control  ")]
@@ -952,7 +997,8 @@ public sealed class GoldfishToolTests
     private static MechanicLookupResult Rule(string name, string number, string matchType) =>
         new(name, true, name, number, matchType, "Invented rule text.", "Invented summary.", "https://example.test", null);
 
-    private sealed class PreparationOnly(GoldfishPodService service) : IGoldfishPodService
+    private sealed class TestGoldfishService(GoldfishPodService service, bool prepareOnly, GoldfishLearnSettings? settings)
+        : IGoldfishPodService
     {
         public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default) =>
             service.PrepareAsync(deckSource, commander, cancellationToken);
@@ -970,7 +1016,8 @@ public sealed class GoldfishToolTests
 
         public Task<GoldfishPodResult> RunAsync(GoldfishPreparedDeck prepared, GoldfishOptions options,
             CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>
-            throw new InvalidOperationException("The simulator must not start.");
+            prepareOnly ? throw new InvalidOperationException("The simulator must not start.")
+                : service.RunAsync(prepared, options with { LearnSettings = settings }, cancellationToken, readings);
     }
 
     private static string Warning(JsonDocument json) =>
@@ -990,6 +1037,7 @@ public sealed class GoldfishToolTests
         public string DataDirectory { get; } = Directory.CreateTempSubdirectory("goldfish-tests-").FullName;
         public string SavedPath => Path.Combine(DataDirectory, "goldfish-card-readings.json");
         public bool PrepareOnly { get; init; }
+        public GoldfishLearnSettings? LearnSettings { get; init; }
         public bool NameCommandersBySource { get; init; }
         public string? TableFailure { get; init; }
         public List<string> LoadedSources { get; } = [];
@@ -1050,10 +1098,10 @@ public sealed class GoldfishToolTests
             services.AddSingleton<IScryfallCardResolver>(this);
             services.AddSingleton<ICommanderSpellbookService>(this);
             services.AddSingleton<IMechanicLookupService>(this);
-            if (PrepareOnly)
+            if (PrepareOnly || LearnSettings is not null)
             {
                 services.AddSingleton<IGoldfishPodService>(provider =>
-                    new PreparationOnly(ActivatorUtilities.CreateInstance<GoldfishPodService>(provider)));
+                    new TestGoldfishService(ActivatorUtilities.CreateInstance<GoldfishPodService>(provider), PrepareOnly, LearnSettings));
             }
             return services.BuildServiceProvider();
         }

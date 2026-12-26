@@ -100,6 +100,8 @@ The simulator tracks Clue (two mana to draw), Food (two mana to gain three life)
 
 Reports show approximate cards and their reasons separately from exact coverage. With approximate cards in play, the report gives low and high win-rate scenarios using the same shuffles. Four-deck scenarios use low amounts for all seats, then high amounts for all seats. The true win rate can lie outside the scenarios because more of an effect can be worse.
 
+Add `--learn` with one deck to practice new choices and compare them with today’s play on fresh games. This can take several minutes.
+
 Add `--threats` to see which opposing cards cost each deck wins and which own cards, when drawn early, go with a smaller or larger cost from each opposing card. It plays about a million additional games and can take several minutes.
 
 The `bracket`, `manabase` and `cutlab` JSON responses include the Commander ruleset ID and effective date.
