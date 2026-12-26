@@ -13,6 +13,7 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Web.Services.Goldfish;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services.Scryfall;
@@ -118,6 +119,19 @@ public sealed class AgentToolHostTests : IDisposable
         Assert.IsType<AgentCommandKnowledgeReader>(provider.GetRequiredService<ICategoryKnowledgeReader>());
         Assert.Null(provider.GetService<ICategoryKnowledgeStore>());
         Assert.False(File.Exists(Path.Combine(_directory, "category-knowledge.db")));
+    }
+
+    [Fact]
+    public void Build_OptionalLocalKnowledgeWithoutFile_ResolvesGoldfishServices()
+    {
+        var options = Options(AgentKnowledgeSource.Local) with { NeedsLocalKnowledge = false };
+
+        using var provider = AgentToolHost.Build(options);
+        using var scope = provider.CreateScope();
+        var services = scope.ServiceProvider;
+
+        Assert.Same(options, services.GetRequiredService<AgentToolHostOptions>());
+        Assert.NotNull(services.GetRequiredService<IGoldfishPodService>());
     }
 
     /// <summary>Checks that the sealed overload obeys its explicit knowledge requirement.</summary>
