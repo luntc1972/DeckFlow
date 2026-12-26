@@ -226,6 +226,16 @@ button,
     min-height: var(--touch-floor);
 }
 
+.form-control:disabled {
+    background-color: var(--studio-bg);
+    color: var(--studio-muted);
+}
+
+.form-control:disabled::placeholder {
+    color: var(--studio-muted);
+    opacity: 1;
+}
+
 /* A dense queue row stacks two or three controls per cell, so the 44px touch floor above makes
    the row roughly three times taller than its content. Scoping this to a .table descendant is
    what keeps the floor governing every standalone control elsewhere in the app. 32px is the
