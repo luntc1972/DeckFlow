@@ -13,6 +13,10 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
     /// <summary>Seed used for the table run.</summary>
     public int Seed { get; init; }
 
+    /// <summary>Threat analysis in seat order, when requested.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TableThreatSeat>? Threats { get; init; }
+
     /// <summary>Context for win rates, reading coverage, and overlapping intervals.</summary>
     [JsonPropertyOrder(-1)]
     public IReadOnlyList<string> Notes

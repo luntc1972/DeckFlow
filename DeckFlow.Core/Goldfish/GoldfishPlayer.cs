@@ -45,13 +45,16 @@ internal sealed partial class GoldfishPlayer
     private int _lastTurn;
     private int _spellCastTurn;
     private int _spellsCast;
-    private readonly Random _approximation;
+    private readonly int _approximationSeed;
+    private Random? _approximation;
 
-    internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, Random approximation,
+    private Random ApproximationRandom => _approximation ??= new Random(_approximationSeed);
+
+    internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, int approximationSeed,
         GoldfishScript? script, GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false)
     {
         Driver = driver;
-        _approximation = approximation;
+        _approximationSeed = approximationSeed;
         _health = health;
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
@@ -144,8 +147,14 @@ internal sealed partial class GoldfishPlayer
 
     private int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
 
-    internal Cost CostToPay(int id, out int tax)
+    internal Cost CostToPay(int id, out int tax) => CostToPay(id, out tax, out _);
+
+    internal static double ManaNeeded(Cost cost, int tax, double? printedManaValue = null) =>
+        printedManaValue is double value ? value + tax : cost.Generic + cost.Symbols.Count + tax;
+
+    internal Cost CostToPay(int id, out int tax, out bool discounted)
     {
+        discounted = false;
         GoldfishCard card = Card(id);
         Cost cost = card.CastingCost;
         tax = Tax(id);
@@ -157,6 +166,11 @@ internal sealed partial class GoldfishPlayer
         int generic = cost.Generic + tax;
         foreach (Permanent source in Board)
         {
+            if (!source.Card.HasCostReducer)
+            {
+                continue;
+            }
+
             foreach (Effect effect in source.Card.Effects)
             {
                 if (effect.Kind == EffectKind.SpellsCostLess && effect.Trigger == Trigger.Continuous
@@ -172,6 +186,7 @@ internal sealed partial class GoldfishPlayer
             return cost;
         }
 
+        discounted = true;
         tax = 0;
         return cost with { Generic = generic };
     }
@@ -222,6 +237,7 @@ internal sealed partial class GoldfishPlayer
                     _library[0] = id;
                 }
 
+                MulliganBottomCount = bottoms;
                 _health?.Open(this, _library.AsSpan(0, _remaining));
                 return;
             }
@@ -489,7 +505,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void RivalCastsSpells()
     {
-        int casts = PodRules.RivalSpellsPerTurn.Resolve(0, _approximation);
+        int casts = PodRules.RivalSpellsPerTurn.Resolve(0, ApproximationRandom);
         for (int i = 0; i < casts && !Driver.Finished; i++)
         {
             Fire(Trigger.OpponentCastsSpell);
@@ -508,7 +524,7 @@ internal sealed partial class GoldfishPlayer
             GoldfishApproximationInput.LivingOpponents => Driver.LivingOpponents,
             _ => 0,
         };
-        return approximation.Resolve(input, _approximation);
+        return approximation.Resolve(input, ApproximationRandom);
     }
 
     internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0)
@@ -694,6 +710,10 @@ internal sealed partial class GoldfishPlayer
     }
 
     internal ReadOnlySpan<int> Library => _library.AsSpan(0, _remaining);
+    internal int MulliganBottomCount { get; private set; }
+
+    internal void SwapLibraryCards(int first, int second) =>
+        (_library[first], _library[second]) = (_library[second], _library[first]);
 
     internal void SetAside(int index)
     {

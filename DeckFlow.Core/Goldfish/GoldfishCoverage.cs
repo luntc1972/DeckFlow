@@ -82,7 +82,7 @@ public sealed class GoldfishCoverage
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ApproximationDetails? Approximation { get; }
 
-    internal string ApproximateSummary
+    private string ApproximateSummary
     {
         get
         {
@@ -100,7 +100,16 @@ public sealed class GoldfishCoverage
 
     private static string CheckStatus(bool isChecked) => isChecked ? "checked" : "unchecked";
 
-    internal IEnumerable<string> ApproximateCardSummaries() => Approximation!.Cards.Select(card =>
+    internal IEnumerable<string> ApproximateLines()
+    {
+        yield return ApproximateSummary;
+        foreach (string card in ApproximateCardSummaries())
+        {
+            yield return card;
+        }
+    }
+
+    private IEnumerable<string> ApproximateCardSummaries() => Approximation!.Cards.Select(card =>
         $"{card.Name} ({CheckStatus(card.Checked)}) — " + string.Join(" ", card.Readings.Select(reading =>
             card.Readings.Count == 1 ? reading.Reason : $"{reading.Reason} ({CheckStatus(reading.Checked)})")));
 

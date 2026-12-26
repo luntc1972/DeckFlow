@@ -20,8 +20,6 @@ internal sealed partial class GoldfishPlayer
 
     internal void SetTokenCount(GoldfishTokenType type, int amount) => _tokens[(int)type] = amount;
 
-    internal int TreasureMana => TokenCount(GoldfishTokenType.Treasure) * TokenUses[(int)GoldfishTokenType.Treasure].ResultAmount;
-
     internal int Clues
     {
         get => TokenCount(GoldfishTokenType.Clue);

@@ -3,6 +3,8 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed record GoldfishApproximation(
     decimal Base, GoldfishApproximationInput? Input, decimal PerInput, decimal Chance, decimal? Low, decimal? High)
 {
+    internal static int WholeAmount(decimal amount) => (int)decimal.Round(amount, 0, MidpointRounding.AwayFromZero);
+
     internal int MaximumBase => (int)decimal.Ceiling(Base);
 
     internal int MaximumLifeLoss => Chance == 0 ? 0 : PerInput > 0 ? 10 : MaximumBase;

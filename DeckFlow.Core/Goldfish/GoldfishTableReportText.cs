@@ -50,10 +50,9 @@ public static class GoldfishTableReportText
             text.AppendLine(Invariant($"Nonland cards fully read: {seat.ReadShare:0.0%}."));
             if (seat.ApproximateCoverage is { } coverage)
             {
-                text.AppendLine(coverage.ApproximateSummary);
-                foreach (string card in coverage.ApproximateCardSummaries())
+                foreach (string line in coverage.ApproximateLines())
                 {
-                    text.AppendLine(card);
+                    text.AppendLine(line);
                 }
             }
             text.AppendLine($"Unread cards: {(seat.UnmodelledCards.Count == 0 ? "none" : string.Join(", ", seat.UnmodelledCards))}.");
@@ -67,6 +66,11 @@ public static class GoldfishTableReportText
         text.AppendLine("Counterspells are cast at printed cost only. Only card text covered by the simulator or AI readings is played.");
         text.AppendLine("Combos only require having and paying for the pieces. All decks follow the same simple play rules, " +
             "which undervalue decks that need careful play.");
+        if (report.Threats is { } threats)
+        {
+            TableThreatReportText.Append(text, report.Seats, threats);
+        }
+
         return text.ToString();
     }
 

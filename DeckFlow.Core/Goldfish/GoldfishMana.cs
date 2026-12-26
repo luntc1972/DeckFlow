@@ -298,7 +298,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             Add(mana);
         }
 
-        Add(new Mana(AnyColor, player.TreasureMana));
+        Add(new Mana(AnyColor, Treasure));
         bool canTapLegendary = CanTapLegendaryCreature;
         foreach (var permanent in player.Board)
         {

@@ -32,7 +32,7 @@ public sealed record GoldfishScenarios(double LowWinRate, double HighWinRate)
 
             return effect with
             {
-                Amount = (int)decimal.Round(amount, 0, MidpointRounding.AwayFromZero),
+                Amount = GoldfishApproximation.WholeAmount(amount),
                 Approximation = approximation with { Base = amount },
             };
         }

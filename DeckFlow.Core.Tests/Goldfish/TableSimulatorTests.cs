@@ -156,6 +156,36 @@ public sealed class TableSimulatorTests
         Assert.Contains("The run does not separate decks 1 and 2 because their intervals overlap.", first.Notes);
     }
 
+    /// <summary>Scenario workers preserve seeded wins and base-equivalent amounts.</summary>
+    [Fact]
+    public void ScenarioWinsMatchAcrossWorkerCounts()
+    {
+        var estimate = new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)
+        {
+            Approximation = new GoldfishApproximation(1, null, 0, 0.5m, 1, 1),
+        };
+        GoldfishCard commander = Creature("Seat two drain commander", 1,
+            new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40), estimate) with
+        {
+            CastingCost = new Cost { Generic = 2 },
+            ManaValue = 2,
+            Lines = [new GoldfishOracleLine("Estimated life gain.", GoldfishLineStatus.Approximate)],
+        };
+        GoldfishDeck[] decks = Create(commander);
+        TableOptions options = Options with { Games = 512 };
+        TableReport serial = TableSimulator.Run(decks, options, new TableThreatSettings(Workers: 1), CancellationToken.None);
+        TableReport parallel = TableSimulator.Run(decks, options, new TableThreatSettings(Workers: 4), CancellationToken.None);
+
+        Assert.Equal(JsonSerializer.Serialize(serial), JsonSerializer.Serialize(parallel));
+        Assert.Equal(new[] { 0, 0, 512, 0 }, parallel.Seats.Select(seat => seat.Wins).ToArray());
+        Assert.All(parallel.Seats, seat =>
+        {
+            var scenarios = Assert.IsType<GoldfishScenarios>(seat.Scenarios);
+            Assert.Equal(seat.WinRate, scenarios.LowWinRate);
+            Assert.Equal(seat.WinRate, scenarios.HighWinRate);
+        });
+    }
+
     private static void AssertWinMethodsAccountForWins(TableReport report)
     {
         Assert.Contains(report.Seats, seat => seat.Wins > 0);

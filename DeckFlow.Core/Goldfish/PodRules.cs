@@ -37,7 +37,9 @@ internal static class PodRules
     internal const double AheadPressureMultiplier = 1.5;
     internal const double WideBoardPressureMultiplier = .7;
 
-    internal static Random Stream(int seed, int game, int stream)
+    internal static Random Stream(int seed, int game, int stream) => new(StreamSeed(seed, game, stream));
+
+    internal static int StreamSeed(int seed, int game, int stream)
     {
         // Avalanche the three coordinates without the process salt used by HashCode.
         unchecked
@@ -45,7 +47,7 @@ internal static class PodRules
             uint value = (uint)seed + (uint)game * 0x9E3779B9u + (uint)stream * 0x85EBCA6Bu;
             value = (value ^ (value >> 16)) * 0x7FEB352Du;
             value = (value ^ (value >> 15)) * 0x846CA68Bu;
-            return new Random((int)((value ^ (value >> 16)) & 0x7FFFFFFF));
+            return (int)((value ^ (value >> 16)) & 0x7FFFFFFF);
         }
     }
 }

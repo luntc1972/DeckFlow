@@ -239,15 +239,6 @@ public sealed class GoldfishReadingTests
         Assert.Single(parsed.Warnings);
         Assert.Equal(exactFirst ? 0 : 1, Assert.Single(parsed.Readings).EntryIndex);
         Assert.NotEmpty(GoldfishReadingReader.Read($"[{approximate},{exact},{approximate}]").Errors);
-
-        var separate = new GoldfishReadingResult(
-            exactFirst
-                ? [GoldfishReadingReader.Read($"[{exact}]").Readings[0], GoldfishReadingReader.Read($"[{approximate}]").Readings[0]]
-                : [GoldfishReadingReader.Read($"[{approximate}]").Readings[0], GoldfishReadingReader.Read($"[{exact}]").Readings[0]],
-            []);
-        var applied = GoldfishReadingApplicator.Apply(MixedDeck(), separate);
-        Assert.Single(applied.Warnings);
-        Assert.Equal(GoldfishReadingOutcome.Effects, Assert.Single(applied.AppliedReadings).Outcome);
     }
 
     [Theory]

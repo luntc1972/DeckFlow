@@ -10,7 +10,11 @@ public static class TableSimulator
     /// <exception cref="ArgumentException">There are fewer or more than four decks, or a deck is missing.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of games is out of range.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public static TableReport Run(IReadOnlyList<GoldfishDeck> decks, TableOptions options, CancellationToken cancellationToken = default)
+    public static TableReport Run(IReadOnlyList<GoldfishDeck> decks, TableOptions options, CancellationToken cancellationToken = default) =>
+        Run(decks, options, new TableThreatSettings(), cancellationToken);
+
+    internal static TableReport Run(IReadOnlyList<GoldfishDeck> decks, TableOptions options,
+        TableThreatSettings threatSettings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(decks);
         ArgumentNullException.ThrowIfNull(options);
@@ -85,18 +89,44 @@ public static class TableSimulator
         }
 
         bool hasApproximateCards = decks.Any(deck => deck.Coverage.HasApproximateCards);
-        int[]? lowWins = hasApproximateCards ? ScenarioWins(low: true) : null;
-        int[]? highWins = hasApproximateCards ? ScenarioWins(low: false) : null;
+        GoldfishScenarios[]? scenarios = hasApproximateCards ? BuildScenarios() : null;
+
+        GoldfishScenarios[] BuildScenarios()
+        {
+            int[] low = ScenarioWins(low: true);
+            int[] high = ScenarioWins(low: false);
+            return Enumerable.Range(0, SeatCount)
+                .Select(position => new GoldfishScenarios((double)low[position] / options.Games, (double)high[position] / options.Games))
+                .ToArray();
+        }
 
         int[] ScenarioWins(bool low)
         {
             var adjusted = decks.Select(deck => GoldfishScenarios.WithAmounts(deck, low)).ToArray();
-            var wins = new int[SeatCount];
-            foreach (TableGame game in PlayGames(adjusted, options, cancellationToken))
-            {
-                if (game.Winner is { } winner)
+            int[][] chunks = TableGameRunner.Run(0, options.Games,
+                threatSettings.Workers ?? TableThreatSettings.DefaultWorkers, cancellationToken, (first, count, token) =>
                 {
-                    wins[winner.Position]++;
+                    var chunkWins = new int[SeatCount];
+                    for (int index = first; index < first + count; index++)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var game = new TableGame(adjusted, options.Seed, index);
+                        game.Run(token);
+                        if (game.Winner is { } winner)
+                        {
+                            chunkWins[winner.Position]++;
+                        }
+                    }
+
+                    return chunkWins;
+                });
+
+            var wins = new int[SeatCount];
+            foreach (int[] chunk in chunks)
+            {
+                for (int seat = 0; seat < SeatCount; seat++)
+                {
+                    wins[seat] += chunk[seat];
                 }
             }
 
@@ -111,13 +141,16 @@ public static class TableSimulator
             ApproximateCoverage = hasApproximateCards ? (decks[position].Coverage.HasApproximateCards
                 ? decks[position].Coverage
                 : new GoldfishCoverage(decks[position].Commanders, decks[position].Library, showApproximation: true)) : null,
-            Scenarios = lowWins is not null && highWins is not null
-                ? new((double)lowWins[position] / options.Games, (double)highWins[position] / options.Games)
-                : null,
+            Scenarios = scenarios?[position],
         }).ToArray();
         return new TableReport(options.Games, Array.AsReadOnly(results), (double)noResult / options.Games,
             GoldfishStatistics.Quantile(rounds, options.Games, .5))
-        { Seed = options.Seed };
+        {
+            Seed = options.Seed,
+            Threats = options.Threats
+                ? new TableThreatFinder(decks).Analyze(options.Seed, threatSettings, cancellationToken)
+                : null,
+        };
     }
 
     private static IEnumerable<TableGame> PlayGames(

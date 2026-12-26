@@ -30,6 +30,9 @@ internal static class GoldfishTool
         var aiBrief = new Option<bool>("--ai-brief", "Print the AI card reading brief without playing games.");
         var aiCards = new Option<string?>("--ai-cards", "Validate and use readings from this JSON file, then save them.");
         var noAiCards = new Option<bool>("--no-ai-cards", "Ignore saved AI card readings.");
+        var threats = new Option<bool>("--threats",
+            "Four decks only. Also list the opposing cards that cost each deck the most wins. Plays about a million more games and can take several minutes.");
+        command.AddOption(threats);
         command.AddOption(aiBrief);
         command.AddOption(aiCards);
         command.AddOption(noAiCards);
@@ -73,6 +76,17 @@ internal static class GoldfishTool
             }
 
             bool brief = parsed.GetValueForOption(aiBrief);
+            bool analyzeThreats = parsed.GetValueForOption(threats);
+            if (analyzeThreats && decks.Length == 1)
+            {
+                throw new AgentToolInputException("--threats applies to four-deck mode only.");
+            }
+
+            if (analyzeThreats && brief)
+            {
+                throw new AgentToolInputException("--threats cannot be used with --ai-brief.");
+            }
+
             string? importPath = parsed.GetValueForOption(aiCards);
             bool ignoreSaved = parsed.GetValueForOption(noAiCards);
             if ((brief && (ignoreSaved || importPath is not null)) || (ignoreSaved && importPath is not null))
@@ -111,7 +125,7 @@ internal static class GoldfishTool
             };
             if (decks.Length == TableSimulator.SeatCount)
             {
-                var table = new TableOptions { Games = options.Games, Seed = options.Seed };
+                var table = new TableOptions { Games = options.Games, Seed = options.Seed, Threats = analyzeThreats };
                 return await RunTableAsync(decks, table, services, context.Stdin, brief, importPath, ignoreSaved, cancellationToken)
                     .ConfigureAwait(false);
             }

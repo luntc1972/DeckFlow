@@ -55,8 +55,8 @@ internal static class GoldfishLeftovers
         void Consider(int id)
         {
             var card = player.Card(id);
-            Cost cost = player.CostToPay(id, out int tax);
-            double value = ReferenceEquals(cost, card.CastingCost) ? card.ManaValue + tax : cost.Generic + cost.Symbols.Count + tax;
+            Cost cost = player.CostToPay(id, out int tax, out bool discounted);
+            double value = GoldfishPlayer.ManaNeeded(cost, tax, discounted ? null : card.ManaValue);
             if (value < bestValue || (value == bestValue && player.Policy.Compare(id, best) >= 0)
                 || !GoldfishPolicy.IsCastable(player, card)
                 || (player.Policy.IsPiece(id) && !card.IsPermanent) || player.Policy.Score(id, card) != 0)

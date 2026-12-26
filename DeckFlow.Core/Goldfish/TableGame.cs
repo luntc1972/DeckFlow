@@ -19,7 +19,7 @@ internal sealed partial class TableGame
             Position = position;
             int stream = FirstDeckStream + position * 2;
             Player = new GoldfishPlayer(this, deck, PodRules.Stream(seed, index, stream), PodRules.Stream(seed, index, stream + 1),
-                PodRules.Stream(seed, index, 25 + position), script, game._queue);
+                PodRules.StreamSeed(seed, index, 25 + position), script, game._queue);
         }
 
         internal int Position { get; }
@@ -151,13 +151,24 @@ internal sealed partial class TableGame
         void IGoldfishDriver.RecordCommanderRemoval() => CommanderRemovals++;
     }
 
+    internal sealed record Placement(int Seat, string CardName, bool Present);
+
+    internal const int EarlyDrawCount = 6;
+    private const int PlacementStream = 29;
+    private readonly (Placement Request, int Seed, int Game)? _placement;
     private readonly GoldfishTriggerQueue _queue;
     private readonly bool _hasOpponentCastEvents;
     private TableLoss? _lastLoss;
     private Seat? _active;
 
-    internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null, GoldfishScript? script = null)
+    internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null,
+        GoldfishScript? script = null, Placement? placement = null)
     {
+        if (placement is not null)
+        {
+            _placement = (placement, seed, index);
+        }
+
         _queue = new GoldfishTriggerQueue(shared: true, afterDrain: CheckOutcome);
         Seats = new Seat[TableSimulator.SeatCount];
         for (int position = 0; position < Seats.Length; position++)
@@ -181,16 +192,30 @@ internal sealed partial class TableGame
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
     internal Seat? Winner { get; private set; }
+    internal bool Usable { get; private set; } = true;
     internal TableLossCause? WinCause => _lastLoss is { ResponsibleSeat: int source } && source == Winner?.Position
         ? _lastLoss.Cause : null;
 
 
-    internal void Run(CancellationToken cancellationToken, Action<Seat>? playTurn = null)
+    internal void Run(CancellationToken cancellationToken, Action<Seat>? playTurn = null,
+        Action<Seat, int>? recordEarly = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         foreach (Seat seat in Seats)
         {
             seat.Player.Open();
+        }
+
+        if (_placement is { } placement && !PlaceCard(placement.Request, placement.Seed, placement.Game))
+        {
+            Usable = false;
+            Finished = true;
+            return;
+        }
+
+        if (recordEarly is not null)
+        {
+            RecordEarly(recordEarly);
         }
 
         for (int round = 1; round <= PodRules.TurnLimit && !Finished; round++)
@@ -257,6 +282,55 @@ internal sealed partial class TableGame
         }
 
         Finished = true;
+    }
+
+    private bool PlaceCard(Placement placement, int seed, int game)
+    {
+        GoldfishPlayer player = Seats[placement.Seat].Player;
+        ReadOnlySpan<int> library = player.Library;
+        int bottom = player.MulliganBottomCount;
+        for (int index = bottom; index < library.Length; index++)
+        {
+            if (!string.Equals(player.Card(library[index]).Name, placement.CardName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            Random random = PodRules.Stream(seed, game, PlacementStream);
+            // Why: The library's low indices are drawn last. An odd movable count rounds down.
+            int target = placement.Present
+                ? random.Next(library.Length - EarlyDrawCount, library.Length)
+                : random.Next(bottom, bottom + (library.Length - bottom) / 2);
+            player.SwapLibraryCards(index, target);
+            return true;
+        }
+
+        return false;
+    }
+
+    private void RecordEarly(Action<Seat, int> record)
+    {
+        foreach (Seat seat in Seats)
+        {
+            GoldfishPlayer player = seat.Player;
+            foreach (int id in player.Hand)
+            {
+                if (!player.Card(id).IsLand)
+                {
+                    record(seat, id);
+                }
+            }
+
+            ReadOnlySpan<int> library = player.Library;
+            for (int index = library.Length - 1; index >= library.Length - EarlyDrawCount; index--)
+            {
+                int id = library[index];
+                if (!player.Card(id).IsLand)
+                {
+                    record(seat, id);
+                }
+            }
+        }
     }
 
     internal void ApplyLifeBatch(ReadOnlySpan<LifeChange> changes)

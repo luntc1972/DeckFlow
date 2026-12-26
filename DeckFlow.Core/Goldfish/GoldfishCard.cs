@@ -119,8 +119,22 @@ public sealed record GoldfishCard
     /// <summary>Supported tutor restriction and destination.</summary>
     public Tutor? Search { get; init; }
 
+    private IReadOnlyList<Effect> _effects = Array.Empty<Effect>();
+
     /// <summary>Supported effects and their triggers.</summary>
-    public IReadOnlyList<Effect> Effects { get; init; } = Array.Empty<Effect>();
+    public IReadOnlyList<Effect> Effects
+    {
+        get => _effects;
+        init
+        {
+            _effects = value;
+            HasApproximateEffects = value.Any(effect => effect.Approximation is not null);
+            HasCostReducer = value.Any(effect => effect.Kind == EffectKind.SpellsCostLess && effect.Trigger == Trigger.Continuous);
+        }
+    }
+
+    internal bool HasApproximateEffects { get; private set; }
+    internal bool HasCostReducer { get; private set; }
 
     /// <summary>Zero-based source line indexes, in the same order as <see cref="Effects"/>.</summary>
     public IReadOnlyList<int> EffectLineIndexes { get; init; } = Array.Empty<int>();

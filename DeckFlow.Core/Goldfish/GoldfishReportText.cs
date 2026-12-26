@@ -121,10 +121,9 @@ public static class GoldfishReportText
             $"Fully read nonland copies — {coverage.FullCopies}/{coverage.NonlandCopies} ({coverage.Share:P1})."));
         if (coverage.Approximation is { } approximation)
         {
-            text.AppendLine(coverage.ApproximateSummary);
-            foreach (string card in coverage.ApproximateCardSummaries())
+            foreach (string line in coverage.ApproximateLines())
             {
-                text.AppendLine(card);
+                text.AppendLine(line);
             }
 
             if (approximation.RespondsToOpponentCasts)

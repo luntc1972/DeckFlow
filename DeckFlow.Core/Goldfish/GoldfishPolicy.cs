@@ -248,10 +248,13 @@ internal sealed class GoldfishPolicy
         ref int best, ref int bestScore, ref List<int>? rituals, bool convokeOnly)
     {
         GoldfishCard card = _player.Card(id);
-        Cost cost = _player.CostToPay(id, out int tax);
-        double manaNeeded = ReferenceEquals(cost, card.CastingCost)
-            ? card.ManaValue + tax - cost.Life / 2.0
-            : cost.Generic + cost.Symbols.Count + tax;
+        Cost cost = _player.CostToPay(id, out int tax, out bool discounted);
+        double manaNeeded = GoldfishPlayer.ManaNeeded(cost, tax, discounted ? null : card.ManaValue);
+        if (!discounted)
+        {
+            manaNeeded -= cost.Life / 2.0;
+        }
+
         reserve = SpellReserve(id, reserve);
 
         if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
@@ -292,6 +295,11 @@ internal sealed class GoldfishPolicy
 
     internal static int LifeLoss(GoldfishCard card)
     {
+        if (card.IsPermanent && !card.HasApproximateEffects)
+        {
+            return 0;
+        }
+
         int loss = 0;
         foreach (Effect effect in card.Effects)
         {
@@ -563,7 +571,7 @@ internal sealed class GoldfishPolicy
         {
             GoldfishCard card = _player.Card(id);
             Cost answerCost = _player.CostToPay(id, out int tax);
-            int amount = answerCost.Generic + answerCost.Symbols.Count + tax;
+            int amount = (int)GoldfishPlayer.ManaNeeded(answerCost, tax);
             if (Driver.CanReserveFor(card, amount, available) && amount < reserve
                 && _player.Mana.Pay(answerCost, tax, spend: false, untappedOnly: Driver.KeepsReserveUntapped))
             {

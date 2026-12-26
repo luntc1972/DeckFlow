@@ -8,4 +8,7 @@ public sealed record TableOptions
 
     /// <summary>Seed for seat order, library shuffles and choices.</summary>
     public int Seed { get; init; } = 1;
+
+    /// <summary>Analyze opposing cards in additional games.</summary>
+    public bool Threats { get; init; }
 }

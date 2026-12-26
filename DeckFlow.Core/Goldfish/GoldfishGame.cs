@@ -29,7 +29,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy,
-            PodRules.Stream(seed, game, 7), script, health: health, playLeftovers: playLeftovers);
+            PodRules.StreamSeed(seed, game, 7), script, health: health, playLeftovers: playLeftovers);
     }
 
     private readonly GoldfishHealthRecorder? _health;

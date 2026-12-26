@@ -83,12 +83,12 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
             Cost cost = player.CostToPay(id, out int tax);
             int lifeLoss = GoldfishPolicy.LifeLoss(card);
             Cost printedRelaxed = _relaxedCosts[id];
-            bool hasColors = !ReferenceEquals(printedRelaxed, card.CastingCost);
+            bool hasColors = printedRelaxed.Symbols.Count != card.CastingCost.Symbols.Count;
             Cost relaxed = !hasColors ? cost : cost.Generic == card.CastingCost.Generic ? printedRelaxed
                 : printedRelaxed with { Generic = printedRelaxed.Generic - card.CastingCost.Generic + cost.Generic };
             if (!player.Mana.Pay(relaxed, tax, spend: false, effectLife: lifeLoss, convoke: card.HasConvoke, allowReadyConvoke: true))
             {
-                _lowThisTurn |= available <= 3 && cost.Generic + cost.Symbols.Count + tax > available;
+                _lowThisTurn |= available <= 3 && GoldfishPlayer.ManaNeeded(cost, tax) > available;
             }
             else if (hasColors
                 && !player.Mana.Pay(cost, tax, spend: false, effectLife: lifeLoss, convoke: card.HasConvoke, allowReadyConvoke: true))

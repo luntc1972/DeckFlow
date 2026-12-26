@@ -17,7 +17,7 @@ public static class GoldfishReadingApplicator
         var accepted = new List<GoldfishReading>();
         var applied = new List<GoldfishReading>();
         var warnings = new List<string>(result.Warnings);
-        foreach (GoldfishReading reading in PreferredReadings(result.Readings, warnings))
+        foreach (GoldfishReading reading in result.Readings)
         {
             if (!profiles.Contains(reading.Card))
             {
@@ -80,29 +80,6 @@ public static class GoldfishReadingApplicator
         return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos),
             applied.AsReadOnly(), warnings.AsReadOnly())
         { AcceptedReadings = accepted.AsReadOnly() };
-    }
-
-    private static IEnumerable<GoldfishReading> PreferredReadings(
-        IReadOnlyList<GoldfishReading> readings, List<string> warnings)
-    {
-        var superseded = new HashSet<GoldfishReading>();
-        foreach (var card in readings.GroupBy(reading => reading.Card, StringComparer.OrdinalIgnoreCase))
-        {
-            foreach (var line in card.GroupBy(reading => GoldfishReadingReader.NormalizeLine(reading.Line)))
-            {
-                bool approximate = line.Any(reading => reading.Outcome == GoldfishReadingOutcome.Approximate);
-                bool exact = line.Any(reading => reading.IsExact);
-                foreach (GoldfishReading reading in line)
-                {
-                    if (approximate && (exact ? !reading.IsExact : reading.Outcome == GoldfishReadingOutcome.CannotBeExpressed))
-                    {
-                        warnings.Add($"{reading.Card}: superseded reading for \"{reading.Line}\".");
-                        superseded.Add(reading);
-                    }
-                }
-            }
-        }
-        return readings.Where(reading => !superseded.Contains(reading));
     }
 
     private static bool HasProtectedEffect(GoldfishCard card, int line)

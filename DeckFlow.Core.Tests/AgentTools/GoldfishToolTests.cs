@@ -193,6 +193,8 @@ public sealed class GoldfishToolTests
     [InlineData(TableDecks + " --pod aggro,combo,control", "--pod applies to one-deck mode only.")]
     [InlineData(TableDecks + " --games 99", "--games must be between 100 and 20,000.")]
     [InlineData(TableDecks + " --games 20001", "--games must be between 100 and 20,000.")]
+    [InlineData("--threats", "--threats applies to four-deck mode only.")]
+    [InlineData(TableDecks + " --threats --ai-brief", "--threats cannot be used with --ai-brief.")]
     [InlineData(TableDecks + " --ai-brief --no-ai-cards", "are mutually exclusive.")]
     [InlineData(TableDecks + " --ai-brief --ai-cards readings.json", "are mutually exclusive.")]
     [InlineData(TableDecks + " --no-ai-cards --ai-cards readings.json", "are mutually exclusive.")]
@@ -213,6 +215,7 @@ public sealed class GoldfishToolTests
         using var json = fixture.ReadResult();
         var data = json.RootElement.GetProperty("data");
         Assert.Equal(83, data.GetProperty("seed").GetInt32());
+        Assert.False(data.TryGetProperty("threats", out _));
         Assert.False(data.TryGetProperty("health", out _));
         Assert.DoesNotContain("## Deck health", json.RootElement.GetProperty("packet").GetString(), StringComparison.Ordinal);
         Assert.Equal(100, data.GetProperty("games").GetInt32());
@@ -937,6 +940,7 @@ public sealed class GoldfishToolTests
         await File.WriteAllTextAsync(path, $"[{DrainReading(second, 3)}]");
         Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
         Assert.Contains("Merged AI card readings are invalid", fixture.Error);
+        Assert.Contains("$[1].effects: card \\u0027Combo Piece\\u0027 exceeds four effects or five total drain.", fixture.Error);
         Assert.Equal(before, await File.ReadAllBytesAsync(fixture.SavedPath));
     }
 

@@ -120,11 +120,11 @@ public static class GoldfishReadingReader
             cards[reading.Card] = totals;
             if (reading.IsExact && lineDrain > 5)
             {
-                errors.Add($"$[{reading.EntryIndex}].effects: line exceeds five total drain.");
+                errors.Add($"$[{reading.EntryIndex}].effects: card '{reading.Card}' has a line that exceeds five total drain.");
             }
             else if (totals.Effects > 4 || totals.Drain > 5)
             {
-                errors.Add($"$[{reading.EntryIndex}].effects: card exceeds four effects or five total drain.");
+                errors.Add($"$[{reading.EntryIndex}].effects: card '{reading.Card}' exceeds four effects or five total drain.");
             }
         }
     }
@@ -165,13 +165,39 @@ public static class GoldfishReadingReader
         return new(card, line, outcome, effects.AsReadOnly(), entryIndex, reason);
     }
 
-    internal static string ApproximateKindName(EffectKind kind) => kind switch
+    private static readonly Dictionary<string, (EffectKind Kind, bool ApproximateOnly)> EffectKinds = new(StringComparer.Ordinal)
     {
-        EffectKind.SourceCounter => "selfCounters",
-        EffectKind.Investigate => "clue",
-        EffectKind.TargetOpponentLifeLoss or EffectKind.OpponentLifeLoss => "drain",
-        _ => JsonNamingPolicy.CamelCase.ConvertName(kind.ToString()),
+        ["draw"] = (EffectKind.Draw, false),
+        ["lifeLoss"] = (EffectKind.LifeLoss, true),
+        ["selfCounters"] = (EffectKind.SourceCounter, true),
+        ["lifeGain"] = (EffectKind.LifeGain, false),
+        ["treasure"] = (EffectKind.Treasure, false),
+        ["clue"] = (EffectKind.Investigate, true),
+        ["food"] = (EffectKind.Food, true),
+        ["blood"] = (EffectKind.Blood, true),
+        ["drain"] = (EffectKind.OpponentLifeLoss, false),
+        ["tokens"] = (EffectKind.Tokens, false),
+        ["teamPump"] = (EffectKind.TeamPump, false),
+        ["spellsCostLess"] = (EffectKind.SpellsCostLess, true),
     };
+
+    internal static string ApproximateKindName(EffectKind kind)
+    {
+        if (kind == EffectKind.TargetOpponentLifeLoss)
+        {
+            kind = EffectKind.OpponentLifeLoss;
+        }
+
+        foreach (var (name, entry) in EffectKinds)
+        {
+            if (entry.Kind == kind)
+            {
+                return name;
+            }
+        }
+
+        return JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
+    }
 
     private static Effect ReadEffect(JsonElement entry, string path, bool approximate)
     {
@@ -183,27 +209,21 @@ public static class GoldfishReadingReader
         }
 
         string kindName = Text(fields, "kind", path);
-        EffectKind kind = kindName switch
+        if (!EffectKinds.TryGetValue(kindName, out var kindEntry) || (kindEntry.ApproximateOnly && !approximate))
         {
-            "draw" => EffectKind.Draw,
-            "lifeLoss" when approximate => EffectKind.LifeLoss,
-            "selfCounters" when approximate => EffectKind.SourceCounter,
-            "lifeGain" => EffectKind.LifeGain,
-            "treasure" => EffectKind.Treasure,
-            "clue" when approximate => EffectKind.Investigate,
-            "food" when approximate => EffectKind.Food,
-            "blood" when approximate => EffectKind.Blood,
-            "drain" => Text(fields, "opponents", path) switch
+            throw Invalid(path + ".kind", "unknown effect kind");
+        }
+
+        EffectKind kind = kindEntry.Kind;
+        if (kind == EffectKind.OpponentLifeLoss)
+        {
+            kind = Text(fields, "opponents", path) switch
             {
                 "one" => EffectKind.TargetOpponentLifeLoss,
                 "each" => EffectKind.OpponentLifeLoss,
                 _ => throw Invalid(path + ".opponents", "expected one or each"),
-            },
-            "tokens" => EffectKind.Tokens,
-            "teamPump" => EffectKind.TeamPump,
-            "spellsCostLess" when approximate => EffectKind.SpellsCostLess,
-            _ => throw Invalid(path + ".kind", "unknown effect kind"),
-        };
+            };
+        }
 
         if (!approximate && (trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell))
         {
@@ -284,7 +304,7 @@ public static class GoldfishReadingReader
             ? ReadApproximation(fields, path, amount, reducer || (kind == EffectKind.TeamPump && !untilEndOfTurn))
             : null;
         CheckRemaining(fields, path);
-        return new Effect(kind, trigger, (int)decimal.Round(amount, 0, MidpointRounding.AwayFromZero), power, untilEndOfTurn)
+        return new Effect(kind, trigger, GoldfishApproximation.WholeAmount(amount), power, untilEndOfTurn)
         {
             Approximation = approximation,
             TokenType = tokenType,
