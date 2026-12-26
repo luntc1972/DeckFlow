@@ -661,6 +661,74 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
+    public async Task Wizard_UnansweredDraftChange_BlocksReplacementAndReopensWizard()
+    {
+        Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        var page = await EditChangedDraftAsync();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        var draftId = session.DraftId;
+
+        await OpenLibraryWithSavedDraftsAsync(page);
+        Assert.True(FindButton(page, "New run").HasAttribute("disabled"));
+        Assert.True(page.Find("button[aria-label^='Resume draft: No deck yet']").HasAttribute("disabled"));
+        Assert.Contains("Your current draft is not saved yet. Reopen it and fix the problem, or cancel it, before opening another.", page.Markup);
+        await page.InvokeAsync(() =>
+        {
+            typeof(AgentWorkbench).GetMethod("ShowSetup", PageMembers)!.Invoke(page.Instance, null);
+        });
+        Assert.Equal(draftId, session.DraftId);
+        Assert.Same(original, session.Draft!.Value.Fields);
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+        Assert.Equal(draftId, session.DraftId);
+        Assert.Same(original, session.Draft!.Value.Fields);
+        Assert.False(session.SetupVisible);
+
+        ClickAndWait(FindButton(page, "Reopen draft"));
+        Assert.Contains("Step 3 of 4", page.Markup);
+        Assert.Same(original, session.Draft!.Value.Fields);
+        Assert.Equal("Keep the imported deck.", original.Strategy);
+        Assert.Contains("This draft was changed in another window.", page.Markup);
+        Assert.NotNull(FindButton(page, "Load the other version"));
+        Assert.False(FindButton(page, "Keep mine").HasAttribute("disabled"));
+    }
+
+    [Theory]
+    [InlineData("Keep mine", "Keep the imported deck.")]
+    [InlineData("Load the other version", "Use the other version.")]
+    public async Task Wizard_AnsweredDraftChange_AllowsNewRun(string resolution, string savedStrategy)
+    {
+        Connect(AgentMode.Tune);
+        var page = await EditChangedDraftAsync();
+        var path = DraftPath;
+
+        ClickAndWait(FindButton(page, resolution));
+
+        Assert.DoesNotContain("This draft was changed in another window.", page.Markup);
+        Assert.Contains(savedStrategy, await File.ReadAllTextAsync(path));
+        await OpenLibraryWithSavedDraftsAsync(page);
+        Assert.False(FindButton(page, "New run").HasAttribute("disabled"));
+    }
+
+    private async Task<IRenderedComponent<AgentWorkbench>> EditChangedDraftAsync()
+    {
+        var page = OpenReviewedDraft();
+        ClickAndWait(FindButton(page, "Back"));
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var storage = Services.GetRequiredService<AgentRunDraftStorage>();
+        var fields = session.Draft!.Value.Fields;
+        await storage.SaveAsync(DraftId, Guid.NewGuid(), session.DraftRevision, false, false,
+            new AgentRunDraftState { Source = fields.Source, Import = fields.Import, Strategy = "Use the other version." },
+            3, default);
+
+        await page.Find("textarea").ChangeAsync(new ChangeEventArgs { Value = "Keep the imported deck." })
+            .WaitAsync(WorkbenchLoadTimeout);
+        Assert.Contains("This draft was changed in another window.", page.Markup);
+        return page;
+    }
+
+    [Fact]
     public async Task Wizard_UnansweredDraftRemoval_BlocksReplacementAndReopensWizard()
     {
         Connect(AgentMode.Tune);
@@ -3013,6 +3081,48 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             Assert.DoesNotContain("Load the other version", page.Markup);
         });
         Assert.Equal(1, agent.InitializeRequests);
+    }
+
+    [Fact]
+    public async Task KeepMine_UnknownDraftChangedElsewhere_OverwritesOnlyAfterLibraryConfirmation()
+    {
+        const string hint = "To keep your version, first tick \"I checked the run library and the run is not there\".";
+        var agent = Connect(AgentMode.Tune);
+        agent.InitializeOverride = (context, _) => Task.FromResult(new AgentRunInitializationResult(
+            AgentRunInitializationKind.Unknown, null, AgentWorkbenchOutcome.TimedOut,
+            "Timed out.", context.OperationId, false));
+        var page = OpenReviewedDraft();
+        ClickAndWait(FindButton(page, "Initialize run"));
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var storage = Services.GetRequiredService<AgentRunDraftStorage>();
+        var id = DraftId;
+        var originalSource = session.Draft!.Value.Fields.Source;
+        await storage.SaveAsync(id, Guid.NewGuid(), session.DraftRevision, true, false,
+            new AgentRunDraftState { Source = "https://archidekt.com/decks/456" }, 1, default);
+
+        const string libraryCheck = "I checked the run library and the run is not there";
+        await LibraryCheckAsync(true);
+        var request = DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests.InitializeRequest();
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "InitializeWizardAsync", request));
+        page.WaitForAssertion(() => Assert.Contains("This draft was changed in another window.", page.Markup));
+
+        await LibraryCheckAsync(false);
+        Assert.True(FindButton(page, "Keep mine").HasAttribute("disabled"));
+        Assert.Contains(hint, page.Find("section[aria-labelledby=run-setup-heading]").TextContent);
+
+        await LibraryCheckAsync(true);
+        Assert.DoesNotContain(hint, page.Find("section[aria-labelledby=run-setup-heading]").TextContent);
+        Assert.False(FindButton(page, "Keep mine").HasAttribute("disabled"));
+        ClickAndWait(FindButton(page, "Keep mine"));
+
+        var saved = Assert.IsType<AgentRunDraftFile>(await storage.LoadAsync(id, default));
+        Assert.Equal(originalSource, saved.Fields.Source);
+        Assert.DoesNotContain("This draft was changed in another window.", page.Markup);
+
+        Task LibraryCheckAsync(bool isChecked) => page.FindAll("label")
+            .Single(label => label.TextContent.Contains(libraryCheck, StringComparison.Ordinal))
+            .QuerySelector("input[type=checkbox]")!.ChangeAsync(new ChangeEventArgs { Value = isChecked })
+            .WaitAsync(WorkbenchLoadTimeout);
     }
 
     [Fact]

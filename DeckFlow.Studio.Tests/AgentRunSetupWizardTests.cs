@@ -616,6 +616,37 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Assert.Equal(0, request.Budget.AcceptedRevisions);
     }
 
+    [Fact]
+    public void KeepMine_UnknownDraftChangedElsewhere_RequiresLibraryConfirmation()
+    {
+        const string hint = "To keep your version, first tick \"I checked the run library and the run is not there\".";
+        var draft = new AgentRunDraftState
+        {
+            Import = SuccessfulDraft(),
+            InitializePhase = AgentRunInitializePhase.Unknown
+        };
+        var wizard = Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, draft)
+            .Add(p => p.InitialStep, 4)
+            .Add(p => p.DraftChangedElsewhere, true)
+            .Add(p => p.HideLoadOtherVersion, true));
+
+        Assert.True(Button(wizard, "Keep mine").HasAttribute("disabled"));
+        var notice = wizard.FindAll("p[role=alert]").Single(p => p.TextContent == "This draft was changed in another window.");
+        Assert.Equal(hint, notice.NextElementSibling?.TextContent.Trim());
+
+        draft.LibraryChecked = true;
+        wizard.Render();
+        Assert.DoesNotContain(hint, wizard.Find("section[aria-labelledby=run-setup-heading]").TextContent);
+        Assert.False(Button(wizard, "Keep mine").HasAttribute("disabled"));
+
+        draft.InitializePhase = default;
+        draft.LibraryChecked = false;
+        wizard.Render();
+        Assert.DoesNotContain(hint, wizard.Find("section[aria-labelledby=run-setup-heading]").TextContent);
+        Assert.False(Button(wizard, "Keep mine").HasAttribute("disabled"));
+    }
+
     /// <summary>Checks that review notices use the submitted goals and the current budget input.</summary>
     [Theory]
     [InlineData(false)]

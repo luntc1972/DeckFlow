@@ -20,12 +20,17 @@
     }
     else if (DraftChangedElsewhere)
     {
+        var keepMineNeedsConfirmation = Draft.InitializePhase == AgentRunInitializePhase.Unknown && !Draft.LibraryChecked;
         <p role="alert">This draft was changed in another window.</p>
+        @if (keepMineNeedsConfirmation)
+        {
+            <p>To keep your version, first tick "I checked the run library and the run is not there".</p>
+        }
         @if (!HideLoadOtherVersion)
         {
             <button type="button" class="btn btn-secondary" @onclick="OnLoadOtherVersion">Load the other version</button>
         }
-        <button type="button" class="btn btn-secondary" @onclick="OnKeepMine">Keep mine</button>
+        <button type="button" class="btn btn-secondary" disabled="@keepMineNeedsConfirmation" @onclick="OnKeepMine">Keep mine</button>
     }
     @if (DraftSaveFailed)
     {

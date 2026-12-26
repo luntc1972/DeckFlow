@@ -595,7 +595,7 @@ public sealed partial class AgentWorkbench
     private bool UnknownDraftPending => Session.Draft?.Fields.InitializePhase == AgentRunInitializePhase.Unknown;
     private const string DiscardDraftFailure = "The saved draft could not be discarded. Try again.";
     private bool UnsavedDraftPending => !UnknownDraftPending && Session.Draft is { } draft
-        && (Session.DraftRemovedElsewhere || Session.AllowMissingDraft || Session.DraftSaveFailed
+        && (Session.DraftRemovedElsewhere || Session.DraftChangedElsewhere || Session.AllowMissingDraft || Session.DraftSaveFailed
             || (Session.DraftClearedForInitialize && draft.Fields.InitializePhase == AgentRunInitializePhase.Failed));
     private bool _draftSaveFailed;
     private bool _changingDraft;
