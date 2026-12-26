@@ -68,6 +68,19 @@ public sealed class GoldfishLearningGuardTests
         Assert.Equal(source.Token, Assert.IsType<OperationCanceledException>(error.InnerException).CancellationToken);
     }
 
+    /// <summary>Checks that covariance squares the weighted residual.</summary>
+    [Fact]
+    public void FitCovarianceSquaresWeightedResiduals()
+    {
+        GoldfishLearnSample[] samples = [new(new(1), new(2), 1, 0), new(new(1), new(2), 2, 7)];
+
+        var fit = GoldfishLearnFit.Fit(samples, 3, 1, 1, default);
+
+        // Why: The ridge denominator along the contrast is 1 + 2 * (1 + 2) = 7.
+        // The fitted difference is 2 * (1 * 0 + 2 * 7) / 7 = 4.
+        Assert.Equal((4.0 * 4 + 6.0 * 6) / (7 * 7), fit.Covariance[1, 1], precision: 10);
+    }
+
     /// <summary>Checks that an observed gain still has to clear the choosing threshold.</summary>
     [Fact]
     public void ChoosingRejectsPositiveGainWithInsufficientEvidence()
@@ -120,6 +133,41 @@ public sealed class GoldfishLearningGuardTests
         var choosing = Compare(learning, games, [], kept, 2_000_000, settings.ComparisonGames);
         Assert.NotEqual(choosing, fresh);
         Assert.Equal(fresh, report.Comparison);
+    }
+
+    /// <summary>Checks that a second practice batch plays the next games.</summary>
+    [Fact]
+    public void LaterPracticeBatchPlaysFreshGames()
+    {
+        const int batchSize = 4096;
+        const int nextCount = 32;
+        const int count = batchSize + nextCount;
+        var deck = ToyDeck(cost: 1);
+        var options = new GoldfishOptions { Seed = 17 };
+        var settings = Settings with { PracticeGames = count, PracticeSamples = count };
+        var learning = new GoldfishLearning(deck, options, settings);
+        var features = Features(deck);
+        int first = GoldfishLearning.PracticeStart(0);
+
+        var expected = Observe(first + batchSize).ToArray();
+        Assert.False(expected.SequenceEqual(Observe(first)));
+
+        var samples = Practice(learning, Games(deck, options, null), [], 0, true, count);
+        Assert.Equal(count, samples.Length);
+        Assert.Equal(expected, samples.Skip(batchSize).Select(sample => (sample.Current, sample.Alternative, sample.Weight)));
+
+        IEnumerable<(GoldfishLearnTerms Current, GoldfishLearnTerms Alternative, int Weight)> Observe(int start)
+        {
+            for (int game = start; game < start + nextCount; game++)
+            {
+                var recorder = new GoldfishRecorder(PodRules.Stream(options.Seed, game, PodRules.ChoiceStream));
+                new GoldfishGame(deck, null, options.Seed, game, null, chooser: recorder).Play();
+                var decision = Assert.IsType<GoldfishDecision>(recorder.Sample);
+                var current = decision.Options.Single(option => option.Id == decision.DefaultId);
+                var alternative = recorder.PickAlternative(decision);
+                yield return (features.Terms(decision, current), features.Terms(decision, alternative), recorder.Decisions);
+            }
+        }
     }
 
     /// <summary>Checks that later rounds record choices under the policy already kept.</summary>
