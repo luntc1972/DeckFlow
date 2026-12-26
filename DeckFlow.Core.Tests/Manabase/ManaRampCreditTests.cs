@@ -33,6 +33,7 @@ public sealed class ManaRampCreditTests
         new object[] { "Sol Ring", 1.0, "Artifact", "{T}: Add {C}{C}.", true, true },                 // mana permanent: kept
         new object[] { "Utopia Sprawl", 1.0, "Enchantment — Aura", "Enchant Forest ... Add {G}.", true, true }, // enchantment ramp: kept (broader than rock/dork)
         new object[] { "Rampant Growth", 2.0, "Sorcery", "Search your library for a basic land card, put it onto the battlefield tapped...", true, true }, // land-to-battlefield: kept even though sorcery
+        new object[] { "Three Visits", 2.0, "Sorcery", "Search your library for a Forest card, put it onto the battlefield, then shuffle.", true, false }, // typed land search: the frozen flag-off rule still misses it
         new object[] { "Land Grant", 1.0, "Sorcery", "Search your library for a basic land card, reveal it, and put it into your hand.", false, true },        // land-to-HAND: dropped in v2
         new object[] { "Ponder", 1.0, "Sorcery", "Look at the top three cards ... draw a card.", true, true }, // cantrip: kept
         new object[] { "Wily Goblin", 2.0, "Creature — Goblin", "When Wily Goblin enters, create a Treasure token.", false, true }, // one-shot Treasure: dropped in v2

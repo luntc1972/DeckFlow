@@ -78,13 +78,16 @@ public sealed class CutLabRoleAssignerTests
         Assert.Contains(CutLabRoleKeys.Tutor, roles);
     }
 
-    [Fact]
-    public void AssignRoles_LandSearchSpell_KeepsTutorRole()
+    [Theory]
+    [InlineData("Three Visits", "Search your library for a Forest card, put it onto the battlefield, then shuffle.")]
+    [InlineData("Farseek", "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.")]
+    public void AssignRoles_TypedLandSearchToBattlefield_HasRampAndTutorRoles(string name, string oracleText)
     {
-        CardFact fact = Fact("Farseek", "Sorcery", "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.");
+        CardFact fact = Fact(name, "Sorcery", oracleText);
         IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh);
 
         Assert.Contains(CutLabRoleKeys.Tutor, roles);
+        Assert.Contains(CutLabRoleKeys.Ramp, roles);
     }
 
     [Fact]

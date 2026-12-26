@@ -46,6 +46,28 @@ public sealed class DeckStatClassifierTests
         Assert.Equal(expected, DeckStatClassifier.IsRampCard(typeLine, oracleText));
     }
 
+    [Theory]
+    [InlineData("Three Visits", "Sorcery", "Search your library for a Forest card, put it onto the battlefield, then shuffle.")]
+    [InlineData("Nature's Lore", "Sorcery", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.")]
+    [InlineData("Farseek", "Sorcery", "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.")]
+    [InlineData("Skyshroud Claim", "Sorcery", "Search your library for up to two Forest cards, put them onto the battlefield, then shuffle.")]
+    [InlineData("Wood Elves", "Creature — Elf Scout", "When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle.")]
+    public void IsRampCard_TypedLandSearchToBattlefield_IsRamp(string name, string typeLine, string oracleText)
+    {
+        Assert.True(DeckStatClassifier.IsRampCard(typeLine, oracleText), name);
+    }
+
+    [Theory]
+    [InlineData("Typed land to hand", "Sorcery", "Search your library for a Forest card, reveal it, put it into your hand, then shuffle.")]
+    [InlineData("Land to hand, unrelated battlefield clause", "Creature — Treefolk", "When this creature enters, search your library for a Forest card, reveal it, put it into your hand, then shuffle. Whenever you attack, you may put a creature card from your hand onto the battlefield.")]
+    [InlineData("Forest or creature", "Sorcery", "Search your library for a Forest or creature card, put it onto the battlefield, then shuffle.")]
+    [InlineData("Natural Order", "Sorcery", "As an additional cost to cast this spell, sacrifice a green creature.\nSearch your library for a green creature card, put it onto the battlefield, then shuffle.")]
+    [InlineData("Troll of Khazad-dûm", "Creature — Troll", "This creature can't be blocked except by three or more creatures.\nSwampcycling {1} ({1}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)")]
+    public void IsRampCard_SearchThatIsNotTypedLandRamp_IsNotRamp(string name, string typeLine, string oracleText)
+    {
+        Assert.False(DeckStatClassifier.IsRampCard(typeLine, oracleText), name);
+    }
+
     // -----------------------------------------------------------------------
     // IsDrawCard
     // -----------------------------------------------------------------------

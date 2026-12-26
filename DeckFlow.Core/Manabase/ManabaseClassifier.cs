@@ -2018,13 +2018,15 @@ public static class ManabaseClassifier
         return false;
     }
 
-    // 70-03b: repeatable land-ramp that puts a land ONTO THE BATTLEFIELD (Cultivate / Rampant Growth /
+    // 70-03b: land-ramp that puts a land ONTO THE BATTLEFIELD (Cultivate / Rampant Growth /
     // Nature's Lore) — persistent mana access. Land-search-to-HAND does not count. Shared by the MQ-03
-    // land-target credit (IsRepeatableRampOrDraw) and the land-ramp sim source, so the two never drift.
+    // land-target credit (IsRepeatableRampOrDraw), the ramp budget (IsRampPieceForBudget) and the
+    // land-ramp sim source, so they never drift.
     private static bool IsLandRampToBattlefield(CardFact card)
     {
         string text = OracleText.StripReminderText(card.OracleText ?? string.Empty);
         return CreateLanderTokenRegex.IsMatch(text)
+            || LandSearchClassifier.PutsTypedLandOntoBattlefield(text)
             || (text.Contains("Search your library for", StringComparison.OrdinalIgnoreCase)
                 && text.Contains("land", StringComparison.OrdinalIgnoreCase)
                 && text.Contains("onto the battlefield", StringComparison.OrdinalIgnoreCase));
