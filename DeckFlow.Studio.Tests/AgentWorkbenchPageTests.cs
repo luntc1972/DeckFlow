@@ -660,6 +660,95 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
     }
 
+    [Fact]
+    public async Task Wizard_UnansweredDraftRemoval_BlocksReplacementAndReopensWizard()
+    {
+        Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        var page = await EditRemovedDraftAsync();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+
+        await OpenLibraryWithSavedDraftsAsync(page);
+        Assert.True(FindButton(page, "New run").HasAttribute("disabled"));
+        Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled"));
+        await page.InvokeAsync(() =>
+        {
+            typeof(AgentWorkbench).GetMethod("ShowSetup", PageMembers)!.Invoke(page.Instance, null);
+        });
+        Assert.Same(original, session.Draft!.Value.Fields);
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "ResumeDraft", other));
+        Assert.Same(original, session.Draft!.Value.Fields);
+        Assert.False(session.SetupVisible);
+
+        ClickAndWait(FindButton(page, "Reopen draft"));
+        Assert.Contains("Step 3 of 4", page.Markup);
+        Assert.Same(original, session.Draft!.Value.Fields);
+        Assert.NotNull(original.Import?.Value);
+    }
+
+    [Fact]
+    public async Task Wizard_DraftRecreationPending_BlocksLibraryReplacement()
+    {
+        Connect(AgentMode.Tune);
+        var other = await SeedDraftAsync("another deck");
+        var page = await EditRemovedDraftAsync();
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var original = session.Draft!.Value.Fields;
+        var path = DraftPath;
+        var gate = Assert.IsType<SemaphoreSlim>(GetPageField("_draftFileOperation").GetValue(page.Instance));
+        Task pending = Task.CompletedTask;
+        await gate.WaitAsync();
+        try
+        {
+            pending = await StartWizardActionAsync(page, "Keep working");
+            Assert.False(pending.IsCompleted);
+            Assert.True(session.AllowMissingDraft);
+            Assert.False(session.DraftRemovedElsewhere);
+            Assert.False(session.DraftSaveFailed);
+
+            await OpenLibraryWithSavedDraftsAsync(page);
+            Assert.NotEqual(other, session.DraftId);
+            Assert.False(File.Exists(path));
+            Assert.True(FindButton(page, "New run").HasAttribute("disabled"));
+            Assert.True(FindButton(page, "Resume draft").HasAttribute("disabled"));
+            await page.InvokeAsync(() =>
+            {
+                typeof(AgentWorkbench).GetMethod("ShowSetup", PageMembers)!.Invoke(page.Instance, null);
+            });
+            Assert.Same(original, session.Draft!.Value.Fields);
+            Assert.False(session.SetupVisible);
+        }
+        finally
+        {
+            gate.Release();
+            await pending.WaitAsync(WorkbenchLoadTimeout);
+        }
+
+        Assert.True(File.Exists(path));
+    }
+
+    private async Task<IRenderedComponent<AgentWorkbench>> EditRemovedDraftAsync()
+    {
+        var page = OpenReviewedDraft();
+        ClickAndWait(FindButton(page, "Back"));
+        File.Delete(DraftPath);
+
+        await page.Find("textarea").ChangeAsync(new ChangeEventArgs { Value = "Keep the imported deck." })
+            .WaitAsync(WorkbenchLoadTimeout);
+        Assert.Contains("This draft was removed in another window.", page.Markup);
+        Assert.False(File.Exists(DraftPath));
+        return page;
+    }
+
+    private static async Task OpenLibraryWithSavedDraftsAsync(IRenderedComponent<AgentWorkbench> page)
+    {
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "OpenLibrary"));
+        page.Render();
+        await page.InvokeAsync(() => InvokePageTask(page.Instance, "LoadSavedDraftAsync"));
+        page.Render();
+    }
+
     private async Task<Guid> SeedDraftAsync(string source)
     {
         var id = Guid.NewGuid();
@@ -3107,7 +3196,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(url, page.Find("input[type=url]").GetAttribute("value"));
         AssertHint(page, "Continue");
 
-        page.Find("input[type=url]").Input(url + "4");
+        await page.Find("input[type=url]").TriggerEventAsync("oninput", new ChangeEventArgs { Value = url + "4" })
+            .WaitAsync(WorkbenchLoadTimeout);
+        var saved = Assert.IsType<AgentRunDraftFile>(
+            await Services.GetRequiredService<AgentRunDraftStorage>().LoadAsync(DraftId, default));
+        Assert.Equal(url + "4", saved.Fields.Source);
+
         Assert.DoesNotContain(sentence, page.Markup);
         Assert.DoesNotContain("draft_failed", page.Markup);
         Assert.DoesNotContain("Check the deck source and select Draft deck again.", page.Markup);
