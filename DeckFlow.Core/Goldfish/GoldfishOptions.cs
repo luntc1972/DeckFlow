@@ -15,6 +15,9 @@ public sealed record GoldfishOptions
     /// <summary>Games per scenario, between 100 and 20,000 inclusive.</summary>
     public int Games { get; init; } = 2_000;
 
+    /// <summary>Whether to run the extra solo games for deck health.</summary>
+    public bool Health { get; init; }
+
     /// <summary>Seed for repeatable games and matched opening shuffles.</summary>
     public int Seed { get; init; } = 1;
 

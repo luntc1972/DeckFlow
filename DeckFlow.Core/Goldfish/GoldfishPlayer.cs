@@ -30,6 +30,8 @@ internal sealed partial class GoldfishPlayer
 
     private readonly IReadOnlyList<GoldfishCard> _cards;
     private readonly int[] _library;
+    private readonly GoldfishHealthRecorder? _health;
+    private readonly bool _playLeftovers;
     private readonly bool _hasLandsFromTop;
     private readonly bool _hasUntappedLands;
     private readonly bool _hasCommanderEvents;
@@ -42,9 +44,11 @@ internal sealed partial class GoldfishPlayer
     private int _lastTurn;
 
     internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, GoldfishScript? script,
-        GoldfishTriggerQueue? triggers = null)
+        GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false)
     {
         Driver = driver;
+        _health = health;
+        _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
@@ -167,6 +171,7 @@ internal sealed partial class GoldfishPlayer
                     _library[0] = id;
                 }
 
+                _health?.Open(this, _library.AsSpan(0, _remaining));
                 return;
             }
         }
@@ -175,12 +180,15 @@ internal sealed partial class GoldfishPlayer
     internal void TakeTurn()
     {
         BeginTriggerTurn();
+        _health?.StartTurn(Driver.Turn);
         StartOwnTurn();
         if (!Driver.Finished)
         {
             PlayOwnTurn();
             EndTurnState();
+            _health?.BeforeDiscard(this);
             DiscardToHandSize();
+            _health?.AfterDiscard(this);
         }
     }
 
@@ -202,6 +210,7 @@ internal sealed partial class GoldfishPlayer
         Driver.AfterDraw();
 
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
+        _health?.AfterFirstLand(this);
         while (!Driver.Finished)
         {
             PlayAdditionalLands(ref landPlays);
@@ -242,6 +251,10 @@ internal sealed partial class GoldfishPlayer
             }
             UseClues();
             Policy.Cycle(landPlays > 0);
+            if (_playLeftovers)
+            {
+                GoldfishLeftovers.Play(this);
+            }
             Fire(Trigger.EndStep);
         }
     }
@@ -295,10 +308,14 @@ internal sealed partial class GoldfishPlayer
             }
 
             Hand.Add(_library[--_remaining]);
-            if (!opening && _triggers is not null)
+            if (!opening)
             {
-                bool second = ++_cardsDrawn == 2;
-                QueueTrigger(second ? Trigger.SecondCardDrawn : Trigger.CardDrawn);
+                _health?.SeeCard();
+                if (_triggers is not null)
+                {
+                    bool second = ++_cardsDrawn == 2;
+                    QueueTrigger(second ? Trigger.SecondCardDrawn : Trigger.CardDrawn);
+                }
             }
         }
 
@@ -567,21 +584,26 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void SweepCreatures()
+    internal int SweepCreatures()
     {
         if (BatchDeaths)
         {
-            RemoveCreatures(Board.Where(permanent => permanent.Creature).ToArray());
-            return;
+            var creatures = Board.Where(permanent => permanent.Creature).ToArray();
+            RemoveCreatures(creatures);
+            return creatures.Length;
         }
 
+        int destroyed = 0;
         for (int i = Board.Count - 1; i >= 0; i--)
         {
             if (Board[i].Creature)
             {
                 Remove(Board[i]);
+                destroyed++;
             }
         }
+
+        return destroyed;
     }
 
     internal ReadOnlySpan<int> Library => _library.AsSpan(0, _remaining);

@@ -217,6 +217,7 @@ internal sealed partial class GoldfishPlayer
         if (TopCard >= 0)
         {
             _playableExile!.Add(TopCard);
+            _health?.SeeCard();
             RemoveTop();
         }
     }

@@ -27,6 +27,9 @@ internal sealed class GoldfishStatistics
     internal int Stopped { get; set; }
     internal int RivalWinsStopped { get; set; }
 
+    internal static bool IsWin(Outcome outcome) =>
+        outcome is Outcome.Combo or Outcome.Combat or Outcome.CommanderDamage or Outcome.Drain;
+
     internal void Add(Outcome result, int turn)
     {
         Games++;
@@ -46,8 +49,8 @@ internal sealed class GoldfishStatistics
 
     internal void AddGame(Outcome result, int turn, GoldfishRival[] rivals, PodArchetype? losingOpponent)
     {
-        int previousWins = Wins;
         Add(result, turn);
+        int won = IsWin(result) ? 1 : 0;
 
         Span<int> seats = stackalloc int[ArchetypeCount];
         seats.Clear();
@@ -62,7 +65,7 @@ internal sealed class GoldfishStatistics
         for (int i = 0; i < seats.Length; i++)
         {
             _gamesBySeats[i, seats[i]]++;
-            _winsBySeats[i, seats[i]] += Wins - previousWins;
+            _winsBySeats[i, seats[i]] += won;
         }
 
         if (losingOpponent is { } opponent)

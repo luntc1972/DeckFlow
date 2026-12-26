@@ -45,6 +45,12 @@ public sealed class GoldfishToolTests
         Assert.Contains("Opponent seat odds: bracket 3 (aggro 35%, midrange 35%, combo 15%, control 15%)", packet);
         Assert.Contains("## Results by opponent type", packet);
         Assert.Contains("## If the pod mix is different", packet);
+        var health = data.GetProperty("health");
+        Assert.Equal(100, health.GetProperty("games").GetInt32());
+        Assert.Equal(4, health.GetProperty("wipes").GetArrayLength());
+        Assert.Contains("## Deck health", packet, StringComparison.Ordinal);
+        Assert.Contains("### After a board wipe", packet, StringComparison.Ordinal);
+        Assert.Contains("| No opposition |", packet, StringComparison.Ordinal);
         Assert.False(data.TryGetProperty("pod", out _));
         Assert.False(data.GetProperty("solo").TryGetProperty("archetypes", out _));
         foreach (var pod in data.GetProperty("pods").EnumerateArray().Concat(data.GetProperty("pacePods").EnumerateArray()))
@@ -207,6 +213,8 @@ public sealed class GoldfishToolTests
         using var json = fixture.ReadResult();
         var data = json.RootElement.GetProperty("data");
         Assert.Equal(83, data.GetProperty("seed").GetInt32());
+        Assert.False(data.TryGetProperty("health", out _));
+        Assert.DoesNotContain("## Deck health", json.RootElement.GetProperty("packet").GetString(), StringComparison.Ordinal);
         Assert.Equal(100, data.GetProperty("games").GetInt32());
         Assert.Equal(new[] { "60 Island", "https://example.test/fourth", "https://example.test/second", "https://example.test/third" },
             fixture.LoadedSources);

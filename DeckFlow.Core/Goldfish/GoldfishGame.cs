@@ -9,13 +9,17 @@ internal sealed class GoldfishGame : IGoldfishDriver
 {
     private readonly int _playerSeat;
     private readonly GoldfishPlayer? _player;
+    private readonly GoldfishWipeProbe? _wipeProbe;
 
     internal GoldfishGame(
         GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
-        GoldfishScript? script = null, int rivalDelay = 0, IReadOnlyList<PodProfile>? lineup = null)
+        GoldfishScript? script = null, int rivalDelay = 0, IReadOnlyList<PodProfile>? lineup = null,
+        GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishWipeProbe? wipeProbe = null)
     {
         RivalDelay = rivalDelay;
         Statistics = statistics;
+        _health = health;
+        _wipeProbe = wipeProbe;
         Random policy = PodRules.Stream(seed, game, 1);
         _playerSeat = script?.PlayerSeat ?? policy.Next(PodRules.Rivals + 1);
         Rivals = new GoldfishRival[PodRules.Rivals];
@@ -24,8 +28,11 @@ internal sealed class GoldfishGame : IGoldfishDriver
             Rivals[i] = new GoldfishRival(lineup?[i] ?? profile, PodRules.Stream(seed, game, i + 2), i, script, rivalDelay);
         }
 
-        _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy, script);
+        _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy, script,
+            health: health, playLeftovers: playLeftovers);
     }
+
+    private readonly GoldfishHealthRecorder? _health;
 
     internal int RivalDelay { get; }
     internal GoldfishStatistics? Statistics { get; }
@@ -484,10 +491,15 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 }
 
                 _player?.Mana.ClearFloating();
+                if (seat == _playerSeat && _player is { } player)
+                {
+                    _wipeProbe?.AfterPlayerTurn(player, Turn, Result);
+                }
             }
         }
 
         Turn--;
+        _health?.EndGame(Turn, Result);
         Statistics?.AddGame(Result, Turn, Rivals, LosingOpponent);
     }
 

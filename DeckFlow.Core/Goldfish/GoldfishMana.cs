@@ -49,7 +49,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     }
 
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
-        int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false)
+        int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
+        bool allowReadyConvoke = false)
     {
         Refresh(unavailable);
         if (untappedOnly)
@@ -62,7 +63,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         {
             foreach (var creature in player.Board)
             {
-                if (creature.Creature && !creature.Tapped && (player.AfterCombat || !player.Ready(creature))
+                if (creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.Ready(creature))
                     && !unavailable.Contains(creature.Id) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
                 {
                     ManaColor colors = creature.Card.CreatureColors;

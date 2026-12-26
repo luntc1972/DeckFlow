@@ -137,6 +137,8 @@ internal sealed class GoldfishPolicy
         return best >= 0;
     }
 
+    internal void CheckCombo() => _combos.TryWin();
+
     internal void CheckBoardCombo() => _combos.TryWin(boardOnly: true);
 
     internal bool CastNext(bool exileOnly = false, bool convokeOnly = false)
@@ -483,7 +485,7 @@ internal sealed class GoldfishPolicy
         return Driver.WouldAttackForLethal(permanent, power);
     }
 
-    private int Score(int id, GoldfishCard card)
+    internal int Score(int id, GoldfishCard card)
     {
         if (Driver.InteractionScore(card) is int interactionScore)
         {
@@ -626,6 +628,10 @@ internal sealed class GoldfishPolicy
 
     private static bool IsMana(GoldfishCard card) => card.PermanentMana.Amount > 0 || card.RitualMana.Amount > 0
         || card.SacrificeMana.Amount > 0 || card.LandsToBattlefield + card.LandsToHand > 0;
+
+    internal static bool IsCastable(GoldfishPlayer player, GoldfishCard card) =>
+        !card.IsLand && !card.HasLandFace && card.CastingCost.IsPayable && card.RitualMana.Amount == 0
+        && !IsHeldAnswer(card) && player.Driver.InteractionScore(card) is null;
 
     internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent
         && (card.Answers != Answer.None || card.IsTargetedRemoval);

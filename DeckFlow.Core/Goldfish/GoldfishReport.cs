@@ -49,4 +49,8 @@ public sealed class GoldfishReport
 
     /// <summary>Assumptions available to consumers that present the results.</summary>
     public string Assumptions { get; internal init; } = DefaultAssumptions;
+
+    /// <summary>Deck health measured in separate solo games, when requested.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GoldfishHealth? Health { get; init; }
 }

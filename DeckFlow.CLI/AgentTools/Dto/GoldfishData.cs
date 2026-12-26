@@ -6,6 +6,10 @@ namespace DeckFlow.CLI.AgentTools.Dto;
 /// <summary>Structured goldfish results for CLI consumers.</summary>
 internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<GoldfishSkippedCombo> skippedCombos)
 {
+    /// <summary>Deck health measurements and matched creature wipe results.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GoldfishHealth? Health { get; } = report.Health;
+
     /// <summary>The deck's results against passive opponents.</summary>
     public PodData Solo { get; } = new(report.Solo, report.ReadingComparison?.SoloWinRateWithoutReadings);
 

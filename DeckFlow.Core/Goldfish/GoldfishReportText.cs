@@ -40,6 +40,10 @@ public static class GoldfishReportText
         }
 
         AppendPodLine(text, report);
+        if (report.Health is { } health)
+        {
+            AppendHealth(text, health, report.Coverage.Share);
+        }
 
         const string soloByClock = "Solo games already won by the table's clock";
         var comparison = report.ReadingComparison;
@@ -198,6 +202,85 @@ public static class GoldfishReportText
 
     private static string CardNames(IReadOnlyList<GoldfishCoverage.Card> cards) =>
         cards.Count == 0 ? "none" : string.Join(", ", cards.Select(card => card.Name));
+
+    private static void AppendHealth(StringBuilder text, GoldfishHealth health, double coverage)
+    {
+        text.AppendLine("## Deck health");
+        text.AppendLine();
+        text.AppendLine($"Measured against opponents who do nothing, counting turn {health.FirstCountedTurn} and later. Answers stay in hand, so real games may leave you with fewer cards. Cards the simulator has no use for, mostly unread noncreature cards, are cast last and do nothing.");
+        if (coverage < GoldfishCoverage.ReliableShare)
+        {
+            text.AppendLine("Too few of this deck's cards are read, so flooding and topdecking probably look worse here than they are.");
+        }
+
+        text.AppendLine();
+        text.AppendLine($"- **Low on mana:** {Percent(health.LowManaShare)} of games ({Percent(health.RepeatedLowManaShare)} on two or more turns). You had three mana or less and a spell you could not afford.");
+        string colorCards = health.ColorStuckCards.Count > 0 ? $" Most often: {NamedShares(health.ColorStuckCards)}." : "";
+        text.AppendLine($"- **Wrong colors:** {Percent(health.ColorStuckShare)} of games ({Percent(health.ColorStuckOnlyShare)} were never low on mana). You had enough mana for a spell but not its colors.{colorCards}");
+        text.AppendLine($"- **Flooded:** {Percent(health.FloodedShare)} of games ({Percent(health.RepeatedFloodedShare)} on two or more turns). You ended a turn with three or more unused mana and no spells in hand, not counting rituals or spells with a land on the other side.");
+        string topdeckTurns = health.MedianFirstTopdeckTurn is not null
+            ? $", usually from turn {Number(health.MedianFirstTopdeckTurn)}, for {Number(health.MeanTopdeckTurns)} turns on average"
+            : "";
+        text.AppendLine($"- **Topdecking:** {Percent(health.TopdeckingShare)} of games{topdeckTurns}. You ended a turn with at most one card in hand.");
+        if (health.HasSupportedCombo)
+        {
+            var turnTen = health.Turns.FirstOrDefault(row => row.Turn == 10);
+            string missing = health.MissingComboPieces.Count > 0
+                ? $" Most often missing on turn 10, when one card short: {NamedShares(health.MissingComboPieces)}."
+                : "";
+            text.AppendLine($"- **Combos:** Put together by turn 10 in {Percent(turnTen?.ComboAssembledShare)} of games as played (tutors and card draw), {Percent(turnTen?.ComboDrawsAloneShare)} from normal draws only.{missing}");
+        }
+        else
+        {
+            text.AppendLine("- **Combos:** This deck has no supported combo.");
+        }
+
+        text.AppendLine();
+        string comboHeaders = health.HasSupportedCombo ? " Combo, as played | Combo, normal draws only |" : "";
+        string comboSeparators = health.HasSupportedCombo ? " --- | --- |" : "";
+        text.AppendLine($"| Turn | Games still going | Low on mana | Flooded | Topdecking | Unused mana | Cards seen |{comboHeaders}");
+        text.AppendLine($"| --- | --- | --- | --- | --- | --- | --- |{comboSeparators}");
+        foreach (var row in health.Turns.Where(row => row.Turn is 3 or 4 or 5 or 6 or 8 or 10))
+        {
+            string comboCells = health.HasSupportedCombo
+                ? $" {Percent(row.ComboAssembledShare)} | {Percent(row.ComboDrawsAloneShare)} |"
+                : "";
+            text.AppendLine($"| {row.Turn} | {row.GamesStillGoing} | {Percent(row.LowManaShare)} | {Percent(row.FloodedShare)} | {Percent(row.TopdeckingShare)} | {Number(row.MeanUnspentMana)} | {Number(row.MeanCardsSeen)} |{comboCells}");
+        }
+
+        text.AppendLine();
+        text.AppendLine("Cards seen means your opening hand plus cards drawn and playable cards exiled from the top. Cards searched up do not count.");
+        if (health.HasSupportedCombo)
+        {
+            text.AppendLine("The combo columns count all games, including those already over. A combo counts as put together once every piece is in hand, in play or in the command zone, even if not cast yet.");
+        }
+
+        text.AppendLine();
+        text.AppendLine("### After a board wipe");
+        text.AppendLine();
+        text.AppendLine("Games still going after your turn 5, 6 or 7 were replayed with a wipe that destroys all your creatures, unless you could stop it. Games that ended sooner are left out, so win rates here can differ from the main table.");
+        text.AppendLine();
+        text.AppendLine("| Opponents | Games | Win rate without the wipe | Win rate with it | Wipe stopped | Creatures lost | Cards left in hand | Got their power back | Turns to get it back |");
+        text.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+        foreach (var wipe in health.Wipes)
+        {
+            string label = wipe.Bracket is int bracket ? $"Bracket {bracket}" : "No opposition";
+            string games = wipe.Games > 0 ? Number(wipe.Games) : "—";
+            string stopped = Percent(wipe.Bracket is null ? null : wipe.StoppedShare);
+            text.AppendLine($"| {label} | {games} | {Percent(wipe.WinRateWithoutWipe)} | {Percent(wipe.WinRateWithWipe)} | {stopped} | {Number(wipe.MeanCreaturesDestroyed)} | {Number(wipe.MeanCardsInHand)} | {Percent(wipe.RegainedPowerShare)} | {Number(wipe.MedianTurnsToRegainPower)} |");
+        }
+
+        text.AppendLine();
+        text.AppendLine("Creatures lost is an average over all these games. Power back means your creatures' total power reached what it was before the wipe, counted among games that lost creatures. Turns to get it back is the median; a dash means fewer than half got there, or no game lost creatures. Wipe stopped is not shown without opposition. Cards the simulator has no use for are cast only in the no-opposition games, so do not compare cards left in hand between that row and the bracket rows.");
+        text.AppendLine();
+    }
+
+    private static string NamedShares(IReadOnlyList<GoldfishNamedShare> cards) =>
+        string.Join(", ", cards.Select(card => $"{card.Name} ({Percent(card.Share)})"));
+
+    private static string Percent(double? value) => value?.ToString("0.0%", CultureInfo.InvariantCulture) ?? "—";
+
+    private static string Number(double? value) => value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—";
 
     private static string WinTurns(PodResult result) => result.WinTurns is { } turns
         ? string.Create(CultureInfo.InvariantCulture, $"{turns.Median:0.#} ({turns.First:0.#}–{turns.Third:0.#})")

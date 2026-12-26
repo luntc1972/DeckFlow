@@ -106,6 +106,7 @@ internal static class GoldfishTool
                 Games = gameCount,
                 Seed = parsed.GetValueForOption(seed),
                 RivalDelay = delay,
+                Health = decks.Length == 1,
                 Pod = ParsePod(parsed.GetValueForOption(pod)),
             };
             if (decks.Length == TableSimulator.SeatCount)
