@@ -170,8 +170,8 @@ internal sealed class GoldfishPolicy
                 return !requiresProgress || _player.CardsTakenFromOrigin != cardsTaken;
             }
 
-            if (rituals is not null && !_player.Mana.Pay(_player.Card(best).CastingCost,
-                _player.Tax(best), spend: false, reserve: SpellReserve(best, reserve),
+            if (rituals is not null && !_player.Mana.Pay(_player.CostToPay(best, out int ritualTax),
+                ritualTax, spend: false, reserve: SpellReserve(best, reserve),
                 effectLife: LifeLoss(_player.Card(best))))
             {
                 return !requiresProgress || _player.CardsTakenFromOrigin != cardsTaken;
@@ -190,7 +190,7 @@ internal sealed class GoldfishPolicy
             return _player.CardsTakenFromOrigin != cardsTaken;
         }
 
-        if (!_player.Mana.Pay(spell.CastingCost, _player.Tax(best), effectLife: LifeLoss(spell),
+        if (!_player.Mana.Pay(_player.CostToPay(best, out int tax), tax, effectLife: LifeLoss(spell),
             reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null,
             convoke: spell.HasConvoke))
         {
@@ -248,11 +248,14 @@ internal sealed class GoldfishPolicy
         ref int best, ref int bestScore, ref List<int>? rituals, bool convokeOnly)
     {
         GoldfishCard card = _player.Card(id);
-        int tax = _player.Tax(id);
+        Cost cost = _player.CostToPay(id, out int tax);
+        double manaNeeded = ReferenceEquals(cost, card.CastingCost)
+            ? card.ManaValue + tax - cost.Life / 2.0
+            : cost.Generic + cost.Symbols.Count + tax;
         reserve = SpellReserve(id, reserve);
 
         if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
-            || (!card.HasConvoke && !useRituals && card.ManaValue + tax > available + card.CastingCost.Life / 2.0))
+            || (!card.HasConvoke && !useRituals && manaNeeded > available))
         {
             return;
         }
@@ -264,8 +267,8 @@ internal sealed class GoldfishPolicy
         }
 
         int lifeLoss = LifeLoss(card);
-        List<int>? plan = useRituals ? _player.Mana.PlanRituals(card.CastingCost, tax, reserve, excluded: id, effectLife: lifeLoss) : null;
-        if (useRituals ? plan is not null : _player.Mana.Pay(card.CastingCost, tax, spend: false, reserve: reserve, effectLife: lifeLoss, convoke: card.HasConvoke))
+        List<int>? plan = useRituals ? _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss) : null;
+        if (useRituals ? plan is not null : _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss, convoke: card.HasConvoke))
         {
             best = id;
             bestScore = score;
@@ -289,16 +292,13 @@ internal sealed class GoldfishPolicy
 
     internal static int LifeLoss(GoldfishCard card)
     {
-        // A permanent's resolution effects represent its entry triggers.
-        if (card.IsPermanent)
-        {
-            return 0;
-        }
-
         int loss = 0;
         foreach (Effect effect in card.Effects)
         {
-            if (effect.Trigger == Trigger.Resolution)
+            bool resolvesOnCast = effect.Trigger == Trigger.Resolution;
+            bool firesOnEntry = card.IsPermanent && (resolvesOnCast || effect.Trigger == Trigger.EntersAndUpkeep
+                || (card.IsCreature && effect.Trigger == Trigger.CreatureEnters));
+            if (card.IsPermanent ? effect.Approximation is not null && firesOnEntry : resolvesOnCast)
             {
                 loss += LifeLoss(effect);
             }
@@ -308,7 +308,9 @@ internal sealed class GoldfishPolicy
     }
 
     private static int LifeLoss(Effect effect) =>
-        effect.Kind == EffectKind.LifeLoss ? effect.Amount : effect.DrawLifeLoss;
+        effect.Kind != EffectKind.LifeLoss ? effect.DrawLifeLoss
+            : effect.Approximation is { } approximation ? approximation.MaximumLifeLoss
+            : effect.Amount;
 
     internal void Activate()
     {
@@ -535,6 +537,7 @@ internal sealed class GoldfishPolicy
                 EffectKind.AdditionalLand => 15,
                 EffectKind.TeamPump => 10 + effect.Amount * 3,
                 EffectKind.Treasure => effect.Amount * 5,
+                EffectKind.SpellsCostLess => effect.Amount,
                 _ => 0,
             };
         }
@@ -559,12 +562,13 @@ internal sealed class GoldfishPolicy
         foreach (int id in _player.Hand)
         {
             GoldfishCard card = _player.Card(id);
-            int amount = card.CastingCost.Generic + card.CastingCost.Symbols.Count;
+            Cost answerCost = _player.CostToPay(id, out int tax);
+            int amount = answerCost.Generic + answerCost.Symbols.Count + tax;
             if (Driver.CanReserveFor(card, amount, available) && amount < reserve
-                && _player.Mana.Pay(card.CastingCost, spend: false, untappedOnly: Driver.KeepsReserveUntapped))
+                && _player.Mana.Pay(answerCost, tax, spend: false, untappedOnly: Driver.KeepsReserveUntapped))
             {
                 reserve = amount;
-                cost = card.CastingCost;
+                cost = tax == 0 ? answerCost : answerCost with { Generic = answerCost.Generic + tax };
             }
         }
 
@@ -576,7 +580,7 @@ internal sealed class GoldfishPolicy
         foreach (int id in _player.Hand)
         {
             GoldfishCard card = _player.Card(id);
-            if (!card.IsLand && IsModelledForDriver(card) && _player.Mana.Enables(card.CastingCost, land))
+            if (!card.IsLand && IsModelledForDriver(card) && _player.Mana.Enables(_player.CostToPay(id, out int tax), land, tax))
             {
                 return true;
             }

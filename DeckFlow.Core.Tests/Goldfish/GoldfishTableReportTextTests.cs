@@ -86,6 +86,11 @@ public sealed class GoldfishTableReportTextTests
         Assert.Contains("Per game: 0.10 spells countered, 0.20 counterspells used, 0.30 commander removals, " +
             "0.40 sweepers cast, 0.50 sweepers suffered, 0.60 combos stopped.", lines);
         Assert.Contains("Nonland cards fully read: 90.0%.", lines);
+        Assert.DoesNotContain(lines, line => line.Contains(" approximate", StringComparison.Ordinal));
+        string json = System.Text.Json.JsonSerializer.Serialize(report);
+        Assert.DoesNotContain("ApproximateCoverage", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Scenarios", json, StringComparison.Ordinal);
+        Assert.DoesNotContain(lines, line => line.Contains("Scenarios", StringComparison.Ordinal));
         Assert.Contains("Unread cards: Unread Spell.", lines);
 
         static SeatResult OtherSeat(int position, double lower, double upper) =>

@@ -28,8 +28,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
             Rivals[i] = new GoldfishRival(lineup?[i] ?? profile, PodRules.Stream(seed, game, i + 2), i, script, rivalDelay);
         }
 
-        _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy, script,
-            health: health, playLeftovers: playLeftovers);
+        _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, 0), policy,
+            PodRules.Stream(seed, game, 7), script, health: health, playLeftovers: playLeftovers);
     }
 
     private readonly GoldfishHealthRecorder? _health;
@@ -37,6 +37,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal int RivalDelay { get; }
     internal GoldfishStatistics? Statistics { get; }
     internal GoldfishRival[] Rivals { get; }
+    int IGoldfishDriver.LivingOpponents => HasActiveOpponents ? Rivals.Count(rival => rival.Alive) : 0;
+
     private bool HasActiveOpponents => Rivals[0].Profile is not null;
     internal GoldfishPlayer? Player => _player;
     internal int Turn { get; private set; }
@@ -609,7 +611,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return false;
     }
 
-    private void RivalTurn(int seat)
+    internal void RivalTurn(int seat)
     {
         GoldfishRival rival = Rivals[seat];
         if (rival.Profile is not { } profile || !rival.Alive)
@@ -618,6 +620,15 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         rival.TakeTurn();
+        if (rival.Alive && _player is { HasOpponentCastEvents: true } playerWithCastEvents)
+        {
+            playerWithCastEvents.RivalCastsSpells();
+            if (Finished || !rival.Alive)
+            {
+                return;
+            }
+        }
+
         if (Turn >= rival.WinTurn)
         {
             if (!StopRivalWin(seat))

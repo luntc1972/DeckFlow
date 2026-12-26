@@ -22,6 +22,7 @@ public static class GoldfishReadingReader
 
         var readings = new List<GoldfishReading>();
         var errors = new List<string>();
+        var warnings = new List<string>();
         try
         {
             using var document = JsonDocument.Parse(json);
@@ -30,38 +31,21 @@ public static class GoldfishReadingReader
                 throw Invalid("$", "expected an array of readings");
             }
 
-            var cards = new Dictionary<string, (HashSet<string> Lines, int Effects, int Drain)>(StringComparer.OrdinalIgnoreCase);
             int index = 0;
             foreach (JsonElement entry in document.RootElement.EnumerateArray())
             {
-                string path = $"$[{index++}]";
+                int entryIndex = index++;
                 try
                 {
-                    GoldfishReading reading = ReadEntry(entry, path);
-                    if (!cards.TryGetValue(reading.Card, out var totals))
-                    {
-                        totals.Lines = new HashSet<string>(StringComparer.Ordinal);
-                    }
-
-                    if (!totals.Lines.Add(NormalizeLine(reading.Line)))
-                    {
-                        throw Invalid(path + ".line", "duplicate reading for this card and line");
-                    }
-
-                    int drain = DrainAmount(reading.Effects);
-                    cards[reading.Card] = (totals.Lines, totals.Effects + reading.Effects.Count, totals.Drain + drain);
-                    if (totals.Effects + reading.Effects.Count > 4 || totals.Drain + drain > 5)
-                    {
-                        throw Invalid(path + ".effects", "card exceeds four effects or five total drain");
-                    }
-
-                    readings.Add(reading);
+                    readings.Add(ReadEntry(entry, $"$[{entryIndex}]", entryIndex));
                 }
                 catch (FormatException exception)
                 {
                     errors.Add(exception.Message);
                 }
             }
+
+            readings = KeepReadings(readings, errors, warnings);
         }
         catch (JsonException exception)
         {
@@ -77,20 +61,82 @@ public static class GoldfishReadingReader
             errors.Add("$: invalid Unicode in JSON text.");
         }
 
-        return new(errors.Count == 0 ? readings.AsReadOnly() : Array.Empty<GoldfishReading>(), errors.AsReadOnly());
+        return new(errors.Count == 0 ? readings.AsReadOnly() : Array.Empty<GoldfishReading>(), errors.AsReadOnly(), warnings.AsReadOnly());
     }
 
     /// <summary>Collapses whitespace in an Oracle line for matching.</summary>
     public static string NormalizeLine(string line) =>
         string.Join(" ", line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    private static GoldfishReading ReadEntry(JsonElement entry, string path)
+    private static List<GoldfishReading> KeepReadings(List<GoldfishReading> readings, List<string> errors, List<string> warnings)
+    {
+        var kept = new List<GoldfishReading>();
+        foreach (var card in readings.GroupBy(reading => reading.Card, StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var line in card.GroupBy(reading => NormalizeLine(reading.Line)))
+            {
+                var seen = new HashSet<GoldfishReadingOutcome>();
+                bool hasNonApproximate = false;
+                GoldfishReading first = line.First();
+                GoldfishReading winner = first;
+                foreach (GoldfishReading reading in line)
+                {
+                    bool nonApproximate = reading.Outcome != GoldfishReadingOutcome.Approximate;
+                    if (!seen.Add(reading.Outcome) || (hasNonApproximate && nonApproximate))
+                    {
+                        errors.Add($"$[{reading.EntryIndex}].line: duplicate reading for this card and line.");
+                    }
+
+                    hasNonApproximate |= nonApproximate;
+                    if (reading.IsExact || (reading.Outcome == GoldfishReadingOutcome.Approximate && !winner.IsExact))
+                    {
+                        winner = reading;
+                    }
+                }
+
+                if (seen.Contains(GoldfishReadingOutcome.Approximate) && seen.Count > 1)
+                {
+                    warnings.Add($"$[{winner.EntryIndex}].line: kept the {(winner.IsExact ? "exact" : "approximate")} reading for {winner.Card}.");
+                }
+
+                kept.Add(winner);
+            }
+        }
+
+        kept.Sort((left, right) => left.EntryIndex.CompareTo(right.EntryIndex));
+        ValidateCardLimits(kept, errors);
+        return kept;
+    }
+
+    private static void ValidateCardLimits(List<GoldfishReading> readings, List<string> errors)
+    {
+        var cards = new Dictionary<string, (int Effects, int Drain)>(StringComparer.OrdinalIgnoreCase);
+        foreach (GoldfishReading reading in readings)
+        {
+            var totals = cards.GetValueOrDefault(reading.Card);
+            int lineDrain = DrainAmount(reading.Effects);
+            totals.Effects += reading.Effects.Count;
+            totals.Drain += lineDrain;
+            cards[reading.Card] = totals;
+            if (reading.IsExact && lineDrain > 5)
+            {
+                errors.Add($"$[{reading.EntryIndex}].effects: line exceeds five total drain.");
+            }
+            else if (totals.Effects > 4 || totals.Drain > 5)
+            {
+                errors.Add($"$[{reading.EntryIndex}].effects: card exceeds four effects or five total drain.");
+            }
+        }
+    }
+
+    private static GoldfishReading ReadEntry(JsonElement entry, string path, int entryIndex)
     {
         var fields = Fields(entry, path);
         string card = Text(fields, "card", path).Trim();
         string line = Text(fields, "line", path);
         var outcome = Text(fields, "outcome", path) switch
         {
+            "approximate" => GoldfishReadingOutcome.Approximate,
             "effects" => GoldfishReadingOutcome.Effects,
             "no effect that matters" => GoldfishReadingOutcome.NoEffectThatMatters,
             "cannot be expressed" => GoldfishReadingOutcome.CannotBeExpressed,
@@ -98,7 +144,9 @@ public static class GoldfishReadingReader
         };
 
         var effects = new List<Effect>();
-        if (outcome == GoldfishReadingOutcome.Effects)
+        bool approximate = outcome == GoldfishReadingOutcome.Approximate;
+        string? reason = approximate ? Text(fields, "reason", path) : null;
+        if (outcome == GoldfishReadingOutcome.Effects || approximate)
         {
             string effectsPath = path + ".effects";
             JsonElement array = Take(fields, "effects", path);
@@ -109,20 +157,23 @@ public static class GoldfishReadingReader
 
             foreach (JsonElement effect in array.EnumerateArray())
             {
-                effects.Add(ReadEffect(effect, $"{effectsPath}[{effects.Count}]"));
-            }
-
-            if (DrainAmount(effects) > 5)
-            {
-                throw Invalid(effectsPath, "line exceeds five total drain");
+                effects.Add(ReadEffect(effect, $"{effectsPath}[{effects.Count}]", approximate));
             }
         }
 
         CheckRemaining(fields, path);
-        return new(card, line, outcome, effects.AsReadOnly());
+        return new(card, line, outcome, effects.AsReadOnly(), entryIndex, reason);
     }
 
-    private static Effect ReadEffect(JsonElement entry, string path)
+    internal static string ApproximateKindName(EffectKind kind) => kind switch
+    {
+        EffectKind.SourceCounter => "selfCounters",
+        EffectKind.Investigate => "clue",
+        EffectKind.TargetOpponentLifeLoss or EffectKind.OpponentLifeLoss => "drain",
+        _ => JsonNamingPolicy.CamelCase.ConvertName(kind.ToString()),
+    };
+
+    private static Effect ReadEffect(JsonElement entry, string path, bool approximate)
     {
         var fields = Fields(entry, path);
         string triggerName = Text(fields, "trigger", path);
@@ -131,11 +182,17 @@ public static class GoldfishReadingReader
             throw Invalid(path + ".trigger", "unknown trigger");
         }
 
-        EffectKind kind = Text(fields, "kind", path) switch
+        string kindName = Text(fields, "kind", path);
+        EffectKind kind = kindName switch
         {
             "draw" => EffectKind.Draw,
+            "lifeLoss" when approximate => EffectKind.LifeLoss,
+            "selfCounters" when approximate => EffectKind.SourceCounter,
             "lifeGain" => EffectKind.LifeGain,
             "treasure" => EffectKind.Treasure,
+            "clue" when approximate => EffectKind.Investigate,
+            "food" when approximate => EffectKind.Food,
+            "blood" when approximate => EffectKind.Blood,
             "drain" => Text(fields, "opponents", path) switch
             {
                 "one" => EffectKind.TargetOpponentLifeLoss,
@@ -144,10 +201,35 @@ public static class GoldfishReadingReader
             },
             "tokens" => EffectKind.Tokens,
             "teamPump" => EffectKind.TeamPump,
+            "spellsCostLess" when approximate => EffectKind.SpellsCostLess,
             _ => throw Invalid(path + ".kind", "unknown effect kind"),
         };
 
-        int amount = Number(fields, kind == EffectKind.Tokens ? "count" : "amount", 10, path);
+        if (!approximate && (trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell))
+        {
+            throw Invalid(path + ".trigger", "this trigger requires an approximate reading");
+        }
+
+        if (approximate && GoldfishApproximationAccuracy.Classify(kind, trigger) == GoldfishApproximationAccuracy.Status.Refused)
+        {
+            throw Invalid(path, $"approximate {kindName} with {triggerName} failed the accuracy check");
+        }
+
+        GoldfishTokenType? tokenType = null;
+        if ((trigger is Trigger.TokenMade or Trigger.TokenSacrificed) && fields.ContainsKey("tokenType"))
+        {
+            tokenType = Text(fields, "tokenType", path) switch
+            {
+                "clue" => GoldfishTokenType.Clue,
+                "food" => GoldfishTokenType.Food,
+                "blood" => GoldfishTokenType.Blood,
+                "treasure" => GoldfishTokenType.Treasure,
+                _ => throw Invalid(path + ".tokenType", "expected clue, food, blood or treasure"),
+            };
+        }
+
+        string amountField = kind == EffectKind.Tokens ? "count" : "amount";
+        decimal amount = approximate ? DecimalNumber(fields, amountField, 10, path) : Number(fields, amountField, 10, path);
         int power = kind == EffectKind.Tokens ? Number(fields, "power", 10, path) : 0;
         bool untilEndOfTurn = false;
         bool excludesSource = false;
@@ -162,10 +244,27 @@ public static class GoldfishReadingReader
             excludesSource = Boolean(fields, "excludesSource", path);
         }
 
-        if (trigger == Trigger.Continuous && (kind != EffectKind.TeamPump || untilEndOfTurn))
+        bool reducer = kind == EffectKind.SpellsCostLess;
+        if (reducer && trigger != Trigger.Continuous)
         {
-            throw Invalid(path + ".trigger", "continuous requires a lasting team pump");
+            throw Invalid(path + ".trigger", "spellsCostLess requires continuous");
         }
+
+        if (trigger == Trigger.Continuous && !reducer && (kind != EffectKind.TeamPump || untilEndOfTurn))
+        {
+            throw Invalid(path + ".trigger", "continuous requires a lasting team pump or spellsCostLess");
+        }
+
+        GoldfishSpellFilter spellFilter = reducer ? Text(fields, "spells", path) switch
+        {
+            "all" => GoldfishSpellFilter.All,
+            "creature" => GoldfishSpellFilter.Creature,
+            "noncreature" => GoldfishSpellFilter.Noncreature,
+            "artifact" => GoldfishSpellFilter.Artifact,
+            "instant" => GoldfishSpellFilter.Instant,
+            "sorcery" => GoldfishSpellFilter.Sorcery,
+            _ => throw Invalid(path + ".spells", "expected all, creature, noncreature, artifact, instant or sorcery"),
+        } : default;
 
         Cost? cost = null;
         bool taps = false;
@@ -181,9 +280,15 @@ public static class GoldfishReadingReader
             cost = new Cost { Generic = mana };
         }
 
+        GoldfishApproximation? approximation = approximate
+            ? ReadApproximation(fields, path, amount, reducer || (kind == EffectKind.TeamPump && !untilEndOfTurn))
+            : null;
         CheckRemaining(fields, path);
-        return new Effect(kind, trigger, amount, power, untilEndOfTurn)
+        return new Effect(kind, trigger, (int)decimal.Round(amount, 0, MidpointRounding.AwayFromZero), power, untilEndOfTurn)
         {
+            Approximation = approximation,
+            TokenType = tokenType,
+            SpellFilter = spellFilter,
             ActivationCost = cost,
             ActivationTaps = taps,
             ExcludesSource = excludesSource,
@@ -191,7 +296,52 @@ public static class GoldfishReadingReader
     }
 
     private static int DrainAmount(IEnumerable<Effect> effects) =>
-        effects.Where(effect => effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss).Sum(effect => effect.Amount);
+        effects.Where(effect => effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss).Sum(effect => effect.Approximation is { } approximation
+            ? approximation.Input.HasValue ? 10 : approximation.MaximumBase
+            : effect.Amount);
+
+    private static GoldfishApproximation ReadApproximation(Dictionary<string, JsonElement> fields, string path, decimal amount, bool lasting)
+    {
+        if (lasting && (amount != decimal.Truncate(amount) ||
+            fields.Keys.Any(key => key is "input" or "perInput" or "chance" or "low" or "high")))
+        {
+            throw Invalid(path, "a lasting team pump or cost reduction requires a fixed whole amount");
+        }
+
+        GoldfishApproximationInput? input = fields.ContainsKey("input") ? Text(fields, "input", path) switch
+        {
+            "turnsInPlay" => GoldfishApproximationInput.TurnsInPlay,
+            "artifacts" => GoldfishApproximationInput.Artifacts,
+            "creatures" => GoldfishApproximationInput.Creatures,
+            "lands" => GoldfishApproximationInput.Lands,
+            "spellsCastThisTurn" => GoldfishApproximationInput.SpellsCastThisTurn,
+            "livingOpponents" => GoldfishApproximationInput.LivingOpponents,
+            _ => throw Invalid(path + ".input", "unknown input"),
+        } : null;
+        decimal perInput = input.HasValue ? DecimalNumber(fields, "perInput", 10, path) : 0;
+        decimal chance = fields.ContainsKey("chance") ? DecimalNumber(fields, "chance", 1, path) : 1;
+        decimal? low = null;
+        decimal? high = null;
+        if (fields.ContainsKey("low") || fields.ContainsKey("high"))
+        {
+            low = DecimalNumber(fields, "low", 10, path);
+            high = DecimalNumber(fields, "high", 10, path);
+            if (low > amount || high < amount)
+            {
+                throw Invalid(path, "expected low <= amount <= high");
+            }
+        }
+
+        return new(amount, input, perInput, chance, low, high);
+    }
+
+    private static decimal DecimalNumber(Dictionary<string, JsonElement> fields, string name, int max, string path)
+    {
+        JsonElement value = Take(fields, name, path);
+        return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out decimal number) && number >= 0 && number <= max
+            ? number
+            : throw Invalid(path + "." + name, $"expected a number from 0 to {max}");
+    }
 
     private static Dictionary<string, JsonElement> Fields(JsonElement element, string path)
     {

@@ -16,8 +16,8 @@ public static class GoldfishReadingApplicator
         var replacements = new Dictionary<GoldfishCard, Dictionary<int, GoldfishReading>>();
         var accepted = new List<GoldfishReading>();
         var applied = new List<GoldfishReading>();
-        var warnings = new List<string>();
-        foreach (GoldfishReading reading in result.Readings)
+        var warnings = new List<string>(result.Warnings);
+        foreach (GoldfishReading reading in PreferredReadings(result.Readings, warnings))
         {
             if (!profiles.Contains(reading.Card))
             {
@@ -82,6 +82,29 @@ public static class GoldfishReadingApplicator
         { AcceptedReadings = accepted.AsReadOnly() };
     }
 
+    private static IEnumerable<GoldfishReading> PreferredReadings(
+        IReadOnlyList<GoldfishReading> readings, List<string> warnings)
+    {
+        var superseded = new HashSet<GoldfishReading>();
+        foreach (var card in readings.GroupBy(reading => reading.Card, StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var line in card.GroupBy(reading => GoldfishReadingReader.NormalizeLine(reading.Line)))
+            {
+                bool approximate = line.Any(reading => reading.Outcome == GoldfishReadingOutcome.Approximate);
+                bool exact = line.Any(reading => reading.IsExact);
+                foreach (GoldfishReading reading in line)
+                {
+                    if (approximate && (exact ? !reading.IsExact : reading.Outcome == GoldfishReadingOutcome.CannotBeExpressed))
+                    {
+                        warnings.Add($"{reading.Card}: superseded reading for \"{reading.Line}\".");
+                        superseded.Add(reading);
+                    }
+                }
+            }
+        }
+        return readings.Where(reading => !superseded.Contains(reading));
+    }
+
     private static bool HasProtectedEffect(GoldfishCard card, int line)
     {
         for (int index = 0; index < card.EffectLineIndexes.Count && index < card.Effects.Count; index++)
@@ -134,7 +157,12 @@ public static class GoldfishReadingApplicator
 
         void AddReading(int index)
         {
-            lines[index] = lines[index] with { Status = GoldfishLineStatus.AiRead };
+            GoldfishReading reading = replacements[index];
+            lines[index] = lines[index] with
+            {
+                Status = reading.Outcome == GoldfishReadingOutcome.Approximate ? GoldfishLineStatus.Approximate : GoldfishLineStatus.AiRead,
+                ApproximationReason = reading.Reason,
+            };
             IReadOnlyList<GoldfishCard.Effect> newEffects = replacements[index].Effects;
             effects.AddRange(newEffects.Select(effect => effect with { MinimumCharge = lines[index].MinimumCharge }));
             indexes.AddRange(Enumerable.Repeat(index, newEffects.Count));

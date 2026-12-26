@@ -10,6 +10,9 @@ internal static class PodRules
     internal const int CommanderTax = 2;
     internal const int RivalLibrarySize = 99;
     internal const int Rivals = 3;
+
+    // Why: One-deck games model one spell on each living rival's turn because those rivals have no decks.
+    internal static readonly GoldfishApproximation RivalSpellsPerTurn = new(1.0m, null, 0, 1, null, null);
     internal const int HandSize = 7;
     internal const int MinimumHand = 5;
     internal const int EarliestSweeperTurn = 4;

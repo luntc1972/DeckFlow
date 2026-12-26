@@ -94,6 +94,12 @@ The one-deck report includes Deck health. It shows how often you run short of ma
 
 For an experimental four-deck table, run `tool goldfish --deck a.txt --deck b.txt --deck c.txt --deck d.txt`. Mark the commanders in each list if they cannot be inferred, and use `--games` for games per table; `--bracket`, `--commander`, `--pod`, and `--rival-delay` apply only to single-deck runs. The table uses simple play rules and omits politics, defensive blocking plans, and card effects the simulator cannot read.
 
+The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
+
+The simulator tracks Clue (two mana to draw), Food (two mana to gain three life), Blood (one mana to discard and draw), and Treasure (spent for mana). Effects can respond to tokens being made or sacrificed. Cost reductions lower generic mana for the chosen spell types after commander tax. Opponent-cast effects use actual casts at a four-deck table and an assumed cast rate in one-deck pods. They do nothing in the solo run.
+
+Reports show approximate cards and their reasons separately from exact coverage. With approximate cards in play, the report gives low and high win-rate scenarios using the same shuffles. Four-deck scenarios use low amounts for all seats, then high amounts for all seats. The true win rate can lie outside the scenarios because more of an effect can be worse.
+
 The `bracket`, `manabase` and `cutlab` JSON responses include the Commander ruleset ID and effective date.
 
 Discovery roles: `ramp`, `draw`, `interaction-targeted`, `interaction-mass`,

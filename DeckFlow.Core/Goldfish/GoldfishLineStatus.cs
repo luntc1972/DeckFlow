@@ -11,4 +11,7 @@ public enum GoldfishLineStatus
     Unread,
     /// <summary>Read by a validated AI interpretation.</summary>
     AiRead,
+
+    /// <summary>Read using approximate effects.</summary>
+    Approximate,
 }

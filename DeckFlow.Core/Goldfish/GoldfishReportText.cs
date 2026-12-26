@@ -100,6 +100,17 @@ public static class GoldfishReportText
         }
 
         text.AppendLine();
+        if (report.Scenarios is { } scenarios)
+        {
+            text.AppendLine("## Approximate reading scenarios");
+            for (int index = 0; index < scenarios.Count; index++)
+            {
+                text.AppendLine($"Bracket {report.Pods[index].Bracket} — {scenarios[index].Summary}");
+            }
+            text.AppendLine(GoldfishScenarios.Caveat);
+            text.AppendLine();
+        }
+
         text.AppendLine("## Cards the simulator could not read");
         text.AppendLine(report.UnmodelledCardNames.Count == 0
             ? "None flagged."
@@ -108,6 +119,20 @@ public static class GoldfishReportText
         text.AppendLine("## Oracle text coverage");
         text.AppendLine(FormattableString.Invariant(
             $"Fully read nonland copies — {coverage.FullCopies}/{coverage.NonlandCopies} ({coverage.Share:P1})."));
+        if (coverage.Approximation is { } approximation)
+        {
+            text.AppendLine(coverage.ApproximateSummary);
+            foreach (string card in coverage.ApproximateCardSummaries())
+            {
+                text.AppendLine(card);
+            }
+
+            if (approximation.RespondsToOpponentCasts)
+            {
+                text.AppendLine("Approximate effects that respond to opponents casting spells do nothing in the solo run.");
+            }
+        }
+
         text.AppendLine($"Partial — {CardNames(coverage.PartialCards)}.");
         text.AppendLine($"None — {CardNames(coverage.NoneCards)}.");
         if (comparison is not null)

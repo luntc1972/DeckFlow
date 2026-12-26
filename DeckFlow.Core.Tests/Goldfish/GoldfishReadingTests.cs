@@ -129,7 +129,7 @@ public sealed class GoldfishReadingTests
         GoldfishReadingResult readings = GoldfishReadingReader.Read(examples);
         Assert.Empty(readings.Errors);
         GoldfishReadingApplication applied = GoldfishReadingApplicator.Apply(deck, readings);
-        Assert.Empty(applied.Warnings);
+        Assert.All(applied.Warnings, warning => Assert.EndsWith(": card is not in the deck.", warning));
         Assert.Equal(6, applied.AppliedReadings.Count);
         Assert.Equal("Field Notes: you draw 1 when the spell resolves or the permanent enters.",
             GoldfishReadingDescription.Describe(applied.AppliedReadings[0]));
@@ -225,6 +225,249 @@ public sealed class GoldfishReadingTests
             Assert.Single(first.Pods).Archetypes.Select(row => (row.Archetype, row.SeatShare, row.GamesPresent)));
         Assert.Equal(baseline.Solo.WinRate, first.ReadingComparison!.SoloWinRateWithoutReadings);
         Assert.Equal(Assert.Single(baseline.Pods).WinRate, Assert.Single(first.ReadingComparison.PodWinRatesWithoutReadings));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExactBeatsApproximateAndRetainsTheSourceIndex(bool exactFirst)
+    {
+        string exact = Reading("Fixture", MixedLine, "effects", DrawEffect).Trim('[', ']');
+        string approximate = Approximate("Fixture", MixedLine, DrawEffect).Trim('[', ']');
+        var parsed = GoldfishReadingReader.Read(exactFirst ? $"[{exact},{approximate}]" : $"[{approximate},{exact}]");
+        Assert.Empty(parsed.Errors);
+        Assert.Single(parsed.Warnings);
+        Assert.Equal(exactFirst ? 0 : 1, Assert.Single(parsed.Readings).EntryIndex);
+        Assert.NotEmpty(GoldfishReadingReader.Read($"[{approximate},{exact},{approximate}]").Errors);
+
+        var separate = new GoldfishReadingResult(
+            exactFirst
+                ? [GoldfishReadingReader.Read($"[{exact}]").Readings[0], GoldfishReadingReader.Read($"[{approximate}]").Readings[0]]
+                : [GoldfishReadingReader.Read($"[{approximate}]").Readings[0], GoldfishReadingReader.Read($"[{exact}]").Readings[0]],
+            []);
+        var applied = GoldfishReadingApplicator.Apply(MixedDeck(), separate);
+        Assert.Single(applied.Warnings);
+        Assert.Equal(GoldfishReadingOutcome.Effects, Assert.Single(applied.AppliedReadings).Outcome);
+    }
+
+    [Theory]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"input":"unknown","perInput":1}""")]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"input":["lands","artifacts"],"perInput":1}""")]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"input":"lands"}""")]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"perInput":1}""")]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"chance":1.1}""")]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"low":2,"high":1}""")]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"low":0}""")]
+    [InlineData("""{"kind":"draw","trigger":"resolution","amount":10.1}""")]
+    [InlineData("""{"kind":"teamPump","trigger":"continuous","amount":1.5,"duration":"lasting","excludesSource":false}""")]
+    [InlineData("""{"kind":"teamPump","trigger":"continuous","amount":1,"duration":"lasting","excludesSource":false,"chance":1}""")]
+    [InlineData("""{"kind":"teamPump","trigger":"continuous","amount":1,"duration":"lasting","excludesSource":false,"input":"lands","perInput":1}""")]
+    public void InvalidApproximateEffectsAreRefused(string effect) =>
+        Assert.NotEmpty(GoldfishReadingReader.Read(Approximate("Fixture", MixedLine, $"[{effect}]")).Errors);
+
+    [Fact]
+    public void ApproximateNeedsAReasonAndExactRefusesNewFields()
+    {
+        Assert.NotEmpty(GoldfishReadingReader.Read(Reading("Fixture", MixedLine, "approximate", DrawEffect)).Errors);
+        Assert.NotEmpty(GoldfishReadingReader.Read(Reading("Fixture", MixedLine, "effects",
+            """[{"kind":"draw","trigger":"resolution","amount":1,"chance":1}]""")).Errors);
+    }
+
+    [Fact]
+    public void LimitsUseTheKeptReadingAndTheMaximumWholeDrain()
+    {
+        const string drain = """{"kind":"drain","trigger":"resolution","amount":2.1,"opponents":"each"}""";
+        string approximate = Approximate("Fixture", MixedLine, $"[{drain},{drain}]").Trim('[', ']');
+        string exact = Reading("Fixture", MixedLine, "effects", DrawEffect).Trim('[', ']');
+        Assert.NotEmpty(GoldfishReadingReader.Read($"[{approximate}]").Errors);
+        Assert.Empty(GoldfishReadingReader.Read($"[{approximate},{exact}]").Errors);
+
+        string ignored = Reading("Fixture", MixedLine, "cannot be expressed").Trim('[', ']');
+        string draw = Approximate("Fixture", MixedLine, DrawEffect).Trim('[', ']');
+        var reading = GoldfishReadingReader.Read($"[{ignored},{draw}]");
+        Assert.Empty(reading.Errors);
+        Assert.Equal(GoldfishReadingOutcome.Approximate, Assert.Single(reading.Readings).Outcome);
+    }
+
+    [Fact]
+    public void ApproximateCardsStayOutsideExactCoverage()
+    {
+        var applied = Apply(MixedDeck(), Approximate("Fixture", MixedLine, DrawEffect));
+        GoldfishCard card = Find(applied.Deck, "Fixture");
+        Assert.Equal(GoldfishLineStatus.Approximate, card.Lines[0].Status);
+        Assert.Equal("Estimated value.", card.Lines[0].ApproximationReason);
+        Assert.Equal(GoldfishCardStatus.Partial, card.ReadingStatus);
+        Assert.Equal(1, applied.Deck.Coverage.ApproximateCopies.GetValueOrDefault());
+        Assert.Equal(1, applied.Deck.Coverage.FullCopies);
+        Assert.Equal(0.5d, applied.Deck.Coverage.Share);
+        var result = GoldfishSimulator.RunWithReadings(MixedDeck(), applied, new() { Games = GoldfishOptions.MinimumGames, Brackets = [3], Seed = 1 });
+        Assert.Equal(1, result.ReadingComparison!.AiApproximateCopies.GetValueOrDefault());
+        Assert.Empty(result.ReadingComparison!.AiReadCards);
+        string text = GoldfishReportText.Format(result, []);
+        Assert.Contains("Win rates are not reliable", text);
+        Assert.Contains("1 (50.0%) exact, 1 (50.0%) approximate (0 checked, 1 unchecked), 0 (0.0%) partly read, 0 (0.0%) not read.", text);
+    }
+
+    [Fact]
+    public void InputsUseTheCurrentPlayerAndTheSourcePermanent()
+    {
+        var game = new GoldfishGame(MixedDeck(), PodProfile.ForBracket(3), 1, 0, null);
+        GoldfishPlayer player = game.Player!;
+        GoldfishCard card = Find(MixedDeck(), "Fixture");
+        var artifact = new GoldfishPlayer.Permanent(card with { Types = CardType.Artifact }, 0, 0, false, false, 0);
+        var creature = new GoldfishPlayer.Permanent(card with { IsCreature = true }, 1, -3, false, false, 1);
+        var land = new GoldfishPlayer.Permanent(card, 2, 0, true, false, 0);
+        player.Board.AddRange([artifact, creature, land]);
+        player.Mana.Treasure = 2;
+        player.Clues = 2;
+        int spell = Enumerable.Range(0, player.Cards.Count).Single(index => player.Card(index).Name == "Fixture");
+        player.TakeFromOrigin(spell);
+        player.TakeFromOrigin(spell);
+
+        int Amount(GoldfishApproximationInput input, GoldfishPlayer.Permanent? source = null) =>
+            player.ResolveAmount(new(1, input, 2, 1, null, null), source);
+
+        Assert.Equal(1, Amount(GoldfishApproximationInput.TurnsInPlay, artifact));
+        Assert.Equal(7, Amount(GoldfishApproximationInput.TurnsInPlay, creature));
+        Assert.Equal(1, Amount(GoldfishApproximationInput.TurnsInPlay));
+        Assert.Equal(3, Amount(GoldfishApproximationInput.Artifacts));
+        Assert.Equal(3, Amount(GoldfishApproximationInput.Creatures));
+        Assert.Equal(3, Amount(GoldfishApproximationInput.Lands));
+        Assert.Equal(5, Amount(GoldfishApproximationInput.SpellsCastThisTurn));
+        Assert.Equal(7, Amount(GoldfishApproximationInput.LivingOpponents));
+        Assert.Equal(0, Open(MixedDeck()).Driver.LivingOpponents);
+
+        GoldfishDeck deck = MixedDeck();
+        var table = new TableGame([deck, deck, deck, deck], 1, 0);
+        var living = new GoldfishApproximation(1, GoldfishApproximationInput.LivingOpponents, 2, 1, null, null);
+        Assert.Equal(7, table.Seats[0].Player.ResolveAmount(living, null));
+        table.Seats[1].Life = 0;
+        table.Seats[1].Loss = new TableLoss(TableLossCause.Combat, 0, 1);
+        Assert.Equal(5, table.Seats[0].Player.ResolveAmount(living, null));
+    }
+
+    [Fact]
+    public void FractionalAmountHasTheExpectedMeanAndPreservesShuffle()
+    {
+        GoldfishDeck deck = MixedDeck();
+        GoldfishPlayer player = new GoldfishGame(deck, null, 293, 0, null).Player!;
+        GoldfishPlayer twin = new GoldfishGame(deck, null, 293, 0, null).Player!;
+        GoldfishPlayer control = new GoldfishGame(deck, null, 293, 0, null).Player!;
+        var approximate = new GoldfishApproximation(1.3m, null, 0, 1, null, null);
+        int total = 0;
+        for (int i = 0; i < 20_000; i++)
+        {
+            int amount = player.ResolveAmount(approximate, null);
+            Assert.Equal(amount, twin.ResolveAmount(approximate, null));
+            total += amount;
+        }
+
+        Assert.InRange(total / 20_000d, 1.28, 1.32);
+        player.Open();
+        control.Open();
+        Assert.Equal(control.Hand.ToArray(), player.Hand.ToArray());
+    }
+
+    [Fact]
+    public void ApproximateDrainIsNeverAComboPayoff()
+    {
+        GoldfishCard card = Find(MixedDeck(), "Fixture");
+        var combo = new GoldfishCombo(["Other"], GoldfishComboResult.CreatureDies);
+        var drain = new Effect(EffectKind.OpponentLifeLoss, Trigger.CreatureDies, 1);
+        Assert.Single(combo.Payoffs([card with { IsPermanent = true, Effects = [drain] }]));
+        Assert.Empty(combo.Payoffs([card with
+        {
+            IsPermanent = true,
+            Effects = [drain with { Approximation = new(1, null, 0, 1, null, null) }],
+        }]));
+    }
+
+    [Theory]
+    [InlineData("Sorcery", 0, true, "resolution")]
+    [InlineData("Artifact", 1, false, "resolution")]
+    [InlineData("Artifact", 1, false, "entersAndUpkeep")]
+    [InlineData("Creature", 1, false, "creatureEnters")]
+    public void ApproximateLifeLossUsesItsMaximumForCastAffordability(string type, int chance, bool cast, string trigger)
+    {
+        var deck = Profile(Card("Fixture", type, MixedLine));
+        var applied = Apply(deck, Approximate("Fixture", MixedLine,
+            $$"""[{"kind":"lifeLoss","trigger":"{{trigger}}","amount":3,"chance":{{chance}}}]"""));
+        GoldfishPlayer player = Open(applied.Deck);
+        var game = (GoldfishGame)player.Driver;
+        game.Life = 2;
+        int id = Enumerable.Range(0, player.Cards.Count).Single(index => player.Card(index).Name == "Fixture");
+        Assert.Equal(cast, player.Cast(id));
+        Assert.Equal(2d, game.Life);
+    }
+
+    private static string Approximate(string card, string line, string effects) =>
+        $$"""[{"card":"{{card}}","line":"{{line}}","outcome":"approximate","reason":"Estimated value.","effects":{{effects}}}]""";
+
+    [Theory]
+    [InlineData("draw", "landfall", true)]
+    [InlineData("selfCounters", "landfall", false)]
+    [InlineData("draw", "entersAndUpkeep", true)]
+    [InlineData("tokens", "entersAndUpkeep", true)]
+    [InlineData("treasure", "entersAndUpkeep", true)]
+    [InlineData("draw", "entersOrAttacks", true)]
+    [InlineData("treasure", "entersOrAttacks", true)]
+    public void FailedPairsAreRefusedForApproximations(string kind, string trigger, bool exactAllowed)
+    {
+        string amount = kind == "tokens" ? "\"count\":1,\"power\":1" : "\"amount\":1";
+        string effects = $$"""[{"kind":"{{kind}}","trigger":"{{trigger}}",{{amount}}}]""";
+
+        var approximate = GoldfishReadingReader.Read(Approximate("Fixture", MixedLine, effects));
+        Assert.Contains("failed the accuracy check", Assert.Single(approximate.Errors));
+
+        var exact = GoldfishReadingReader.Read(Reading("Fixture", MixedLine, "effects", effects));
+        Assert.Equal(exactAllowed, exact.Errors.Count == 0);
+    }
+
+    [Theory]
+    [InlineData(EffectKind.TeamPump, Trigger.Continuous)]
+    [InlineData(EffectKind.Tokens, Trigger.Activation)]
+    [InlineData(EffectKind.Tokens, Trigger.Resolution)]
+    [InlineData(EffectKind.SourceCounter, Trigger.TurnStart)]
+    [InlineData(EffectKind.Draw, Trigger.TurnStart)]
+    [InlineData(EffectKind.Draw, Trigger.Activation)]
+    [InlineData(EffectKind.Draw, Trigger.CombatDamage)]
+    [InlineData(EffectKind.LifeGain, Trigger.SelfAttack)]
+    public void AccuracyCheckedPairs(EffectKind kind, Trigger trigger) =>
+        Assert.Equal(GoldfishApproximationAccuracy.Status.Checked, GoldfishApproximationAccuracy.Classify(kind, trigger));
+
+    [Theory]
+    [InlineData(EffectKind.Draw, Trigger.Resolution)]
+    [InlineData(EffectKind.Draw, Trigger.OpponentCastsSpell)]
+    [InlineData(EffectKind.Food, Trigger.TokenMade)]
+    public void AccuracyUncheckedPairs(EffectKind kind, Trigger trigger) =>
+        Assert.Equal(GoldfishApproximationAccuracy.Status.Unchecked, GoldfishApproximationAccuracy.Classify(kind, trigger));
+
+    [Theory]
+    [InlineData("clue", EffectKind.Investigate)]
+    [InlineData("food", EffectKind.Food)]
+    [InlineData("blood", EffectKind.Blood)]
+    public void NewTokenEffectsApplyAndCountAsApproximate(string kind, EffectKind expected)
+    {
+        var applied = Apply(MixedDeck(), Approximate("Fixture", MixedLine,
+            $$"""[{"kind":"{{kind}}","trigger":"resolution","amount":1}]"""));
+
+        Assert.Empty(applied.Warnings);
+        var card = Find(applied.Deck, "Fixture");
+        Assert.Equal(expected, card.Effects[0].Kind);
+        Assert.Equal(GoldfishLineStatus.Approximate, card.Lines[0].Status);
+        Assert.Equal(1, applied.Deck.Coverage.ApproximateCopies);
+    }
+
+    [Fact]
+    public void OpponentCastDescriptionExplainsSoloBehavior()
+    {
+        var applied = Apply(MixedDeck(), Approximate("Fixture", MixedLine,
+            """[{"kind":"lifeLoss","trigger":"opponentCastsSpell","amount":1}]"""));
+
+        Assert.Empty(applied.Warnings);
+        string description = GoldfishReadingDescription.Describe(Assert.Single(applied.AppliedReadings));
+        Assert.Contains("you lose 1 life", description);
+        Assert.Contains("inactive without opposition", description);
     }
 
     private static GoldfishDeck MixedDeck() => Profile(Card("Fixture", "Sorcery", MixedLine + "\n" + FullLine));

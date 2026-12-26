@@ -47,10 +47,25 @@ public static class GoldfishSimulator
             .SelectMany(pace => profiles.Select(profile => Simulate(deck, options, profile, cancellationToken, solo, pace).Pod))
             .ToArray();
 
+        IReadOnlyList<GoldfishScenarios>? scenarios = null;
+        if (deck.Coverage.HasApproximateCards)
+        {
+            var low = RunScenario(low: true);
+            var high = RunScenario(low: false);
+            scenarios = Array.AsReadOnly(low.Zip(high, (lowRate, highRate) => new GoldfishScenarios(lowRate, highRate)).ToArray());
+        }
+
+        double[] RunScenario(bool low)
+        {
+            var scenarioDeck = GoldfishScenarios.WithAmounts(deck, low);
+            return profiles.Select(profile => Simulate(scenarioDeck, options, profile, cancellationToken, delay: delay).Pod.WinRate).ToArray();
+        }
+
         bool hasProliferate = deck.Commanders.Concat(deck.Library).Any(card => card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.Proliferate));
         return new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage, pacePods, delay, namedPod)
         {
             Health = health,
+            Scenarios = scenarios,
             Assumptions =
                 GoldfishReport.DefaultAssumptions
                 + (hasProliferate ? " Proliferate does not model loyalty counters." : "")
@@ -69,7 +84,7 @@ public static class GoldfishSimulator
         var report = Run(application.Deck, options, cancellationToken);
         var baseline = Run(deck, options with { RivalDelay = options.RivalDelay ?? 0, Health = false }, cancellationToken);
         var aiCards = application.Deck.Commanders.Concat(application.Deck.Library)
-            .Where(card => card.Lines.Any(line => line.Status == GoldfishLineStatus.AiRead))
+            .Where(card => !card.HasApproximateReading && card.Lines.Any(line => line.Status == GoldfishLineStatus.AiRead))
             .ToArray();
         int aiReadFullCopies = aiCards.Count(card => !card.IsLand && card.ReadingStatus == GoldfishCardStatus.Full);
         report.ReadingComparison = new(
@@ -77,7 +92,8 @@ public static class GoldfishSimulator
             Array.AsReadOnly(baseline.Pods.Select(pod => pod.WinRate).ToArray()),
             Array.AsReadOnly(application.AppliedReadings.Select(GoldfishReadingDescription.Describe).ToArray()),
             Array.AsReadOnly(aiCards.Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()),
-            report.Coverage.FullCopies - aiReadFullCopies);
+            report.Coverage.FullCopies - aiReadFullCopies)
+        { AiApproximateCopies = report.Coverage.ApproximateCopies };
         return report;
     }
 
@@ -97,7 +113,7 @@ public static class GoldfishSimulator
             cancellationToken.ThrowIfCancellationRequested();
             var lineup = archetypes is null ? null : DrawLineup(archetypes, namedLineup, options.Seed, i);
             GoldfishWipeTally.Play(deck, profile, options.Seed, i, statistics, wipes, delay, lineup);
-            if (profile is not null)
+            if (solo is not null)
             {
                 var passive = new GoldfishGame(null, profile, options.Seed, i, null, rivalDelay: delay, lineup: lineup);
                 passive.Play();
@@ -105,7 +121,7 @@ public static class GoldfishSimulator
             }
         }
 
-        double? clock = profile is null ? null : GoldfishStatistics.Quantile(clocks, options.Games, .5);
+        double? clock = solo is null ? null : GoldfishStatistics.Quantile(clocks, options.Games, .5);
         double? soloWinRateByPodClock = clock is { } turn ? SoloWinRateAtClock(solo!.CumulativeWins, turn) : null;
         return (new PodResult(profile?.Bracket, statistics, clock, soloWinRateByPodClock, delay, namedLineup is null),
             wipes?.Report(profile?.Bracket));

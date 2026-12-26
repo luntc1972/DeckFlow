@@ -27,11 +27,8 @@ public static class TableSimulator
         var totals = decks.Select(_ => new SeatTotals()).ToArray();
         var rounds = new int[PodRules.TurnLimit + 1];
         int noResult = 0;
-        for (int index = 0; index < options.Games; index++)
+        foreach (TableGame game in PlayGames(decks, options, cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var game = new TableGame(decks, options.Seed, index);
-            game.Run(cancellationToken);
             rounds[game.Round]++;
 
             if (game.Winner is { } winner)
@@ -87,15 +84,52 @@ public static class TableSimulator
             }
         }
 
+        bool hasApproximateCards = decks.Any(deck => deck.Coverage.HasApproximateCards);
+        int[]? lowWins = hasApproximateCards ? ScenarioWins(low: true) : null;
+        int[]? highWins = hasApproximateCards ? ScenarioWins(low: false) : null;
+
+        int[] ScenarioWins(bool low)
+        {
+            var adjusted = decks.Select(deck => GoldfishScenarios.WithAmounts(deck, low)).ToArray();
+            var wins = new int[SeatCount];
+            foreach (TableGame game in PlayGames(adjusted, options, cancellationToken))
+            {
+                if (game.Winner is { } winner)
+                {
+                    wins[winner.Position]++;
+                }
+            }
+
+            return wins;
+        }
+
         var results = totals.Select((seat, position) => seat.Report(options.Games, Unmodelled(decks[position])) with
         {
             Position = position + 1,
             Name = string.Join(" and ", decks[position].Commanders.Select(card => card.Name)),
             ReadShare = decks[position].Coverage.Share,
+            ApproximateCoverage = hasApproximateCards ? (decks[position].Coverage.HasApproximateCards
+                ? decks[position].Coverage
+                : new GoldfishCoverage(decks[position].Commanders, decks[position].Library, showApproximation: true)) : null,
+            Scenarios = lowWins is not null && highWins is not null
+                ? new((double)lowWins[position] / options.Games, (double)highWins[position] / options.Games)
+                : null,
         }).ToArray();
         return new TableReport(options.Games, Array.AsReadOnly(results), (double)noResult / options.Games,
             GoldfishStatistics.Quantile(rounds, options.Games, .5))
         { Seed = options.Seed };
+    }
+
+    private static IEnumerable<TableGame> PlayGames(
+        IReadOnlyList<GoldfishDeck> decks, TableOptions options, CancellationToken cancellationToken)
+    {
+        for (int index = 0; index < options.Games; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var game = new TableGame(decks, options.Seed, index);
+            game.Run(cancellationToken);
+            yield return game;
+        }
     }
 
     private static IReadOnlyList<string> Unmodelled(GoldfishDeck deck) => Array.AsReadOnly(deck.Commanders.Concat(deck.Library)

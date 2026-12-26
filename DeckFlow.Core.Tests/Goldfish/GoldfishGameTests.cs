@@ -428,11 +428,13 @@ public sealed class GoldfishGameTests
         Assert.Equal(1, stats.Counters);
         player.Cast(0);
         player.Remove(Assert.Single(player.Board));
-        Assert.Equal(4, player.Tax(0));
-        Assert.Equal(0, player.Tax(1));
+        Cost commanderCost = player.CostToPay(0, out int commanderTax);
+        Cost partnerCost = player.CostToPay(1, out int partnerTax);
+        Assert.Equal(4, commanderTax);
+        Assert.Equal(0, partnerTax);
         player.EnterLand(2, forceTapped: false);
-        Assert.False(player.Mana.Pay(commander.CastingCost, player.Tax(0), spend: false));
-        Assert.True(player.Mana.Pay(partner.CastingCost, player.Tax(1), spend: false));
+        Assert.False(player.Mana.Pay(commanderCost, commanderTax, spend: false));
+        Assert.True(player.Mana.Pay(partnerCost, partnerTax, spend: false));
         Assert.False(player.CommanderInPlay[0]);
     }
 

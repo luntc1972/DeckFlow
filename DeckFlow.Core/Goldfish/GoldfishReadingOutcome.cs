@@ -11,4 +11,7 @@ public enum GoldfishReadingOutcome
 
     /// <summary>Keep the line and its current effects.</summary>
     CannotBeExpressed,
+
+    /// <summary>Replace the line with an approximate effect.</summary>
+    Approximate,
 }

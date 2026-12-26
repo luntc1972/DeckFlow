@@ -53,4 +53,7 @@ public sealed class GoldfishReport
     /// <summary>Deck health measured in separate solo games, when requested.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public GoldfishHealth? Health { get; init; }
+    /// <summary>Win rates for the low and high scenarios, when run.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GoldfishScenarios>? Scenarios { get; init; }
 }

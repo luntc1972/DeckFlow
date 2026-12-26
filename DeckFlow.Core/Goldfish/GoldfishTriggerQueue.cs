@@ -7,6 +7,35 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount, int Parent);
 
     private readonly Queue<Entry> _pending = new();
+    private Queue<Entry>? _deferredCasts;
+    private int _castDepth;
+
+    internal CastScope DeferCastTriggers()
+    {
+        _castDepth++;
+        return new CastScope(this);
+    }
+
+    internal readonly struct CastScope(GoldfishTriggerQueue? queue) : IDisposable
+    {
+        /// <summary>Releases opponent cast triggers at the end of the outer cast sequence.</summary>
+        public void Dispose() => queue?.FinishCast();
+    }
+
+    private void FinishCast()
+    {
+        if (--_castDepth != 0 || _deferredCasts is not { Count: > 0 })
+        {
+            return;
+        }
+
+        while (_deferredCasts.TryDequeue(out Entry entry))
+        {
+            _pending.Enqueue(entry);
+        }
+
+        Resolve();
+    }
     private readonly List<Entry> _paths = new();
     private int _path = -1;
     private int _used;
@@ -32,7 +61,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         return true;
     }
 
-    internal void Enqueue(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int index, GoldfishPlayer.Permanent? subject, int amount)
+    internal void Enqueue(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int index, GoldfishPlayer.Permanent? subject, int amount, bool opponentCast = false)
     {
         if (shared && !HasRoom)
         {
@@ -50,7 +79,15 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             path = ancestor.Parent;
         }
 
-        _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path));
+        if (opponentCast && _castDepth > 0)
+        {
+            // Why: A cast can queue reactions before its payment, answers and combo step have settled.
+            (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1));
+        }
+        else
+        {
+            _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path));
+        }
         if (shared)
         {
             _used++;

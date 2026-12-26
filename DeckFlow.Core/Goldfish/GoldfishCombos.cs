@@ -158,7 +158,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     continue;
                 }
 
-                Cost pieceCost = card.CastingCost;
+                Cost pieceCost = player.CostToPay(id, out int tax);
                 if (!pieceCost.IsPayable || card.IsLand
                     || (listedPiece && card.IsCreature && card.HasTapAbility && !card.HasHaste)
                     || (minimumCharge > 0 && EntryCharge(card, pending[..handPieces]) < minimumCharge))
@@ -167,7 +167,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     break;
                 }
 
-                generic += pieceCost.Generic + player.Tax(id);
+                generic += pieceCost.Generic + tax;
                 life += pieceCost.Life;
                 _symbols.AddRange(pieceCost.Symbols);
                 pending[handPieces++] = id;
@@ -207,7 +207,8 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 }
             }
 
-            if (player.Driver.ResolveComboPieces(pending[..handPieces], boardPieces, tapPieces[..tapCount]))
+            if (player.Driver.ResolveComboPieces(pending[..handPieces], boardPieces, tapPieces[..tapCount])
+                && !player.Driver.Finished)
             {
                 if (combo.MinimumCharge > 0)
                 {

@@ -8,24 +8,46 @@ public static class GoldfishReadingDescription
     /// <summary>Names the card and describes the effects or outcome.</summary>
     public static string Describe(GoldfishReading reading) => $"{reading.Card}: " + (reading.Outcome switch
     {
+        GoldfishReadingOutcome.Approximate => DescribeApproximation(reading),
         GoldfishReadingOutcome.NoEffectThatMatters => $"“{reading.Line}” has no effect that matters to the simulation.",
         GoldfishReadingOutcome.CannotBeExpressed => $"“{reading.Line}” cannot be expressed in the simulation.",
         _ => string.Join("; ", reading.Effects.Select(effect => Action(effect) + " " + Timing(effect))) + ".",
     });
 
+    private static string DescribeApproximation(GoldfishReading reading)
+    {
+        var effects = reading.Effects.Where(effect => effect.Kind is EffectKind.Investigate or EffectKind.Food or EffectKind.Blood or EffectKind.SpellsCostLess
+            || effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell);
+        return $"“{reading.Line}” is approximate. {reading.Reason}"
+            + string.Concat(effects.Select(effect => $" {Action(effect)} {Timing(effect)}."));
+    }
+
     private static string Action(Effect effect) => effect.Kind switch
     {
-        EffectKind.Draw => $"you draw {effect.Amount}",
-        EffectKind.LifeGain => $"you gain {effect.Amount} life",
-        EffectKind.Treasure => $"you create {effect.Amount} Treasure",
-        EffectKind.OpponentLifeLoss => $"each opponent loses {effect.Amount} life",
-        EffectKind.TargetOpponentLifeLoss => $"one opponent loses {effect.Amount} life",
-        EffectKind.Tokens => $"you create {effect.Amount} creature tokens with {effect.TokenPower} power each",
+        EffectKind.Draw => $"you draw {Amount(effect)}",
+        EffectKind.LifeGain => $"you gain {Amount(effect)} life",
+        EffectKind.LifeLoss => $"you lose {Amount(effect)} life",
+        EffectKind.SourceCounter => $"this card gets {Amount(effect)} +1/+1 counters",
+        EffectKind.Investigate => $"you create {Amount(effect)} Clue",
+        EffectKind.Food => $"you create {Amount(effect)} Food",
+        EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect)} less generic mana",
+        EffectKind.Blood => $"you create {Amount(effect)} Blood",
+        EffectKind.Treasure => $"you create {Amount(effect)} Treasure",
+        EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect)} life",
+        EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect)} life",
+        EffectKind.Tokens => $"you create {Amount(effect)} creature tokens with {effect.TokenPower} power each",
         EffectKind.TeamPump => (effect.ExcludesSource ? "your other creatures" : "your creatures")
             + $" get +{effect.Amount} power"
             + (effect.UntilEndOfTurn ? " until end of turn" : effect.Trigger == Trigger.Continuous ? "" : " from lasting counters"),
         _ => throw new InvalidOperationException($"Unexpected reading effect {effect.Kind}."),
     };
+
+    private static string SpellGroup(GoldfishSpellFilter filter) =>
+        filter == GoldfishSpellFilter.All ? "spells" : $"{filter.ToString().ToLowerInvariant()} spells";
+
+    private static string Amount(Effect effect) => effect.Approximation is { } approximation
+        ? FormattableString.Invariant($"{approximation.Base}")
+        : effect.Amount.ToString();
 
     private static string Timing(Effect effect) => effect.Trigger switch
     {
@@ -56,6 +78,9 @@ public static class GoldfishReadingDescription
         Trigger.EntersAndUpkeep => "when this permanent enters or at your upkeep",
         Trigger.CommanderEntersOrAttacks => "when a commander you control enters or attacks",
         Trigger.FirstCharge => "when this permanent first receives charge counters that turn",
+        Trigger.TokenMade => $"when you create a {effect.TokenType?.ToString() ?? "token"}",
+        Trigger.TokenSacrificed => $"when you sacrifice a {effect.TokenType?.ToString() ?? "token"}",
+        Trigger.OpponentCastsSpell => "when an opponent casts a spell (inactive without opposition)",
         Trigger.ClueSacrificed => "when you sacrifice a Clue",
         _ => throw new InvalidOperationException($"Unexpected reading trigger {effect.Trigger}."),
     };

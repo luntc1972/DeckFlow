@@ -15,7 +15,7 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
 
     /// <summary>The results for each requested bracket.</summary>
     public IReadOnlyList<PodData> Pods { get; } =
-        report.Pods.Select((pod, index) => new PodData(pod, report.ReadingComparison?.PodWinRatesWithoutReadings[index])).ToArray();
+        report.Pods.Select((pod, index) => new PodData(pod, report.ReadingComparison?.PodWinRatesWithoutReadings[index], report.Scenarios?[index])).ToArray();
 
     /// <inheritdoc cref="GoldfishReport.RivalDelay"/>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -45,8 +45,16 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
     /// <summary>The names of cards the simulator could not read.</summary>
     public IReadOnlyList<string> UnmodelledCardNames { get; } = report.UnmodelledCardNames;
 
+    /// <summary>Nonland copies with at least one approximate AI reading.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? AiApproximateCopies { get; } = report.ReadingComparison?.AiApproximateCopies;
+
     /// <summary>Oracle reading coverage for the simulated deck.</summary>
     public GoldfishCoverage Coverage { get; } = report.Coverage;
+
+    /// <summary>Whether opponent-cast effects do nothing in the solo run because opponents never cast.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OpponentCastEffectsInactiveInSolo { get; } = report.Coverage.Approximation?.RespondsToOpponentCasts == true;
 
     /// <summary>The simulation assumptions and limits.</summary>
     public string Assumptions { get; } = report.Assumptions;
@@ -55,7 +63,7 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
     public IReadOnlyList<GoldfishSkippedCombo> SkippedCombos { get; } = skippedCombos;
 
     /// <summary>A bracket or solo result with named JSON properties for each statistic.</summary>
-    public sealed class PodData(PodResult pod, double? winRateWithoutReadings)
+    public sealed class PodData(PodResult pod, double? winRateWithoutReadings, GoldfishScenarios? scenarios = null)
     {
         /// <inheritdoc cref="PodResult.Bracket"/>
         public int? Bracket { get; } = pod.Bracket;
@@ -69,6 +77,10 @@ internal sealed class GoldfishData(GoldfishReport report, IReadOnlyList<Goldfish
         /// <summary>The matched win rate without AI readings.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? WinRateWithoutReadings { get; } = winRateWithoutReadings;
+
+        /// <summary>Matched win rates for the low and high scenarios.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public GoldfishScenarios? Scenarios { get; } = scenarios;
 
         /// <inheritdoc cref="PodResult.WinRateInterval"/>
         public Interval WinRateInterval { get; } = new(pod.WinRateInterval.Lower, pod.WinRateInterval.Upper);

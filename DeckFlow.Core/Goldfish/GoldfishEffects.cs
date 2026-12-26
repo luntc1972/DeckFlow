@@ -40,7 +40,17 @@ internal static class GoldfishEffects
 
     internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0)
     {
-        int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : effect.Amount;
+        int fixedAmount = effect.Amount;
+        if (effect.Approximation is { } approximation)
+        {
+            fixedAmount = player.ResolveAmount(approximation, source);
+            if (fixedAmount == 0)
+            {
+                return;
+            }
+        }
+
+        int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : fixedAmount;
         switch (effect.Kind)
         {
             case EffectKind.RevealLands:
@@ -60,7 +70,13 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Investigate:
-                player.Clues += amount;
+                player.MakeTokens(GoldfishTokenType.Clue, amount);
+                break;
+            case EffectKind.Food:
+                player.MakeTokens(GoldfishTokenType.Food, amount);
+                break;
+            case EffectKind.Blood:
+                player.MakeTokens(GoldfishTokenType.Blood, amount);
                 break;
             case EffectKind.Proliferate:
                 player.Proliferate();
@@ -110,7 +126,7 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.Tokens:
                 string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                for (int i = 0; i < effect.Amount; i++)
+                for (int i = 0; i < fixedAmount; i++)
                 {
                     CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness);
                 }
@@ -149,7 +165,7 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Treasure:
-                player.Mana.Treasure += effect.Amount;
+                player.MakeTokens(GoldfishTokenType.Treasure, fixedAmount);
                 break;
             case EffectKind.LifeGain:
                 player.GainLife(amount);
@@ -174,13 +190,13 @@ internal static class GoldfishEffects
                     {
                         if (effect.UntilEndOfTurn)
                         {
-                            permanent.TemporaryPower += effect.Amount;
-                            permanent.TemporaryToughness += effect.Toughness ?? effect.Amount;
+                            permanent.TemporaryPower += fixedAmount;
+                            permanent.TemporaryToughness += effect.Toughness ?? fixedAmount;
                         }
                         else
                         {
-                            AddPowerCounters(permanent, effect.Amount);
-                            permanent.ToughnessAdjustment += (effect.Toughness ?? effect.Amount) - effect.Amount;
+                            AddPowerCounters(permanent, fixedAmount);
+                            permanent.ToughnessAdjustment += (effect.Toughness ?? fixedAmount) - fixedAmount;
                         }
                     }
                 }

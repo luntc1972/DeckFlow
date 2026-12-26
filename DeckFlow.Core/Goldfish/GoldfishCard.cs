@@ -135,11 +135,13 @@ public sealed record GoldfishCard
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(OracleText)));
 
     /// <summary>Reading status derived from the card's Oracle lines.</summary>
-    public GoldfishCardStatus ReadingStatus => Lines.All(line => !line.NeedsReading)
+    public GoldfishCardStatus ReadingStatus => Lines.All(line => !line.NeedsReading && line.Status != GoldfishLineStatus.Approximate)
         ? GoldfishCardStatus.Full
         : Lines.All(line => line.Status == GoldfishLineStatus.Unread)
             ? GoldfishCardStatus.None
             : GoldfishCardStatus.Partial;
+
+    internal bool HasApproximateReading => Lines.Any(line => line.Status == GoldfishLineStatus.Approximate);
 
     /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
     public bool IsModelled { get; init; }
@@ -376,6 +378,15 @@ public sealed record GoldfishCard
 
         /// <summary>Untapped legendary creatures can be tapped for mana.</summary>
         LegendaryCreatureMana,
+
+        /// <summary>Creates Food tokens.</summary>
+        Food,
+
+        /// <summary>Creates Blood tokens.</summary>
+        Blood,
+
+        /// <summary>Reduces the generic mana required by eligible spells.</summary>
+        SpellsCostLess,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -462,6 +473,15 @@ public sealed record GoldfishCard
 
         /// <summary>A Clue is sacrificed.</summary>
         ClueSacrificed,
+
+        /// <summary>Fires for each artifact token made by this player.</summary>
+        TokenMade,
+
+        /// <summary>Fires for each artifact token sacrificed by this player.</summary>
+        TokenSacrificed,
+
+        /// <summary>Fires when an opponent casts a spell.</summary>
+        OpponentCastsSpell,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -518,6 +538,10 @@ public sealed record GoldfishCard
     /// <param name="UntilEndOfTurn">Whether a team pump expires at end of turn.</param>
     public sealed record Effect(EffectKind Kind, Trigger Trigger, int Amount, int TokenPower = 0, bool UntilEndOfTurn = false)
     {
+        internal GoldfishApproximation? Approximation { get; init; }
+        internal GoldfishTokenType? TokenType { get; init; }
+        internal GoldfishSpellFilter SpellFilter { get; init; }
+
         /// <summary>Whether a team pump applies only to other creatures.</summary>
         public bool ExcludesSource { get; init; }
 

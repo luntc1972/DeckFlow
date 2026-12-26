@@ -33,6 +33,7 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishHealthRecorder? _health;
     private readonly bool _playLeftovers;
     private readonly bool _hasLandsFromTop;
+    private readonly bool _hasCostReducers;
     private readonly bool _hasUntappedLands;
     private readonly bool _hasCommanderEvents;
     private readonly bool _hasFirstChargeEvents;
@@ -42,14 +43,21 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishScript? _script;
     private int _remaining;
     private int _lastTurn;
+    private int _spellCastTurn;
+    private int _spellsCast;
+    private readonly Random _approximation;
 
-    internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, GoldfishScript? script,
-        GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false)
+    internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, Random approximation,
+        GoldfishScript? script, GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false)
     {
         Driver = driver;
+        _approximation = approximation;
         _health = health;
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
+        _hasTokenEvents = facts.HasTokenEvents;
+        _hasCostReducers = facts.HasCostReducers;
+        HasOpponentCastEvents = facts.HasOpponentCastEvents;
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
         _hasFirstChargeEvents = facts.HasFirstChargeEvents;
@@ -134,14 +142,57 @@ internal sealed partial class GoldfishPlayer
     internal GoldfishCard Card(int id) => _cards[id];
     internal bool IsFirstCommanderCast(int id) => id < CommanderCount && _casts[id] == 0;
 
-    internal int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
+    private int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
+
+    internal Cost CostToPay(int id, out int tax)
+    {
+        GoldfishCard card = Card(id);
+        Cost cost = card.CastingCost;
+        tax = Tax(id);
+        if (!_hasCostReducers || cost.Generic + tax == 0)
+        {
+            return cost;
+        }
+
+        int generic = cost.Generic + tax;
+        foreach (Permanent source in Board)
+        {
+            foreach (Effect effect in source.Card.Effects)
+            {
+                if (effect.Kind == EffectKind.SpellsCostLess && effect.Trigger == Trigger.Continuous
+                    && source.IsActive(effect) && MatchesSpell(effect.SpellFilter, card))
+                {
+                    generic = Math.Max(0, generic - effect.Amount);
+                }
+            }
+        }
+
+        if (generic == cost.Generic + tax)
+        {
+            return cost;
+        }
+
+        tax = 0;
+        return cost with { Generic = generic };
+    }
+
+    private static bool MatchesSpell(GoldfishSpellFilter filter, GoldfishCard card) => filter switch
+    {
+        GoldfishSpellFilter.All => true,
+        GoldfishSpellFilter.Creature => card.IsCreature,
+        GoldfishSpellFilter.Noncreature => !card.IsCreature,
+        GoldfishSpellFilter.Artifact => (card.Types & CardType.Artifact) != 0,
+        GoldfishSpellFilter.Instant => (card.Types & CardType.Instant) != 0,
+        GoldfishSpellFilter.Sorcery => (card.Types & CardType.Sorcery) != 0,
+        _ => false,
+    };
+
     internal bool HasCombatKeywords { get; }
     internal bool HasCreatureTapActivations { get; }
     internal bool HasCycling { get; }
     internal bool HasConvoke { get; }
     internal bool HasLegendaryCreatureMana { get; }
     internal bool AfterCombat { get; private set; }
-    internal int Clues { get; set; }
 
     internal bool Ready(Permanent permanent) => !permanent.Creature
         || permanent.Card.HasHaste || permanent.Entered < _lastTurn;
@@ -250,11 +301,13 @@ internal sealed partial class GoldfishPlayer
                 PlayAdditionalLands(ref landPlays);
             }
             UseClues();
+            UseTokens(GoldfishTokenType.Blood);
             Policy.Cycle(landPlays > 0);
             if (_playLeftovers)
             {
                 GoldfishLeftovers.Play(this);
             }
+            UseTokens(GoldfishTokenType.Food);
             Fire(Trigger.EndStep);
         }
     }
@@ -378,6 +431,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
+        using var castScope = Driver.DeferCastTriggers();
         TakeFromOrigin(id);
         if (Driver.Finished || Driver.AnswerSpell(Card(id), id < CommanderCount))
         {
@@ -392,6 +446,13 @@ internal sealed partial class GoldfishPlayer
     internal void TakeFromOrigin(int id)
     {
         CardsTakenFromOrigin++;
+        if (_spellCastTurn != Driver.Turn)
+        {
+            _spellCastTurn = Driver.Turn;
+            _spellsCast = 0;
+        }
+
+        _spellsCast++;
         if (id < CommanderCount)
         {
             _casts[id]++;
@@ -402,6 +463,7 @@ internal sealed partial class GoldfishPlayer
             _playableExile?.Remove(id);
         }
 
+        Driver.SpellCast();
         CardType types = Card(id).Types;
         bool instantOrSorcery = (types & (CardType.Instant | CardType.Sorcery)) != 0;
         if (_triggers is not null)
@@ -423,6 +485,30 @@ internal sealed partial class GoldfishPlayer
         {
             Fire(Trigger.NoncreatureCast);
         }
+    }
+
+    internal void RivalCastsSpells()
+    {
+        int casts = PodRules.RivalSpellsPerTurn.Resolve(0, _approximation);
+        for (int i = 0; i < casts && !Driver.Finished; i++)
+        {
+            Fire(Trigger.OpponentCastsSpell);
+        }
+    }
+
+    internal int ResolveAmount(GoldfishApproximation approximation, Permanent? source)
+    {
+        int input = approximation.Input switch
+        {
+            GoldfishApproximationInput.TurnsInPlay => source is null ? 0 : Driver.Turn - source.Entered,
+            GoldfishApproximationInput.Artifacts => Board.Count(permanent => permanent.Card.Types.HasFlag(CardType.Artifact)),
+            GoldfishApproximationInput.Creatures => Board.Count(permanent => permanent.Creature),
+            GoldfishApproximationInput.Lands => Board.Count(permanent => permanent.Land),
+            GoldfishApproximationInput.SpellsCastThisTurn => _spellCastTurn == Driver.Turn ? _spellsCast : 0,
+            GoldfishApproximationInput.LivingOpponents => Driver.LivingOpponents,
+            _ => 0,
+        };
+        return approximation.Resolve(input, _approximation);
     }
 
     internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0)
@@ -483,10 +569,11 @@ internal sealed partial class GoldfishPlayer
         foreach (int id in Hand)
         {
             GoldfishCard card = Card(id);
+            Cost cost = CostToPay(id, out int tax);
             if (!card.IsPermanent
                 && ((card.Answers & allowed) != 0 || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
                 && (best < 0 || Policy.Compare(id, best) < 0)
-                && Mana.Pay(card.CastingCost, spend: false, effectLife: GoldfishPolicy.LifeLoss(card)))
+                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(card)))
             {
                 best = id;
             }
@@ -504,7 +591,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (!Mana.Pay(answer.CastingCost, effectLife: GoldfishPolicy.LifeLoss(answer)))
+        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(answer)))
         {
             return false;
         }

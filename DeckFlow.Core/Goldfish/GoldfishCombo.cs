@@ -65,6 +65,11 @@ public sealed record GoldfishCombo
 
     private bool PaysOff(Effect effect, bool otherCreature)
     {
+        if (effect.Approximation is not null)
+        {
+            return false;
+        }
+
         bool drains = effect.Amount > 0
             && effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss;
         if (effect.ActivationCost is { IsPayable: true, Life: 0 } cost && !effect.ActivationTaps

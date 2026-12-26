@@ -11,4 +11,9 @@ public sealed record GoldfishReadingComparison(
     IReadOnlyList<double> PodWinRatesWithoutReadings,
     IReadOnlyList<string> AppliedReadings,
     IReadOnlyList<string> AiReadCards,
-    int CodeReadFullCopies);
+    int CodeReadFullCopies)
+{
+    /// <summary>Nonland copies with at least one approximate interpretation.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? AiApproximateCopies { get; init; }
+}

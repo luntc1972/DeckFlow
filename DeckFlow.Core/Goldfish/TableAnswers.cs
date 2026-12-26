@@ -35,7 +35,7 @@ internal sealed partial class TableGame
 
             GoldfishPlayer player = seat.Player;
             int index = player.Hand.FindIndex(id => TableCounterspell.Matches(player.Card(id), spell)
-                && player.Mana.Pay(player.Card(id).CastingCost, effectLife: GoldfishPolicy.LifeLoss(player.Card(id))));
+                && player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player.Card(id))));
             if (index < 0)
             {
                 continue;
@@ -55,6 +55,7 @@ internal sealed partial class TableGame
     private bool ResolveComboPieces(Seat caster, ReadOnlySpan<int> pending, List<Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
     {
         GoldfishPlayer player = caster.Player;
+        using var castScope = player.Driver.DeferCastTriggers();
         var pieces = boardPieces ?? new List<Permanent>();
         if (pending.IsEmpty && AnswerComboWithRemoval(caster, pieces))
         {
@@ -66,7 +67,7 @@ internal sealed partial class TableGame
             int id = pending[i];
             GoldfishCard spell = player.Card(id);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
-                || !player.Mana.Pay(spell.CastingCost, player.Tax(id), reserve: RemainingCost(player, pending[(i + 1)..]),
+                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: RemainingCost(player, pending[(i + 1)..]),
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(spell), persistentReserve: false))
             {
                 return false;
@@ -139,9 +140,10 @@ internal sealed partial class TableGame
         foreach (int id in pending)
         {
             GoldfishCard card = player.Card(id);
-            generic += card.CastingCost.Generic + player.Tax(id);
-            life += card.CastingCost.Life + GoldfishPolicy.LifeLoss(card);
-            symbols.AddRange(card.CastingCost.Symbols);
+            Cost cost = player.CostToPay(id, out int tax);
+            generic += cost.Generic + tax;
+            life += cost.Life + GoldfishPolicy.LifeLoss(card);
+            symbols.AddRange(cost.Symbols);
         }
 
         return new Cost { Generic = generic, Life = life, Symbols = symbols };
@@ -184,11 +186,12 @@ internal sealed partial class TableGame
             var removal = spell.TableInteraction;
             if (!spell.Types.HasFlag(CardType.Instant) || removal.Kind != TableRemoval.Kind.Targeted
                 || !removal.Matches(owner, permanent)
-                || !player.Mana.Pay(spell.CastingCost, reserve: reserve, effectLife: GoldfishPolicy.LifeLoss(spell)))
+                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: reserve, effectLife: GoldfishPolicy.LifeLoss(spell)))
             {
                 continue;
             }
 
+            using var castScope = player.Driver.DeferCastTriggers();
             player.TakeFromOrigin(id);
             new TableRemoval.Target(owner, permanent, removal.Exile).Resolve();
             player.Resolve(id);

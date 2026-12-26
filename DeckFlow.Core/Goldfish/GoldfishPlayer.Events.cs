@@ -8,6 +8,8 @@ internal sealed partial class GoldfishPlayer
     private int _chargeEventTurn;
     private readonly bool _hasAdditionalLands;
     private int _cardsDrawn;
+    private readonly bool _hasTokenEvents;
+    internal bool HasOpponentCastEvents { get; }
 
     internal bool BatchDeaths { get; }
     internal bool HasActivations { get; }
@@ -28,7 +30,7 @@ internal sealed partial class GoldfishPlayer
         _cardsDrawn = 0;
     }
 
-    internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0)
+    internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null)
     {
         if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
@@ -37,11 +39,11 @@ internal sealed partial class GoldfishPlayer
 
         foreach (Permanent source in Board)
         {
-            QueueListener(source, trigger, subject, amount);
+            QueueListener(source, trigger, subject, amount, tokenType);
         }
     }
 
-    private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0)
+    private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0, GoldfishTokenType? tokenType = null)
     {
         if (source.Land)
         {
@@ -58,15 +60,16 @@ internal sealed partial class GoldfishPlayer
 
             bool matches = GoldfishEffects.Matches(effect.Trigger, trigger)
                 || (effect.Trigger, trigger) is
-                    (Trigger.CardDrawn, Trigger.SecondCardDrawn)
+                    (Trigger.TokenSacrificed, Trigger.ClueSacrificed)
+                    or (Trigger.CardDrawn, Trigger.SecondCardDrawn)
                     or (Trigger.SpellCast, Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast)
                     or (Trigger.NoncreatureCast, Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast)
                     or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
                 || (source != subject && (effect.Trigger, trigger) is
                     (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
-            if (matches && source.IsActive(effect))
+            if (matches && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
             {
-                _triggers!.Enqueue(this, source, index, subject, amount);
+                _triggers!.Enqueue(this, source, index, subject, amount, trigger == Trigger.OpponentCastsSpell);
             }
         }
     }
@@ -84,26 +87,6 @@ internal sealed partial class GoldfishPlayer
         QueueListener(source, trigger, source);
         ResolveTriggers();
     }
-
-    internal void UseClues()
-    {
-        for (int used = 0; used < 5 && Clues > 0 && !Driver.Finished && _triggers?.HasRoom != false; used++)
-        {
-            if (TopCard < 0 || !Mana.Pay(ClueCost))
-            {
-                break;
-            }
-
-            Clues--;
-            Fire(Trigger.ClueSacrificed);
-            if (!Driver.Finished)
-            {
-                Draw(1);
-            }
-        }
-    }
-
-    private static readonly Cost ClueCost = new() { Generic = 2 };
 
     internal void Proliferate()
     {

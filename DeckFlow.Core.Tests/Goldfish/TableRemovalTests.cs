@@ -238,7 +238,8 @@ public sealed class TableRemovalTests
             Assert.True(otherEnemy.Removed);
             Assert.False(artifact.Removed);
             Assert.False(seat.Player.CommanderInPlay[0]);
-            Assert.Equal(2, seat.Player.Tax(0));
+            seat.Player.CostToPay(0, out int tax);
+            Assert.Equal(2, tax);
             Assert.Equal(1, seat.CommanderRemovals);
             Assert.Equal(1, seat.SweepersCast);
             Assert.Equal(new[] { 1, 0, 1, 1 }, game.Seats.Select(result => result.SweepersSuffered).ToArray());

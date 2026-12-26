@@ -798,6 +798,131 @@ public sealed class GoldfishToolTests
         Assert.Equal(2, json.RootElement.GetProperty("data").GetProperty("appliedReadings").GetArrayLength());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MixedImportKeepsExactReadingsAndPairsThemWithTheirOwnJson(bool exactFirst)
+    {
+        const string first = "Mark the first signal.";
+        const string second = "Mark the second signal.";
+        using var fixture = new Fixture { IncludeComboPiece = true, ComboOracleText = $"{first}\n{second}" };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        string approximate = ApproximateReading(first);
+        string exact = DrainReading(first, 1);
+        string other = DrainReading(second, 2);
+        await File.WriteAllTextAsync(path, exactFirst ? $"[{exact},{approximate},{other}]" : $"[{approximate},{exact},{other}]");
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var imported = fixture.ReadResult();
+        Assert.Contains("kept the exact reading", Warning(imported));
+
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(fixture.SavedPath));
+        var readings = saved.RootElement.EnumerateArray().Select(entry => entry.GetProperty("reading")).ToArray();
+        Assert.Equal(new[] { first, second }, readings.Select(reading => reading.GetProperty("line").GetString()));
+        Assert.All(readings, reading => Assert.Equal("effects", reading.GetProperty("outcome").GetString()));
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+        using var reloaded = fixture.ReadResult();
+        Assert.Equal(2, reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SavedAndImportedReadingsPreferCurrentExactText(bool saveExact, bool stale)
+    {
+        const string line = "Mark the first signal.";
+        using var original = new Fixture { IncludeComboPiece = true, ComboOracleText = line };
+        string path = Path.Combine(original.DataDirectory, "import.json");
+        string exact = DrainReading(line, 1);
+        string approximate = ApproximateReading(line);
+        await File.WriteAllTextAsync(path, $"[{(saveExact ? exact : approximate)}]");
+        Assert.Equal(0, await original.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+
+        using var changed = new Fixture
+        {
+            IncludeComboPiece = true,
+            ComboOracleText = stale ? line + "\nMark another signal." : line,
+        };
+        File.Copy(original.SavedPath, changed.SavedPath);
+        await File.WriteAllTextAsync(path, $"[{(saveExact ? approximate : exact)}]");
+        Assert.Equal(0, await changed.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var response = changed.ReadResult();
+        if (saveExact)
+        {
+            Assert.Contains(stale ? "saved AI card reading is stale" : "kept the saved exact reading", Warning(response));
+        }
+
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(changed.SavedPath));
+        Assert.Equal(stale ? "approximate" : "effects", Assert.Single(saved.RootElement.EnumerateArray())
+            .GetProperty("reading").GetProperty("outcome").GetString());
+        Assert.Equal(0, await changed.InvokeAsync("--bracket 3"));
+        using var reloaded = changed.ReadResult();
+        Assert.Single(reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").EnumerateArray());
+    }
+
+    /// <summary>Saved token kinds, typed events and opponent cast chance survive reloading.</summary>
+    [Fact]
+    public async Task TokenAndOpponentReadingsRoundTrip()
+    {
+        const string line = "Mark the signal.";
+        using var fixture = new Fixture { IncludeComboPiece = true, ComboOracleText = line };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        const string json = """
+            [{"card":"Combo Piece","line":"Mark the signal.","outcome":"approximate","reason":"Estimated value.",
+              "effects":[{"kind":"clue","trigger":"opponentCastsSpell","amount":1,"chance":0.5},
+                         {"kind":"food","trigger":"tokenMade","tokenType":"clue","amount":1},
+                         {"kind":"blood","trigger":"tokenSacrificed","tokenType":"food","amount":1}]}]
+            """;
+        await File.WriteAllTextAsync(path, json);
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var imported = fixture.ReadResult();
+        var importedReadings = imported.RootElement.GetProperty("data").GetProperty("appliedReadings");
+        Assert.Single(importedReadings.EnumerateArray());
+
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(fixture.SavedPath));
+        using var expected = JsonDocument.Parse(json);
+        var entry = Assert.Single(saved.RootElement.EnumerateArray()).GetProperty("reading");
+        Assert.Equal(expected.RootElement[0].GetProperty("effects").GetRawText(), entry.GetProperty("effects").GetRawText());
+
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+        using var reloaded = fixture.ReadResult();
+        Assert.Equal(importedReadings.GetRawText(),
+            reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").GetRawText());
+    }
+
+    /// <summary>Saved cost reductions retain the filter and description.</summary>
+    [Fact]
+    public async Task CostReductionReadingRoundTrips()
+    {
+        const string line = "Mark the signal.";
+        using var fixture = new Fixture { IncludeComboPiece = true, ComboOracleText = line };
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        const string json = """
+            [{"card":"Combo Piece","line":"Mark the signal.","outcome":"approximate","reason":"Estimated discount.",
+              "effects":[{"kind":"spellsCostLess","trigger":"continuous","spells":"artifact","amount":2}]}]
+            """;
+        await File.WriteAllTextAsync(path, json);
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var imported = fixture.ReadResult();
+        var applied = imported.RootElement.GetProperty("data").GetProperty("appliedReadings");
+        Assert.Contains("your artifact spells cost 2 less generic mana", Assert.Single(applied.EnumerateArray()).GetString()!);
+
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(fixture.SavedPath));
+        using var expected = JsonDocument.Parse(json);
+        var entry = Assert.Single(saved.RootElement.EnumerateArray()).GetProperty("reading");
+        Assert.Equal(expected.RootElement[0].GetProperty("effects").GetRawText(), entry.GetProperty("effects").GetRawText());
+
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 3"));
+        using var reloaded = fixture.ReadResult();
+        Assert.Equal(applied.GetRawText(),
+            reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").GetRawText());
+    }
+
+    private static string ApproximateReading(string line) => $$"""
+        {"card":"Combo Piece","line":"{{line}}","outcome":"approximate","reason":"Estimated value.",
+         "effects":[{"kind":"draw","trigger":"resolution","amount":1.3}]}
+        """;
+
     [Fact]
     public async Task MergeRejectsACombinedSetThatExceedsTheCardLimit()
     {

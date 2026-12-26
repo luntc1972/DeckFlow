@@ -13,7 +13,11 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     private readonly List<Mana> _floating = [];
     private int _sourceCount;
 
-    internal int Treasure { get; set; }
+    internal int Treasure
+    {
+        get => player.TokenCount(GoldfishTokenType.Treasure);
+        set => player.SetTokenCount(GoldfishTokenType.Treasure, value);
+    }
 
     internal void Float(Mana mana)
     {
@@ -34,18 +38,18 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
     }
 
-    internal bool Enables(Cost cost, Mana source)
+    internal bool Enables(Cost cost, Mana source, int tax)
     {
         Refresh();
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
-        if (cost.Generic + cost.Symbols.Count > Total() + source.Amount
-            || ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life))
+        if (cost.Generic + cost.Symbols.Count + tax > Total() + source.Amount
+            || ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life, tax))
         {
             return false;
         }
 
         Add(source);
-        return ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life);
+        return ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life, tax);
     }
 
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
@@ -85,6 +89,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         int floatingCount = _floating.Count;
+        int treasureSpent = 0;
         for (int i = 0; i < _sourceCount; i++)
         {
             int used = _spent[i];
@@ -101,6 +106,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             else if (i == floatingCount)
             {
                 Treasure -= used;
+                treasureSpent = used;
             }
             else if (_owners[i] is { } owner)
             {
@@ -124,6 +130,10 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         player.Driver.ChangeLife(-(double)cost.Life, checkForLoss: false);
+        if (treasureSpent > 0)
+        {
+            player.TreasurePaymentCommitted(treasureSpent);
+        }
         return true;
     }
 
@@ -150,9 +160,14 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         {
             GoldfishCard card = player.Card(id);
             if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id)
-                || life < GoldfishPolicy.LifeLoss(card)
-                || !CanPay(card.CastingCost, 0, table ? reserve : null, life - GoldfishPolicy.LifeLoss(card),
-                    persistentReserve: table, floatingCount: floatingCount))
+                || life < GoldfishPolicy.LifeLoss(card))
+            {
+                continue;
+            }
+
+            Cost ritualCost = player.CostToPay(id, out int ritualTax);
+            if (!CanPay(ritualCost, ritualTax, table ? reserve : null, life - GoldfishPolicy.LifeLoss(card),
+                persistentReserve: table, floatingCount: floatingCount))
             {
                 continue;
             }
@@ -179,7 +194,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             Add(default);
             Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
             _sources[floatingCount++] = card.RitualMana;
-            life -= card.CastingCost.Life + GoldfishPolicy.LifeLoss(card);
+            life -= ritualCost.Life + GoldfishPolicy.LifeLoss(card);
             if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife,
                 persistentReserve: table, floatingCount: floatingCount))
             {
@@ -194,7 +209,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     {
         foreach (int id in rituals)
         {
-            if (player.Driver.Finished || !Pay(player.Card(id).CastingCost, reserve: reserve,
+            if (player.Driver.Finished || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
                 unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player.Card(id)))
                 || !player.Cast(id))
             {
@@ -283,7 +298,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             Add(mana);
         }
 
-        Add(new Mana(AnyColor, Treasure));
+        Add(new Mana(AnyColor, player.TreasureMana));
         bool canTapLegendary = CanTapLegendaryCreature;
         foreach (var permanent in player.Board)
         {

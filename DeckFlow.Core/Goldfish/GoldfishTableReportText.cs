@@ -20,12 +20,23 @@ public static class GoldfishTableReportText
             text.AppendLine(note);
         }
 
+        if (report.Seats.Any(seat => seat.Scenarios is not null))
+        {
+            text.AppendLine("Scenarios use low amounts for all four decks, then high amounts for all four decks.");
+            text.AppendLine(GoldfishScenarios.Caveat);
+        }
+
         foreach (var seat in report.Seats)
         {
             text.AppendLine();
             text.AppendLine($"### Deck {seat.Position}: {seat.Name}");
             text.AppendLine(Invariant($"Win rate: {seat.WinRate:0.0%} ({seat.Wins} wins, 95% interval ") +
                 Invariant($"{seat.WinRateLower95:0.0%}–{seat.WinRateUpper95:0.0%})."));
+            if (seat.Scenarios is { } scenarios)
+            {
+                text.AppendLine(scenarios.Summary);
+            }
+
             text.AppendLine(seat.MedianWinTurn is double median
                 ? Invariant($"Median win round: {median:0.#} (first and third quartiles: {seat.FirstQuartileWinTurn:0.#}, {seat.ThirdQuartileWinTurn:0.#}).")
                 : "Median win round and quartiles: no wins.");
@@ -37,6 +48,14 @@ public static class GoldfishTableReportText
                 Invariant($"{seat.CommanderRemovals:0.00} commander removals, {seat.SweepersCast:0.00} sweepers cast, ") +
                 Invariant($"{seat.SweepersSuffered:0.00} sweepers suffered, {seat.CombosStopped:0.00} combos stopped."));
             text.AppendLine(Invariant($"Nonland cards fully read: {seat.ReadShare:0.0%}."));
+            if (seat.ApproximateCoverage is { } coverage)
+            {
+                text.AppendLine(coverage.ApproximateSummary);
+                foreach (string card in coverage.ApproximateCardSummaries())
+                {
+                    text.AppendLine(card);
+                }
+            }
             text.AppendLine($"Unread cards: {(seat.UnmodelledCards.Count == 0 ? "none" : string.Join(", ", seat.UnmodelledCards))}.");
         }
 

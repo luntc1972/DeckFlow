@@ -32,6 +32,10 @@ public sealed record SeatResult(
     /// <summary>Share of nonland card copies whose text was fully read.</summary>
     public double ReadShare { get; init; }
 
+    /// <summary>Reading coverage when the seat has approximate cards.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GoldfishCoverage? ApproximateCoverage { get; init; }
+
     /// <summary>Wins clinched by this deck's combat damage or poison.</summary>
     public int CombatWins { get; init; }
 
@@ -64,4 +68,7 @@ public sealed record SeatResult(
 
     /// <summary>Average combo attempts stopped by opponents per game.</summary>
     public double CombosStopped { get; init; }
+    /// <summary>Win rates for the low and high scenarios, when run.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GoldfishScenarios? Scenarios { get; init; }
 }

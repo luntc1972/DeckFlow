@@ -18,7 +18,8 @@ internal sealed partial class TableGame
             _game = game;
             Position = position;
             int stream = FirstDeckStream + position * 2;
-            Player = new GoldfishPlayer(this, deck, PodRules.Stream(seed, index, stream), PodRules.Stream(seed, index, stream + 1), script, game._queue);
+            Player = new GoldfishPlayer(this, deck, PodRules.Stream(seed, index, stream), PodRules.Stream(seed, index, stream + 1),
+                PodRules.Stream(seed, index, 25 + position), script, game._queue);
         }
 
         internal int Position { get; }
@@ -36,6 +37,26 @@ internal sealed partial class TableGame
         internal TableRemoval.Target FindRemoval(GoldfishCard card) => CanCastInteraction ? TableRemoval.Find(_game, this, card) : default;
         internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
 
+        GoldfishTriggerQueue.CastScope IGoldfishDriver.DeferCastTriggers() =>
+            _game._hasOpponentCastEvents ? _game._queue.DeferCastTriggers() : default;
+
+        void IGoldfishDriver.SpellCast()
+        {
+            if (!_game._hasOpponentCastEvents)
+            {
+                return;
+            }
+
+            foreach (Seat seat in _game.Seats)
+            {
+                if (seat != this && seat.Player.HasOpponentCastEvents)
+                {
+                    seat.Player.QueueTrigger(Trigger.OpponentCastsSpell);
+                }
+            }
+        }
+
+        int IGoldfishDriver.LivingOpponents => _game.Seats.Count(seat => seat != this && seat.Loss is null);
         int IGoldfishDriver.Turn => _game.Turn;
         double IGoldfishDriver.Life => Life;
         bool IGoldfishDriver.Finished => Loss is not null || _game.Finished;
@@ -131,6 +152,7 @@ internal sealed partial class TableGame
     }
 
     private readonly GoldfishTriggerQueue _queue;
+    private readonly bool _hasOpponentCastEvents;
     private TableLoss? _lastLoss;
     private Seat? _active;
 
@@ -143,6 +165,7 @@ internal sealed partial class TableGame
             Seats[position] = new Seat(this, decks[position], position, seed, index, script);
         }
 
+        _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
         if (order is null)
         {

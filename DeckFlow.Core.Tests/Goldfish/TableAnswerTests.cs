@@ -39,7 +39,8 @@ public sealed class TableAnswerTests
             {
                 Assert.False(seat.Player.Cast(0));
                 Assert.Equal(1, seat.SpellsCountered);
-                Assert.Equal(2, seat.Player.Tax(0));
+                seat.Player.CostToPay(0, out int tax);
+                Assert.Equal(2, tax);
                 Assert.True(island!.Tapped);
                 Assert.False(game.Seats[2].Player.Mana.Pay(Spell("Payment", 1).CastingCost, spend: false));
                 Assert.DoesNotContain(1, game.Seats[2].Player.Hand);
@@ -201,7 +202,8 @@ public sealed class TableAnswerTests
             seat.Player.EnterLand(2, false);
             Assert.False(seat.Player.Policy.CastNext());
         });
-        Assert.Equal(2, game.Seats[2].Player.Tax(0));
+        game.Seats[2].Player.CostToPay(0, out int tax);
+        Assert.Equal(2, tax);
     }
 
     /// <summary>Only the first legal answer in table turn order is used.</summary>

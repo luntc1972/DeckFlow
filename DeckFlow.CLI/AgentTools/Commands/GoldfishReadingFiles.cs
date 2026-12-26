@@ -28,7 +28,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
                 string json = await ReadBoundedAsync(importPath, cancellationToken).ConfigureAwait(false);
                 var result = RequireValid(json);
                 using var document = JsonDocument.Parse(json);
-                var entries = document.RootElement.EnumerateArray().Zip(result.Readings).ToArray();
+                var entries = document.RootElement;
                 var accepted = new Dictionary<GoldfishReading, string>();
                 var importWarnings = new List<string>();
                 for (int seat = 0; seat < decks.Count; seat++)
@@ -51,8 +51,8 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
                         .Select(name => $"{name}: card is not in any deck."));
                 }
 
-                imported.AddRange(entries.Where(pair => accepted.ContainsKey(pair.Second))
-                    .Select(pair => new Entry(pair.Second, pair.First.Clone(), accepted[pair.Second])));
+                imported.AddRange(result.Readings.Where(accepted.ContainsKey)
+                    .Select(reading => new Entry(reading, entries[reading.EntryIndex].Clone(), accepted[reading])));
             }
             catch (Exception exception) when (IsFileError(exception))
             {
@@ -66,7 +66,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         try
         {
             original = await ReadBoundedAsync(_path, cancellationToken).ConfigureAwait(false);
-            saved = ReadSaved(original);
+            saved = ReadSaved(original, warnings);
         }
         catch (FileNotFoundException) { }
         catch (DirectoryNotFoundException) { }
@@ -87,13 +87,23 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         }
 
         var merged = saved.ToDictionary(entry => entry.Key);
+        bool hasAcceptedImport = false;
         foreach (var entry in imported)
         {
+            if (entry.Reading.Outcome == GoldfishReadingOutcome.Approximate &&
+                merged.TryGetValue(entry.Key, out Entry? previous) && previous.Reading.IsExact &&
+                cards.Any(seat => MatchesCurrentText(previous, seat)))
+            {
+                warnings.Add($"{entry.Reading.Card}: kept the saved exact reading for \"{entry.Reading.Line}\".");
+                continue;
+            }
+
             merged[entry.Key] = entry;
+            hasAcceptedImport = true;
         }
 
         string? newContents = null;
-        if (writable && imported.Count > 0)
+        if (writable && hasAcceptedImport)
         {
             try
             {
@@ -159,7 +169,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         }
     }
 
-    private static Entry[] ReadSaved(string json)
+    private static Entry[] ReadSaved(string json, List<string> warnings)
     {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array)
@@ -185,7 +195,8 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         }
 
         var result = RequireValid(ReadingsJson(nodes));
-        return result.Readings.Select((reading, index) => new Entry(reading, nodes[index].Clone(), hashes[index])).ToArray();
+        warnings.AddRange(result.Warnings);
+        return result.Readings.Select(reading => new Entry(reading, nodes[reading.EntryIndex].Clone(), hashes[reading.EntryIndex])).ToArray();
     }
 
     private static string ReadingsJson(IEnumerable<JsonElement> nodes) => "[" + string.Join(",", nodes.Select(node => node.GetRawText())) + "]";
