@@ -171,13 +171,37 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         _player.Shuffle();
     }
 
-    private int BestTutorTarget(Tutor tutor, bool resolve = false)
+    internal int? FindArtifactUpgrade(double minimum)
+    {
+        int index = BestTutorTarget(new Tutor(CardType.Artifact, null, Destination.Battlefield),
+            resolve: true, artifactUpgradeFrom: minimum);
+        return index >= 0 ? _player.Library[index] : null;
+    }
+
+    internal void PutArtifactUpgrade(int id)
+    {
+        // Death triggers may move the chosen card or shift its library position.
+        int index = _player.Library.IndexOf(id);
+        if (index >= 0)
+        {
+            _player.SetAside(index);
+        }
+
+        _player.Shuffle();
+        if (index >= 0)
+        {
+            _player.Resolve(id, free: true);
+        }
+    }
+
+    private int BestTutorTarget(Tutor tutor, bool resolve = false, double? artifactUpgradeFrom = null)
     {
         ReadOnlySpan<int> library = _player.Library;
         int bestIndex = -1;
         int bestId = -1;
         int bestMissing = int.MaxValue;
         int bestThreat = int.MinValue;
+        double bestManaValue = 0;
         Dictionary<string, int>? choices = resolve && _policy.Situation is not null ? new(StringComparer.OrdinalIgnoreCase) : null;
         for (int i = 0; i < library.Length; i++)
         {
@@ -190,16 +214,37 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
                 continue;
             }
 
+            int missing = _combos.MissingFor(card.Name);
+            int threat = GoldfishPolicy.Threat(card);
+            bool prefers = missing < bestMissing || (missing == bestMissing
+                && (threat > bestThreat || (threat == bestThreat && _policy.Compare(id, bestId) < 0)));
+            if (artifactUpgradeFrom is double minimum)
+            {
+                // Combo pieces count by name even when their rules text is unread.
+                if (card.ManaValue <= minimum || (card.Types & CardType.Creature) != 0 || card.IsLand
+                    || (!card.IsModelled && missing == int.MaxValue))
+                {
+                    continue;
+                }
+
+                if (missing == bestMissing && card.ManaValue != bestManaValue)
+                {
+                    prefers = card.ManaValue > bestManaValue;
+                }
+
+                if (prefers)
+                {
+                    bestManaValue = card.ManaValue;
+                }
+            }
+
             if (choices is not null && (!choices.TryGetValue(card.Name, out int copy)
                 || _policy.Compare(id, library[copy]) < 0))
             {
                 choices[card.Name] = i;
             }
 
-            int missing = _combos.MissingFor(card.Name);
-            int threat = GoldfishPolicy.Threat(card);
-            if (missing < bestMissing || (missing == bestMissing
-                && (threat > bestThreat || (threat == bestThreat && _policy.Compare(id, bestId) < 0))))
+            if (prefers)
             {
                 bestIndex = i;
                 bestId = id;

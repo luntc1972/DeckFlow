@@ -416,6 +416,9 @@ public sealed record GoldfishCard
 
         /// <summary>Reduces the generic mana required by eligible spells.</summary>
         SpellsCostLess,
+
+        /// <summary>Trade an artifact creature for a noncreature artifact from the library.</summary>
+        ArtifactSearch,
     }
 
     /// <summary>When an effect applies.</summary>

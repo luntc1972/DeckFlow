@@ -502,6 +502,17 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    if (effect.Kind == EffectKind.ArtifactSearch)
+                    {
+                        if (!TradeArtifact(permanent))
+                        {
+                            break;
+                        }
+
+                        used++;
+                        continue;
+                    }
+
                     int deploy = effect.Kind == EffectKind.DeployFromHand ? ChooseDeployment(cost.Generic + cost.Symbols.Count) : -1;
                     if (effect.Kind == EffectKind.DeployFromHand && deploy < 0)
                     {
@@ -535,6 +546,40 @@ internal sealed class GoldfishPolicy
                 }
             }
         }
+    }
+
+    private bool TradeArtifact(GoldfishPlayer.Permanent source)
+    {
+        GoldfishPlayer.Permanent? sacrifice = null;
+        foreach (GoldfishPlayer.Permanent candidate in _player.Board)
+        {
+            if (!candidate.Creature || (candidate.Card.Types & CardType.Artifact) == 0
+                || _player.IsCommander(candidate.Id) || IsPiece(candidate.Id) || candidate.Charge > 0)
+            {
+                continue;
+            }
+
+            if (sacrifice is null || candidate.Card.ManaValue < sacrifice.Card.ManaValue
+                || (candidate.Card.ManaValue == sacrifice.Card.ManaValue
+                    && (candidate.Tapped != sacrifice.Tapped ? candidate.Tapped : Compare(candidate.Id, sacrifice.Id) < 0)))
+            {
+                sacrifice = candidate;
+            }
+        }
+
+        if (sacrifice is null || Search.FindArtifactUpgrade(sacrifice.Card.ManaValue) is not int target)
+        {
+            return false;
+        }
+
+        _player.Tap(source);
+        _player.Remove(sacrifice);
+        if (!Driver.Finished)
+        {
+            Search.PutArtifactUpgrade(target);
+        }
+
+        return true;
     }
 
     internal void ActivateCreatureTaps()
@@ -711,7 +756,7 @@ internal sealed class GoldfishPolicy
                 EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss => 10 + effect.Amount * 5,
                 EffectKind.LifeGain => effect.Amount,
                 EffectKind.Discover => 10 + effect.Amount,
-                EffectKind.RevealLandOrDraw => 15,
+                EffectKind.RevealLandOrDraw or EffectKind.ArtifactSearch => 15,
                 EffectKind.AdditionalLand => 15,
                 EffectKind.TeamPump => 10 + effect.Amount * 3,
                 EffectKind.Treasure => effect.Amount * 5,

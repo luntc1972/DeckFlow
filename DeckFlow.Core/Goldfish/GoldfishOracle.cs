@@ -33,6 +33,8 @@ internal static class GoldfishOracle
     internal static readonly Regex KickedRider = Pattern(@"^if (?:this spell|it) was kicked, .+$");
     private static readonly Regex TapCreatures = Pattern(
         $@"^tap (?<count>{Number}) untapped (?<subtype>[a-z]+)s you control: search your library for a spacecraft card, put it onto the battlefield with (?<charge>{Number}) charge counters on it, then shuffle\.?$");
+    private static readonly Regex ArtifactSearch = Pattern(
+        @"^\{T\}: target artifact creature['’]s controller sacrifices it\. that player may search their library for a noncreature artifact card, put it onto the battlefield, then shuffle\.?$");
     private static readonly Regex DeployFromHand = Pattern(
         @"^(?:strange new worlds — )?you may put a creature or spacecraft card from your hand onto the battlefield\. it enters with x additional \+1/\+1 counters on it if it's a creature and x additional charge counters on it if it's a spacecraft, where x is the number of differently named lands you control\.?$");
     private static readonly Regex TypedToken = Pattern(
@@ -214,6 +216,19 @@ internal static class GoldfishOracle
                     continue;
                 }
 
+                if (ArtifactSearch.IsMatch(text))
+                {
+                    effects.Add(new Effect(EffectKind.ArtifactSearch, timing, 0)
+                    {
+                        MinimumCharge = charge,
+                        ActivationCost = new Cost(),
+                        ActivationTaps = true,
+                    });
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, text.Length)]);
+                    continue;
+                }
+
                 Match activation = Activation.Match(text);
                 Cost cost = GoldfishCostParser.Parse(activation.Groups["cost"].Value);
                 if (!cost.IsPayable)
@@ -360,7 +375,7 @@ internal static class GoldfishOracle
         {
             string ability = ReadTier(lines[lineIndex], spacecraft, ref charge);
 
-            if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability)
+            if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability) || ArtifactSearch.IsMatch(ability)
                 || LegendaryCreatureMana.IsMatch(ability)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
