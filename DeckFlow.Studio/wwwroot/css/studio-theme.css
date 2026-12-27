@@ -41,6 +41,7 @@
     --fw-brand: 700;
     --studio-bg: light-dark(#e2e5ed, #0f172a);
     --studio-surface: light-dark(#fafafa, #1e293b);
+    --studio-shadow-overlay: 0 8px 20px light-dark(#0f172a40, #000c);
     --studio-input: light-dark(var(--studio-on-accent), var(--studio-surface));
     --studio-accent: light-dark(#2b6cb0, #90c4fc);
     --studio-accent-strong: light-dark(#1e4f82, #2563eb);
@@ -224,6 +225,16 @@ button,
 .form-control,
 .form-select {
     min-height: var(--touch-floor);
+}
+
+.form-control:disabled {
+    background-color: var(--studio-bg);
+    color: var(--studio-muted);
+}
+
+.form-control:disabled::placeholder {
+    color: var(--studio-muted);
+    opacity: 1;
 }
 
 /* A dense queue row stacks two or three controls per cell, so the 44px touch floor above makes

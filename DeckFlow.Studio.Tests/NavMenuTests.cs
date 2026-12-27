@@ -152,6 +152,23 @@ public sealed class NavMenuTests : BunitContext
     // ── F-02: Collapse control is keyboard-complete and close-only ────────────
 
     [Fact]
+    public void NavMenuIconStyles_TogglerIcon_DisablesBootstrapBackgroundImage()
+    {
+        var css = AgentWorkbenchPolishTests.ReadStudioCss("Shared", "NavMenu.razor.css");
+
+        Assert.Matches(@"\.navbar-toggler-icon\s*\{[^}]*\bbackground-image:\s*none;", css);
+    }
+
+    [Fact]
+    public void NavMenuIconStyles_BeforePseudoElement_DrawsOuterBars()
+    {
+        var css = AgentWorkbenchPolishTests.ReadStudioCss("Shared", "NavMenu.razor.css");
+
+        Assert.Matches(@"\.navbar-toggler-icon::before,\s*\.navbar-toggler-icon::after\s*\{[^}]*\bborder-block-start:\s*2px solid currentColor;", css);
+        Assert.Matches(@"\.navbar-toggler-icon::before\s*\{[^}]*\binset-block:\s*20%;[^}]*\bborder-block-end:\s*2px solid currentColor;", css);
+    }
+
+    [Fact]
     public void NavMenu_Toggler_StartsCollapsed_AndAnnouncesIt()
     {
         var cut = Render<NavMenu>();

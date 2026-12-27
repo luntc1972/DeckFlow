@@ -164,6 +164,53 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     }
 
     [Fact]
+    public void DeckCardRows_AllWidths_UseListAndButtonResets()
+    {
+        var css = ReadWorkbenchCss();
+        const string listReset = @"\.workspace ::deep \.deck-card-list\s*\{[^}]*\blist-style:\s*none;";
+        const string buttonReset = @"\.deck-panel ::deep \.deck-card-button\s*\{[^}]*\bbackground:\s*transparent;[^}]*\bborder:\s*1px solid transparent;[^}]*\bcolor:\s*var\(--studio-link\);";
+        Assert.Matches(listReset, css);
+        Assert.Matches(buttonReset, css);
+
+        foreach (Match media in Regex.Matches(css, @"@media\s*\(min-width:[^{}]*\{"))
+        {
+            var mediaCss = ReadBlock(css, media.Index + media.Length - 1);
+            Assert.DoesNotMatch(listReset, mediaCss);
+            Assert.DoesNotMatch(buttonReset, mediaCss);
+        }
+
+        var phoneCss = ReadMediaBlock(css, @"@media\s*\(max-width:\s*767\.98px\)\s*\{");
+        Assert.Matches(@"\.deck-panel ::deep \.deck-card-markers\s*\{[^}]*\bmargin-block-start:\s*var\(--sp-1\);", phoneCss);
+    }
+
+    [Fact]
+    public void DeckCardRows_Selected_PreserveLayoutMetrics()
+    {
+        var css = ReadWorkbenchCss();
+        var pressedRules = Regex.Matches(css, @"\.deck-card-button\[aria-pressed=""true""\]\s*\{([^}]*)\}");
+
+        Assert.NotEmpty(pressedRules.Cast<Match>());
+        Assert.Matches(@"\bborder-color:\s*var\(--studio-accent\);", pressedRules[0].Groups[1].Value);
+        Assert.Matches(@"\bbox-shadow:\s*inset\s+3px\s+0\s+0\s+var\(--studio-accent\);", pressedRules[0].Groups[1].Value);
+        var forcedColors = ReadMediaBlock(css, @"@media\s*\(forced-colors:\s*active\)\s*\{");
+        Assert.Matches(@"\.deck-card-button\[aria-pressed=""true""\]\s*\{[^}]*\boutline:\s*2px solid Highlight;[^}]*\boutline-offset:\s*-2px;", forcedColors);
+        foreach (Match rule in pressedRules)
+        {
+            Assert.DoesNotMatch(@"(?:^|;)\s*(?:font(?:-weight|-size)?|letter-spacing|padding(?:-[\w-]+)?|border(?:-[\w-]+)?-width|border(?:-(?:block|inline)(?:-start|-end)?|-top|-right|-bottom|-left)?)\s*:", rule.Groups[1].Value);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "2px solid CanvasText", "0")]
+    [InlineData(@"\[aria-pressed=""true""\]", "4px double Highlight", "-4px")]
+    public void DeckCardRows_ForcedColors_ShowFocusOutline(string pressedSelector, string outline, string offset)
+    {
+        var forcedColors = ReadMediaBlock(ReadWorkbenchCss(), @"@media\s*\(forced-colors:\s*active\)\s*\{");
+
+        Assert.Matches($@"\.deck-card-button{pressedSelector}:focus-visible\s*\{{[^}}]*\boutline:\s*{outline};[^}}]*\boutline-offset:\s*{offset};", forcedColors);
+    }
+
+    [Fact]
     public void DeckCardMarkers_PhoneWidth_RenderAsSeparatePills()
     {
         var css = ReadWorkbenchCss();
@@ -229,6 +276,44 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     }
 
     [Fact]
+    public void RunHeaderLayout_WideDesktop_AnchorsOpenDetailsWithoutReflow()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        Assert.Matches(@"(?m)^\s*header\s*\{[^}]*\bposition:\s*relative;", wideDesktopCss);
+        Assert.Matches(@"header details\[open\]\s*\{[^}]*\bflex-basis:\s*auto;[^}]*\bmax-height:\s*none;[^}]*\boverflow:\s*visible;", wideDesktopCss);
+        Assert.Matches(@"\.run-details\s*\{[^}]*\bposition:\s*absolute;[^}]*\binset-block-start:\s*100%;", wideDesktopCss);
+    }
+
+    [Fact]
+    public void RunHeaderLayout_WideDesktop_DetailsUseStrongerBorder()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        Assert.Matches(@"\.run-details\s*\{[^}]*\bborder:\s*1px solid var\(--studio-control-border\);", wideDesktopCss);
+    }
+
+    [Fact]
+    public void RunHeaderLayout_WideDesktop_OpenDetailsUseOverlayShadow()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+
+        Assert.Matches(@"\.run-details\s*\{[^}]*\bbox-shadow:\s*var\(--studio-shadow-overlay\);", wideDesktopCss);
+    }
+
+    [Fact]
+    public void RunHeaderLayout_WideDesktop_UnbrokenTitleCanWrap()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        Assert.Matches(@"\.run-line h1\s*\{[^}]*\boverflow-wrap:\s*anywhere;", wideDesktopCss);
+    }
+
+    [Fact]
     public void RunHeaderLayout_ResponsiveWidths_RunLineCanWrap()
     {
         var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
@@ -243,6 +328,48 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     }
 
     [Fact]
+    public void RunRootLine_LongPath_PreservesFullTitleAndText()
+    {
+        const string path = @"C:\Users\A Studio Owner\Documents\DeckFlow\Agent Workbench\Private runs\2026\December\A long folder name\Current run";
+        var component = Render<AgentRunRootLine>(parameters => parameters.Add(line => line.RunRoot, path));
+
+        var root = component.Find("code");
+        Assert.Equal(path, root.GetAttribute("title"));
+        Assert.Equal(path, root.TextContent);
+    }
+
+    [Fact]
+    public void RunRootLine_PathWithPunctuation_IsIsolatedLeftToRight()
+    {
+        const string path = @"C:\Users\Studio Owner (Local)\Runs\";
+        var component = Render<AgentRunRootLine>(parameters => parameters.Add(line => line.RunRoot, path));
+
+        Assert.Equal(path, component.Find("code > bdi[dir='ltr']").TextContent);
+    }
+
+    [Fact]
+    public void RunRootLine_WideDesktop_UsesOneLineWithStartEllipsis()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "AgentRunRootLine.razor.css");
+
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+        Assert.Matches(@"(?m)^\s*p\s*\{[^}]*\bwhite-space:\s*nowrap;", wideDesktopCss);
+        var pathRule = Regex.Match(wideDesktopCss, @"(?m)^\s*code\s*\{[^}]*\bdisplay:\s*inline-block;[^}]*\bmax-inline-size:\s*calc\(100%\s*-\s*([0-9]+(?:\.[0-9]+)?)em\);[^}]*\boverflow:\s*hidden;[^}]*\btext-overflow:\s*ellipsis;[^}]*\bdirection:\s*rtl;");
+        Assert.True(pathRule.Success, "Expected the path rule with a reserve in em.");
+        var reserve = double.Parse(pathRule.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(reserve >= 10, $"Expected a path reserve of at least 10em, found {pathRule.Groups[1].Value}em.");
+    }
+
+    [Fact]
+    public void RunRootLine_WideDesktop_KeepsLabelAndPathInlineForCopying()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "AgentRunRootLine.razor.css");
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+
+        Assert.DoesNotMatch(@"\bdisplay:\s*(?:inline-)?(?:flex|grid)\b", wideDesktopCss);
+    }
+
+    [Fact]
     public void RunLaunchLayout_WideDesktop_ReducesVerticalSpacing()
     {
         var css = ReadStudioCss("Shared", "Agent", "RunLaunchBlock.razor.css");
@@ -253,6 +380,15 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
             wideDesktopCss);
         Assert.Matches(@"\.run-launch-block\s*>\s*\.run-launch-waiting\s*\{\s*margin-block-end:\s*0;\s*\}",
             wideDesktopCss);
+    }
+
+    [Fact]
+    public void RunLaunchLayout_WideDesktop_KeepsCommandOnUnwrappedScrollableLines()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunLaunchBlock.razor.css");
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+
+        Assert.Matches(@"(?m)^\s*\.run-launch-block\s*>\s*pre\s*\{[^}]*\bwhite-space:\s*pre;[^}]*\boverflow-x:\s*scroll;[^}]*\bscrollbar-width:\s*thin;", wideDesktopCss);
     }
 
     [Fact]
@@ -274,6 +410,17 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         var wrapping = Assert.Single(Regex.Matches(entry.Groups[1].Value,
             @"(?:^|(?<=;))\s*(?:white-space|text-wrap(?:-mode)?|all)\s*:[^;]+", RegexOptions.IgnoreCase));
         Assert.Matches(@"^\s*white-space\s*:\s*nowrap\s*$", wrapping.Value);
+    }
+
+    [Fact]
+    public void DeckCardName_Wraps_PrefersWordBoundaries()
+    {
+        var panelCss = ReadStudioCss("Shared", "Agent", "DeckPanel.razor.css");
+        Assert.Matches(@"(?m)^\.deck-card-button\s*\{[^}]*\boverflow-wrap:\s*break-word;", panelCss);
+
+        var css = ReadWorkbenchCss();
+        Assert.Matches(@"\.deck-panel ::deep \.deck-card-row\s*\{[^}]*\bflex-wrap:\s*wrap;", css);
+        Assert.Matches(@"\.deck-panel ::deep \.deck-card-button\s*\{[^}]*\bflex:\s*1 1 auto;[^}]*\bgrid-template-columns:\s*var\(--sp-6\) minmax\(0, 1fr\);", css);
     }
 
     [Fact]
@@ -304,7 +451,7 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     private static string ReadWorkbenchCss() =>
         ReadStudioCss("Pages", "AgentWorkbench.razor.css");
 
-    private static string ReadStudioCss(params string[] path) =>
+    internal static string ReadStudioCss(params string[] path) =>
         File.ReadAllText(Path.Combine([GetStudioDirectory(), .. path]));
 
     private static string GetStudioDirectory()

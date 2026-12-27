@@ -94,6 +94,10 @@ header details[open] {
         position: relative;
     }
 
+    .run-line h1 {
+        overflow-wrap: anywhere;
+    }
+
     .run-meta {
         order: 1;
     }
@@ -116,7 +120,8 @@ header details[open] {
         margin: 0;
         padding: var(--sp-2) var(--sp-3);
         background-color: var(--studio-surface);
-        border: 1px solid var(--studio-border);
+        border: 1px solid var(--studio-control-border);
+        box-shadow: var(--studio-shadow-overlay);
     }
 }
 

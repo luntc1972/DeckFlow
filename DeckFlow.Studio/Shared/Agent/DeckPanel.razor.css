@@ -38,7 +38,7 @@
     max-inline-size: 100%;
     min-inline-size: 0;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 
 @media (max-width: 767px) {

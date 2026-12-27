@@ -22,6 +22,47 @@
     padding: var(--sp-3);
 }
 
+.workspace ::deep .deck-card-list {
+    list-style: none;
+    padding-inline-start: 0;
+    margin-block-end: var(--sp-2);
+}
+
+.deck-panel ::deep .deck-card-button {
+    padding: var(--sp-1);
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--studio-link);
+    text-align: start;
+}
+
+.deck-panel ::deep .deck-card-button[aria-pressed="true"] {
+    border-color: var(--studio-accent);
+    box-shadow: inset 3px 0 0 var(--studio-accent);
+}
+
+.deck-panel ::deep .deck-card-button:focus-visible {
+    outline: 2px solid var(--studio-focus);
+}
+
+@media (forced-colors: active) {
+    .deck-panel ::deep .deck-card-button[aria-pressed="true"] {
+        border-color: Highlight;
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    .deck-panel ::deep .deck-card-button:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: 0;
+    }
+
+    .deck-panel ::deep .deck-card-button[aria-pressed="true"]:focus-visible {
+        outline: 4px double Highlight;
+        outline-offset: -4px;
+    }
+}
+
 @media (max-width: 767.98px) {
     .workbench-open {
         min-height: 0;
@@ -35,6 +76,10 @@
 
     .workspace-panel {
         overflow: visible;
+    }
+
+    .deck-panel ::deep .deck-card-markers {
+        margin-block-start: var(--sp-1);
     }
 
     .deck-panel ::deep .workbench-marker {
@@ -182,7 +227,6 @@ a:focus-visible {
 
 @media (min-width: 768px) {
     .deck-panel ::deep .deck-card-row {
-        --deck-card-button-border-width: 1px;
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
@@ -198,7 +242,7 @@ a:focus-visible {
     .deck-panel ::deep .deck-card-markers {
         display: flex;
         flex: 1 1 100%;
-        padding-inline-start: calc(var(--sp-6) + var(--sp-1) + var(--sp-1) + var(--deck-card-button-border-width));
+        padding-inline-start: calc(var(--sp-6) + var(--sp-1) + var(--sp-1) + 1px);
         flex-wrap: wrap;
         gap: var(--sp-1) var(--sp-2);
     }
@@ -218,7 +262,6 @@ a:focus-visible {
 }
 
 @media (min-width: 768px) {
-    .workspace ::deep .deck-card-list,
     .workbench-page ::deep .evaluation-list,
     .workbench-page ::deep .budget-list {
         list-style: none;
@@ -228,29 +271,15 @@ a:focus-visible {
 
     .deck-panel ::deep .deck-card-button {
         display: grid;
-        flex: 1 1 min-content;
-        grid-template-columns: var(--sp-6) 1fr;
+        flex: 1 1 auto;
+        grid-template-columns: var(--sp-6) minmax(0, 1fr);
         align-items: baseline;
         gap: var(--sp-1);
-        padding: var(--sp-1);
-        background: transparent;
-        border: var(--deck-card-button-border-width) solid transparent;
-        color: var(--studio-link);
-        text-align: start;
     }
 
     .deck-panel ::deep .deck-card-quantity {
         text-align: end;
         font-variant-numeric: tabular-nums;
-    }
-
-    .deck-panel ::deep .deck-card-button[aria-pressed="true"] {
-        border-color: var(--studio-accent);
-        font-weight: bold;
-    }
-
-    .deck-panel ::deep .deck-card-button:focus-visible {
-        outline: 2px solid var(--studio-focus);
     }
 
     .workbench-page ::deep .budget-row {

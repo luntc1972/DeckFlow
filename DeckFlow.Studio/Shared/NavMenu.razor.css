@@ -3,6 +3,29 @@
     border-color: var(--studio-control-border);
 }
 
+.navbar-toggler-icon {
+    position: relative;
+    background-image: none;
+    color: var(--studio-text);
+}
+
+.navbar-toggler-icon::before,
+.navbar-toggler-icon::after {
+    content: "";
+    position: absolute;
+    inset-inline: 15%;
+    border-block-start: 2px solid currentColor;
+}
+
+.navbar-toggler-icon::before {
+    inset-block: 20%;
+    border-block-end: 2px solid currentColor;
+}
+
+.navbar-toggler-icon::after {
+    inset-block-start: calc(50% - 1px);
+}
+
 .top-row {
     height: 3.5rem;
     background-color: transparent;
