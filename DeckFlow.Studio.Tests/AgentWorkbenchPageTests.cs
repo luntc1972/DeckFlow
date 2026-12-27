@@ -366,6 +366,14 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     private string PathForDraft(Guid id) => System.IO.Path.Combine(DraftFolder, $"{id:D}.json");
 
+    private static async Task RestoreDraftFileAtomicallyAsync(string path, string content)
+    {
+        // Why: A background draft listing deletes a half-written draft as malformed.
+        var tempPath = path + ".restore";
+        await File.WriteAllTextAsync(tempPath, content);
+        File.Move(tempPath, path, overwrite: true);
+    }
+
     private sealed class TestDraftDirectory(string? shared) : IDisposable
     {
         internal string Path { get; } = shared ?? Directory.CreateTempSubdirectory().FullName;
@@ -2657,7 +2665,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             });
             Assert.Same(original, session.Draft!.Value.Fields);
             Assert.False(session.SetupVisible);
-            await File.WriteAllTextAsync(path, originalFile);
+            await RestoreDraftFileAtomicallyAsync(path, originalFile);
             await page.InvokeAsync(() => InvokePageTask(page.Instance, "DiscardDraftAsync", id));
             Assert.Equal(originalFile, await File.ReadAllTextAsync(path));
             Assert.Same(original, session.Draft!.Value.Fields);
