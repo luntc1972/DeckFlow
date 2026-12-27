@@ -1,0 +1,197 @@
+using DeckFlow.Core.CutLab;
+using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Goldfish.Swaps;
+using DeckFlow.Core.Manabase;
+using DeckFlow.Web.Services.Goldfish;
+using Xunit;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Web.Tests.Services.Goldfish;
+
+public sealed class SwapTestRunnerTests
+{
+    private const int Bracket = 3;
+    private const int Seed = 71;
+    // The simulator needs at least 100 games, and a run always has 20 batches.
+    private const int GamesPerBatch = 5;
+    private const string Removal = "Exile target creature. Its controller gains life equal to its power.";
+    private static readonly GoldfishCard Blank = new() { Name = "Blank" };
+    private static readonly GoldfishCard Commander = new() { Name = "Commander" };
+    private static readonly SwapTestRunner Runner = new(new SwapInteractionService(new FloorResolver()));
+
+    [Fact]
+    public void SelfSwapHasZeroDifference()
+    {
+        var current = List("Current", Blank);
+        var variant = List("Self", Blank, new CardSwap(Blank.Name, Blank.Name));
+
+        var report = Assert.Single(Run(current, [variant]).Variants);
+
+        Assert.Equal(SwapVerdict.NoRealDifference, report.Answer.Verdict);
+        Assert.Equal(0d, report.Screened.Mean);
+        Assert.Equal(0d, Assert.IsType<SwapMeasurement>(report.Measurement).Headline.Mean);
+        Assert.Equal(variant.Swaps, report.Swaps);
+    }
+
+    [Fact]
+    public void VariantsRetainInputOrderAndTheirOwnInteractionCounts()
+    {
+        var current = List("Current", Blank);
+        var removal = List("Z", new GoldfishCard { Name = "Removal" }, new CardSwap(Blank.Name, "Removal"), Removal);
+        var counter = List("A", new GoldfishCard { Name = "Counter" }, new CardSwap(Blank.Name, "Counter"), "Counter target spell.");
+
+        var report = Run(current, [removal, counter]);
+
+        Assert.Empty(report.Interaction.Cards);
+        Assert.Equal(new[] { "Z", "A" }, report.Variants.Select(variant => variant.Id));
+        Assert.Equal(60, report.Variants[0].Interaction.Counts.GetValueOrDefault(InteractionJob.RemoveOne));
+        Assert.Equal(0, report.Variants[0].Interaction.Counts.GetValueOrDefault(InteractionJob.StopSpell));
+        Assert.Equal(60, report.Variants[1].Interaction.Counts.GetValueOrDefault(InteractionJob.StopSpell));
+        Assert.Equal(0, report.Variants[1].Interaction.Counts.GetValueOrDefault(InteractionJob.RemoveOne));
+    }
+
+    [Fact]
+    public void OwnerCorrectionChangesInteractionUsedByVerdict()
+    {
+        var current = List("Current", Blank);
+        var incoming = List("Swap", new GoldfishCard { Name = "Incoming" }, new CardSwap(Blank.Name, "Incoming"));
+
+        var uncorrected = Assert.Single(Run(current, [incoming]).Variants);
+        var corrected = Assert.Single(Run(current, [incoming], new Dictionary<string, (InteractionJob, InteractionTarget)>
+        {
+            ["incoming"] = (InteractionJob.RemoveOne, InteractionTarget.Creature)
+        }).Variants);
+
+        Assert.Equal(SwapVerdict.NoRealDifference, uncorrected.Answer.Verdict);
+        Assert.Equal(SwapVerdict.YourCall, corrected.Answer.Verdict);
+        Assert.Equal(60, corrected.Interaction.Cards.Count);
+        Assert.All(corrected.Interaction.Cards, card => Assert.True(card.FromOwner));
+    }
+
+    [Theory]
+    [InlineData(true, false, SwapVerdict.CannotTell)]
+    [InlineData(false, true, SwapVerdict.CannotTell)]
+    [InlineData(false, false, SwapVerdict.NoRealDifference)]
+    public void TutorSwapConsidersUnsupportedCombosOnEitherList(bool before, bool after, SwapVerdict expected)
+    {
+        var current = List("Current", Blank);
+        var tutor = new GoldfishCard { Name = "Tutor" };
+        var variant = List("Swap", tutor, new CardSwap(Blank.Name, tutor.Name),
+            "Search your library for a card, put it into your hand, then shuffle.");
+        var combo = new GoldfishSkippedCombo([Commander.Name], "No supported payoff") { NoSupportedPayoff = true };
+
+        var report = Assert.Single(Run(current with { SkippedCombos = before ? [combo] : [] },
+            [variant with { SkippedCombos = after ? [combo] : [] }]).Variants);
+
+        Assert.Equal(expected, report.Answer.Verdict);
+    }
+
+    [Fact]
+    public void LandSearchRampDoesNotCountAsTutor()
+    {
+        var current = List("Current", Blank) with
+        {
+            SkippedCombos = [new GoldfishSkippedCombo([Commander.Name], "No supported payoff") { NoSupportedPayoff = true }]
+        };
+        var ramp = new GoldfishCard { Name = "Ramp" };
+        var variant = List("Swap", ramp, new CardSwap(Blank.Name, ramp.Name),
+            "Search your library for a Forest card, put that card onto the battlefield, then shuffle.");
+
+        Assert.Equal(SwapVerdict.NoRealDifference, Assert.Single(Run(current, [variant]).Variants).Answer.Verdict);
+    }
+
+    [Fact]
+    public void ApproximateCardsContributeUnreadLinesToAnswer()
+    {
+        var approximate = new GoldfishCard
+        {
+            Name = "Approximate",
+            Lines = [new("Draw cards.", GoldfishLineStatus.Approximate), new("Unread gameplay text.", GoldfishLineStatus.Unread)]
+        };
+        var current = List("Current", approximate);
+        var variant = List("Swap", Blank, new CardSwap(approximate.Name, Blank.Name));
+
+        var answer = Assert.Single(Run(current, [variant]).Variants).Answer;
+
+        Assert.Contains("Not read on Approximate: Unread gameplay text.", answer.GivesUp);
+    }
+
+    [Fact]
+    public void ApproximateSwapChecksUnfavourableRangeWhileExactSwapSkipsIt()
+    {
+        var drain = new GoldfishCard
+        {
+            Name = "Drain",
+            IsModelled = true,
+            Effects = [new(EffectKind.OpponentLifeLoss, Trigger.Resolution, 10)]
+        };
+        var approximate = drain with
+        {
+            Lines = [new("Each opponent loses life.", GoldfishLineStatus.Approximate)],
+            Effects = [drain.Effects[0] with { Approximation = new(10, null, 0, 1, 0, 10) }]
+        };
+        var current = List("Current", Blank);
+        var exactVariant = List("Exact", drain, new CardSwap(Blank.Name, drain.Name));
+        var approximateVariant = List("Approximate", approximate, new CardSwap(Blank.Name, drain.Name));
+
+        var report = Run(current, [exactVariant, approximateVariant]);
+
+        Assert.Equal(SwapVerdict.Change, report.Variants[0].Answer.Verdict);
+        Assert.Equal(SwapVerdict.CannotTell, report.Variants[1].Answer.Verdict);
+        Assert.Contains(report.Variants[1].Answer.Reasons, reason => reason.Contains("less favourable", StringComparison.Ordinal));
+        var result = new SwapTestResult(report.HeadlineTurn, report.OpponentDelay,
+            new Dictionary<string, SwapDifference>(), new Dictionary<string, SwapMeasurement>());
+        Assert.Null(SwapTestRunner.ConfirmUnfavourable(current.Deck, exactVariant, result,
+            Bracket, Seed, GamesPerBatch, default));
+        var unfavourable = Assert.IsType<SwapMeasurement>(SwapTestRunner.ConfirmUnfavourable(
+            current.Deck, approximateVariant, result, Bracket, Seed, GamesPerBatch, default));
+        Assert.Null(unfavourable.Before);
+        Assert.Null(unfavourable.After);
+        Assert.All(report.Variants, variant => Assert.DoesNotContain(variant.Answer.Reasons,
+            reason => reason.StartsWith("Wins by turn", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void SixDistinctSwapsLeaveExactlyOneUnconfirmed()
+    {
+        var current = List("Current", Blank);
+        var variants = Enumerable.Range(1, 6).Select(index =>
+            List($"Swap {index}", new GoldfishCard { Name = $"Card {index}" }, new CardSwap(Blank.Name, $"Card {index}")))
+            .ToArray();
+
+        var reports = Run(current, variants).Variants;
+
+        Assert.Equal(6, reports.Count);
+        var unconfirmed = Assert.Single(reports, report => report.Answer.Verdict == SwapVerdict.NotConfirmed);
+        Assert.Null(unconfirmed.Measurement);
+        Assert.Equal(5, reports.Count(report => report.Measurement is not null));
+    }
+
+    [Fact]
+    public void CancelledRunThrows()
+    {
+        var current = List("Current", Blank);
+        var variant = List("Swap", Blank, new CardSwap(Blank.Name, Blank.Name));
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            Runner.Run(new(current, [variant], []), Bracket, Seed, GamesPerBatch, GamesPerBatch, cancellationToken: new CancellationToken(true)));
+    }
+
+    private static SwapTestReport Run(PreparedVariant current, IReadOnlyList<PreparedVariant> variants,
+        IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? corrections = null) =>
+        Runner.Run(new(current, variants, []), Bracket, Seed, GamesPerBatch, GamesPerBatch, corrections);
+
+    private static PreparedVariant List(string id, GoldfishCard card, CardSwap? swap = null, string oracle = "") =>
+        new(id, swap is null ? [] : [swap],
+            [
+                new() { Card = new() { Name = Commander.Name, TypeLine = "Legendary Creature" }, Quantity = 1, IsCommander = true },
+                new() { Card = new() { Name = card.Name, TypeLine = "Sorcery", OracleText = oracle }, Quantity = 60 }
+            ],
+            new GoldfishDeck([Commander], Enumerable.Repeat(card, 60).ToArray(), []), []);
+
+    private sealed class FloorResolver : ICutLabFloorResolver
+    {
+        public IReadOnlyList<CutLabResolvedFloor> Resolve(CutLabState state, double commanderManaValue,
+            IReadOnlyList<string> commanderNames) => [];
+    }
+}

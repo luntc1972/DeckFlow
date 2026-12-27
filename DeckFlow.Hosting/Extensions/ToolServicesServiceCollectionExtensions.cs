@@ -97,6 +97,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<IGoldfishPodService, GoldfishPodService>();
         services.AddScoped<IGoldfishSwapService, GoldfishSwapService>();
         services.AddScoped<ISwapInteractionService, SwapInteractionService>();
+        services.AddScoped<ISwapTestRunner, SwapTestRunner>();
 
         return services;
     }

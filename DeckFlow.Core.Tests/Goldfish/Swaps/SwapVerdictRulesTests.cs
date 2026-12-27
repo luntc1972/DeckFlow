@@ -174,7 +174,7 @@ public sealed class SwapVerdictRulesTests
         var evidence = Evidence([Removal("Kellan")], [Card("New")], Measurement(.02));
         var answer = SwapVerdictRules.Decide(evidence);
         Assert.Equal(SwapVerdict.FasterYourCall, answer.Verdict);
-        Assert.Contains(answer.GivesUp, reason => reason.Contains("artifact removal"));
+        Assert.Contains("Artifact removal from Kellan.", answer.GivesUp);
     }
 
     [Theory]

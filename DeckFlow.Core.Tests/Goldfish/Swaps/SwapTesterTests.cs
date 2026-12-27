@@ -120,18 +120,26 @@ public sealed class SwapTesterTests
     public void HealthEqualsASingleGoldfishRun()
     {
         var deck = AttackerDeck(20);
-        var result = Measure(deck, [new("same", deck)]);
+        SwapVariant[] variants = [new("slower", AttackerDeck(5)), new("blank", NoWinDeck())];
+        var result = Measure(deck, variants);
         int delay = Assert.IsType<int>(result.OpponentDelay);
         var options = new GoldfishOptions { Health = true, Games = 100, Brackets = [Bracket], RivalDelay = delay, Seed = Seed };
 
         var report = GoldfishSimulator.Run(deck, options);
-        var measurement = result.Confirmed["same"];
         Assert.NotNull(report.Health);
-        Assert.Equal(Snapshot(report.Health), Snapshot(measurement.Before));
-        Assert.Equal(report.Solo.Games, measurement.SoloBefore.Games);
-        Assert.Equal(report.Solo.Wins, measurement.SoloBefore.Wins);
-        Assert.Equal(report.Solo.CumulativeWins.Select(rate => Math.Round(rate * report.Solo.Games)),
-            measurement.SoloBefore.CumulativeWins);
+        Assert.Equal(variants.Length, result.Confirmed.Count);
+        foreach (var variant in variants)
+        {
+            var measurement = result.Confirmed[variant.Id];
+            var variantReport = GoldfishSimulator.Run(variant.Deck, options);
+            Assert.NotNull(variantReport.Health);
+            Assert.Equal(Snapshot(report.Health), Snapshot(measurement.Before));
+            Assert.Equal(Snapshot(variantReport.Health), Snapshot(measurement.After));
+            Assert.Equal(report.Solo.Games, measurement.SoloBefore.Games);
+            Assert.Equal(report.Solo.Wins, measurement.SoloBefore.Wins);
+            Assert.Equal(report.Solo.CumulativeWins.Select(rate => Math.Round(rate * report.Solo.Games)),
+                measurement.SoloBefore.CumulativeWins);
+        }
     }
 
     [Fact]

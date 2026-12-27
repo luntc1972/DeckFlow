@@ -994,7 +994,7 @@ public sealed class GoldfishToolTests
         Types = GoldfishCard.CardType.Land,
     };
 
-    private static string ApproximateReading(string line) => $$"""
+    internal static string ApproximateReading(string line) => $$"""
         {"card":"Combo Piece","line":"{{line}}","outcome":"approximate","reason":"Estimated value.",
          "effects":[{"kind":"draw","trigger":"resolution","amount":1.3}]}
         """;
@@ -1051,7 +1051,7 @@ public sealed class GoldfishToolTests
     private static string Warning(JsonDocument json) =>
         Assert.Single(json.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
 
-    private sealed class Fixture : IDisposable, IDeckEntryLoader, IScryfallCardResolver, ICommanderSpellbookService, IMechanicLookupService
+    internal sealed class Fixture : IDisposable, IDeckEntryLoader, IScryfallCardResolver, ICommanderSpellbookService, ICompleteComboLookup, IMechanicLookupService
     {
         private static readonly ScryfallCard Commander = new(
             "Test Commander", "{0}", "Legendary Creature — Fish", null, "0", "1", [], [], null, null, null);
@@ -1065,6 +1065,8 @@ public sealed class GoldfishToolTests
         public string DataDirectory { get; } = Directory.CreateTempSubdirectory("goldfish-tests-").FullName;
         public string SavedPath => Path.Combine(DataDirectory, "goldfish-card-readings.json");
         public bool PrepareOnly { get; init; }
+        public IGoldfishSwapService? SwapService { get; init; }
+        public ISwapTestRunner? SwapRunner { get; init; }
         public GoldfishLearnSettings? LearnSettings { get; init; }
         public bool NameCommandersBySource { get; init; }
         public string? TableFailure { get; init; }
@@ -1088,6 +1090,12 @@ public sealed class GoldfishToolTests
 
         public async Task<int> InvokeAsync(string arguments = "", int? games = 100, string deckArguments = "--deck -")
         {
+            string gameOption = games is int count ? $"--games {count}" : "";
+            return await InvokeToolAsync($"goldfish --knowledge-source local {deckArguments} {gameOption} {arguments}");
+        }
+
+        public async Task<int> InvokeToolAsync(string arguments)
+        {
             _stdout.GetStringBuilder().Clear();
             _stderr.GetStringBuilder().Clear();
             using var stdin = new StringReader("60 Island");
@@ -1096,8 +1104,7 @@ public sealed class GoldfishToolTests
                 AgentToolCommands.Build(BuildHost, (_, _) => Task.CompletedTask,
                     name => name == "MTG_DATA_DIR" ? DataDirectory : null, _stdout, _stderr, stdin),
             };
-            string gameOption = games is int count ? $"--games {count}" : "";
-            return await root.InvokeAsync($"tool goldfish --knowledge-source local {deckArguments} {gameOption} {arguments}");
+            return await root.InvokeAsync($"tool {arguments}");
         }
 
         public Task<MechanicLookupResult> LookupAsync(string mechanicName, CancellationToken cancellationToken = default)
@@ -1125,7 +1132,20 @@ public sealed class GoldfishToolTests
             services.AddSingleton<IDeckEntryLoader>(this);
             services.AddSingleton<IScryfallCardResolver>(this);
             services.AddSingleton<ICommanderSpellbookService>(this);
+            services.AddMemoryCache();
+            services.AddSingleton<ICompleteComboLookup>(this);
+            services.AddSingleton<IFeatureFlagCache>(new DeckFlow.CLI.Agent.AgentCommandFeatureFlags(new Dictionary<string, bool>()));
             services.AddSingleton<IMechanicLookupService>(this);
+            if (SwapService is not null)
+            {
+                services.AddSingleton(SwapService);
+            }
+
+            if (SwapRunner is not null)
+            {
+                services.AddSingleton(SwapRunner);
+            }
+
             if (PrepareOnly || LearnSettings is not null)
             {
                 services.AddSingleton<IGoldfishPodService>(provider =>
@@ -1219,6 +1239,11 @@ public sealed class GoldfishToolTests
             SpellbookEntries = entries;
             return Task.FromResult(SpellbookResult);
         }
+
+        public async Task<CommanderSpellbookResult?> FindAllCombosAsync(
+            IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default) =>
+            await FindCombosAsync(entries, cancellationToken)
+            ?? new CommanderSpellbookResult([], []) { IncludedComboScanComplete = true };
 
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

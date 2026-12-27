@@ -35,7 +35,7 @@ public sealed class SwapReasonTests
         Assert.Collection(answer.GivesUp,
             floor => Assert.Contains("targeted interaction", floor),
             answerLost => Assert.Contains("artifact removal", answerLost),
-            uncovered => Assert.Equal("You give up artifact removal from Old.", uncovered),
+            uncovered => Assert.Equal("Artifact removal from Old.", uncovered),
             unread => Assert.Contains("Not read on Old: Draw a card.", unread),
             historic => Assert.Contains("historic", historic));
     }
@@ -130,12 +130,13 @@ public sealed class SwapReasonTests
     }
 
     [Theory]
-    [InlineData(.02, "Wins by turn 8 changed by +2 points (margin 0.4).")]
-    [InlineData(0, "Wins by turn 8 changed by 0 points (margin 0.4).")]
-    public void HeadlineNamesTurnAndMarginEvenAtZero(double mean, string expected)
+    [InlineData(.02)]
+    [InlineData(0)]
+    public void HeadlineIsNotRepeatedInReasons(double mean)
     {
         var evidence = Evidence([Card("Old")], [Card("New")], Measurement(mean, .004)) with { HeadlineTurn = 8 };
-        Assert.Contains(expected, SwapVerdictRules.Decide(evidence).Reasons);
+        Assert.DoesNotContain(SwapVerdictRules.Decide(evidence).Reasons,
+            reason => reason.StartsWith("Wins by turn", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -156,13 +157,24 @@ public sealed class SwapReasonTests
     }
 
     [Fact]
+    public void GivesUpJoinsSeveralKindsOfRemoval()
+    {
+        var removed = Removal("Kellan, Inquisitive Prodigy",
+            InteractionTarget.Creature | InteractionTarget.Artifact | InteractionTarget.Enchantment);
+        var answer = SwapVerdictRules.Decide(Evidence([removed], [Card("New")], Measurement(.02)));
+
+        Assert.Equal("Creature removal, artifact removal and enchantment removal from Kellan, Inquisitive Prodigy.",
+            Assert.Single(answer.GivesUp));
+    }
+
+    [Fact]
     public void GivesUpNamesOnlyTheRemovalWithoutItsOwnReplacement()
     {
         var broad = Removal("New broad", InteractionTarget.Artifact | InteractionTarget.Creature);
         var evidence = Evidence([Removal("Old artifact"), Removal("Old creature", InteractionTarget.Creature)], [broad, Card("New")]);
         var answer = SwapVerdictRules.Decide(evidence);
         Assert.Equal(SwapVerdict.YourCall, answer.Verdict);
-        Assert.Equal("You give up creature removal from Old creature.", Assert.Single(answer.GivesUp));
+        Assert.Equal("Creature removal from Old creature.", Assert.Single(answer.GivesUp));
     }
 
     private static GoldfishHealth Health(double? lowMana, double? wrongColors, double? cardsSeen) =>

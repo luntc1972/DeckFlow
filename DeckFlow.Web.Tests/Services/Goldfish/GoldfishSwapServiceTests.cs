@@ -125,7 +125,6 @@ public sealed class GoldfishSwapServiceTests
 
     /// <summary>Checks that invalid swap requests name the card implicated in the error.</summary>
     [Theory]
-    [InlineData("Other", "Candidate", null, false, "Other", "not in the deck")]
     [InlineData("Commander", "Candidate", null, false, "Commander", "commander")]
     [InlineData("Pièce", "Candidate", "piece", false, "Pièce", "keep list")]
     [InlineData("Pièce", "anchor", null, false, "Anchor", "already in the deck")]
@@ -143,6 +142,49 @@ public sealed class GoldfishSwapServiceTests
 
         Assert.Contains($"'{cardName}'", error.Message);
         Assert.Contains(reason, error.Message);
+    }
+
+    /// <summary>Checks deck-only suggestions for outgoing and keep names before combo lookup.</summary>
+    [Theory]
+    [InlineData("Piècce", null, "'Piècce' is not in the deck. Did you mean 'Pièce'?")]
+    [InlineData("Pièce", "Anchorr", "'Anchorr' is not in the deck. Did you mean 'Anchor'?")]
+    [InlineData("Xyzzy", null, "'Xyzzy' is not in the deck.")]
+    [InlineData("Other", null, "'Other' is not in the deck.")]
+    public async Task RejectsUnknownDeckNamesBeforeComboLookup(string outgoing, string? keep, string message)
+    {
+        var fixture = new Fixture { Combos = null };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new(outgoing, "Candidate")]], keep is null ? [] : [keep]));
+
+        Assert.Equal(message, error.Message);
+        Assert.Empty(fixture.ComboRequests);
+    }
+
+    /// <summary>Checks that the keep list protects a split card identified by its front face.</summary>
+    [Fact]
+    public async Task KeepResolvesByFrontFace()
+    {
+        var fixture = new Fixture { IncludeTwoFacedCard = true };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new("Front // Back", "Candidate")]], ["fRoNt"]));
+
+        Assert.Equal("Card 'Front // Back' is on the keep list.", error.Message);
+        Assert.Empty(fixture.ComboRequests);
+    }
+
+    /// <summary>Checks duplicate variant IDs after aliases have been resolved.</summary>
+    [Fact]
+    public async Task RejectsDuplicateResolvedVariantsBeforeComboLookup()
+    {
+        var fixture = new Fixture();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new("Pièce", "Front // Back")], [new("piece", "front")]]));
+
+        Assert.Equal("The swap 'Pièce > Front // Back' is listed twice.", error.Message);
+        Assert.Empty(fixture.ComboRequests);
     }
 
     /// <summary>Checks the exact error when the combo lookup is unavailable.</summary>
@@ -207,6 +249,7 @@ public sealed class GoldfishSwapServiceTests
 
         public CommanderSpellbookResult? Combos { get; init; } = new([], []);
         public bool IncludeUnknown { get; init; }
+        public bool IncludeTwoFacedCard { get; init; }
         public ScryfallCard? FallbackCard { get; init; }
         public List<string> FallbackRequests { get; } = [];
         public List<string[]> CollectionRequests { get; } = [];
@@ -228,6 +271,11 @@ public sealed class GoldfishSwapServiceTests
             if (IncludeUnknown)
             {
                 entries.Add(Entry("Unknown"));
+            }
+
+            if (IncludeTwoFacedCard)
+            {
+                entries.Add(Entry("Front // Back"));
             }
 
             return Task.FromResult(new DeckSourceLoadResult(entries, null));

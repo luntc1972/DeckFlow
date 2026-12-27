@@ -5,8 +5,8 @@ public static class SwapTester
 {
     private const int Batches = 20;
     private const int ScreenFirstGame = 1_000_000;
-    private const int ScreenGamesPerBatch = 200;
-    private const int ConfirmGamesPerBatch = 500;
+    internal const int ScreenGamesPerBatch = 200;
+    internal const int ConfirmGamesPerBatch = 500;
     private const int MaximumDelay = 8;
 
     /// <summary>Screens every variant and confirms up to five on a separate set of games.</summary>
@@ -60,11 +60,11 @@ public static class SwapTester
     }
 
     internal static SwapMeasurement Confirm(GoldfishDeck current, SwapVariant variant, int headlineTurn, int? delay,
-        int bracket, int seed, CancellationToken ct) =>
-        Confirm(current, [variant], headlineTurn, delay, PodProfile.ForBracket(bracket), seed, ConfirmGamesPerBatch, ct)[variant.Id];
+        int bracket, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth) =>
+        Confirm(current, [variant], headlineTurn, delay, PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth)[variant.Id];
 
     private static Dictionary<string, SwapMeasurement> Confirm(GoldfishDeck current, SwapVariant[] variants, int headlineTurn,
-        int? delay, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct)
+        int? delay, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth = true)
     {
         var confirmed = new Dictionary<string, SwapMeasurement>(StringComparer.Ordinal);
         if (variants.Length == 0)
@@ -78,40 +78,47 @@ public static class SwapTester
         GoldfishDeck[] decks = [current, .. variants.Select(variant => variant.Deck)];
         var solo = MeasureBatches(decks, null, [0], seed, 0, gamesPerBatch, ct);
         var pods = MeasureBatches(decks, profile, delays, seed, 0, gamesPerBatch, ct);
-        var healthOptions = new GoldfishOptions
+        var health = new GoldfishHealth?[decks.Length];
+        if (includeHealth)
         {
-            Health = true,
-            Games = Batches * gamesPerBatch,
-            Seed = seed,
-            Brackets = delay.HasValue ? [profile.Bracket] : [],
-            RivalDelay = delay,
-        };
-        var before = GoldfishSimulator.Run(current, healthOptions, ct).Health;
+            var healthOptions = new GoldfishOptions
+            {
+                Health = true,
+                Games = Batches * gamesPerBatch,
+                Seed = seed,
+                Brackets = delay.HasValue ? [profile.Bracket] : [],
+                RivalDelay = delay,
+            };
+            Parallel.For(0, decks.Length, CreateParallelOptions(ct), index =>
+            {
+                health[index] = GoldfishSimulator.Run(decks[index], healthOptions, ct).Health;
+            });
+        }
         var soloBefore = Pool(solo[0]);
         for (int i = 0; i < variants.Length; i++)
         {
-            var after = GoldfishSimulator.Run(variants[i].Deck, healthOptions, ct).Health;
             var opponents = delays.Select((rivalDelay, index) =>
                 (rivalDelay, Difference(pods[index], pods[(i + 1) * delays.Length + index], pod => pod.WinRate))).ToArray();
             var soloAfter = solo[i + 1];
             confirmed.Add(variants[i].Id, new SwapMeasurement(
                 Difference(solo[0], soloAfter, pod => pod.CumulativeWins[headlineTurn - 1]),
-                Difference(solo[0], soloAfter, CappedWinTurn), opponents, before, after, soloBefore, Pool(soloAfter)));
+                Difference(solo[0], soloAfter, CappedWinTurn), opponents, health[0], health[i + 1], soloBefore, Pool(soloAfter)));
         }
 
         return confirmed;
     }
 
+    private static ParallelOptions CreateParallelOptions(CancellationToken ct) => new()
+    {
+        CancellationToken = ct,
+        MaxDegreeOfParallelism = Math.Max(1, (int)(Environment.ProcessorCount * 2L / 3)),
+    };
+
     private static PodResult[][] MeasureBatches(GoldfishDeck[] decks, PodProfile? profile, int[] delays, int seed,
         int firstGame, int gamesPerBatch, CancellationToken ct)
     {
         var results = Enumerable.Range(0, decks.Length * delays.Length).Select(_ => new PodResult[Batches]).ToArray();
-        var parallel = new ParallelOptions
-        {
-            CancellationToken = ct,
-            MaxDegreeOfParallelism = Math.Max(1, (int)(Environment.ProcessorCount * 2L / 3)),
-        };
-        Parallel.For(0, results.Length * Batches, parallel, index =>
+        Parallel.For(0, results.Length * Batches, CreateParallelOptions(ct), index =>
         {
             int setting = index / Batches;
             int batch = index % Batches;

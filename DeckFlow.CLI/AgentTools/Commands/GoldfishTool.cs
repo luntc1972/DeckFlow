@@ -193,7 +193,7 @@ internal static class GoldfishTool
         return archetypes;
     }
 
-    private static string ReadDeckSource(string deck, TextReader stdin)
+    internal static string ReadDeckSource(string deck, TextReader stdin)
     {
         var input = AgentDeckInput.Parse(deck, stdin);
         return input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;

@@ -48,13 +48,39 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             return null;
         }
 
-        var keep = request.Keep.Select(name => Resolve(name)?.Name ?? name.Trim())
+        var orderedDeckNames = entries.Select(entry => entry.Card.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var deckNames = orderedDeckNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        string ResolveDeckName(string name)
+        {
+            if (index.TryResolve(name, out var card) && card is not null && deckNames.Contains(card.Name))
+            {
+                return card.Name;
+            }
+
+            var compare = CultureInfo.InvariantCulture.CompareInfo;
+            string normalized = CardNormalizer.Normalize(name);
+            foreach (string deckName in orderedDeckNames)
+            {
+                if (compare.Compare(normalized, CardNormalizer.Normalize(deckName), CompareOptions.IgnoreNonSpace) == 0)
+                {
+                    return deckName;
+                }
+            }
+
+            string? suggestion = ClosestCardName.Find(name, orderedDeckNames);
+            string message = $"'{name.Trim()}' is not in the deck.";
+            throw new InvalidOperationException(suggestion is null ? message : $"{message} Did you mean '{suggestion}'?");
+        }
+
+        var keep = request.Keep.Select(ResolveDeckName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var commanderColors = entries.Where(entry => entry.IsCommander)
             .SelectMany(entry => entry.Card.ColorIdentity ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var deckNames = entries.Select(entry => entry.Card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var incomingFallbacks = new Dictionary<string, ScryfallCardData?>(StringComparer.OrdinalIgnoreCase);
-        var variants = new List<(List<CardSwap> Swaps, IReadOnlyList<DeckCardEntry> Entries)>();
+        var variantIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var variants = new List<(string Id, List<CardSwap> Swaps, IReadOnlyList<DeckCardEntry> Entries)>();
         foreach (var variant in request.Variants)
         {
             var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -63,16 +89,9 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             var swaps = new List<CardSwap>();
             foreach (var swap in variant)
             {
-                string outName = Resolve(swap.Out)?.Name ?? swap.Out.Trim();
+                string outName = ResolveDeckName(swap.Out);
                 int position = entries.FindLastIndex(entry =>
                     string.Equals(entry.Card.Name, outName, StringComparison.OrdinalIgnoreCase));
-                if (position < 0)
-                {
-                    throw new InvalidOperationException($"Card '{outName}' is not in the deck.");
-                }
-
-                var outgoing = entries[position];
-                outName = outgoing.Card.Name;
                 if (entries.Any(entry => entry.IsCommander &&
                     string.Equals(entry.Card.Name, outName, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -125,7 +144,13 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                 replacements.Add(position, incoming);
             }
 
-            variants.Add((swaps, ApplyReplacements(entries, replacements)));
+            string id = string.Join("; ", swaps.Select(swap => $"{swap.Out} > {swap.In}"));
+            if (!variantIds.Add(id))
+            {
+                throw new InvalidOperationException($"The swap '{id}' is listed twice.");
+            }
+
+            variants.Add((id, swaps, ApplyReplacements(entries, replacements)));
         }
 
         var candidateNames = variants.SelectMany(variant => variant.Swaps).Select(swap => swap.In)
@@ -139,8 +164,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
 
         var current = Build("Current", [], entries, comboResult, index);
         var prepared = variants.Select(variant => Build(
-            string.Join("; ", variant.Swaps.Select(swap => $"{swap.Out} > {swap.In}")),
-            variant.Swaps, variant.Entries, comboResult, index)).ToArray();
+            variant.Id, variant.Swaps, variant.Entries, comboResult, index)).ToArray();
         return new PreparedSwapTest(current, prepared, warnings);
     }
 

@@ -17,6 +17,13 @@ public sealed class GoldfishCoverage
         var approximate = cards.Where(card => card.HasApproximateReading)
             .Select(card => (Card: card, Effects: card.Effects.Where(effect => effect.Approximation is not null).ToArray()))
             .ToArray();
+        var approximateUnread = approximate.Select(entry => entry.Card)
+            .Where(card => card.Lines.Any(line => line.NeedsReading))
+            .DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(card => new ApproximateUnreadCard(card.Name,
+                Array.AsReadOnly(card.Lines.Where(line => line.NeedsReading).ToArray())))
+            .ToArray();
+        ApproximateUnreadLines = approximateUnread.Length == 0 ? null : Array.AsReadOnly(approximateUnread);
         HasApproximateCards = approximate.Length > 0;
         int approximateCopies = approximate.Count(entry => !entry.Card.IsLand);
         ApproximateCopies = approximateCopies == 0 ? null : approximateCopies;
@@ -77,6 +84,15 @@ public sealed class GoldfishCoverage
     internal int PartlyReadCopies { get; }
 
     internal bool HasApproximateCards { get; }
+
+    /// <summary>Approximate cards with gameplay lines that still need reading.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ApproximateUnreadCard>? ApproximateUnreadLines { get; }
+
+    /// <summary>An approximate card and its unread lines.</summary>
+    /// <param name="Name">The card's name.</param>
+    /// <param name="Lines">The unread oracle lines.</param>
+    public sealed record ApproximateUnreadCard(string Name, IReadOnlyList<GoldfishOracleLine> Lines);
 
     /// <summary>Coverage breakdown and card reasons when approximate readings are in use.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

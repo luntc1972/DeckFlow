@@ -163,6 +163,7 @@ public sealed class AgentToolCommandsTests
     [InlineData("compare --deck-a missing-deck-input --deck-b missing-deck-input --bracket-a 3 --bracket-b 3")]
     [InlineData("diff --moxfield missing-deck-input --archidekt missing-deck-input")]
     [InlineData("bracket --deck missing-deck-input")]
+    [InlineData("swap-test --deck missing-deck-input --swap \"Island > Island\"")]
     public async Task Tool_WithoutKnowledge_Prod_ReachesInputValidationWithoutPreflight(string command)
     {
         using var fixture = new KnowledgeToolFixture { ApiKey = "unit-test-only" };

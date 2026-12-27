@@ -1,0 +1,32 @@
+using DeckFlow.Core.Goldfish.Swaps;
+using DeckFlow.Web.Services.Goldfish;
+
+namespace DeckFlow.CLI.AgentTools.Dto;
+
+internal sealed class SwapTestVariantData(SwapTestVariantReport variant, InteractionSummary before, int turn)
+{
+    public string Id { get; } = variant.Id;
+    public IReadOnlyList<CardSwap> Swaps { get; } = variant.Swaps;
+    public SwapVerdict Verdict { get; } = variant.Answer.Verdict;
+    public string VerdictLabel => Verdict switch
+    {
+        SwapVerdict.Change => "Change",
+        SwapVerdict.FasterYourCall => "Faster, your call",
+        SwapVerdict.YourCall => "Your call",
+        SwapVerdict.NoRealDifference => "No real difference",
+        SwapVerdict.Worse => "Worse",
+        SwapVerdict.CannotTell => "Can't tell",
+        SwapVerdict.NotConfirmed => "Not confirmed",
+        _ => throw new ArgumentOutOfRangeException(nameof(Verdict)),
+    };
+    public IReadOnlyList<string> Reasons { get; } = variant.Answer.Reasons;
+    public IReadOnlyList<string> GivesUp { get; } = variant.Answer.GivesUp;
+    public IReadOnlyList<string> Notes { get; } = variant.Answer.Notes;
+    public object ScreenedDifference { get; } = SwapTestData.Points(variant.Screened);
+    public SwapTestMeasurementData? Measurement { get; } = variant.Measurement is null ? null : new(variant.Measurement, turn);
+    public SwapTestInteractionData InteractionAfter { get; } = new(variant.Interaction);
+    public IReadOnlyList<SwapTestInteractionCardData> CountedCardsAdded { get; } =
+        SwapTestInteractionData.DescribeCards(SwapTestInteractionData.AddedCards(before, variant.Interaction));
+    public IReadOnlyList<SwapTestInteractionCardData> CountedCardsRemoved { get; } =
+        SwapTestInteractionData.DescribeCards(SwapTestInteractionData.AddedCards(variant.Interaction, before));
+}

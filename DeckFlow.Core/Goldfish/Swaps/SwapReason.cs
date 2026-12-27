@@ -16,7 +16,6 @@ internal static class SwapReason
     private static IEnumerable<string> Reasons(SwapEvidence evidence, SwapMeasurement measured, string reason)
     {
         yield return reason;
-        yield return $"Wins by turn {evidence.HeadlineTurn} changed by {Difference(measured.Headline)}.";
 
         if (evidence.Out.Concat(evidence.In).All(card => card.Interaction is null))
         {
@@ -113,8 +112,13 @@ internal static class SwapReason
                 jobs.Add("board wipes");
             if (removed.Jobs.HasFlag(InteractionJob.ProtectOwn))
                 jobs.Add("protection");
-            var description = jobs.Count == 0 ? "interaction" : string.Join(", ", jobs);
-            yield return $"You give up {description} from {removed.Name}.";
+            var description = jobs.Count switch
+            {
+                0 => "interaction",
+                1 => jobs[0],
+                _ => $"{string.Join(", ", jobs.Take(jobs.Count - 1))} and {jobs[^1]}",
+            };
+            yield return $"{char.ToUpperInvariant(description[0])}{description[1..]} from {removed.Name}.";
         }
 
         foreach (var card in evidence.Out.Where(card => card.UnreadLines.Count > 0))

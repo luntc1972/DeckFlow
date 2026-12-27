@@ -1,0 +1,310 @@
+using System.Text.Json;
+using DeckFlow.CLI.AgentTools.Commands;
+using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Goldfish.Swaps;
+using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Web.Services.Goldfish;
+using Xunit;
+using Fixture = DeckFlow.Core.Tests.AgentTools.GoldfishToolTests.Fixture;
+
+namespace DeckFlow.Core.Tests.AgentTools;
+
+public sealed class SwapTestToolTests
+{
+    [Theory]
+    [InlineData("--swap \"A > B\"", null, "[[\"A > B\"]]")]
+    [InlineData("--swap \"A > B; C > D\"", null, "[[\"A > B\",\"C > D\"]]")]
+    [InlineData("", """{"swaps":["C > D"]}""", "[[\"C > D\"]]")]
+    [InlineData("--swap \"A > B\" --swap \"E > F\"", """{"swaps":["C > D","G > H"]}""",
+        "[[\"A > B\"],[\"E > F\"],[\"C > D\"],[\"G > H\"]]")]
+    public async Task ParsesVariantsInInputOrder(string options, string? file, string expected)
+    {
+        var service = new RecordingSwapService();
+        using var fixture = new Fixture { SwapService = service };
+        string fileOption = file is null ? "" : await WriteSwapsFileAsync(fixture, file);
+        await AssertInputErrorAsync(fixture, $"{options} {fileOption}", "Recorded swap request.");
+        var request = Assert.Single(service.Requests);
+        var expectedVariants = JsonSerializer.Deserialize<string[][]>(expected)!;
+        Assert.Equal(expectedVariants.Length, request.Variants.Count);
+        for (int i = 0; i < expectedVariants.Length; i++)
+        {
+            Assert.Equal(expectedVariants[i].Select(pair =>
+            {
+                var names = pair.Split(" > ");
+                return (names[0], names[1]);
+            }), request.Variants[i].Select(pair => (pair.Out, pair.In)));
+        }
+    }
+
+    [Theory]
+    [InlineData("", null, "1 to 40")]
+    [InlineData("--swap \"A B\"", null, "' > '")]
+    [InlineData("--swap \"A>B\"", null, "' > '")]
+    [InlineData("--swap \"A > B > C\"", null, "exactly one")]
+    [InlineData("--swap \"A >  ; C > D\"", null, "non-blank")]
+    [InlineData("--swap \"A > B\" --bracket 2", null, "--bracket")]
+    [InlineData("--swap \"A > B\"", """{"typo":[]}""", "typo")]
+    [InlineData("--swap \"A > B\"", """{"tutors":[]}""", "tutors")]
+    [InlineData("--swap \"A > B\"", """{"interaction":{"A":{"typo":[]}}}""", "typo")]
+    [InlineData("--swap \"A > B\"", """{"interaction":{"A":{"jobs":["Draw"]}}}""", "Draw")]
+    [InlineData("--swap \"A > B\"", """{"interaction":{"A":{"jobs":[2]}}}""", "2")]
+    [InlineData("--swap \"A > B\"", """{"interaction":{"A":{"jobs":["2"]}}}""", "2")]
+    [InlineData("--swap \"A > B\"", """{"interaction":{"A":{"hits":["Player"]}}}""", "Player")]
+    [InlineData("--swap \"A > B\"", "{", "Cannot read swaps file")]
+    public async Task InputErrorsPrecedePreparation(string options, string? file, string message)
+    {
+        var service = new RecordingSwapService();
+        using var fixture = new Fixture { SwapService = service };
+        string fileOption = file is null ? "" : await WriteSwapsFileAsync(fixture, file);
+        await AssertInputErrorAsync(fixture, $"{options} {fileOption}", message);
+        Assert.Empty(service.Requests);
+        Assert.Empty(fixture.LoadedSources);
+    }
+
+    [Fact]
+    public async Task RejectsFortyOneVariantsBeforePreparation()
+    {
+        var service = new RecordingSwapService();
+        using var fixture = new Fixture { SwapService = service };
+        await AssertInputErrorAsync(fixture, string.Join(" ", Enumerable.Repeat("--swap \"A > B\"", 41)), "1 to 40");
+        Assert.Empty(service.Requests);
+    }
+
+    [Fact]
+    public async Task MissingFileNamesPathBeforePreparation()
+    {
+        var service = new RecordingSwapService();
+        using var fixture = new Fixture { SwapService = service };
+        string path = Path.Combine(fixture.DataDirectory, "missing.json");
+        await AssertInputErrorAsync(fixture, $"--swap \"A > B\" --swaps-file \"{path}\"", "missing.json");
+        Assert.Empty(service.Requests);
+    }
+
+    [Fact]
+    public async Task SelfSwapReportsNoRealDifferenceAndZeros()
+    {
+        using var fixture = new Fixture();
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Island > Island\""));
+        using var result = fixture.ReadResult();
+        var variant = FirstVariant(Data(result));
+        Assert.Equal("NoRealDifference", variant.GetProperty("verdict").GetString());
+        var measurement = variant.GetProperty("measurement");
+        Assert.Equal(0d, measurement.GetProperty("differencePercentagePoints").GetDouble());
+        Assert.Equal(0d, measurement.GetProperty("marginPercentagePoints").GetDouble());
+        var packet = result.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains($"Wins by turn {Data(result).GetProperty("headlineTurn").GetInt32()}:", packet);
+        Assert.DoesNotContain("changed by", packet);
+        Assert.Contains(fixture.SpellbookEntries, entry => entry.Name == "Island");
+        Assert.Equal(measurement.GetProperty("currentWinPercent").GetDouble(), measurement.GetProperty("variantWinPercent").GetDouble());
+    }
+
+    [Fact]
+    public async Task CurrentListMatchesGoldfishTool()
+    {
+        using var fixture = new Fixture
+        {
+            Payoff = new ScryfallCard("Fast Finisher", "{0}", "Creature — Fish", "Haste", "20", "20", [], [], null, null, null),
+        };
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Island > Island\" --bracket 4 --seed 1"));
+        using var swapResult = fixture.ReadResult();
+        var swapData = Data(swapResult);
+        int turn = swapData.GetProperty("headlineTurn").GetInt32();
+        double current = FirstVariant(swapData).GetProperty("measurement").GetProperty("currentWinPercent").GetDouble();
+        Assert.True(current > 0);
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket 4 --seed 1", games: 10_000));
+        using var goldfish = fixture.ReadResult();
+        double solo = Data(goldfish).GetProperty("solo").GetProperty("cumulativeWins")[turn - 1].GetDouble();
+        Assert.Equal(100 * solo, current, precision: 9);
+    }
+
+    [Fact]
+    public async Task TrustCheckListsUnreadLinesOfApproximateCards()
+    {
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            ComboOracleText = "Mark the first signal.\nMark the second signal.",
+            SwapRunner = new ScreenOnlyRunner()
+        };
+        await SaveApproximateReadingAsync(fixture);
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Combo Piece > Combo Piece\""));
+        using var result = fixture.ReadResult();
+        var trust = Data(result).GetProperty("trustCheck");
+        var card = Assert.Single(trust.GetProperty("coverage").GetProperty("approximateUnreadLines").EnumerateArray());
+        Assert.Equal("Combo Piece", card.GetProperty("name").GetString());
+        Assert.Equal("Mark the second signal.", card.GetProperty("lines")[0].GetProperty("text").GetString());
+        var swapped = Assert.Single(trust.GetProperty("swappedCards").EnumerateArray());
+        Assert.Equal("Mark the second signal.", swapped.GetProperty("unreadLines")[0].GetProperty("text").GetString());
+        var packet = result.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains("Cards with approximate readings (1):", packet);
+        Assert.Contains("  Combo Piece. Still unread: Mark the second signal.", packet);
+    }
+
+    [Fact]
+    public async Task ReadingsFileIsUnchanged()
+    {
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            ComboOracleText = "Mark the first signal.",
+            SwapRunner = new ScreenOnlyRunner()
+        };
+        await SaveApproximateReadingAsync(fixture);
+        byte[] before = await File.ReadAllBytesAsync(fixture.SavedPath);
+        File.SetLastWriteTimeUtc(fixture.SavedPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var timestamp = File.GetLastWriteTimeUtc(fixture.SavedPath);
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Combo Piece > Combo Piece\""));
+        using var result = fixture.ReadResult();
+        Assert.Equal(1, Data(result).GetProperty("trustCheck").GetProperty("coverage").GetProperty("approximateCopies").GetInt32());
+        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.SavedPath));
+        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(fixture.SavedPath));
+    }
+
+    [Fact]
+    public async Task NoAiCardsIgnoresSavedReadings()
+    {
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            ComboOracleText = "Mark the first signal.",
+            SwapRunner = new ScreenOnlyRunner()
+        };
+        await SaveApproximateReadingAsync(fixture);
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Combo Piece > Combo Piece\" --no-ai-cards"));
+        using var result = fixture.ReadResult();
+        var card = Assert.Single(Data(result).GetProperty("trustCheck").GetProperty("swappedCards").EnumerateArray());
+        Assert.Equal("None", card.GetProperty("readingStatus").GetString());
+        Assert.False(card.GetProperty("approximate").GetBoolean());
+    }
+
+    [Fact]
+    public async Task TextStartsWithTheVerdictAndOmitsUnconfirmedPercentages()
+    {
+        using var fixture = new Fixture { SwapRunner = new ScreenOnlyRunner() };
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Island > Island\""));
+        using var result = fixture.ReadResult();
+        string packet = result.RootElement.GetProperty("packet").GetString()!;
+        Assert.StartsWith("Not confirmed: Island > Island", packet);
+        Assert.Contains("Only screened", packet);
+        Assert.DoesNotContain("%", packet);
+        Assert.Equal(JsonValueKind.Null, FirstVariant(Data(result)).GetProperty("measurement").ValueKind);
+    }
+
+    [Fact]
+    public void TrustCheckGroupsApproximateCardsAndPunctuatesSkippedCombos()
+    {
+        var first = new GoldfishCard
+        {
+            Name = "First, the Reader",
+            Lines = [new("An approximate line.", GoldfishLineStatus.Approximate)],
+        };
+        var second = first with { Name = "Second Reader" };
+        var unread = new GoldfishCard
+        {
+            Name = "Unread Card",
+            Lines = [new("An unread line.", GoldfishLineStatus.Unread)],
+        };
+        var deck = new GoldfishDeck([first], [second, unread, .. Enumerable.Repeat(new GoldfishCard { Name = "Island" }, 58)], []);
+        var current = new PreparedVariant("Current", [], [], deck,
+            [new([first.Name, second.Name], "No supported payoff.")]);
+        var interaction = new InteractionSummary([], new Dictionary<InteractionJob, int>(),
+            new Dictionary<InteractionTarget, int>(), 0, 0, new Dictionary<string, int>(), [first.Name, second.Name]);
+        var packet = SwapTestText.Format(new SwapTestData(new(current, [], []), new(8, null, interaction, []), 3, 1));
+
+        Assert.Contains("Cards with unread text (1): Unread Card", packet);
+        Assert.Contains($"Cards with approximate readings (2):{Environment.NewLine}  First, the Reader; Second Reader", packet);
+        Assert.Contains("Combos the simulator can't win with (1):", packet);
+        Assert.Contains("First, the Reader + Second Reader: No supported payoff.", packet);
+        Assert.Contains("Unclear cards: First, the Reader; Second Reader", packet);
+    }
+
+    [Fact]
+    public async Task OwnerCorrectionChangesCountsAndIsMarked()
+    {
+        using var fixture = new Fixture { IncludeComboPiece = true };
+        string file = await WriteSwapsFileAsync(fixture,
+            """{"swaps":["Combo Piece > Combo Piece"],"interaction":{"Cómbó Piece":{"jobs":["removeone"],"hits":["creature"]}}}""");
+        Assert.Equal(0, await InvokeAsync(fixture, file));
+        using var result = fixture.ReadResult();
+        var interaction = Data(result).GetProperty("interaction");
+        Assert.Equal(1, interaction.GetProperty("counts").GetProperty("RemoveOne").GetInt32());
+        var card = Assert.Single(interaction.GetProperty("cards").EnumerateArray());
+        Assert.Equal("Combo Piece", card.GetProperty("name").GetString());
+        Assert.True(card.GetProperty("fromOwner").GetBoolean());
+        Assert.Equal("Creature", card.GetProperty("hits")[0].GetString());
+    }
+
+    [Fact]
+    public async Task CorrectionForAbsentCardIsAnInputError()
+    {
+        using var fixture = new Fixture();
+        string file = await WriteSwapsFileAsync(fixture,
+            """{"swaps":["Island > Island"],"interaction":{"Plains":{"jobs":[]}}}""");
+        await AssertInputErrorAsync(fixture, file, "Interaction card 'Plains'");
+    }
+
+    [Theory]
+    [InlineData("--swap \"Islond > Island\"", "Did you mean 'Island'?")]
+    [InlineData("--swap \"Island > Island\" --swap \"Island > Island\"", "The swap 'Island > Island' is listed twice.")]
+    public async Task NameAndDuplicateErrorsReachTheUser(string options, string message)
+    {
+        using var fixture = new Fixture();
+        await AssertInputErrorAsync(fixture, options, message);
+    }
+
+    private static Task<int> InvokeAsync(Fixture fixture, string options) =>
+        fixture.InvokeToolAsync($"swap-test --knowledge-source local --deck - {options}");
+
+    private static async Task AssertInputErrorAsync(Fixture fixture, string options, string message)
+    {
+        Assert.Equal(4, await InvokeAsync(fixture, options));
+        using var result = fixture.ReadResult();
+        var error = result.RootElement.GetProperty("error");
+        Assert.Equal("input", error.GetProperty("code").GetString());
+        Assert.Contains(message, error.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<string> WriteSwapsFileAsync(Fixture fixture, string json)
+    {
+        string path = Path.Combine(fixture.DataDirectory, "swaps.json");
+        await File.WriteAllTextAsync(path, json);
+        return $"--swaps-file \"{path}\"";
+    }
+
+    private static async Task SaveApproximateReadingAsync(Fixture fixture)
+    {
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, $"[{GoldfishToolTests.ApproximateReading("Mark the first signal.")}]");
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        Assert.True(File.Exists(fixture.SavedPath));
+    }
+
+    private static JsonElement Data(JsonDocument result) => result.RootElement.GetProperty("data");
+
+    private static JsonElement FirstVariant(JsonElement data) => data.GetProperty("variants")[0];
+
+    private sealed class RecordingSwapService : IGoldfishSwapService
+    {
+        public List<SwapRequest> Requests { get; } = [];
+
+        public Task<PreparedSwapTest> PrepareAsync(SwapRequest request, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            throw new InvalidOperationException("Recorded swap request.");
+        }
+    }
+
+    private sealed class ScreenOnlyRunner : ISwapTestRunner
+    {
+        public SwapTestReport Run(PreparedSwapTest prepared, int bracket, int seed,
+            IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? ownerCorrections = null,
+            CancellationToken cancellationToken = default)
+        {
+            var interaction = new InteractionSummary([], Enum.GetValues<InteractionJob>().ToDictionary(job => job, _ => 0),
+                new Dictionary<InteractionTarget, int>(), 0, 0, new Dictionary<string, int>(), []);
+            return new(8, null, interaction, prepared.Variants.Select(variant => new SwapTestVariantReport(variant.Id,
+                variant.Swaps, new(SwapVerdict.NotConfirmed, [], [], []), new(0.025, 0.005), null, interaction)).ToArray());
+        }
+    }
+}
