@@ -63,7 +63,7 @@ internal static class GoldfishOracle
         @"^.+(?:'|’)s (?:power is|power and toughness are each) equal to the number of differently named lands you control\.?$");
 
     private static readonly Regex TutorDestination = Pattern(
-        $@"^(?:it|that card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
+        $@"^(?:it|that card|the card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
     private static readonly Regex TargetCharge = Pattern(
         $@"^put (?<count>{Number}) charge counters? on target (?:spacecraft|artifact)$");
     private static readonly Regex SourceCounter = Pattern($@"^put (?<count>{Number}) \+1/\+1 counters? on (?<target>.+)$");

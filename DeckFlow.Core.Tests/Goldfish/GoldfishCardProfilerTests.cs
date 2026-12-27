@@ -113,7 +113,7 @@ public sealed class GoldfishCardProfilerTests
             Card("Cultivate", "Sorcery", "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", "{2}{G}", 3),
             Card("Rampant Growth", "Sorcery", "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.", "{1}{G}", 2),
             Card("Demonic Tutor", "Sorcery", "Search your library for a card, put that card into your hand, then shuffle.", "{1}{B}", 2),
-            Card("Worldly Tutor", "Instant", "Search your library for a creature card, reveal it, then shuffle and put that card on top.", "{G}", 1),
+            Card("Worldly Tutor", "Instant", "Search your library for a creature card, reveal it, then shuffle and put the card on top.", "{G}", 1),
             Card("Eladamri's Call", "Instant", "Search your library for a creature card, reveal that card, put it into your hand, then shuffle.", "{G}{W}", 2),
             Card("Recruiter of the Guard", "Creature — Human Soldier",
                 "When this creature enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle.", "{2}{W}", 3),
@@ -133,6 +133,25 @@ public sealed class GoldfishCardProfilerTests
         Assert.Null(deck.Library[5].Search);
         Assert.Equal(new Tutor(CardType.Artifact, 0, Destination.Battlefield), deck.Library[6].Search);
         Assert.Equal(new Tutor(CardType.Artifact, 1, Destination.Hand), deck.Library[7].Search);
+    }
+
+    [Fact]
+    public void ReadsWorldlyTutorAsCreatureTutorToLibraryTop()
+    {
+        var card = Profile(Card("Worldly Tutor", "Instant",
+            "Search your library for a creature card, reveal it, then shuffle and put the card on top.", "{G}", 1)).Library[0];
+
+        Assert.Equal(new Tutor(CardType.Creature, null, Destination.LibraryTop), card.Search);
+        Assert.Equal(GoldfishLineStatus.Read, Assert.Single(card.Lines).Status);
+    }
+
+    [Fact]
+    public void DoesNotReadTutorThatPutsOtherCardsOnTop()
+    {
+        var card = Profile(Card("Test Tutor", "Instant",
+            "Search your library for a creature card, reveal it, then shuffle and put the other cards on top.", "{G}", 1)).Library[0];
+
+        Assert.Null(card.Search);
     }
 
     [Fact]
