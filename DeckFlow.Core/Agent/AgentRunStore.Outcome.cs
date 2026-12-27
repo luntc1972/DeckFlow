@@ -195,23 +195,8 @@ public sealed partial class AgentRunStore
         var observations = state.Reservations.Where(reservation => reservation.Operation == AgentOperation.Observe)
             .Select(reservation => reservation.ReservationId).ToHashSet();
         var diagnostics = new HashSet<(string, string, DateTimeOffset, AgentEvidenceStatus, string)>();
-        foreach (var hash in state.BlobHashes)
+        foreach (var (_, blob) in ReadEvidenceBlobs(runDirectory, state.BlobHashes, observations.Contains, requireComboInventory: true))
         {
-            var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash);
-            if (bytes is null)
-            {
-                continue;
-            }
-
-            using var document = JsonDocument.Parse(bytes);
-            var blob = document.RootElement;
-            if (blob.ValueKind != JsonValueKind.Object || !blob.TryGetProperty("comboInventory", out _)
-                || !blob.TryGetProperty("evidenceId", out var evidenceId) || evidenceId.ValueKind != JsonValueKind.String
-                || !evidenceId.TryGetGuid(out var id) || !observations.Contains(id))
-            {
-                continue;
-            }
-
             var evidence = blob.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
             if (evidence is { Tool: "spellbook", Provider: AgentProvider.Spellbook, ComboInventory.Proof: not null }
                 && !string.IsNullOrWhiteSpace(evidence.Diagnostic))

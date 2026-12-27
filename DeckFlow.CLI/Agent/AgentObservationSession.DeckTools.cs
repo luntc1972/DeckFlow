@@ -100,7 +100,7 @@ public sealed partial class AgentObservationSession
         AgentDeckRevision revision, AgentDeckRevision? comparison, AgentCommandCardCatalog catalog, string? commander,
         CancellationToken cancellationToken)
     {
-        var entries = ToEntries(revision);
+        var entries = catalog.EntriesFor(revision).ToArray();
         if (tool == "cutlab")
         {
             ValidateKnownCutLabPool(revision, catalog, entries);
@@ -114,7 +114,7 @@ public sealed partial class AgentObservationSession
         };
         if (comparison is not null)
         {
-            decks[against!] = ToEntries(comparison);
+            decks[against!] = catalog.EntriesFor(comparison).ToArray();
         }
 
         var catalogNames = catalog.Names.Values.ToLookup(CardNormalizer.Normalize, StringComparer.Ordinal);
@@ -206,9 +206,9 @@ public sealed partial class AgentObservationSession
                 result => new ObservedAnalysis(CatalogName(result.ResolvedCommanderName), result.Score?.PowerBand,
                     result.Score?.SpeedBand, result.Score?.ControlBand, result.Score?.ConsistencyBand,
                     result.Score?.BracketNumber, result.Score?.ScoreAlignsBracket, ObserveAnalysisCoverage(result)),
-                partialReason: result => HasCompleteAnalysisScore(result)
-                    ? null
-                    : "Analysis score or scoring input coverage is incomplete."),
+                partialReason: result => ObserveAnalysisCoverage(result).Provisional
+                    ? "Analysis score or scoring input coverage is incomplete."
+                    : null),
             "compare" => await Run<DeckComparisonResult, ObservedCompare>(
                 (services, token) =>
                 {
@@ -308,9 +308,6 @@ public sealed partial class AgentObservationSession
                 reason.AffectedCards.Count - names.Length);
         }
 
-        DeckEntry[] ToEntries(AgentDeckRevision deck) => deck.Entries
-            .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
-
         string? CatalogName(string? name) =>
             name is null ? null : catalogNames[CardNormalizer.Normalize(name)].FirstOrDefault();
 
@@ -324,18 +321,6 @@ public sealed partial class AgentObservationSession
                 entry.Board.Equals("commander", StringComparison.OrdinalIgnoreCase) ? "commander" : "mainboard",
                 Untrusted(entry.Category));
     }
-
-    private static bool HasCompleteAnalysisScore(DeckAnalysisPacketResult result) =>
-        result is
-        {
-            Score: not null,
-            ScoreInputCoverage:
-            {
-                ComboData: AnalysisComboDataCoverage.Complete,
-                ResolvedCardCount: int resolved,
-                RequiredCardCount: int required,
-            },
-        } && resolved == required;
 
     private static ObservedAnalysisCoverage ObserveAnalysisCoverage(DeckAnalysisPacketResult result)
     {
@@ -351,12 +336,8 @@ public sealed partial class AgentObservationSession
             ? (resolved == required ? "complete" : "incomplete")
             : "unknown";
         var reasons = new List<string>();
-        if (comboData == "unavailable")
-            reasons.Add("combo-data-unavailable");
-        if (comboData == "incomplete")
-            reasons.Add("combo-data-incomplete");
-        if (comboData == "unknown")
-            reasons.Add("combo-data-unknown");
+        if (comboData != "complete")
+            reasons.Add($"combo-data-{comboData}");
         if (cardResolution == "incomplete")
             reasons.Add("cards-unresolved");
         if (cardResolution == "unknown")
@@ -365,7 +346,7 @@ public sealed partial class AgentObservationSession
             reasons.Add("score-unavailable");
 
         return new ObservedAnalysisCoverage(comboData, cardResolution,
-            inputs?.ResolvedCardCount, inputs?.RequiredCardCount, !HasCompleteAnalysisScore(result), reasons);
+            inputs?.ResolvedCardCount, inputs?.RequiredCardCount, reasons.Count > 0, reasons);
     }
 
     private static IReadOnlyList<ObservedCompareStatistic> ObserveStatistics(DeckComparisonStatTable? stats)

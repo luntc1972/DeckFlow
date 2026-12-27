@@ -169,7 +169,7 @@ public sealed partial class AgentObservationSession
 
             if (transportBudget.Exceeded || exceeded())
             {
-                return (Failed(evidence, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded."), AgentErrorCode.NestedRequestCap);
+                return (Failed(evidence, AgentEvidenceStatus.Unavailable, AgentObservationReasons.RequestCapExceeded), AgentErrorCode.NestedRequestCap);
             }
 
             if (!result.Ok || result.Data is not IReadOnlyList<AgentCardFactEvidence> fetched)

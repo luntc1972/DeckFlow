@@ -24,6 +24,13 @@ internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentRun
     public ModularCardLegalityFacts? GetFacts(string normalizedCardName) =>
         _byName.GetValueOrDefault(CardNormalizer.Normalize(normalizedCardName))?.Legality;
 
+    internal IEnumerable<DeckEntry> EntriesFor(AgentDeckRevision revision) =>
+        revision.Entries.Select(card => ToEntry(card, Names[card.CardId]));
+
+    internal Dictionary<string, AgentResolvedCardIdentity> IdentitiesFor(AgentDeckRevision revision) =>
+        revision.Entries.Select(entry => entry.CardId).Distinct()
+            .ToDictionary(id => Names[id], Identity, StringComparer.Ordinal);
+
     internal static DeckEntry ToEntry(AgentCardQuantity card, string name) => new()
     {
         Name = name,

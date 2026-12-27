@@ -707,6 +707,32 @@ public sealed partial class AgentRunStore
         AgentDeckRevision revision) =>
         ReadLatestComboEvidence(runDirectory, state, revision)?.Result;
 
+    private static IEnumerable<(Guid Id, JsonElement Root)> ReadEvidenceBlobs(
+        string directory, IReadOnlyList<string> hashes, Func<Guid, bool> accept, bool requireComboInventory = false)
+    {
+        foreach (var hash in hashes)
+        {
+            var bytes = ReadVerifiedBlob(BlobPath(directory, hash), hash);
+            if (bytes is null)
+            {
+                continue;
+            }
+
+            using var document = JsonDocument.Parse(bytes);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || (requireComboInventory && !root.TryGetProperty("comboInventory", out _))
+                || !root.TryGetProperty("evidenceId", out var evidenceId)
+                || evidenceId.ValueKind != JsonValueKind.String
+                || !evidenceId.TryGetGuid(out var id) || !accept(id))
+            {
+                continue;
+            }
+
+            yield return (id, root);
+        }
+    }
+
     private static AgentEvidence<AgentComboInventory>? ReadLatestComboEvidence(
         string runDirectory, AgentRunState state, AgentDeckRevision revision)
     {
@@ -719,25 +745,9 @@ public sealed partial class AgentRunStore
         }
 
         AgentEvidence<JsonElement>? latest = null;
-        foreach (var hash in state.BlobHashes)
+        foreach (var (_, blob) in ReadEvidenceBlobs(runDirectory, state.BlobHashes, observations.Contains, requireComboInventory: true))
         {
-            var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash);
-            if (bytes is null)
-            {
-                continue;
-            }
-
-            using var document = JsonDocument.Parse(bytes);
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("comboInventory", out _)
-                || !document.RootElement.TryGetProperty("evidenceId", out var evidenceId)
-                || evidenceId.ValueKind != JsonValueKind.String
-                || !evidenceId.TryGetGuid(out var id) || !observations.Contains(id))
-            {
-                continue;
-            }
-
-            var evidence = document.RootElement.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
+            var evidence = blob.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
             if (evidence is { Provider: AgentProvider.Spellbook, ComboInventory.MatchesDeckRevision: true }
                 && evidence.DeckRevisionId == revision.RevisionId && evidence.IntentRevisionId == revision.IntentRevisionId
                 && (evidence.DeckHash is null || evidence.DeckHash == revision.DeckHash)

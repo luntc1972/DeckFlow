@@ -70,6 +70,11 @@ public sealed partial class AgentRunStore
     private AgentRevisionPreview ResolvePreviewPackageEvidence(
         string directory, AgentRunState state, AgentRevisionPreview draft, AgentRevisionPreview? stored)
     {
+        if (state.RunSpec.Mode == AgentMode.Analyze)
+        {
+            return draft;
+        }
+
         var slot = stored is null ? draft.Candidate.PackageEvidence : stored.Candidate.PackageEvidence;
         var legacy = slot?.Result?.Proof is null ? slot : null;
         if (draft.Candidate.PackageEvidence is { } callerEvidence && callerEvidence.Result?.Proof is null)
@@ -221,25 +226,10 @@ public sealed partial class AgentRunStore
         var evidence = new List<AgentEvidence<AgentComboInventory>>();
         AgentPackageVerificationPolicy.Attempt? latest = null;
         (DateTimeOffset ObservedAt, int ReservationIndex)? latestOrder = null;
-        foreach (var hash in state.BlobHashes)
+        foreach (var (id, blob) in ReadEvidenceBlobs(directory, state.BlobHashes,
+                     evidenceId => (!recordedId.HasValue || evidenceId == recordedId.Value) && reservations.ContainsKey(evidenceId)))
         {
-            var bytes = ReadVerifiedBlob(BlobPath(directory, hash), hash);
-            if (bytes is null)
-            {
-                continue;
-            }
-
-            using var document = JsonDocument.Parse(bytes);
-            var blob = document.RootElement;
-            if (blob.ValueKind != JsonValueKind.Object
-                || !blob.TryGetProperty("evidenceId", out var evidenceId)
-                || evidenceId.ValueKind != JsonValueKind.String || !evidenceId.TryGetGuid(out var id)
-                || (recordedId.HasValue && id != recordedId.Value)
-                || !reservations.TryGetValue(id, out var outcome))
-            {
-                continue;
-            }
-
+            var outcome = reservations[id];
             var observation = blob.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
             if (observation is not { Tool: "spellbook", Provider: AgentProvider.Spellbook }
                 || observation.DeckRevisionId != candidate.RevisionId
@@ -269,7 +259,7 @@ public sealed partial class AgentRunStore
             latest = succeeded ? new(Evidence: converted) : new(Failure: observation switch
             {
                 { Status: AgentEvidenceStatus.BudgetExpired } => AgentPackageVerificationReason.DeadlineDuringCall,
-                { Status: AgentEvidenceStatus.Unavailable, Diagnostic: "Provider request cap exceeded." } =>
+                { Status: AgentEvidenceStatus.Unavailable, Diagnostic: AgentObservationReasons.RequestCapExceeded } =>
                     AgentPackageVerificationReason.NestedRequestLimit,
                 _ => AgentPackageVerificationReason.ProviderFailure
             });

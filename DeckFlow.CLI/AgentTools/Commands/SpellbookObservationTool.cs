@@ -12,10 +12,14 @@ internal static class SpellbookObservationTool
     internal const string Endpoint = "https://backend.commanderspellbook.com/find-my-combos";
 
     internal static async Task<AgentToolOutcome> RunAsync(
-        IServiceProvider services, IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken)
+        IServiceProvider services, IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken,
+        bool hasAmbiguousIdentity = false)
     {
-        var spellbook = services.GetRequiredService<ICommanderSpellbookService>();
-        var combos = await spellbook.FindCombosAsync(entries, cancellationToken);
+        // Spellbook receives names; the observation already knows which names share a card ID.
+        var combos = hasAmbiguousIdentity
+            && services.GetRequiredService<ICommanderSpellbookService>() is CommanderSpellbookService spellbook
+            ? await spellbook.FindCombosAsync(entries, cancellationToken, hasAmbiguousIdentity)
+            : await services.GetRequiredService<ICommanderSpellbookService>().FindCombosAsync(entries, cancellationToken);
         return combos is null
             ? new AgentToolOutcome(null, null, [], "Spellbook combo data is unavailable.")
             : new AgentToolOutcome(new SpellbookObservationData(entries, combos), null, [], null);

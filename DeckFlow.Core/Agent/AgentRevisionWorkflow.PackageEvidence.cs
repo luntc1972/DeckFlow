@@ -10,16 +10,11 @@ public sealed partial class AgentRevisionWorkflow
         _store.AttachPackageEvidence(runId, previewId, evidenceId, (state, preview) => RefreshPreview(state, preview));
 
     /// <summary>Plans the next package check action from the committed run and preview.</summary>
-    public AgentRunStoreResult<AgentPackageCheckPlan> PlanPackageCheck(string runId, string previewId) =>
-        _store.ReadPackageCheck(runId, previewId,
-            (state, preview, observations, catalog) => PlanPackageCheck(state, preview, observations, catalog));
-
-    /// <summary>Plans after an observation error using the charge for that observation.</summary>
     public AgentRunStoreResult<AgentPackageCheckPlan> PlanPackageCheck(
-        string runId, string previewId, AgentErrorCode observationError, bool? observationCharged) =>
+        string runId, string previewId, AgentErrorCode? observationError = null, bool observationCharged = false) =>
         _store.ReadPackageCheck(runId, previewId,
             (state, preview, observations, catalog) =>
-                PlanPackageCheck(state, preview, observations, catalog, observationError, observationCharged == true));
+                PlanPackageCheck(state, preview, observations, catalog, observationError, observationCharged));
 
     private AgentPackageCheckPlan PlanPackageCheck(
         AgentRunState state, AgentRevisionPreview preview, Func<AgentRunStore.PackageObservations> readObservations,

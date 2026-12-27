@@ -29,23 +29,8 @@ public sealed partial class AgentRunStore
                 return AgentRunStoreResult<AgentAnalyzeStoredEvidence>.Success(new(goals, packages, goldfish));
             }
 
-            foreach (var hash in snapshot.BlobHashes)
+            foreach (var (_, blob) in ReadEvidenceBlobs(runDirectory, snapshot.BlobHashes, observations.ContainsKey))
             {
-                var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash);
-                if (bytes is null)
-                {
-                    continue;
-                }
-
-                using var document = JsonDocument.Parse(bytes);
-                var blob = document.RootElement;
-                if (blob.ValueKind != JsonValueKind.Object || !blob.TryGetProperty("evidenceId", out var evidenceId)
-                    || evidenceId.ValueKind != JsonValueKind.String || !evidenceId.TryGetGuid(out var id)
-                    || !observations.ContainsKey(id))
-                {
-                    continue;
-                }
-
                 var envelope = blob.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
                 if (envelope is null || !revisions.TryGetValue(envelope.DeckRevisionId, out var revision)
                     || envelope.IntentRevisionId != revision.IntentRevisionId || envelope.Fingerprint.Source != sealedSource)

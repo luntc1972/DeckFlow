@@ -55,9 +55,7 @@ internal static class AgentRunReviewNotes
             yield return "Cut Lab, mana base, analysis, comparison, bracket and combo lookup need the Card name permission for both Spellbook and Scryfall. Without both, the agent's requests for them will be refused in this run.";
         }
 
-        // Why: The CLI's discovery check in AgentObservationSession.AllowsCommanderNames accepts either name permission.
-        if (!AgentRunAuthorization.AllowsProviderData(spec.Providers, AgentProvider.Scryfall, AgentProviderData.CommanderName)
-            && !AgentRunAuthorization.AllowsProviderData(spec.Providers, AgentProvider.Scryfall, AgentProviderData.CardName))
+        if (!AgentRunAuthorization.AllowsCommanderNames(spec.Providers, AgentProvider.Scryfall))
         {
             yield return "Card discovery needs the Card name or Commander name permission for Scryfall. Without one, the agent's card discovery requests will be refused in this run.";
         }

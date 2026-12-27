@@ -90,7 +90,7 @@ internal static class AgentCommandReport
         // Why: Direct callers reporting a finalized run can read its stored outcome without a workflow.
         var outcome = AgentCommandException.Require(workflow?.BuildOutcome(runId) ?? store.BuildOutcome(runId));
         var (adds, removes) = Diff(initial, selected);
-        var entries = selected.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToList();
+        var entries = catalog.EntriesFor(selected).ToList();
         var unmetGoals = UnmetGoals(state, evaluation);
         return new
         {

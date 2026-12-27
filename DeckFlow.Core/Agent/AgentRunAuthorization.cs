@@ -37,6 +37,11 @@ public sealed record AgentRunAuthorization
         AllowsProviderData(providers, AgentProvider.Spellbook, AgentProviderData.CardName)
         && AllowsProviderData(providers, AgentProvider.Scryfall, AgentProviderData.CardName);
 
+    /// <summary>Checks whether a provider may receive commander names or card names.</summary>
+    public static bool AllowsCommanderNames(IReadOnlyList<AgentProviderPermission> providers, AgentProvider provider) =>
+        providers.Any(permission => permission.Provider == provider
+            && (permission.AllowedData.Contains(AgentProviderData.CommanderName) || permission.AllowedData.Contains(AgentProviderData.CardName)));
+
     /// <summary>Lets CLI callers check whether a provider is authorized for a specific kind of data.</summary>
     public static bool AllowsProviderData(
         IReadOnlyList<AgentProviderPermission> providers,

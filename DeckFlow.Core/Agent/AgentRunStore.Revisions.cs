@@ -59,9 +59,7 @@ public sealed partial class AgentRunStore
                 // Why: A cache hit can update judgments even when its baseline is no longer current.
                 var cached = LoadRevisionPreview(runDirectory, state, preview.Id);
                 state = WithGoalJudgments(state, cached, strategicAssessments);
-                saved = refreshEvaluation!(state, state.RunSpec.Mode == AgentMode.Analyze
-                    ? cached
-                    : ResolvePreviewPackageEvidence(runDirectory, state, cached, cached));
+                saved = refreshEvaluation!(state, ResolvePreviewPackageEvidence(runDirectory, state, cached, cached));
                 return state;
             }
 
@@ -82,9 +80,7 @@ public sealed partial class AgentRunStore
                     if (strategicAssessments is { Count: > 0 })
                     {
                         state = WithGoalJudgments(state, saved, strategicAssessments);
-                        saved = refreshEvaluation!(state, state.RunSpec.Mode == AgentMode.Analyze
-                            ? saved
-                            : ResolvePreviewPackageEvidence(runDirectory, state, saved, saved));
+                        saved = refreshEvaluation!(state, ResolvePreviewPackageEvidence(runDirectory, state, saved, saved));
                     }
 
                     return state;
@@ -157,10 +153,7 @@ public sealed partial class AgentRunStore
                 try
                 {
                     EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
-                    if (state.RunSpec.Mode != AgentMode.Analyze)
-                    {
-                        preview = ResolvePreviewPackageEvidence(runDirectory, state, preview, preview);
-                    }
+                    preview = ResolvePreviewPackageEvidence(runDirectory, state, preview, preview);
 
                     preview = assess(state, preview);
                     state = StoreRevisionArtifact(runDirectory, state, preview, out hash);

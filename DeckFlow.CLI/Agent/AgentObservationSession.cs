@@ -208,9 +208,8 @@ public sealed partial class AgentObservationSession
         CancellationToken cancellationToken)
     {
         var candidate = preview.Candidate.Revision;
-        var identities = candidate.Entries.Select(entry => entry.CardId).Distinct()
-            .ToDictionary(id => catalog.Names[id], catalog.Identity, StringComparer.Ordinal);
-        var entries = candidate.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
+        var identities = catalog.IdentitiesFor(candidate);
+        var entries = catalog.EntriesFor(candidate).ToArray();
         var reserved = false;
         var result = await ObserveSpellbookAsync(source, entries, identities, cancellationToken, preview, () => reserved = true);
         return (result, reserved);
@@ -248,7 +247,7 @@ public sealed partial class AgentObservationSession
             .GroupBy(name => resolvedIdentities[name].CardId)
             .Any(group => group.Skip(1).Any());
         return ObserveAsync<SpellbookObservationData, ObservedSpellbook>(source, Spellbook, parameters, [],
-            InvokeSpellbookAsync,
+            (services, token) => SpellbookObservationTool.RunAsync(services, deckEntries, token, hasAmbiguousIdentity),
             data => (data.Combos.IncludedCombos.Count == 0 && data.Combos.AlmostIncludedCombos.Count == 0,
                 data.Combos.Proof is { } proof
                     ? ClassifySpellbookProof(data.Combos.Truncation, proof)
@@ -264,21 +263,6 @@ public sealed partial class AgentObservationSession
             getProofTargets: spec => GetSpellbookProofTargets(spec, deckEntries, resolvedIdentities),
             hasAmbiguousSpellbookIdentity: hasAmbiguousIdentity,
             preview: preview, onReserved: onReserved);
-
-        async Task<AgentToolOutcome> InvokeSpellbookAsync(IServiceProvider services, CancellationToken token)
-        {
-            // Why: Spellbook receives names; the observation already knows which names share a card ID.
-            if (hasAmbiguousIdentity
-                && services.GetRequiredService<ICommanderSpellbookService>() is CommanderSpellbookService spellbook)
-            {
-                var combos = await spellbook.FindCombosAsync(deckEntries, token, hasAmbiguousIdentity);
-                return combos is null
-                    ? new AgentToolOutcome(null, null, [], "Spellbook combo data is unavailable.")
-                    : new AgentToolOutcome(new SpellbookObservationData(deckEntries, combos), null, [], null);
-            }
-
-            return await SpellbookObservationTool.RunAsync(services, deckEntries, token);
-        }
     }
 
     internal AgentObservationSession ForRevision(Guid revisionId)
@@ -407,10 +391,10 @@ public sealed partial class AgentObservationSession
         var needsProductionKnowledge = usesKnowledge && source == AgentKnowledgeSource.Prod;
         var allowsProductionKnowledge = deckTool && tool != "category-suggest"
             ? AllowsCardNames(authorization, AgentProvider.ProductionCategories)
-            : AllowsCommanderNames(authorization, AgentProvider.ProductionCategories);
+            : AgentRunAuthorization.AllowsCommanderNames(authorization.Providers, AgentProvider.ProductionCategories);
         var usesDeckProviders = tool is "cutlab" or "manabase" or "analysis" or "compare" or "bracket";
         if ((needsProductionKnowledge && !allowsProductionKnowledge)
-            || (discovers && !AllowsCommanderNames(authorization, AgentProvider.Scryfall))
+            || (discovers && !AgentRunAuthorization.AllowsCommanderNames(authorization.Providers, AgentProvider.Scryfall))
             || ((usesSpellbook || usesDeckProviders) && !AgentRunAuthorization.AllowsSpellbookObservation(authorization.Providers)))
         {
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
@@ -594,7 +578,7 @@ public sealed partial class AgentObservationSession
                 else if (requestBudget.Exceeded)
                 {
                     error = AgentErrorCode.NestedRequestCap;
-                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded.");
+                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, AgentObservationReasons.RequestCapExceeded);
                 }
                 else if (!result.Ok || result.Data is not TRaw payload)
                 {
@@ -913,7 +897,7 @@ public sealed partial class AgentObservationSession
 
     private string CleanWarning(string warning)
     {
-        var redacted = string.IsNullOrEmpty(_apiKey) ? warning : warning.Replace(_apiKey, "[redacted]", StringComparison.Ordinal);
+        var redacted = AgentToolRunner.Redact(warning, _apiKey);
         return redacted.Length > 256 ? redacted[..256] : redacted;
     }
 
@@ -948,17 +932,13 @@ public sealed partial class AgentObservationSession
 
         if (requestCapExceeded)
         {
-            return (AgentErrorCode.NestedRequestCap, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded.");
+            return (AgentErrorCode.NestedRequestCap, AgentEvidenceStatus.Unavailable, AgentObservationReasons.RequestCapExceeded);
         }
 
         return exception is TimeoutException or TimeoutRejectedException or OperationCanceledException
             ? (AgentErrorCode.ObservationTimedOut, AgentEvidenceStatus.Unavailable, "Provider timed out.")
             : (AgentErrorCode.ObservationFailed, AgentEvidenceStatus.Unavailable, "Observation tool failed.");
     }
-
-    private static bool AllowsCommanderNames(AgentRunAuthorization authorization, AgentProvider provider) =>
-        authorization.Providers.Any(permission => permission.Provider == provider
-            && (permission.AllowedData.Contains(AgentProviderData.CommanderName) || permission.AllowedData.Contains(AgentProviderData.CardName)));
 
     private static AgentEvidence<T> Failed<T>(AgentEvidence<T> evidence, AgentEvidenceStatus status, string reason) =>
         evidence with

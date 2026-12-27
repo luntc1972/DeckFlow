@@ -90,7 +90,7 @@ internal static class DiscoverTool
         var data = new DiscoverData(result.CommanderNames, result.ColorIdentity, result.RoleKey, result.ScryfallQuery,
             candidates, result.ScannedCount, result.ExcludedCounts, result.SearchTruncated);
         var warnings = sessionSearch && result.SearchTruncated
-            ? result.Warnings.Select(warning => warning == $"search stopped at {DiscoveryLimits.MaxPages} pages; results are not exhaustive"
+            ? result.Warnings.Select(warning => warning == DiscoveryLimits.PageLimitWarning()
                 ? "search stopped after the first page; results are not exhaustive" : warning).ToArray()
             : result.Warnings;
         return new AgentToolOutcome(data, null, warnings, null);

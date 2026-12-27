@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration;
 using Microsoft.Extensions.Http;
 
 namespace DeckFlow.CLI.AgentTools;
@@ -44,8 +45,8 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
 
         var provider = builder.Name switch
         {
-            "scryfall-rest" => AgentProvider.Scryfall,
-            "commander-spellbook" => AgentProvider.Spellbook,
+            ScryfallRestClientFactory.HttpClientName => AgentProvider.Scryfall,
+            CommanderSpellbookTransport.HttpClientName => AgentProvider.Spellbook,
             "edhrec" => AgentProvider.Edhrec,
             _ => (AgentProvider?)null,
         };
@@ -90,8 +91,8 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
         private bool IsApprovedHost(string host) => clientName switch
         {
             null => provider == AgentProvider.ProductionCategories,
-            "scryfall-rest" => host == "api.scryfall.com",
-            "commander-spellbook" => host == "backend.commanderspellbook.com",
+            ScryfallRestClientFactory.HttpClientName => host == "api.scryfall.com",
+            CommanderSpellbookTransport.HttpClientName => host == "backend.commanderspellbook.com",
             "edhrec" => host == "json.edhrec.com",
             "commander-banlist" => host == "mtgcommander.net",
             AgentObservationSession.WizardsRulesClient => host is "magic.wizards.com" or "media.wizards.com",

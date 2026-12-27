@@ -254,7 +254,7 @@ internal sealed class AgentToolRunner(
         }
     }
 
-    private static string Redact(string value, string? apiKey) =>
+    internal static string Redact(string value, string? apiKey) =>
         string.IsNullOrEmpty(apiKey) ? value : value.Replace(apiKey, "[redacted]", StringComparison.Ordinal);
 
     // Redact before JSON escaping so credentials cannot corrupt literals or escape sequences.

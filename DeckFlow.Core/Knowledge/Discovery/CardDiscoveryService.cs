@@ -139,7 +139,7 @@ public sealed class CardDiscoveryService(
 
         if (search.Truncated)
         {
-            warnings.Add($"search stopped at {DiscoveryLimits.MaxPages} pages; results are not exhaustive");
+            warnings.Add(DiscoveryLimits.PageLimitWarning());
         }
 
         return new CardDiscoveryResult(commanderNames, identity, request.RoleKey, search.ScryfallQuery, ranked,

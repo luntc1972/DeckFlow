@@ -293,18 +293,9 @@ internal sealed class AgentCommandSession(
             var observation = observationFactory?.Invoke(store, runId, dir)
                 ?? AgentValidationComposition.CreateObservationSession(services, runId, dir, getEnvironment,
                     sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
-            var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
-                ? AgentKnowledgeSource.Local
-                : AgentKnowledgeSource.Prod;
+            var source = KnowledgeSourceFor(state);
             var (result, reserved) = await observation.ObservePreviewPackageAsync(source, preview, catalog, cancellationToken);
-            if (result.Error is { } error)
-            {
-                plan = AgentCommandException.Require(workflow.PlanPackageCheck(runId, preview.Id, error, reserved));
-            }
-            else
-            {
-                plan = AgentCommandException.Require(workflow.PlanPackageCheck(runId, preview.Id));
-            }
+            plan = AgentCommandException.Require(workflow.PlanPackageCheck(runId, preview.Id, result.Error, reserved));
         }
 
         if (plan.Action == AgentPackageCheckAction.Attach && plan.EvidenceId is { } evidenceId)
@@ -585,9 +576,7 @@ internal sealed class AgentCommandSession(
         var observation = observationFactory?.Invoke(store, request.RunId!, dir).ForRevision(revisionId)
             ?? AgentValidationComposition.CreateObservationSession(services, request.RunId!, dir, getEnvironment,
                 expectedRevisionId: revisionId, sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
-        var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
-            ? AgentKnowledgeSource.Local
-            : AgentKnowledgeSource.Prod;
+        var source = KnowledgeSourceFor(state);
         if (tool == AgentObservationSession.Candidates)
         {
             return AgentCommandException.Require(await observation.ObserveCandidatesAsync(
@@ -621,9 +610,8 @@ internal sealed class AgentCommandSession(
         switch (tool)
         {
             case "spellbook":
-                var identities = revision.Entries.Select(entry => entry.CardId).Distinct()
-                    .ToDictionary(id => catalog.Names[id], catalog.Identity, StringComparer.Ordinal);
-                var entries = revision.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
+                var identities = catalog.IdentitiesFor(revision);
+                var entries = catalog.EntriesFor(revision).ToArray();
                 var evidence = AgentCommandException.Require(await observation.ObserveSpellbookAsync(source, entries, identities, cancellationToken));
                 return ProjectSpellbookEvidenceForOutput(evidence);
             case AgentObservationSession.Discover:
@@ -755,6 +743,11 @@ internal sealed class AgentCommandSession(
                     new AgentBracketGoalProducer(PrivateDataDir()!, catalog.Names, clock))
                 : goalEvidenceProducerFactory());
     }
+
+    private static AgentKnowledgeSource KnowledgeSourceFor(AgentRunState state) =>
+        state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
+            ? AgentKnowledgeSource.Local
+            : AgentKnowledgeSource.Prod;
 
     internal static AgentCommandCardCatalog ReadCatalog(AgentRunStore store, AgentRunState state)
     {

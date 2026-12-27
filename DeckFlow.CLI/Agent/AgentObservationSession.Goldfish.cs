@@ -27,7 +27,7 @@ public sealed partial class AgentObservationSession
             var misses = revision.Entries.Select(entry => entry.CardId).Distinct().Where(id => !rows.ContainsKey(id)).ToArray();
             if (misses.Length > AgentCostTable.MaxDeckToolNestedRequests * AgentCostTable.MaxScryfallCollectionIds)
             {
-                return new AgentToolOutcome(null, null, [], "Provider request cap exceeded.");
+                return new AgentToolOutcome(null, null, [], AgentObservationReasons.RequestCapExceeded);
             }
 
             if (misses.Length > 0)
