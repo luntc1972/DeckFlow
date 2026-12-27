@@ -176,8 +176,8 @@ public static class CutLabFloorDefaults
 
     /// <summary>Returns the built-in role minimum for the mapped old-scale row.</summary>
     /// <remarks>
-    /// Most interaction, protection, engine, and win-condition minimums use the 25th percentile
-    /// of 35,209 decks in brackets 2–5 whose owners set a bracket, measured on 2026-12-26
+    /// Most interaction, protection, engine, payoff, and win-condition minimums use the 25th percentile
+    /// of about 35,000 decks in brackets 2–5 whose owners set a bracket, measured on 2026-12-26
     /// using the pre-December-2026 bracket scale.
     /// Mass interaction uses the median because its 25th percentile is zero.
     /// For row 2 win conditions, the owner chose a minimum of 2 where the 25th percentile is 1,
@@ -193,8 +193,7 @@ public static class CutLabFloorDefaults
             "tutor" => 0,
             "protection" => 1,
             "engines" => oldBandRow switch { 2 or 3 or 4 => 5, _ => 4 },
-            // Retain the existing product values pending the payoff label fix.
-            "payoffs" => oldBandRow switch { 2 => 4, 3 => 5, 4 => 6, _ => 6 },
+            "payoffs" => oldBandRow is 2 or 3 or 4 ? 3 : 1,
             "wincons" => oldBandRow switch { 2 or 3 => 2, 4 => 4, _ => 7 },
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unsupported Cut Lab role key."),
         };

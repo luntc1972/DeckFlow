@@ -112,7 +112,7 @@ public static partial class CutLabRoleAssigner
         string oracle = fact.FrontOracleText;
         bool isLand = CutLabLockRules.IsLand(fact);
         // AssignRoles never uses combo membership; the builder grants wincons only through CutLabComboWinconPass.
-        PlanRole roles = PlanRoleClassifier.Classify(fact, categories, isComboPiece: false, mode, out _);
+        PlanRole roles = PlanRoleClassifier.Classify(fact, categories, isComboPiece: false, mode, out _, out bool payoffMerit);
         // Why: neutralize name and type so an Instant front alone cannot grant land interaction.
         // Read FrontOracleText so spell-front MDFCs like Fell the Profane keep the removal that LandFaceOracleText would drop.
         PlanRole oracleRoles = isLand
@@ -185,7 +185,11 @@ public static partial class CutLabRoleAssigner
             assigned.Add(CutLabRoleKeys.Engines);
         }
 
-        if ((isLand ? oracleRoles : roles).HasFlag(PlanRole.Payoff))
+        if (isLand ? oracleRoles.HasFlag(PlanRole.Payoff)
+            : CutLabPayoffText.IsPayoff(typeLine, oracle, fact.Name)
+                || roles.HasFlag(PlanRole.Payoff)
+                || (CardTypeLine.IsNonPermanentFront(typeLine)
+                    && HasSharedPayoff(typeLine, oracle, categories, mode, payoffMerit)))
         {
             assigned.Add(CutLabRoleKeys.Payoffs);
         }
@@ -214,6 +218,16 @@ public static partial class CutLabRoleAssigner
         }
 
         return assigned;
+    }
+
+    private static bool HasSharedPayoff(string typeLine, string oracle, IReadOnlyList<string> categories, ManabaseMode mode, bool payoffMerit)
+    {
+        string front = CutLabPayoffText.FrontFace(oracle);
+        string payoffOracle = CutLabPayoffText.SharedSpellPayoffOracle(front);
+        return (payoffMerit && ((payoffOracle == front
+                    && (front == oracle || DeckStatClassifier.IsClosingPowerCard(typeLine, front)))
+                || PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Payoff)))
+            || CutLabPayoffText.HasSharedSpellFinisherEvidence(payoffOracle);
     }
 
     private static bool HasRecursionCategoryTag(IReadOnlyList<string> categories)

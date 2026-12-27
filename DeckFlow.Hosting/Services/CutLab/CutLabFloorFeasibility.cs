@@ -55,11 +55,8 @@ public static class CutLabFloorFeasibility
             interactionTargeted +
             interactionMass +
             protection +
-            // Why: payoffs can co-occur with engines and wincons, but that is not the proven subset
-            // relationship that justifies the engines/draw collapse, and no magnitude was measured.
-            // D-06a authorizes exactly two corrections and payoffs is not one of them. Max() raises
-            // payoffs harder than any other role. Nearly all commanders with a payoffs floor sit below
-            // the bracket 4–5 band, so discounting payoffs would silence the advisory in the case it must catch.
+            // Why: payoffs can overlap with engines and win conditions. The estimate counts the
+            // full payoffs floor because the size of that overlap has not been measured.
             payoffs;
         // Why: wincons is intentionally omitted from the required-slot arithmetic; the floor is based
         // on the roles with measured nonland-slot demand, while closers remain advisory-only.
