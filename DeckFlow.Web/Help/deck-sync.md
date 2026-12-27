@@ -9,7 +9,7 @@ requires_flag: tool.deck-sync.enabled
 
 The Moxfield–Archidekt Deck Sync page (`/sync`) compares two decks and generates a delta import that adds missing cards to the target. Existing target cards stay in place.
 
-Use the full export for a list formatted for the target platform. The comparison and exports exclude sideboard cards, and maybeboard cards from Moxfield decks. Archidekt maybeboard cards are still included, so remove them first if you do not want them. Full Moxfield exports put commanders in a separate Commander section when the list includes commander entries.
+Use the full export for a list formatted for the target platform. The comparison and exports exclude sideboard and maybeboard cards. Full Moxfield exports put commanders in a separate Commander section when the list includes commander entries.
 
 Each deck must contain exactly 100 cards across the commander and mainboard.
 

@@ -160,6 +160,91 @@ public sealed class DeckSyncServiceTests
         Assert.NotNull(result);
     }
 
+    [Theory]
+    [InlineData(SyncDirection.MoxfieldToArchidekt)]
+    [InlineData(SyncDirection.ArchidektToMoxfield)]
+    [InlineData(SyncDirection.ArchidektToArchidekt)]
+    public async Task CompareDecksAsync_ExcludesArchidektMaybeboardFromLoadedDecksAndDiff(SyncDirection direction)
+    {
+        const string card = "Archidekt Maybe Card";
+        var archidektEntries = CreateDeckEntries(100);
+        archidektEntries.Add(CreateEntry(card, "maybeboard"));
+        var service = CreateSyncService(CreateDeckEntries(100), archidektEntries);
+
+        var result = await service.CompareDecksAsync(CreateSyncRequest(direction), CancellationToken.None);
+
+        Assert.DoesNotContain(result.LoadedDecks.MoxfieldEntries, entry => entry.Name == card);
+        Assert.DoesNotContain(result.LoadedDecks.ArchidektEntries, entry => entry.Name == card);
+        Assert.DoesNotContain(result.Diff.ToAdd, entry => entry.Name == card);
+        Assert.DoesNotContain(result.Diff.CountMismatch, entry => entry.Name == card);
+        Assert.DoesNotContain(result.Diff.OnlyInArchidekt, entry => entry.Name == card);
+        Assert.DoesNotContain(result.Diff.PrintingConflicts, conflict => conflict.CardName == card);
+    }
+
+    [Fact]
+    public async Task BuildFullImport_ExcludesArchidektSourceMaybeboard()
+    {
+        const string card = "Archidekt Maybe Card";
+        var archidektEntries = CreateDeckEntries(100);
+        archidektEntries.Add(CreateEntry(card, "maybeboard"));
+        var service = CreateSyncService(CreateDeckEntries(100), archidektEntries);
+        var request = CreateSyncRequest(SyncDirection.ArchidektToMoxfield);
+
+        var result = await service.CompareDecksAsync(request, CancellationToken.None);
+        var outputs = DeckSyncOutputBuilder.Build(request, result);
+
+        Assert.DoesNotContain(card, outputs.FullImportText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Maybeboard Card", outputs.FullImportText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuildFullImport_KeepsSourceMainboardCardWhenTargetHasItOnlyInMaybeboard()
+    {
+        const string card = "Shared Card";
+        var moxfieldEntries = CreateDeckEntries(99);
+        moxfieldEntries.Add(CreateEntry(card, "mainboard"));
+        var archidektEntries = CreateDeckEntries(100);
+        archidektEntries.Add(CreateEntry(card, "maybeboard"));
+        var service = CreateSyncService(moxfieldEntries, archidektEntries);
+        var request = CreateSyncRequest(SyncDirection.MoxfieldToArchidekt);
+
+        var result = await service.CompareDecksAsync(request, CancellationToken.None);
+        var outputs = DeckSyncOutputBuilder.Build(request, result);
+
+        Assert.Matches(@"(?m)^// Mainboard\r?\n(?:[^\r\n]+\r?\n)*1 Shared Card\r?$", outputs.FullImportText);
+        Assert.Contains(result.Diff.ToAdd, entry => entry.Name == card && entry.Board == "mainboard");
+    }
+
+    private static DeckSyncService CreateSyncService(List<DeckEntry> moxfieldEntries, List<DeckEntry> archidektEntries)
+    {
+        return new DeckSyncService(new DeckEntryLoader(
+            new FakeMoxfieldDeckImporter(moxfieldEntries),
+            new FakeArchidektDeckImporter(url => url.Contains("/456/", StringComparison.Ordinal)
+                ? archidektEntries
+                : CreateDeckEntries(100)),
+            new MoxfieldParser(),
+            new ArchidektParser()));
+    }
+
+    private static DeckDiffRequest CreateSyncRequest(SyncDirection direction) => new()
+    {
+        Direction = direction,
+        MoxfieldInputSource = DeckInputSource.PublicUrl,
+        MoxfieldUrl = direction == SyncDirection.ArchidektToArchidekt
+            ? "https://archidekt.com/decks/123/left"
+            : "https://moxfield.com/decks/left",
+        ArchidektInputSource = DeckInputSource.PublicUrl,
+        ArchidektUrl = "https://archidekt.com/decks/456/right",
+    };
+
+    private static DeckEntry CreateEntry(string name, string board) => new()
+    {
+        Name = name,
+        NormalizedName = CardNormalizer.Normalize(name),
+        Quantity = 1,
+        Board = board,
+    };
+
     private static List<DeckEntry> CreateDeckEntries(int count)
     {
         return
