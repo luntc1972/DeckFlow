@@ -4,8 +4,10 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Diffing;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Controllers.Api;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
@@ -159,6 +161,43 @@ public sealed class DeckSyncApiControllerTests
 
         var forbidden = Assert.IsType<ObjectResult>(response.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, forbidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task PostDiffAsync_ReturnsCardCountMessage_WhenPastedMoxfieldDeckHasThreeCards()
+    {
+        var message = await GetPastedDeckErrorAsync("3 Island", "100x Island [Land]");
+
+        Assert.Contains("must contain exactly 100 cards", message);
+        Assert.Contains("Found 3", message);
+        Assert.DoesNotContain("could not be reached", message);
+    }
+
+    [Fact]
+    public async Task PostDiffAsync_ReturnsParserMessage_WhenPastedArchidektDeckIsUnparseable()
+    {
+        var message = await GetPastedDeckErrorAsync("100 Island", "invalid export");
+
+        Assert.Equal("Unable to parse Archidekt line 1: \"invalid export\"", message);
+    }
+
+    private static async Task<string> GetPastedDeckErrorAsync(string moxfieldText, string archidektText)
+    {
+        // Pasted decks use the parsers without calling either URL importer.
+        var loader = new DeckEntryLoader(null!, null!, new MoxfieldParser(), new ArchidektParser());
+        var controller = new DeckSyncApiController(new DeckSyncService(loader), NullLogger<DeckSyncApiController>.Instance);
+        SetSameOriginHeaders(controller);
+
+        var response = await controller.PostDiffAsync(new DeckSyncApiRequest
+        {
+            MoxfieldInputSource = DeckInputSource.PasteText,
+            MoxfieldText = moxfieldText,
+            ArchidektInputSource = DeckInputSource.PasteText,
+            ArchidektText = archidektText
+        }, CancellationToken.None);
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(response.Result);
+        return Assert.IsType<string>(badRequest.Value?.GetType().GetProperty("Message")?.GetValue(badRequest.Value));
     }
 
     /// <summary>

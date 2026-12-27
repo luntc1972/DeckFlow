@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Xunit;
@@ -12,6 +13,28 @@ namespace DeckFlow.Web.Tests;
 /// </summary>
 public sealed class UpstreamErrorMessageBuilderTests
 {
+    [Theory]
+    [InlineData("Unable to parse Moxfield line 3: invalid export")]
+    [InlineData("Archidekt text is empty.")]
+    public void BuildDeckSyncMessage_ReturnsOriginalDeckParseMessage(string expected)
+    {
+        var message = UpstreamErrorMessageBuilder.BuildDeckSyncMessage(
+            new DeckDiffRequest(),
+            new DeckParseException(expected));
+
+        Assert.Equal(expected, message);
+    }
+
+    [Theory]
+    [InlineData("Unable to parse Moxfield line 3: invalid export")]
+    [InlineData("Archidekt text is empty.")]
+    public void BuildSuggestionMessage_ReturnsOriginalDeckParseMessage(string expected)
+    {
+        var message = UpstreamErrorMessageBuilder.BuildSuggestionMessage(new DeckParseException(expected));
+
+        Assert.Equal(expected, message);
+    }
+
     [Fact]
     public void BuildDeckSyncMessage_ReturnsMoxfield403Message()
     {

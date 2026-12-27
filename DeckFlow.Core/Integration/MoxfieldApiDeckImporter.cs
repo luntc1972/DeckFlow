@@ -4,6 +4,7 @@ using RestSharp;
 using Polly.CircuitBreaker;
 using Polly.Registry;
 using Polly.Timeout;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 
@@ -56,7 +57,7 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
     {
         if (!MoxfieldApiUrl.TryGetDeckId(urlOrDeckId, out var deckId))
         {
-            throw new InvalidOperationException($"Unable to determine Moxfield deck id from: {urlOrDeckId}");
+            throw new DeckInputException($"Unable to determine Moxfield deck id from: {urlOrDeckId}");
         }
 
         try

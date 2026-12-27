@@ -32,7 +32,7 @@ public sealed class DeckSyncServiceTests
             new MoxfieldParser(),
             new ArchidektParser()));
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.CompareDecksAsync(
+        var exception = await Assert.ThrowsAsync<DeckInputException>(() => service.CompareDecksAsync(
             new DeckDiffRequest
             {
                 MoxfieldInputSource = DeckInputSource.PublicUrl,

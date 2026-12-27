@@ -437,7 +437,7 @@ Sideboard
     {
         var loader = CreateLoader();
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadFromSourceAsync("*F*"));
+        var exception = await Assert.ThrowsAsync<DeckInputException>(() => loader.LoadFromSourceAsync("*F*"));
 
         Assert.Equal("The submitted deck was not recognized as a Moxfield URL, Archidekt URL, or a Moxfield, Archidekt, or MTG Arena deck export.", exception.Message);
     }

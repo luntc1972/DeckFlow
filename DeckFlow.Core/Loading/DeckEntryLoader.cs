@@ -150,7 +150,7 @@ public sealed class DeckEntryLoader : IDeckEntryLoader
             }
         }
 
-        throw new InvalidOperationException("The submitted deck was not recognized as a Moxfield URL, Archidekt URL, or a Moxfield, Archidekt, or MTG Arena deck export.");
+        throw new DeckInputException("The submitted deck was not recognized as a Moxfield URL, Archidekt URL, or a Moxfield, Archidekt, or MTG Arena deck export.");
     }
 
     private DeckSourceLoadResult? TryParseMoxfieldPaste(string deckSource)
@@ -186,7 +186,7 @@ public sealed class DeckEntryLoader : IDeckEntryLoader
 
         if (count != requiredDeckSize)
         {
-            throw new InvalidOperationException($"{systemName} deck must contain exactly {requiredDeckSize} cards across commander and mainboard. Found {count}.");
+            throw new DeckInputException($"{systemName} deck must contain exactly {requiredDeckSize} cards across commander and mainboard. Found {count}.");
         }
     }
 

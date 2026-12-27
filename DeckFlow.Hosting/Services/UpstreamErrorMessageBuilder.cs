@@ -1,5 +1,7 @@
 using System.Net;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services;
@@ -16,6 +18,11 @@ public static class UpstreamErrorMessageBuilder
     /// <param name="exception">Failure to translate.</param>
     public static string BuildDeckSyncMessage(DeckDiffRequest request, Exception exception)
     {
+        if (exception is DeckParseException or DeckInputException)
+        {
+            return exception.Message;
+        }
+
         if (IsMoxfieldForbidden(request, exception))
         {
             return "Moxfield blocked the deck URL request from this local web app with HTTP 403. Paste the Moxfield export text into the form instead, or run the compare from the CLI/WSL environment where URL fetches succeed.";
@@ -29,7 +36,9 @@ public static class UpstreamErrorMessageBuilder
     /// </summary>
     /// <param name="exception">Failure to translate.</param>
     public static string BuildSuggestionMessage(Exception exception)
-        => BuildSiteSpecificMessage(exception) ?? exception.Message;
+        => exception is DeckParseException or DeckInputException
+            ? exception.Message
+            : BuildSiteSpecificMessage(exception) ?? exception.Message;
 
     /// <summary>
     /// Builds a commander category error message that highlights the failing site when possible.

@@ -109,7 +109,7 @@ public sealed class DeckLegalityTests
         }
         else
         {
-            Assert.Throws<InvalidOperationException>(() => loader.ValidateCommanderDeckSize("Test", entries));
+            Assert.Throws<DeckInputException>(() => loader.ValidateCommanderDeckSize("Test", entries));
         }
     }
 

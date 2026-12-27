@@ -2,6 +2,7 @@ using System.Text.Json;
 using RestSharp;
 using Microsoft.Extensions.Logging;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 
@@ -56,7 +57,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
     {
         if (!ArchidektApiUrl.TryGetDeckId(urlOrDeckId, out var deckId))
         {
-            throw new InvalidOperationException($"Unable to determine Archidekt deck id from: {urlOrDeckId}");
+            throw new DeckInputException($"Unable to determine Archidekt deck id from: {urlOrDeckId}");
         }
 
         var response = await ArchidektThrottle.ExecuteAsync(_restClient, () => CreateDeckRequest(deckId), cancellationToken);
