@@ -15,6 +15,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Deck Sync:** The Printing Conflicts table now shows each printing under the right deck. Before, Archidekt-to-Moxfield and same-site comparisons could show printings in the wrong column.
 - **Deck Sync:** Invalid deck input now shows what needs to be fixed.
 - **Deck Sync:** Same-site comparisons label each deck as source or target in the report and printing choices.
+- **Deck Sync:** Long report lines wrap on narrow screens, and wide printing tables scroll within their panel.
 - **Mana Base:** The downloaded analysis now uses the commander you picked when a deck has more than one candidate.
 - **Cut Lab:** After a card quantity change, the lands summary now shows the same cEDH land target as the page. Conditional rituals such as Songs of the Damned, Rain of Filth and Culling the Weak previously lowered only the summary target by up to half a land each.
 - **Cut Lab:** **Start over** in the results toolbar now clears the saved intake form. Previously the pasted deck came back on the fresh page.

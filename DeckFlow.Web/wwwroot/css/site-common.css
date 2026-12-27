@@ -7607,6 +7607,11 @@ details summary {
 }
 
 /* Mobile wrap + desktop-only hiders (appended for DeckFlow v1). */
+.deck-sync-report {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 textarea,
 pre {
   overflow-wrap: anywhere;
