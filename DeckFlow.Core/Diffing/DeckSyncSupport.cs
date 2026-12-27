@@ -7,6 +7,12 @@ namespace DeckFlow.Core.Diffing;
 /// </summary>
 internal static class DeckSyncSupport
 {
+    /// <summary>Distinguishes the source and target labels when both decks use the same system.</summary>
+    public static (string Source, string Target) GetResultLabels(string sourceSystem, string targetSystem)
+        => string.Equals(sourceSystem, targetSystem, StringComparison.OrdinalIgnoreCase)
+            ? ($"{sourceSystem} (source)", $"{targetSystem} (target)")
+            : (sourceSystem, targetSystem);
+
     /// <summary>
     /// Returns the entries that should be treated as the source deck.
     /// </summary>

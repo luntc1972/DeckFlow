@@ -13,7 +13,7 @@ Use the full export for a list formatted for the target platform. The comparison
 
 Each deck must contain exactly 100 cards across the commander and mainboard.
 
-**Match mode** is Loose by default; Strict is also available. **Category sync** uses the target's categories, the source's categories, or both. If printings differ, a **Printing Conflicts** panel lists them.
+**Match mode** is Loose by default; Strict is also available. **Category sync** uses the target's categories, the source's categories, or both. If printings differ, a **Printing Conflicts** panel lists them. For same-site comparisons, the report and printing choices label each deck as source or target.
 
 Supported sync directions:
 

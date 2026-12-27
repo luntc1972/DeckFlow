@@ -1,3 +1,4 @@
+@using DeckFlow.Core.Diffing
 @using DeckFlow.Core.Models
 @model DeckFlow.Web.Models.DeckDiffViewModel
 @{
@@ -17,6 +18,7 @@
     var leftIsSource = direction is SyncDirection.MoxfieldToArchidekt or SyncDirection.MoxfieldToMoxfield;
     var sourceName = leftIsSource ? leftSystem : rightSystem;
     var targetName = leftIsSource ? rightSystem : leftSystem;
+    var (sourceLabel, targetLabel) = DeckSyncSupport.GetResultLabels(sourceName, targetName);
     var sourceLabelKind = string.Equals(sourceName, "Archidekt", StringComparison.OrdinalIgnoreCase) ? "categories" : "tags";
     var targetLabelKind = string.Equals(targetName, "Archidekt", StringComparison.OrdinalIgnoreCase) ? "categories" : "tags";
     ViewData["Title"] = "Sync MTG Decks Between Archidekt & Moxfield";
@@ -162,7 +164,7 @@
     <div id="results-anchor"></div>
     <section class="result-panel">
         <h2>Reconciliation Report</h2>
-        <pre id="deck-sync-report" spellcheck="false">@Model.ReportText</pre>
+        <pre class="deck-sync-report" id="deck-sync-report" spellcheck="false">@Model.ReportText</pre>
     </section>
 
     <section class="result-panel">
@@ -208,22 +210,23 @@
         <input type="hidden" name="Mode" value="@Model.Request.Mode" data-resolve-mirror />
         <div class="panel-heading">
             <div>
-                <h2>Printing Conflicts</h2>
+                <h2 id="deck-sync-conflicts-heading">Printing Conflicts</h2>
                 <p><span data-sync-result="target-system">@targetName</span> printings stay in place unless you generate a manual checklist for swapping them afterward.</p>
             </div>
             <div class="conflict-actions">
-                <button type="button" class="copy-button" data-select-all-choice="@PrintingChoice.KeepArchidekt">Select All <span data-sync-result="target-system">@targetName</span></button>
-                <button type="button" class="copy-button" data-select-all-choice="@PrintingChoice.UseMoxfield">Select All <span data-sync-result="source-system">@sourceName</span></button>
+                <button type="button" class="copy-button" data-select-all-choice="@PrintingChoice.KeepArchidekt">Select All <span data-sync-result="target-label">@targetLabel</span></button>
+                <button type="button" class="copy-button" data-select-all-choice="@PrintingChoice.UseMoxfield">Select All <span data-sync-result="source-label">@sourceLabel</span></button>
                 <button type="submit" class="run-button">Generate Printing Swap Checklist</button>
             </div>
         </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="deck-sync-conflicts-heading">
         <table class="conflicts-table">
             <caption class="sr-only">Printing conflicts between source and target decks with selection for each card</caption>
             <thead>
                 <tr>
                     <th scope="col">Card</th>
-                    <th scope="col" id="deck-sync-conflict-target"><span data-sync-result="target-system">@targetName</span></th>
-                    <th scope="col" id="deck-sync-conflict-source"><span data-sync-result="source-system">@sourceName</span></th>
+                    <th scope="col" id="deck-sync-conflict-target"><span data-sync-result="target-label">@targetLabel</span></th>
+                    <th scope="col" id="deck-sync-conflict-source"><span data-sync-result="source-label">@sourceLabel</span></th>
                     <th scope="col">Use</th>
                 </tr>
             </thead>
@@ -241,14 +244,15 @@
                         <td>(@conflict.ArchidektVersion.SetCode) @conflict.ArchidektVersion.CollectorNumber@archidektCategorySuffix</td>
                         <td>(@conflict.MoxfieldVersion.SetCode) @conflict.MoxfieldVersion.CollectorNumber</td>
                         <td class="choice-cell">
-                            <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.KeepArchidekt" checked /> @targetName</label>
-                            <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.UseMoxfield" /> @sourceName</label>
+                            <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.KeepArchidekt" checked /> @targetLabel</label>
+                            <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.UseMoxfield" /> @sourceLabel</label>
                         </td>
                     </tr>
                 }
             }
             </tbody>
         </table>
+        </div>
     </form>
 
     @if (!string.IsNullOrWhiteSpace(Model.SwapChecklistText))
@@ -257,7 +261,7 @@
             <div class="panel-heading">
                 <div>
                     <h2>Swap Checklist</h2>
-                    <p>Use this as your checklist for changing printings in @targetName after import.</p>
+                    <p>Use this as your checklist for changing printings in <span data-sync-result="target-system">@targetName</span> after import.</p>
                 </div>
                 <button type="button" class="copy-button" data-copy-target="swap-output">Copy</button>
             </div>
@@ -283,7 +287,7 @@
     <section id="results-anchor" class="stack">
         <section class="result-panel">
             <h2>Reconciliation Report</h2>
-            <pre>@Model.ReportText</pre>
+            <pre class="deck-sync-report">@Model.ReportText</pre>
         </section>
 
         <section class="result-panel">

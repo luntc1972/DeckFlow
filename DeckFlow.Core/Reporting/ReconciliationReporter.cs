@@ -1,4 +1,5 @@
 using System.Text;
+using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Models;
 
 namespace DeckFlow.Core.Reporting;
@@ -88,20 +89,21 @@ Notes:
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetSystem);
 
+        var (sourceLabel, targetLabel) = DeckSyncSupport.GetResultLabels(sourceSystem, targetSystem);
         var builder = new StringBuilder();
         AppendSection(builder, $"=== Cards to Add ({diff.ToAdd.Count}) ===", diff.ToAdd.Select(entry => $"{entry.Quantity} {entry.Name}"));
         builder.AppendLine();
         AppendSection(
             builder,
             $"=== Count Mismatches ({diff.CountMismatch.Count}) ===",
-            diff.CountMismatch.Select(entry => $"{sourceSystem}: lower than {targetSystem} | {targetSystem} has +{entry.Quantity} {entry.Name}"));
+            diff.CountMismatch.Select(entry => $"{sourceLabel}: lower than {targetLabel} | {targetLabel} has +{entry.Quantity} {entry.Name}"));
         builder.AppendLine();
         AppendSection(
             builder,
-            $"=== Only in {targetSystem} ({diff.OnlyInArchidekt.Count}) ===",
+            $"=== Only in {targetLabel} ({diff.OnlyInArchidekt.Count}) ===",
             diff.OnlyInArchidekt.Select(entry => $"{entry.Quantity} {entry.Name}{FormatCategory(entry.Category)}"));
         builder.AppendLine();
-        AppendPrintingConflicts(builder, diff.PrintingConflicts, sourceSystem, targetSystem);
+        AppendPrintingConflicts(builder, diff.PrintingConflicts, sourceLabel, targetLabel);
         builder.AppendLine();
         builder.Append(GetInstructions(targetSystem).TrimEnd());
         return builder.ToString().TrimEnd();

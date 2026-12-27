@@ -12,6 +12,29 @@ namespace DeckFlow.Core.Tests;
 /// </summary>
 public sealed class ReportingTests
 {
+    [Theory]
+    [InlineData("Moxfield", "=== How to import into Moxfield safely ===")]
+    [InlineData("Archidekt", "=== How to fix missing or broken categories in Archidekt ===")]
+    public void Reporter_DistinguishesSameSiteDecksAndKeepsSiteInstructions(string site, string instructionHeading)
+    {
+        var targetPrinting = new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", SetCode = "C21", CollectorNumber = "263" };
+        var sourcePrinting = targetPrinting with { SetCode = "CMM", CollectorNumber = "396" };
+        var diff = new DeckDiff(
+            [],
+            [new DeckEntry { Name = "Island", NormalizedName = "island", Quantity = 2, Board = "mainboard" }],
+            [new DeckEntry { Name = "Arcane Signet", NormalizedName = "arcane signet", Quantity = 1, Board = "mainboard" }],
+            [new PrintingConflict { CardName = "Sol Ring", ArchidektVersion = targetPrinting, MoxfieldVersion = sourcePrinting }]);
+
+        var reportText = ReconciliationReporter.ToText(diff, site, site);
+
+        Assert.Contains(instructionHeading, reportText);
+        Assert.EndsWith(ReconciliationReporter.GetInstructions(site).TrimEnd(), reportText);
+        Assert.Contains($"=== Only in {site} (target) (1) ===", reportText);
+        Assert.Contains($"{site} (source): lower than {site} (target) | {site} (target) has +2 Island", reportText);
+        Assert.Contains($"{site} (target): (C21) 263", reportText);
+        Assert.Contains($"{site} (source):  (CMM) 396", reportText);
+    }
+
     [Fact]
     public void Reporter_AppendsInstructionsAndSwapChecklist()
     {
@@ -54,6 +77,8 @@ public sealed class ReportingTests
 
         Assert.Contains("=== Only in Moxfield", reportText);
         Assert.Contains("=== How to import into Moxfield safely ===", reportText);
+        Assert.DoesNotContain("(target)", reportText);
+        Assert.DoesNotContain("(source)", reportText);
     }
 
     [Fact]

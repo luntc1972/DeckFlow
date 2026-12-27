@@ -1142,14 +1142,24 @@ const clearDeckSyncUi = (): void => {
   }
 };
 
-const setDeckSyncResultLabels = (sourceSystem: string, targetSystem: string): void => {
-  document.querySelectorAll<HTMLElement>('[data-sync-result="source-system"]').forEach(node => {
-    node.textContent = sourceSystem;
+const setDeckSyncResultLabels = (sourceSystem: string, targetSystem: string) => {
+  const sameSystem = sourceSystem.toLowerCase() === targetSystem.toLowerCase();
+  const sourceLabel = sameSystem ? `${sourceSystem} (source)` : sourceSystem;
+  const targetLabel = sameSystem ? `${targetSystem} (target)` : targetSystem;
+
+  document.querySelectorAll<HTMLElement>('[data-sync-result="source-label"]').forEach(node => {
+    node.textContent = sourceLabel;
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-sync-result="target-label"]').forEach(node => {
+    node.textContent = targetLabel;
   });
 
   document.querySelectorAll<HTMLElement>('[data-sync-result="target-system"]').forEach(node => {
     node.textContent = targetSystem;
   });
+
+  return { sourceLabel, targetLabel };
 };
 
 /**
@@ -1197,8 +1207,8 @@ const syncResolveFormMirror = (): void => {
 
 const renderDeckSyncConflicts = (
   printingConflicts: DeckSyncApiResponse['printingConflicts'],
-  sourceSystem: string,
-  targetSystem: string
+  sourceLabel: string,
+  targetLabel: string
 ): void => {
   const panel = document.getElementById('deck-sync-conflicts-js');
   const body = document.getElementById('deck-sync-conflicts-body');
@@ -1230,8 +1240,8 @@ const renderDeckSyncConflicts = (
     // was unreachable with JavaScript on. Mirrors the server-rendered choice cell.
     const choiceCell = document.createElement('td');
     choiceCell.className = 'choice-cell';
-    choiceCell.appendChild(buildConflictChoice(conflict.cardName, 'KeepArchidekt', targetSystem, true));
-    choiceCell.appendChild(buildConflictChoice(conflict.cardName, 'UseMoxfield', sourceSystem, false));
+    choiceCell.appendChild(buildConflictChoice(conflict.cardName, 'KeepArchidekt', targetLabel, true));
+    choiceCell.appendChild(buildConflictChoice(conflict.cardName, 'UseMoxfield', sourceLabel, false));
 
     row.appendChild(cardCell);
     row.appendChild(targetCell);
@@ -1274,8 +1284,8 @@ const renderDeckSyncResponse = (response: DeckSyncApiResponse): void => {
     instructions.textContent = response.instructionsText;
   }
 
-  setDeckSyncResultLabels(response.sourceSystem, response.targetSystem);
-  renderDeckSyncConflicts(response.printingConflicts, response.sourceSystem, response.targetSystem);
+  const labels = setDeckSyncResultLabels(response.sourceSystem, response.targetSystem);
+  renderDeckSyncConflicts(response.printingConflicts, labels.sourceLabel, labels.targetLabel);
 
   results?.classList.remove('hidden');
   window.setTimeout(scrollResults, 100);
