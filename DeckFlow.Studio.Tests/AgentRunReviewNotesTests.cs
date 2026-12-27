@@ -14,6 +14,8 @@ public sealed class AgentRunReviewNotesTests
     private const string NoAcceptedRevisions = "Accepted revisions is 0. No proposal can be accepted.";
     private const string BlockedOperations = "With any limit at 0, observing, card discovery, revision comparison and agent rollback are blocked.";
     private const string BudgetExhausted = "The run will start as Budget exhausted.";
+    private const string SpellbookRefused = "Cut Lab, mana base, analysis, comparison, bracket and combo lookup need the Card name permission for both Spellbook and Scryfall. Without both, the agent's requests for them will be refused in this run.";
+    private const string ScryfallRefused = "Card discovery needs the Card name or Commander name permission for Scryfall. Without one, the agent's card discovery requests will be refused in this run.";
     private const string ApiNotice = "Initialize may send this deck's card names to the DeckFlow API to find card categories.";
 
     private static readonly AgentBudget PositiveBudget = new()
@@ -44,7 +46,7 @@ public sealed class AgentRunReviewNotesTests
         };
         Assert.Contains(NoGoals, AgentRunReviewNotes.GetLines(_spec, PositiveBudget, false));
         Assert.DoesNotContain(NoGoals, AgentRunReviewNotes.GetLines(specWithGoal, PositiveBudget, false));
-        Assert.Equal(new[] { PermanentLimits }, AgentRunReviewNotes.GetLines(specWithGoal, PositiveBudget, false));
+        Assert.Equal(new[] { PermanentLimits, SpellbookRefused, ScryfallRefused }, AgentRunReviewNotes.GetLines(specWithGoal, PositiveBudget, false));
     }
 
     /// <summary>Checks the permanent limits notice with positive and zero counters.</summary>
@@ -139,13 +141,41 @@ public sealed class AgentRunReviewNotesTests
 
     /// <summary>Checks the complete list against the review copy in order.</summary>
     [Fact]
-    public void GetLines_AllConditionsMet_ShowsEveryNoticeInOrder()
+    public void GetLines_NoPermissions_ShowsRefusalNotesBetweenBudgetAndApiNotes()
     {
         string[] expected = [NoGoals, PermanentLimits, NoObservations, NoProposals, NoAcceptedRevisions,
-            BlockedOperations, BudgetExhausted, ApiNotice];
+            BlockedOperations, BudgetExhausted, SpellbookRefused, ScryfallRefused, ApiNotice];
 
         var budget = new AgentBudget { Duration = PositiveBudget.Duration };
-        Assert.Equal(expected, AgentRunReviewNotes.GetLines(_spec, budget, true));
+        Assert.Equal(expected, AgentRunReviewNotes.GetLines(_spec with { Providers = [] }, budget, true));
+    }
+
+    /// <summary>Checks which provider and data grants suppress each refusal notice.</summary>
+    [Theory]
+    [InlineData(AgentProviderData.CardName, null, true, true)]
+    [InlineData(null, AgentProviderData.CardName, true, false)]
+    [InlineData(AgentProviderData.CardName, AgentProviderData.CommanderName, true, false)]
+    [InlineData(AgentProviderData.CardName, AgentProviderData.CardName, false, false)]
+    [InlineData(AgentProviderData.CommanderName, AgentProviderData.CardName, true, false)]
+    [InlineData(AgentProviderData.CardName, AgentProviderData.CardId, true, true)]
+    public void GetLines_ProviderDataGrants_ShowsOnlyApplicableRefusalNotes(
+        AgentProviderData? spellbookData, AgentProviderData? scryfallData, bool spellbookRefused, bool scryfallRefused)
+    {
+        var providers = new List<AgentProviderPermission>();
+        if (spellbookData is { } spellbook)
+        {
+            providers.Add(new() { Provider = AgentProvider.Spellbook, AllowedData = [spellbook] });
+        }
+
+        if (scryfallData is { } scryfall)
+        {
+            providers.Add(new() { Provider = AgentProvider.Scryfall, AllowedData = [scryfall] });
+        }
+
+        var notes = AgentRunReviewNotes.GetLines(_spec with { Providers = providers }, PositiveBudget, false).ToArray();
+
+        Assert.Equal(spellbookRefused, notes.Contains(SpellbookRefused));
+        Assert.Equal(scryfallRefused, notes.Contains(ScryfallRefused));
     }
 
     private static void AssertCounterGates(AgentBudget budget, params AgentWorkbenchOperation[] expected)

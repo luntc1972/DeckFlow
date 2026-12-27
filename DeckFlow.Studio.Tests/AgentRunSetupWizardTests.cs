@@ -647,6 +647,27 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Assert.False(Button(wizard, "Keep mine").HasAttribute("disabled"));
     }
 
+    /// <summary>Checks that missing provider permissions are visible without blocking initialization.</summary>
+    [Fact]
+    public void Review_NoPermissions_ShowsRefusalNotesAndKeepsInitializeEnabled()
+    {
+        var draft = new AgentRunDraftState
+        {
+            Import = SuccessfulDraft(),
+            Pool = AgentPoolMode.OriginalOnly
+        };
+        var wizard = Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, draft)
+            .Add(p => p.InitialStep, 4)
+            .Add(p => p.CanInitialize, true));
+
+        Assert.Equal("Before you initialize", wizard.Find("h3 + ul").PreviousElementSibling!.TextContent);
+        var notes = wizard.FindAll("h3 + ul > li").Select(item => item.TextContent);
+        Assert.Contains("Cut Lab, mana base, analysis, comparison, bracket and combo lookup need the Card name permission for both Spellbook and Scryfall. Without both, the agent's requests for them will be refused in this run.", notes);
+        Assert.Contains("Card discovery needs the Card name or Commander name permission for Scryfall. Without one, the agent's card discovery requests will be refused in this run.", notes);
+        Assert.False(Button(wizard, "Initialize run").HasAttribute("disabled"));
+    }
+
     /// <summary>Checks that review notices use the submitted goals and the current budget input.</summary>
     [Theory]
     [InlineData(false)]
