@@ -58,7 +58,7 @@ internal sealed class RoleFloorComboIndex
         foreach (BulkVariant source in bulk?.Variants ?? [])
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (source.Status != "OK" || source.Requires is { Count: > 0 }
+            if (source.Status is not ("OK" or "E") || source.Requires is { Count: > 0 }
                 || source.Uses is not { Count: > 0 } uses
                 || uses.Any(use => string.IsNullOrWhiteSpace(use.Card?.Name)))
             {

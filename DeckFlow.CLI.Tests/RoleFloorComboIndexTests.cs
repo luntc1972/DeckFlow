@@ -23,6 +23,15 @@ public sealed class RoleFloorComboIndexTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAsync_LoadsExampleVariant()
+    {
+        var index = await _bulkFile.LoadAsync([Variant("1", [Use("Sol Ring")], status: "E")]);
+
+        Assert.Equal(1, index.Count);
+        Assert.Single(index.FindIncluded(["Sol Ring"], []));
+    }
+
+    [Fact]
     public async Task FindIncluded_RequiresAllPiecesAcrossBoardsAndNormalizesNames()
     {
         var index = await _bulkFile.LoadAsync([Variant("1", [Use("Kinnan, Bonder Prodigy"), Use("Basalt Monolith")])]);
@@ -32,11 +41,11 @@ public sealed class RoleFloorComboIndexTests : IDisposable
     }
 
     [Fact]
-    public async Task LoadAsync_ExcludesNonOkAndTemplateVariants()
+    public async Task LoadAsync_ExcludesNrAndTemplateVariants()
     {
         var index = await _bulkFile.LoadAsync([
             Variant("1", [Use("Sol Ring")]),
-            Variant("2", [Use("Arcane Signet")], status: "EXAMPLE"),
+            Variant("2", [Use("Arcane Signet")], status: "NR"),
             Variant("3", [Use("Mind Stone")], requires: [new { template = new { name = "Any artifact" }, quantity = 1 }])
         ]);
 
@@ -97,7 +106,7 @@ public sealed class RoleFloorComboIndexTests : IDisposable
 
     [Fact]
     public async Task LoadAsync_NoUsableVariantsThrows()
-        => Assert.NotNull(await Record.ExceptionAsync(() => _bulkFile.LoadAsync([Variant("1", [Use("Sol Ring")], status: "EXAMPLE")])));
+        => Assert.NotNull(await Record.ExceptionAsync(() => _bulkFile.LoadAsync([Variant("1", [Use("Sol Ring")], status: "NR")])));
 
     public void Dispose() => _bulkFile.Dispose();
 }
