@@ -7349,6 +7349,16 @@ button {
   overflow-x: auto;
 }
 
+/* Why: Let result panels shrink so wide tables scroll inside their wrappers. */
+#deck-sync-results > .result-panel {
+  min-width: 0;
+}
+
+#deck-sync-conflicts-js > .table-wrapper {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .conflicts-table {
   width: 100%;
   border-collapse: collapse;
@@ -7607,7 +7617,7 @@ details summary {
 }
 
 /* Mobile wrap + desktop-only hiders (appended for DeckFlow v1). */
-.deck-sync-report {
+.deck-sync-preformatted {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
