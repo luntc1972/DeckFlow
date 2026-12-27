@@ -490,7 +490,7 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
-        string explorerName = cardName.Split(',')[0];
+        string explorerName = ShortName(cardName);
         if (timing != Trigger.Resolution || sourceEnters)
         {
             if (text.Equals("this creature explores", StringComparison.OrdinalIgnoreCase)
@@ -513,7 +513,7 @@ internal static class GoldfishOracle
         string target = sourceCounter.Groups["target"].Value;
         string name = cardName.Split(" // ")[0];
         if (sourceCounter.Success && (target.Equals(name, StringComparison.OrdinalIgnoreCase)
-            || target.Equals(name.Split(',')[0], StringComparison.OrdinalIgnoreCase)
+            || target.Equals(ShortName(name), StringComparison.OrdinalIgnoreCase)
             || target.Equals("this creature", StringComparison.OrdinalIgnoreCase)
             || (target.Equals("it", StringComparison.OrdinalIgnoreCase)
                 && (sourceEnters || timing is Trigger.EntersOrAttacks or Trigger.SelfAttack or Trigger.CombatDamage))))
@@ -642,7 +642,7 @@ internal static class GoldfishOracle
                 string definition = text[(counters.Length + powerClause.Length)..].Replace('’', '\'');
                 fromSourcePower = definition.Equals("this creature's power", StringComparison.OrdinalIgnoreCase)
                     || definition.Equals(name.Replace('’', '\'') + "'s power", StringComparison.OrdinalIgnoreCase)
-                    || definition.Equals(name.Split(',')[0].Replace('’', '\'') + "'s power", StringComparison.OrdinalIgnoreCase);
+                    || definition.Equals(ShortName(name).Replace('’', '\'') + "'s power", StringComparison.OrdinalIgnoreCase);
                 if (fromSourcePower)
                 {
                     readEnd = text.Length;
@@ -690,7 +690,7 @@ internal static class GoldfishOracle
         }
 
         string subject = cardName.ToLowerInvariant().Split(" // ")[0];
-        string shortName = subject.Split(',')[0];
+        string shortName = ShortName(subject);
         bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
             || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
             || condition.StartsWith("this ", StringComparison.Ordinal);
@@ -790,6 +790,8 @@ internal static class GoldfishOracle
 
     private static bool IsX(Match match, string group) =>
         match.Groups[group].Value.Equals("X", StringComparison.OrdinalIgnoreCase);
+
+    internal static string ShortName(string name) => name.Split(',')[0];
 
     internal static int Count(string text) => text.ToLowerInvariant() switch
     {

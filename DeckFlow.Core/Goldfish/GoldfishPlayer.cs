@@ -91,6 +91,7 @@ internal sealed partial class GoldfishPlayer
         HasConvoke = facts.HasConvoke;
         HasWarp = facts.HasWarp;
         HasCycling = facts.HasCycling;
+        HasFreeWithCommander = facts.HasFreeWithCommander;
         HasCreatureTapActivations = facts.HasCreatureTapActivations;
         _hasLandsFromTop = facts.HasLandsFromTop;
         HasCombatKeywords = facts.HasCombatKeywords;
@@ -163,10 +164,16 @@ internal sealed partial class GoldfishPlayer
 
     internal bool PaysNoManaWithCommander(int id) => CastsFreeWithCommander(Card(id)) && Tax(id) == 0;
 
+    internal IEnumerable<int> HandWithFreeAnswersFirst() =>
+        HasFreeWithCommander ? Hand.OrderByDescending(PaysNoManaWithCommander) : Hand;
+
     internal Cost CostToPay(int id, out int tax) => CostToPay(id, out tax, out _);
 
     internal static double ManaNeeded(Cost cost, int tax) =>
         cost.Generic + cost.Symbols.Count + tax;
+
+    internal static double ManaNeeded(GoldfishCard card, Cost cost, int tax, bool discounted) =>
+        discounted ? ManaNeeded(cost, tax) : card.ManaValue + tax;
 
     internal Cost CostToPay(int id, out int tax, out bool discounted)
     {
@@ -228,6 +235,7 @@ internal sealed partial class GoldfishPlayer
     internal bool HasCreatureTapActivations { get; }
     internal bool HasCounterRules { get; }
     internal bool HasCycling { get; }
+    private bool HasFreeWithCommander { get; }
     private bool HasWarp { get; }
     internal IReadOnlyList<int> WarpedExile => _warpedExile is null ? Array.Empty<int>() : _warpedExile;
     internal bool HasConvoke { get; }
@@ -680,19 +688,22 @@ internal sealed partial class GoldfishPlayer
     internal bool Protect(Answer allowed, bool stopWin = false)
     {
         // Only prioritize answers when a free card is in hand so other decks keep their recorded play.
-        bool prioritize = Hand.Any(PaysNoManaWithCommander);
+        bool prioritize = HasFreeWithCommander && Hand.Any(PaysNoManaWithCommander);
         int best = -1;
         (bool NeedsRoll, bool PaysMana) bestPriority = default;
         foreach (int id in Hand)
         {
             GoldfishCard card = Card(id);
-            Cost cost = CostToPay(id, out int tax);
             bool needsRoll = (card.Answers & allowed) == 0;
+            if (card.IsPermanent || (needsRoll && !(stopWin && card.IsInstantSpeed && card.IsTargetedRemoval)))
+            {
+                continue;
+            }
+
+            Cost cost = CostToPay(id, out int tax);
             var priority = (prioritize && needsRoll, prioritize && !PaysNoManaWithCommander(id));
             int order = priority.CompareTo(bestPriority);
-            if (!card.IsPermanent
-                && (!needsRoll || (stopWin && card.IsInstantSpeed && card.IsTargetedRemoval))
-                && (best < 0 || order < 0 || (order == 0 && Policy.Compare(id, best) < 0))
+            if ((best < 0 || order < 0 || (order == 0 && Policy.Compare(id, best) < 0))
                 && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(this, id)))
             {
                 best = id;

@@ -342,7 +342,7 @@ internal sealed class GoldfishPolicy
     {
         GoldfishCard card = _player.Card(id);
         Cost cost = _player.CostToPay(id, out int tax, out bool discounted);
-        double manaNeeded = discounted ? GoldfishPlayer.ManaNeeded(cost, tax) : card.ManaValue + tax;
+        double manaNeeded = GoldfishPlayer.ManaNeeded(card, cost, tax, discounted);
         if (!discounted)
         {
             manaNeeded -= cost.Life / 2.0;
@@ -771,7 +771,10 @@ internal sealed class GoldfishPolicy
     internal Cost? TableReserve() => Driver.KeepsReserveUntapped && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available) : null;
 
     internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable) =>
-        TableReserve() is not { } reserve || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable, untappedOnly: true);
+        CanTapWithReserve(unavailable, TableReserve());
+
+    internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable, Cost? reserve) =>
+        reserve is null || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable, untappedOnly: true);
 
     internal Cost? Reserve(int available)
     {

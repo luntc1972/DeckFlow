@@ -27,6 +27,7 @@ internal sealed class GoldfishDeckFacts
         HasConvoke = Cards.Any(card => card.HasConvoke);
         HasWarp = Cards.Any(card => card.WarpCost is not null);
         HasCycling = Cards.Any(card => card.CyclingCost is not null);
+        HasFreeWithCommander = Cards.Any(card => card.FreeWithCommander);
         HasCreatureTapActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
         HasLandsFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
         HasCombatKeywords = Cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
@@ -44,6 +45,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasConvoke { get; }
     internal bool HasWarp { get; }
     internal bool HasCycling { get; }
+    internal bool HasFreeWithCommander { get; }
     internal bool HasCreatureTapActivations { get; }
     internal bool HasLandsFromTop { get; }
     internal bool HasCombatKeywords { get; }

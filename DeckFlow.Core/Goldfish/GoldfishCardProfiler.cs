@@ -89,15 +89,9 @@ public static partial class GoldfishCardProfiler
         bool permanent = isLand || creature || spacecraft || types.HasFlag(CardType.Artifact)
             || types.HasFlag(CardType.Enchantment) || HasWord(type, "Planeswalker") || HasWord(type, "Battle");
         string text = QuotedOrReminder.Replace(fact.FrontOracleText, "");
-        Cost? cyclingCost = text.Split('\n').Select(line => GoldfishOracle.Cycling.Match(line.Trim()))
-            .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
-            .FirstOrDefault(cost => cost.IsPayable);
+        Cost? cyclingCost = FirstPayableCost(text, GoldfishOracle.Cycling);
         int counterMultiplier = permanent && CounterMultiplier.IsMatch(text) ? 2 : 1;
-        Cost? warpCost = counterMultiplier > 1
-            ? text.Split('\n').Select(line => GoldfishOracle.Warp.Match(line.Trim()))
-                .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
-                .FirstOrDefault(cost => cost.IsPayable)
-            : null;
+        Cost? warpCost = counterMultiplier > 1 ? FirstPayableCost(text, GoldfishOracle.Warp) : null;
         string keywords = string.Join(", ", card.Keywords ?? Array.Empty<string>());
         string keywordLines = keywords + "\n" + string.Join("\n", text.Split('\n')
             .Select(line => spacecraft && GoldfishStation.TryTier(line.Trim(), out _, out string tierText) ? tierText : line)
@@ -293,6 +287,11 @@ public static partial class GoldfishCardProfiler
             { MinimumCharge = minimumCharge };
     }
 
+    private static Cost? FirstPayableCost(string text, Regex pattern) =>
+        text.Split('\n').Select(line => pattern.Match(line.Trim()))
+            .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
+            .FirstOrDefault(cost => cost.IsPayable);
+
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>
         colors.Aggregate(ColorMask.None, (mask, color) => mask | (color switch
         {
@@ -316,7 +315,7 @@ public static partial class GoldfishCardProfiler
             string subject = match.Groups["subject"].Value;
             if (subject.Equals("this creature", StringComparison.OrdinalIgnoreCase)
                 || subject.Equals(cardName, StringComparison.OrdinalIgnoreCase)
-                || subject.Equals(cardName.Split(',')[0], StringComparison.OrdinalIgnoreCase))
+                || subject.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

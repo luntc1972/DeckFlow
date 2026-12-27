@@ -42,7 +42,7 @@ internal static class GoldfishStation
         string target = match.Groups["target"].Value;
         int amount = target.StartsWith("this ", StringComparison.OrdinalIgnoreCase)
             || target.Equals(cardName, StringComparison.OrdinalIgnoreCase)
-            || target.Equals(cardName.Split(',')[0], StringComparison.OrdinalIgnoreCase)
+            || target.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase)
             ? GoldfishOracle.Count(match.Groups["count"].Value) : 0;
         readEnd = amount > 0 ? match.Index + match.Length : 0;
         return amount;
@@ -169,6 +169,8 @@ internal static class GoldfishStation
         return next;
     }
 
+    private readonly record struct CrewChoice(GoldfishPlayer.Permanent? Crew, int RawCharge, int Charge, bool CanAttack);
+
     private static GoldfishPlayer.Permanent? ChooseCrew(GoldfishPlayer player, GoldfishPlayer.Permanent ship,
         StationProfile station, int needed, bool beforeCombat, out int bestRawCharge)
     {
@@ -178,28 +180,36 @@ internal static class GoldfishStation
             foreach (var crew in player.Board)
             {
                 int rawCharge = CrewPower(player, ship, crew) * crew.Card.StationMultiplier;
-                supplied += player.HasCounterRules
-                    ? player.CounterAmount(ship.Card, rawCharge, crew.Card.TapCounterBonus)
-                    : rawCharge;
+                supplied += player.CounterAmount(ship.Card, rawCharge, crew.Card.TapCounterBonus);
             }
         }
 
-        GoldfishPlayer.Permanent? best = null;
-        bestRawCharge = 0;
-        int bestCharge = 0;
-        bool bestCanAttack = false;
+        CrewChoice best = default;
         bool anyCrewSuffices = false;
-        GoldfishPlayer.Permanent? bonusCrew = null;
-        int bonusCrewCharge = 0;
-        int bonusCrewRawCharge = 0;
-        bool bonusCrewCanAttack = false;
+        CrewChoice bonus = default;
+        Cost? reserve = null;
+        bool reserveChecked = false;
         foreach (var crew in player.Board)
         {
             int power = CrewPower(player, ship, crew);
             bool freeTap = power > 0 && player.TapIsFree(crew);
-            if (power == 0 || (!freeTap && !player.Policy.CanTapWithReserve([crew.Id])))
+            if (power == 0)
             {
                 continue;
+            }
+
+            if (!freeTap)
+            {
+                if (!reserveChecked)
+                {
+                    reserve = player.Policy.TableReserve();
+                    reserveChecked = true;
+                }
+
+                if (!player.Policy.CanTapWithReserve([crew.Id], reserve))
+                {
+                    continue;
+                }
             }
 
             bool canAttack = beforeCombat && !freeTap && player.Ready(crew);
@@ -216,35 +226,29 @@ internal static class GoldfishStation
                 charge = player.CounterAmount(ship.Card, rawCharge, crew.Card.TapCounterBonus);
                 anyCrewSuffices |= charge >= needed;
                 if (crew.Card.TapCounterBonus > 0 && !anyCrewSuffices
-                    && (bonusCrew is null || (bonusCrewCanAttack && !canAttack)
-                        || (bonusCrewCanAttack == canAttack && charge > bonusCrewCharge)))
+                    && (bonus.Crew is null || (bonus.CanAttack && !canAttack)
+                        || (bonus.CanAttack == canAttack && charge > bonus.Charge)))
                 {
-                    bonusCrew = crew;
-                    bonusCrewCharge = charge;
-                    bonusCrewRawCharge = rawCharge;
-                    bonusCrewCanAttack = canAttack;
+                    bonus = new CrewChoice(crew, rawCharge, charge, canAttack);
                 }
             }
 
-            if (best is null || (bestCanAttack && !canAttack)
-                || (bestCanAttack == canAttack && (bestCharge >= needed
-                    ? charge >= needed && charge < bestCharge
-                    : charge > bestCharge)))
+            if (best.Crew is null || (best.CanAttack && !canAttack)
+                || (best.CanAttack == canAttack && (best.Charge >= needed
+                    ? charge >= needed && charge < best.Charge
+                    : charge > best.Charge)))
             {
-                best = crew;
-                bestRawCharge = rawCharge;
-                bestCharge = charge;
-                bestCanAttack = canAttack;
+                best = new CrewChoice(crew, rawCharge, charge, canAttack);
             }
         }
 
-        if (bonusCrew is not null && !anyCrewSuffices && bestCanAttack == bonusCrewCanAttack)
+        if (bonus.Crew is not null && !anyCrewSuffices && best.CanAttack == bonus.CanAttack)
         {
-            bestRawCharge = bonusCrewRawCharge;
-            return bonusCrew;
+            best = bonus;
         }
 
-        return best;
+        bestRawCharge = best.RawCharge;
+        return best.Crew;
     }
 
     private static int CrewPower(GoldfishPlayer player, GoldfishPlayer.Permanent ship, GoldfishPlayer.Permanent crew) =>
