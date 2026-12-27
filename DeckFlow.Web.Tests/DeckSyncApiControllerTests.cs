@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Diffing;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
@@ -15,7 +16,9 @@ using DeckFlow.Web.Models.Api;
 using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Polly.Registry;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -181,20 +184,61 @@ public sealed class DeckSyncApiControllerTests
         Assert.Equal("Unable to parse Archidekt line 1: \"invalid export\"", message);
     }
 
-    private static async Task<string> GetPastedDeckErrorAsync(string moxfieldText, string archidektText)
+    [Theory]
+    [InlineData("99 Island", "100 Island", "source")]
+    [InlineData("100 Island", "99 Island", "target")]
+    public async Task PostDiffAsync_NamesInvalidDeck_WhenSameSiteDeckHasWrongSize(
+        string sourceText, string targetText, string invalidDeck)
+    {
+        var message = await GetPastedDeckErrorAsync(sourceText, targetText, SyncDirection.MoxfieldToMoxfield);
+
+        Assert.Equal($"Moxfield ({invalidDeck}) deck must contain exactly 100 cards across commander and mainboard. Found 99.", message);
+    }
+
+    [Fact]
+    public async Task PostDiffAsync_ReturnsImporterMessage_WhenMoxfieldUrlHasNoDeckId()
+    {
+        const string url = "https://www.moxfield.com/decks/";
+        var services = new ServiceCollection();
+        services.AddDeckFlowResiliencePipelines();
+        using var serviceProvider = services.BuildServiceProvider();
+        var importer = new MoxfieldApiDeckImporter(
+            serviceProvider.GetRequiredService<ResiliencePipelineProvider<string>>(),
+            executeAsync: (_, _) => throw new InvalidOperationException("The importer must reject this URL before making a request."));
+        var loader = new DeckEntryLoader(importer, null!, new MoxfieldParser(), new ArchidektParser());
+
+        var message = await GetDeckErrorAsync(loader, new DeckSyncApiRequest
+        {
+            MoxfieldInputSource = DeckInputSource.PublicUrl,
+            MoxfieldUrl = url,
+            ArchidektInputSource = DeckInputSource.PasteText,
+            ArchidektText = "100x Island [Land]",
+        });
+
+        Assert.Equal($"Unable to determine Moxfield deck id from: {url}", message);
+    }
+
+    private static Task<string> GetPastedDeckErrorAsync(
+        string moxfieldText, string archidektText, SyncDirection direction = SyncDirection.MoxfieldToArchidekt)
     {
         // Pasted decks use the parsers without calling either URL importer.
         var loader = new DeckEntryLoader(null!, null!, new MoxfieldParser(), new ArchidektParser());
-        var controller = new DeckSyncApiController(new DeckSyncService(loader), NullLogger<DeckSyncApiController>.Instance);
-        SetSameOriginHeaders(controller);
-
-        var response = await controller.PostDiffAsync(new DeckSyncApiRequest
+        return GetDeckErrorAsync(loader, new DeckSyncApiRequest
         {
+            Direction = direction,
             MoxfieldInputSource = DeckInputSource.PasteText,
             MoxfieldText = moxfieldText,
             ArchidektInputSource = DeckInputSource.PasteText,
             ArchidektText = archidektText
-        }, CancellationToken.None);
+        });
+    }
+
+    private static async Task<string> GetDeckErrorAsync(DeckEntryLoader loader, DeckSyncApiRequest request)
+    {
+        var controller = new DeckSyncApiController(new DeckSyncService(loader), NullLogger<DeckSyncApiController>.Instance);
+        SetSameOriginHeaders(controller);
+
+        var response = await controller.PostDiffAsync(request, CancellationToken.None);
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(response.Result);
         return Assert.IsType<string>(badRequest.Value?.GetType().GetProperty("Message")?.GetValue(badRequest.Value));

@@ -35,8 +35,14 @@ public sealed class DeckSyncService : IDeckSyncService
             DeckEntryFilter.ExcludeMaybeboard(await LoadLeftEntriesAsync(request, cancellationToken).ConfigureAwait(false)),
             DeckEntryFilter.ExcludeMaybeboard(await LoadRightEntriesAsync(request, cancellationToken).ConfigureAwait(false)));
 
-        _deckEntryLoader.ValidateCommanderDeckSize(DeckSyncSupport.GetLeftPanelSystem(request.Direction), loadedDecks.MoxfieldEntries);
-        _deckEntryLoader.ValidateCommanderDeckSize(DeckSyncSupport.GetRightPanelSystem(request.Direction), loadedDecks.ArchidektEntries);
+        var leftSystem = DeckSyncSupport.GetLeftPanelSystem(request.Direction);
+        var rightSystem = DeckSyncSupport.GetRightPanelSystem(request.Direction);
+        var leftIsSource = DeckSyncSupport.IsLeftPanelSource(request.Direction);
+        var (sourceLabel, targetLabel) = DeckSyncSupport.GetResultLabels(
+            leftIsSource ? leftSystem : rightSystem,
+            leftIsSource ? rightSystem : leftSystem);
+        _deckEntryLoader.ValidateCommanderDeckSize(leftIsSource ? sourceLabel : targetLabel, loadedDecks.MoxfieldEntries);
+        _deckEntryLoader.ValidateCommanderDeckSize(leftIsSource ? targetLabel : sourceLabel, loadedDecks.ArchidektEntries);
 
         var sourceEntries = DeckSyncSupport.GetSourceEntries(request.Direction, loadedDecks)
             .Where(entry => !string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))

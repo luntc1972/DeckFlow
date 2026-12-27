@@ -81,11 +81,12 @@ public sealed class DeckSyncViewRenderTests
     }
 
     [Theory]
-    [InlineData(SyncDirection.MoxfieldToArchidekt)]
-    [InlineData(SyncDirection.ArchidektToMoxfield)]
-    [InlineData(SyncDirection.MoxfieldToMoxfield)]
-    [InlineData(SyncDirection.ArchidektToArchidekt)]
-    public async Task PrintingConflicts_RenderTargetPrintingBeforeSourcePrinting(SyncDirection direction)
+    [InlineData(SyncDirection.MoxfieldToArchidekt, "Archidekt", "Archidekt", "Moxfield")]
+    [InlineData(SyncDirection.ArchidektToMoxfield, "Moxfield", "Moxfield", "Archidekt")]
+    [InlineData(SyncDirection.MoxfieldToMoxfield, "Moxfield", "Moxfield (target)", "Moxfield (source)")]
+    [InlineData(SyncDirection.ArchidektToArchidekt, "Archidekt", "Archidekt (target)", "Archidekt (source)")]
+    public async Task PrintingConflicts_RenderTargetPrintingBeforeSourcePrinting(
+        SyncDirection direction, string targetSystem, string targetLabel, string sourceLabel)
     {
         var source = new DeckEntry
         {
@@ -113,6 +114,15 @@ public sealed class DeckSyncViewRenderTests
             @"<tbody id=""deck-sync-conflicts-body"">\s*<tr>\s*<td>Sol Ring</td>\s*<td>([^<]*)</td>\s*<td>([^<]*)</td>");
         Assert.True(row.Success, "Expected a Sol Ring conflict row with two printing cells.");
         Assert.Equal(new[] { "(C21) 263", "(CMM) 396" }, new[] { row.Groups[1].Value, row.Groups[2].Value });
+
+        Assert.Contains($"""id="deck-sync-conflict-target"><span data-sync-result="target-label">{targetLabel}</span></th>""", html);
+        Assert.Contains($"""id="deck-sync-conflict-source"><span data-sync-result="source-label">{sourceLabel}</span></th>""", html);
+        Assert.Contains($"""data-select-all-choice="KeepArchidekt">Select All <span data-sync-result="target-label">{targetLabel}</span></button>""", html);
+        Assert.Contains($"""data-select-all-choice="UseMoxfield">Select All <span data-sync-result="source-label">{sourceLabel}</span></button>""", html);
+        Assert.Contains($"""value="KeepArchidekt" checked /> {targetLabel}</label>""", html);
+        Assert.Contains($"""value="UseMoxfield" /> {sourceLabel}</label>""", html);
+        Assert.Contains($"""Paste this into <span data-sync-result="target-system">{targetSystem}</span> to add only the cards that are missing from the target deck.""", html);
+        Assert.Contains($"""<span data-sync-result="target-system">{targetSystem}</span> printings stay in place unless you generate a manual checklist for swapping them afterward.""", html);
     }
 
     private static async Task<string> RenderAsync(DeckDiffViewModel model)
