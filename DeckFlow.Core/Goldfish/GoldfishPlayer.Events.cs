@@ -163,7 +163,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     // Cap each multiplication so repeated doubling cannot overflow.
-    private const int CounterLimit = 1000;
+    internal const int CounterLimit = 1000;
 
     internal int CounterAmount(GoldfishCard card, int amount, int tapBonus = 0)
     {

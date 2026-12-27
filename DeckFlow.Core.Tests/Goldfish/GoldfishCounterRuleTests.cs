@@ -711,6 +711,204 @@ public sealed class GoldfishCounterRuleTests
         Assert.True(game.Turn >= 1);
     }
 
+    private const string CombatCounterText =
+        "At the beginning of combat on your turn, put X +1/+1 counters on each creature you control";
+    private static GoldfishCard Ouroboroid { get; } = ProfileCombatCounters(
+        "Ouroboroid", CombatCounterText + ", where X is this creature's power.");
+
+    [Theory]
+    [InlineData("Ouroboroid", "this creature's power", true, GoldfishLineStatus.Read)]
+    [InlineData("Ouroboroid", "the number of lands you control", false, GoldfishLineStatus.PartlyRead)]
+    [InlineData("Example, the Winding", "Example, the Winding’s power", true, GoldfishLineStatus.Read)]
+    [InlineData("Example, the Winding", "Example's power", true, GoldfishLineStatus.Read)]
+    public void ProfilesCombatCounterPower(string name, string definition, bool fromSourcePower, GoldfishLineStatus status)
+    {
+        var card = ProfileCombatCounters(name, CombatCounterText + ", where X is " + definition + ".");
+        var effect = Assert.Single(card.Effects);
+        Assert.Equal(EffectKind.TeamPump, effect.Kind);
+        Assert.Equal(Trigger.CombatStart, effect.Trigger);
+        Assert.Equal(2, effect.Amount);
+        Assert.Equal(fromSourcePower, effect.AmountFromSourcePower);
+        Assert.Equal(status, Assert.Single(card.Lines).Status);
+    }
+
+    [Fact]
+    public void ProfilesFixedCombatCounters()
+    {
+        var card = ProfileCombatCounters("Example", CombatCounterText.Replace("put X ", "put two ") + ".");
+        Assert.Equal(new Effect(EffectKind.TeamPump, Trigger.CombatStart, 2), Assert.Single(card.Effects));
+        Assert.Equal(GoldfishLineStatus.Read, Assert.Single(card.Lines).Status);
+    }
+
+    [Fact]
+    public void OuroboroidDoublesItsPowerAcrossThreeCombats()
+    {
+        var player = Player();
+        var source = Add(player, Ouroboroid);
+
+        Assert.Equal(1, GoldfishEffects.Power(player, source));
+        Assert.Equal(3, GoldfishEffects.Toughness(player, source));
+        foreach ((int power, int toughness) in new[] { (2, 4), (4, 6), (8, 10) })
+        {
+            GoldfishCombat.Attack(player);
+            Assert.Equal(power, GoldfishEffects.Power(player, source));
+            Assert.Equal(toughness, GoldfishEffects.Toughness(player, source));
+        }
+    }
+
+    [Fact]
+    public void OuroboroidPutsTheSameCountersOnCreaturesPresentAtEachCombat()
+    {
+        var player = Player();
+        var source = Add(player, Ouroboroid);
+        var creature = Add(player, TableTestDecks.Creature("Creature", 3));
+        var noncreature = Add(player, Spell("Artifact", 0) with { IsPermanent = true, Types = CardType.Artifact });
+        var unchargedShip = Add(player, Ship());
+        var chargedShip = Add(player, Ship());
+        chargedShip.Charge = 5;
+
+        player.Fire(Trigger.CombatStart);
+
+        Assert.Equal(1, source.PowerCounters);
+        Assert.Equal(1, creature.PowerCounters);
+        Assert.Equal(1, chargedShip.PowerCounters);
+        var lateCreature = Add(player, TableTestDecks.Creature("Late creature", 2));
+
+        player.Fire(Trigger.CombatStart);
+
+        Assert.Equal(3, source.PowerCounters);
+        Assert.Equal(3, creature.PowerCounters);
+        Assert.Equal(3, chargedShip.PowerCounters);
+        Assert.Equal(2, lateCreature.PowerCounters);
+        Assert.Equal(0, noncreature.PowerCounters);
+        Assert.Equal(0, unchargedShip.PowerCounters);
+    }
+
+    [Fact]
+    public void OuroboroidCountersUseTheCounterMultiplier()
+    {
+        var player = Player(LoadingZone);
+        Add(player, LoadingZone);
+        var source = Add(player, Ouroboroid);
+
+        Assert.Equal(1, GoldfishEffects.Power(player, source));
+        player.Fire(Trigger.CombatStart);
+        Assert.Equal(3, GoldfishEffects.Power(player, source));
+        player.Fire(Trigger.CombatStart);
+        Assert.Equal(9, GoldfishEffects.Power(player, source));
+    }
+
+    [Fact]
+    public void OuroboroidCountersUseTheTapBonus()
+    {
+        var player = Player(Boimler);
+        var source = Add(player, Ouroboroid);
+        var boimler = Add(player, Boimler);
+        player.Tap(boimler);
+
+        player.Fire(Trigger.CombatStart);
+
+        Assert.Equal(2, source.PowerCounters);
+        Assert.Equal(2, boimler.PowerCounters);
+    }
+
+    [Fact]
+    public void OuroboroidCountsAnthemsAndTemporaryPower()
+    {
+        var player = Player();
+        var source = Add(player, Ouroboroid);
+        var anthem = new Effect(EffectKind.TeamPump, Trigger.Continuous, 2);
+        Add(player, Spell("Anthem", 0) with { IsPermanent = true, Effects = [anthem] });
+        var pump = new Effect(EffectKind.TeamPump, Trigger.Resolution, 3, UntilEndOfTurn: true);
+        GoldfishEffects.ApplyEffect(player, pump, source);
+
+        player.Fire(Trigger.CombatStart);
+
+        Assert.Equal(6, source.PowerCounters);
+    }
+
+    [Fact]
+    public void TheSecondOuroboroidUsesPowerAfterTheFirstResolves()
+    {
+        var player = Player();
+        var first = Add(player, Ouroboroid);
+        var second = Add(player, Ouroboroid);
+        GoldfishEffects.AddPowerCounters(player, second, 1);
+
+        player.Fire(Trigger.CombatStart);
+
+        Assert.Equal(4, first.PowerCounters);
+        Assert.Equal(5, second.PowerCounters);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    public void OuroboroidGivesNoCountersWithNonpositivePowerOrAnAbsentSource(int power, bool absent)
+    {
+        var player = Player(Boimler);
+        var recipient = Add(player, Boimler);
+        player.Tap(recipient);
+        var source = Add(player, Ouroboroid with { Power = power });
+        if (absent)
+        {
+            Assert.True(player.Board.Remove(source));
+        }
+
+        GoldfishEffects.ApplyEffect(player, Assert.Single(Ouroboroid.Effects), source);
+
+        Assert.Equal(0, source.PowerCounters);
+        Assert.Equal(0, recipient.PowerCounters);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OuroboroidGrowthStaysWithinTheCounterLimitEachCombat(bool doubles)
+    {
+        var player = doubles ? Player(LoadingZone) : Player();
+        if (doubles)
+        {
+            Add(player, LoadingZone);
+        }
+
+        int multiplier = doubles ? 2 : 1;
+        var source = Add(player, Ouroboroid);
+        int expectedPower = 1;
+        for (int turn = 0; turn < PodRules.TurnLimit; turn++)
+        {
+            expectedPower += Math.Min(1000, expectedPower * multiplier);
+            player.Fire(Trigger.CombatStart);
+            Assert.Equal(expectedPower, GoldfishEffects.Power(player, source));
+            Assert.InRange(source.PowerCounters, 0, (turn + 1) * 1000);
+        }
+    }
+
+    [Fact]
+    public void FourDeckTurnResolvesOuroboroidAtCombatStart()
+    {
+        var decks = TableTestDecks.Create(Ouroboroid);
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1]);
+        GoldfishPlayer.Permanent? source = null;
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                var player = seat.Player;
+                source = Add(player, Ouroboroid);
+                player.PlayOwnTurn();
+            }
+        });
+
+        Assert.NotNull(source);
+        Assert.Equal(1, source.PowerCounters);
+    }
+
+    private static GoldfishCard ProfileCombatCounters(string name, string text) =>
+        Assert.Single(Profile(Card(name, "Creature — Wurm", text, "{2}{G}{G}", 4) with
+        { Power = "1", Toughness = "3" }).Library, card => card.Name == name);
+
     private static GoldfishPlayer OpenWarpPlayer()
     {
         var player = Player(LoadingZone);

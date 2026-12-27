@@ -619,6 +619,9 @@ public sealed record GoldfishCard
         /// <summary>Whether this amount comes from X in the mana cost and is zero on a free cast.</summary>
         public bool AmountFromX { get; init; }
 
+        /// <summary>Whether the amount uses the source's current power when the effect resolves.</summary>
+        public bool AmountFromSourcePower { get; init; }
+
         internal int? Toughness { get; init; }
     }
 }

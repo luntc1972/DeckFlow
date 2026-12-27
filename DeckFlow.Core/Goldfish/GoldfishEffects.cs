@@ -50,6 +50,19 @@ internal static class GoldfishEffects
                 return;
             }
         }
+        else if (effect.AmountFromSourcePower)
+        {
+            if (source is null || source.Removed || !player.Board.Contains(source))
+            {
+                return;
+            }
+
+            fixedAmount = Math.Clamp(Power(player, source), 0, GoldfishPlayer.CounterLimit);
+            if (fixedAmount == 0)
+            {
+                return;
+            }
+        }
 
         int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : fixedAmount;
         switch (effect.Kind)

@@ -619,7 +619,26 @@ internal static class GoldfishOracle
 
         if (counters.Success)
         {
-            effects.Add(new Effect(EffectKind.TeamPump, timing, Count(counters.Groups["count"].Value)) { AmountFromX = hasXCost && IsX(counters, "count") });
+            bool countIsX = IsX(counters, "count");
+            const string powerClause = ", where X is ";
+            bool fromSourcePower = false;
+            if (countIsX && text.AsSpan(counters.Length).StartsWith(powerClause, StringComparison.OrdinalIgnoreCase))
+            {
+                string definition = text[(counters.Length + powerClause.Length)..].Replace('’', '\'');
+                fromSourcePower = definition.Equals("this creature's power", StringComparison.OrdinalIgnoreCase)
+                    || definition.Equals(name.Replace('’', '\'') + "'s power", StringComparison.OrdinalIgnoreCase)
+                    || definition.Equals(name.Split(',')[0].Replace('’', '\'') + "'s power", StringComparison.OrdinalIgnoreCase);
+                if (fromSourcePower)
+                {
+                    readEnd = text.Length;
+                }
+            }
+
+            effects.Add(new Effect(EffectKind.TeamPump, timing, Count(counters.Groups["count"].Value))
+            {
+                AmountFromX = hasXCost && countIsX && !fromSourcePower,
+                AmountFromSourcePower = fromSourcePower,
+            });
         }
 
         if (pump.Success)
