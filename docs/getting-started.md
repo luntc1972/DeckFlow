@@ -23,14 +23,17 @@ Pass `--swaps-file swaps.json` to add alternatives and keep cards, or to correct
 ```json
 {
   "swaps": ["Negate > Counterspell"],
-  "keep": ["Sol Ring"],
+  "keep": ["Sol Ring", "Mystical Tutor"],
   "interaction": {
     "Counterspell": { "jobs": ["StopSpell"], "hits": ["Spell"] }
+  },
+  "tutors": {
+    "Mystical Tutor": ["Negate", "Counterspell"]
   }
 }
 ```
 
-Use the example file in place of the example's `--swap` argument. Include only keep cards from your deck. The job names are `StopSpell`, `RemoveOne`, `ClearBoard`, and `ProtectOwn`. Hit names are `Creature`, `Artifact`, `Enchantment`, `Planeswalker`, `Land`, and `Spell`. Use `"jobs": []` to say a card does no interaction.
+Use the example file in place of the example's `--swap` argument. Include only keep cards from your deck. The job names are `StopSpell`, `RemoveOne`, `ClearBoard`, and `ProtectOwn`. Hit names are `Creature`, `Artifact`, `Enchantment`, `Planeswalker`, `Land`, and `Spell`. Use `"jobs": []` to say a card does no interaction. Use `tutors` to list which cards a tutor can find.
 
 1. **Goal** — Decide what you want your deck to do better.
 2. **Trust check** — Review skipped combos, unread text, and approximate readings before relying on the result.
@@ -47,7 +50,7 @@ Use the example file in place of the example's `--swap` argument. Include only k
 | Your call | The trade-offs matter more than a clear speed gain. |
 | No real difference | The comparison found no meaningful change. |
 | Worse | The result favors keeping the current cards. |
-| Can't tell | Missing or uncertain card information makes the result hard to trust. |
+| Can't tell | Missing or uncertain card information makes the result hard to trust. If the swap involves a combo the simulator cannot win with, the report shows the chance of seeing all its pieces, with and without tutors. |
 | Not confirmed | The swap only had an initial check. The report gives no confirmed win rates for it. |
 
 ### Helper scripts

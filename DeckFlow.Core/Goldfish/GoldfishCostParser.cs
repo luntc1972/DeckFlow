@@ -24,6 +24,7 @@ internal static class GoldfishCostParser
         }
 
         var symbols = new List<Symbol>();
+        bool hasX = normalized.Contains("{X}", StringComparison.Ordinal);
         int generic = 0;
         int life = 0;
         int end = 0;
@@ -35,7 +36,7 @@ internal static class GoldfishCostParser
             {
                 if (amount > int.MaxValue - generic)
                 {
-                    return new Cost { IsPayable = false };
+                    return new Cost { IsPayable = false, HasX = hasX };
                 }
 
                 generic += amount;
@@ -60,7 +61,7 @@ internal static class GoldfishCostParser
                         ColorMask color = Color(part);
                         if (color == ColorMask.None)
                         {
-                            return new Cost { IsPayable = false };
+                            return new Cost { IsPayable = false, HasX = hasX };
                         }
 
                         colors |= color;
@@ -69,7 +70,7 @@ internal static class GoldfishCostParser
 
                 if (colors == ColorMask.None)
                 {
-                    return new Cost { IsPayable = false };
+                    return new Cost { IsPayable = false, HasX = hasX };
                 }
 
                 if (parts[^1] == "P")
@@ -85,6 +86,7 @@ internal static class GoldfishCostParser
 
         return new Cost
         {
+            HasX = hasX,
             Generic = generic,
             Symbols = symbols.AsReadOnly(),
             Life = life,

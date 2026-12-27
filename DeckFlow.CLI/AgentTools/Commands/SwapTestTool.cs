@@ -17,7 +17,7 @@ internal static class SwapTestTool
         var deck = new Option<string[]>("--deck", "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
         var commander = new Option<string?>("--commander", "Override the commander with a card from the deck.");
         var swap = new Option<string[]>("--swap", "One variant, as 'Out > In; Out2 > In2'. Repeat for alternatives.");
-        var swapsFile = new Option<string?>("--swaps-file", "JSON file with swaps, keep cards, and interaction corrections.");
+        var swapsFile = new Option<string?>("--swaps-file", "JSON file with swaps, keep cards, interaction corrections, and tutor targets.");
         var keep = new Option<string[]>("--keep", "Card that must stay in the deck. Repeat for additional cards.");
         var bracket = new Option<int>("--bracket", () => 4, "Bracket 3, 4, or 5.");
         var seed = new Option<int>("--seed", () => 1, "Seed for repeatable comparisons.");
@@ -69,7 +69,10 @@ internal static class SwapTestTool
                 throw new AgentToolInputException(ex.Message);
             }
 
-            var corrections = ResolveCorrections(prepared, file);
+            var names = prepared.Current.Entries.Concat(prepared.Variants.SelectMany(variant => variant.Entries))
+                .Select(entry => entry.Card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var corrections = ResolveCorrections(names, file);
+            var tutorTargets = ResolveTutorTargets(names, file);
             var warnings = prepared.Warnings.ToList();
             if (!parsed.GetValueForOption(noAiCards))
             {
@@ -78,7 +81,7 @@ internal static class SwapTestTool
 
             int selectedSeed = parsed.GetValueForOption(seed);
             var report = services.GetRequiredService<ISwapTestRunner>()
-                .Run(prepared, selectedBracket, selectedSeed, corrections, cancellationToken);
+                .Run(prepared, selectedBracket, selectedSeed, corrections, tutorTargets, cancellationToken);
             var data = new SwapTestData(prepared, report, selectedBracket, selectedSeed);
             return new AgentToolOutcome(data, SwapTestText.Format(data), warnings, null);
         }, requiresKnowledge: false);
@@ -109,21 +112,12 @@ internal static class SwapTestTool
     }
 
     private static Dictionary<string, (InteractionJob Jobs, InteractionTarget Hits)> ResolveCorrections(
-        PreparedSwapTest prepared, SwapTestFile file)
+        IReadOnlyList<string> names, SwapTestFile file)
     {
-        var names = prepared.Current.Entries.Concat(prepared.Variants.SelectMany(variant => variant.Entries))
-            .Select(entry => entry.Card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var comparer = CultureInfo.InvariantCulture.CompareInfo;
         var resolved = new Dictionary<string, (InteractionJob, InteractionTarget)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, correction) in file.Interaction)
         {
-            string normalized = CardNormalizer.Normalize(name);
-            string? match = names.FirstOrDefault(card => comparer.Compare(normalized, CardNormalizer.Normalize(card),
-                CompareOptions.IgnoreNonSpace) == 0);
-            if (match is null)
-            {
-                throw new AgentToolInputException($"Interaction card '{name}' is in neither the current deck nor any variant.");
-            }
+            string match = ResolveName(names, name, "Interaction card");
 
             if (!resolved.TryAdd(match, correction))
             {
@@ -132,6 +126,30 @@ internal static class SwapTestTool
         }
 
         return resolved;
+    }
+
+    private static Dictionary<string, IReadOnlyList<string>> ResolveTutorTargets(IReadOnlyList<string> names, SwapTestFile file)
+    {
+        var resolved = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, targets) in file.Tutors)
+        {
+            string match = ResolveName(names, name, "Tutor card");
+            if (!resolved.TryAdd(match, targets.Select(target => ResolveName(names, target, "Tutor target")).ToArray()))
+            {
+                throw new AgentToolInputException($"More than one tutor resolves to '{match}'.");
+            }
+        }
+
+        return resolved;
+    }
+
+    private static string ResolveName(IReadOnlyList<string> names, string name, string label)
+    {
+        string normalized = CardNormalizer.Normalize(name);
+        var comparer = CultureInfo.InvariantCulture.CompareInfo;
+        return names.FirstOrDefault(card => comparer.Compare(normalized, CardNormalizer.Normalize(card),
+                CompareOptions.IgnoreNonSpace) == 0)
+            ?? throw new AgentToolInputException($"{label} '{name}' is in neither the current deck nor any variant.");
     }
 
     private static async Task<PreparedSwapTest> ApplyReadingsAsync(PreparedSwapTest prepared, IServiceProvider services,

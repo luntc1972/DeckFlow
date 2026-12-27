@@ -531,6 +531,9 @@ public sealed record GoldfishCard
     /// <summary>Mana and life required to cast a spell.</summary>
     public sealed record Cost
     {
+        /// <summary>Whether the printed mana cost contains X.</summary>
+        public bool HasX { get; init; }
+
         /// <summary>Generic mana required in addition to the symbols.</summary>
         public int Generic { get; init; }
 

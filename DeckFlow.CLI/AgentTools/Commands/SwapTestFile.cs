@@ -10,6 +10,8 @@ internal sealed class SwapTestFile
     public Dictionary<string, (InteractionJob Jobs, InteractionTarget Hits)> Interaction { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    public Dictionary<string, IReadOnlyList<string>> Tutors { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public static SwapTestFile Read(string? path)
     {
         var result = new SwapTestFile();
@@ -41,6 +43,17 @@ internal sealed class SwapTestFile
                             }
 
                             result.Interaction.Add(card.Name, ReadCorrection(card));
+                        }
+                        break;
+                    case "TUTORS":
+                        foreach (var tutor in Properties(property.Value, "tutors"))
+                        {
+                            if (string.IsNullOrWhiteSpace(tutor.Name))
+                            {
+                                throw new AgentToolInputException("Tutor targets require a non-blank tutor name.");
+                            }
+
+                            result.Tutors.Add(tutor.Name, Names(tutor.Value, $"targets for tutor '{tutor.Name}'").ToArray());
                         }
                         break;
                     default:

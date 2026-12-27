@@ -38,6 +38,10 @@ internal static class SwapTestText
             var changes = Jobs.Where(job => data.Interaction.Counts[job.Job] != variant.InteractionAfter.Counts[job.Job])
                 .Select(job => DescribeChange(data.Interaction, variant.InteractionAfter, job)).ToArray();
             text.AppendLine(changes.Length == 0 ? "Interaction: no change" : $"Interaction: {string.Join("; ", changes)}");
+            if (variant.ComboOdds is { } odds)
+            {
+                AppendComboOdds(text, odds);
+            }
             text.AppendLine();
         }
 
@@ -60,6 +64,34 @@ internal static class SwapTestText
         text.AppendLine($"Unclear cards: {(data.Interaction.UnclearCards.Count == 0 ? "none" : string.Join("; ", data.Interaction.UnclearCards))}");
         text.AppendLine("To correct a card, list its jobs and what it hits under interaction in your swaps file.");
         return text.ToString();
+    }
+
+    private static void AppendComboOdds(StringBuilder text, SwapTestComboOddsData odds)
+    {
+        text.AppendLine("Combo odds");
+        foreach (var row in odds.Rows)
+        {
+            text.AppendLine(FormattableString.Invariant(
+                $"  By {row.CardsSeen} cards seen: {row.CurrentPercent:F1}% -> {row.VariantPercent:F1}%, counting tutors {row.CurrentPercentWithTutors:F1}% -> {row.VariantPercentWithTutors:F1}%"));
+        }
+
+        AppendCombos("Combos gained", odds.CombosAdded);
+        AppendCombos("Combos lost", odds.CombosRemoved);
+        text.AppendLine($"  Tutors counted: {(odds.TutorsCounted.Count == 0 ? "none" : string.Join("; ", odds.TutorsCounted))}");
+        if (odds.TutorsNotCounted.Count > 0)
+        {
+            text.AppendLine($"  Tutors not counted: {string.Join("; ", odds.TutorsNotCounted)}. List what they find under tutors in your swaps file to count them.");
+        }
+
+        text.AppendLine($"  {odds.Meaning}");
+
+        void AppendCombos(string label, IReadOnlyList<IReadOnlyList<string>> combos)
+        {
+            if (combos.Count > 0)
+            {
+                text.AppendLine($"  {label}: {string.Join("; ", combos.Select(combo => string.Join(" + ", combo)))}");
+            }
+        }
     }
 
     private static string DescribeChange(SwapTestInteractionData before, SwapTestInteractionData after,

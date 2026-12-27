@@ -253,6 +253,74 @@ public sealed class SwapTestToolTests
         await AssertInputErrorAsync(fixture, options, message);
     }
 
+    [Fact]
+    public async Task TutorFromSwapsFileCounts()
+    {
+        var runner = new ScreenOnlyRunner();
+        using var fixture = new Fixture { IncludeComboPiece = true, SwapRunner = runner };
+        string file = await WriteSwapsFileAsync(fixture,
+            """{"swaps":["Island > Island"],"tutors":{"Cómbo Piece":["island"],"Island":[]}}""");
+
+        Assert.Equal(0, await InvokeAsync(fixture, file));
+        Assert.NotNull(runner.TutorTargets);
+        Assert.Equal("Island", Assert.Single(runner.TutorTargets["Combo Piece"]));
+        Assert.Empty(runner.TutorTargets["Island"]);
+    }
+
+    [Theory]
+    [InlineData("""{"Plains":["Island"]}""", "Tutor card 'Plains'")]
+    [InlineData("""{"Island":["Plains"]}""", "Tutor target 'Plains'")]
+    [InlineData("""{"Island":[],"Ísland":[]}""", "More than one tutor resolves to 'Island'")]
+    public async Task TutorNameErrorsReachTheUser(string tutors, string message)
+    {
+        using var fixture = new Fixture();
+        string file = await WriteSwapsFileAsync(fixture, "{\"swaps\":[\"Island > Island\"],\"tutors\":" + tutors + "}");
+        await AssertInputErrorAsync(fixture, file, message);
+    }
+
+    [Theory]
+    [InlineData("[]", "Expected an object for tutors")]
+    [InlineData("""{"Island":"Island"}""", "Expected an array of names")]
+    [InlineData("""{" ":[]}""", "non-blank tutor name")]
+    public async Task MalformedTutorsFailBeforePreparation(string tutors, string message)
+    {
+        var recorder = new RecordingSwapService();
+        using var fixture = new Fixture { SwapService = recorder };
+        string file = await WriteSwapsFileAsync(fixture, "{\"swaps\":[\"Island > Island\"],\"tutors\":" + tutors + "}");
+
+        await AssertInputErrorAsync(fixture, file, message);
+        Assert.Empty(recorder.Requests);
+    }
+
+    [Fact]
+    public async Task ComboOddsAppearInTextAndJson()
+    {
+        var before = new ComboOddsResult([(7, 0.009, 0.031)], ["Tutor"], ["Unread"]);
+        var after = new ComboOddsResult([(7, 0.012, 0.04)], ["tutor", "New Tutor"], []);
+        var runner = new ScreenOnlyRunner { Odds = new(before, after, [["A", "B"]], [["C", "D"]]) };
+        using var fixture = new Fixture { SwapRunner = runner };
+
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Island > Island\""));
+        using var result = fixture.ReadResult();
+        var odds = FirstVariant(Data(result)).GetProperty("comboOdds");
+        const string meaning = "Chance of having seen every piece of a listed combo. This is not a chance of winning. Mana is ignored.";
+        Assert.Equal(meaning, odds.GetProperty("meaning").GetString());
+        var row = Assert.Single(odds.GetProperty("rows").EnumerateArray());
+        Assert.Equal(7, row.GetProperty("cardsSeen").GetInt32());
+        Assert.Equal(0.9, row.GetProperty("currentPercent").GetDouble(), 8);
+        Assert.Equal(1.2, row.GetProperty("variantPercent").GetDouble(), 8);
+        Assert.Equal(3.1, row.GetProperty("currentPercentWithTutors").GetDouble(), 8);
+        Assert.Equal(4.0, row.GetProperty("variantPercentWithTutors").GetDouble(), 8);
+        string packet = result.RootElement.GetProperty("packet").GetString()!;
+        Assert.Contains("Combo odds", packet);
+        Assert.Contains("By 7 cards seen: 0.9% -> 1.2%, counting tutors 3.1% -> 4.0%", packet);
+        Assert.Contains("Combos gained: A + B", packet);
+        Assert.Contains("Combos lost: C + D", packet);
+        Assert.Contains("Tutors counted: Tutor; New Tutor", packet);
+        Assert.Contains("Tutors not counted: Unread.", packet);
+        Assert.Contains(meaning, packet);
+    }
+
     private static Task<int> InvokeAsync(Fixture fixture, string options) =>
         fixture.InvokeToolAsync($"swap-test --knowledge-source local --deck - {options}");
 
@@ -297,14 +365,21 @@ public sealed class SwapTestToolTests
 
     private sealed class ScreenOnlyRunner : ISwapTestRunner
     {
+        public SwapComboOdds? Odds { get; init; }
+        public IReadOnlyDictionary<string, IReadOnlyList<string>>? TutorTargets { get; private set; }
+
         public SwapTestReport Run(PreparedSwapTest prepared, int bracket, int seed,
             IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? ownerCorrections = null,
+            IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null,
             CancellationToken cancellationToken = default)
         {
+            TutorTargets = tutorTargets;
             var interaction = new InteractionSummary([], Enum.GetValues<InteractionJob>().ToDictionary(job => job, _ => 0),
                 new Dictionary<InteractionTarget, int>(), 0, 0, new Dictionary<string, int>(), []);
+            var verdict = Odds is null ? SwapVerdict.NotConfirmed : SwapVerdict.CannotTell;
             return new(8, null, interaction, prepared.Variants.Select(variant => new SwapTestVariantReport(variant.Id,
-                variant.Swaps, new(SwapVerdict.NotConfirmed, [], [], []), new(0.025, 0.005), null, interaction)).ToArray());
+                variant.Swaps, new(verdict, [], [], []), new(0.025, 0.005), null, interaction)
+            { ComboOdds = Odds }).ToArray());
         }
     }
 }

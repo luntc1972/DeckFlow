@@ -12,13 +12,15 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
     /// <inheritdoc />
     public SwapTestReport Run(PreparedSwapTest prepared, int bracket, int seed,
         IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? ownerCorrections = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null,
         CancellationToken cancellationToken = default) =>
         Run(prepared, bracket, seed, SwapTester.ScreenGamesPerBatch, SwapTester.ConfirmGamesPerBatch,
-            ownerCorrections, cancellationToken);
+            ownerCorrections, tutorTargets, cancellationToken);
 
     internal SwapTestReport Run(PreparedSwapTest prepared, int bracket, int seed, int screenGamesPerBatch,
         int confirmGamesPerBatch,
         IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? ownerCorrections = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -27,7 +29,11 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         var result = SwapTester.Run(current.Deck, variants, bracket, seed, screenGamesPerBatch,
             confirmGamesPerBatch, cancellationToken);
         var before = interaction.Summarize(current.Entries, bracket, ownerCorrections);
-        var beforePieces = UnsupportedPieces(current);
+        var beforeCombos = UnsupportedCombos(current);
+        var beforePieces = beforeCombos.SelectMany(combo => combo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ComboOddsResult? beforeOdds = null;
+        var targets = tutorTargets?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)
+            ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         var commanderTexts = current.Entries.Where(entry => entry.IsCommander)
             .SelectMany(entry => OracleTexts(entry.Card)).ToArray();
         var reports = new List<SwapTestVariantReport>();
@@ -35,9 +41,10 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         {
             cancellationToken.ThrowIfCancellationRequested();
             var after = interaction.Summarize(variant.Entries, bracket, ownerCorrections);
-            var afterPieces = UnsupportedPieces(variant);
-            var outgoing = variant.Swaps.Select(swap => CardFacts(swap.Out, current, before, beforePieces, afterPieces)).ToArray();
-            var incoming = variant.Swaps.Select(swap => CardFacts(swap.In, variant, after, beforePieces, afterPieces)).ToArray();
+            var afterCombos = UnsupportedCombos(variant);
+            var afterPieces = afterCombos.SelectMany(combo => combo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var outgoing = variant.Swaps.Select(swap => CardFacts(swap.Out, current, before, beforePieces, afterPieces, targets)).ToArray();
+            var incoming = variant.Swaps.Select(swap => CardFacts(swap.In, variant, after, beforePieces, afterPieces, targets)).ToArray();
 
             result.Confirmed.TryGetValue(variant.Id, out var measured);
             var unfavourable = measured is null ? null : ConfirmUnfavourable(current.Deck, variant, result,
@@ -45,8 +52,19 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
 
             var evidence = new SwapEvidence(outgoing, incoming, measured, unfavourable, before, after,
                 beforePieces.Count > 0, afterPieces.Count > 0, commanderTexts, result.HeadlineTurn);
-            reports.Add(new(variant.Id, variant.Swaps, SwapVerdictRules.Decide(evidence), result.Screened[variant.Id],
-                measured, after));
+            var answer = SwapVerdictRules.Decide(evidence);
+            SwapComboOdds? odds = null;
+            if (answer.Verdict == SwapVerdict.CannotTell && SwapVerdictRules.InvolvesUnsupportedCombo(evidence))
+            {
+                beforeOdds ??= MeasureOdds(current, beforeCombos, targets, seed);
+                odds = new(beforeOdds, MeasureOdds(variant, afterCombos, targets, seed),
+                    ExceptCombos(afterCombos, beforeCombos), ExceptCombos(beforeCombos, afterCombos));
+            }
+
+            reports.Add(new(variant.Id, variant.Swaps, answer, result.Screened[variant.Id], measured, after)
+            {
+                ComboOdds = odds,
+            });
         }
 
         return new(result.HeadlineTurn, result.OpponentDelay, before, reports.AsReadOnly());
@@ -66,23 +84,52 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
                 result.OpponentDelay, bracket, seed, gamesPerBatch, cancellationToken, includeHealth: false);
     }
 
-    private static HashSet<string> UnsupportedPieces(PreparedVariant variant) =>
-        variant.SkippedCombos.Where(combo => combo.NoSupportedPayoff).SelectMany(combo => combo.CardNames)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    private static IReadOnlyList<IReadOnlyList<string>> UnsupportedCombos(PreparedVariant variant) =>
+        variant.SkippedCombos.Where(combo => combo.NoSupportedPayoff).Select(combo => combo.CardNames).ToArray();
+
+    private static IReadOnlyList<IReadOnlyList<string>> ExceptCombos(IReadOnlyList<IReadOnlyList<string>> combos,
+        IReadOnlyList<IReadOnlyList<string>> other)
+    {
+        var otherSets = other.Select(combo => combo.ToHashSet(StringComparer.OrdinalIgnoreCase)).ToArray();
+        return combos.Where(combo => !otherSets.Any(set => set.SetEquals(combo))).ToArray();
+    }
+
+    private static ComboOddsResult MeasureOdds(PreparedVariant variant, IReadOnlyList<IReadOnlyList<string>> combos,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> targets, int seed)
+    {
+        var cards = variant.Deck.Commanders.Concat(variant.Deck.Library)
+            .ToLookup(card => card.Name, StringComparer.OrdinalIgnoreCase);
+        var tutors = variant.Entries.Select(entry => entry.Card)
+            .Where(card => cards.Contains(card.Name) &&
+                IsTutor(card, targets, cards[card.Name].Any(profile => !profile.IsLand)))
+            .Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return ComboOdds.Measure(variant.Deck, combos, tutors, targets, seed);
+    }
 
     private static SwapCardFacts CardFacts(string name, PreparedVariant variant, InteractionSummary summary,
-        IReadOnlySet<string> beforePieces, IReadOnlySet<string> afterPieces)
+        IReadOnlySet<string> beforePieces, IReadOnlySet<string> afterPieces,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> targets)
     {
         var card = variant.Deck.Commanders.Concat(variant.Deck.Library)
             .First(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase));
         var data = variant.Entries.First(entry => string.Equals(entry.Card.Name, name, StringComparison.OrdinalIgnoreCase)).Card;
         string type = data.TypeLine ?? string.Empty;
-        var texts = OracleTexts(data);
         return new(name, card.ReadingStatus, card.Lines.Where(line => line.NeedsReading).Select(line => line.Text).ToArray(),
-            DeckStatClassifier.IsTutorCard(type, texts) && !texts.Any(text => DeckStatClassifier.IsRampCard(type, text)),
+            IsTutor(data, targets),
             beforePieces.Contains(name) || afterPieces.Contains(name),
             summary.Cards.FirstOrDefault(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)),
             card.IsLand, card.ManaValue, type);
+    }
+
+    private static bool IsTutor(ScryfallCardData card, IReadOnlyDictionary<string, IReadOnlyList<string>> targets,
+        bool allowDetectedTutor = true) =>
+        targets.ContainsKey(card.Name) || (allowDetectedTutor && IsTutor(card));
+
+    private static bool IsTutor(ScryfallCardData card)
+    {
+        string type = card.TypeLine ?? string.Empty;
+        var texts = OracleTexts(card);
+        return DeckStatClassifier.IsTutorCard(type, texts) && !texts.Any(text => DeckStatClassifier.IsRampCard(type, text));
     }
 
     private static IReadOnlyList<string> OracleTexts(ScryfallCardData card) =>

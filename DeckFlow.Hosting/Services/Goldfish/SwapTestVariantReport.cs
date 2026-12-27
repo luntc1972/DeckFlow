@@ -10,4 +10,8 @@ namespace DeckFlow.Web.Services.Goldfish;
 /// <param name="Measurement">The confirmation measurements, if confirmed.</param>
 /// <param name="Interaction">The interaction summary after applying the swap.</param>
 public sealed record SwapTestVariantReport(string Id, IReadOnlyList<CardSwap> Swaps, SwapAnswer Answer,
-    SwapDifference Screened, SwapMeasurement? Measurement, InteractionSummary Interaction);
+    SwapDifference Screened, SwapMeasurement? Measurement, InteractionSummary Interaction)
+{
+    /// <summary>Combo odds for swaps involving an unsupported combo, when measured.</summary>
+    public SwapComboOdds? ComboOdds { get; init; }
+}

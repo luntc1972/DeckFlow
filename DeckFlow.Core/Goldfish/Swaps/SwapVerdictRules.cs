@@ -29,8 +29,7 @@ public static class SwapVerdictRules
 
         SwapAnswer Explain(SwapVerdict verdict, string reason) =>
             SwapReason.Explain(evidence, measured, verdict, reason, uncovered);
-        if (cards.Any(card => card.IsUnsupportedComboPiece)
-            || ((evidence.UnsupportedComboBefore || evidence.UnsupportedComboAfter) && cards.Any(card => card.IsTutor)))
+        if (InvolvesUnsupportedCombo(evidence))
         {
             return Explain(SwapVerdict.CannotTell,
                 "The swap involves a combo the test cannot win with, or a tutor that could find a piece of one.");
@@ -95,6 +94,13 @@ public static class SwapVerdictRules
                 ? (SwapVerdict.CannotTell, "Unread text could change the result.")
                 : (SwapVerdict.NoRealDifference, "The tests found no clear difference in win speed.");
         }
+    }
+
+    internal static bool InvolvesUnsupportedCombo(SwapEvidence evidence)
+    {
+        var cards = evidence.Out.Concat(evidence.In);
+        return cards.Any(card => card.IsUnsupportedComboPiece)
+            || ((evidence.UnsupportedComboBefore || evidence.UnsupportedComboAfter) && cards.Any(card => card.IsTutor));
     }
 
     private static bool HasUnreadNonInteraction(SwapCardFacts card) =>

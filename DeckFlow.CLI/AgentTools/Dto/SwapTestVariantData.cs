@@ -24,6 +24,8 @@ internal sealed class SwapTestVariantData(SwapTestVariantReport variant, Interac
     public IReadOnlyList<string> Notes { get; } = variant.Answer.Notes;
     public object ScreenedDifference { get; } = SwapTestData.Points(variant.Screened);
     public SwapTestMeasurementData? Measurement { get; } = variant.Measurement is null ? null : new(variant.Measurement, turn);
+    /// <summary>Combo odds for the variant, when measured.</summary>
+    public SwapTestComboOddsData? ComboOdds { get; } = variant.ComboOdds is { } odds ? new(odds) : null;
     public SwapTestInteractionData InteractionAfter { get; } = new(variant.Interaction);
     public IReadOnlyList<SwapTestInteractionCardData> CountedCardsAdded { get; } =
         SwapTestInteractionData.DescribeCards(SwapTestInteractionData.AddedCards(before, variant.Interaction));

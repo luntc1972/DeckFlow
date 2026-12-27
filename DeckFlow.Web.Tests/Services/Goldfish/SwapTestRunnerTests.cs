@@ -22,8 +22,11 @@ public sealed class SwapTestRunnerTests
     [Fact]
     public void SelfSwapHasZeroDifference()
     {
-        var current = List("Current", Blank);
-        var variant = List("Self", Blank, new CardSwap(Blank.Name, Blank.Name));
+        var current = List("Current", Blank) with
+        {
+            SkippedCombos = [new GoldfishSkippedCombo([Blank.Name], "No supported payoff") { NoSupportedPayoff = true }]
+        };
+        var variant = current with { Id = "Self", Swaps = [new CardSwap(Blank.Name, Blank.Name)] };
 
         var report = Assert.Single(Run(current, [variant]).Variants);
 
@@ -31,6 +34,7 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(0d, report.Screened.Mean);
         Assert.Equal(0d, Assert.IsType<SwapMeasurement>(report.Measurement).Headline.Mean);
         Assert.Equal(variant.Swaps, report.Swaps);
+        Assert.Null(report.ComboOdds);
     }
 
     [Fact]
@@ -84,6 +88,77 @@ public sealed class SwapTestRunnerTests
             [variant with { SkippedCombos = after ? [combo] : [] }]).Variants);
 
         Assert.Equal(expected, report.Answer.Verdict);
+        if (expected == SwapVerdict.CannotTell)
+        {
+            var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
+            Assert.All(odds.Before.Rows, row => Assert.Equal(before ? 1d : 0d, row.Natural));
+            Assert.All(odds.After.Rows, row => Assert.Equal(after ? 1d : 0d, row.Natural));
+        }
+        else
+        {
+            Assert.Null(report.ComboOdds);
+        }
+    }
+
+    [Fact]
+    public void CombosWithAPayoffAreNotListed()
+    {
+        var current = List("Current", Blank);
+        var incoming = new GoldfishCard { Name = "New Piece" };
+        var supported = new GoldfishSkippedCombo([Commander.Name], "Has a payoff");
+        var unsupported = new GoldfishSkippedCombo([Commander.Name, incoming.Name], "No supported payoff")
+        {
+            NoSupportedPayoff = true,
+        };
+        var variant = List("Swap", incoming, new CardSwap(Blank.Name, incoming.Name)) with
+        {
+            SkippedCombos = [supported, unsupported],
+        };
+
+        var report = Assert.Single(Run(current, [variant]).Variants);
+
+        Assert.Equal(SwapVerdict.CannotTell, report.Answer.Verdict);
+        var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
+        Assert.Equal(unsupported.CardNames, Assert.Single(odds.CombosAdded));
+        Assert.Empty(odds.CombosRemoved);
+        Assert.All(odds.Before.Rows, row => Assert.Equal(0d, row.Natural));
+        Assert.All(odds.After.Rows, row => Assert.Equal(1d, row.Natural));
+    }
+
+    [Fact]
+    public void OwnerTargetsCountAnUndetectedTutor()
+    {
+        var current = List("Current", Blank);
+        var piece = new GoldfishCard { Name = "Piece" };
+        var variant = List("Swap", piece, new CardSwap(Blank.Name, piece.Name)) with
+        {
+            SkippedCombos = [new GoldfishSkippedCombo([piece.Name], "No supported payoff") { NoSupportedPayoff = true }],
+        };
+        var targets = new Dictionary<string, IReadOnlyList<string>> { [Commander.Name] = [piece.Name] };
+
+        var report = Assert.Single(Run(current, [variant], tutorTargets: targets).Variants);
+
+        var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
+        Assert.Equal(Commander.Name, Assert.Single(odds.After.TutorsCounted));
+    }
+
+    [Fact]
+    public void SwappingInAnOwnerListedTutorInvolvesTheUnsupportedCombo()
+    {
+        var combo = new GoldfishSkippedCombo([Commander.Name], "No supported payoff") { NoSupportedPayoff = true };
+        var current = List("Current", Blank) with { SkippedCombos = [combo] };
+        var tutor = new GoldfishCard { Name = "Arcum Dagsson" };
+        var variant = List("Swap", tutor, new CardSwap(Blank.Name, tutor.Name)) with { SkippedCombos = [combo] };
+
+        var withoutTargets = Assert.Single(Run(current, [variant]).Variants);
+        Assert.NotEqual(SwapVerdict.CannotTell, withoutTargets.Answer.Verdict);
+        Assert.Null(withoutTargets.ComboOdds);
+
+        var targets = new Dictionary<string, IReadOnlyList<string>> { [tutor.Name] = [Commander.Name] };
+        var withTargets = Assert.Single(Run(current, [variant], tutorTargets: targets).Variants);
+        Assert.Equal(SwapVerdict.CannotTell, withTargets.Answer.Verdict);
+        var odds = Assert.IsType<SwapComboOdds>(withTargets.ComboOdds);
+        Assert.Contains(tutor.Name, odds.After.TutorsCounted);
     }
 
     [Fact]
@@ -164,6 +239,7 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(6, reports.Count);
         var unconfirmed = Assert.Single(reports, report => report.Answer.Verdict == SwapVerdict.NotConfirmed);
         Assert.Null(unconfirmed.Measurement);
+        Assert.Null(unconfirmed.ComboOdds);
         Assert.Equal(5, reports.Count(report => report.Measurement is not null));
     }
 
@@ -178,8 +254,9 @@ public sealed class SwapTestRunnerTests
     }
 
     private static SwapTestReport Run(PreparedVariant current, IReadOnlyList<PreparedVariant> variants,
-        IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? corrections = null) =>
-        Runner.Run(new(current, variants, []), Bracket, Seed, GamesPerBatch, GamesPerBatch, corrections);
+        IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? corrections = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null) =>
+        Runner.Run(new(current, variants, []), Bracket, Seed, GamesPerBatch, GamesPerBatch, corrections, tutorTargets);
 
     private static PreparedVariant List(string id, GoldfishCard card, CardSwap? swap = null, string oracle = "") =>
         new(id, swap is null ? [] : [swap],
