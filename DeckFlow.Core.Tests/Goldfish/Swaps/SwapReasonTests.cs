@@ -1,0 +1,171 @@
+using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Goldfish.Swaps;
+using Xunit;
+using static DeckFlow.Core.Tests.Goldfish.Swaps.SwapVerdictRulesTests;
+
+namespace DeckFlow.Core.Tests.Goldfish.Swaps;
+
+public sealed class SwapReasonTests
+{
+    [Fact]
+    public void NewlyMissedFloorIsListedFirst()
+    {
+        var removed = Removal("Old") with { TypeLine = "Legendary Artifact", UnreadLines = ["Draw a card."] };
+        var floors = new Dictionary<string, int> { ["interaction-targeted"] = 1, ["protection"] = 1 };
+        var before = Summary() with
+        {
+            Cards = [removed.Interaction!],
+            Floors = floors,
+            Answers = new Dictionary<InteractionTarget, int> { [InteractionTarget.Artifact] = 1, [InteractionTarget.Creature] = 1 }
+        };
+        var after = Summary() with
+        {
+            Floors = floors,
+            Answers = new Dictionary<InteractionTarget, int> { [InteractionTarget.Creature] = 1 }
+        };
+        var evidence = Evidence([removed], [Card("New")], Measurement(.02)) with
+        {
+            Before = before,
+            After = after,
+            CommanderTexts = ["Whenever you cast a HISTORIC spell, draw a card."]
+        };
+
+        var answer = SwapVerdictRules.Decide(evidence);
+        Assert.Equal(SwapVerdict.FasterYourCall, answer.Verdict);
+        Assert.Collection(answer.GivesUp,
+            floor => Assert.Contains("targeted interaction", floor),
+            answerLost => Assert.Contains("artifact removal", answerLost),
+            uncovered => Assert.Equal("You give up artifact removal from Old.", uncovered),
+            unread => Assert.Contains("Not read on Old: Draw a card.", unread),
+            historic => Assert.Contains("historic", historic));
+    }
+
+    [Fact]
+    public void LegendaryAndHistoricAreKeptWhenReplacementHasThem()
+    {
+        var outgoing = Card("Old") with { TypeLine = "Legendary Artifact" };
+        var incoming = Card("New") with { TypeLine = "Legendary Creature" };
+        var evidence = Evidence([outgoing], [incoming], Measurement(.02)) with
+        {
+            CommanderTexts = ["Legendary and historic spells you cast cost less."]
+        };
+        Assert.Empty(SwapVerdictRules.Decide(evidence).GivesUp);
+        Assert.Collection(SwapVerdictRules.Decide(evidence with { In = [Card("New")] }).GivesUp,
+            historic => Assert.Contains("historic", historic),
+            legendary => Assert.Contains("legendary", legendary));
+    }
+
+    [Fact]
+    public void ReasonsNeverMentionAnUnmeasuredValue()
+    {
+        var health = Health(.2, null, 12);
+        var measured = Measurement(.02) with { Before = health, After = Health(.1, .4, null) };
+        var evidence = Evidence([Card("Old")], [Card("New")], measured) with
+        {
+            Unfavourable = measured with { Before = Health(.5, .2, 12), After = Health(.01, .01, 13) }
+        };
+        var reasons = SwapVerdictRules.Decide(evidence).Reasons;
+        Assert.Contains(reasons, reason => reason.Contains("20% to 10%"));
+        Assert.DoesNotContain(reasons, reason => reason.Contains("wrong colors") || reason.Contains("Cards seen"));
+        Assert.DoesNotContain(SwapVerdictRules.Decide(evidence with { Measured = measured with { Before = null } }).Reasons,
+            reason => reason.Contains("low mana") || reason.Contains("wrong colors") || reason.Contains("Cards seen"));
+    }
+
+    [Fact]
+    public void ReasonsShowMeasuredCardsColorsAndWinTypesAndQualifyManaValue()
+    {
+        var measured = Measurement(.02) with
+        {
+            Before = Health(null, .25, 12),
+            After = Health(null, .15, 13),
+            SoloBefore = new(100, [], (10, 0, 0, 0)),
+            SoloAfter = new(200, [], (30, 0, 0, 0))
+        };
+        var evidence = Evidence([Card("Old")], [Card("New") with { ManaValue = 1 }], measured);
+        var reasons = SwapVerdictRules.Decide(evidence).Reasons;
+        Assert.Contains("Cards seen by turn 5 rose from 12 to 13.", reasons);
+        Assert.Contains(reasons, reason => reason.Contains("wrong colors") && reason.Contains("25% to 15%"));
+        Assert.Contains(reasons, reason => reason.Contains("Combo wins") && reason.Contains("10% to 15%"));
+        Assert.Contains(reasons, reason => reason.StartsWith("Likely") && reason.Contains("mana value"));
+    }
+
+    [Theory]
+    [InlineData(9, false)]
+    [InlineData(10, true)]
+    public void ShareReasonsRequireAtLeastOnePoint(int change, bool shown)
+    {
+        double after = (300 - change) / 1000.0;
+        var measured = Measurement() with
+        {
+            Before = Health(.30, .30, null),
+            After = Health(after, after, null),
+            SoloBefore = new(1000, [], (300, 300, 300, 300)),
+            SoloAfter = new(1000, [], (300 + change, 300 + change, 300 + change, 300 + change))
+        };
+        var reasons = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured)).Reasons;
+        string[] labels = ["Games with low mana", "Games stuck with the wrong colors",
+            "Combo wins", "Combat wins", "Commander damage wins", "Drain wins"];
+        foreach (var label in labels)
+            Assert.Equal(shown, reasons.Any(reason => reason.StartsWith(label, StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(12.09, false)]
+    [InlineData(12.1, true)]
+    [InlineData(null, false)]
+    public void CardsSeenOnlyComparesHeadlineTurnAndRequiresATenth(double? after, bool shown)
+    {
+        var beforeHealth = Health(null, null, 12);
+        var afterHealth = Health(null, null, after);
+        var measured = Measurement() with
+        {
+            Before = beforeHealth with { Turns = [beforeHealth.Turns[0] with { Turn = 1, MeanCardsSeen = 6 }, .. beforeHealth.Turns] },
+            After = afterHealth with { Turns = [afterHealth.Turns[0] with { Turn = 1, MeanCardsSeen = 7 }, .. afterHealth.Turns] }
+        };
+        var reasons = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured)).Reasons;
+        Assert.DoesNotContain("Cards seen by turn 1 rose from 6 to 7.", reasons);
+        Assert.Equal(shown, reasons.Contains("Cards seen by turn 5 rose from 12 to 12.1."));
+        if (!shown)
+            Assert.DoesNotContain(reasons, reason => reason.StartsWith("Cards seen", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(.02, "Wins by turn 8 changed by +2 points (margin 0.4).")]
+    [InlineData(0, "Wins by turn 8 changed by 0 points (margin 0.4).")]
+    public void HeadlineNamesTurnAndMarginEvenAtZero(double mean, string expected)
+    {
+        var evidence = Evidence([Card("Old")], [Card("New")], Measurement(mean, .004)) with { HeadlineTurn = 8 };
+        Assert.Contains(expected, SwapVerdictRules.Decide(evidence).Reasons);
+    }
+
+    [Theory]
+    [InlineData(0, "at full speed")]
+    [InlineData(1, "slowed by 1 turn")]
+    [InlineData(2, "slowed by 2 turns")]
+    public void OpponentOnlyLossNamesOpponentsAndExplainsDelay(int delay, string pace)
+    {
+        var measured = Measurement() with { Opponents = [(delay, new(-.02, .004))] };
+        var evidence = Evidence([Card("Old")], [Card("New")], measured);
+        var answer = SwapVerdictRules.Decide(evidence);
+        Assert.Equal(SwapVerdict.Worse, answer.Verdict);
+        Assert.Equal("The swap won less often against opponents.", answer.Reasons[0]);
+        Assert.Contains($"Against opponents {pace}, the win rate changed by -2 points (margin 0.4).", answer.Reasons);
+
+        var both = SwapVerdictRules.Decide(evidence with { Measured = measured with { Headline = new(-.03, .004) } });
+        Assert.Equal("The swap won less often in solo games.", both.Reasons[0]);
+    }
+
+    [Fact]
+    public void GivesUpNamesOnlyTheRemovalWithoutItsOwnReplacement()
+    {
+        var broad = Removal("New broad", InteractionTarget.Artifact | InteractionTarget.Creature);
+        var evidence = Evidence([Removal("Old artifact"), Removal("Old creature", InteractionTarget.Creature)], [broad, Card("New")]);
+        var answer = SwapVerdictRules.Decide(evidence);
+        Assert.Equal(SwapVerdict.YourCall, answer.Verdict);
+        Assert.Equal("You give up creature removal from Old creature.", Assert.Single(answer.GivesUp));
+    }
+
+    private static GoldfishHealth Health(double? lowMana, double? wrongColors, double? cardsSeen) =>
+        new(100, 5, 100, [new(5, 100, null, null, null, null, null, cardsSeen, null, null)],
+            lowMana, null, wrongColors, null, null, null, null, null, null, [], [], 0, false);
+}

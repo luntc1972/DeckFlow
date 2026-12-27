@@ -30,13 +30,16 @@ public sealed record GoldfishScenarios(double LowWinRate, double HighWinRate)
                 return effect;
             }
 
-            return effect with
-            {
-                Amount = GoldfishApproximation.WholeAmount(amount),
-                Approximation = approximation with { Base = amount },
-            };
+            return ReplaceAmount(effect, approximation, amount);
         }
 
         return new GoldfishDeck(deck.Commanders.Select(AdjustCard).ToArray(), deck.Library.Select(AdjustCard).ToArray(), deck.Combos);
     }
+
+    internal static GoldfishCard.Effect ReplaceAmount(GoldfishCard.Effect effect, GoldfishApproximation approximation,
+        decimal amount) => effect with
+        {
+            Amount = GoldfishApproximation.WholeAmount(amount),
+            Approximation = approximation with { Base = amount },
+        };
 }
