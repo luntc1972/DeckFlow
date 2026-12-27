@@ -73,7 +73,7 @@ internal static class CutLabRoleExceptions
 
             foreach (string role in entry.Add.Concat(entry.Remove))
             {
-                if (!CutLabRoleAssigner.IsAssignableExceptionRole(role))
+                if (!CutLabRoleOverrideRules.EditableRoleKeys.Contains(role))
                 {
                     throw new InvalidDataException($"Cut Lab role exception for '{label}' has invalid role '{role}'.");
                 }

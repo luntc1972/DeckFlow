@@ -97,18 +97,28 @@ internal static partial class CutLabPayoffText
         return false;
     }
 
-    internal static bool HasSharedSpellFinisherEvidence(string spell)
+    internal static bool HasSharedPayoff(string typeLine, string oracle, IReadOnlyList<string> categories, ManabaseMode mode, bool payoffMerit)
+    {
+        string front = FrontFace(oracle);
+        string payoffOracle = SharedSpellPayoffOracle(front);
+        return PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Payoff)
+            || HasSharedSpellFinisherEvidence(payoffOracle)
+            || (payoffMerit && payoffOracle == front
+                && (front == oracle || DeckStatClassifier.IsClosingPowerCard(typeLine, front)));
+    }
+
+    private static bool HasSharedSpellFinisherEvidence(string spell)
         => SpellFinisherPattern().IsMatch(spell)
             || TeamDoubleStrikePattern().IsMatch(spell)
             || DeckStatClassifier.IsStormFinisher(spell);
 
-    internal static string SharedSpellPayoffOracle(string frontOracleText)
+    private static string SharedSpellPayoffOracle(string frontOracleText)
     {
         string spell = OracleText.StripReminderText(WithoutGrantedAbilities(frontOracleText));
         return TeamDoubleStrikePattern().IsMatch(spell) ? spell : DoubleStrikePattern().Replace(spell, " ");
     }
 
-    internal static string FrontFace(string oracle)
+    private static string FrontFace(string oracle)
     {
         int backFace = oracle.IndexOf("//", StringComparison.Ordinal);
         return backFace < 0 ? oracle : oracle[..backFace];
