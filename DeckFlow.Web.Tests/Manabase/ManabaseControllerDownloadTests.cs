@@ -283,6 +283,31 @@ public sealed class ManabaseControllerDownloadTests
         Assert.Contains("data-prompt-download-submit", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Manabase_PostResultView_PreservesSelectedCommanderInDownloadForm()
+    {
+        const string commander = "Test Commander";
+        var service = new StubService(CasualReport());
+        var controller = BuildController(service);
+
+        var result = await controller.Manabase(new ManabaseRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "1 Test Commander\n1 Sol Ring",
+            SelectedCommander = commander,
+        });
+
+        var view = Assert.IsType<ViewResult>(result);
+        var model = Assert.IsType<ManabaseViewModel>(view.Model);
+        string html = await RenderManabaseViewAsync(model);
+        Match form = Regex.Match(html, @"<form\b[^>]*\bclass=""[^""]*\bmanabase-download\b[^""]*""[^>]*>(.*?)</form>",
+            RegexOptions.Singleline);
+
+        Assert.True(form.Success, "Expected the manabase-download form.");
+        Assert.Matches($"""<input\b(?=[^>]*\btype="hidden")(?=[^>]*\bname="SelectedCommander")(?=[^>]*\bvalue="{Regex.Escape(commander)}")[^>]*>""",
+            form.Groups[1].Value);
+    }
+
     // --- helpers -------------------------------------------------------------
 
     private static ManabaseController BuildController(IManabaseAnalysisService service)
