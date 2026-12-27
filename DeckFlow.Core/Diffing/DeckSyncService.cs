@@ -1,3 +1,4 @@
+using DeckFlow.Core.Filtering;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
@@ -29,9 +30,10 @@ public sealed class DeckSyncService : IDeckSyncService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // Why: the loader keeps Archidekt maybeboard cards for Convert, and full export uses LoadedDecks.
         var loadedDecks = new LoadedDecks(
-            await LoadLeftEntriesAsync(request, cancellationToken).ConfigureAwait(false),
-            await LoadRightEntriesAsync(request, cancellationToken).ConfigureAwait(false));
+            DeckEntryFilter.ExcludeMaybeboard(await LoadLeftEntriesAsync(request, cancellationToken).ConfigureAwait(false)),
+            DeckEntryFilter.ExcludeMaybeboard(await LoadRightEntriesAsync(request, cancellationToken).ConfigureAwait(false)));
 
         _deckEntryLoader.ValidateCommanderDeckSize(DeckSyncSupport.GetLeftPanelSystem(request.Direction), loadedDecks.MoxfieldEntries);
         _deckEntryLoader.ValidateCommanderDeckSize(DeckSyncSupport.GetRightPanelSystem(request.Direction), loadedDecks.ArchidektEntries);

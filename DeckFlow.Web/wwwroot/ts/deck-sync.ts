@@ -56,8 +56,6 @@ type DeckSyncApiResponse = {
   }>;
 };
 
-type DeckSyncSystem = 'Moxfield' | 'Archidekt';
-
 interface DeckFlowNamespace {
   attachTypeahead?: (
     input: HTMLInputElement,
@@ -1154,20 +1152,6 @@ const setDeckSyncResultLabels = (sourceSystem: string, targetSystem: string): vo
   });
 };
 
-const buildConflictCellText = (
-  system: DeckSyncSystem,
-  conflict: DeckSyncApiResponse['printingConflicts'][number]
-): string => {
-  if (system === 'Archidekt') {
-    const categorySuffix = conflict.archidektCategory ? ` [${conflict.archidektCategory}]` : '';
-    return `(${conflict.archidektSetCode}) ${conflict.archidektCollectorNumber}${categorySuffix}`;
-  }
-
-  const setCode = conflict.moxfieldSetCode ?? '';
-  const collectorNumber = conflict.moxfieldCollectorNumber ?? '';
-  return `(${setCode}) ${collectorNumber}`.trim();
-};
-
 /**
  * Builds one radio choice for the printing-conflict resolution table. The name
  * matches the `Resolutions[cardName]` dictionary binding the /resolve action
@@ -1234,11 +1218,13 @@ const renderDeckSyncConflicts = (
     const cardCell = document.createElement('td');
     cardCell.textContent = conflict.cardName;
 
+    // Historical field names: Moxfield means source, Archidekt means target.
+    const categorySuffix = conflict.archidektCategory ? ` [${conflict.archidektCategory}]` : '';
     const targetCell = document.createElement('td');
-    targetCell.textContent = buildConflictCellText(targetSystem as DeckSyncSystem, conflict);
+    targetCell.textContent = `(${conflict.archidektSetCode}) ${conflict.archidektCollectorNumber}${categorySuffix}`;
 
     const sourceCell = document.createElement('td');
-    sourceCell.textContent = buildConflictCellText(sourceSystem as DeckSyncSystem, conflict);
+    sourceCell.textContent = `(${conflict.moxfieldSetCode ?? ''}) ${conflict.moxfieldCollectorNumber ?? ''}`.trim();
 
     // Why: without this column the JS path rendered a read-only table and /resolve
     // was unreachable with JavaScript on. Mirrors the server-rendered choice cell.
@@ -1258,6 +1244,8 @@ const renderDeckSyncConflicts = (
 };
 
 const renderDeckSyncResponse = (response: DeckSyncApiResponse): void => {
+  document.getElementById('deck-sync-swap-checklist')?.classList.add('hidden');
+
   const error = document.getElementById('deck-sync-error');
   const results = document.getElementById('deck-sync-results');
   const report = document.getElementById('deck-sync-report');

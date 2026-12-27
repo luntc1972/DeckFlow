@@ -97,18 +97,28 @@ internal static partial class CutLabPayoffText
         return false;
     }
 
-    internal static bool HasSharedSpellFinisherEvidence(string spell)
+    internal static bool HasSharedPayoff(string typeLine, string oracle, IReadOnlyList<string> categories, ManabaseMode mode, bool payoffMerit)
+    {
+        string front = FrontFace(oracle);
+        string payoffOracle = SharedSpellPayoffOracle(front);
+        return PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Payoff)
+            || HasSharedSpellFinisherEvidence(payoffOracle)
+            || (payoffMerit && payoffOracle == front
+                && (front == oracle || DeckStatClassifier.IsClosingPowerCard(typeLine, front)));
+    }
+
+    private static bool HasSharedSpellFinisherEvidence(string spell)
         => SpellFinisherPattern().IsMatch(spell)
             || TeamDoubleStrikePattern().IsMatch(spell)
             || DeckStatClassifier.IsStormFinisher(spell);
 
-    internal static string SharedSpellPayoffOracle(string frontOracleText)
+    private static string SharedSpellPayoffOracle(string frontOracleText)
     {
         string spell = OracleText.StripReminderText(WithoutGrantedAbilities(frontOracleText));
         return TeamDoubleStrikePattern().IsMatch(spell) ? spell : DoubleStrikePattern().Replace(spell, " ");
     }
 
-    internal static string FrontFace(string oracle)
+    private static string FrontFace(string oracle)
     {
         int backFace = oracle.IndexOf("//", StringComparison.Ordinal);
         return backFace < 0 ? oracle : oracle[..backFace];
@@ -324,8 +334,16 @@ internal static partial class CutLabPayoffText
     private const string ControlledGroup = @"(?:" + Group + @"|(?:all )?(?:other )?creature tokens) you control(?: of the chosen type)?|" + NamedGroup;
     private const string EffectStart = @"(?:^|[.,;:] *|• |\band )(?:then )?";
 
-    [GeneratedRegex(@"(?:" + EffectStart + @"|— (?:then )?)(?:(?:" + ControlledGroup + ")" + Pump + @"(?:[2-9]|" + LargeAmount
-        + @"|X)/\+(?:[0-9]+|X)\b|(?:" + ControlledGroup + "|" + Group + ")" + Pump
+    // Keep the first item open to new keywords, stopping at clause verbs and list separators.
+    // Require whole known abilities after separators so the grant cannot absorb a second subject's effect.
+    private const string GrantedAbilityWord = @"(?!(?:and|gains?|has|have|gets?)\b)[\w-]+";
+    private const string GrantedAbility = GrantedAbilityWord + "(?: " + GrantedAbilityWord + "){0,4}";
+    private const string KnownGrantedAbility = @"(?:flying|first strike|double strike|deathtouch|haste|hexproof(?: from [\w-]+)?|indestructible|lifelink|menace|reach|trample|vigilance|shroud|fear|intimidate|shadow|horsemanship|skulk|prowess|infect|wither|ward \{[0-9]+\}|toxic [0-9]+|protection from [\w-]+)";
+    private const string TeamAbilityGrant = @"(?: (?:gains?|has|have) " + GrantedAbility
+        + @"(?:(?:, (?:and )?| and )" + KnownGrantedAbility + "){0,7},? and)?";
+
+    [GeneratedRegex(@"(?:" + EffectStart + @"|— (?:then )?)(?:(?:" + ControlledGroup + ")" + TeamAbilityGrant + Pump + @"(?:[2-9]|" + LargeAmount
+        + @"|X)/\+(?:[0-9]+|X)\b|(?:" + ControlledGroup + "|" + Group + ")" + TeamAbilityGrant + Pump
         + @"[1-9][0-9]*/[+-][0-9]+\b[^.,;:]*\bfor each\b)", OracleRegexOptions)]
     private static partial Regex TeamPumpPattern();
 

@@ -17,6 +17,6 @@ The bridge accepts deck imports only from allowed DeckFlow origins. By default (
 
 1. Open the extension details page.
 2. Open `Extension options`.
-3. Add each other DeckFlow origin you trust to the allowed-origins list. Saving a custom list replaces the defaults, so keep any default entries you still need.
+3. For each other DeckFlow host you trust, add its address to `content_scripts.matches` in `manifest.json`, reload the extension, then add the origin to the allowed-origins list on the Options page. Saving a custom list replaces the defaults, so keep any default entries you still need.
 
 After that, return to DeckFlow and retry the Moxfield URL import.

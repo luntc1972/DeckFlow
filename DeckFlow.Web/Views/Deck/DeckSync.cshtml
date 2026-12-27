@@ -17,8 +17,6 @@
     var leftIsSource = direction is SyncDirection.MoxfieldToArchidekt or SyncDirection.MoxfieldToMoxfield;
     var sourceName = leftIsSource ? leftSystem : rightSystem;
     var targetName = leftIsSource ? rightSystem : leftSystem;
-    var targetUsesArchidektVersion = direction == SyncDirection.MoxfieldToArchidekt;
-    targetUsesArchidektVersion = string.Equals(targetName, "Archidekt", StringComparison.OrdinalIgnoreCase);
     var sourceLabelKind = string.Equals(sourceName, "Archidekt", StringComparison.OrdinalIgnoreCase) ? "categories" : "tags";
     var targetLabelKind = string.Equals(targetName, "Archidekt", StringComparison.OrdinalIgnoreCase) ? "categories" : "tags";
     ViewData["Title"] = "Sync MTG Decks Between Archidekt & Moxfield";
@@ -234,21 +232,14 @@
             {
                 foreach (var conflict in Model.Diff.PrintingConflicts)
                 {
+                    // Historical field names: Moxfield means source, Archidekt means target.
                     var archidektCategorySuffix = string.IsNullOrWhiteSpace(conflict.ArchidektVersion.Category)
                         ? string.Empty
                         : $" [{conflict.ArchidektVersion.Category}]";
                     <tr>
                         <td>@conflict.CardName</td>
-                        @if (targetUsesArchidektVersion)
-                        {
-                            <td>(@conflict.ArchidektVersion.SetCode) @conflict.ArchidektVersion.CollectorNumber@archidektCategorySuffix</td>
-                            <td>(@conflict.MoxfieldVersion.SetCode) @conflict.MoxfieldVersion.CollectorNumber</td>
-                        }
-                        else
-                        {
-                            <td>(@conflict.MoxfieldVersion.SetCode) @conflict.MoxfieldVersion.CollectorNumber</td>
-                            <td>(@conflict.ArchidektVersion.SetCode) @conflict.ArchidektVersion.CollectorNumber@archidektCategorySuffix</td>
-                        }
+                        <td>(@conflict.ArchidektVersion.SetCode) @conflict.ArchidektVersion.CollectorNumber@archidektCategorySuffix</td>
+                        <td>(@conflict.MoxfieldVersion.SetCode) @conflict.MoxfieldVersion.CollectorNumber</td>
                         <td class="choice-cell">
                             <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.KeepArchidekt" checked /> @targetName</label>
                             <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.UseMoxfield" /> @sourceName</label>
@@ -259,6 +250,20 @@
             </tbody>
         </table>
     </form>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SwapChecklistText))
+    {
+        <section class="result-panel" id="deck-sync-swap-checklist">
+            <div class="panel-heading">
+                <div>
+                    <h2>Swap Checklist</h2>
+                    <p>Use this as your checklist for changing printings in @targetName after import.</p>
+                </div>
+                <button type="button" class="copy-button" data-copy-target="swap-output">Copy</button>
+            </div>
+            <textarea autocomplete="off" id="swap-output" readonly spellcheck="false">@Model.SwapChecklistText</textarea>
+        </section>
+    }
 
     <details class="result-panel">
         <summary>How to import safely</summary>
@@ -302,20 +307,6 @@
             </div>
             <textarea autocomplete="off" id="full-import-output" readonly spellcheck="false">@Model.FullImportText</textarea>
         </section>
-
-        @if (!string.IsNullOrWhiteSpace(Model.SwapChecklistText))
-        {
-            <section class="result-panel">
-                <div class="panel-heading">
-                    <div>
-                        <h2>Swap Checklist</h2>
-                        <p>Use this as your checklist for changing printings in @targetName after import.</p>
-                    </div>
-                    <button type="button" class="copy-button" data-copy-target="swap-output">Copy</button>
-                </div>
-                <textarea autocomplete="off" id="swap-output" readonly spellcheck="false">@Model.SwapChecklistText</textarea>
-            </section>
-        }
 
         <details class="result-panel">
             <summary>How to import safely</summary>

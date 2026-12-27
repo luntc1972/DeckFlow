@@ -189,7 +189,7 @@ public static partial class CutLabRoleAssigner
             : CutLabPayoffText.IsPayoff(typeLine, oracle, fact.Name)
                 || roles.HasFlag(PlanRole.Payoff)
                 || (CardTypeLine.IsNonPermanentFront(typeLine)
-                    && HasSharedPayoff(typeLine, oracle, categories, mode, payoffMerit)))
+                    && CutLabPayoffText.HasSharedPayoff(typeLine, oracle, categories, mode, payoffMerit)))
         {
             assigned.Add(CutLabRoleKeys.Payoffs);
         }
@@ -212,33 +212,23 @@ public static partial class CutLabRoleAssigner
             assigned.Add(CutLabRoleKeys.Stax);
         }
 
-        if (CutLabRoleExceptions.TryGet(fact.Name, out var exception))
-        {
-            assigned.RemoveAll(role => exception.Remove.Contains(role));
-            assigned.AddRange(exception.Add.Except(assigned, StringComparer.Ordinal));
-            assigned = CutLabRoleOverrideRules.CanonicalOrder.Where(assigned.Contains).ToList();
-        }
-
         if (assigned.Count == 0)
         {
             assigned.Add(CutLabRoleKeys.Residual);
         }
 
+        // Why: ApplyToRoles needs the Residual fallback because it leaves empty lists unchanged.
+        if (CutLabRoleExceptions.TryGet(fact.Name, out var exception))
+        {
+            return CutLabRoleOverrideRules.ApplyToRoles(assigned, new CutLabRoleOverride
+            {
+                Name = exception.Name,
+                Added = exception.Add,
+                Removed = exception.Remove,
+            });
+        }
+
         return assigned;
-    }
-
-    internal static bool IsAssignableExceptionRole(string? role)
-        => role is not null && role != CutLabRoleKeys.Lands && role != CutLabRoleKeys.Residual
-            && CutLabRoleOverrideRules.CanonicalOrder.Contains(role);
-
-    private static bool HasSharedPayoff(string typeLine, string oracle, IReadOnlyList<string> categories, ManabaseMode mode, bool payoffMerit)
-    {
-        string front = CutLabPayoffText.FrontFace(oracle);
-        string payoffOracle = CutLabPayoffText.SharedSpellPayoffOracle(front);
-        return (payoffMerit && ((payoffOracle == front
-                    && (front == oracle || DeckStatClassifier.IsClosingPowerCard(typeLine, front)))
-                || PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Payoff)))
-            || CutLabPayoffText.HasSharedSpellFinisherEvidence(payoffOracle);
     }
 
     private static bool HasRecursionCategoryTag(IReadOnlyList<string> categories)

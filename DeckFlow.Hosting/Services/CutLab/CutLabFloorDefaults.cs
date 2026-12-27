@@ -160,20 +160,6 @@ public static class CutLabFloorDefaults
         return resolved;
     }
 
-    /// <summary>Returns the targeted-interaction 25th percentile for the mapped old-scale row.</summary>
-    internal static int GetDefaultInteractionTargetedFloor(int oldBandRow) => oldBandRow switch
-    {
-        2 or 3 or 4 => 9,
-        _ => 11,
-    };
-
-    /// <summary>Returns the mass-interaction median for the mapped old-scale row.</summary>
-    internal static int GetDefaultInteractionMassFloor(int oldBandRow) => oldBandRow switch
-    {
-        2 or 3 or 4 => 1,
-        _ => 0,
-    };
-
     /// <summary>Returns the built-in role minimum for the mapped old-scale row.</summary>
     /// <remarks>
     /// Most interaction, protection, engine, payoff, and win-condition minimums use the 25th percentile
@@ -187,8 +173,8 @@ public static class CutLabFloorDefaults
     {
         return role switch
         {
-            "interaction-targeted" => GetDefaultInteractionTargetedFloor(oldBandRow),
-            "interaction-mass" => GetDefaultInteractionMassFloor(oldBandRow),
+            "interaction-targeted" => oldBandRow is 2 or 3 or 4 ? 9 : 11,
+            "interaction-mass" => oldBandRow is 2 or 3 or 4 ? 1 : 0,
             // Why: tutors are user-configurable but have no default demand.
             "tutor" => 0,
             "protection" => 1,
