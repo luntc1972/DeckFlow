@@ -6,6 +6,13 @@ namespace DeckFlow.Core.Tests.Normalization;
 
 public sealed class ScryfallCollectionIdentifierTests
 {
+    [Fact]
+    public void Normalize_ComparesNamesIgnoringAccents()
+    {
+        Assert.True(CardNormalizer.EqualsIgnoringAccents("  Éowyn  ", "Eowyn"));
+        Assert.False(CardNormalizer.EqualsIgnoringAccents("Éowyn", "Éomer"));
+    }
+
     [Theory]
     [InlineData("Fire // Ice", "Fire")]
     [InlineData("Fire / Ice", "Fire")]

@@ -68,8 +68,8 @@ public static class SwapTester
     }
 
     internal static SwapMeasurement Confirm(GoldfishDeck current, SwapVariant variant, int headlineTurn, int? delay,
-        int bracket, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth) =>
-        Confirm(current, [variant], headlineTurn, delay, PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth)[variant.Id];
+        int bracket, int seed, int gamesPerBatch, CancellationToken ct) =>
+        Confirm(current, [variant], headlineTurn, delay, PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth: false)[variant.Id];
 
     internal static SwapContribution MeasureContribution(GoldfishDeck current, GoldfishDeck variant, GoldfishDeck baseline,
         int headlineTurn, int bracket, int seed, int gamesPerBatch, CancellationToken ct)
@@ -127,15 +127,12 @@ public static class SwapTester
         {
             var healthOptions = new GoldfishOptions
             {
-                Health = true,
                 Games = Batches * gamesPerBatch,
                 Seed = seed,
-                Brackets = delay.HasValue ? [profile.Bracket] : [],
-                RivalDelay = delay,
             };
             Parallel.For(0, decks.Length, CreateParallelOptions(ct), index =>
             {
-                health[index] = GoldfishSimulator.Run(decks[index], healthOptions, ct).Health;
+                health[index] = GoldfishHealthRecorder.Run(decks[index], healthOptions, ct).Health;
             });
         }
         var soloBefore = Pool(solo[0]);

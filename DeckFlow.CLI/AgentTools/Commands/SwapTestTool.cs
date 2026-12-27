@@ -1,7 +1,5 @@
 using System.CommandLine;
-using System.Globalization;
 using DeckFlow.CLI.AgentTools.Dto;
-using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Goldfish.Swaps;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Goldfish;
@@ -145,10 +143,7 @@ internal static class SwapTestTool
 
     private static string ResolveName(IReadOnlyList<string> names, string name, string label)
     {
-        string normalized = CardNormalizer.Normalize(name);
-        var comparer = CultureInfo.InvariantCulture.CompareInfo;
-        return names.FirstOrDefault(card => comparer.Compare(normalized, CardNormalizer.Normalize(card),
-                CompareOptions.IgnoreNonSpace) == 0)
+        return names.FirstOrDefault(card => CardNormalizer.EqualsIgnoringAccents(name, card))
             ?? throw new AgentToolInputException($"{label} '{name}' is in neither the current deck nor any variant.");
     }
 
@@ -158,12 +153,8 @@ internal static class SwapTestTool
         var decks = prepared.Variants.Select(variant => variant.Deck).Prepend(prepared.Current.Deck).ToArray();
         var files = new GoldfishReadingFiles(services.GetRequiredService<AgentToolHostOptions>().DataDir);
         var selection = await files.SelectAsync(decks, null, warnings, cancellationToken).ConfigureAwait(false);
-        var applied = decks.Select((deck, index) => GoldfishReadingApplicator.Apply(deck, selection.Readings[index])).ToArray();
-        warnings.AddRange(applied.SelectMany(result => result.Warnings).Distinct());
-        return prepared with
-        {
-            Current = prepared.Current with { Deck = applied[0].Deck },
-            Variants = prepared.Variants.Select((variant, index) => variant with { Deck = applied[index + 1].Deck }).ToArray(),
-        };
+        var (updated, applicationWarnings) = prepared.ApplyReadings(selection.Readings);
+        warnings.AddRange(applicationWarnings);
+        return updated;
     }
 }

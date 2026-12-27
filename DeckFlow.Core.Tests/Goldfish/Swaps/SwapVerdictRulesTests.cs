@@ -60,8 +60,7 @@ public sealed class SwapVerdictRulesTests
     public void TutorOutsideTheComboDependsOnUnsupportedCombo(bool unsupported, SwapVerdict expected)
     {
         var evidence = Evidence([Card("Old")], [Card("Tutor") with { IsTutor = true }], Measurement(.02));
-        Assert.Equal(expected, SwapVerdictRules.Decide(evidence with { UnsupportedComboBefore = unsupported }).Verdict);
-        Assert.Equal(expected, SwapVerdictRules.Decide(evidence with { UnsupportedComboAfter = unsupported }).Verdict);
+        Assert.Equal(expected, SwapVerdictRules.Decide(evidence with { HasUnsupportedCombo = unsupported }).Verdict);
     }
 
     [Fact]
@@ -300,7 +299,7 @@ public sealed class SwapVerdictRulesTests
     }
 
     internal static SwapEvidence Evidence(SwapCardFacts[] outgoing, SwapCardFacts[] incoming, SwapMeasurement? measurement = null) =>
-        new(outgoing, incoming, measurement ?? Measurement(), null, Summary(), Summary(), false, false, [], HeadlineTurn: 5);
+        new(outgoing, incoming, measurement ?? Measurement(), null, Summary(), Summary(), false, [], HeadlineTurn: 5);
 
     internal static InteractionSummary Summary() => new([], new Dictionary<InteractionJob, int>(),
         new Dictionary<InteractionTarget, int>(), 0, 0, new Dictionary<string, int>(), []);

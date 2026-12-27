@@ -57,6 +57,23 @@ public sealed class GoldfishComboBuilderTests
             combo => Assert.False(combo.NoSupportedPayoff));
     }
 
+    [Fact]
+    public void Build_FlagsFivePieceComboOnlyWhenEveryPieceIsInTheDeck()
+    {
+        string[] names = ["A", "B", "C", "D", "E"];
+        var index = new ScryfallCardNameIndex();
+        foreach (var name in names)
+        {
+            index.Add(new ScryfallCardData { Name = name });
+        }
+
+        var result = new CommanderSpellbookResult([new SpellbookCombo(names, ["Win the game"], "")], []);
+        var cards = names.Select(name => new GoldfishCard { Name = name }).ToArray();
+
+        Assert.True(Assert.Single(GoldfishComboBuilder.Build(result, cards, index).Skipped).NoSupportedPayoff);
+        Assert.False(Assert.Single(GoldfishComboBuilder.Build(result, cards[..^1], index).Skipped).NoSupportedPayoff);
+    }
+
     private static (IReadOnlyList<GoldfishCombo> Combos, IReadOnlyList<GoldfishSkippedCombo> Skipped) Build(
         params SpellbookCombo[] included)
     {

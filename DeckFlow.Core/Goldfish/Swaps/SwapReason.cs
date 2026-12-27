@@ -1,3 +1,4 @@
+using DeckFlow.Core.CutLab;
 using static DeckFlow.Core.Goldfish.Swaps.SwapVerdictRules;
 
 namespace DeckFlow.Core.Goldfish.Swaps;
@@ -23,7 +24,7 @@ internal static class SwapReason
     private static string DescribeContribution(IReadOnlyList<string> names, SwapDifference difference, bool past)
     {
         bool plural = names.Count > 1;
-        string subject = plural ? $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} together" : names[0];
+        string subject = JoinDescriptions(names) + (plural ? " together" : "");
         if (!difference.IsGain && !difference.IsLoss)
         {
             string adds = past ? "added" : plural ? "add" : "adds";
@@ -113,9 +114,9 @@ internal static class SwapReason
             {
                 string label = role switch
                 {
-                    "interaction-targeted" => "targeted interaction",
-                    "interaction-mass" => "board wipes",
-                    "protection" => "protection",
+                    CutLabRoleKeys.InteractionTargeted => "targeted interaction",
+                    CutLabRoleKeys.InteractionMass => "board wipes",
+                    CutLabRoleKeys.Protection => "protection",
                     _ => "interaction"
                 };
                 yield return $"The deck falls below its minimum for {label} ({afterCount} of {minimum}).";
@@ -188,12 +189,8 @@ internal static class SwapReason
         return $"{description} from {removed.Name}";
     }
 
-    internal static string JoinDescriptions(IReadOnlyList<string> descriptions, string empty = "") => descriptions.Count switch
-    {
-        0 => empty,
-        1 => descriptions[0],
-        _ => $"{string.Join(", ", descriptions.Take(descriptions.Count - 1))} and {descriptions[^1]}",
-    };
+    internal static string JoinDescriptions(IReadOnlyList<string> descriptions, string empty = "") =>
+        descriptions.Count == 0 ? empty : CutLabCardNames.JoinCardNames(descriptions);
 
     private static string Unread(SwapCardFacts card) => $"Not read on {card.Name}: {string.Join(" / ", card.UnreadLines)}";
 

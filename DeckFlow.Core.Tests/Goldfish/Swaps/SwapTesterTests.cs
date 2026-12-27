@@ -183,8 +183,8 @@ public sealed class SwapTesterTests
             var measurement = result.Confirmed[variant.Id];
             var variantReport = GoldfishSimulator.Run(variant.Deck, options);
             Assert.NotNull(variantReport.Health);
-            Assert.Equal(Snapshot(report.Health), Snapshot(measurement.Before));
-            Assert.Equal(Snapshot(variantReport.Health), Snapshot(measurement.After));
+            Assert.Equal(Snapshot(report.Health with { Wipes = [] }), Snapshot(measurement.Before));
+            Assert.Equal(Snapshot(variantReport.Health with { Wipes = [] }), Snapshot(measurement.After));
             Assert.Equal(report.Solo.Games, measurement.SoloBefore.Games);
             Assert.Equal(report.Solo.Wins, measurement.SoloBefore.Wins);
             Assert.Equal(report.Solo.CumulativeWins.Select(rate => Math.Round(rate * report.Solo.Games)),

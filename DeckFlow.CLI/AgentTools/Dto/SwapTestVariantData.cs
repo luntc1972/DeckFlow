@@ -8,17 +8,7 @@ internal sealed class SwapTestVariantData(SwapTestVariantReport variant, Interac
     public string Id { get; } = variant.Id;
     public IReadOnlyList<CardSwap> Swaps { get; } = variant.Swaps;
     public SwapVerdict Verdict { get; } = variant.Answer.Verdict;
-    public string VerdictLabel => Verdict switch
-    {
-        SwapVerdict.Change => "Change",
-        SwapVerdict.FasterYourCall => "Faster, your call",
-        SwapVerdict.YourCall => "Your call",
-        SwapVerdict.NoRealDifference => "No real difference",
-        SwapVerdict.Worse => "Worse",
-        SwapVerdict.CannotTell => "Can't tell",
-        SwapVerdict.NotConfirmed => "Not confirmed",
-        _ => throw new ArgumentOutOfRangeException(nameof(Verdict)),
-    };
+    public string VerdictLabel => Verdict.ToLabel();
     public IReadOnlyList<string> Reasons { get; } = variant.Answer.Reasons;
     public IReadOnlyList<string> GivesUp { get; } = variant.Answer.GivesUp;
     public IReadOnlyList<string> Notes { get; } = variant.Answer.Notes;

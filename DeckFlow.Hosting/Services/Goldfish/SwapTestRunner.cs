@@ -43,7 +43,6 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         var result = SwapTester.Run(current.Deck, variants.Select(variant => variant.Candidate).ToArray(), bracket, seed,
             screenGamesPerBatch, confirmGamesPerBatch, cancellationToken);
         var beforeCombos = UnsupportedCombos(current);
-        var beforePieces = beforeCombos.SelectMany(combo => combo).ToHashSet(StringComparer.OrdinalIgnoreCase);
         ComboOddsResult? beforeOdds = null;
         var targets = tutorTargets?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)
             ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
@@ -54,16 +53,22 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         {
             cancellationToken.ThrowIfCancellationRequested();
             var afterCombos = UnsupportedCombos(variant);
-            var afterPieces = afterCombos.SelectMany(combo => combo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var outgoing = swaps.Select(swap => CardFacts(swap.Out, current, before, beforePieces, afterPieces, targets)).ToArray();
-            var incoming = swaps.Select(swap => CardFacts(swap.In, variant, after, beforePieces, afterPieces, targets)).ToArray();
+            var pieces = beforeCombos.Concat(afterCombos).SelectMany(combo => combo)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var outgoing = swaps.Select(swap => CardFacts(swap.Out, current, before, pieces, targets)).ToArray();
+            var incoming = swaps.Select(swap => CardFacts(swap.In, variant, after, pieces, targets)).ToArray();
 
             result.Confirmed.TryGetValue(variant.Id, out var measured);
-            var unfavourable = measured is null ? null : ConfirmUnfavourable(current.Deck, variant, result,
-                bracket, seed, confirmGamesPerBatch, cancellationToken);
-
-            var evidence = new SwapEvidence(outgoing, incoming, measured, unfavourable, before, after,
-                beforePieces.Count > 0, afterPieces.Count > 0, commanderTexts, result.HeadlineTurn);
+            var evidence = new SwapEvidence(outgoing, incoming, measured, null, before, after,
+                pieces.Count > 0, commanderTexts, result.HeadlineTurn);
+            if (measured is not null && !SwapVerdictRules.InvolvesUnsupportedCombo(evidence))
+            {
+                evidence = evidence with
+                {
+                    Unfavourable = ConfirmUnfavourable(current.Deck, variant, result,
+                        bracket, seed, confirmGamesPerBatch, cancellationToken),
+                };
+            }
             var answer = SwapVerdictRules.Decide(evidence);
             if (measured is not null && answer.Verdict is (SwapVerdict.Change or SwapVerdict.FasterYourCall))
             {
@@ -106,7 +111,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         return ReferenceEquals(current, highCurrent) && ReferenceEquals(variant.Deck, lowVariant)
             ? null
             : SwapTester.Confirm(highCurrent, new SwapVariant(variant.Id, lowVariant), result.HeadlineTurn,
-                result.OpponentDelay, bracket, seed, gamesPerBatch, cancellationToken, includeHealth: false);
+                result.OpponentDelay, bracket, seed, gamesPerBatch, cancellationToken);
     }
 
     private static IEnumerable<CardSwap> ChangedSwaps(PreparedVariant variant) =>
@@ -114,10 +119,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
 
     private static IReadOnlyList<IReadOnlyList<string>> UnsupportedCombos(PreparedVariant variant)
     {
-        var names = variant.Deck.Commanders.Concat(variant.Deck.Library).Select(card => card.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return variant.SkippedCombos.Where(combo => combo.NoSupportedPayoff
-                || (combo.Reason == GoldfishComboBuilder.TooManyCardsReason && combo.CardNames.All(names.Contains)))
+        return variant.SkippedCombos.Where(combo => combo.NoSupportedPayoff)
             .Select(combo => combo.CardNames).ToArray();
     }
 
@@ -144,7 +146,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         summary.Cards.FirstOrDefault(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase));
 
     private static SwapCardFacts CardFacts(string name, PreparedVariant variant, InteractionSummary summary,
-        IReadOnlySet<string> beforePieces, IReadOnlySet<string> afterPieces,
+        IReadOnlySet<string> pieces,
         IReadOnlyDictionary<string, IReadOnlyList<string>> targets)
     {
         var card = variant.Deck.Commanders.Concat(variant.Deck.Library)
@@ -153,7 +155,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         string type = data.TypeLine ?? string.Empty;
         return new(name, card.ReadingStatus, card.Lines.Where(line => line.NeedsReading).Select(line => line.Text).ToArray(),
             IsTutor(data, targets),
-            beforePieces.Contains(name) || afterPieces.Contains(name),
+            pieces.Contains(name),
             FindInteraction(summary, name),
             card.IsLand, card.ManaValue, type)
         {

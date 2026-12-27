@@ -1,3 +1,5 @@
+using DeckFlow.Core.CutLab;
+
 namespace DeckFlow.Core.Goldfish.Swaps;
 
 /// <summary>Interaction coverage for one prepared deck variant.</summary>
@@ -17,9 +19,9 @@ public sealed record InteractionSummary(IReadOnlyList<InteractionCard> Cards,
     {
         InteractionJob jobs = role switch
         {
-            "interaction-targeted" => InteractionJob.StopSpell | InteractionJob.RemoveOne,
-            "interaction-mass" => InteractionJob.ClearBoard,
-            "protection" => InteractionJob.ProtectOwn,
+            CutLabRoleKeys.InteractionTargeted => InteractionJob.StopSpell | InteractionJob.RemoveOne,
+            CutLabRoleKeys.InteractionMass => InteractionJob.ClearBoard,
+            CutLabRoleKeys.Protection => InteractionJob.ProtectOwn,
             _ => InteractionJob.None
         };
 

@@ -32,7 +32,7 @@ public sealed class SwapTestRunnerTests
         withPiece = withPiece with
         {
             Deck = new GoldfishDeck([Commander], [.. otherPieces, .. withPiece.Deck.Library.Skip(3)], []),
-            SkippedCombos = [new GoldfishSkippedCombo(names, "more than four cards")],
+            SkippedCombos = [new GoldfishSkippedCombo(names, "more than four cards") { NoSupportedPayoff = true }],
         };
 
         var report = Assert.Single(Run(add ? without : withPiece, [add ? withPiece : without]).Variants);
@@ -383,7 +383,7 @@ public sealed class SwapTestRunnerTests
         var report = Run(current, [variant]);
         var result = Assert.Single(report.Variants);
         var expected = SwapTester.Confirm(current.Deck, new SwapVariant(variant.Id, variant.Deck),
-            report.HeadlineTurn, report.OpponentDelay, Bracket, Seed, GamesPerBatch, default, includeHealth: false);
+            report.HeadlineTurn, report.OpponentDelay, Bracket, Seed, GamesPerBatch, default);
         var actual = Assert.IsType<SwapMeasurement>(result.Measurement);
 
         Assert.Equal(verdict, result.Answer.Verdict);

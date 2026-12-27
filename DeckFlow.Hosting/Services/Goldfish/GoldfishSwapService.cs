@@ -1,4 +1,3 @@
-using System.Globalization;
 using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge.CardGrounding;
@@ -34,11 +33,9 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             }
 
             // Use accent-insensitive aliases after exact and front-face matches.
-            string normalized = CardNormalizer.Normalize(name);
             foreach (string lookupName in lookupNames)
             {
-                if (CultureInfo.InvariantCulture.CompareInfo.Compare(normalized, CardNormalizer.Normalize(lookupName),
-                        CompareOptions.IgnoreNonSpace) == 0
+                if (CardNormalizer.EqualsIgnoringAccents(name, lookupName)
                     && index.TryResolve(lookupName, out card))
                 {
                     return card;
@@ -59,11 +56,9 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                 return card.Name;
             }
 
-            var compare = CultureInfo.InvariantCulture.CompareInfo;
-            string normalized = CardNormalizer.Normalize(name);
             foreach (string deckName in orderedDeckNames)
             {
-                if (compare.Compare(normalized, CardNormalizer.Normalize(deckName), CompareOptions.IgnoreNonSpace) == 0)
+                if (CardNormalizer.EqualsIgnoringAccents(name, deckName))
                 {
                     return deckName;
                 }

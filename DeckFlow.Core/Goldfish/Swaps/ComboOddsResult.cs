@@ -7,4 +7,9 @@ namespace DeckFlow.Core.Goldfish.Swaps;
 public sealed record ComboOddsResult(
     IReadOnlyList<(int CardsSeen, double Natural, double WithTutors)> Rows,
     IReadOnlyList<string> TutorsCounted,
-    IReadOnlyList<string> TutorsNotCounted);
+    IReadOnlyList<string> TutorsNotCounted)
+{
+    /// <summary>Explains what the reported combo odds measure.</summary>
+    public const string Meaning =
+        "Chance of having seen every piece of a listed combo. This is not a chance of winning. Mana is ignored.";
+}

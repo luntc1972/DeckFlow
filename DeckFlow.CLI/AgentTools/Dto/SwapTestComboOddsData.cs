@@ -1,3 +1,4 @@
+using DeckFlow.Core.Goldfish.Swaps;
 using DeckFlow.Web.Services.Goldfish;
 
 namespace DeckFlow.CLI.AgentTools.Dto;
@@ -5,8 +6,7 @@ namespace DeckFlow.CLI.AgentTools.Dto;
 internal sealed class SwapTestComboOddsData(SwapComboOdds odds)
 {
     /// <summary>Explains what the percentages measure.</summary>
-    public string Meaning { get; } =
-        "Chance of having seen every piece of a listed combo. This is not a chance of winning. Mana is ignored.";
+    public string Meaning { get; } = ComboOddsResult.Meaning;
 
     /// <summary>Current and variant percentages at each draw checkpoint.</summary>
     public IReadOnlyList<SwapTestComboOddsRowData> Rows { get; } = odds.Before.Rows.Zip(odds.After.Rows,

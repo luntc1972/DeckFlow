@@ -120,7 +120,7 @@ public static class SwapVerdictRules
     {
         var cards = evidence.Out.Concat(evidence.In);
         return cards.Any(card => card.IsUnsupportedComboPiece)
-            || ((evidence.UnsupportedComboBefore || evidence.UnsupportedComboAfter) && cards.Any(card => card.IsTutor));
+            || (evidence.HasUnsupportedCombo && cards.Any(card => card.IsTutor));
     }
 
     private static bool HasUnreadNonInteraction(SwapCardFacts card) =>

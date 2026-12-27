@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace DeckFlow.Core.Normalization;
@@ -7,6 +8,10 @@ namespace DeckFlow.Core.Normalization;
 /// </summary>
 public static partial class CardNormalizer
 {
+    /// <summary>Compares normalized card names without regard to accents.</summary>
+    public static bool EqualsIgnoringAccents(string firstName, string secondName) =>
+        CultureInfo.InvariantCulture.CompareInfo.Compare(Normalize(firstName), Normalize(secondName), CompareOptions.IgnoreNonSpace) == 0;
+
     /// <summary>
     /// Normalizes a card name by trimming, lowercasing, and removing printing-specific punctuation.
     /// </summary>

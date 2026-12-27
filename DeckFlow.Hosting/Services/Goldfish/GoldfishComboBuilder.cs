@@ -39,7 +39,7 @@ internal static class GoldfishComboBuilder
         ["infinite mana of any colour"] = ColoredMana,
     };
 
-    internal const string TooManyCardsReason = "more than four cards";
+    private const string TooManyCardsReason = "more than four cards";
 
     private static readonly Regex SymbolMana = new(
         @"^infinite (?<symbols>(?:\{[WUBRGC]\}\s*)+) mana$",
@@ -94,7 +94,10 @@ internal static class GoldfishComboBuilder
                     : $"no payoff in the deck for {payoffResult}";
             }
 
-            skipped.Add(new GoldfishSkippedCombo(names, reason!) { NoSupportedPayoff = valid.Length > 0 });
+            skipped.Add(new GoldfishSkippedCombo(names, reason!)
+            {
+                NoSupportedPayoff = valid.Length > 0 || (reason == TooManyCardsReason && names.All(deckNames.Contains)),
+            });
         }
 
         return (combos, skipped);
