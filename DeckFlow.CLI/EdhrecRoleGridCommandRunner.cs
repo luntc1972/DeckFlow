@@ -704,7 +704,7 @@ internal static class EdhrecRoleGridCommandRunner
         builder.AppendLine("- No bracket dimension exists in this archive.");
         builder.AppendLine(FormattableString.Invariant($"- Unresolved cards are excluded from classification and counted explicitly: {report.UnresolvedCardNames.Count}."));
         builder.AppendLine("- `other` is excluded because it is a residual classifier-coverage bucket rather than a deck-construction target.");
-        builder.AppendLine("- Classification is oracle-only via the shipped Cut Lab assigner call shape used by the other corpus arms.");
+        builder.AppendLine("- The grid classifies cards without community tags. Its counts are not comparable with role-floor-research.");
         builder.AppendLine("- A mean-style expected count cannot support a floor.");
         return builder.ToString();
     }
@@ -758,7 +758,7 @@ internal static class EdhrecRoleGridCommandRunner
                 "No bracket dimension exists in this archive.",
                 FormattableString.Invariant($"Unresolved cards are excluded from classification and counted explicitly: {report.UnresolvedCardNames.Count}."),
                 "`other` is excluded because it is a residual classifier-coverage bucket rather than a deck-construction target.",
-                "Classification is oracle-only via the shipped Cut Lab assigner call shape used by the other corpus arms.",
+                "The grid classifies cards without community tags. Its counts are not comparable with role-floor-research.",
                 "A mean-style expected count cannot support a floor.",
             },
         };

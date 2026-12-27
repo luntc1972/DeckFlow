@@ -61,12 +61,19 @@ public static class CutLabCardNames
     /// <param name="source">The items to index in enumeration order.</param>
     /// <param name="keySelector">Selects the card name to normalize for each item.</param>
     /// <returns>A dictionary of source items using the shared card-name comparer.</returns>
-    internal static Dictionary<string, TSource> ToLastWinsDictionary<TSource>(
+    public static Dictionary<string, TSource> ToLastWinsDictionary<TSource>(
         IEnumerable<TSource> source,
         Func<TSource, string> keySelector)
         => ToLastWinsDictionary(source, keySelector, item => item);
 
-    internal static Dictionary<string, TValue> ToLastWinsDictionary<TSource, TValue>(
+    /// <summary>Builds a card-name dictionary of projected values in which a later item replaces an earlier one with the same name.</summary>
+    /// <typeparam name="TSource">The source item type.</typeparam>
+    /// <typeparam name="TValue">The stored value type.</typeparam>
+    /// <param name="source">The items to index in enumeration order.</param>
+    /// <param name="keySelector">Selects the card name to normalize for each item.</param>
+    /// <param name="valueSelector">Selects the value stored for each item.</param>
+    /// <returns>A dictionary of projected values using the shared card-name comparer.</returns>
+    public static Dictionary<string, TValue> ToLastWinsDictionary<TSource, TValue>(
         IEnumerable<TSource> source,
         Func<TSource, string> keySelector,
         Func<TSource, TValue> valueSelector)

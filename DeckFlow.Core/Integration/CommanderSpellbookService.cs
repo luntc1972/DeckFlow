@@ -14,7 +14,8 @@ namespace DeckFlow.Core.Integration;
 /// </summary>
 public sealed class CommanderSpellbookService : ICommanderSpellbookService
 {
-    private const int MaxIncluded = 20;
+    /// <summary>Maximum number of included combos returned.</summary>
+    public const int MaxIncluded = 20;
     private const int MaxAlmostIncluded = 15;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
 

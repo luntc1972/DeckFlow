@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Core.Tests;
@@ -708,6 +709,171 @@ public sealed class CategoryCacheSchemaParityTests : IDisposable
     }
 
     [Fact]
+    public async Task GetDeckCardsForCommanderAsync_CardTaggedSpecificInOneDeckAndGenericInAnother_ReturnsCardForBothDecks()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(new[] { "deck-1", "deck-2" });
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+        await repository.MarkDeckProcessedAsync("deck-2", "Kinnan, Bonder Prodigy");
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1", [DeckCard("Sol Ring", ["Ramp"])]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-2", [DeckCard("Sol Ring", ["Artifact"])]);
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+
+        Assert.Equal(2, deckCards.Count);
+        Assert.All(deckCards, deckCard => Assert.Equal("Sol Ring", deckCard.CardName));
+        Assert.NotEqual(deckCards[0].DeckId, deckCards[1].DeckId);
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_CardWithOnlyJunkLabel_ReturnsCard()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(new[] { "deck-1" });
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1", [DeckCard("Sol Ring", ["2 drops"])]);
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+
+        var deckCard = Assert.Single(deckCards);
+        Assert.Equal("Sol Ring", deckCard.CardName);
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_Boards_ReturnsOnlySelectedBoards()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(new[] { "deck-1" });
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1",
+        [
+            DeckCard("Sol Ring", ["Ramp"]),
+            DeckCard("Kinnan, Bonder Prodigy", ["Ramp"], "commander"),
+            DeckCard("Arcane Signet", ["Ramp"], "sideboard"),
+            DeckCard("Mind Stone", ["Ramp"], "maybeboard")
+        ]);
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy", boards: ["mainboard"]);
+
+        var deckCard = Assert.Single(deckCards);
+        Assert.Equal("Sol Ring", deckCard.CardName);
+        Assert.Equal("mainboard", deckCard.Board);
+
+        var selected = await repository.GetDeckCardsForCommanderAsync(
+            "Kinnan, Bonder Prodigy", boards: [" MAINBOARD ", "SIDEBOARD"]);
+        Assert.Equal(
+            new[] { ("Sol Ring", "mainboard"), ("Arcane Signet", "sideboard") },
+            selected.OrderBy(card => card.Board).Select(card => (card.CardName, card.Board)));
+
+        var researchBoards = await repository.GetDeckCardsForCommanderAsync(
+            "Kinnan, Bonder Prodigy", boards: ["mainboard", "commander"]);
+        Assert.Equal(
+            new[] { ("Kinnan, Bonder Prodigy", "commander"), ("Sol Ring", "mainboard") },
+            researchBoards.OrderBy(card => card.Board).Select(card => (card.CardName, card.Board)));
+
+        var all = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+        Assert.Equal(new[] { "commander", "mainboard", "maybeboard", "sideboard" }, all.Select(card => card.Board).Order());
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_CardWithSeveralCategories_ReturnsOneRowPerDeck()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(new[] { "deck-1" });
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1", [DeckCard("Sol Ring", ["Ramp", "Mana Rock"])]);
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+
+        var deckCard = Assert.Single(deckCards);
+        Assert.Equal("Sol Ring", deckCard.CardName);
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_SkippedDeck_IsExcluded()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(new[] { "deck-1", "deck-2" });
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1", [DeckCard("Sol Ring", ["Ramp"])]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-2", [DeckCard("Arcane Signet", ["Ramp"])]);
+        await repository.MarkDeckProcessedAsync("deck-2", "Kinnan, Bonder Prodigy", skip: true);
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+
+        var deckCard = Assert.Single(deckCards);
+        Assert.Equal("Sol Ring", deckCard.CardName);
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_CardWithoutCategory_ReturnsCard()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(["deck-1"]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1",
+        [
+            DeckCard("Sol Ring", ["Ramp"]),
+            DeckCard("Mana Crypt")
+        ]);
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+
+        Assert.Equal(new[] { "Mana Crypt", "Sol Ring" }, deckCards.Select(deckCard => deckCard.CardName).OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_DeckWithoutAnyCategory_ReturnsItsCards()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(["deck-1"]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1", [DeckCard("Mana Crypt")]);
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+
+        var deckCard = Assert.Single(deckCards);
+        Assert.Equal("Mana Crypt", deckCard.CardName);
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_UnprocessedDeck_IsExcluded()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(["deck-1"]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1", [DeckCard("Sol Ring", ["Ramp"])]);
+        await using var connection = await OpenConnectionAsync();
+        await ExecuteNonQueryAsync(connection, "UPDATE deck_queue SET commander_name = 'Kinnan, Bonder Prodigy' WHERE deck_id = 'deck-1';");
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("Kinnan, Bonder Prodigy");
+
+        Assert.Empty(deckCards);
+    }
+
+    [Fact]
+    public async Task GetDeckCardsForCommanderAsync_CommanderNameDifferentCase_ReturnsCards()
+    {
+        var repository = CreateRepository();
+
+        await repository.AddDeckIdsAsync(["deck-1"]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:deck-1", [DeckCard("Sol Ring", ["Ramp"])]);
+        await repository.MarkDeckProcessedAsync("deck-1", "Kinnan, Bonder Prodigy");
+
+        var deckCards = await repository.GetDeckCardsForCommanderAsync("kinnan, bonder prodigy");
+
+        var deckCard = Assert.Single(deckCards);
+        Assert.Equal("Sol Ring", deckCard.CardName);
+    }
+
+    [Fact]
     public async Task GetContentHashesByIdsAsync_ReturnsHashedNullAndMissingEntriesAsExpected()
     {
         var repository = CreateRepository();
@@ -887,6 +1053,16 @@ public sealed class CategoryCacheSchemaParityTests : IDisposable
             await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => repository.EnsureSchemaAsync())));
         }
     }
+
+    private static DeckEntry DeckCard(string name, IReadOnlyList<string>? categoryLabels = null, string board = "mainboard")
+        => new()
+        {
+            Name = name,
+            NormalizedName = CardNormalizer.Normalize(name),
+            Quantity = 1,
+            Board = board,
+            CategoryLabels = categoryLabels
+        };
 
     private CategoryKnowledgeRepository CreateRepository() => new(_databasePath);
 
