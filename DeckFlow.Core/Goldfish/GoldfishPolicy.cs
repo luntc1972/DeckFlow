@@ -667,6 +667,7 @@ internal sealed class GoldfishPolicy
         int score = card.IsCreature || card.Station?.CreatureTier is not null
             ? (card.IsCreature ? 10 : 8) + card.Power * 3 + (card.IsEvasive ? 2 : 0) + (card.HasHaste ? 1 : 0)
             : card.Station is not null ? 1 : 0;
+        score += card.CounterMultiplier > 1 ? 15 : 0;
         foreach (Effect effect in card.Effects)
         {
             if (!CanApply(effect))

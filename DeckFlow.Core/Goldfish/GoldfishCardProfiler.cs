@@ -12,6 +12,10 @@ public static partial class GoldfishCardProfiler
 {
     private static readonly Regex FirstTapUntap = Pattern(
         @"(?:^|[.!?\n])\s*Whenever a creature you control becomes tapped during your turn, if it['’]s the first time that creature has become tapped this turn, untap it(?:\.(?=\s|$)|$)");
+    private static readonly Regex CounterMultiplier = Pattern(
+        @"(?:^|[.!?\n])\s*If one or more counters would be put on a creature, Spacecraft, or Planet you control, twice that many of each of those kinds of counters are put on it instead(?:\.(?=\s|$)|$)");
+    private static readonly Regex TapCounterBonus = Pattern(
+        @"(?:^|[.!?\n])\s*Whenever (?<subject>[^.!?\r\n]+?) becomes tapped, until end of turn, if one or more counters would be put on a permanent you control, that many plus one of each of those kinds of counters are put on that permanent instead(?:\.(?=\s|$)|$)");
     private static readonly Regex FreeWithCommander = Pattern(
         @"(?:^|[.!?\n])\s*If you control a commander, you may cast this spell without paying its mana cost(?:\.(?=\s|$)|$)");
     private static readonly Regex QuotedOrReminder = Pattern(
@@ -220,6 +224,8 @@ public static partial class GoldfishCardProfiler
             Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
             StationMultiplier = GoldfishStation.Multiplier(text),
             UntapsFirstTap = permanent && FirstTapUntap.IsMatch(text),
+            CounterMultiplier = permanent && CounterMultiplier.IsMatch(text) ? 2 : 1,
+            TapCounterBonus = permanent && ReadsTapCounterBonus(text, fact.Name) ? 1 : 0,
             FreeWithCommander = FreeWithCommander.IsMatch(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
             IsEvasive = (creature || spacecraft) && (Evasion.IsMatch(keywordLines) || Unblockable.IsMatch(text)),
@@ -276,6 +282,22 @@ public static partial class GoldfishCardProfiler
     internal static bool HasWord(string text, string word) =>
         text.Split([' ', '\n', '\r', ',', '.', '—', ':', ';'], StringSplitOptions.RemoveEmptyEntries)
             .Contains(word, StringComparer.OrdinalIgnoreCase);
+
+    private static bool ReadsTapCounterBonus(string text, string cardName)
+    {
+        foreach (Match match in TapCounterBonus.Matches(text))
+        {
+            string subject = match.Groups["subject"].Value;
+            if (subject.Equals("this creature", StringComparison.OrdinalIgnoreCase)
+                || subject.Equals(cardName, StringComparison.OrdinalIgnoreCase)
+                || subject.Equals(cardName.Split(',')[0], StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     internal static Regex Pattern(string pattern) =>
         new(pattern, RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,

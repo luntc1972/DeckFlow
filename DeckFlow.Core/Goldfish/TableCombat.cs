@@ -270,11 +270,11 @@ internal static class TableCombat
                     defenderLifeGain += blocker.Power;
                 }
 
-                if (ReceiveDamage(fighter, blocker))
+                if (ReceiveDamage(defender.Player, fighter, blocker))
                 {
                     (defendingDeaths ??= []).Add(blocker.Permanent);
                 }
-                if (ReceiveDamage(blocker, fighter))
+                if (ReceiveDamage(attacker.Player, blocker, fighter))
                 {
                     (attackingDeaths ??= []).Add(fighter.Permanent);
                 }
@@ -298,11 +298,11 @@ internal static class TableCombat
         game.ResolveCombat(attacker, defender, damage, lifeGain, defenderLifeGain, commanderLethal, attackingDeaths, defendingDeaths);
     }
 
-    private static bool ReceiveDamage(Fighter source, Fighter target)
+    private static bool ReceiveDamage(GoldfishPlayer targetPlayer, Fighter source, Fighter target)
     {
         if (source.Infect)
         {
-            GoldfishEffects.AddPowerCounters(target.Permanent, -source.Power);
+            GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -source.Power);
         }
 
         return source.Power >= target.Toughness;

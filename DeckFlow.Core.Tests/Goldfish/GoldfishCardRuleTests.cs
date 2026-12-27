@@ -689,7 +689,7 @@ public sealed class GoldfishCardRuleTests
         Card("Fierce Guardianship", "Instant", $"{FreeText}\n{GuardianshipText}", "{2}{U}", 3))
         .Library, card => card.Name == "Fierce Guardianship");
 
-    private static GoldfishCard Captain => TableTestDecks.Creature("Captain", 0) with { UntapsFirstTap = true };
+    internal static GoldfishCard Captain => TableTestDecks.Creature("Captain", 0) with { UntapsFirstTap = true };
     private static GoldfishCard Crew => TableTestDecks.Creature("Crew", 3);
     private static GoldfishCard HighTierShip => Ship() with { Station = new StationProfile([7], 7) };
     private static GoldfishCard Maneuver { get; } = Assert.Single(Profile(
@@ -710,7 +710,7 @@ public sealed class GoldfishCardRuleTests
         return player;
     }
 
-    private static double RivalLife(GoldfishPlayer player) => ((GoldfishGame)player.Driver).Rivals.Sum(rival => rival.Life);
+    internal static double RivalLife(GoldfishPlayer player) => ((GoldfishGame)player.Driver).Rivals.Sum(rival => rival.Life);
 
     private static void AssertAttacks(GoldfishPlayer player)
     {

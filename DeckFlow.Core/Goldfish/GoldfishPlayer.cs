@@ -38,6 +38,7 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasLandsFromTop;
     private static readonly Cost FreeCost = new();
     private readonly bool _hasFirstTapUntap;
+    private long _tapCounterBonus;
     private readonly bool _hasCostReducers;
     private bool _inOwnTurn;
     private readonly bool _hasUntappedLands;
@@ -66,6 +67,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishDeckFacts facts = deck.Facts;
         _hasTokenEvents = facts.HasTokenEvents;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
+        HasCounterRules = facts.HasCounterRules;
         _hasCostReducers = facts.HasCostReducers;
         HasOpponentCastEvents = facts.HasOpponentCastEvents;
         _cards = facts.Cards;
@@ -222,6 +224,7 @@ internal sealed partial class GoldfishPlayer
 
     internal bool HasCombatKeywords { get; }
     internal bool HasCreatureTapActivations { get; }
+    internal bool HasCounterRules { get; }
     internal bool HasCycling { get; }
     internal bool HasConvoke { get; }
     internal bool HasLegendaryCreatureMana { get; }
@@ -286,6 +289,11 @@ internal sealed partial class GoldfishPlayer
 
     internal void Tap(Permanent permanent)
     {
+        if (HasCounterRules && !permanent.Tapped)
+        {
+            _tapCounterBonus += permanent.Card.TapCounterBonus;
+        }
+
         if (IsFirstCreatureTap(permanent))
         {
             permanent.FirstTapTurn = Driver.Turn;
@@ -300,6 +308,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void StartOwnTurn()
     {
+        _tapCounterBonus = 0;
         _inOwnTurn = true;
         Policy.StartTurn();
         AfterCombat = false;
@@ -379,6 +388,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void EndTurnState()
     {
+        _tapCounterBonus = 0;
         _inOwnTurn = false;
         _playableExile?.Clear();
         AfterCombat = false;
@@ -575,10 +585,8 @@ internal sealed partial class GoldfishPlayer
         if (card.IsPermanent)
         {
             permanent = new Permanent(card, id, Driver.Turn, false, entersTapped, card.Power, Driver.OwnTurns);
-            permanent.Charge = charge;
-            permanent.PowerCounters = powerCounters;
-            permanent.Power += powerCounters;
-            GoldfishStation.AddEntryCharge(this, permanent);
+            GoldfishStation.AddEntryCharge(this, permanent, charge);
+            GoldfishEffects.AddPowerCounters(this, permanent, powerCounters);
             Board.Add(permanent);
             if (IsCommander(id))
             {
@@ -726,7 +734,8 @@ internal sealed partial class GoldfishPlayer
         foreach (Permanent permanent in Board)
         {
             if (permanent.Land || (!permanent.Creature && permanent.Card.PermanentMana.Amount == 0
-                && permanent.Card.Effects.Count == 0 && permanent.Card.Station is null && !Policy.IsPiece(permanent.Id)))
+                && permanent.Card.Effects.Count == 0 && permanent.Card.Station is null
+                && permanent.Card.CounterMultiplier <= 1 && !Policy.IsPiece(permanent.Id)))
             {
                 continue;
             }

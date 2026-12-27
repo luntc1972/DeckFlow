@@ -163,7 +163,7 @@ public sealed record GoldfishCard
     internal bool HasModelledRole =>
         HasLandFace || IsCreature || (Types & CardType.Spacecraft) != 0 || PermanentMana.Amount > 0 || RitualMana.Amount > 0
         || SacrificeMana.Amount > 0 || LandsToBattlefield + LandsToHand > 0 || Search is not null
-        || IsTargetedRemoval || IsSweeper || HasBoardProtection || Answers != Answer.None;
+        || IsTargetedRemoval || IsSweeper || HasBoardProtection || Answers != Answer.None || CounterMultiplier > 1;
 
     /// <summary>Whether the number of lands searched for comes from X in the mana cost.</summary>
     public bool SearchesXLands { get; init; }
@@ -176,6 +176,12 @@ public sealed record GoldfishCard
 
     /// <summary>Untaps creatures you control the first time they tap on your turn.</summary>
     public bool UntapsFirstTap { get; init; }
+
+    /// <summary>Multiplier for counters put on creatures or Spacecraft you control.</summary>
+    public int CounterMultiplier { get; init; } = 1;
+
+    /// <summary>Extra counters of each kind you put on your permanents this turn whenever this card becomes tapped.</summary>
+    public int TapCounterBonus { get; init; }
 
     /// <summary>Can be cast without paying its mana cost while you control a commander.</summary>
     public bool FreeWithCommander { get; init; }

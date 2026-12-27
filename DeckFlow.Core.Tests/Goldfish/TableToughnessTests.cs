@@ -23,7 +23,7 @@ public sealed class TableToughnessTests
         player.Board.Add(creature);
 
         Assert.Equal(expected, GoldfishEffects.Toughness(player, creature));
-        GoldfishEffects.AddPowerCounters(creature, 2);
+        GoldfishEffects.AddPowerCounters(player, creature, 2);
         creature.TemporaryPower += 5;
         Assert.Equal(10, GoldfishEffects.Power(player, creature));
         Assert.Equal(expected + 2, GoldfishEffects.Toughness(player, creature));

@@ -67,7 +67,7 @@ internal static class GoldfishEffects
                 var commander = player.Board.Find(permanent => permanent.Id == eventAmount);
                 if (commander is not null)
                 {
-                    AddPowerCounters(commander, amount);
+                    AddPowerCounters(player, commander, amount);
                 }
                 break;
             case EffectKind.Investigate:
@@ -107,7 +107,7 @@ internal static class GoldfishEffects
             case EffectKind.SourceCounter:
                 if (source is { Removed: false })
                 {
-                    AddPowerCounters(source, amount);
+                    AddPowerCounters(player, source, amount);
                 }
                 break;
             case EffectKind.LandsFromHand:
@@ -161,7 +161,7 @@ internal static class GoldfishEffects
                     }
                     else
                     {
-                        AddPowerCounters(source, amount);
+                        AddPowerCounters(player, source, amount);
                     }
                 }
                 break;
@@ -196,7 +196,7 @@ internal static class GoldfishEffects
                         }
                         else
                         {
-                            AddPowerCounters(permanent, fixedAmount);
+                            AddPowerCounters(player, permanent, fixedAmount);
                             permanent.ToughnessAdjustment += (effect.Toughness ?? fixedAmount) - fixedAmount;
                         }
                     }
@@ -205,8 +205,9 @@ internal static class GoldfishEffects
         }
     }
 
-    internal static void AddPowerCounters(GoldfishPlayer.Permanent creature, int amount)
+    internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount)
     {
+        amount = player.CounterAmount(creature.Card, amount);
         creature.PowerCounters += amount;
         creature.Power += amount;
     }

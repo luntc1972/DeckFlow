@@ -510,7 +510,7 @@ public sealed class GoldfishWordingTests
         var source = Assert.Single(player.Board, permanent => permanent.Card == ship);
         player.AddCharge(source, 1);
         var creature = GoldfishEffects.CreateToken(player, 1);
-        GoldfishEffects.AddPowerCounters(creature, 1);
+        GoldfishEffects.AddPowerCounters(player, creature, 1);
         var plain = GoldfishEffects.CreateToken(player, 2);
         ((GoldfishGame)player.Driver).Rivals[0].Poison = 1;
 

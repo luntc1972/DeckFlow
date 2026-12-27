@@ -124,7 +124,7 @@ internal sealed partial class GoldfishPlayer
 
                 if (permanent.Creature && permanent.PowerCounters > 0 && Board.Contains(permanent))
                 {
-                    GoldfishEffects.AddPowerCounters(permanent, 1);
+                    GoldfishEffects.AddPowerCounters(this, permanent, 1);
                 }
             }
 
@@ -142,7 +142,7 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
-            GoldfishEffects.AddPowerCounters(creature, 1);
+            GoldfishEffects.AddPowerCounters(this, creature, 1);
         }
     }
 
@@ -162,11 +162,36 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    // Cap each multiplication so repeated doubling cannot overflow.
+    private const int CounterLimit = 1000;
+
+    internal int CounterAmount(GoldfishCard card, int amount, int tapBonus = 0)
+    {
+        if (!HasCounterRules || amount <= 0)
+        {
+            return amount;
+        }
+
+        long adjusted = Math.Min(CounterLimit, amount + _tapCounterBonus + tapBonus);
+        if (card.IsCreature || card.Station is not null || (card.Types & CardType.Spacecraft) != 0)
+        {
+            foreach (Permanent source in Board)
+            {
+                if (source.Card.CounterMultiplier > 1)
+                {
+                    adjusted = Math.Min(CounterLimit, adjusted * source.Card.CounterMultiplier);
+                }
+            }
+        }
+
+        return Math.Max(amount, (int)adjusted);
+    }
+
     internal void AddCharge(Permanent source, int amount)
     {
         if (amount > 0)
         {
-            source.Charge += amount;
+            source.Charge += CounterAmount(source.Card, amount);
             FireFirstCharge(source);
         }
     }

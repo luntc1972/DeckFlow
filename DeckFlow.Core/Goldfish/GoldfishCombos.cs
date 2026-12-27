@@ -267,7 +267,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
     private int EntryCharge(GoldfishCard card, ReadOnlySpan<int> pending)
     {
-        int charge = GoldfishStation.EntryCharge(player, card);
+        int charge = 0;
         foreach (int id in pending)
         {
             GoldfishCard piece = player.Card(id);
@@ -277,7 +277,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             }
         }
 
-        return charge;
+        return GoldfishStation.EntryCharge(player, card, charge);
     }
 
     private static bool Matches(string left, string? right) => StringComparer.OrdinalIgnoreCase.Equals(left, right);

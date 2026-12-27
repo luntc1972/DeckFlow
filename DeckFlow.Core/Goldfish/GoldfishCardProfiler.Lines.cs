@@ -157,6 +157,8 @@ public static partial class GoldfishCardProfiler
         || (card.HasBoardProtection && DeckStatClassifier.IsProtectionCard(string.Empty, sentence))
         || (card.IsEvasive && Unblockable.IsMatch(sentence + "."))
         || (card.UntapsFirstTap && FirstTapUntap.IsMatch(sentence))
+        || (card.CounterMultiplier > 1 && CounterMultiplier.IsMatch(sentence))
+        || (card.TapCounterBonus > 0 && ReadsTapCounterBonus(sentence, card.Name))
         || (card.FreeWithCommander && FreeWithCommander.IsMatch(sentence))
         || (card.StationMultiplier > 1 && GoldfishStation.Multiplier(sentence) > 1)
         || (card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(sentence))
