@@ -156,6 +156,33 @@ public sealed class SwapTesterTests
     }
 
     [Theory]
+    [InlineData(4, 4, 2)]
+    [InlineData(5, 1, 4)]
+    [InlineData(5, 0, 5)]
+    public void ConfirmationPrefersSwapsThatPreserveInteraction(int losingCount, int otherCount, int confirmedLosingCount)
+    {
+        var deck = NoWinDeck();
+        var losing = Enumerable.Range(1, losingCount)
+            .Select(i => new SwapVariant($"losing-{i}", AttackerDeck(i * 8)) { LosesInteraction = true })
+            .ToArray();
+        var others = Enumerable.Range(1, otherCount).Select(i => new SwapVariant($"other-{i}", deck)).ToArray();
+
+        var result = Measure(deck, [.. losing, .. others]);
+
+        var expectedLosing = otherCount == 0
+            ? losing
+            : losing.OrderByDescending(variant => result.Screened[variant.Id].Mean).Take(confirmedLosingCount).ToArray();
+        Assert.Equal(5, result.Confirmed.Count);
+        if (otherCount == 0)
+            Assert.Equal(losing.Select(variant => variant.Id), result.Confirmed.Keys);
+        else
+            Assert.Equal(expectedLosing.Select(variant => variant.Id),
+                result.Confirmed.Keys.Where(id => id.StartsWith("losing-", StringComparison.Ordinal)));
+        Assert.Equal(others.Take(5 - confirmedLosingCount).Select(variant => variant.Id),
+            result.Confirmed.Keys.Where(id => id.StartsWith("other-", StringComparison.Ordinal)));
+    }
+
+    [Theory]
     [InlineData(-1, false)]
     [InlineData(1, true)]
     public void InvalidFirstGameIsRejected(int firstGame, bool learn)

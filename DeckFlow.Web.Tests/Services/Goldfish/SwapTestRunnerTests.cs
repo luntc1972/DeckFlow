@@ -54,6 +54,33 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(0, report.Variants[1].Interaction.Counts.GetValueOrDefault(InteractionJob.RemoveOne));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConfirmationUsesInteractionCoverageAndOwnerCorrections(bool removeInteraction)
+    {
+        var answer = new GoldfishCard { Name = "Answer" };
+        var replacement = new GoldfishCard { Name = "Replacement" };
+        var current = List("Current", answer, oracle: Removal);
+        PreparedVariant[] variants =
+        [
+            List("Cut 1", Blank, new CardSwap("answer", Blank.Name)),
+            List("Cut 2", Blank, new CardSwap(answer.Name, Blank.Name)),
+            List("Cut 3", Blank, new CardSwap(answer.Name, Blank.Name)),
+            List("Covered", replacement, new CardSwap(answer.Name, "replacement"), Removal),
+            List("Self 1", answer, new CardSwap(answer.Name, "answer"), Removal),
+            List("Self 2", answer, new CardSwap(answer.Name, answer.Name), Removal),
+        ];
+        var corrections = removeInteraction
+            ? new Dictionary<string, (InteractionJob, InteractionTarget)> { ["answer"] = (InteractionJob.None, InteractionTarget.None) }
+            : null;
+
+        var report = Run(current, variants, corrections);
+
+        Assert.Equal(removeInteraction ? "Self 2" : "Cut 3",
+            Assert.Single(report.Variants, variant => variant.Measurement is null).Id);
+    }
+
     [Fact]
     public void OwnerCorrectionChangesInteractionUsedByVerdict()
     {

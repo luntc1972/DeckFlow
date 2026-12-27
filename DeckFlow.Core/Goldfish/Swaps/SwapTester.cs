@@ -8,6 +8,8 @@ public static class SwapTester
     internal const int ScreenGamesPerBatch = 200;
     internal const int ConfirmGamesPerBatch = 500;
     private const int MaximumDelay = 8;
+    private const int ConfirmationSlots = 5;
+    private const int PreferredInteractionLossSlots = 2;
 
     /// <summary>Screens every variant and confirms up to five on a separate set of games.</summary>
     public static SwapTestResult Run(GoldfishDeck current, IReadOnlyList<SwapVariant> variants, int bracket, int seed,
@@ -52,9 +54,15 @@ public static class SwapTester
             }
         }
 
-        var selected = variants.Count <= 5
-            ? variants.ToArray()
-            : variants.OrderByDescending(variant => screened[variant.Id].Mean).Take(5).ToArray();
+        var selected = variants.ToArray();
+        if (selected.Length > ConfirmationSlots)
+        {
+            var ranked = selected.OrderByDescending(variant => screened[variant.Id].Mean).ToArray();
+            // Leave room for swaps that preserve interaction, then fill any unused slots by rank.
+            var overflow = ranked.Where(variant => variant.LosesInteraction)
+                .Skip(PreferredInteractionLossSlots).ToHashSet();
+            selected = ranked.OrderBy(overflow.Contains).Take(ConfirmationSlots).ToArray();
+        }
         var confirmed = Confirm(current, selected, turn, delay, profile, seed, confirmGamesPerBatch, ct);
         return new SwapTestResult(turn, delay, screened, confirmed);
     }

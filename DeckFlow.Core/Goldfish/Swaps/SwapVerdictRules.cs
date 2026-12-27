@@ -106,7 +106,7 @@ public static class SwapVerdictRules
     private static bool HasUnreadNonInteraction(SwapCardFacts card) =>
         card.Interaction is null && card.UnreadLines.Count > 0;
 
-    private static List<InteractionCard> UncoveredInteraction(InteractionCard[] outgoing, InteractionCard[] incoming)
+    internal static List<InteractionCard> UncoveredInteraction(InteractionCard[] outgoing, InteractionCard[] incoming)
     {
         var matched = new int[incoming.Length];
         Array.Fill(matched, -1);

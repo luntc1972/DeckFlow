@@ -51,7 +51,7 @@ Use the example file in place of the example's `--swap` argument. Include only k
 | No real difference | The comparison found no meaningful change. |
 | Worse | The result favors keeping the current cards. |
 | Can't tell | Missing or uncertain card information makes the result hard to trust. If the swap involves a combo the simulator cannot win with, the report shows the chance of seeing all its pieces, with and without tutors. |
-| Not confirmed | The swap only had an initial check. The report gives no confirmed win rates for it. |
+| Not confirmed | The swap only had an initial check. When you test more than five swaps, only five get the longer test. At most two can lose interaction unless there are spots left over. Run a swap on its own to confirm it. |
 
 ### Helper scripts
 - `scripts/run-web.sh` — bash wrapper that rebuilds `DeckFlow.Web` and launches it on `http://localhost:5173` with no browser auto-launch.

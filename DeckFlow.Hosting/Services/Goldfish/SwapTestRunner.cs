@@ -2,6 +2,7 @@ using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Goldfish.Swaps;
 using DeckFlow.Core.Manabase;
+using InteractionCard = DeckFlow.Core.Goldfish.Swaps.InteractionCard;
 
 namespace DeckFlow.Web.Services.Goldfish;
 
@@ -25,10 +26,23 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
     {
         cancellationToken.ThrowIfCancellationRequested();
         var current = prepared.Current;
-        var variants = prepared.Variants.Select(variant => new SwapVariant(variant.Id, variant.Deck)).ToArray();
-        var result = SwapTester.Run(current.Deck, variants, bracket, seed, screenGamesPerBatch,
-            confirmGamesPerBatch, cancellationToken);
         var before = interaction.Summarize(current.Entries, bracket, ownerCorrections);
+        var variants = prepared.Variants.Select(variant =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var after = interaction.Summarize(variant.Entries, bracket, ownerCorrections);
+            var swaps = variant.Swaps.Where(swap => !string.Equals(swap.Out, swap.In, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var outgoing = swaps.Select(swap => FindInteraction(before, swap.Out)).OfType<InteractionCard>().ToArray();
+            var incoming = swaps.Select(swap => FindInteraction(after, swap.In)).OfType<InteractionCard>().ToArray();
+            var candidate = new SwapVariant(variant.Id, variant.Deck)
+            {
+                LosesInteraction = SwapVerdictRules.UncoveredInteraction(outgoing, incoming).Count > 0,
+            };
+            return (Variant: variant, After: after, Candidate: candidate);
+        }).ToArray();
+        var result = SwapTester.Run(current.Deck, variants.Select(variant => variant.Candidate).ToArray(), bracket, seed,
+            screenGamesPerBatch, confirmGamesPerBatch, cancellationToken);
         var beforeCombos = UnsupportedCombos(current);
         var beforePieces = beforeCombos.SelectMany(combo => combo).ToHashSet(StringComparer.OrdinalIgnoreCase);
         ComboOddsResult? beforeOdds = null;
@@ -37,10 +51,9 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         var commanderTexts = current.Entries.Where(entry => entry.IsCommander)
             .SelectMany(entry => OracleTexts(entry.Card)).ToArray();
         var reports = new List<SwapTestVariantReport>();
-        foreach (var variant in prepared.Variants)
+        foreach (var (variant, after, _) in variants)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var after = interaction.Summarize(variant.Entries, bracket, ownerCorrections);
             var afterCombos = UnsupportedCombos(variant);
             var afterPieces = afterCombos.SelectMany(combo => combo).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var outgoing = variant.Swaps.Select(swap => CardFacts(swap.Out, current, before, beforePieces, afterPieces, targets)).ToArray();
@@ -106,6 +119,9 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         return ComboOdds.Measure(variant.Deck, combos, tutors, targets, seed);
     }
 
+    private static InteractionCard? FindInteraction(InteractionSummary summary, string name) =>
+        summary.Cards.FirstOrDefault(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase));
+
     private static SwapCardFacts CardFacts(string name, PreparedVariant variant, InteractionSummary summary,
         IReadOnlySet<string> beforePieces, IReadOnlySet<string> afterPieces,
         IReadOnlyDictionary<string, IReadOnlyList<string>> targets)
@@ -117,7 +133,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         return new(name, card.ReadingStatus, card.Lines.Where(line => line.NeedsReading).Select(line => line.Text).ToArray(),
             IsTutor(data, targets),
             beforePieces.Contains(name) || afterPieces.Contains(name),
-            summary.Cards.FirstOrDefault(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)),
+            FindInteraction(summary, name),
             card.IsLand, card.ManaValue, type);
     }
 
