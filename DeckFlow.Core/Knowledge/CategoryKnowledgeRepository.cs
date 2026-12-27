@@ -187,6 +187,18 @@ public sealed partial class CategoryKnowledgeRepository
         => _cardCategory.GetCategoryDeckMembershipForCommanderAsync(commanderName, boardFilter, cancellationToken);
 
     /// <summary>
+    /// Returns distinct per-deck cards from decks led by <paramref name="commanderName"/>.
+    /// </summary>
+    /// <param name="commanderName">Commander name to query.</param>
+    /// <param name="boards">Boards to include, or null to include all boards.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    public Task<IReadOnlyList<CommanderDeckCard>> GetDeckCardsForCommanderAsync(
+        string commanderName,
+        IReadOnlyCollection<string>? boards = null,
+        CancellationToken cancellationToken = default)
+        => _cardCategory.GetDeckCardsForCommanderAsync(commanderName, boards, cancellationToken);
+
+    /// <summary>
     /// Returns the count of processed decks in <c>deck_queue</c> that are led by <paramref name="commanderName"/>.
     /// </summary>
     public Task<int> GetCommanderDeckCountAsync(string commanderName, CancellationToken cancellationToken = default)

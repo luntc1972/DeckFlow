@@ -5,6 +5,8 @@
 # non-integer value here because the CLI treats <=0 as no limit and would start the full multi-hour
 # corpus run. Cheap criterion-3 smoke run:
 # MIN_DECKS=999999 LIMIT=50 bash scripts/edhrec-brackets/run-role-floor-research.sh
+# Set COMBOS_FILE to an existing Commander Spellbook bulk file (JSON or gzip).
+# When unset, the wrapper downloads the bulk file to _role-floor-research/spellbook-variants.json.gz.
 set -euo pipefail
 
 if [ "$#" -ne 0 ]; then
@@ -60,6 +62,22 @@ else
   exit_file="${phase_dir}/role-floor-research-run.exit"
 fi
 
+if [ "${COMBOS_FILE+x}" = "x" ]; then
+  combos_file="${COMBOS_FILE}"
+  if [ ! -f "${combos_file}" ] || [ ! -r "${combos_file}" ]; then
+    echo "ERROR: COMBOS_FILE must point to a readable Commander Spellbook bulk file." >&2
+    exit 1
+  fi
+else
+  combos_file="_role-floor-research/spellbook-variants.json.gz"
+  mkdir -p _role-floor-research
+  combos_temp="$(mktemp "${combos_file}.XXXXXX")"
+  trap 'rm -f -- "${combos_temp}"' EXIT
+  curl --fail --location https://json.commanderspellbook.com/variants.json.gz --output "${combos_temp}"
+  mv -- "${combos_temp}" "${combos_file}"
+  trap - EXIT
+fi
+
 args=(
   run
   --project DeckFlow.CLI
@@ -68,6 +86,7 @@ args=(
   --min-decks "${min_decks}"
   --mode "${mode}"
   --cards-cache "${cards_cache}"
+  --combos "${combos_file}"
 )
 
 if [ -n "${edhrec_data}" ]; then

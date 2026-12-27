@@ -80,7 +80,7 @@ public interface ICommanderSpellbookService
 public sealed class CommanderSpellbookService : ICommanderSpellbookService
 {
     private const string ApiUrl = "https://backend.commanderspellbook.com/find-my-combos";
-    private const int MaxIncluded = 20;
+    internal const int MaxIncluded = 20;
     private const int MaxAlmostIncluded = 15;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
 

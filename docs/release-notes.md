@@ -465,6 +465,7 @@ Scryfall reliability (internal, dark behind `service.scryfall-collection-cache.e
 - **One cache, one protocol.** The call sites that ask Scryfall's `cards/collection` endpoint for card data — deck-analysis packets, Mana Base, and the CLI's offline research tools — previously each built and cached the request differently. They now share one typed protocol and one cache, so a card resolved for one workflow warms the cache for the others instead of re-fetching.
 - **Double-faced commanders get a correct color identity.** A commander named in its combined `A // B` form always missed Scryfall's single-face lookup and silently returned an empty color identity, dropping the color filter from generated set packets. All three affected call sites now submit the single face Scryfall expects.
 - **The CLI honors the cache flag.** The offline research command-runners (`edhrec-role-grid`, `role-floor-research`) previously ignored the flag and always hit the network directly.
+  Current `role-floor-research` runs require `--combos <path>` for a Commander Spellbook bulk variants file. The Postgres deck counts include commanders, token ramp, and winning combo pieces. Set `COMBOS_FILE` to reuse an existing bulk file with `scripts/edhrec-brackets/run-role-floor-research.sh`. The wrapper downloads the bulk file when `COMBOS_FILE` is unset.
 - **Cache activity is now observable at runtime**, via a periodic structured log line — groundwork for confirming the flag's effect in production without guessing.
 
 Dependencies and security:

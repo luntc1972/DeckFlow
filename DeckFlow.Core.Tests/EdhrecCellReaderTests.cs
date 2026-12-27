@@ -37,6 +37,9 @@ public sealed class EdhrecCellReaderTests
 
         const string expectedError = "EDHREC cells must use the old bracket scale because the research baselines are old-scale.";
         Assert.Equal(expectedError, error);
+        string combosPath = Path.Combine(tempRoot.Path, "variants.json");
+        await File.WriteAllTextAsync(combosPath,
+            """{"variants":[{"status":"OK","uses":[{"card":{"name":"Sol Ring"}}],"produces":[{"feature":{"name":"Infinite mana"}}]}]}""");
         using var stderr = new StringWriter();
         TextWriter originalError = Console.Error;
         try
@@ -49,6 +52,7 @@ public sealed class EdhrecCellReaderTests
                 Path.Combine(tempRoot.Path, "cards.json"),
                 Path.Combine(tempRoot.Path, "report.md"),
                 Path.Combine(tempRoot.Path, "report.json"),
+                combosPath,
                 tempRoot.Path);
 
             Assert.Equal(1, exitCode);
