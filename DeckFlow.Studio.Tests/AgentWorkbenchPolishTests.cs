@@ -184,6 +184,33 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     }
 
     [Fact]
+    public void DeckCardRows_Selected_PreserveLayoutMetrics()
+    {
+        var css = ReadWorkbenchCss();
+        var pressedRules = Regex.Matches(css, @"\.deck-card-button\[aria-pressed=""true""\]\s*\{([^}]*)\}");
+
+        Assert.NotEmpty(pressedRules.Cast<Match>());
+        Assert.Matches(@"\bborder-color:\s*var\(--studio-accent\);", pressedRules[0].Groups[1].Value);
+        Assert.Matches(@"\bbox-shadow:\s*inset\s+3px\s+0\s+0\s+var\(--studio-accent\);", pressedRules[0].Groups[1].Value);
+        var forcedColors = ReadMediaBlock(css, @"@media\s*\(forced-colors:\s*active\)\s*\{");
+        Assert.Matches(@"\.deck-card-button\[aria-pressed=""true""\]\s*\{[^}]*\boutline:\s*2px solid Highlight;[^}]*\boutline-offset:\s*-2px;", forcedColors);
+        foreach (Match rule in pressedRules)
+        {
+            Assert.DoesNotMatch(@"(?:^|;)\s*(?:font(?:-weight|-size)?|letter-spacing|padding(?:-[\w-]+)?|border(?:-[\w-]+)?-width|border(?:-(?:block|inline)(?:-start|-end)?|-top|-right|-bottom|-left)?)\s*:", rule.Groups[1].Value);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "2px solid CanvasText", "0")]
+    [InlineData(@"\[aria-pressed=""true""\]", "4px double Highlight", "-4px")]
+    public void DeckCardRows_ForcedColors_ShowFocusOutline(string pressedSelector, string outline, string offset)
+    {
+        var forcedColors = ReadMediaBlock(ReadWorkbenchCss(), @"@media\s*\(forced-colors:\s*active\)\s*\{");
+
+        Assert.Matches($@"\.deck-card-button{pressedSelector}:focus-visible\s*\{{[^}}]*\boutline:\s*{outline};[^}}]*\boutline-offset:\s*{offset};", forcedColors);
+    }
+
+    [Fact]
     public void DeckCardMarkers_PhoneWidth_RenderAsSeparatePills()
     {
         var css = ReadWorkbenchCss();
@@ -269,6 +296,15 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     }
 
     [Fact]
+    public void RunHeaderLayout_WideDesktop_OpenDetailsUseOverlayShadow()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+
+        Assert.Matches(@"\.run-details\s*\{[^}]*\bbox-shadow:\s*var\(--studio-shadow-overlay\);", wideDesktopCss);
+    }
+
+    [Fact]
     public void RunHeaderLayout_WideDesktop_UnbrokenTitleCanWrap()
     {
         var css = ReadStudioCss("Shared", "Agent", "RunHeader.razor.css");
@@ -303,13 +339,34 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     }
 
     [Fact]
+    public void RunRootLine_PathWithPunctuation_IsIsolatedLeftToRight()
+    {
+        const string path = @"C:\Users\Studio Owner (Local)\Runs\";
+        var component = Render<AgentRunRootLine>(parameters => parameters.Add(line => line.RunRoot, path));
+
+        Assert.Equal(path, component.Find("code > bdi[dir='ltr']").TextContent);
+    }
+
+    [Fact]
     public void RunRootLine_WideDesktop_UsesOneLineWithStartEllipsis()
     {
         var css = ReadStudioCss("Shared", "Agent", "AgentRunRootLine.razor.css");
 
         var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
         Assert.Matches(@"(?m)^\s*p\s*\{[^}]*\bwhite-space:\s*nowrap;", wideDesktopCss);
-        Assert.Matches(@"(?m)^\s*code\s*\{[^}]*\bmin-inline-size:\s*0;[^}]*\boverflow:\s*hidden;[^}]*\btext-overflow:\s*ellipsis;[^}]*\bdirection:\s*rtl;", wideDesktopCss);
+        var pathRule = Regex.Match(wideDesktopCss, @"(?m)^\s*code\s*\{[^}]*\bdisplay:\s*inline-block;[^}]*\bmax-inline-size:\s*calc\(100%\s*-\s*([0-9]+(?:\.[0-9]+)?)em\);[^}]*\boverflow:\s*hidden;[^}]*\btext-overflow:\s*ellipsis;[^}]*\bdirection:\s*rtl;");
+        Assert.True(pathRule.Success, "Expected the path rule with a reserve in em.");
+        var reserve = double.Parse(pathRule.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(reserve >= 10, $"Expected a path reserve of at least 10em, found {pathRule.Groups[1].Value}em.");
+    }
+
+    [Fact]
+    public void RunRootLine_WideDesktop_KeepsLabelAndPathInlineForCopying()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "AgentRunRootLine.razor.css");
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+
+        Assert.DoesNotMatch(@"\bdisplay:\s*(?:inline-)?(?:flex|grid)\b", wideDesktopCss);
     }
 
     [Fact]
@@ -323,6 +380,15 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
             wideDesktopCss);
         Assert.Matches(@"\.run-launch-block\s*>\s*\.run-launch-waiting\s*\{\s*margin-block-end:\s*0;\s*\}",
             wideDesktopCss);
+    }
+
+    [Fact]
+    public void RunLaunchLayout_WideDesktop_KeepsCommandOnUnwrappedScrollableLines()
+    {
+        var css = ReadStudioCss("Shared", "Agent", "RunLaunchBlock.razor.css");
+        var wideDesktopCss = ReadMediaBlock(css, @"@media\s*\(min-width:\s*1280px\)\s*\{");
+
+        Assert.Matches(@"(?m)^\s*\.run-launch-block\s*>\s*pre\s*\{[^}]*\bwhite-space:\s*pre;[^}]*\boverflow-x:\s*scroll;[^}]*\bscrollbar-width:\s*thin;", wideDesktopCss);
     }
 
     [Fact]

@@ -38,11 +38,29 @@
 
 .deck-panel ::deep .deck-card-button[aria-pressed="true"] {
     border-color: var(--studio-accent);
-    font-weight: bold;
+    box-shadow: inset 3px 0 0 var(--studio-accent);
 }
 
 .deck-panel ::deep .deck-card-button:focus-visible {
     outline: 2px solid var(--studio-focus);
+}
+
+@media (forced-colors: active) {
+    .deck-panel ::deep .deck-card-button[aria-pressed="true"] {
+        border-color: Highlight;
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    .deck-panel ::deep .deck-card-button:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: 0;
+    }
+
+    .deck-panel ::deep .deck-card-button[aria-pressed="true"]:focus-visible {
+        outline: 4px double Highlight;
+        outline-offset: -4px;
+    }
 }
 
 @media (max-width: 767.98px) {

@@ -121,6 +121,7 @@ header details[open] {
         padding: var(--sp-2) var(--sp-3);
         background-color: var(--studio-surface);
         border: 1px solid var(--studio-control-border);
+        box-shadow: var(--studio-shadow-overlay);
     }
 }
 

@@ -41,6 +41,7 @@
     --fw-brand: 700;
     --studio-bg: light-dark(#e2e5ed, #0f172a);
     --studio-surface: light-dark(#fafafa, #1e293b);
+    --studio-shadow-overlay: 0 8px 20px light-dark(#0f172a40, #000c);
     --studio-input: light-dark(var(--studio-on-accent), var(--studio-surface));
     --studio-accent: light-dark(#2b6cb0, #90c4fc);
     --studio-accent-strong: light-dark(#1e4f82, #2563eb);

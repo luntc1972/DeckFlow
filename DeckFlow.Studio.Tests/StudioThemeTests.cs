@@ -23,6 +23,14 @@ public sealed class StudioThemeTests
         Assert.Matches(@"\.navbar-toggler-icon::after\s*\{[^}]*\bborder-block-start:\s*2px solid currentColor;", css);
     }
 
+    [Fact]
+    public void OverlayShadow_ThemeChanges_DefinesLightAndDarkColors()
+    {
+        var css = AgentWorkbenchPolishTests.ReadStudioCss("wwwroot", "css", "studio-theme.css");
+
+        Assert.Matches(@":root\s*\{[^}]*--studio-shadow-overlay:\s*[^;]+light-dark\(\s*#[0-9a-f]+,\s*#[0-9a-f]+\s*\);", css);
+    }
+
     /// <summary>Only exact supported cookie values select a theme.</summary>
     [Theory]
     [InlineData(null, "light")]

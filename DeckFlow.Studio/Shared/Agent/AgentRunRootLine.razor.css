@@ -1,13 +1,13 @@
 @media (min-width: 1280px) {
     p {
-        display: flex;
-        align-items: baseline;
-        column-gap: var(--sp-1);
         white-space: nowrap;
     }
 
     code {
-        min-inline-size: 0;
+        display: inline-block;
+        /* Why: 11 code em is 9.625 paragraph em, covering the label with increased text spacing. */
+        max-inline-size: calc(100% - 11em);
+        vertical-align: bottom;
         overflow: hidden;
         text-overflow: ellipsis;
         /* Why: Put the ellipsis at the start while the isolated path keeps its reading order. */
