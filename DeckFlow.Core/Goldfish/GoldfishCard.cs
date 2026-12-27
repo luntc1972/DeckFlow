@@ -74,6 +74,8 @@ public sealed record GoldfishCard
     internal TableCounterspell.Profile? Counterspell { get; init; }
     internal TableRemoval.Interaction TableInteraction { get; init; }
 
+    internal (TableRemoval.Interaction Interaction, IReadOnlyList<GoldfishOracleLine> FrontLines)? WithoutNewRemoval { get; init; }
+
     /// <summary>Events the card can stop from hand.</summary>
     public Answer Answers { get; init; }
 

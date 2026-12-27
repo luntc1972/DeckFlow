@@ -551,7 +551,8 @@ public sealed class GoldfishCardRuleTests
     public void LeftoversHoldUnreadFreeSpellAndCastItsPaidVersion(bool withCommander)
     {
         var captain = withCommander ? Captain : Captain with { CastingCost = new Cost { Generic = 8 }, ManaValue = 8 };
-        var deck = Deck([captain], [Guardianship, Guardianship with { FreeWithCommander = false }]);
+        var unread = Guardianship with { Answers = Answer.None, IsModelled = false };
+        var deck = Deck([captain], [unread, unread with { FreeWithCommander = false }]);
         var normal = Play(leftovers: false);
         var health = Play(leftovers: true);
         Assert.Contains(1, normal.Hand);

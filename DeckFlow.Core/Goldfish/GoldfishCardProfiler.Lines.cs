@@ -27,7 +27,8 @@ public static partial class GoldfishCardProfiler
         text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
     private static GoldfishOracleLine ReadLine(GoldfishCard card, string type, string line,
-        List<(int Start, int End)>? spans, bool land, bool backFace = false)
+        List<(int Start, int End)>? spans, bool land, bool backFace = false,
+        (bool Counterspell, bool Removal) newAnswers = default)
     {
         if (!backFace && card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(line))
         {
@@ -54,7 +55,7 @@ public static partial class GoldfishCardProfiler
             int sentenceStart = line.IndexOf(sentence, offset, StringComparison.Ordinal);
             offset = sentenceStart + sentence.Length;
             string clause = sentence.Trim();
-            if ((!backFace && ReadsSentence(card, type, clause)) || NeutralRider.IsMatch(clause))
+            if ((!backFace && ReadsSentence(card, type, clause, newAnswers)) || NeutralRider.IsMatch(clause))
             {
                 read = true;
                 continue;
@@ -148,11 +149,14 @@ public static partial class GoldfishCardProfiler
             : GoldfishLineStatus.Unread);
     }
 
-    private static bool ReadsSentence(GoldfishCard card, string type, string sentence) =>
+    private static bool ReadsSentence(GoldfishCard card, string type, string sentence,
+        (bool Counterspell, bool Removal) newAnswers) =>
         sentence.Equals("You may look at the top card of your library any time", StringComparison.OrdinalIgnoreCase)
-        || (card.IsTargetedRemoval && DeckStatClassifier.IsTargetedRemovalCard(type, sentence))
+        || (card.IsTargetedRemoval && !newAnswers.Removal && DeckStatClassifier.IsTargetedRemovalCard(type, sentence))
+        || (newAnswers.Removal && GoldfishAnswerWording.IsRemoval(sentence))
         || (card.IsSweeper && DeckStatClassifier.IsBoardWipeCard(sentence))
-        || (card.Answers.HasFlag(Answer.Counterspell) && DeckStatClassifier.IsCounterspellCard(sentence))
+        || (card.Answers.HasFlag(Answer.Counterspell) && !newAnswers.Counterspell && DeckStatClassifier.IsCounterspellCard(sentence))
+        || (newAnswers.Counterspell && GoldfishAnswerWording.IsCounterspell(sentence))
         || (card.Answers.HasFlag(Answer.TargetedRemoval) && InstantTargetProtection.IsMatch(sentence))
         || (card.Answers.HasFlag(Answer.Destroy) && InstantDestroyProtection.IsMatch(sentence))
         || (card.HasBoardProtection && DeckStatClassifier.IsProtectionCard(string.Empty, sentence))

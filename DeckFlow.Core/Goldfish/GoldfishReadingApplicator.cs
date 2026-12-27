@@ -101,6 +101,18 @@ public static class GoldfishReadingApplicator
     private static GoldfishCard ReplaceLines(GoldfishCard card, Dictionary<int, GoldfishReading> replacements)
     {
         var lines = card.Lines.ToArray();
+        if (card.WithoutNewRemoval is { } baseline && replacements.Values.Any(reading => reading.Effects.Count > 0))
+        {
+            for (int index = 0; index < baseline.FrontLines.Count; index++)
+            {
+                if (lines[index].Status is not (GoldfishLineStatus.AiRead or GoldfishLineStatus.Approximate))
+                {
+                    lines[index] = baseline.FrontLines[index];
+                }
+            }
+
+            card = card with { IsTargetedRemoval = false, TableInteraction = baseline.Interaction, WithoutNewRemoval = null };
+        }
         var effects = new List<GoldfishCard.Effect>();
         var indexes = new List<int>();
         var pending = new Queue<int>(replacements.Keys.Order());

@@ -104,7 +104,6 @@ public static partial class GoldfishCardProfiler
             .Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
         bool spellIsInstant = types.HasFlag(CardType.Instant);
         bool counterspell = DeckStatClassifier.IsCounterspellCard(text);
-        bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
         bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
         string[] frontLines = OracleLines(text);
         bool powerFromLandNames = creature && (card.Power ?? card.CardFaces?.FirstOrDefault()?.Power) == "*"
@@ -170,8 +169,15 @@ public static partial class GoldfishCardProfiler
             : default;
         Mana ritualMana = ritual is null || permanent
             ? default : new Mana(Mask(ritual.ProducedColors), ritual.ProducedAmount);
+        bool newCounterspell = spellIsInstant && !counterspell
+            && frontLines.Any(line => SentenceBoundary.Split(line).Any(GoldfishAnswerWording.IsCounterspell));
+        bool targeted = DeckStatClassifier.IsTargetedRemovalCard(fact.TypeLine, text);
+        bool searchesXLands = GoldfishOracle.SearchesXLands(searchAbility, hasXCost);
+        bool newTargeted = spellIsInstant && !targeted && !sweeper && effects.Count == 0
+            && search is null && toBattlefield + toHand == 0 && !searchesXLands && ritualMana.Amount == 0
+            && frontLines.Any(line => SentenceBoundary.Split(line).Any(GoldfishAnswerWording.IsRemoval));
         bool instantSpeed = spellIsInstant || HasWord(keywordLines, "Flash");
-        Answer answers = instantSpeed && counterspell ? Answer.Counterspell : Answer.None;
+        Answer answers = instantSpeed && (counterspell || newCounterspell) ? Answer.Counterspell : Answer.None;
         if (spellIsInstant && InstantTargetProtection.IsMatch(text))
         {
             answers |= Answer.TargetedRemoval;
@@ -182,6 +188,7 @@ public static partial class GoldfishCardProfiler
             answers |= Answer.Destroy;
         }
 
+        bool removalSpell = types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery);
         var profile = new GoldfishCard
         {
             Name = fact.Name,
@@ -203,17 +210,16 @@ public static partial class GoldfishCardProfiler
             LandsToHand = toHand,
             SearchedLandsEnterTapped = tapped,
             SearchesBasicLandsOnly = basicsOnly,
-            SearchesXLands = GoldfishOracle.SearchesXLands(searchAbility, hasXCost),
+            SearchesXLands = searchesXLands,
             SearchedLandTypes = searchedTypes,
             LandTypes = hasLandFace ? GoldfishOracle.LandTypes(fact.TypeLine.Split('—').Last()) : ColorMask.None,
             SacrificeMana = sacrificeMana,
             IsPermanent = permanent,
             Types = types,
             IsInstantSpeed = instantSpeed,
-            IsTargetedRemoval = targeted,
+            IsTargetedRemoval = targeted || newTargeted,
             IsPlaneswalker = HasWord(type, "Planeswalker"),
-            TableInteraction = TableRemoval.Profile(text, types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery),
-                targeted, sweeper, fact.Name, hasXCost),
+            TableInteraction = TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost),
             IsSweeper = sweeper,
             Answers = answers,
             HasBoardProtection = boardProtection,
@@ -244,14 +250,18 @@ public static partial class GoldfishCardProfiler
             EffectLineIndexes = effectLineIndexes,
         };
         var frontProfiledLines = new List<GoldfishOracleLine>(frontLines.Length);
+        var withoutNewRemoval = newTargeted ? profile with { IsTargetedRemoval = false } : null;
+        var linesWithoutNewRemoval = newTargeted ? new GoldfishOracleLine[frontLines.Length] : null;
         int minimumCharge = 0;
         for (int index = 0; index < frontLines.Length; index++)
         {
             string line = frontLines[index];
             GoldfishOracle.ReadTier(line, spacecraft, ref minimumCharge);
-            frontProfiledLines.Add(ReadLine(profile, fact.TypeLine, line, reads.GetValueOrDefault(index), land is not null && isLand)
-                with
-            { MinimumCharge = minimumCharge });
+            frontProfiledLines.Add(ProfileFrontLine(profile, index, newTargeted));
+            if (withoutNewRemoval is not null && linesWithoutNewRemoval is not null)
+            {
+                linesWithoutNewRemoval[index] = ProfileFrontLine(withoutNewRemoval, index, false);
+            }
         }
 
         IEnumerable<GoldfishOracleLine> lines = frontProfiledLines;
@@ -268,10 +278,19 @@ public static partial class GoldfishCardProfiler
         profile = profile with
         {
             Lines = Array.AsReadOnly(lines.ToArray()),
+            WithoutNewRemoval = linesWithoutNewRemoval is null ? null : (
+                TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost),
+                Array.AsReadOnly(linesWithoutNewRemoval)),
             IsModelled = profile.HasModelledRole || effects.Count > 0,
             OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
         };
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
+
+        GoldfishOracleLine ProfileFrontLine(GoldfishCard cardProfile, int index, bool newRemoval) =>
+            ReadLine(cardProfile, fact.TypeLine, frontLines[index], reads.GetValueOrDefault(index),
+                land is not null && isLand, newAnswers: (newCounterspell, newRemoval))
+                with
+            { MinimumCharge = minimumCharge };
     }
 
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>

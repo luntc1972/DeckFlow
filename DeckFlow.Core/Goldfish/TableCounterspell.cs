@@ -6,7 +6,7 @@ namespace DeckFlow.Core.Goldfish;
 internal static partial class TableCounterspell
 {
     [GeneratedRegex(
-        @"^counter target (?:(?<type>noncreature|creature|instant or sorcery|instant|sorcery|artifact|enchantment|planeswalker) )?"
+        @"^counter target (?:(?<type>noncreature|creature|enchantment, instant, or sorcery|instant or sorcery|instant|sorcery|artifact|enchantment|planeswalker) )?"
         + @"spell(?: with mana value (?<max>[0-9]+) or less)?(?: unless its controller pays [^.]+)?[.!]?$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
@@ -54,6 +54,8 @@ internal static partial class TableCounterspell
                 "" => true,
                 "noncreature" => !spell.IsCreature,
                 "creature" => spell.IsCreature,
+                "enchantment, instant, or sorcery" =>
+                    (spell.Types & (CardType.Enchantment | CardType.Instant | CardType.Sorcery)) != 0,
                 "instant or sorcery" => (spell.Types & (CardType.Instant | CardType.Sorcery)) != 0,
                 "instant" => spell.Types.HasFlag(CardType.Instant),
                 "sorcery" => spell.Types.HasFlag(CardType.Sorcery),

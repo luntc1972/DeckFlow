@@ -182,7 +182,7 @@ public sealed class TableRemovalTests
     [Fact]
     public void CastsAndReportsTableOnlyRemoval()
     {
-        GoldfishCard spell = Removal("Destroy up to one target artifact or enchantment. Its controller draws a card.");
+        GoldfishCard spell = Removal("Destroy up to one target artifact or enchantment. Its controller draws a card.", "Sorcery");
         TableGame game = WithSpell(spell);
         Permanent legal = Add(game, 0, 2, CardType.Enchantment, isCreature: false);
         Permanent illegal = Add(game, 3, 8);
@@ -318,8 +318,8 @@ public sealed class TableRemovalTests
         });
     }
 
-    private static GoldfishCard Removal(string text) =>
-        Profile(Card("Table interaction", "Instant", text, "{1}", 1)).Library.Single(card => card.Name == "Table interaction");
+    private static GoldfishCard Removal(string text, string type = "Instant") =>
+        Profile(Card("Table interaction", type, text, "{1}", 1)).Library.Single(card => card.Name == "Table interaction");
 
     private static TableGame WithSpell(GoldfishCard spell, GoldfishCard? commander = null)
     {
