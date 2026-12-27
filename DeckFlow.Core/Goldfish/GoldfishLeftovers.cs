@@ -45,6 +45,11 @@ internal static class GoldfishLeftovers
             Consider(id);
         }
 
+        foreach (int id in player.WarpedExile)
+        {
+            Consider(id);
+        }
+
         foreach (int id in player.PlayableExile)
         {
             Consider(id);

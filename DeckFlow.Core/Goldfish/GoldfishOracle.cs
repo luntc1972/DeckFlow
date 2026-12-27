@@ -27,6 +27,7 @@ internal static class GoldfishOracle
         @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
     private static readonly Regex LegendaryCreatureMana = Pattern(
         @"^tap an untapped legendary creature you control: add one mana of any color\.?$");
+    internal static readonly Regex Warp = Pattern(@"^warp (?<cost>(?:\{[0-9WUBRGC/]+\})+)\.?$");
     internal static readonly Regex Cycling = Pattern(@"^cycling (?<cost>(?:\{[0-9WUBRGC/]+\})+)\.?$");
     internal static readonly Regex Kicker = Pattern(@"^(?:multi)?kicker (?:\{[0-9WUBRGC/]+\})+\.?$");
     internal static readonly Regex KickedRider = Pattern(@"^if (?:this spell|it) was kicked, .+$");

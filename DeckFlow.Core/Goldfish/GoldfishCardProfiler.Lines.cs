@@ -124,7 +124,8 @@ public static partial class GoldfishCardProfiler
                 if (!backFace && (GoldfishOracle.Kicker.IsMatch(action)
                     || GoldfishOracle.KickedRider.IsMatch(action)
                     || (action.Contains(',') && GoldfishOracle.KickedRider.IsMatch(action[(action.IndexOf(',') + 1)..].TrimStart()))
-                    || (card.CyclingCost is not null && GoldfishOracle.Cycling.IsMatch(action))))
+                    || (card.CyclingCost is not null && GoldfishOracle.Cycling.IsMatch(action))
+                    || (card.WarpCost is not null && GoldfishOracle.Warp.IsMatch(line.Trim()))))
                 {
                     claimedEnd = end;
                 }

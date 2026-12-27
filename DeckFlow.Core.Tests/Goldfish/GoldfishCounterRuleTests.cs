@@ -23,22 +23,226 @@ public sealed class GoldfishCounterRuleTests
     private static GoldfishCard Boimler { get; } = ProfileBoimler("Brad Boimler");
 
     [Fact]
-    public void ProfilesLoadingZoneAndLeavesWarpUnread()
+    public void ProfilesWarpOnlyForCounterMultipliers()
     {
         Assert.Equal(2, LoadingZone.CounterMultiplier);
         Assert.True(LoadingZone.IsModelled);
         Assert.Equal(15, GoldfishPolicy.Threat(LoadingZone));
+        var warpCost = Assert.IsType<Cost>(LoadingZone.WarpCost);
+        Assert.True(warpCost.IsPayable);
+        Assert.Equal(0, warpCost.Generic);
+        Assert.Equal(new Symbol(ManaColor.Green), Assert.Single(warpCost.Symbols));
         Assert.Collection(LoadingZone.Lines,
             line => Assert.Equal(GoldfishLineStatus.Read, line.Status),
             line =>
             {
                 Assert.Equal("Warp {G}", line.Text);
-                Assert.Equal(GoldfishLineStatus.Unread, line.Status);
+                Assert.Equal(GoldfishLineStatus.Read, line.Status);
             });
+
+        var creature = Card("Warp creature", "Creature", "Warp {R}", "{3}{R}", 4) with { Power = "2", Toughness = "2" };
+        var profiled = Assert.Single(Profile(creature).Library, card => card.Name == creature.Name);
+        Assert.Null(profiled.WarpCost);
+        Assert.Equal(GoldfishLineStatus.Unread, Assert.Single(profiled.Lines).Status);
+
+        var inlineWarp = Card("Inline warp", "Enchantment", LoadingZoneText + " Warp {G}", "{3}{G}", 4);
+        Assert.Null(Assert.Single(Profile(inlineWarp).Library, card => card.Name == inlineWarp.Name).WarpCost);
 
         var restricted = Card("Restricted", "Enchantment",
             LoadingZoneText.Replace("counters would", "+1/+1 counters would"), "{3}{G}", 4);
         Assert.Equal(1, Assert.Single(Profile(restricted).Library, card => card.Name == restricted.Name).CounterMultiplier);
+    }
+
+    [Fact]
+    public void WarpDoublesStationChargeAndExilesBeforeEndStepTriggers()
+    {
+        var player = OpenWarpPlayer();
+        var ship = AddWarpStation(player);
+        var crew = Assert.Single(player.Board, permanent => permanent.Creature);
+        Add(player, CounterPump(Trigger.EndStep));
+
+        PlayWarpTurn(player, 1);
+
+        Assert.Equal(6, ship.Charge);
+        Assert.Equal(1, crew.PowerCounters);
+        Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.Equal(1, Assert.Single(player.WarpedExile));
+    }
+
+    [Fact]
+    public void WarpedCardWaitsForItsNormalCostAndStaysAfterRecast()
+    {
+        var player = OpenWarpPlayer();
+        AddWarpStation(player);
+        PlayWarpTurn(player, 1);
+
+        PlayWarpTurn(player, 1);
+
+        Assert.Equal(1, Assert.Single(player.WarpedExile));
+        Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
+
+        player.Mana.Float(new Mana(ManaColor.Green, 4));
+        Assert.Equal(GoldfishCastResult.None, player.Policy.CastNext(exileOnly: true));
+        player.Mana.ClearFloating();
+        PlayWarpTurn(player, 4);
+
+        Assert.Empty(player.WarpedExile);
+        Assert.DoesNotContain(1, player.Hand);
+        var zone = Assert.Single(player.Board, permanent => permanent.Card == LoadingZone);
+        PlayWarpTurn(player, 0);
+        Assert.Contains(zone, player.Board);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WarpRequiresExpectedCounters(bool temporaryCombatPump)
+    {
+        var player = OpenWarpPlayer();
+        Add(player, TableTestDecks.Creature("Crew", 3));
+        if (temporaryCombatPump)
+        {
+            Add(player, CounterPump(Trigger.CombatStart, temporary: true));
+        }
+
+        PlayWarpTurn(player, 1);
+
+        Assert.Contains(1, player.Hand);
+        Assert.Empty(player.WarpedExile);
+        Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
+    }
+
+    [Fact]
+    public void FullCostTakesPriorityOverWarp()
+    {
+        var player = OpenWarpPlayer();
+        var ship = AddWarpStation(player);
+
+        PlayWarpTurn(player, 4);
+
+        Assert.Equal(6, ship.Charge);
+        Assert.Empty(player.WarpedExile);
+        Assert.Single(player.Board, permanent => permanent.Card == LoadingZone);
+    }
+
+    [Fact]
+    public void WarpDoublesCombatStartCounters()
+    {
+        var player = OpenWarpPlayer();
+        var creature = Add(player, TableTestDecks.Creature("Crew", 3));
+        Add(player, CounterPump(Trigger.CombatStart));
+
+        PlayWarpTurn(player, 1);
+
+        Assert.Equal(2, creature.PowerCounters);
+        Assert.Equal(1, Assert.Single(player.WarpedExile));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovedOrCounteredWarpNeverReturns(bool countered)
+    {
+        GoldfishPlayer? player = null;
+        GoldfishPlayer.Permanent? removed = null;
+        var script = new GoldfishScript
+        {
+            KeepDeckOrder = true,
+            KeepOpeningHand = true,
+            RivalAnswers = countered ? [[GoldfishRival.Answer.Counterspell], [], []] : [[], [], []],
+            RivalRoll = _ => 0,
+            CombatRoll = () =>
+            {
+                var active = player!;
+                var zone = active.Board.SingleOrDefault(permanent => permanent.Card == LoadingZone);
+                if (zone is not null)
+                {
+                    removed = zone;
+                    active.Remove(zone);
+                }
+
+                return 0.99;
+            },
+        };
+        var game = new GoldfishGame(Deck([Blank], [LoadingZone]), PodProfile.ForBracket(3), 1, 0, null, script);
+        player = game.Player!;
+        player.Open();
+        var crew = Add(player, TableTestDecks.Creature("Crew", 3), entered: -1);
+        Add(player, CounterPump(Trigger.CombatStart));
+        PlayWarpTurn(player, 1);
+
+        Assert.Equal(countered ? 1 : 2, crew.PowerCounters);
+        Assert.Equal(!countered, removed is { Removed: true });
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.Empty(player.WarpedExile);
+
+        PlayWarpTurn(player, 4);
+
+        Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
+    }
+
+    [Fact]
+    public void WarpedCardIsOutsideTheHandSizeLimit()
+    {
+        var player = OpenWarpPlayer();
+        AddWarpStation(player);
+        PlayWarpTurn(player, 1);
+
+        player.DiscardToHandSize();
+
+        Assert.Equal(PodRules.HandSize, player.Hand.Count);
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.Equal(1, Assert.Single(player.WarpedExile));
+        PlayWarpTurn(player, 4);
+        Assert.Single(player.Board, permanent => permanent.Card == LoadingZone);
+    }
+
+    [Fact]
+    public void WarpKeepsManaUntappedForAHeldAnswer()
+    {
+        var decks = TableTestDecks.Create();
+        var counter = TableAnswerTestDecks.Interaction("Counter target spell.", cost: "{G}");
+        var forest = Land with { Name = "Forest", LandMana = new Mana(ManaColor.Green, 1), LandTypes = ManaColor.Green };
+        decks[0] = Deck([Blank], [LoadingZone, counter, forest]);
+        var game = TableAnswerTestDecks.Game(decks);
+        var seat = game.Seats[0];
+        seat.OwnTurns = 4;
+        var player = seat.Player;
+        player.Open();
+        var land = TableAnswerTestDecks.Prepare(seat, 1, 3);
+        player.Hand.Add(2);
+        var ship = AddWarpStation(player);
+        Assert.NotNull(player.Policy.TableReserve());
+
+        PlayWarpTurn(player, 0);
+
+        Assert.False(land.Tapped);
+        Assert.Equal(3, ship.Charge);
+        Assert.Contains(1, player.Hand);
+        Assert.Contains(2, player.Hand);
+        Assert.Empty(player.WarpedExile);
+        Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
+    }
+
+    [Fact]
+    public void ExplicitCastHoldStopsWarp()
+    {
+        var chooser = new GoldfishRecorder(new Random(1), decision =>
+            decision.Kind == GoldfishDecisionKind.Cast ? GoldfishOption.HoldId : decision.DefaultId);
+        var option = TableTestDecks.Creature("Other cast", 1) with { CastingCost = new Cost { Generic = 1 }, ManaValue = 1 };
+        var game = new GoldfishGame(Deck([Blank], [LoadingZone, option]), null, 1, 0, null,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }, chooser: chooser);
+        var player = game.Player!;
+        player.Open();
+        var ship = AddWarpStation(player);
+
+        PlayWarpTurn(player, 1);
+
+        Assert.Contains(1, player.Hand);
+        Assert.Contains(2, player.Hand);
+        Assert.Equal(3, ship.Charge);
+        Assert.Empty(player.WarpedExile);
     }
 
     [Theory]
@@ -505,6 +709,36 @@ public sealed class GoldfishCounterRuleTests
             Assert.Equal(1, otherShip.Charge);
         });
         Assert.True(game.Turn >= 1);
+    }
+
+    private static GoldfishPlayer OpenWarpPlayer()
+    {
+        var player = Player(LoadingZone);
+        player.Open();
+        return player;
+    }
+
+    private static GoldfishPlayer.Permanent AddWarpStation(GoldfishPlayer player)
+    {
+        Add(player, TableTestDecks.Creature("Crew", 3));
+        return Add(player, Ship());
+    }
+
+    private static GoldfishCard CounterPump(Trigger trigger, bool temporary = false) =>
+        Spell("Counter pump", 0) with
+        {
+            IsPermanent = true,
+            Effects = [new Effect(EffectKind.TeamPump, trigger, 1) { UntilEndOfTurn = temporary }],
+        };
+
+    private static void PlayWarpTurn(GoldfishPlayer player, int greenMana)
+    {
+        player.BeginTriggerTurn();
+        player.StartOwnTurn();
+        player.Mana.Float(new Mana(ManaColor.Green, greenMana));
+        player.PlayOwnTurn();
+        player.EndTurnState();
+        player.Mana.ClearFloating();
     }
 
     private static GoldfishCard ProfileBoimler(string subject) => Assert.Single(Profile(

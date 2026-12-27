@@ -104,6 +104,9 @@ public sealed record GoldfishCard
     /// <summary>The mana cost to cycle this card from hand.</summary>
     public Cost? CyclingCost { get; init; }
 
+    /// <summary>Alternative cost to cast this counter multiplier from hand for one turn.</summary>
+    public Cost? WarpCost { get; init; }
+
     /// <summary>Untapped creatures may help pay to cast this spell.</summary>
     public bool HasConvoke { get; init; }
 

@@ -308,6 +308,11 @@ internal sealed class GoldfishPolicy
             {
                 Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
             }
+
+            foreach (int id in _player.WarpedExile)
+            {
+                Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+            }
         }
 
         IReadOnlyList<int> exiled = _player.PlayableExile;
@@ -443,6 +448,31 @@ internal sealed class GoldfishPolicy
         effect.Kind != EffectKind.LifeLoss ? effect.DrawLifeLoss
             : effect.Approximation is { } approximation ? approximation.MaximumLifeLoss
             : effect.Amount;
+
+    internal GoldfishPlayer.Permanent? Warp()
+    {
+        if (!GoldfishStation.CanAddCharge(_player)
+            && !(_player.Board.Any(permanent => permanent.Creature)
+                && _player.Board.Any(permanent => permanent.Card.Effects.Any(effect =>
+                    effect.Kind == EffectKind.TeamPump && effect.Trigger == Trigger.CombatStart
+                    && !effect.UntilEndOfTurn && permanent.IsActive(effect)))))
+        {
+            return null;
+        }
+
+        Cost? reserve = Driver.KeepsReserveUntapped ? TableReserve() : Reserve(_player.Mana.Available);
+        foreach (int id in _player.Hand)
+        {
+            GoldfishCard card = _player.Card(id);
+            if (card.WarpCost is { } cost && CanConsider(id, card)
+                && _player.Mana.Pay(cost, reserve: reserve, effectLife: LifeLoss(_player, id)))
+            {
+                return _player.Cast(id) ? _player.Board.Find(permanent => permanent.Id == id) : null;
+            }
+        }
+
+        return null;
+    }
 
     internal void Activate()
     {

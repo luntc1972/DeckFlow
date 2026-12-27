@@ -92,6 +92,12 @@ public static partial class GoldfishCardProfiler
         Cost? cyclingCost = text.Split('\n').Select(line => GoldfishOracle.Cycling.Match(line.Trim()))
             .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
             .FirstOrDefault(cost => cost.IsPayable);
+        int counterMultiplier = permanent && CounterMultiplier.IsMatch(text) ? 2 : 1;
+        Cost? warpCost = counterMultiplier > 1
+            ? text.Split('\n').Select(line => GoldfishOracle.Warp.Match(line.Trim()))
+                .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
+                .FirstOrDefault(cost => cost.IsPayable)
+            : null;
         string keywords = string.Join(", ", card.Keywords ?? Array.Empty<string>());
         string keywordLines = keywords + "\n" + string.Join("\n", text.Split('\n')
             .Select(line => spacecraft && GoldfishStation.TryTier(line.Trim(), out _, out string tierText) ? tierText : line)
@@ -224,7 +230,8 @@ public static partial class GoldfishCardProfiler
             Station = spacecraft ? GoldfishStation.Profile(text, fact.Power) : null,
             StationMultiplier = GoldfishStation.Multiplier(text),
             UntapsFirstTap = permanent && FirstTapUntap.IsMatch(text),
-            CounterMultiplier = permanent && CounterMultiplier.IsMatch(text) ? 2 : 1,
+            CounterMultiplier = counterMultiplier,
+            WarpCost = warpCost,
             TapCounterBonus = permanent && ReadsTapCounterBonus(text, fact.Name) ? 1 : 0,
             FreeWithCommander = FreeWithCommander.IsMatch(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),

@@ -25,6 +25,7 @@ internal sealed class GoldfishDeckFacts
         HasUntappedLands = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.UntappedLands));
         HasLegendaryCreatureMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LegendaryCreatureMana));
         HasConvoke = Cards.Any(card => card.HasConvoke);
+        HasWarp = Cards.Any(card => card.WarpCost is not null);
         HasCycling = Cards.Any(card => card.CyclingCost is not null);
         HasCreatureTapActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
         HasLandsFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
@@ -41,6 +42,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasUntappedLands { get; }
     internal bool HasLegendaryCreatureMana { get; }
     internal bool HasConvoke { get; }
+    internal bool HasWarp { get; }
     internal bool HasCycling { get; }
     internal bool HasCreatureTapActivations { get; }
     internal bool HasLandsFromTop { get; }

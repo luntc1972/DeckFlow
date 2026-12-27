@@ -151,6 +151,10 @@ internal static class GoldfishStation
             && (ship.Power > best.Power || (ship.Power == best.Power
                 && StringComparer.OrdinalIgnoreCase.Compare(ship.Card.Name, best.Card.Name) < 0))));
 
+    internal static bool CanAddCharge(GoldfishPlayer player) =>
+        player.Board.Any(ship => ship.Card.Station is { } station && NextTier(ship, station) > ship.Charge
+            && player.Board.Any(crew => CrewPower(player, ship, crew) > 0));
+
     private static int NextTier(GoldfishPlayer.Permanent ship, StationProfile station)
     {
         int next = station.CreatureTier is int tier && tier > ship.Charge ? tier : 0;

@@ -45,6 +45,7 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasCommanderEvents;
     private readonly bool _hasFirstChargeEvents;
     private readonly List<int>? _playableExile;
+    private List<int>? _warpedExile;
     private readonly int[] _casts;
     private readonly Random _shuffle;
     private readonly GoldfishScript? _script;
@@ -88,6 +89,7 @@ internal sealed partial class GoldfishPlayer
         _hasUntappedLands = facts.HasUntappedLands;
         HasLegendaryCreatureMana = facts.HasLegendaryCreatureMana;
         HasConvoke = facts.HasConvoke;
+        HasWarp = facts.HasWarp;
         HasCycling = facts.HasCycling;
         HasCreatureTapActivations = facts.HasCreatureTapActivations;
         _hasLandsFromTop = facts.HasLandsFromTop;
@@ -226,6 +228,8 @@ internal sealed partial class GoldfishPlayer
     internal bool HasCreatureTapActivations { get; }
     internal bool HasCounterRules { get; }
     internal bool HasCycling { get; }
+    private bool HasWarp { get; }
+    internal IReadOnlyList<int> WarpedExile => _warpedExile is null ? Array.Empty<int>() : _warpedExile;
     internal bool HasConvoke { get; }
     internal bool HasLegendaryCreatureMana { get; }
     internal bool AfterCombat { get; private set; }
@@ -328,17 +332,24 @@ internal sealed partial class GoldfishPlayer
 
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
         _health?.AfterFirstLand(this);
+        GoldfishCastResult castResult = GoldfishCastResult.None;
         while (!Driver.Finished)
         {
             PlayAdditionalLands(ref landPlays);
-            if (Driver.Finished || Policy.CastNext() != GoldfishCastResult.Progress)
+            if (Driver.Finished || (castResult = Policy.CastNext()) != GoldfishCastResult.Progress)
             {
                 break;
             }
         }
 
+        Permanent? warped = null;
         if (!Driver.Finished)
         {
+            if (HasWarp && castResult != GoldfishCastResult.Hold)
+            {
+                warped = Policy.Warp();
+            }
+
             Policy.Activate();
         }
 
@@ -373,6 +384,12 @@ internal sealed partial class GoldfishPlayer
                 GoldfishLeftovers.Play(this);
             }
             UseTokens(GoldfishTokenType.Food);
+            if (warped is { Removed: false } && Board.Contains(warped))
+            {
+                RemoveFromBoard(warped);
+                (_warpedExile ??= []).Add(warped.Id);
+            }
+
             Fire(Trigger.EndStep);
         }
     }
@@ -411,6 +428,7 @@ internal sealed partial class GoldfishPlayer
     {
         Board.Clear();
         Hand.Clear();
+        _warpedExile?.Clear();
         _remaining = 0;
     }
 
@@ -537,6 +555,7 @@ internal sealed partial class GoldfishPlayer
         {
             Hand.Remove(id);
             _playableExile?.Remove(id);
+            _warpedExile?.Remove(id);
         }
 
         Driver.SpellCast();
