@@ -21,6 +21,7 @@ The public site no longer hosts the content knowledge base or creator admin page
 - Pasted deck quantities use ASCII digits and accept values from `0` through `999`. Deck imports skip lines with quantity `0`. Card Lookup preserves quantity `0`.
 - `DeckFlow.Web` provides an ASP.NET Core MVC UI for running syncs, AI prompt building, deck-primer generation, cEDH meta-gap analysis, deck comparison prompt building, card lookup, commander category browsing, and category suggestions. Deck Comparison also shows side-by-side deck statistics and mana curves, with differences relative to Deck A.
 - `DeckFlow.CLI` exposes agent tools (`tool <name>`) for deck sync, Cut Lab, mana-base analysis, comparison, analysis and primer prompt packets, commander categories, category suggestions, Commander bracket assessment (`tool bracket`), and role-based card discovery (`tool discover`). Each tool run returns a JSON envelope with structured data, optional prompt text, warnings and errors, using local or production category knowledge.
+- **Deckbuilding agent** (`agent` commands) lets an AI assistant build, tune, trim or analyze a Commander deck under limits you set first. See the [deckbuilding agent guide](agent-deckbuilding.md).
 - **Agent setup diagnostics:** Init creates the run with warnings for cards it cannot confirm. Malformed run specs, budget files, and preview change sets name the input and give the JSON location when available.
 - **Tune package progress:** A Tune proposal that completes the missing cards of a required package counts as progress by itself, without a measured goal improvement.
 - **Required package verification:** agent preview checks required packages that need Spellbook evidence and attaches usable evidence for the apply gate. Finish, model rollback, and finish reports reuse stored evidence without contacting Spellbook.
@@ -40,8 +41,8 @@ The public site no longer hosts the content knowledge base or creator admin page
   Omit the option for the normal results and matched win rates at delays of 2 and 4 turns. Each bracket row shows the share of solo games won
   on or before its table clock, using the same solo run for all delays.
   Use `--ai-brief` to get the incomplete Oracle lines, available keyword rules, and a worked JSON template without running games. Give the packet to
-  an assistant, then pass its JSON file with `--ai-cards <file>`. The CLI validates the file before play and saves accepted readings in `goldfish-
-  card-readings.json` in the CLI data directory. Readings for changed Oracle text are skipped with a warning and kept in the saved file. Invalid saved
+  an assistant, then pass its JSON file with `--ai-cards <file>`. The CLI validates the file before play and saves accepted readings in
+  `goldfish-card-readings.json` in the CLI data directory. Readings for changed Oracle text are skipped with a warning and kept in the saved file. Invalid saved
   files are left intact. Use `--no-ai-cards` to run with code readings only. The three options are mutually exclusive. When AI readings are in force,
   the report lists them and compares win rates for both runs using the same seed and opening shuffles.
 
@@ -111,7 +112,6 @@ The public site no longer hosts the content knowledge base or creator admin page
 - **Creator Profile (`/creator-profile`):** local Studio page for crawling public Archidekt or Moxfield decks and reporting deck tendencies.
 - **Deck builders (`/deck-builders`):** profile any Archidekt or Moxfield builder and manage several accounts per builder. Choose which decks count, add manual decks by URL, and see the included count for each builder. Curation changes are saved immediately and apply to measured metrics on the next Crawl + Measure or when removing an account refreshes the measurement. Near-duplicate decks and decks with fewer than 90 cards across their commander and mainboard are excluded by default. Owners can choose to include them. Oversized decks are listed and cannot be included in measurement. If a Run Crawl + Measure attempt times out after saving card tags, it automatically continues from the cache, up to four attempts total.
   Crawl + Measure reads tags from the bundled oracle-tag index.
-- **Agent Workbench (`/agent-workbench`):** local Studio page for reviewing deck-building agent runs: a main stage, the deck in a side pane, and a dock for Proposal, Chat, Activity, History and Export. It reopens the last run and keeps a setup draft when you come back to the page. The agent is not connected yet, so agent actions are disabled and sample runs show the layout.
 - **Theme and navigation:** Studio has a Light (default) and a Dark theme, switched from the sidebar and remembered in a cookie; the operating system colour scheme is ignored. The sidebar collapses to an icon rail.
 - **YouTube Export (`/youtube-export`):** local Studio page for exporting YouTube content.
 - **Published (`/published`):** viewer for exported private KB artifacts, with creator grouping, tag filters, keyword search, and Markdown previews. Switch to Prompt to view and copy a paste-ready AI prompt.
