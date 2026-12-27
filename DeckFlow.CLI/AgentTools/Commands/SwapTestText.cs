@@ -33,6 +33,7 @@ internal static class SwapTestText
                 text.AppendLine("Only screened. This swap needs a closer look before reporting win rates.");
             }
 
+            AppendDetails(text, "Fits your plan", variant.FitsYourPlan);
             AppendDetails(text, "You give up", variant.GivesUp);
             AppendDetails(text, "Notes", variant.Notes);
             var changes = Jobs.Where(job => data.Interaction.Counts[job.Job] != variant.InteractionAfter.Counts[job.Job])

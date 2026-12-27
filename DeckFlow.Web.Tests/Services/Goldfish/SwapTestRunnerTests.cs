@@ -365,6 +365,47 @@ public sealed class SwapTestRunnerTests
             Runner.Run(new(current, [variant], []), Bracket, Seed, GamesPerBatch, GamesPerBatch, cancellationToken: new CancellationToken(true)));
     }
 
+    [Fact]
+    public void ThemeFitUsesOracleTextFromBothFaces()
+    {
+        var current = List("Current", Blank);
+        current = current with
+        {
+            Entries =
+            [
+                current.Entries[0] with
+                {
+                    Card = current.Entries[0].Card with { OracleText = "Create a Food token. Investigate." }
+                },
+                current.Entries[1]
+            ]
+        };
+        var incoming = new GoldfishCard { Name = "Two Faces" };
+        var variant = List("Variant", incoming, new(Blank.Name, incoming.Name));
+        variant = variant with
+        {
+            Entries =
+            [
+                current.Entries[0],
+                variant.Entries[1] with
+                {
+                    Card = variant.Entries[1].Card with
+                    {
+                        CardFaces =
+                        [
+                            new() { Name = "Front", TypeLine = "Sorcery", OracleText = "Create a Food token." },
+                            new() { Name = "Back", TypeLine = "Sorcery", OracleText = "Investigate." }
+                        ]
+                    }
+                }
+            ]
+        };
+
+        var result = Assert.Single(Run(current, [variant]).Variants);
+        Assert.NotNull(result.Measurement);
+        Assert.Equal(["Blank: none.", "Two Faces: Food, Clues."], result.Answer.FitsYourPlan);
+    }
+
     private static SwapTestReport Run(PreparedVariant current, IReadOnlyList<PreparedVariant> variants,
         IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? corrections = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null) =>

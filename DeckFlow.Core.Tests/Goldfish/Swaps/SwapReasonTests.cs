@@ -195,6 +195,55 @@ public sealed class SwapReasonTests
         Assert.Equal("Creature removal from Old creature.", Assert.Single(answer.GivesUp));
     }
 
+    [Fact]
+    public void SagaAndLegendaryInvestigatorSupportTheCommandersPlan()
+    {
+        var evidence = Evidence(
+            [Card("City of Death") with { TypeLine = "Enchantment — Saga" }],
+            [Card("Morska, Undersea Sleuth") with { TypeLine = "Legendary Creature", OracleText = "Investigate." }],
+            Measurement(.02)) with
+        {
+            CommanderTexts = ["Whenever you cast a historic spell, create a Food token.", "Investigate."]
+        };
+        var answer = SwapVerdictRules.Decide(evidence);
+        Assert.Equal(SwapVerdict.Change, answer.Verdict);
+        Assert.Equal(["City of Death: historic.", "Morska, Undersea Sleuth: historic, Clues."], answer.FitsYourPlan);
+        Assert.Empty(answer.GivesUp);
+    }
+
+    [Fact]
+    public void PlanFitListsFourCardsAndEachLostThemeOnce()
+    {
+        const string tokenText = "Create a Food token. Investigate. Create a Treasure token.";
+        var old = Card("Old one") with { TypeLine = "Legendary Artifact", OracleText = tokenText };
+        var evidence = Evidence([old, old with { Name = "Old two" }], [Card("Beast Within"), Card("New two")]) with
+        {
+            CommanderTexts = ["Historic and legendary spells cost less.", tokenText]
+        };
+        var answer = SwapVerdictRules.Decide(evidence);
+        Assert.Equal(
+            ["Old one: historic, legendary, Food, Clues, Treasure.", "Old two: historic, legendary, Food, Clues, Treasure.",
+                "Beast Within: none.", "New two: none."],
+            answer.FitsYourPlan);
+        Assert.Equal(
+            [
+                "The swap leaves fewer historic cards for your commander.",
+                "The swap leaves fewer legendary cards for your commander.",
+                "The swap leaves fewer Food cards for your commander.",
+                "The swap leaves fewer Clue cards for your commander.",
+                "The swap leaves fewer Treasure cards for your commander."
+            ],
+            answer.GivesUp);
+    }
+
+    [Fact]
+    public void PlanFitIsNotCheckedWhenCommandersImplyNoKnownThemes()
+    {
+        var answer = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")]));
+        Assert.Equal("not checked. Your commanders' text names none of the themes this test knows (historic, legendary, Food, Clues, Treasure).",
+            Assert.Single(answer.FitsYourPlan));
+    }
+
     private static GoldfishHealth Health(double? lowMana, double? wrongColors, double? cardsSeen) =>
         new(100, 5, 100, [new(5, 100, null, null, null, null, null, cardsSeen, null, null)],
             lowMana, null, wrongColors, null, null, null, null, null, null, [], [], 0, false);

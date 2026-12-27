@@ -31,4 +31,7 @@ internal sealed class SwapTestVariantData(SwapTestVariantReport variant, Interac
         SwapTestInteractionData.DescribeCards(SwapTestInteractionData.AddedCards(before, variant.Interaction));
     public IReadOnlyList<SwapTestInteractionCardData> CountedCardsRemoved { get; } =
         SwapTestInteractionData.DescribeCards(SwapTestInteractionData.AddedCards(variant.Interaction, before));
+
+    /// <summary>Theme support descriptions for the swapped cards.</summary>
+    public IReadOnlyList<string> FitsYourPlan { get; } = variant.Answer.FitsYourPlan;
 }

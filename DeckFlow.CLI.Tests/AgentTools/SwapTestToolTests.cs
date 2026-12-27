@@ -95,8 +95,22 @@ public sealed class SwapTestToolTests
         var packet = result.RootElement.GetProperty("packet").GetString()!;
         Assert.Contains($"Wins by turn {Data(result).GetProperty("headlineTurn").GetInt32()}:", packet);
         Assert.DoesNotContain("changed by", packet);
+        Assert.DoesNotContain("Fits your plan:", packet);
+        Assert.Equal(0, variant.GetProperty("fitsYourPlan").GetArrayLength());
         Assert.Contains(fixture.SpellbookEntries, entry => entry.Name == "Island");
         Assert.Equal(measurement.GetProperty("currentWinPercent").GetDouble(), measurement.GetProperty("variantWinPercent").GetDouble());
+    }
+
+    [Fact]
+    public async Task ConfirmedSwapReportsPlanFitInTextAndJson()
+    {
+        const string fit = "City of Death: historic.";
+        using var fixture = new Fixture { SwapRunner = new ScreenOnlyRunner { PlanFit = [fit] } };
+        Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Island > Island\""));
+        using var result = fixture.ReadResult();
+        var variant = FirstVariant(Data(result));
+        Assert.Equal(fit, Assert.Single(variant.GetProperty("fitsYourPlan").EnumerateArray()).GetString());
+        Assert.Contains($"Fits your plan: {fit}", result.RootElement.GetProperty("packet").GetString());
     }
 
     [Fact]
@@ -188,6 +202,8 @@ public sealed class SwapTestToolTests
         Assert.StartsWith("Not confirmed: Island > Island", packet);
         Assert.Contains("Only screened", packet);
         Assert.DoesNotContain("%", packet);
+        Assert.DoesNotContain("Fits your plan:", packet);
+        Assert.Equal(0, FirstVariant(Data(result)).GetProperty("fitsYourPlan").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, FirstVariant(Data(result)).GetProperty("measurement").ValueKind);
     }
 
@@ -366,6 +382,7 @@ public sealed class SwapTestToolTests
     private sealed class ScreenOnlyRunner : ISwapTestRunner
     {
         public SwapComboOdds? Odds { get; init; }
+        public IReadOnlyList<string> PlanFit { get; init; } = [];
         public IReadOnlyDictionary<string, IReadOnlyList<string>>? TutorTargets { get; private set; }
 
         public SwapTestReport Run(PreparedSwapTest prepared, int bracket, int seed,
@@ -376,9 +393,9 @@ public sealed class SwapTestToolTests
             TutorTargets = tutorTargets;
             var interaction = new InteractionSummary([], Enum.GetValues<InteractionJob>().ToDictionary(job => job, _ => 0),
                 new Dictionary<InteractionTarget, int>(), 0, 0, new Dictionary<string, int>(), []);
-            var verdict = Odds is null ? SwapVerdict.NotConfirmed : SwapVerdict.CannotTell;
+            var verdict = Odds is null && PlanFit.Count == 0 ? SwapVerdict.NotConfirmed : SwapVerdict.CannotTell;
             return new(8, null, interaction, prepared.Variants.Select(variant => new SwapTestVariantReport(variant.Id,
-                variant.Swaps, new(verdict, [], [], []), new(0.025, 0.005), null, interaction)
+                variant.Swaps, new(verdict, [], [], []) { FitsYourPlan = PlanFit }, new(0.025, 0.005), null, interaction)
             { ComboOdds = Odds }).ToArray());
         }
     }

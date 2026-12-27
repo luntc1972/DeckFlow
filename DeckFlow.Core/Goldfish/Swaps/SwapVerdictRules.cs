@@ -8,6 +8,9 @@ public static class SwapVerdictRules
 
     internal const double DifferenceTolerance = 1e-9;
 
+    private static bool HasGain(SwapMeasurement measurement) =>
+        measurement.Headline.IsGain && measurement.Headline.Mean >= MinimumDifference - DifferenceTolerance;
+
     /// <summary>Decides a swap from the supplied evidence.</summary>
     public static SwapAnswer Decide(SwapEvidence evidence)
     {
@@ -27,8 +30,10 @@ public static class SwapVerdictRules
         var incoming = evidence.In.Select(card => card.Interaction).OfType<InteractionCard>().ToArray();
         var uncovered = UncoveredInteraction(outgoing, incoming);
 
+        var themes = new SwapThemeFit(evidence);
+
         SwapAnswer Explain(SwapVerdict verdict, string reason) =>
-            SwapReason.Explain(evidence, measured, verdict, reason, uncovered);
+            SwapReason.Explain(evidence, measured, verdict, reason, uncovered, themes);
         if (InvolvesUnsupportedCombo(evidence))
         {
             return Explain(SwapVerdict.CannotTell,
@@ -55,12 +60,20 @@ public static class SwapVerdictRules
                 "The recommendation changes when the approximate card readings are less favourable to the swap.");
         }
 
+        if (result.Verdict == SwapVerdict.Change && themes.LostThemes.Count > 0)
+        {
+            return HasGain(measured)
+                ? Explain(SwapVerdict.FasterYourCall, "The swap wins sooner more often, with a tradeoff.")
+                : Explain(SwapVerdict.YourCall,
+                    "The incoming cards cover the interaction traded away, but the swap leaves fewer cards for your commander's plan.");
+        }
+
         return Explain(result.Verdict, result.Reason);
 
         (SwapVerdict Verdict, string Reason) Evaluate(SwapMeasurement measurement)
         {
             var headline = measurement.Headline;
-            bool gain = headline.IsGain && headline.Mean >= MinimumDifference - DifferenceTolerance;
+            bool gain = HasGain(measurement);
             bool loss = headline.IsLoss && headline.Mean <= -MinimumDifference + DifferenceTolerance;
             bool opponentLoss = outgoing.Length == 0 && incoming.Length == 0
                 && measurement.Opponents.Any(test => test.WinRate.IsLoss);

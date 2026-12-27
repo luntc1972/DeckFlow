@@ -7,4 +7,7 @@ public sealed record SwapCardFacts(string Name, GoldfishCardStatus Reading, IRea
 {
     /// <summary>Display notes for the estimated readings used for this card.</summary>
     public IReadOnlyList<string> Estimates { get; init; } = [];
+
+    /// <summary>Oracle text from all faces of the card.</summary>
+    public string OracleText { get; init; } = string.Empty;
 }

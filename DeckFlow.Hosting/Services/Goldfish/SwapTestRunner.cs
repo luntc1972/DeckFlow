@@ -148,7 +148,8 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             FindInteraction(summary, name),
             card.IsLand, card.ManaValue, type)
         {
-            Estimates = GoldfishReadingDescription.DescribeEstimates(card)
+            Estimates = GoldfishReadingDescription.DescribeEstimates(card),
+            OracleText = string.Join("\n", OracleTexts(data))
         };
     }
 

@@ -27,7 +27,14 @@ internal static partial class CutLabLocalThemeMatcher
             typeLine = FrontFace(card.SemanticProfile?.TypeLine ?? string.Empty);
         }
 
-        string? text = card.SemanticProfile?.OracleText;
+        return Matches(slug, typeLine, card.SemanticProfile?.OracleText, madeFamilies);
+    }
+
+    internal static bool Matches(string slug, string typeLine, string? oracleText) =>
+        Matches(slug, FrontFace(typeLine), oracleText, TokenFamilyCatalog.GetMadeTokenFamilies(oracleText));
+
+    private static bool Matches(string slug, string typeLine, string? text, IReadOnlySet<string> madeFamilies)
+    {
         string normalizedSlug = slug.ToLowerInvariant();
         if (normalizedSlug == "treasures")
         {
@@ -52,9 +59,12 @@ internal static partial class CutLabLocalThemeMatcher
 
     /// <summary>Returns themes implied by commander rules text in a fixed order.</summary>
     public static IReadOnlyList<string> ImpliedThemes(IEnumerable<CutLabAnalyzedCard> commanders)
+        => ImpliedThemes(commanders.Select(commander => commander.SemanticProfile?.OracleText));
+
+    internal static IReadOnlyList<string> ImpliedThemes(IEnumerable<string?> commanderTexts)
     {
         // Why: Commander type lines are usually Legendary, and incidental artifact or token references do not imply those themes.
-        string?[] texts = commanders.Select(commander => commander.SemanticProfile?.OracleText).ToArray();
+        var texts = commanderTexts.ToArray();
         List<string> themes = [];
         if (texts.Any(text => text is not null && HistoricReference().IsMatch(text)))
         {

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using static DeckFlow.Core.Goldfish.Swaps.SwapVerdictRules;
 
 namespace DeckFlow.Core.Goldfish.Swaps;
@@ -9,9 +8,12 @@ internal static class SwapReason
     private const double MinimumCardsSeenChange = 0.1;
 
     internal static SwapAnswer Explain(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict,
-        string reason, IReadOnlyList<InteractionCard> uncovered) =>
-        new(verdict, Reasons(evidence, measured, reason).ToArray(), GivesUp(evidence, uncovered).ToArray(),
-            Notes(evidence, measured, verdict).ToArray());
+        string reason, IReadOnlyList<InteractionCard> uncovered, SwapThemeFit themes) =>
+        new(verdict, Reasons(evidence, measured, reason).ToArray(),
+            GivesUp(evidence, uncovered, themes.LostThemes).ToArray(), Notes(evidence, measured, verdict).ToArray())
+        {
+            FitsYourPlan = themes.Descriptions
+        };
 
     internal static string Contribution(IReadOnlyList<string> outgoing, IReadOnlyList<string> incoming,
         SwapContribution contribution) =>
@@ -101,7 +103,8 @@ internal static class SwapReason
         }
     }
 
-    private static IEnumerable<string> GivesUp(SwapEvidence evidence, IReadOnlyList<InteractionCard> uncovered)
+    private static IEnumerable<string> GivesUp(SwapEvidence evidence, IReadOnlyList<InteractionCard> uncovered,
+        IReadOnlyList<string> lostThemes)
     {
         foreach (var (role, minimum) in evidence.Before.Floors)
         {
@@ -147,14 +150,8 @@ internal static class SwapReason
         foreach (var card in evidence.Out.Where(card => card.UnreadLines.Count > 0))
             yield return Unread(card);
 
-        foreach (string status in new[] { "historic", "legendary" })
-        {
-            if (evidence.CommanderTexts.Any(text => HasWord(text, status)) &&
-                evidence.Out.Count(card => HasStatus(card, status)) > evidence.In.Count(card => HasStatus(card, status)))
-            {
-                yield return $"The swap leaves fewer {status} cards for your commander.";
-            }
-        }
+        foreach (string theme in lostThemes)
+            yield return $"The swap leaves fewer {theme} cards for your commander.";
     }
 
     private static IEnumerable<string> Notes(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict)
@@ -188,12 +185,6 @@ internal static class SwapReason
         (InteractionTarget.Land, "land removal"),
         (InteractionTarget.Spell, "counterspells")
     ];
-
-    private static bool HasStatus(SwapCardFacts card, string status) => HasWord(card.TypeLine, "legendary")
-        || (status == "historic" && (HasWord(card.TypeLine, "artifact") || HasWord(card.TypeLine, "saga")));
-
-    private static bool HasWord(string text, string word) =>
-        Regex.IsMatch(text, $@"\b{word}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static string Unread(SwapCardFacts card) => $"Not read on {card.Name}: {string.Join(" / ", card.UnreadLines)}";
 

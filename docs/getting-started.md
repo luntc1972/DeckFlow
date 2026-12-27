@@ -43,6 +43,8 @@ Use the example file in place of the example's `--swap` argument. Include only k
 6. **Answer** — Read the verdict, the reason, and what the swap gives up. When a swapped card relies on an estimated reading, the notes show the estimate used.
 7. **Decide** — Use the report and what you know about your table to choose which changes to make.
 
+The “Fits your plan” line shows which commander themes each swapped card supports. The check covers only historic, legendary, Food, Clues, and Treasure, and losing support for any of them turns Change into Faster, your call or, without a clear speed gain, Your call.
+
 For faster swaps, the reason also shows how much speed each side adds compared with cards that do nothing.
 
 | Verdict | What it means |

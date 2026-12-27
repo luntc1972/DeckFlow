@@ -224,6 +224,51 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains("Opponents: not measurable for this deck.", clear.Notes);
     }
 
+    [Theory]
+    [InlineData(.02, "historic", "Artifact", "Sorcery", SwapVerdict.FasterYourCall)]
+    [InlineData(.02, "historic", "Artifact", "Legendary Creature", SwapVerdict.Change)]
+    [InlineData(.02, "historic", "Sorcery", "Artifact", SwapVerdict.Change)]
+    [InlineData(.02, "draw", "Artifact", "Sorcery", SwapVerdict.Change)]
+    [InlineData(-.02, "historic", "Artifact", "Sorcery", SwapVerdict.Worse)]
+    [InlineData(0, "historic", "Artifact", "Sorcery", SwapVerdict.NoRealDifference)]
+    public void HistoricLossOnlyDowngradesChange(double gain, string commanderText, string outgoingType,
+        string incomingType, SwapVerdict expected)
+    {
+        var evidence = Evidence([Card("Old") with { TypeLine = outgoingType }],
+            [Card("New") with { TypeLine = incomingType }], Measurement(gain)) with
+        {
+            CommanderTexts = [commanderText]
+        };
+        var answer = SwapVerdictRules.Decide(evidence);
+        Assert.Equal(expected, answer.Verdict);
+        if (expected == SwapVerdict.FasterYourCall)
+            Assert.Equal("The swap wins sooner more often, with a tradeoff.", answer.Reasons[0]);
+    }
+
+    [Fact]
+    public void HistoricLossDoesNotOverrideUnfavourableComparison()
+    {
+        var evidence = Evidence([Card("Old") with { TypeLine = "Artifact" }], [Card("New")], Measurement(.02)) with
+        {
+            CommanderTexts = ["historic"],
+            Unfavourable = Measurement()
+        };
+        Assert.Equal(SwapVerdict.CannotTell, SwapVerdictRules.Decide(evidence).Verdict);
+    }
+
+    [Fact]
+    public void CoveredInteractionWithHistoricLossAndNoClearSpeedGainIsYourCall()
+    {
+        var evidence = Evidence([Removal("Old") with { TypeLine = "Artifact" }], [Removal("New")]) with
+        {
+            CommanderTexts = ["historic"]
+        };
+        var answer = SwapVerdictRules.Decide(evidence);
+        Assert.Equal(SwapVerdict.YourCall, answer.Verdict);
+        Assert.Equal("The incoming cards cover the interaction traded away, but the swap leaves fewer cards for your commander's plan.",
+            answer.Reasons[0]);
+    }
+
     internal static SwapEvidence Evidence(SwapCardFacts[] outgoing, SwapCardFacts[] incoming, SwapMeasurement? measurement = null) =>
         new(outgoing, incoming, measurement ?? Measurement(), null, Summary(), Summary(), false, false, [], HeadlineTurn: 5);
 
