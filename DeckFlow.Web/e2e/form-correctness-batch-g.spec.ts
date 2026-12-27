@@ -225,6 +225,38 @@ test.describe('G3 — printing-conflict resolution must be reachable with JS on'
     await expect(resolveForm.locator('thead th', { hasText: 'Use' })).toHaveCount(1);
     await expect(resolveForm.locator('button[type="submit"]')).toHaveCount(1);
   });
+
+  test('shows the generated swap checklist and clears it on the next compare', async ({ page }) => {
+    const source = 'Commander\n1 Krenko, Mob Boss\n\nDeck\n98 Mountain\n1 Sol Ring (CMM) 396';
+    const target = '1 Krenko, Mob Boss [Commander]\n98 Mountain\n1 Sol Ring (C21) 263';
+
+    await page.goto('/sync');
+    const intake = page.locator('#deck-sync-form');
+    const compare = intake.getByRole('button', { name: 'Run Compare' });
+    const targetText = intake.locator('textarea[name="ArchidektText"]');
+    await intake.locator('select[name="MoxfieldInputSource"]').selectOption('PasteText');
+    await intake.locator('select[name="ArchidektInputSource"]').selectOption('PasteText');
+    await intake.locator('textarea[name="MoxfieldText"]').fill(source);
+    await targetText.fill(target);
+    await compare.click();
+
+    const resolveForm = page.locator('#deck-sync-conflicts-js');
+    await expect(resolveForm.getByRole('cell', { name: 'Sol Ring', exact: true })).toBeVisible();
+    await resolveForm.locator('input[name="Resolutions[Sol Ring]"][value="UseMoxfield"]').check();
+    await resolveForm.getByRole('button', { name: 'Generate Printing Swap Checklist' }).click();
+    await expect(page).toHaveURL(/\/resolve$/);
+
+    const checklist = page.locator('#swap-output');
+    await expect(checklist).toBeVisible();
+    await expect(checklist).toHaveValue(/Sol Ring/);
+
+    await page.locator('details[data-cut-lab-intake-summary] > summary').click();
+    await targetText.fill(target.replace('(C21) 263', '(CMM) 396'));
+    await compare.click();
+    await expect(resolveForm).toBeHidden();
+    await expect(page.locator('#deck-sync-results')).toBeVisible();
+    await expect(checklist).not.toBeVisible();
+  });
 });
 
 test.describe('G4 — deck text must survive navigating away and back', () => {

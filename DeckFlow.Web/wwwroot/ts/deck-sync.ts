@@ -1258,6 +1258,8 @@ const renderDeckSyncConflicts = (
 };
 
 const renderDeckSyncResponse = (response: DeckSyncApiResponse): void => {
+  document.getElementById('deck-sync-swap-checklist')?.classList.add('hidden');
+
   const error = document.getElementById('deck-sync-error');
   const results = document.getElementById('deck-sync-results');
   const report = document.getElementById('deck-sync-report');

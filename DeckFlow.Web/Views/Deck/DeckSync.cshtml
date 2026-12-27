@@ -260,6 +260,20 @@
         </table>
     </form>
 
+    @if (!string.IsNullOrWhiteSpace(Model.SwapChecklistText))
+    {
+        <section class="result-panel" id="deck-sync-swap-checklist">
+            <div class="panel-heading">
+                <div>
+                    <h2>Swap Checklist</h2>
+                    <p>Use this as your checklist for changing printings in @targetName after import.</p>
+                </div>
+                <button type="button" class="copy-button" data-copy-target="swap-output">Copy</button>
+            </div>
+            <textarea autocomplete="off" id="swap-output" readonly spellcheck="false">@Model.SwapChecklistText</textarea>
+        </section>
+    }
+
     <details class="result-panel">
         <summary>How to import safely</summary>
         <pre id="deck-sync-instructions" spellcheck="false">@Model.InstructionsText</pre>
@@ -302,20 +316,6 @@
             </div>
             <textarea autocomplete="off" id="full-import-output" readonly spellcheck="false">@Model.FullImportText</textarea>
         </section>
-
-        @if (!string.IsNullOrWhiteSpace(Model.SwapChecklistText))
-        {
-            <section class="result-panel">
-                <div class="panel-heading">
-                    <div>
-                        <h2>Swap Checklist</h2>
-                        <p>Use this as your checklist for changing printings in @targetName after import.</p>
-                    </div>
-                    <button type="button" class="copy-button" data-copy-target="swap-output">Copy</button>
-                </div>
-                <textarea autocomplete="off" id="swap-output" readonly spellcheck="false">@Model.SwapChecklistText</textarea>
-            </section>
-        }
 
         <details class="result-panel">
             <summary>How to import safely</summary>

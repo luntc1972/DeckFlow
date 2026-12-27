@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
@@ -47,6 +48,36 @@ public sealed class DeckSyncViewRenderTests
         Assert.DoesNotContain("<details class=\"cutlab-intake\" data-cut-lab-intake-summary open", html, StringComparison.Ordinal);
         Assert.Contains("Deck sync ready", html, StringComparison.Ordinal);
         Assert.Contains(">Edit<", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ResultState_WithSwapChecklist_RendersOneChecklistOutsideNoscript()
+    {
+        const string checklist = "Swap the printing of Shared Card";
+        const string outputId = "id=\"swap-output\"";
+        string html = await RenderAsync(new DeckDiffViewModel
+        {
+            Diff = new DeckDiff([], [], [], []),
+            SwapChecklistText = checklist,
+        });
+        string scriptEnabledHtml = Regex.Replace(html, @"<noscript\b[^>]*>.*?</noscript>", "",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+        Assert.Contains(outputId, scriptEnabledHtml, StringComparison.Ordinal);
+        Assert.Contains(checklist, scriptEnabledHtml, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(html, outputId));
+    }
+
+    [Fact]
+    public async Task ResultState_WithoutSwapChecklist_OmitsChecklistOutput()
+    {
+        string html = await RenderAsync(new DeckDiffViewModel
+        {
+            Diff = new DeckDiff([], [], [], []),
+            SwapChecklistText = null,
+        });
+
+        Assert.DoesNotContain("id=\"swap-output\"", html, StringComparison.Ordinal);
     }
 
     private static async Task<string> RenderAsync(DeckDiffViewModel model)
