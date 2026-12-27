@@ -14,6 +14,28 @@ public static class GoldfishReadingDescription
         _ => string.Join("; ", reading.Effects.Select(effect => Action(effect) + " " + Timing(effect))) + ".",
     });
 
+    /// <summary>Describes each estimated oracle line and the effects the simulator counts for it.</summary>
+    public static IReadOnlyList<string> DescribeEstimates(GoldfishCard card)
+    {
+        var estimates = new List<string>();
+        for (int lineIndex = 0; lineIndex < card.Lines.Count; lineIndex++)
+        {
+            var line = card.Lines[lineIndex];
+            if (line.ApproximationReason is not { } reason)
+                continue;
+
+            var effects = card.Effects
+                .Where((effect, index) => index < card.EffectLineIndexes.Count && card.EffectLineIndexes[index] == lineIndex)
+                .Select(effect => Action(effect, estimate: true) + " " + Timing(effect));
+            string counted = string.Join("; ", effects);
+            estimates.Add($"Estimate for {card.Name}: “{line.Text}”" + (counted.Length == 0
+                ? $" has no counted effect. {reason}"
+                : $" is counted as: {counted}. {reason}"));
+        }
+
+        return estimates;
+    }
+
     private static string DescribeApproximation(GoldfishReading reading)
     {
         var effects = reading.Effects.Where(effect => effect.Kind is EffectKind.Investigate or EffectKind.Food or EffectKind.Blood or EffectKind.SpellsCostLess
@@ -22,22 +44,22 @@ public static class GoldfishReadingDescription
             + string.Concat(effects.Select(effect => $" {Action(effect)} {Timing(effect)}."));
     }
 
-    private static string Action(Effect effect) => effect.Kind switch
+    private static string Action(Effect effect, bool estimate = false) => effect.Kind switch
     {
-        EffectKind.Draw => $"you draw {Amount(effect)}",
-        EffectKind.LifeGain => $"you gain {Amount(effect)} life",
-        EffectKind.LifeLoss => $"you lose {Amount(effect)} life",
-        EffectKind.SourceCounter => $"this card gets {Amount(effect)} +1/+1 counters",
-        EffectKind.Investigate => $"you create {Amount(effect)} Clue",
-        EffectKind.Food => $"you create {Amount(effect)} Food",
-        EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect)} less generic mana",
-        EffectKind.Blood => $"you create {Amount(effect)} Blood",
-        EffectKind.Treasure => $"you create {Amount(effect)} Treasure",
-        EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect)} life",
-        EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect)} life",
-        EffectKind.Tokens => $"you create {Amount(effect)} creature tokens with {effect.TokenPower} power each",
+        EffectKind.Draw => $"you draw {Amount(effect, estimate)}",
+        EffectKind.LifeGain => $"you gain {Amount(effect, estimate, "life")}",
+        EffectKind.LifeLoss => $"you lose {Amount(effect, estimate, "life")}",
+        EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
+        EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
+        EffectKind.Food => $"you create {Amount(effect, estimate, "Food")}",
+        EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect, estimate, "less generic mana")}",
+        EffectKind.Blood => $"you create {Amount(effect, estimate, "Blood")}",
+        EffectKind.Treasure => $"you create {Amount(effect, estimate, "Treasure")}",
+        EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect, estimate, "life")}",
+        EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect, estimate, "life")}",
+        EffectKind.Tokens => $"you create {Amount(effect, estimate, $"creature tokens with {effect.TokenPower} power each")}",
         EffectKind.TeamPump => (effect.ExcludesSource ? "your other creatures" : "your creatures")
-            + $" get +{effect.Amount} power"
+            + $" get +{Amount(effect, estimate, "power")}"
             + (effect.UntilEndOfTurn ? " until end of turn" : effect.Trigger == Trigger.Continuous ? "" : " from lasting counters"),
         _ => throw new InvalidOperationException($"Unexpected reading effect {effect.Kind}."),
     };
@@ -45,9 +67,39 @@ public static class GoldfishReadingDescription
     private static string SpellGroup(GoldfishSpellFilter filter) =>
         filter == GoldfishSpellFilter.All ? "spells" : $"{filter.ToString().ToLowerInvariant()} spells";
 
-    private static string Amount(Effect effect) => effect.Approximation is { } approximation
-        ? FormattableString.Invariant($"{approximation.Base}")
-        : effect.Amount.ToString();
+    private static string Amount(Effect effect, bool estimate, string unit = "")
+    {
+        string suffix = unit.Length == 0 ? "" : " " + unit;
+        if (!estimate)
+        {
+            // Team pump has always used its integer amount outside estimate descriptions.
+            return (effect.Kind != EffectKind.TeamPump && effect.Approximation is { } reading
+                ? FormattableString.Invariant($"{reading.Base}")
+                : effect.Amount.ToString()) + suffix;
+        }
+
+        if (effect.Approximation is not { } approximation)
+            return FormattableString.Invariant($"{effect.Amount}") + suffix;
+
+        decimal baseAmount = approximation.Base * approximation.Chance;
+        string fixedAmount = FormattableString.Invariant($"{baseAmount:G29}") + suffix;
+        if (approximation.Input is not { } input || approximation.PerInput == 0)
+            return fixedAmount;
+
+        string inputDescription = input switch
+        {
+            GoldfishApproximationInput.TurnsInPlay => "turn this card has been on the battlefield",
+            GoldfishApproximationInput.Artifacts => "artifact you control",
+            GoldfishApproximationInput.Creatures => "creature you control",
+            GoldfishApproximationInput.Lands => "land you control",
+            GoldfishApproximationInput.SpellsCastThisTurn => "spell you cast this turn",
+            GoldfishApproximationInput.LivingOpponents => "opponent still in the game",
+            _ => throw new InvalidOperationException($"Unexpected estimate input {input}."),
+        };
+        string scaledAmount = FormattableString.Invariant($"{approximation.PerInput * approximation.Chance:G29}");
+        return (baseAmount == 0 ? scaledAmount + suffix : fixedAmount + " plus " + scaledAmount)
+            + " for each " + inputDescription;
+    }
 
     private static string Timing(Effect effect) => effect.Trigger switch
     {

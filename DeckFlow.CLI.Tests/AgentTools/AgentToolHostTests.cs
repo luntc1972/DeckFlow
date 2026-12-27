@@ -132,6 +132,11 @@ public sealed class AgentToolHostTests : IDisposable
 
         Assert.Same(options, services.GetRequiredService<AgentToolHostOptions>());
         Assert.NotNull(services.GetRequiredService<IGoldfishPodService>());
+        Assert.Same(services.GetRequiredService<ICommanderSpellbookService>(),
+            services.GetRequiredService<ICompleteComboLookup>());
+        Assert.NotNull(services.GetRequiredService<IGoldfishSwapService>());
+        Assert.NotNull(services.GetRequiredService<ISwapInteractionService>());
+        Assert.NotNull(services.GetRequiredService<ISwapTestRunner>());
     }
 
     /// <summary>Checks that the sealed overload obeys its explicit knowledge requirement.</summary>

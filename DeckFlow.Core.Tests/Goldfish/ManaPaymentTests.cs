@@ -62,6 +62,13 @@ public sealed class ManaPaymentTests
         Assert.Empty(Pay("{0}")!);
     }
 
+    [Fact]
+    public void CostParserRecordsWhetherCostContainsX()
+    {
+        Assert.True(GoldfishCostParser.Parse("{X}{G}").HasX);
+        Assert.False(GoldfishCostParser.Parse("{2}{G}").HasX);
+    }
+
     // Each result element is the number of units spent from the corresponding source.
     private static int[]? Pay(ReadOnlySpan<Mana> sources, Cost cost, int life = 0)
     {

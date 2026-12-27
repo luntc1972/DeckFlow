@@ -48,7 +48,8 @@ internal static class CommanderSpellbookComposition
             postJsonAsync ?? transport.PostJsonAsync,
             logger,
             includeAgentDetail,
-            proofTargets);
+            proofTargets,
+            postJsonAsync is null ? transport.PostPageJsonAsync : null);
     }
 
     private sealed class MemoryCacheAdapter(IMemoryCache memoryCache) : ICommanderSpellbookCache

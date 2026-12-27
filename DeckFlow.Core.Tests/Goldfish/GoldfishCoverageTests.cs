@@ -89,6 +89,35 @@ public sealed class GoldfishCoverageTests
         Assert.Equal(Snapshot(Assert.Single(expected.Pods)), Snapshot(Assert.Single(actual.Pods)));
     }
 
+    [Fact]
+    public void ApproximateUnreadLinesListEachCardOnce()
+    {
+        var approximate = Partial with
+        {
+            Lines = [new("Draw cards.", GoldfishLineStatus.Approximate), None.Lines[0]]
+        };
+        var coverage = Deck(Commander, approximate, approximate, None).Coverage;
+
+        var entry = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<GoldfishCoverage.ApproximateUnreadCard>>(
+            coverage.ApproximateUnreadLines));
+        Assert.Equal(approximate.Name, entry.Name);
+        Assert.Equal(None.Lines[0], Assert.Single(entry.Lines));
+        Assert.Empty(coverage.PartialCards);
+        Assert.Equal(None.Name, Assert.Single(coverage.NoneCards).Name);
+        Assert.True(System.Text.Json.JsonSerializer.SerializeToElement(coverage)
+            .TryGetProperty("ApproximateUnreadLines", out _));
+    }
+
+    [Fact]
+    public void ApproximateUnreadLinesAreOmittedWithoutApproximateCards()
+    {
+        var coverage = Deck(Commander, Partial, None).Coverage;
+
+        Assert.Null(coverage.ApproximateUnreadLines);
+        Assert.False(System.Text.Json.JsonSerializer.SerializeToElement(coverage)
+            .TryGetProperty("ApproximateUnreadLines", out _));
+    }
+
     private static GoldfishDeck Deck(GoldfishCard commander, params GoldfishCard[] cards) =>
         new([commander], cards.Concat(Enumerable.Repeat(Land, 60 - cards.Length)).ToArray(), []);
 

@@ -103,6 +103,8 @@ public static class ScryfallServiceCollectionExtensions
                 sp.GetService<ILoggerFactory>()?.CreateLogger(CommanderSpellbookComposition.LoggerCategory),
                 includeAgentDetail: includeAgentDetail,
                 proofTargets: proofTargets));
+        services.AddSingleton<ICompleteComboLookup>(sp =>
+            (ICompleteComboLookup)sp.GetRequiredService<ICommanderSpellbookService>());
         services.AddSingleton<IScryfallSetService>(sp =>
             new ScryfallSetService(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),

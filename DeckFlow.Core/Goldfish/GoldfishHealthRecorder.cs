@@ -30,7 +30,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         for (int i = 0; i < options.Games; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            GoldfishWipeTally.Play(deck, null, options.Seed, i, null, wipes, health: recorder);
+            GoldfishWipeTally.Play(deck, null, options.Seed, options.FirstGame + i, null, wipes, health: recorder);
         }
 
         return (recorder.Report(), wipes.Report(null));

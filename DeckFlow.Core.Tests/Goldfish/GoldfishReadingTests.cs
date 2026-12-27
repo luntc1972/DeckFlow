@@ -280,6 +280,84 @@ public sealed class GoldfishReadingTests
         Assert.Equal(GoldfishReadingOutcome.Approximate, Assert.Single(reading.Readings).Outcome);
     }
 
+    [Theory]
+    [InlineData("artifacts", 0, 1, "0.5 Treasure for each artifact you control", null, null)]
+    [InlineData("artifacts", 1, 1, "1 Treasure plus 0.5 for each artifact you control", null, null)]
+    [InlineData("artifacts", 2, 0.5, "1 Treasure plus 0.25 for each artifact you control", null, null)]
+    [InlineData("creatures", 0, 1, "0.5 Treasure for each creature you control", null, null)]
+    [InlineData("lands", 0, 1, "0.5 Treasure for each land you control", null, null)]
+    [InlineData("turnsInPlay", 0, 1, "0.5 Treasure", "turn", "battlefield")]
+    [InlineData("spellsCastThisTurn", 0, 1, "0.5 Treasure", "spell", "this turn")]
+    [InlineData("livingOpponents", 0, 1, "0.5 Treasure", "opponent", "for each")]
+    public void Review08EstimateDescribesHowItsAmountGrows(string input, int amount, double chance,
+        string expected, string? firstDetail, string? secondDetail)
+    {
+        string chanceText = FormattableString.Invariant($"{chance}");
+        string effect = $$"""[{"kind":"treasure","trigger":"turnStart","amount":{{amount}},"input":"{{input}}","perInput":0.5,"chance":{{chanceText}}}]""";
+        var deck = Profile(Card("Fixture", "Artifact", MixedLine));
+        var applied = Apply(deck, Approximate("Fixture", MixedLine, effect));
+
+        string estimate = Assert.Single(GoldfishReadingDescription.DescribeEstimates(Find(applied.Deck, "Fixture")));
+        string start = $"Estimate for Fixture: “{MixedLine}” is counted as: you create {expected}";
+        const string end = " at your upkeep. Estimated value.";
+        if (firstDetail is null)
+        {
+            Assert.Equal(start + end, estimate);
+        }
+        else
+        {
+            Assert.StartsWith(start, estimate);
+            Assert.EndsWith(end, estimate);
+            Assert.Contains(firstDetail, estimate);
+            Assert.Contains(secondDetail!, estimate);
+        }
+    }
+
+    [Fact]
+    public void NonEstimateDescriptionKeepsTheSavedBaseWording()
+    {
+        const string effect = """[{"kind":"food","trigger":"turnStart","amount":2,"input":"artifacts","perInput":0.5,"chance":0.5}]""";
+        var reading = Assert.Single(GoldfishReadingReader.Read(Approximate("Fixture", MixedLine, effect)).Readings);
+
+        Assert.Equal($"Fixture: “{MixedLine}” is approximate. Estimated value. you create 2 Food at your upkeep.",
+            GoldfishReadingDescription.Describe(reading));
+    }
+
+    [Fact]
+    public void DescribeEstimatesShowsExpectedAmountAndEveryEffectOnTheEstimatedLine()
+    {
+        const string treasure = """{"kind":"treasure","trigger":"turnStart","amount":1,"chance":0.6}""";
+        const string draw = """{"kind":"draw","trigger":"turnStart","amount":1}""";
+        const string exactLine = "You gain 2 life. Choose a color.";
+        var deck = Profile(Card("Fixture", "Artifact", MixedLine + "\n" + exactLine));
+        string exact = Reading("Fixture", exactLine, "effects", DrawEffect).Trim('[', ']');
+        string approximate = Approximate("Fixture", MixedLine, $"[{treasure},{draw}]").Trim('[', ']');
+        var applied = Apply(deck, $"[{exact},{approximate}]");
+        Assert.Equal(2, applied.AppliedReadings.Count);
+
+        var card = Find(applied.Deck, "Fixture");
+        Assert.Equal(
+            $"Estimate for Fixture: “{MixedLine}” is counted as: you create 0.6 Treasure at your upkeep; you draw 1 at your upkeep. Estimated value.",
+            Assert.Single(GoldfishReadingDescription.DescribeEstimates(card)));
+
+        var exactOnly = Apply(deck, $"[{exact}]");
+        Assert.Empty(GoldfishReadingDescription.DescribeEstimates(Find(exactOnly.Deck, "Fixture")));
+    }
+
+    [Fact]
+    public void DescribeEstimatesHandlesAnEstimatedLineWithoutMappedEffects()
+    {
+        var card = new GoldfishCard
+        {
+            Name = "Fixture",
+            Lines = [new(MixedLine, GoldfishLineStatus.Approximate) { ApproximationReason = "Estimated value." }],
+            Effects = [new(EffectKind.Draw, Trigger.Resolution, 1)]
+        };
+
+        Assert.Equal($"Estimate for Fixture: “{MixedLine}” has no counted effect. Estimated value.",
+            Assert.Single(GoldfishReadingDescription.DescribeEstimates(card)));
+    }
+
     [Fact]
     public void ApproximateCardsStayOutsideExactCoverage()
     {

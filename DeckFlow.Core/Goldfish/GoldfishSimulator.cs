@@ -16,6 +16,8 @@ public static class GoldfishSimulator
             throw new ArgumentOutOfRangeException(nameof(options), "Games must be between 100 and 20,000.");
         }
 
+        ValidateFirstGame(options);
+
         if (options.RivalDelay is < 0 or > 8)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Rival delay must be between 0 and 8.");
@@ -103,6 +105,22 @@ public static class GoldfishSimulator
         return profiles.Select(profile => learning.Run(profile.Bracket, token)).ToArray();
     }
 
+    internal static PodResult SimulateSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
+        int delay, CancellationToken cancellationToken)
+    {
+        ValidateFirstGame(options);
+        return Simulate(deck, options, profile, cancellationToken, delay: delay).Pod;
+    }
+
+    private static void ValidateFirstGame(GoldfishOptions options)
+    {
+        if (options.FirstGame < 0 || options.FirstGame > int.MaxValue - (options.Games - 1)
+            || (options.Learn && options.FirstGame != 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options.FirstGame), "Game numbers must be nonnegative integers and learning must start at zero.");
+        }
+    }
+
     private static (PodResult Pod, GoldfishWipeResult? Wipe) Simulate(
         GoldfishDeck deck, GoldfishOptions options, PodProfile? profile, CancellationToken cancellationToken,
         PodResult? solo = null, int delay = 0, bool measureWipes = false)
@@ -114,11 +132,12 @@ public static class GoldfishSimulator
         for (int i = 0; i < options.Games; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var lineup = opponentLineup.Draw(i);
-            GoldfishWipeTally.Play(deck, profile, options.Seed, i, statistics, wipes, delay, lineup);
+            int game = options.FirstGame + i;
+            var lineup = opponentLineup.Draw(game);
+            GoldfishWipeTally.Play(deck, profile, options.Seed, game, statistics, wipes, delay, lineup);
             if (solo is not null)
             {
-                var passive = new GoldfishGame(null, profile, options.Seed, i, null, rivalDelay: delay, lineup: lineup);
+                var passive = new GoldfishGame(null, profile, options.Seed, game, null, rivalDelay: delay, lineup: lineup);
                 passive.Play();
                 clocks[passive.Result == GoldfishStatistics.Outcome.RivalWin ? passive.Turn : PodRules.TurnLimit + 1]++;
             }

@@ -1,0 +1,380 @@
+using System.Net;
+using System.Text.Json;
+using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Goldfish.Swaps;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Models;
+using DeckFlow.Web.Services.Goldfish;
+using RestSharp;
+using Xunit;
+
+namespace DeckFlow.Web.Tests.Services.Goldfish;
+
+/// <summary>Checks preparation of independently profiled swap variants.</summary>
+public sealed class GoldfishSwapServiceTests
+{
+    private const int IslandCount = 58;
+
+    [Fact]
+    public async Task Review10TwoBasicCutsPreserveLibraryAndContributionPositions()
+    {
+        var result = await new Fixture().PrepareAsync([[new("Island", "Candidate"), new("Island", "Other")]]);
+        var original = result.Current.Deck;
+        var variant = Assert.Single(result.Variants);
+        var expected = original.Library.Select(card => card.Name).ToArray();
+        expected[IslandCount - 1] = "Candidate";
+        expected[IslandCount - 2] = "Other";
+
+        Assert.Equal(expected, variant.Deck.Library.Select(card => card.Name));
+        var baseline = Assert.IsType<GoldfishDeck>(SwapTester.ContributionBaseline(original, ["Island", "Island"]));
+        expected[IslandCount - 1] = "";
+        expected[IslandCount - 2] = "";
+        Assert.Equal(expected, baseline.Library.Select(card => card.Name));
+    }
+
+    [Fact]
+    public async Task Review10RemovingMoreBasicCopiesThanAvailableReportsTheAttemptedCount()
+    {
+        var fixture = new Fixture { BasicCopies = 2 };
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new("Island", "Candidate"), new("Island", "Other"), new("Island", "Front // Back")]]));
+
+        Assert.StartsWith("Card 'Island' is removed ", error.Message);
+        Assert.Contains("3", error.Message.Replace("three", "3", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("in one variant", error.Message);
+    }
+
+    [Fact]
+    public async Task RemovingTheSameSingletonTwiceStillFails()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new Fixture().PrepareAsync([[new("Pièce", "Candidate"), new("Pièce", "Other")]]));
+
+        Assert.Equal("Card 'Pièce' is removed twice in one variant.", error.Message);
+    }
+
+    /// <summary>Checks library order when the last copy in a stack is replaced.</summary>
+    [Fact]
+    public async Task IncomingCardTakesTheSamePosition()
+    {
+        var result = await new Fixture().PrepareAsync("Island", "Candidate");
+
+        var currentNames = result.Current.Deck.Library.Select(card => card.Name).ToArray();
+        var variantNames = Assert.Single(result.Variants).Deck.Library.Select(card => card.Name).ToArray();
+        Assert.Equal(Enumerable.Repeat("Island", IslandCount).Concat(["Pièce", "Anchor"]), currentNames);
+        Assert.Equal(currentNames.Length, variantNames.Length);
+        for (int index = 0; index < currentNames.Length; index++)
+        {
+            Assert.Equal(index == IslandCount - 1 ? "Candidate" : currentNames[index], variantNames[index]);
+        }
+    }
+
+    /// <summary>Checks that a removed piece takes its combo out of the variant.</summary>
+    [Fact]
+    public async Task RemovingAPieceRemovesItsCombo()
+    {
+        var fixture = new Fixture { Combos = WinsWith("Pièce", "Anchor") };
+
+        var result = await fixture.PrepareAsync("Pièce", "Candidate");
+
+        Assert.Single(result.Current.Deck.Combos);
+        var variant = Assert.Single(result.Variants);
+        Assert.Empty(variant.Deck.Combos);
+        Assert.Empty(variant.SkippedCombos);
+    }
+
+    /// <summary>Checks that an incoming piece can complete a combo.</summary>
+    [Fact]
+    public async Task AddingAPieceCompletesACombo()
+    {
+        var fixture = new Fixture { Combos = WinsWith("Candidate", "Anchor") };
+
+        var result = await fixture.PrepareAsync("Pièce", "Candidate");
+
+        Assert.Empty(result.Current.Deck.Combos);
+        Assert.Empty(result.Current.SkippedCombos);
+        Assert.Single(Assert.Single(result.Variants).Deck.Combos);
+    }
+
+    /// <summary>Checks that each variant only reports combos whose pieces it contains.</summary>
+    [Fact]
+    public async Task OneCandidatesComboDoesNotReachAnotherVariant()
+    {
+        var fixture = new Fixture
+        {
+            Combos = new([new SpellbookCombo(["Candidate", "Anchor"], ["Draw a card"], "")], [])
+        };
+
+        var result = await fixture.PrepareAsync([[new("Pièce", "Candidate")], [new("Pièce", "Other")]]);
+
+        Assert.Single(result.Variants[0].SkippedCombos);
+        Assert.Empty(result.Variants[1].Deck.Combos);
+        Assert.Empty(result.Variants[1].SkippedCombos);
+    }
+
+    /// <summary>Checks that the shared lookups include all candidates in a single batch.</summary>
+    [Fact]
+    public async Task LooksUpCardsAndCombosOnce()
+    {
+        var fixture = new Fixture();
+
+        var result = await fixture.PrepareAsync(
+            [[new("Pièce", "Candidate"), new("Anchor", "Other")], [new("Pièce", "Other")], [new("Pièce", "Front")]]);
+
+        Assert.Equal("Pièce > Candidate; Anchor > Other", result.Variants[0].Id);
+        Assert.Equal(Enumerable.Repeat("Island", IslandCount).Concat(["Candidate", "Other"]),
+            result.Variants[0].Deck.Library.Select(card => card.Name));
+        var cardNames = Assert.Single(fixture.CollectionRequests);
+        var comboNames = Assert.Single(fixture.ComboRequests);
+        Assert.Empty(fixture.FallbackRequests);
+        Assert.All(new[] { "Commander", "Island", "Pièce", "Anchor", "Candidate", "Other", "Front" },
+            name => Assert.Contains(name, cardNames));
+        Assert.All(new[] { "Commander", "Island", "Pièce", "Anchor", "Candidate", "Other", "Front // Back" },
+            name => Assert.Contains(name, comboNames));
+    }
+
+    /// <summary>Checks that repeated incoming names share one fallback when absent from the collection response.</summary>
+    [Fact]
+    public async Task IncomingCardMissingFromCollectionUsesFallbackOnce()
+    {
+        var fixture = new Fixture { FallbackCard = Fixture.Card("Candidate") };
+
+        var result = await fixture.PrepareAsync([[new("Pièce", "Candidate")], [new("Anchor", "candidate")]]);
+
+        Assert.Equal("Candidate", Assert.Single(fixture.FallbackRequests));
+        Assert.Contains("Candidate", Assert.Single(fixture.CollectionRequests));
+        Assert.All(result.Variants, variant =>
+        {
+            Assert.Equal("Candidate", Assert.Single(variant.Swaps).In);
+            Assert.Single(variant.Deck.Library, card => card.Name == "Candidate");
+        });
+    }
+
+    /// <summary>Checks that aliases produce canonical names in the prepared swap.</summary>
+    [Fact]
+    public async Task NamesResolveByCaseFrontFaceAndAccent()
+    {
+        var result = await new Fixture().PrepareAsync("pIECE", "front");
+
+        var variant = Assert.Single(result.Variants);
+        Assert.Equal("Pièce > Front // Back", variant.Id);
+        Assert.Equal(new CardSwap("Pièce", "Front // Back"), Assert.Single(variant.Swaps));
+    }
+
+    /// <summary>Checks that invalid swap requests name the card implicated in the error.</summary>
+    [Theory]
+    [InlineData("Commander", "Candidate", null, false, "Commander", "commander")]
+    [InlineData("Pièce", "Candidate", "piece", false, "Pièce", "keep list")]
+    [InlineData("Pièce", "anchor", null, false, "Anchor", "already in the deck")]
+    [InlineData("Pièce", "Mountain", null, false, "Mountain", "color identity")]
+    [InlineData("Pièce", "Candidate", null, true, "Pièce", "twice")]
+    [InlineData("Pièce", "Unknown", null, false, "Unknown", "resolve")]
+    public async Task RejectsInvalidSwaps(string outgoing, string incoming, string? keep, bool repeat,
+        string cardName, string reason)
+    {
+        var fixture = new Fixture();
+        IReadOnlyList<CardSwap> swaps = repeat ? [new(outgoing, incoming), new("piece", "Other")] : [new(outgoing, incoming)];
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([swaps], keep is null ? [] : [keep]));
+
+        Assert.Contains($"'{cardName}'", error.Message);
+        Assert.Contains(reason, error.Message);
+    }
+
+    /// <summary>Checks deck-only suggestions for outgoing and keep names before combo lookup.</summary>
+    [Theory]
+    [InlineData("Piècce", null, "'Piècce' is not in the deck. Did you mean 'Pièce'?")]
+    [InlineData("Pièce", "Anchorr", "'Anchorr' is not in the deck. Did you mean 'Anchor'?")]
+    [InlineData("Xyzzy", null, "'Xyzzy' is not in the deck.")]
+    [InlineData("Other", null, "'Other' is not in the deck.")]
+    public async Task RejectsUnknownDeckNamesBeforeComboLookup(string outgoing, string? keep, string message)
+    {
+        var fixture = new Fixture { Combos = null };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new(outgoing, "Candidate")]], keep is null ? [] : [keep]));
+
+        Assert.Equal(message, error.Message);
+        Assert.Empty(fixture.ComboRequests);
+    }
+
+    /// <summary>Checks that the keep list protects a split card identified by its front face.</summary>
+    [Fact]
+    public async Task KeepResolvesByFrontFace()
+    {
+        var fixture = new Fixture { IncludeTwoFacedCard = true };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new("Front // Back", "Candidate")]], ["fRoNt"]));
+
+        Assert.Equal("Card 'Front // Back' is on the keep list.", error.Message);
+        Assert.Empty(fixture.ComboRequests);
+    }
+
+    /// <summary>Checks duplicate variant IDs after aliases have been resolved.</summary>
+    [Fact]
+    public async Task RejectsDuplicateResolvedVariantsBeforeComboLookup()
+    {
+        var fixture = new Fixture();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new("Pièce", "Front // Back")], [new("piece", "front")]]));
+
+        Assert.Equal("The swap 'Pièce > Front // Back' is listed twice.", error.Message);
+        Assert.Empty(fixture.ComboRequests);
+    }
+
+    /// <summary>Checks the exact error when the combo lookup is unavailable.</summary>
+    [Fact]
+    public async Task UnavailableComboLookupReportsSwapCouldNotBeTested()
+    {
+        var fixture = new Fixture { Combos = null };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PrepareAsync("Pièce", "Candidate"));
+
+        Assert.Equal("Combo lookup was unavailable, so this swap could not be tested.", error.Message);
+    }
+
+    /// <summary>Checks that another copy of an existing basic land is legal.</summary>
+    [Fact]
+    public async Task ABasicLandCanBeAddedAgain()
+    {
+        var result = await new Fixture().PrepareAsync("Pièce", "Island");
+
+        Assert.Equal(IslandCount + 1, Assert.Single(result.Variants).Deck.Library.Count(card => card.Name == "Island"));
+    }
+
+    /// <summary>Checks that a keep-listed card can be swapped for itself without changing the library.</summary>
+    [Fact]
+    public async Task SwappingACardForItselfIsAllowed()
+    {
+        var result = await new Fixture().PrepareAsync([[new("piece", "Pièce")]], ["PIECE"]);
+
+        var variant = Assert.Single(result.Variants);
+        Assert.Equal("Pièce > Pièce", variant.Id);
+        Assert.Equal(result.Current.Entries.ToArray(), variant.Entries.ToArray());
+        Assert.Equal(result.Current.Deck.Library.Select(card => card.Name), variant.Deck.Library.Select(card => card.Name));
+    }
+
+    /// <summary>Checks that an unresolved deck card remains in the library with a warning.</summary>
+    [Fact]
+    public async Task UnresolvedDeckCardRemainsABlankDraw()
+    {
+        var result = await new Fixture { IncludeUnknown = true }.PrepareAsync("Pièce", "Candidate");
+
+        Assert.Contains("Could not resolve 'Unknown'. It counts as a blank draw.", result.Warnings);
+        Assert.Equal("Unknown", result.Current.Deck.Library.Last().Name);
+        Assert.Equal("Unknown", Assert.Single(result.Variants).Deck.Library.Last().Name);
+    }
+
+    private static CommanderSpellbookResult WinsWith(string first, string second) =>
+        new([new SpellbookCombo([first, second], ["Win the game"], "")], []);
+
+    private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup
+    {
+        private static readonly ScryfallCard[] Cards =
+        [
+            Card("Commander", "Legendary Creature — Fish", ["U"]),
+            Card("Island", "Basic Land — Island", ["U"]),
+            Card("Pièce"),
+            Card("Anchor"),
+            Card("Candidate"),
+            Card("Other"),
+            Card("Front // Back"),
+            Card("Mountain", "Basic Land — Mountain", ["R"]),
+        ];
+
+        public CommanderSpellbookResult? Combos { get; init; } = new([], []);
+        public int BasicCopies { get; init; } = IslandCount;
+        public bool IncludeUnknown { get; init; }
+        public bool IncludeTwoFacedCard { get; init; }
+        public ScryfallCard? FallbackCard { get; init; }
+        public List<string> FallbackRequests { get; } = [];
+        public List<string[]> CollectionRequests { get; } = [];
+        public List<string[]> ComboRequests { get; } = [];
+
+        public Task<PreparedSwapTest> PrepareAsync(string outgoing, string incoming) =>
+            PrepareAsync([[new(outgoing, incoming)]]);
+
+        public Task<PreparedSwapTest> PrepareAsync(IReadOnlyList<IReadOnlyList<CardSwap>> variants,
+            IReadOnlyList<string>? keep = null) =>
+            new GoldfishSwapService(new GoldfishCardLoader(this, this), this)
+                .PrepareAsync(new SwapRequest("deck", null, variants, keep ?? []));
+
+        public Task<DeckSourceLoadResult> LoadFromSourceAsync(string deckSource,
+            UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
+            CancellationToken cancellationToken = default)
+        {
+            List<DeckEntry> entries = [Entry("Commander", board: "commander"), Entry("Island", BasicCopies), Entry("Pièce"), Entry("Anchor")];
+            if (BasicCopies < IslandCount)
+            {
+                entries.Add(Entry("Mountain", IslandCount - BasicCopies));
+            }
+            if (IncludeUnknown)
+            {
+                entries.Add(Entry("Unknown"));
+            }
+
+            if (IncludeTwoFacedCard)
+            {
+                entries.Add(Entry("Front // Back"));
+            }
+
+            return Task.FromResult(new DeckSourceLoadResult(entries, null));
+        }
+
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
+            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
+        {
+            var body = request.Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody);
+            var payload = JsonSerializer.SerializeToElement(body.Value);
+            var names = payload.GetProperty("identifiers").EnumerateArray()
+                .Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
+            CollectionRequests.Add(names);
+
+            var cards = Cards.Where(card => card.Name != FallbackCard?.Name &&
+                names.Contains(card.Name.Split(" // ")[0], StringComparer.OrdinalIgnoreCase)).ToList();
+            return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.OK,
+                Data = new ScryfallCollectionResponse(cards, null),
+            });
+        }
+
+        public Task<CommanderSpellbookResult?> FindAllCombosAsync(
+            IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
+        {
+            ComboRequests.Add(entries.Select(entry => entry.Name).ToArray());
+            return Task.FromResult(Combos);
+        }
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+        {
+            FallbackRequests.Add(cardName);
+            return Task.FromResult(string.Equals(cardName, FallbackCard?.Name, StringComparison.OrdinalIgnoreCase)
+                ? FallbackCard
+                : null);
+        }
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100) =>
+            throw new NotSupportedException();
+
+        private static DeckEntry Entry(string name, int quantity = 1, string board = "mainboard") =>
+            new() { Name = name, NormalizedName = name.ToLowerInvariant(), Board = board, Quantity = quantity };
+
+        public static ScryfallCard Card(string name, string type = "Artifact", IReadOnlyList<string>? colors = null) =>
+            new(name, "{0}", type, null, null, null, [], colors?.ToArray() ?? [], null, null, null);
+    }
+}

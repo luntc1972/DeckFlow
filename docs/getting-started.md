@@ -8,6 +8,55 @@ DeckFlow setup, development, and deployment guidance.
 3. Run the web app: `dotnet run --project DeckFlow.Web`
 4. Use the CLI to compare or harvest decks: `dotnet run --project DeckFlow.CLI -- --help`
 
+### Test a Commander deck swap
+
+For a blue Commander deck in `deck.txt` that contains Negate and does not contain Counterspell, run:
+
+```sh
+dotnet run --project DeckFlow.CLI -- tool swap-test --knowledge-source local --deck deck.txt --swap "Negate > Counterspell"
+```
+
+Set `MTG_DATA_DIR` to your CLI data directory or pass `--data-dir <directory>`. Use `--deck -` for a pasted list on standard input. A semicolon joins changes you want to try together. Repeat `--swap` for alternatives. You can cut several copies of a basic land in one swap. The defaults are bracket 4 and seed 1. Use `--no-ai-cards` to ignore saved card readings.
+
+Pass `--swaps-file swaps.json` to add alternatives and keep cards, or to correct how the report counts interaction. File alternatives follow the ones on the command line. Each top-level key is optional.
+
+```json
+{
+  "swaps": ["Negate > Counterspell"],
+  "keep": ["Sol Ring", "Mystical Tutor"],
+  "interaction": {
+    "Counterspell": { "jobs": ["StopSpell"], "hits": ["Spell"] }
+  },
+  "tutors": {
+    "Mystical Tutor": ["Negate", "Counterspell"]
+  }
+}
+```
+
+Use the example file in place of the example's `--swap` argument. Include only keep cards from your deck. The job names are `StopSpell`, `RemoveOne`, `ClearBoard`, and `ProtectOwn`. Hit names are `Creature`, `Artifact`, `Enchantment`, `Planeswalker`, `Land`, and `Spell`. Use `"jobs": []` to say a card does no interaction. Use `tutors` to list which cards a tutor can find.
+
+1. **Goal** — Decide what you want your deck to do better.
+2. **Trust check** — Review skipped combos, unread text, and approximate readings before relying on the result.
+3. **Checkup** — Run `tool goldfish` on your current deck to see when it wins.
+4. **Pick cards** — Choose cuts and replacements, and mark cards you want to keep.
+5. **Swap test** — Try each alternative. Simulated games ignore interaction, so the report counts it separately.
+6. **Answer** — Read the verdict, the reason, and what the swap gives up. When a swapped card relies on an estimated reading, the notes show the estimate used.
+7. **Decide** — Use the report and what you know about your table to choose which changes to make.
+
+The “Fits your plan” line shows which commander themes each swapped card supports. The check covers only historic, legendary, Food, Clues, and Treasure, and losing support for any of them turns Change into Faster, your call or, without a clear speed gain, Your call.
+
+For faster swaps, the reason also shows how much speed each side adds compared with cards that do nothing.
+
+| Verdict | What it means |
+| --- | --- |
+| Change | The result favors the swap and the measured trade-offs support it. |
+| Faster, your call | The deck wins sooner, with a trade-off for you to weigh. |
+| Your call | The trade-offs matter more than a clear speed gain. If a swap loses interaction with no clear speed change, the report names what you lose. |
+| No real difference | The comparison found no meaningful change. |
+| Worse | The result favors keeping the current cards. |
+| Can't tell | Missing or uncertain card information makes the result hard to trust. If the swap involves a combo the simulator cannot win with, the report shows the chance of seeing all its pieces, with and without tutors. |
+| Not confirmed | The swap only had an initial check. When you test more than five swaps, only five get the longer test. At most two can lose interaction unless there are spots left over. Run a swap on its own to confirm it. |
+
 ### Helper scripts
 - `scripts/run-web.sh` — bash wrapper that rebuilds `DeckFlow.Web` and launches it on `http://localhost:5173` with no browser auto-launch.
 - `scripts/run-web.ps1` — PowerShell equivalent for Windows terminals.
