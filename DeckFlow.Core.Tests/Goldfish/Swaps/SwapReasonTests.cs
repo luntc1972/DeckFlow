@@ -7,6 +7,24 @@ namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 
 public sealed class SwapReasonTests
 {
+    [Theory]
+    [InlineData(-0.001, 0.003, 0.018, 0.003, "City added no measurable speed. Sleuth adds about 1.8 points.")]
+    [InlineData(-0.01, 0, 0.002, 0.003, "City slowed the deck by about 1 point. Sleuth adds no measurable speed.")]
+    [InlineData(0.01, 0, -0.02, 0, "City added about 1 point. Sleuth slows the deck by about 2 points.")]
+    public void ContributionDescribesPairedDifferences(double outgoing, double outgoingMargin, double incoming,
+        double incomingMargin, string expected)
+    {
+        Assert.Equal(expected, SwapReason.Contribution(["City"], ["Sleuth"],
+            new(new(outgoing, outgoingMargin), new(incoming, incomingMargin))));
+    }
+
+    [Fact]
+    public void ContributionDescribesEachSwapSetTogether()
+    {
+        Assert.Equal("City and Forest together added about 2 points. Sleuth and Guide together add about 1 point.",
+            SwapReason.Contribution(["City", "Forest"], ["Sleuth", "Guide"], new(new(0.02, 0), new(0.01, 0))));
+    }
+
     [Fact]
     public void NewlyMissedFloorIsListedFirst()
     {

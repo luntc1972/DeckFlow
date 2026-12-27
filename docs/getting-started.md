@@ -43,6 +43,8 @@ Use the example file in place of the example's `--swap` argument. Include only k
 6. **Answer** — Read the verdict, the reason, and what the swap gives up. When a swapped card relies on an estimated reading, the notes show the estimate used.
 7. **Decide** — Use the report and what you know about your table to choose which changes to make.
 
+For faster swaps, the reason also shows how much speed each side adds compared with cards that do nothing.
+
 | Verdict | What it means |
 | --- | --- |
 | Change | The result favors the swap and the measured trade-offs support it. |

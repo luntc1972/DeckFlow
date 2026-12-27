@@ -31,6 +31,7 @@ public sealed class SwapTestRunnerTests
         var report = Assert.Single(Run(current, [variant]).Variants);
 
         Assert.Equal(SwapVerdict.NoRealDifference, report.Answer.Verdict);
+        Assert.Equal("All differences are zero.", Assert.Single(report.Answer.Reasons));
         Assert.Equal(0d, report.Screened.Mean);
         Assert.Equal(0d, Assert.IsType<SwapMeasurement>(report.Measurement).Headline.Mean);
         Assert.Equal(variant.Swaps, report.Swaps);
@@ -241,6 +242,8 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(SwapVerdict.Change, report.Variants[0].Answer.Verdict);
         Assert.Equal(SwapVerdict.CannotTell, report.Variants[1].Answer.Verdict);
         Assert.Contains(report.Variants[1].Answer.Reasons, reason => reason.Contains("less favourable", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Variants[1].Answer.Reasons,
+            reason => reason.StartsWith("Blank added no measurable speed.", StringComparison.Ordinal));
         var result = new SwapTestResult(report.HeadlineTurn, report.OpponentDelay,
             new Dictionary<string, SwapDifference>(), new Dictionary<string, SwapMeasurement>());
         Assert.Null(SwapTestRunner.ConfirmUnfavourable(current.Deck, exactVariant, result,
@@ -251,6 +254,51 @@ public sealed class SwapTestRunnerTests
         Assert.Null(unfavourable.After);
         Assert.All(report.Variants, variant => Assert.DoesNotContain(variant.Answer.Reasons,
             reason => reason.StartsWith("Wins by turn", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(false, SwapVerdict.Change)]
+    [InlineData(true, SwapVerdict.Worse)]
+    public void ContributionAppearsAsTheSecondReasonOnlyForTheFasterSwap(bool reverse, SwapVerdict verdict)
+    {
+        var drain = new GoldfishCard
+        {
+            Name = "Drain",
+            IsModelled = true,
+            Effects = [new(EffectKind.OpponentLifeLoss, Trigger.Resolution, 120)]
+        };
+        var blank = List("Blank", Blank);
+        var faster = List("Faster", drain);
+        faster = faster with
+        {
+            Entries = [blank.Entries[0], blank.Entries[1] with { Quantity = 59 }, faster.Entries[1] with { Quantity = 1 }],
+            Deck = new GoldfishDeck(blank.Deck.Commanders, [.. blank.Deck.Library.Take(59), drain], [])
+        };
+        var (current, candidate) = reverse ? (faster, blank) : (blank, faster);
+        var variant = candidate with { Swaps = [reverse ? new(drain.Name, Blank.Name) : new(Blank.Name, drain.Name)] };
+        var report = Run(current, [variant]);
+        var result = Assert.Single(report.Variants);
+        var expected = SwapTester.Confirm(current.Deck, new SwapVariant(variant.Id, variant.Deck),
+            report.HeadlineTurn, report.OpponentDelay, Bracket, Seed, GamesPerBatch, default, includeHealth: false);
+        var actual = Assert.IsType<SwapMeasurement>(result.Measurement);
+
+        Assert.Equal(verdict, result.Answer.Verdict);
+        Assert.Equal(expected.Headline, actual.Headline);
+        Assert.Equal(expected.CappedWinTurn, actual.CappedWinTurn);
+        Assert.Equal(expected.Opponents, actual.Opponents);
+        Assert.Equal(expected.SoloBefore.CumulativeWins, actual.SoloBefore.CumulativeWins);
+        Assert.Equal(expected.SoloAfter.CumulativeWins, actual.SoloAfter.CumulativeWins);
+        if (reverse)
+        {
+            Assert.DoesNotContain(result.Answer.Reasons, reason => reason.Contains("slowed the deck by", StringComparison.Ordinal)
+                || reason.Contains("adds no measurable speed", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Equal("The swap wins sooner more often.", result.Answer.Reasons[0]);
+            string points = FormattableString.Invariant($"{expected.Headline.Mean * 100:0.#}");
+            Assert.Equal($"Blank added no measurable speed. Drain adds about {points} points.", result.Answer.Reasons[1]);
+        }
     }
 
     [Fact]

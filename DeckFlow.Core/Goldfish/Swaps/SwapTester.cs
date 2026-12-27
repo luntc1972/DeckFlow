@@ -71,6 +71,42 @@ public static class SwapTester
         int bracket, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth) =>
         Confirm(current, [variant], headlineTurn, delay, PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth)[variant.Id];
 
+    internal static SwapContribution MeasureContribution(GoldfishDeck current, GoldfishDeck variant, GoldfishDeck baseline,
+        int headlineTurn, int bracket, int seed, int gamesPerBatch, CancellationToken ct)
+    {
+        var measured = Confirm(baseline, [new("Outgoing", current), new("Incoming", variant)], headlineTurn,
+            delay: null, PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth: false);
+        return new(measured["Outgoing"].Headline, measured["Incoming"].Headline);
+    }
+
+    internal static GoldfishDeck? ContributionBaseline(GoldfishDeck current, IReadOnlyList<string> outgoing)
+    {
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        if (outgoing.Count == 0 || current.Commanders.Any(card => outgoing.Contains(card.Name, comparer)))
+        {
+            return null;
+        }
+
+        var blank = new GoldfishCard { Name = "", CastingCost = new() { IsPayable = false } };
+        var library = current.Library.ToArray();
+        foreach (string name in outgoing)
+        {
+            // Preparation replaces the last copy without moving the other cards.
+            int index = Array.FindLastIndex(library, card => comparer.Equals(card.Name, name));
+            if (index < 0)
+            {
+                return null;
+            }
+
+            library[index] = blank;
+        }
+
+        var remainingNames = current.Commanders.Concat(library.Where(card => !ReferenceEquals(card, blank)))
+            .Select(card => card.Name).ToHashSet(comparer);
+        var combos = current.Combos.Where(combo => combo.CardNames.All(remainingNames.Contains)).ToArray();
+        return new GoldfishDeck(current.Commanders, library, combos);
+    }
+
     private static Dictionary<string, SwapMeasurement> Confirm(GoldfishDeck current, SwapVariant[] variants, int headlineTurn,
         int? delay, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth = true)
     {

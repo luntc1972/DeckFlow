@@ -86,6 +86,56 @@ public sealed class SwapTesterTests
     }
 
     [Fact]
+    public void ContributionSeparatesTheOutgoingAndIncomingSpeed()
+    {
+        var current = new GoldfishDeck([Blank with { Name = "Commander" }], NoWinDeck().Library, []);
+        var attacker = AttackerDeck().Library[0];
+        var incoming = new GoldfishDeck(current.Commanders, [.. current.Library.Take(59), attacker], []);
+        var baseline = Assert.IsType<GoldfishDeck>(SwapTester.ContributionBaseline(current, [Blank.Name]));
+
+        Assert.Equal(current.Library.Count, baseline.Library.Count);
+        Assert.Equal(current.Library.Take(59), baseline.Library.Take(59));
+        Assert.False(baseline.Library[^1].CastingCost.IsPayable);
+        Assert.False(baseline.Library[^1].IsLand);
+
+        var contribution = SwapTester.MeasureContribution(current, incoming, baseline, 10, Bracket, Seed, 5, default);
+
+        Assert.False(contribution.Outgoing.IsGain);
+        Assert.True(contribution.Incoming.IsGain);
+    }
+
+    [Fact]
+    public void EquallyStrongCardsHaveEqualContributions()
+    {
+        var current = AttackerDeck();
+        var attacker = current.Library[0];
+        var incoming = new GoldfishDeck(current.Commanders,
+            [attacker with { Name = "Replacement" }, .. current.Library.Skip(1)], []);
+        var baseline = Assert.IsType<GoldfishDeck>(SwapTester.ContributionBaseline(current, [attacker.Name]));
+
+        var contribution = SwapTester.MeasureContribution(current, incoming, baseline, 10, Bracket, Seed, 5, default);
+
+        Assert.True(contribution.Outgoing.IsGain);
+        Assert.Equal(contribution.Outgoing, contribution.Incoming);
+    }
+
+    [Fact]
+    public void ContributionBaselineCannotWinWithTheRemovedComboPiece()
+    {
+        var piece = Spell("Piece", 0) with { IsPermanent = true, Types = CardType.Artifact };
+        var partner = piece with { Name = "Partner" };
+        var current = new GoldfishDeck([Blank], [piece, .. Enumerable.Repeat(partner, 59)],
+            [new GoldfishCombo([piece.Name, partner.Name])]);
+        var baseline = Assert.IsType<GoldfishDeck>(SwapTester.ContributionBaseline(current, [piece.Name]));
+
+        Assert.Empty(baseline.Combos);
+        var result = Measure(baseline, [new("combo", current)]);
+        Assert.True(result.Confirmed["combo"].Headline.IsGain);
+        Assert.All(result.Confirmed["combo"].SoloBefore.CumulativeWins, wins => Assert.Equal(0d, wins));
+        Assert.Null(SwapTester.ContributionBaseline(current, [Blank.Name]));
+    }
+
+    [Fact]
     public void MarginUsesBatchDifferences()
     {
         // Ten 1-point and ten 3-point gains have mean 2 points and squared deviations summing to .002.

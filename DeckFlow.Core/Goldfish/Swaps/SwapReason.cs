@@ -13,6 +13,29 @@ internal static class SwapReason
         new(verdict, Reasons(evidence, measured, reason).ToArray(), GivesUp(evidence, uncovered).ToArray(),
             Notes(evidence, measured, verdict).ToArray());
 
+    internal static string Contribution(IReadOnlyList<string> outgoing, IReadOnlyList<string> incoming,
+        SwapContribution contribution) =>
+        $"{DescribeContribution(outgoing, contribution.Outgoing, past: true)} " +
+        DescribeContribution(incoming, contribution.Incoming, past: false);
+
+    private static string DescribeContribution(IReadOnlyList<string> names, SwapDifference difference, bool past)
+    {
+        bool plural = names.Count > 1;
+        string subject = plural ? $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} together" : names[0];
+        if (!difference.IsGain && !difference.IsLoss)
+        {
+            string adds = past ? "added" : plural ? "add" : "adds";
+            return $"{subject} {adds} no measurable speed.";
+        }
+
+        string points = FormattableString.Invariant($"{Math.Abs(difference.Mean) * 100:0.#}");
+        string unit = points == "1" ? "point" : "points";
+        string verb = difference.IsLoss
+            ? (past ? "slowed" : plural ? "slow" : "slows") + " the deck by"
+            : past ? "added" : plural ? "add" : "adds";
+        return $"{subject} {verb} about {points} {unit}.";
+    }
+
     private static IEnumerable<string> Reasons(SwapEvidence evidence, SwapMeasurement measured, string reason)
     {
         yield return reason;

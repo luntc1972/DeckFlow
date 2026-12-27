@@ -39,7 +39,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             {
                 LosesInteraction = SwapVerdictRules.UncoveredInteraction(outgoing, incoming).Count > 0,
             };
-            return (Variant: variant, After: after, Candidate: candidate);
+            return (Variant: variant, After: after, Candidate: candidate, Swaps: swaps);
         }).ToArray();
         var result = SwapTester.Run(current.Deck, variants.Select(variant => variant.Candidate).ToArray(), bracket, seed,
             screenGamesPerBatch, confirmGamesPerBatch, cancellationToken);
@@ -51,7 +51,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         var commanderTexts = current.Entries.Where(entry => entry.IsCommander)
             .SelectMany(entry => OracleTexts(entry.Card)).ToArray();
         var reports = new List<SwapTestVariantReport>();
-        foreach (var (variant, after, _) in variants)
+        foreach (var (variant, after, _, swaps) in variants)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var afterCombos = UnsupportedCombos(variant);
@@ -66,6 +66,18 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             var evidence = new SwapEvidence(outgoing, incoming, measured, unfavourable, before, after,
                 beforePieces.Count > 0, afterPieces.Count > 0, commanderTexts, result.HeadlineTurn);
             var answer = SwapVerdictRules.Decide(evidence);
+            if (measured is not null && answer.Verdict is (SwapVerdict.Change or SwapVerdict.FasterYourCall))
+            {
+                var outgoingNames = swaps.Select(swap => swap.Out).ToArray();
+                if (SwapTester.ContributionBaseline(current.Deck, outgoingNames) is { } baseline)
+                {
+                    var contribution = SwapTester.MeasureContribution(current.Deck, variant.Deck, baseline,
+                        result.HeadlineTurn, bracket, seed, confirmGamesPerBatch, cancellationToken);
+                    string reason = SwapReason.Contribution(outgoingNames, swaps.Select(swap => swap.In).ToArray(), contribution);
+                    answer = answer with { Reasons = [answer.Reasons[0], reason, .. answer.Reasons.Skip(1)] };
+                }
+            }
+
             SwapComboOdds? odds = null;
             if (answer.Verdict == SwapVerdict.CannotTell && SwapVerdictRules.InvolvesUnsupportedCombo(evidence))
             {
