@@ -18,11 +18,11 @@ The MTG Decklist Converter (Convert Deck) page (`/convert`) reformats one deckli
 ## Step 2 — Provide the deck
 
 - **Paste text** — paste the exported deck text. Supported formats include Moxfield bulk-editor output, Archidekt export, and MTG Arena export.
-- **Public deck URL** — paste a public Moxfield or Archidekt deck link (for example `https://moxfield.com/decks/…` or `https://archidekt.com/decks/…`). The Moxfield URL field supports the optional DeckFlow Bridge extension when a datacenter IP is blocked by Moxfield.
+- **Public deck URL** — paste a public Moxfield or Archidekt deck link (for example `https://moxfield.com/decks/…` or `https://archidekt.com/decks/…`). Moxfield links require the DeckFlow Bridge extension on a desktop browser. Without it, use **Paste text**.
 
 ### Commander (Moxfield source)
 
-When you convert *from* Moxfield, an optional **Commander** field appears. Moxfield exports don't always include a commander line. If none is found in your import, type a name to see suggestions for cards Scryfall identifies as eligible commanders, then convert again to include it. If your export already names the commander, leave it blank. When a conversion finds no commander, the page shows a notice prompting you to fill this in and re-convert.
+When you convert *from* Moxfield, an optional **Commander** field appears. Moxfield exports don't always include a commander line. If none is found in your import, type a name to see suggestions for cards Scryfall identifies as eligible commanders, then convert again to include it. If your export already names the commander, leave it blank. When a conversion finds no commander, or the list has 99 or fewer cards, the page shows a notice prompting you to fill this in and re-convert.
 
 ## Step 3 — Copy the converted deck
 

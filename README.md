@@ -29,8 +29,8 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 - **Enter must run the current step's action.** Pressing Enter in a text field (or "Go" on a mobile keyboard) is *implicit submission*: the browser activates the first submit button in DOM order. Because the sticky "Download session (.zip)" bar renders before the workflow buttons, that used to mean Enter downloaded a session zip on Deck Analysis, Deck Comparison and cEDH Meta Gap — and ran "Load deck & detect costs" instead of "Analyze Mana Base" on Commander Mana Base Analyzer. Each step now marks its intended button with `data-default-action`, and `deck-sync.ts` routes Enter to it. The download button is demoted to `type="button"` at runtime; the markup keeps `type="submit"` so the `<noscript>` download still works natively.
 - **Never hide a form control with CSS.** A `display:none` input is not submitted, so the value silently resets on post. Hiding the "Include card versions" checkbox behind `desktop-only` meant every mobile submission reset it to false and produced different prompt output with no explanation. Hide the explanatory copy instead, never the control.
 - **Deck forms that use the shared per-form state store carry a `data-cache-key`.** It keys deck-sync.ts's per-form state store, while deck-input-store.ts separately carries one decklist under `deckflow.last-deck` by field-name convention. Bracket and Mana Base had the carry mechanism but lacked the per-form store.
-- **Do not put working functionality inside `<noscript>` only.** The printing-conflict resolution form on Moxfield–Archidekt Deck Sync existed solely in the `<noscript>` block, so with JavaScript on (the normal case) `/resolve` was unreachable and the swap checklist could never be generated. The panel is now a real form on both paths.
-- **Client-side caps are advisory; enforce them on the server too.** See the Card Lookup line cap below.
+- **Do not put working functionality inside `<noscript>` only.** The printing-conflict resolution form on Moxfield–Archidekt Deck Sync existed solely in the `<noscript>` block, so with JavaScript on (the normal case) `/resolve` was unreachable and the swap checklist could never be generated. The panel is now a real form on both paths, but the generated checklist is still shown only inside `<noscript>`.
+- **Client-side caps are advisory; enforce them on the server too.** For example, the Card Lookup service rejects more than 100 non-empty lines.
 
 ## Architecture
 - Core logic is isolated in `DeckFlow.Core` (diff engine, export helpers, parsers, integration clients, knowledge store).
@@ -108,7 +108,7 @@ The tool commands share these options. `draft-run-spec` does not accept `--knowl
 | Option | Meaning |
 | --- | --- |
 | `--knowledge-source prod\|local` | **Required where accepted.** Read category knowledge from the live API (`prod`) or local `category-knowledge.db` (`local`). |
-| `--data-dir <path>` | Existing local data directory; overrides `MTG_DATA_DIR`. Required through this option or the environment in **both** knowledge modes. Local mode also requires `category-knowledge.db` in this directory. |
+| `--data-dir <path>` | Existing local data directory; overrides `MTG_DATA_DIR`. Required through this option or the environment in **both** knowledge modes. Local mode also requires `category-knowledge.db` in this directory, except for `bracket`, `compare`, `diff`, `goldfish` and `draft-run-spec`. |
 | `--content-root <path>` | Root containing shipped content and baselines; defaults to the CLI application's base directory (`AppContext.BaseDirectory`). |
 | `--pretty` | Indent the JSON envelope; otherwise output is compact. |
 
@@ -118,23 +118,24 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 
 | Command | Required options | Optional options |
 | --- | --- | --- |
-| `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
+| `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | `--include-spec` (adds the run spec to the JSON reply). Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
 | `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. The `tagger` mode reads the bundled oracle-tag index. |
-| `scryfall-oracle-tags` | None | `--output <directory>`, `--cache-dir <directory>`, `--refresh`, `--offline`. Builds the oracle-tag index from Scryfall bulk data. |
 | `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`, `--cedh-intent` (tier 5 only), `--sections <id[,id...]>` (default: the bracket's preset). IDs unavailable for the bracket are rejected. Builds a primer prompt packet. |
 | `analysis` | `--deck <input>`, `--bracket <bracket>`, `--question <identifier>` | `--card <name>`, `--budget <amount>`, `--export-format <format>`, `--strategy-notes <text>`, `--meta-notes <text>`, `--ai-platform chatgpt\|claude` (default `claude`). `--question` and `--card` accept multiple values via repeated options. Builds an analysis prompt packet. |
 | `compare` | `--deck-a <input>`, `--deck-b <input>`, `--bracket-a <bracket>`, `--bracket-b <bracket>` | `--deck-a-name <name>`, `--deck-b-name <name>`, `--ai-platform chatgpt\|claude` (default `claude`). Builds a deck-comparison prompt packet. |
 | `bracket` | `--deck <input>` | `--target <1-5>`, `--declared-extra-turn-plan`, `--ai-platform chatgpt\|claude` (default `claude`), `--deck-name <name>`. Classifies a Commander deck and builds a bracket prompt. |
-| `goldfish` | `--deck <input>` (one or four) | `--bracket <3-5>` (repeatable, defaults to all three), `--games <100-20000>` (default 2000 per bracket or table), `--seed <integer>` (default 1), `--commander <name>`, `--pod aggro,combo,control` (one deck), `--rival-delay <0-8>` (omit to compare delays 0, 2 and 4), `--ai-brief`, `--ai-cards <file>`, `--no-ai-cards`. Simulates one Commander deck against three opponents and returns a Markdown report in `packet`. Models supported life and death triggers, mana-paid activations, and discover. `--ai-brief` prints a prompt for the card lines the simulator cannot read; `--ai-cards` checks, plays and saves the reply. |
+| `goldfish` | `--deck <input>` (one or four) | `--bracket <3-5>` (repeatable, defaults to all three), `--games <100-20000>` (default 2000 per bracket or table), `--seed <integer>` (default 1), `--commander <name>`, `--pod <type,type,type>` (one deck; choose from `aggro`, `midrange`, `combo`, `control`), `--rival-delay <0-8>` (omit to compare delays 0, 2 and 4), `--ai-brief`, `--ai-cards <file>` or `--no-ai-cards` (use only one), `--learn` (one deck), `--threats` (four decks). Simulates one Commander deck against three opponents and returns a Markdown report in `packet`. Models supported life and death triggers, mana-paid activations, and discover. `--ai-brief` prints a prompt for the card lines the simulator cannot read; `--ai-cards` checks, plays and saves the reply. |
 | `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`. Analyzes the manabase. |
 | `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
 | `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
 | `discover` | `--role <key>` and either `--commander <name>` (repeatable, max 2) or `--deck <input>` | `--min-mana-value <number>`, `--max-mana-value <number>`, `--type <type>`, `--oracle-text <phrase>`, `--exclude <name>` (repeatable), `--play-experience casual\|focused\|cedh`, `--limit <1-50>` (default `10`). Finds ranked Commander-legal cards within the deck color identity, with role and category evidence. |
 
+To build the oracle-tag index from Scryfall bulk data, run `dotnet run --project DeckFlow.CLI -- scryfall-oracle-tags`. It accepts `--output <directory>`, `--cache-dir <directory>`, `--refresh` and `--offline`.
+
 The one-deck report includes Deck health. It shows how often you run short of mana or the right colors, have mana but no spells left, or end a turn with at most one card. It also shows cards seen, how often supported combos come together, and how often you recover from a creature wipe. The mana, hand, and combo numbers come from games against opponents who do nothing.
 
-For an experimental four-deck table, run `tool goldfish --deck a.txt --deck b.txt --deck c.txt --deck d.txt`. Mark the commanders in each list if they cannot be inferred, and use `--games` for games per table; `--bracket`, `--commander`, `--pod`, and `--rival-delay` apply only to single-deck runs. The table uses simple play rules and omits politics, defensive blocking plans, and card effects the simulator cannot read.
+For an experimental four-deck table, run `tool goldfish --knowledge-source local --data-dir <path> --deck a.txt --deck b.txt --deck c.txt --deck d.txt`. Mark the commanders in each list if they cannot be inferred, and use `--games` for games per table; `--bracket`, `--commander`, `--pod`, and `--rival-delay` apply only to single-deck runs. The table uses simple play rules and omits politics, defensive blocking plans, and card effects the simulator cannot read.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 
@@ -144,7 +145,7 @@ Reports show approximate cards and their reasons separately from exact coverage.
 
 Add `--learn` with one deck to practice new choices and compare them with today’s play on fresh games. This can take several minutes.
 
-Add `--threats` to see which opposing cards cost each deck wins and which own cards, when drawn early, go with a smaller or larger cost from each opposing card. It plays about a million additional games and can take several minutes.
+With four decks, add `--threats` to see which opposing cards cost each deck wins and which own cards, when drawn early, go with a smaller or larger cost from each opposing card. It plays about a million additional games and can take several minutes.
 
 The `bracket`, `manabase` and `cutlab` JSON responses include the Commander ruleset ID and effective date.
 
@@ -269,7 +270,7 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   Each CSV guards cells that could be interpreted as formulas.
 - **Rebuilding:** the report recomputes attribution from the cached `oracle_tags` payload and map.
   Rebuild the index when the tag timestamp, map revision or recomputed card roles differ.
-  The commands exit 2 on missing required cache files or invalid input, including a missing, corrupt,
+  The commands exit 1 on bad arguments and 2 on missing required cache files or unusable input files, including a missing, corrupt,
   incompatible or stale report index.
 
 ## CLI: Content KB distill

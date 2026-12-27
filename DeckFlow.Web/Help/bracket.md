@@ -11,16 +11,16 @@ The Commander Bracket Checker page (`/bracket`) classifies a Commander deck into
 
 ## Step 1 — Load a Deck
 
-Pick one of two inputs:
+Choose an **Input method**:
 
-- **Public URL** — paste an Archidekt or Moxfield deck link.
-- **Paste decklist** — paste a list, one card per line (e.g. `1 Sol Ring`).
+- **Use public deck URL** — paste an Archidekt or Moxfield deck link.
+- **Paste text** — paste a list, one card per line (e.g. `1 Sol Ring`).
 
 Add an optional **Deck name** to label the report. Check **This deck has a multi-extra-turn plan** if you plan to take multiple extra turns.
 
 ## Step 2 — Pick a Target Bracket (Optional)
 
-Leave the target unset for a classification and a copy-ready classification prompt. Pick a target (B1–B5) below the computed floor to also receive:
+Every result shows the bracket's expected setup turns and a **Why this bracket** list. Leave the target unset for a classification and a copy-ready classification prompt. Pick a target (B1–B5) below the computed floor to also receive:
 
 - The specific cards that push the deck over the target (**floor violations**).
 - **Starter cuts** — a list of which over-bracket cards to remove and why.

@@ -10,7 +10,7 @@ DeckFlow is deterministic-first. This page states exactly where AI is and is not
 
 ## No AI in analysis results
 
-Commander Mana Base Analyzer, Commander Bracket Checker, Moxfield–Archidekt Deck Sync, MTG Decklist Converter (Convert Deck), Card Lookup, and Mechanic Rules compute results without AI. Their results depend on your inputs, your settings, and the reference data available at the time.
+Commander Mana Base Analyzer, Commander Bracket Checker, Commander Categories, Cut Lab, Deck Modules, Moxfield–Archidekt Deck Sync, MTG Decklist Converter (Convert Deck), Card Lookup, and Mechanic Rules compute results without AI. Their results depend on your inputs, your settings, and the reference data available at the time.
 
 ## Prompt tools: you run the AI, not us
 

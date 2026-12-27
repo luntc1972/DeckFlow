@@ -20,16 +20,18 @@ A typical cycle is:
 - Add an optional label and note for what changed.
 - Download the updated JSON file after the snapshot is appended.
 
-If you come back later, upload that same file again and append the next version.
+If you come back later, upload that same file again and append the next version. If you import the deck without uploading that file, DeckFlow starts a new history at version 1.
 
-## Append, inspect, and diff
+Each snapshot saves the commander and mainboard. Sideboard and maybeboard cards are not saved. The history file must be a `.json` file no larger than 1 MB.
+
+## Append, inspect, and compare
 
 The page shows every saved snapshot in the file, including when it was captured and any note you attached to it.
 
 - To add the current deck as the newest snapshot, import the deck and select **Update history**.
 - To inspect or copy a saved history, choose its JSON file and select **Load history**. The page shows the saved timeline without appending a snapshot.
-- To clear the loaded history, select **Start over** beside **Add a new version** in the results.
-- **Diff** compares any two saved versions so you can see which cards were added, removed, or had quantity changes between those points in time.
+- To clear the loaded history, select **Start over** beside **Add a new version** in the results. This also clears the saved Deck name, Label, Notes, and deck text.
+- In **Compare versions**, pick two versions and select **Compare** to see which cards were added, removed, or had quantity changes between them.
 
 If the latest saved snapshot has the same card list as the current deck, DeckFlow skips the duplicate.
 
@@ -41,7 +43,7 @@ If the file is still recognizable as a DeckFlow history file but some derived di
 
 ## AI evolution prompt
 
-Once a history file has multiple snapshots, DeckFlow can generate an **evolution prompt** for ChatGPT or Claude. The prompt summarizes the saved progression and asks the AI to reason about how the deck's plan, curve, interaction, or win conditions changed across versions.
+Once a history file has multiple snapshots, DeckFlow can generate an **evolution prompt** for ChatGPT or Claude. The prompt summarizes the saved progression and asks the AI how the game plan changed, whether each version's changes match your notes, which cards no longer fit, and what to change next.
 
 Use this when you want help answering questions like:
 

@@ -16,6 +16,8 @@ Type a keyword or rules term (for example `Prowess`, `Cascade`, or `Battle`) and
 - **Exact rules sections** — a term like `Prowess` returns its matching numbered rules section and summary.
 - **Glossary terms** — a term like `Battle` resolves through the glossary; when the glossary points at a major rules section (e.g. `310`), the page returns the **full referenced section body**, not just the one-line glossary sentence or the section header.
 
+If neither matches, the page shows the first rule line that mentions the term, marked **Referenced in rule text**.
+
 The **Clear** button empties the saved input, the summary block, and the rendered rules text together.
 
 ## Where it fits

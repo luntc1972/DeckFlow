@@ -18,7 +18,7 @@ The desktop toolbar offers **Full**, **Compact**, and **Advanced** layouts. They
 Choose an **Input method** (paste text or public deck URL) and provide either a **Moxfield** / **Archidekt** deck URL or pasted Moxfield, Archidekt, or MTG Arena deck export text. The chosen mode round-trips with the form so it survives refreshes and step navigation. The service:
 
 - Falls back to treating leading quantity-1 entries as the commander when no Commander section header is present (Moxfield plain-text exports), then validates the inferred commander against Scryfall before continuing.
-- Rejects inferred commanders that are not legal by the workflow rules: legendary creature, legendary Vehicle, legendary enchantment with the Background subtype, or a planeswalker whose oracle text says it can be your commander.
+- Rejects inferred commanders that are not legal by the workflow rules: legendary creature, legendary Vehicle, legendary Spacecraft with power and toughness, legendary enchantment with the Background subtype, or a planeswalker whose oracle text says it can be your commander.
 
 ### Companion designator (optional)
 
@@ -32,7 +32,11 @@ Configure the analysis:
 
 | Setting | Purpose |
 |---|---|
+| **Analyze with** | ChatGPT, Claude, or Gemini when enabled. Selects which prompt variant you get. |
 | **Target Commander Bracket** | Choose 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, or 5 Unlimited. Your AI uses this when evaluating card quality, interaction density, and upgrade suggestions. |
+| **Format** / **Deck name** | Set the format and a label for the deck. |
+| **Strategy notes** / **Meta notes** | Optional context about your plan and your playgroup. |
+| **Include sideboard/maybeboard cards** | Adds reference text for those cards and labels them as candidates. |
 | **Analysis questions** | Select one or more questions from the buckets below, enter a freeform question, or do both. |
 | **Card name** | Required when card-specific questions are selected. |
 | **Budget amount** | Required when the budget-upgrade question is selected. |
@@ -41,7 +45,7 @@ Configure the analysis:
 | **Preferred category names** | Shown when **Update categories** is selected. One name per line; your AI will prefer these over inventing new ones. |
 | **Protected cards** | Cards that must appear in every generated deck version. |
 
-Click **Generate Analysis Packet** to build the reference data and analysis prompt. The generated prompt uses `##` section headings (TASK, EVIDENCE RULES, BRACKET GUIDANCE, ANALYSIS QUESTIONS, OUTPUT FORMAT, REFERENCE DATA, DECKLIST) to keep long prompts structured.
+Click **Generate Analysis Packet** to build the reference data and analysis prompt. The ChatGPT prompt uses `##` section headings (DECK CONTEXT, EVIDENCE RULES, BRACKET GUIDANCE, ANALYSIS QUESTIONS, OUTPUT FORMAT, REFERENCE DATA, DECKLIST) to keep long prompts structured; the Claude prompt uses XML-style tags.
 
 The packet records the ruleset ID in `commander_ruleset` (currently `commander-2026-12-14`). When the multi-axis score is enabled, the prompt includes DeckFlow's computed bracket floor and the constraints behind it for the AI's bracket assessment.
 
@@ -52,6 +56,7 @@ The REFERENCE DATA block lists every deck card with its mana cost, type, and, by
 Paste the fenced `deck_profile` JSON block or raw JSON payload returned from your AI. You can also paste a saved `deck_profile` JSON file here directly without filling out Steps 1 and 2 again. The page validates the payload, parses it into a strongly typed model, and renders a readable summary of:
 
 - Format and commander
+- Earliest win turn, assessed bracket, and bracket rationale
 - Game plan, speed, primary axes, and synergy tags
 - Strengths, weaknesses, deck needs, and weak slots
 - Per-question answers with basis notes
@@ -67,11 +72,11 @@ Step 3 can render a saved profile on its own when the deck source is blank. If a
 
 ### If your AI splits the answer or says it's "too long"
 
-If your AI breaks the reply into parts or offers to "continue," reply: **"Output only the complete `deck_profile` JSON in a single response — skip the prose, one short sentence per justification."** (The same tip is shown on the page beside the generated prompt.) Don't paste a partial into Step 3 — the page needs one complete `deck_profile` object and can't merge parts. Get the whole block first, then paste once. The set-upgrade step behaves the same with `set_upgrade_report`.
+If your AI breaks the reply into parts or offers to "continue," reply: **"Output only the deck_profile JSON in a single response — skip the prose, keep each justification to one short sentence."** (The same tip is shown on the page beside the generated prompt.) Don't paste a partial into Step 3 — the page needs one complete `deck_profile` object and can't merge parts. Get the whole block first, then paste once. The set-upgrade step behaves the same with `set_upgrade_report`.
 
 ## Step 4 — Set Upgrade (optional)
 
-Select one recent MTG set or paste a condensed set packet override. The page generates a set-upgrade prompt that references the parsed deck profile and asks your AI to evaluate new cards from each set as potential inclusions, with suggested cuts, bracket-fit notes, speculative tests, and traps called out per set. For Commander/precon-style sets (`commander`, `duel_deck`, `starter`), the packet is filtered to first-print cards only so reprints don't crowd out genuinely new candidates; standard expansions are unfiltered. A deck in Step 1 is required; the parsed Step 3 deck profile is optional but strongly recommended — without it your AI gets an empty schema and produces generic recommendations.
+Select one recent MTG set or paste a condensed set packet override. Choose a **Set upgrade focus**: best additions (default), lateral moves, strict upgrades, or both. The page generates a set-upgrade prompt that references the parsed deck profile and asks your AI to evaluate new cards from each set as potential inclusions, with suggested cuts, bracket-fit notes, speculative tests, and traps called out per set. For Commander/precon-style sets (`commander`, `duel_deck`, `starter`), the packet is filtered to first-print cards only so reprints don't crowd out genuinely new candidates; standard expansions are unfiltered. A deck in Step 1 is required; the parsed Step 3 deck profile is optional but strongly recommended — without it your AI gets an empty schema and produces generic recommendations.
 
 ## Step 5 — Set Upgrade Results (optional)
 
@@ -88,7 +93,7 @@ Questions are grouped into collapsible buckets. Buckets with pre-selected questi
 
 | Bucket | Notable questions |
 |---|---|
-| **Core Deck Analysis** | Strengths/weaknesses, win condition, consistency, power level, best meta |
+| **Core Deck Analysis** | Bracket assessment, strengths/weaknesses, win condition, consistency, best meta |
 | **Deck Construction & Balance** | Mana curve, lands and ramp, card draw, interaction count, underperformers |
 | **Strategy & Synergy** | Key synergies, anti-synergies, commander support, protect-cards, game plan |
 | **Optimization & Upgrades** | Cuts for strength, budget upgrades, missing staples, faster/competitive, board-wipe resilience |

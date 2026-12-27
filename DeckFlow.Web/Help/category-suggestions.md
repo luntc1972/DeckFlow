@@ -9,21 +9,21 @@ requires_flag: tool.categories.enabled
 
 The Commander Deck Tag Suggestions (Category Suggestions) page supports multiple lookup modes:
 
-- `CachedData`
-- `ReferenceDeck`
-- `ScryfallTagger`
-- `All`
+- **All sources** (selected by default)
+- **Use cached data**
+- **Use reference deck**
+- **Scryfall Tagger**
 
 Current behavior:
 
-- `ReferenceDeck` reads categories from a supplied Archidekt deck URL or pasted Archidekt text. It treats commas as separators, even inside an individual label.
-- `CachedData` checks the local category store.
-- `ScryfallTagger` returns community-curated tags from the bundled Scryfall `oracle_tags` index.
-- `All` combines cached categories and oracle tags.
+- **Use reference deck** reads categories from a supplied Archidekt deck URL or pasted Archidekt text. It treats commas as separators, even inside an individual label.
+- **Use cached data** checks the local category store.
+- **Scryfall Tagger** returns community-curated tags from the bundled Scryfall `oracle_tags` index.
+- **All sources** combines cached categories and oracle tags. It does not read a reference deck.
 
 Above the copy box, the suggested categories are shown in a weighted table:
 
-- **Decks / %** — how often the category appears in your crawled decks for that card (the category's deck count over the card's total decks). Shown only for categories found in the cached store; categories that come only from Scryfall Tagger show `—`.
+- **Decks / %** — how often the category appears in your crawled decks for that card (the category's deck count over the card's total decks). Shown only for categories found in the cached store; categories that come only from Scryfall Tagger or a reference deck show `—`.
 - **Sources** — an `N/M` agreement figure: `N` of the `M` sources that returned anything picked this category. Rows are ranked by agreement first, then by popularity.
 
 The **Copy** button still copies plain category names only — the weights stay on screen so the pasted list stays clean for ChatGPT.

@@ -17,6 +17,8 @@ Choose a tier on the December 2026 scale for each deck: 1 Exhibition, 2 Battlecr
 
 ## Step 2 — Generate Comparison Packet
 
+Choose your AI under **Analyze with** (ChatGPT, Claude, or Gemini when enabled) before generating.
+
 The service builds a comparison context document with bracket definitions, role counts (ramp, draw, interaction, wipes, recursion, closing power), mana curves, color identity, category overlap, and combo gaps. It generates a structured comparison prompt with sections for task, rules, comparison axes, output format, deck sections, and comparison context. The prompt instructs your AI to produce both a human-readable comparison and a fenced `json` block matching a `deck_comparison` schema. A follow-up prompt is also generated for iterative refinement.
 
 Comparison axes include: commander role and game plan, speed and setup tempo, ramp, draw, spot interaction, sweepers, recursion, closing power (including combos), resilience, consistency, mana stability, commander dependence, table fit, major overlap/differences, and five concrete cards or packages that best explain the gap.
@@ -36,11 +38,13 @@ Paste your AI's JSON response back into the form. The page parses the `deck_comp
 - Recommended-for notes per deck
 - Confidence notes (when your AI flags uncertainty)
 
+Use **Print results** to print the formatted view.
+
 If you continue asking follow-up questions in the same AI conversation, use the follow-up prompt saved alongside the initial comparison to have your AI revise the readable comparison and regenerate the full `deck_comparison` JSON block.
 
 ### If your AI splits the answer or says it's "too long"
 
-If your AI breaks the reply into parts or offers to "continue," reply: **"Output only the complete `deck_comparison` JSON in a single response — skip the prose, one short sentence per justification."** (The same tip is shown on the page beside the generated prompt.) Don't paste a partial into Step 3 — the page needs one complete `deck_comparison` object and can't merge parts. Get the whole block in your AI first, then paste once.
+If your AI breaks the reply into parts or offers to "continue," reply: **"Output only the deck_comparison JSON in a single response — skip the prose, keep each justification to one short sentence."** (The same tip is shown on the page beside the generated prompt.) Don't paste a partial into Step 3 — the page needs one complete `deck_comparison` object and can't merge parts. Get the whole block in your AI first, then paste once.
 
 ## Artifact saving
 

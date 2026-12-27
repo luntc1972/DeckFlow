@@ -34,12 +34,13 @@ downloading or analyzing configurations.
 
 ## Guided first-run setup
 
-The first import walks you through naming the imported baseline strategy and manually placing its
-cards into three groups:
+The first import walks you through naming the imported baseline strategy. First enter a name, a
+one-sentence play plan, and a declared profile, then select **Add strategy alternative**. You can then
+place the cards into three groups:
 
 - **Core** — the shared cards every configuration keeps. The fixed command zone is separate from Core.
 - **Strategy (the first alternative)** — the cards specific to that named game plan.
-- **Linked Mana Support** — the mana base tied to that specific strategy, since a different plan can
+- **Mana Support** — the mana base tied to that specific strategy, since a different plan can
   need a different manabase.
 
 From there you create additional alternatives (2-4 total, each a manually curated, equal-card-count
@@ -98,17 +99,19 @@ Compile also reports:
 
 ## Per-configuration analysis
 
-Once alternatives are balanced, run analysis to see what it actually changes, compared against
+Once alternatives are balanced, select **Analyze mana base** to see what it actually changes, compared against
 the Mana Base results and the December 2026 Commander assessment. The assessment shows the bracket
 floor, which cards are Game Changers, their total, and the Permanent Fast Mana count. Deck Modules
 does not check two-card combos, so the bracket floor is provisional and a full check may raise it.
 
 - **Mana-base analysis** — land count against the configuration’s target and color-source shortfalls,
-  using the same calculations as the Mana Base page.
+  using the same calculations as the Mana Base page. It also shows overall health, ramp sources, and
+  hard-to-cast cards.
 - **Interaction by module** — how many interaction cards each module contributes when Deck Modules
   can identify their source. Commander assessment totals cover the entire configuration.
 - **Comparison table** — compare two analyzed configurations side by side for land-count changes, per-color
-  source changes when both have source data, and each module’s interaction count. If one has not been analyzed,
+  source changes when both have source data, and each module’s interaction count.
+  It also compares the land target gap, ramp sources, hard-to-cast cards, and health. If one has not been analyzed,
   the page asks you to `Analyse <name> first.` Every metric is tracked as present, absent, or unchanged;
   missing metrics read as "Not analysed" rather than zero.
 
@@ -118,7 +121,7 @@ analysis, or opening-hand simulation.
 
 ## Hand off to Mana Base
 
-From a compiled, analyzed configuration, one link opens the full Mana Base report already populated
+From an analyzed configuration, one link opens the full Mana Base report already populated
 with that configuration's decklist — no re-resolution, no manual copy/paste. That handoff link is
 short-lived (minutes, not a saved or shareable link): once it expires, following it lands on the
 ordinary empty Mana Base form with a notice instead of an error.
@@ -126,7 +129,8 @@ ordinary empty Mana Base form with a notice instead of an error.
 ## Download and copy
 
 Copy or download the selected configuration's complete list alongside its IN/OUT/reset swap
-checklist, ready to paste back into Moxfield or Archidekt. Both include a legality section when
+checklist. The text includes headings and swap lines, so paste it into your AI, or copy only the card
+lines into Moxfield or Archidekt. Both include a legality section when
 applicable, with findings and notices (including unverified cards), verified clearance or a statement
 that lookup was turned off. Download checks legality again before producing the file; Copy uses the
 current report. If the downloaded result differs, a notice tells you to compile again to update the

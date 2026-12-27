@@ -14,11 +14,13 @@ The cEDH Meta Gap page (`/cedh-meta-gap`) generates a structured AI workflow for
 Paste a public Moxfield or Archidekt URL, or paste Moxfield, Archidekt, or MTG Arena deck export text directly. You can optionally override the commander name. The page then queries EDH Top 16 using:
 
 - Time period
-- Sort by (`TOP` or `NEW`)
+- Sort by (**Top Performing** or **Recent**)
 - Minimum event size
 - Maximum standing
 
-The service parses the submitted deck, removes sideboard and maybeboard cards, resolves the commander, fetches matching EDH Top 16 entries, and sorts them according to **Sort by**. `TOP` shows the best finishes first, breaking ties by higher win rate and then newer tournament date. `NEW` shows the newest tournaments first.
+The defaults are one year, **Top Performing**, events of 50 or more players, and no standing limit. Loosen them if no decks match.
+
+The service parses the submitted deck, removes sideboard and maybeboard cards, resolves the commander, fetches matching EDH Top 16 entries, and sorts them according to **Sort by**. **Top Performing** shows the best finishes first, breaking ties by higher win rate and then newer tournament date. **Recent** shows the newest tournaments first.
 
 ## Step 2 — Generate Meta-Gap Prompt
 
@@ -41,7 +43,7 @@ Your AI is instructed to:
 
 On a full four-deck comparison, ChatGPT sometimes breaks the reply into parts, offers to "continue," or claims the response is too large to finish. A fully-populated `meta_gap` object is only a few kilobytes and comfortably fits one response — the prompt now tells the AI this directly, but if it still balks:
 
-- Reply: **"Output only the complete `meta_gap` JSON in a single response — skip the prose, one short sentence per justification."** The same tip is shown on the page beside the generated prompt.
+- Reply: **"Output only the meta_gap JSON in a single response — skip the prose, keep each justification to one short sentence."** The same tip is shown on the page beside the generated prompt.
 - If it still resists, add: **"That is incorrect — the JSON is only a few KB. Cap each list to its top 8 entries and return it now."**
 - Or shrink the input: select fewer reference decks in Step 2. Fewer lists means a smaller answer.
 - **Do not** paste a partial or split response into Step 3. The page needs one complete `meta_gap` object and cannot merge parts — a truncated block is rejected as invalid JSON. Get the whole block in ChatGPT first, then paste once.

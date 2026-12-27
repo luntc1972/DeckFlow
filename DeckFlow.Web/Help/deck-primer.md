@@ -20,7 +20,7 @@ Choose an **Input method**:
 - **Paste text** — paste exported deck text (Moxfield bulk-editor output, Archidekt export, MTG Arena export, or plain text).
 - **Use public deck URL** — paste a public Moxfield or Archidekt deck URL (for example `https://moxfield.com/decks/…` or `https://archidekt.com/decks/…`).
 
-The deck is parsed and resolved. The parsed deck must contain a Commander entry. The chosen input method round-trips with the form, so it survives refreshes and step navigation.
+The deck is parsed and resolved. DeckFlow uses the card in the **Commander** section as your commander. If there is no Commander section, it uses the first card in the list without checking that it can be a commander, so mark your commander or list it first. The chosen input method round-trips with the form, so it survives refreshes and step navigation.
 
 ## Step 2 — Choose bracket, AI platform, and sections
 
@@ -35,7 +35,7 @@ Configure the primer:
 
 Sections are grouped into five collapsible groups — **Identity**, **Combos**, **Gameplay**, **Matchups**, and **Maintenance** — with checkboxes for each section and a running "selected" count per group. Each section has a short "What this adds" note describing what good AI output for that part looks like.
 
-The available sections depend on the bracket and **cEDH intent**. Some are **Unlimited with cEDH intent only** (for example a cEDH-metagame matchup section), and some are available outside cEDH (for example battlecruiser-politics guidance). The list updates as you change the bracket or intent. If you leave the section choices alone, a sensible preset for the selected bracket is used.
+The available sections depend on the bracket and **cEDH intent**. Some are **Unlimited with cEDH intent only** (for example a cEDH-metagame matchup section), and some are available outside cEDH (for example battlecruiser-politics guidance). The list updates as you change the bracket or intent. If you leave the section choices alone, a sensible preset for the selected bracket is used. Your browser remembers the sections you pick for each bracket.
 
 A Primer packet records the ruleset ID. Legacy packets with a cEDH target and no saved intent setting restore with cEDH intent when the target resolves to Unlimited. Other restored tiers clear that setting. If an uploaded packet shows a ruleset warning, regenerate the primer to enable copying the saved prompt.
 
@@ -44,15 +44,15 @@ Click **Generate Primer** to build the prompt. When building, DeckFlow:
 - Loads and parses the deck and resolves the commander.
 - Queries the **Commander Spellbook** API for verified combos and near-combos in the list.
 - For Unlimited with cEDH intent, pulls current archetype names from **EDH Top 16** for the matchup targets.
-- Counts matching rows for ramp, draw, tutors, and interaction from the commander's category data to ground the deck summary.
+- Counts matching rows for ramp, draw, tutors, and interaction from the commander's category data to ground the prompt.
 
 ## Step 3 — Generate and copy the prompt
 
 Step 3 shows three things:
 
 - **Suggested chat title** — for example `Deck Name | Deck Primer`. Rename your AI conversation to this before pasting, so the primer is easy to find later. A copy button is provided.
-- **Deck summary** — mainboard/maybeboard/sideboard counts, commander, bracket and format, and the ramp/draw/tutor/interaction breakdown when it could be grounded.
-- **Primer prompt** — the prompt to paste into your AI, with a copy button and an approximate size (for example `~2.5 KB`). If the prompt is large enough to risk exceeding the platform's paste limit, a caution appears suggesting you trim sections or paste in parts.
+- **Deck summary** — deck name, format, commander, main deck and commander card counts, possible includes (maybeboard and sideboard together), and target bracket.
+- **Primer prompt** — the prompt to paste into your AI, with a copy button and an approximate size (for example `~2.5 KB`). When Gemini is selected and the prompt is over 32 KB, a caution suggests trimming sections or pasting in parts.
 
 Copy the prompt into the selected AI chat. The ChatGPT prompt requests a single fenced `markdown` block. The Claude and Gemini prompts request readable Markdown. Each asks for the selected sections in order. With **Moxfield-style rich** or **Full cEDH primer** selected, the prompt also asks for a table of contents, callout boxes, collapsible combo lines, tables, and ASCII/markdown visuals.
 
