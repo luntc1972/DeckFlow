@@ -1366,6 +1366,84 @@ public sealed class CutLabRoleAssignerTests
         Assert.DoesNotContain("wincons", roles);
     }
 
+    [Theory]
+    [InlineData("Alandra, Sky Dreamer", "Legendary Creature — Merfolk Wizard", "Whenever you draw your second card each turn, create a 2/2 blue Drake creature token with flying.\nWhenever you draw your fifth card each turn, Alandra and Drakes you control each get +X/+X until end of turn, where X is the number of cards in your hand.")]
+    [InlineData("Aurelia, the Law Above", "Legendary Creature — Angel", "Flying, vigilance, haste\nWhenever a player attacks with three or more creatures, you draw a card.\nWhenever a player attacks with five or more creatures, Aurelia deals 3 damage to each of your opponents and you gain 3 life.")]
+    [InlineData("Black Vise", "Artifact", "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is the number of cards in their hand minus 4.")]
+    [InlineData("Broodwarden", "Creature — Eldrazi Drone", "Eldrazi Spawn creatures you control get +2/+1.")]
+    [InlineData("Champions from Beyond", "Enchantment", "When this enchantment enters, create X 1/1 colorless Hero creature tokens.\nLight Party — Whenever you attack with four or more creatures, scry 2, then draw a card.\nFull Party — Whenever you attack with eight or more creatures, those creatures get +4/+4 until end of turn.")]
+    [InlineData("Death Cloud", "Sorcery", "Each player loses X life, discards X cards, sacrifices X creatures of their choice, then sacrifices X lands of their choice.")]
+    [InlineData("Flameblade Angel", "Creature — Angel", "Flying\nWhenever a source an opponent controls deals damage to you or a permanent you control, you may have this creature deal 1 damage to that source's controller.")]
+    [InlineData("Keranos, God of Storms", "Legendary Enchantment Creature — God", "Indestructible\nAs long as your devotion to blue and red is less than seven, Keranos isn't a creature.\nReveal the first card you draw on each of your turns. Whenever you reveal a land card this way, draw a card. Whenever you reveal a nonland card this way, Keranos deals 3 damage to any target.")]
+    [InlineData("Ob Nixilis, Unshackled", "Legendary Creature — Demon", "Flying, trample\nWhenever an opponent searches their library, that player sacrifices a creature of their choice and loses 10 life.\nWhenever another creature dies, put a +1/+1 counter on Ob Nixilis.")]
+    [InlineData("Overwhelming Stampede", "Sorcery", "Until end of turn, creatures you control gain trample and get +X/+X, where X is the greatest power among creatures you control.")]
+    [InlineData("Raggadragga, Goreguts Boss", "Legendary Creature — Human Boar", "Each creature you control with a mana ability gets +2/+2.\nWhenever a creature you control with a mana ability attacks, untap it.\nWhenever you cast a spell, if at least seven mana was spent to cast it, untap target creature. It gets +7/+7 and gains trample until end of turn.")]
+    [InlineData("The Rack", "Artifact", "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand.")]
+    [InlineData("Triumph of the Hordes", "Sorcery", "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)")]
+    [InlineData("Vaan, Street Thief", "Legendary Creature — Human Scout", "Whenever one or more Scouts, Pirates, and/or Rogues you control deal combat damage to a player, exile the top card of that player's library. You may cast it. If you don't, create a Treasure token.\nWhenever you cast a spell you don't own, put a +1/+1 counter on each Scout, Pirate, and Rogue you control.")]
+    public void AssignRoles_PayoffAddExceptions_HavePayoffsWithoutTags(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.Single(roles, role => role == "payoffs");
+        Assert.DoesNotContain("other", roles);
+
+        if (name == "Keranos, God of Storms")
+        {
+            Assert.Contains("draw", roles);
+            Assert.Contains("engines", roles);
+
+            IReadOnlyList<string> withStax = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), ["stax"], ManabaseMode.Casual);
+            Assert.Equal(["draw", "engines", "payoffs", "stax"],
+                withStax.Where(role => role is "draw" or "engines" or "payoffs" or "stax"));
+        }
+    }
+
+    [Theory]
+    [InlineData("Armageddon Clock", "Artifact", "At the beginning of your upkeep, put a doom counter on this artifact.\nAt the beginning of your draw step, this artifact deals damage equal to the number of doom counters on it to each player.\n{4}: Remove a doom counter from this artifact. Any player may activate this ability but only during any upkeep step.")]
+    [InlineData("Bellowing Mauler", "Creature — Ogre Warrior", "At the beginning of your end step, each player loses 4 life unless they sacrifice a nontoken creature of their choice.")]
+    [InlineData("Blood Tyrant", "Creature — Vampire", "Flying, trample\nAt the beginning of your upkeep, each player loses 1 life. Put a +1/+1 counter on this creature for each 1 life lost this way.\nWhenever a player loses the game, put five +1/+1 counters on this creature.")]
+    [InlineData("Coalhauler Swine", "Creature — Boar Beast", "Whenever this creature is dealt damage, it deals that much damage to each player.")]
+    [InlineData("Descent into Avernus", "Enchantment", "At the beginning of your upkeep, put two descent counters on this enchantment. Then each player creates X Treasure tokens and this enchantment deals X damage to each player, where X is the number of descent counters on this enchantment.")]
+    [InlineData("Desolation", "Enchantment", "At the beginning of each end step, each player who tapped a land for mana this turn sacrifices a land of their choice. This enchantment deals 2 damage to each player who sacrificed a Plains this way.")]
+    [InlineData("Rumbling Slum", "Creature — Elemental", "At the beginning of your upkeep, this creature deals 1 damage to each player.")]
+    [InlineData("Shadowheart, Sharran Cleric", "Legendary Creature — Human Elf Cleric", "Deathtouch\nSpecialize {2}. Activate only if a player has 13 or less life.\nAt the beginning of your end step, Shadowheart deals 1 damage to each player.")]
+    [InlineData("Spawn of Mayhem", "Creature — Demon", "Spectacle {1}{B}{B} (You may cast this spell for its spectacle cost rather than its mana cost if an opponent lost life this turn.)\nFlying, trample\nAt the beginning of your upkeep, this creature deals 1 damage to each player. Then if you have 10 or less life, put a +1/+1 counter on this creature.")]
+    [InlineData("Triskaidekaphobia", "Enchantment", "At the beginning of your upkeep, choose one —\n• Each player with exactly 13 life loses the game, then each player gains 1 life.\n• Each player with exactly 13 life loses the game, then each player loses 1 life.")]
+    public void AssignRoles_PayoffRemoveExceptions_HaveNoPayoffsEvenWithFinisherTag(string name, string typeLine, string oracle)
+    {
+        CardFact fact = Fact(name, typeLine, oracle);
+        IReadOnlyList<string> untagged = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+        string[] tags = name == "Desolation" ? ["finisher", "stax"] : ["finisher"];
+        IReadOnlyList<string> tagged = CutLabRoleAssigner.AssignRoles(fact, tags, ManabaseMode.Casual);
+
+        Assert.DoesNotContain("payoffs", untagged);
+        Assert.DoesNotContain("payoffs", tagged);
+        Assert.Contains("payoffs", CutLabRoleAssigner.AssignRoles(fact with { Name = "Renamed Card" }, ["finisher"], ManabaseMode.Casual));
+
+        switch (name)
+        {
+            case "Descent into Avernus":
+                Assert.Contains("ramp", untagged);
+                break;
+            case "Desolation":
+                Assert.Contains("stax", tagged);
+                break;
+            case "Rumbling Slum":
+                Assert.Equal(["other"], untagged);
+                break;
+        }
+    }
+
+    [Fact]
+    public void AssignRoles_PayoffException_UsesCardName()
+    {
+        CardFact fact = Fact("Black Vise", "Artifact", "Flying");
+
+        Assert.Equal(["payoffs"], CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual));
+        Assert.Equal(["other"], CutLabRoleAssigner.AssignRoles(fact with { Name = "Renamed Black Vise" }, [], ManabaseMode.Casual));
+    }
+
     private static CardFact Fact(string name, string typeLine, string? oracle = null) => new()
     {
         Name = name,

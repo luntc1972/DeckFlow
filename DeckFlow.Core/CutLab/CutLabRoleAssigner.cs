@@ -5,8 +5,8 @@ using DeckFlow.Core.Manabase;
 namespace DeckFlow.Core.CutLab;
 
 /// <summary>
-/// Assigns each pool card to zero or more of Cut Lab's ten structural role keys using only the
-/// existing role and deck-stat classifiers. This taxonomy is wider than <see cref="PlanRole"/>:
+/// Assigns each pool card to Cut Lab roles using role and deck-stat classifiers and card-specific
+/// exceptions. This taxonomy is wider than <see cref="PlanRole"/>:
 /// lands, ramp, and filler draw still matter for slot competition even though
 /// <see cref="PlanRoleClassifier"/> deliberately excludes them from plan-presence roles, and Cut
 /// Lab intentionally splits interaction more finely than the shared <see cref="PlanRole"/>
@@ -15,18 +15,21 @@ namespace DeckFlow.Core.CutLab;
 /// </summary>
 public static partial class CutLabRoleAssigner
 {
+    // Keep exception placement consistent with the order of the rules in AssignRoles.
     private static readonly string[] RoleKeys =
     [
         CutLabRoleKeys.Lands,
         CutLabRoleKeys.Ramp,
         CutLabRoleKeys.Draw,
+        CutLabRoleKeys.Tutor,
         CutLabRoleKeys.InteractionTargeted,
         CutLabRoleKeys.InteractionMass,
         CutLabRoleKeys.Protection,
         CutLabRoleKeys.Engines,
         CutLabRoleKeys.Payoffs,
         CutLabRoleKeys.Wincons,
-        CutLabRoleKeys.Tutor,
+        CutLabRoleKeys.Recursion,
+        CutLabRoleKeys.Stax,
     ];
 
     // Shared primary-type order used both for UI grouping and deterministic service-side ranking.
@@ -212,6 +215,13 @@ public static partial class CutLabRoleAssigner
             assigned.Add(CutLabRoleKeys.Stax);
         }
 
+        if (CutLabRoleExceptions.TryGet(fact.Name, out var exception))
+        {
+            assigned.RemoveAll(role => exception.Remove.Contains(role));
+            assigned.AddRange(exception.Add.Except(assigned, StringComparer.Ordinal));
+            assigned.Sort((left, right) => Array.IndexOf(RoleKeys, left).CompareTo(Array.IndexOf(RoleKeys, right)));
+        }
+
         if (assigned.Count == 0)
         {
             assigned.Add(CutLabRoleKeys.Residual);
@@ -219,6 +229,9 @@ public static partial class CutLabRoleAssigner
 
         return assigned;
     }
+
+    internal static bool IsAssignableExceptionRole(string? role)
+        => role is not null && role != CutLabRoleKeys.Lands && RoleKeys.Contains(role);
 
     private static bool HasSharedPayoff(string typeLine, string oracle, IReadOnlyList<string> categories, ManabaseMode mode, bool payoffMerit)
     {

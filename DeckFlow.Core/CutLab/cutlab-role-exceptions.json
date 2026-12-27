@@ -1,0 +1,194 @@
+[
+  {
+    "name": "Alandra, Sky Dreamer",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Rewards extra draws with Drakes and a boost based on hand size."
+  },
+  {
+    "name": "Armageddon Clock",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Deals increasing damage to every player, including you."
+  },
+  {
+    "name": "Aurelia, the Law Above",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Turns large attacks into damage to each opponent."
+  },
+  {
+    "name": "Bellowing Mauler",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Makes every player sacrifice a nontoken creature or lose 4 life."
+  },
+  {
+    "name": "Black Vise",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Repeatedly damages an opponent for keeping a large hand."
+  },
+  {
+    "name": "Blood Tyrant",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Drains every player, including you, as it grows."
+  },
+  {
+    "name": "Broodwarden",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Gives your Eldrazi Spawn +2/+1."
+  },
+  {
+    "name": "Champions from Beyond",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Gives a large attacking team +4/+4."
+  },
+  {
+    "name": "Coalhauler Swine",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Reflects damage to every player, including you."
+  },
+  {
+    "name": "Death Cloud",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Scales life loss and resource denial with the mana spent."
+  },
+  {
+    "name": "Descent into Avernus",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Gives Treasure and deals damage to every player."
+  },
+  {
+    "name": "Desolation",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Punishes every player who taps a land, including you, and damages those who sacrifice a Plains."
+  },
+  {
+    "name": "Flameblade Angel",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Deals damage back to opponents who damage you or your permanents."
+  },
+  {
+    "name": "Keranos, God of Storms",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Turns nonland reveals into repeatable damage to any target."
+  },
+  {
+    "name": "Ob Nixilis, Unshackled",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Makes opponents lose 10 life when they search and grows when creatures die."
+  },
+  {
+    "name": "Overwhelming Stampede",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Gives the team trample and a boost based on your greatest creature power."
+  },
+  {
+    "name": "Raggadragga, Goreguts Boss",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Buffs mana creatures and turns expensive spells into a large trample boost."
+  },
+  {
+    "name": "Rumbling Slum",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Deals 1 damage to every player, including you."
+  },
+  {
+    "name": "Shadowheart, Sharran Cleric",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Deals 1 damage to every player, including you."
+  },
+  {
+    "name": "Spawn of Mayhem",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Deals 1 damage to every player, including you."
+  },
+  {
+    "name": "The Rack",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Repeatedly damages an opponent for keeping a small hand."
+  },
+  {
+    "name": "Triskaidekaphobia",
+    "add": [],
+    "remove": [
+      "payoffs"
+    ],
+    "reason": "Makes any player at exactly 13 life lose, including you."
+  },
+  {
+    "name": "Triumph of the Hordes",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Gives the team trample and infect for a lethal poison attack."
+  },
+  {
+    "name": "Vaan, Street Thief",
+    "add": [
+      "payoffs"
+    ],
+    "remove": [],
+    "reason": "Grows your Scouts, Pirates, and Rogues when you cast cards you do not own."
+  }
+]
