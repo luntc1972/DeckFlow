@@ -80,6 +80,41 @@ public sealed class DeckSyncViewRenderTests
         Assert.DoesNotContain("id=\"swap-output\"", html, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(SyncDirection.MoxfieldToArchidekt)]
+    [InlineData(SyncDirection.ArchidektToMoxfield)]
+    [InlineData(SyncDirection.MoxfieldToMoxfield)]
+    [InlineData(SyncDirection.ArchidektToArchidekt)]
+    public async Task PrintingConflicts_RenderTargetPrintingBeforeSourcePrinting(SyncDirection direction)
+    {
+        var source = new DeckEntry
+        {
+            Name = "Sol Ring",
+            NormalizedName = "sol ring",
+            Quantity = 1,
+            Board = "mainboard",
+            SetCode = "CMM",
+            CollectorNumber = "396",
+        };
+        var target = source with { SetCode = "C21", CollectorNumber = "263" };
+        var conflict = new PrintingConflict
+        {
+            CardName = source.Name,
+            ArchidektVersion = target,
+            MoxfieldVersion = source,
+        };
+        string html = await RenderAsync(new DeckDiffViewModel
+        {
+            Request = new DeckDiffRequest { Direction = direction },
+            Diff = new DeckDiff([], [], [], [conflict]),
+        });
+
+        var row = Regex.Match(html,
+            @"<tbody id=""deck-sync-conflicts-body"">\s*<tr>\s*<td>Sol Ring</td>\s*<td>([^<]*)</td>\s*<td>([^<]*)</td>");
+        Assert.True(row.Success, "Expected a Sol Ring conflict row with two printing cells.");
+        Assert.Equal(new[] { "(C21) 263", "(CMM) 396" }, new[] { row.Groups[1].Value, row.Groups[2].Value });
+    }
+
     private static async Task<string> RenderAsync(DeckDiffViewModel model)
     {
         var services = new ServiceCollection();

@@ -17,8 +17,6 @@
     var leftIsSource = direction is SyncDirection.MoxfieldToArchidekt or SyncDirection.MoxfieldToMoxfield;
     var sourceName = leftIsSource ? leftSystem : rightSystem;
     var targetName = leftIsSource ? rightSystem : leftSystem;
-    var targetUsesArchidektVersion = direction == SyncDirection.MoxfieldToArchidekt;
-    targetUsesArchidektVersion = string.Equals(targetName, "Archidekt", StringComparison.OrdinalIgnoreCase);
     var sourceLabelKind = string.Equals(sourceName, "Archidekt", StringComparison.OrdinalIgnoreCase) ? "categories" : "tags";
     var targetLabelKind = string.Equals(targetName, "Archidekt", StringComparison.OrdinalIgnoreCase) ? "categories" : "tags";
     ViewData["Title"] = "Sync MTG Decks Between Archidekt & Moxfield";
@@ -234,21 +232,14 @@
             {
                 foreach (var conflict in Model.Diff.PrintingConflicts)
                 {
+                    // Historical field names: Moxfield means source, Archidekt means target.
                     var archidektCategorySuffix = string.IsNullOrWhiteSpace(conflict.ArchidektVersion.Category)
                         ? string.Empty
                         : $" [{conflict.ArchidektVersion.Category}]";
                     <tr>
                         <td>@conflict.CardName</td>
-                        @if (targetUsesArchidektVersion)
-                        {
-                            <td>(@conflict.ArchidektVersion.SetCode) @conflict.ArchidektVersion.CollectorNumber@archidektCategorySuffix</td>
-                            <td>(@conflict.MoxfieldVersion.SetCode) @conflict.MoxfieldVersion.CollectorNumber</td>
-                        }
-                        else
-                        {
-                            <td>(@conflict.MoxfieldVersion.SetCode) @conflict.MoxfieldVersion.CollectorNumber</td>
-                            <td>(@conflict.ArchidektVersion.SetCode) @conflict.ArchidektVersion.CollectorNumber@archidektCategorySuffix</td>
-                        }
+                        <td>(@conflict.ArchidektVersion.SetCode) @conflict.ArchidektVersion.CollectorNumber@archidektCategorySuffix</td>
+                        <td>(@conflict.MoxfieldVersion.SetCode) @conflict.MoxfieldVersion.CollectorNumber</td>
                         <td class="choice-cell">
                             <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.KeepArchidekt" checked /> @targetName</label>
                             <label><input type="radio" name="Resolutions[@conflict.CardName]" value="@PrintingChoice.UseMoxfield" /> @sourceName</label>

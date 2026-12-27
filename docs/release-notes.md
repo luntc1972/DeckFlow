@@ -12,6 +12,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Ramp counts:** Farseek, Nature's Lore, Three Visits and other cards that put a land onto the battlefield by searching for a land type now count as ramp in the role tally and in Manabase. Decks running them show more ramp and may get a slightly lower land recommendation.
 - **Deck Sync:** The swap checklist now appears after you choose printings. Before, it showed only in browsers with JavaScript turned off. A new comparison hides the old checklist.
 - **Deck Sync:** Comparisons and exports now leave out Archidekt maybeboard cards, as they already did for Moxfield. This also applies to the CLI `diff` tool and the deckbuilding agent.
+- **Deck Sync:** The Printing Conflicts table now shows each printing under the right deck. Before, Archidekt-to-Moxfield and same-site comparisons could show printings in the wrong column.
 - **Mana Base:** The downloaded analysis now uses the commander you picked when a deck has more than one candidate.
 - **Cut Lab:** After a card quantity change, the lands summary now shows the same cEDH land target as the page. Conditional rituals such as Songs of the Damned, Rain of Filth and Culling the Weak previously lowered only the summary target by up to half a land each.
 - **Cut Lab:** **Start over** in the results toolbar now clears the saved intake form. Previously the pasted deck came back on the fresh page.
