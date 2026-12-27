@@ -103,11 +103,8 @@ public static class CutLabFloorDefaults
                 commanderValue = commanderFloor;
             }
 
-            // Why: the bracket bands are prescriptive product opinion, while commander p25 is
-            // descriptive of what people actually build; max() is the reconciliation. At brackets 4-5,
-            // all 124 of 124 adopting payoffs commanders sit below the band, so a literal priority
-            // chain would delete that guardrail outright. Both numbers stay visible because they answer
-            // different questions.
+            // Use the higher minimum so the commander baseline can raise the bracket minimum.
+            // Keep both values visible so users can see which one set the default.
             int effectiveDefault = Math.Max(bracketValue, commanderValue ?? 0);
             int planDelta = planDeltas[role];
             effectiveDefault = Math.Clamp(effectiveDefault + planDelta, 0, CutLabFloorPolicy.MaxFloor);
@@ -163,26 +160,42 @@ public static class CutLabFloorDefaults
         return resolved;
     }
 
-    /// <summary>[ASSUMED] Unsigned product constants for non-lands, non-ramp, non-draw role floors.</summary>
-    /// <remarks>User-adjustable via FLOOR-02; chosen during planning and awaiting product sign-off.</remarks>
+    /// <summary>Returns the targeted-interaction 25th percentile for the mapped old-scale row.</summary>
+    internal static int GetDefaultInteractionTargetedFloor(int oldBandRow) => oldBandRow switch
+    {
+        2 or 3 or 4 => 9,
+        _ => 11,
+    };
+
+    /// <summary>Returns the mass-interaction median for the mapped old-scale row.</summary>
+    internal static int GetDefaultInteractionMassFloor(int oldBandRow) => oldBandRow switch
+    {
+        2 or 3 or 4 => 1,
+        _ => 0,
+    };
+
+    /// <summary>Returns the built-in role minimum for the mapped old-scale row.</summary>
+    /// <remarks>
+    /// Most interaction, protection, engine, and win-condition minimums use the 25th percentile
+    /// of 35,209 decks in brackets 2–5 whose owners set a bracket, measured on 2026-12-26
+    /// using the pre-December-2026 bracket scale.
+    /// Mass interaction uses the median because its 25th percentile is zero.
+    /// For row 2 win conditions, the owner chose a minimum of 2 where the 25th percentile is 1,
+    /// so the redundant finisher finding (minimum + 3) still starts at 5.
+    /// </remarks>
     private static int GetBracketBand(string role, int oldBandRow)
     {
         return role switch
         {
-            // Why: the split preserves the shipped interaction budget while biasing higher brackets toward targeted answers.
-            "interaction-targeted" => CutLabFloorPolicy.GetDefaultInteractionTargetedFloor(oldBandRow),
-            // Why: sweepers matter at every bracket, but the default demand flattens once decks optimize around narrower answers.
-            "interaction-mass" => CutLabFloorPolicy.GetDefaultInteractionMassFloor(oldBandRow),
+            "interaction-targeted" => GetDefaultInteractionTargetedFloor(oldBandRow),
+            "interaction-mass" => GetDefaultInteractionMassFloor(oldBandRow),
             // Why: tutors are user-configurable but have no default demand.
             "tutor" => 0,
-            // Why: protection scales with combo pressure but stays below interaction because it is narrower.
-            "protection" => oldBandRow switch { 2 => 2, 3 => 3, 4 => 4, _ => 5 },
-            // Why: engine density rises through optimized play, then flattens because engines self-sustain.
-            "engines" => oldBandRow switch { 2 => 4, 3 => 5, 4 => 6, _ => 6 },
-            // Why: payoffs track engines so plans have enough closers without overloading dead finishers.
+            "protection" => 1,
+            "engines" => oldBandRow switch { 2 or 3 or 4 => 5, _ => 4 },
+            // Retain the existing product values pending the payoff label fix.
             "payoffs" => oldBandRow switch { 2 => 4, 3 => 5, 4 => 6, _ => 6 },
-            // Why: most decks need only a small number of true wins even as optimization increases.
-            "wincons" => oldBandRow switch { 2 => 2, 3 => 2, 4 => 3, _ => 3 },
+            "wincons" => oldBandRow switch { 2 or 3 => 2, 4 => 4, _ => 7 },
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unsupported Cut Lab role key."),
         };
     }

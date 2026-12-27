@@ -136,10 +136,16 @@ public static class CutLabFloorPolicy
         int? declaredBracket = bracketOverride ?? state.Intent.Bracket;
         var (tier, cedhIntent, _) = ResolveBracket(declaredBracket, state.Intent.PlayExperience);
         var (oldBandRow, _) = ManabaseBaselineRowMapper.Map(tier, cedhIntent, ManabaseBaselineScale.Old);
-        int targetedDefault = GetDefaultInteractionTargetedFloor(oldBandRow);
-        int massDefault = GetDefaultInteractionMassFloor(oldBandRow);
-        int totalDefault = targetedDefault + massDefault;
-        int migratedTargeted = (int)Math.Round((double)legacyInteraction.Floor * targetedDefault / totalDefault, MidpointRounding.AwayFromZero);
+        // Preserve the original split for saved merged interaction overrides.
+        var (targetedWeight, massWeight) = oldBandRow switch
+        {
+            2 => (4, 2),
+            3 => (5, 3),
+            4 => (7, 3),
+            _ => (9, 3),
+        };
+        int totalWeight = targetedWeight + massWeight;
+        int migratedTargeted = (int)Math.Round((double)legacyInteraction.Floor * targetedWeight / totalWeight, MidpointRounding.AwayFromZero);
         int migratedMass = legacyInteraction.Floor - migratedTargeted;
 
         List<CutLabRoleFloor> migrated = [];
@@ -212,28 +218,5 @@ public static class CutLabFloorPolicy
         }
 
         return (ManabaseModeDefaults.GetFallbackTier(mode), cedhIntent, true);
-    }
-
-    /// <summary>Returns the default targeted-interaction floor for the mapped old-scale row.</summary>
-    internal static int GetDefaultInteractionTargetedFloor(int oldBandRow)
-    {
-        return oldBandRow switch
-        {
-            2 => 4,
-            3 => 5,
-            4 => 7,
-            _ => 9,
-        };
-    }
-
-    internal static int GetDefaultInteractionMassFloor(int oldBandRow)
-    {
-        return oldBandRow switch
-        {
-            2 => 2,
-            3 => 3,
-            4 => 3,
-            _ => 3,
-        };
     }
 }

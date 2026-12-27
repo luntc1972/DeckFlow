@@ -35,9 +35,9 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             [
                 Card("Focused Commander", quantity: 1, isCommander: true, isLocked: true, typeLine: "Legendary Creature"),
                 Card("Arcane Signet", quantity: 1),
-                Card("Counterspell", quantity: 7, isLocked: true),
-                Card("Wincon Sorcery", quantity: 4, isLocked: true),
-                Card("Basic Filler", quantity: 89, isLocked: true),
+                Card("Counterspell", quantity: 9, isLocked: true),
+                Card("Wincon Sorcery", quantity: 5, isLocked: true),
+                Card("Basic Filler", quantity: 86, isLocked: true),
             ]);
         FakeAnalysisContextBuilder analysisBuilder = new();
         CutLabApiController controller = CreateApiController(analysisBuilder);
@@ -58,7 +58,7 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
 
         CutLabDecideFindingDto targetedWeakFloor = Assert.Single(
             WeakFloorItems(payload.Patch.StructuralFindings),
-            item => item.Lead.Contains("Targeted removal is at 7 against a floor of 7", StringComparison.Ordinal));
+            item => item.Lead.Contains("Targeted removal is at 9 against a floor of 9", StringComparison.Ordinal));
         Assert.Equal(["Counterspell"], targetedWeakFloor.Evidence);
 
         CutLabLockedOvershootAdvisoryDto advisory = Assert.IsType<CutLabLockedOvershootAdvisoryDto>(payload.Patch.LockedOvershootAdvisory);
@@ -74,9 +74,9 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             [
                 Card("Focused Commander", quantity: 1, isCommander: true, isLocked: true, typeLine: "Legendary Creature"),
                 Card("Arcane Signet", quantity: 1),
-                Card("Counterspell", quantity: 7, isLocked: true),
-                Card("Wincon Sorcery", quantity: 4, isLocked: true),
-                Card("Basic Filler", quantity: 89, isLocked: true),
+                Card("Counterspell", quantity: 9, isLocked: true),
+                Card("Wincon Sorcery", quantity: 5, isLocked: true),
+                Card("Basic Filler", quantity: 86, isLocked: true),
             ]);
         FakeAnalysisContextBuilder analysisBuilder = new();
         CutLabState afterState = CutLabDecisionApplier.Apply(state, "Arcane Signet", CutLabDecideAction.Accept, CutLabCutRoundEngine.Round1Key);
@@ -113,9 +113,9 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
                 Card("Focused Commander", quantity: 1, isCommander: true, isLocked: true, typeLine: "Legendary Creature"),
                 Card("Arcane Signet", quantity: 1),
                 Card("Counterspell", quantity: 11, isLocked: true),
-                Card("Wincon Sorcery", quantity: 3, isLocked: true),
+                Card("Wincon Sorcery", quantity: 4, isLocked: true),
                 Card("Forest", quantity: 36, isLocked: true, typeLine: "Basic Land - Forest"),
-                Card("Basic Filler", quantity: 49, isLocked: true),
+                Card("Basic Filler", quantity: 48, isLocked: true),
             ],
             roleFloors:
             [
@@ -146,7 +146,7 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
         IReadOnlyList<CutLabDecideFindingDto> weakFloorItems = WeakFloorItems(payload.Patch.StructuralFindings);
         Assert.Contains(weakFloorItems, item => item.Lead.Contains("Targeted removal is at 11 against a floor of 11", StringComparison.Ordinal));
         Assert.Contains(weakFloorItems, item => item.Lead.Contains($"You have no ramp cards yet; the suggested floor is {expectedFloors["ramp"]}.", StringComparison.Ordinal));
-        Assert.Contains(weakFloorItems, item => item.Lead.Contains("floor of 3", StringComparison.Ordinal));
+        Assert.Contains(weakFloorItems, item => item.Lead.Contains("Win conditions is at 4 against a floor of 4", StringComparison.Ordinal));
         Assert.Contains(weakFloorItems, item => item.Lead.Contains("Lands is at 36 against a floor of 36", StringComparison.Ordinal));
     }
 
@@ -158,9 +158,9 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             [
                 Card("Focused Commander", quantity: 1, isCommander: true, isLocked: true, typeLine: "Legendary Creature"),
                 Card("Arcane Signet", quantity: 1),
-                Card("Counterspell", quantity: 7, isLocked: true),
-                Card("Wincon Sorcery", quantity: 4, isLocked: true),
-                Card("Basic Filler", quantity: 89, isLocked: true),
+                Card("Counterspell", quantity: 9, isLocked: true),
+                Card("Wincon Sorcery", quantity: 5, isLocked: true),
+                Card("Basic Filler", quantity: 86, isLocked: true),
             ]);
         FakeAnalysisContextBuilder analysisBuilder = new();
         CutLabState afterState = CutLabDecisionApplier.Apply(state, "Arcane Signet", CutLabDecideAction.Accept, CutLabCutRoundEngine.Round1Key);
@@ -207,9 +207,9 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             pool:
             [
                 Card("Focused Commander", quantity: 1, isCommander: true, isLocked: true, typeLine: "Legendary Creature"),
-                Card("Counterspell", quantity: 7),
-                Card("Wincon Sorcery", quantity: 4),
-                Card("Basic Filler", quantity: 89, isLocked: true),
+                Card("Counterspell", quantity: 9),
+                Card("Wincon Sorcery", quantity: 5),
+                Card("Basic Filler", quantity: 86, isLocked: true),
             ],
             decisions:
             [
@@ -238,10 +238,10 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             pool:
             [
                 Card("Focused Commander", quantity: 1, isCommander: true, isLocked: true, typeLine: "Legendary Creature"),
-                Card("Counterspell", quantity: 7, isLocked: true),
-                Card("Wincon Sorcery", quantity: 4, isLocked: true),
+                Card("Counterspell", quantity: 9, isLocked: true),
+                Card("Wincon Sorcery", quantity: 5, isLocked: true),
                 Card("Arcane Signet", quantity: 1),
-                Card("Basic Filler", quantity: 89, isLocked: true),
+                Card("Basic Filler", quantity: 86, isLocked: true),
             ],
             decisions:
             [
