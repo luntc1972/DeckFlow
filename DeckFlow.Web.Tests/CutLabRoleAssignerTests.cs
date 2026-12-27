@@ -1229,6 +1229,55 @@ public sealed class CutLabRoleAssignerTests
     }
 
     [Theory]
+    [InlineData("Craterhoof Behemoth", "Creature — Beast", "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.")]
+    [InlineData("Moonshaker Cavalry", "Creature — Spirit Knight", "Flying\nWhen this creature enters, creatures you control gain flying and get +X/+X until end of turn, where X is the number of creatures you control.")]
+    [InlineData("Craterclaw Colossus", "Artifact Creature — Beast Construct", "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+0 until end of turn, where X is the number of artifacts you control.")]
+    [InlineData("Praetorhoof Behemoth", "Creature — Phyrexian Praetor Beast", "Haste\nWhen Praetorhoof Behemoth enters the battlefield, you may search your library and reveal any number of Praetors from among cards in your library and hand. Creatures you control gain trample and get +X/+X until end of turn, where X is the number of Praetors you have showing from among your hand, library, battlefield, and graveyard. Then shuffle.")]
+    [InlineData("Overwhelming Victory", "Instant — Lesson", "Overwhelming Victory deals 5 damage to target creature. Each creature you control gains trample and gets +X/+0 until end of turn, where X is the amount of excess damage dealt this way.")]
+    [InlineData("Tromp the Domains", "Sorcery", "Domain — Until end of turn, creatures you control gain trample and get +1/+1 for each basic land type among lands you control.")]
+    [InlineData("Haldir, Lórien Lieutenant", "Legendary Creature — Elf Soldier", "Haldir enters with X +1/+1 counters on it.\nVigilance\n{5}{G}: Until end of turn, other Elves you control gain vigilance and get +1/+1 for each +1/+1 counter on Haldir.")]
+    [InlineData("List Rally", "Sorcery", "Creatures you control gain flying, vigilance, and trample and get +2/+2 until end of turn.")]
+    [InlineData("Trailing Comma Rally", "Sorcery", "Creatures you control gain trample, and get +2/+2 until end of turn.")]
+    [InlineData("Trailing Comma List Rally", "Sorcery", "Creatures you control gain trample, haste, and get +2/+2 until end of turn.")]
+    [InlineData("Future Keyword Rally", "Sorcery", "Creatures you control gain futurekeyword and get +2/+2 until end of turn.")]
+    [InlineData("Protected Rally", "Sorcery", "Creatures you control gain first strike, lifelink, and protection from red and get +2/+2 until end of turn.")]
+    public void AssignRoles_TeamPumpThatGrantsAbilityWithNoCategories_HasPayoff(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.Single(roles, role => role == "payoffs");
+        Assert.DoesNotContain("other", roles);
+    }
+
+    [Theory]
+    [InlineData("Dragon Throne of Tarkir", "Legendary Artifact — Equipment", "Equipped creature has defender and \"{2}, {T}: Other creatures you control gain trample and get +X/+X until end of turn, where X is this creature's power.\"\nEquip {3}")]
+    [InlineData("Elspeth, Undaunted Hero", "Legendary Planeswalker — Elspeth", "+2: Put a +1/+1 counter on each of up to two target creatures.\n−2: Search your library and/or graveyard for a card named Sunlit Hoplite and put it onto the battlefield. If you search your library this way, shuffle.\n−8: Until end of turn, creatures you control gain flying and get +X/+X, where X is your devotion to white.")]
+    [InlineData("Mirkwood Channeler", "Creature — Elf Druid", "At the beginning of combat on your turn, target Elf you control gains trample and gets +X/+X until end of turn, where X is the number of Forests you control.")]
+    [InlineData("Small Rally", "Sorcery", "Creatures you control gain trample and get +1/+1 until end of turn.")]
+    [InlineData("Commander Rally", "Sorcery", "Commanders you control gain trample and get +3/+3 until end of turn.")]
+    [InlineData("Split Rally", "Sorcery", "Creatures you control gain haste and target creature gets +3/+3 until end of turn.")]
+    [InlineData("Second Subject Rally", "Sorcery", "Creatures you control gain haste and target creature gains trample and gets +3/+3 until end of turn.")]
+    [InlineData("Comma Subject Rally", "Sorcery", "Creatures you control gain haste, and target creature gains trample and gets +3/+3 until end of turn.")]
+    [InlineData("Lost Flight Rally", "Sorcery", "Creatures you control gain haste and target creature loses flying and gets +3/+3 until end of turn.")]
+    [InlineData("Dragon Change Rally", "Sorcery", "Creatures you control gain haste and target creature becomes a Dragon and gets +3/+3 until end of turn.")]
+    [InlineData("Untapped Self Rally", "Sorcery", "Creatures you control gain haste and this creature untaps and gets +3/+3 until end of turn.")]
+    [InlineData("Compulsory Attack Rally", "Sorcery", "Creatures you control have vigilance and this creature attacks each combat and gets +3/+3.")]
+    [InlineData("Untapped Equipment Rally", "Sorcery", "Creatures you control gain haste and equipped creature untaps and gets +3/+3 until end of turn.")]
+    [InlineData("Commander Untap Rally", "Sorcery", "Creatures you control gain haste and your commander untaps and gets +3/+3 until end of turn.")]
+    [InlineData("Temporary Haste Rally", "Sorcery", "Creatures you control gain haste until end of turn and your commander untaps and gets +3/+3 until end of turn.")]
+    [InlineData("Krenko Untap Rally", "Sorcery", "Creatures you control gain haste, and Krenko untaps and gets +3/+3 until end of turn.")]
+    [InlineData("Krenko Attack Rally", "Sorcery", "Creatures you control have vigilance and Krenko attacks each combat and gets +3/+3.")]
+    [InlineData("Grounded Goblin Rally", "Sorcery", "Creatures you control gain haste and each Goblin loses flying and gets +3/+3 until end of turn.")]
+    [InlineData("Single Untap Rally", "Sorcery", "Creatures you control gain haste and one of them untaps and gets +3/+3 until end of turn.")]
+    [InlineData("Goblin Untap Rally", "Sorcery", "Creatures you control gain haste and Goblins untap and get +2/+2 until end of turn.")]
+    public void AssignRoles_NonPayoffPumpThatGrantsAbilityWithNoCategories_HasNoPayoff(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.DoesNotContain("payoffs", roles);
+    }
+
+    [Theory]
     [InlineData("Triumph of the Hordes", "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)")]
     [InlineData("Time Warp", "Target player takes an extra turn after this one.")]
     public void AssignRoles_SorceryWithFinisherCategory_HasPayoff(string name, string oracle)
