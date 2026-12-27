@@ -16,7 +16,7 @@ For a blue Commander deck in `deck.txt` that contains Negate and does not contai
 dotnet run --project DeckFlow.CLI -- tool swap-test --knowledge-source local --deck deck.txt --swap "Negate > Counterspell"
 ```
 
-Set `MTG_DATA_DIR` to your CLI data directory or pass `--data-dir <directory>`. Use `--deck -` for a pasted list on standard input. A semicolon joins changes you want to try together. Repeat `--swap` for alternatives. The defaults are bracket 4 and seed 1. Use `--no-ai-cards` to ignore saved card readings.
+Set `MTG_DATA_DIR` to your CLI data directory or pass `--data-dir <directory>`. Use `--deck -` for a pasted list on standard input. A semicolon joins changes you want to try together. Repeat `--swap` for alternatives. You can cut several copies of a basic land in one swap. The defaults are bracket 4 and seed 1. Use `--no-ai-cards` to ignore saved card readings.
 
 Pass `--swaps-file swaps.json` to add alternatives and keep cards, or to correct how the report counts interaction. File alternatives follow the ones on the command line. Each top-level key is optional.
 
@@ -51,7 +51,7 @@ For faster swaps, the reason also shows how much speed each side adds compared w
 | --- | --- |
 | Change | The result favors the swap and the measured trade-offs support it. |
 | Faster, your call | The deck wins sooner, with a trade-off for you to weigh. |
-| Your call | The trade-offs matter more than a clear speed gain. |
+| Your call | The trade-offs matter more than a clear speed gain. If a swap loses interaction with no clear speed change, the report names what you lose. |
 | No real difference | The comparison found no meaningful change. |
 | Worse | The result favors keeping the current cards. |
 | Can't tell | Missing or uncertain card information makes the result hard to trust. If the swap involves a combo the simulator cannot win with, the report shows the chance of seeing all its pieces, with and without tutors. |

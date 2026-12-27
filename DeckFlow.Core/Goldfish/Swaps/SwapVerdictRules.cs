@@ -103,9 +103,16 @@ public static class SwapVerdictRules
                     ? (SwapVerdict.FasterYourCall, "The swap wins sooner more often, with a tradeoff.")
                     : (SwapVerdict.Change, "The swap wins sooner more often.");
 
-            return cards.Any(HasUnreadNonInteraction)
-                ? (SwapVerdict.CannotTell, "Unread text could change the result.")
-                : (SwapVerdict.NoRealDifference, "The tests found no clear difference in win speed.");
+            if (cards.Any(HasUnreadNonInteraction))
+                return (SwapVerdict.CannotTell, "Unread text could change the result.");
+
+            if (outgoing.Length > 0)
+            {
+                string lost = SwapReason.JoinDescriptions(uncovered.Select(SwapReason.InteractionLost).ToArray());
+                return (SwapVerdict.YourCall, $"The deck loses {lost}, with no clear speed gain.");
+            }
+
+            return (SwapVerdict.NoRealDifference, "The tests found no clear difference in win speed.");
         }
     }
 

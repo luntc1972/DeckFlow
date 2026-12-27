@@ -147,6 +147,11 @@ internal static class SwapTestText
         {
             text.AppendLine($"  {string.Join(" + ", combo.CardNames)}: {combo.Reason}");
         }
+
+        foreach (var combo in trust.AddedSkippedCombos)
+        {
+            text.AppendLine($"  Added in {combo.Variant}: {string.Join(" + ", combo.CardNames)}: {combo.Reason}");
+        }
     }
 
     private static void AppendDetails(StringBuilder text, string label, IReadOnlyList<string> details)

@@ -34,6 +34,8 @@ public static partial class InteractionReader
         bool instantSpeed = fact.IsInstantSpeed;
         double? landAbilityManaValue = null;
         bool overload = false;
+        bool unlimitedCounter = false;
+        var counterLimits = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
         IReadOnlyList<ScryfallFaceData> faces = entry.Card.CardFaces is { Count: > 0 } cardFaces
             ? cardFaces
@@ -64,11 +66,17 @@ public static partial class InteractionReader
                 overload |= clause.StartsWith("Overload ", StringComparison.OrdinalIgnoreCase);
                 bool interacts = (jobs & InteractionJob.ProtectOwn) != 0
                     && DeckStatClassifier.IsProtectionCard(string.Empty, clause);
-                if (CounterPattern().IsMatch(clause))
+                foreach (Match counter in CounterPattern().Matches(clause))
                 {
                     jobs |= InteractionJob.StopSpell;
                     hits |= InteractionTarget.Spell;
                     interacts = true;
+                    string limit = string.Join(" ", new[] { counter.Groups["before"].Value, counter.Groups["after"].Value }
+                        .Where(part => part.Length > 0));
+                    if (limit.Length == 0)
+                        unlimitedCounter = true;
+                    else
+                        counterLimits.Add(limit);
                 }
 
                 foreach (Match effect in RemovalPattern().Matches(clause))
@@ -103,7 +111,8 @@ public static partial class InteractionReader
                 Match activation = ActivatedAbilityPattern().Match(clause);
                 if (activation.Success)
                 {
-                    instantSpeed |= !clause.Contains("only as a sorcery", StringComparison.OrdinalIgnoreCase);
+                    instantSpeed |= !LoyaltyCostPattern().IsMatch(activation.Groups["cost"].Value.Trim())
+                        && !clause.Contains("only as a sorcery", StringComparison.OrdinalIgnoreCase);
                     if (isLand)
                     {
                         double cost = ManaCostParser.Parse(activation.Groups["cost"].Value).ManaValue;
@@ -129,13 +138,20 @@ public static partial class InteractionReader
 
         return jobs == InteractionJob.None ? null
             : new InteractionCard(fact.Name, jobs, hits, landAbilityManaValue ?? fact.ManaValue, canBeFree, instantSpeed, reusable,
-                ownerCorrection.HasValue);
+                ownerCorrection.HasValue)
+            {
+                CounterLimit = ownerCorrection.HasValue || unlimitedCounter || counterLimits.Count == 0
+                    ? null
+                    : string.Join("\n", counterLimits),
+            };
     }
 
     /// <summary>Checks whether the replacement preserves every job, target, and interaction advantage.</summary>
     public static bool Covers(InteractionCard replacement, InteractionCard original) =>
         (replacement.Jobs & original.Jobs) == original.Jobs
         && (replacement.Hits & original.Hits) == original.Hits
+        && (replacement.CounterLimit is null || !original.Jobs.HasFlag(InteractionJob.StopSpell)
+            || string.Equals(replacement.CounterLimit, original.CounterLimit, StringComparison.OrdinalIgnoreCase))
         && replacement.ManaValue <= original.ManaValue
         && (!original.CanBeFree || replacement.CanBeFree)
         && (!original.InstantSpeed || replacement.InstantSpeed)
@@ -182,25 +198,31 @@ public static partial class InteractionReader
     private static InteractionTarget ReadPermanentTypes(string target)
     {
         InteractionTarget hits = InteractionTarget.None;
+        InteractionTarget excluded = InteractionTarget.None;
+        bool includesPermanents = false;
         foreach (Match word in PermanentTypePattern().Matches(target))
         {
-            hits |= word.Value.ToLowerInvariant().TrimEnd('s') switch
+            string type = word.Groups["type"].Value.ToLowerInvariant().TrimEnd('s');
+            includesPermanents |= type == "permanent";
+            var flag = type switch
             {
                 "creature" => InteractionTarget.Creature,
                 "artifact" => InteractionTarget.Artifact,
                 "enchantment" => InteractionTarget.Enchantment,
                 "planeswalker" => InteractionTarget.Planeswalker,
                 "land" => InteractionTarget.Land,
-                "nonland permanent" => Nonland,
-                "permanent" => Nonland | InteractionTarget.Land,
                 _ => InteractionTarget.None
             };
+            if (word.Groups["non"].Success)
+                excluded |= flag;
+            else
+                hits |= flag;
         }
 
-        return hits;
+        return includesPermanents ? hits | ((Nonland | InteractionTarget.Land) & ~excluded) : hits;
     }
 
-    [GeneratedRegex(@"\bcounter " + Count + @"(?:target (?:(?!\b(?:unless|if)\b)[^.;:\n])*?\bspells?\b|that spell\b)", Options)]
+    [GeneratedRegex(@"\bcounter " + Count + @"(?:target (?:(?<before>(?:(?!\b(?:unless|if)\b)[^.;:\n])+?) )?spells?\b(?: (?<after>(?:with|without|that|from|cast|unless|if)\b[^.;:\n]*?)(?=,|$|[.;:\n]))?|that spell\b)", Options)]
     private static partial Regex CounterPattern();
 
     // Bound target descriptions to the affected objects so a later effect cannot lend its types.
@@ -224,7 +246,7 @@ public static partial class InteractionReader
     [GeneratedRegex(@"\bspells?$", Options)]
     private static partial Regex SpellTargetPattern();
 
-    [GeneratedRegex(@"\b(?:nonland permanents?|permanents?|creatures?|artifacts?|enchantments?|planeswalkers?|lands?)\b", Options)]
+    [GeneratedRegex(@"\b(?<non>non)?(?<type>permanents?|creatures?|artifacts?|enchantments?|planeswalkers?|lands?)\b", Options)]
     private static partial Regex PermanentTypePattern();
 
     [GeneratedRegex(@"\b(?:cast (?:this spell|this card|it) without paying its mana cost|you may (?:pay \{0\}|[^{.\n]*?) rather than pay (?:this spell's|its) mana cost)\b|^evoke[—–-]\s*exile [^\n]+ from your hand\b", Options | RegexOptions.Multiline)]
@@ -239,6 +261,9 @@ public static partial class InteractionReader
 
     [GeneratedRegex(@"^(?!(?:when|whenever|at)\b)(?<cost>[^:]+):", Options)]
     private static partial Regex ActivatedAbilityPattern();
+
+    [GeneratedRegex(@"^(?:[+−-][0-9]+|0|X)$", Options)]
+    private static partial Regex LoyaltyCostPattern();
 
     [GeneratedRegex(@"^(?:at the beginning|whenever)\b", Options)]
     private static partial Regex RepeatableTriggerPattern();

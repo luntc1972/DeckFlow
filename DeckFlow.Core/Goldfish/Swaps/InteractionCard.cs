@@ -10,4 +10,8 @@ namespace DeckFlow.Core.Goldfish.Swaps;
 /// <param name="Reusable">Whether a permanent can repeat one of its interaction abilities.</param>
 /// <param name="FromOwner">Whether the jobs and hits were supplied by the owner.</param>
 public sealed record InteractionCard(string Name, InteractionJob Jobs, InteractionTarget Hits,
-    double ManaValue, bool CanBeFree, bool InstantSpeed, bool Reusable, bool FromOwner);
+    double ManaValue, bool CanBeFree, bool InstantSpeed, bool Reusable, bool FromOwner)
+{
+    /// <summary>The restriction on countering spells, or null when unrestricted.</summary>
+    public string? CounterLimit { get; init; }
+}

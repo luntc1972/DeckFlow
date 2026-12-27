@@ -80,18 +80,17 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             .SelectMany(entry => entry.Card.ColorIdentity ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var incomingFallbacks = new Dictionary<string, ScryfallCardData?>(StringComparer.OrdinalIgnoreCase);
         var variantIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var positionsByName = Enumerable.Range(0, entries.Count)
+            .ToLookup(position => entries[position].Card.Name, StringComparer.OrdinalIgnoreCase);
         var variants = new List<(string Id, List<CardSwap> Swaps, IReadOnlyList<DeckCardEntry> Entries)>();
         foreach (var variant in request.Variants)
         {
-            var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var added = new HashSet<string>(deckNames, StringComparer.OrdinalIgnoreCase);
-            var replacements = new Dictionary<int, ScryfallCardData>();
+            var replacements = new Dictionary<int, List<ScryfallCardData>>();
             var swaps = new List<CardSwap>();
             foreach (var swap in variant)
             {
                 string outName = ResolveDeckName(swap.Out);
-                int position = entries.FindLastIndex(entry =>
-                    string.Equals(entry.Card.Name, outName, StringComparison.OrdinalIgnoreCase));
                 if (entries.Any(entry => entry.IsCommander &&
                     string.Equals(entry.Card.Name, outName, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -121,9 +120,14 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                     continue;
                 }
 
-                if (!removed.Add(outName))
+                var positions = positionsByName[outName];
+                int position = positions.Reverse().FirstOrDefault(entryIndex =>
+                    (replacements.GetValueOrDefault(entryIndex)?.Count ?? 0) < entries[entryIndex].Quantity, -1);
+                int priorCuts = positions.Sum(entryIndex => replacements.GetValueOrDefault(entryIndex)?.Count ?? 0);
+                if (position < 0 || (priorCuts > 0 && !CardGroundingRules.IsBasicLandTypeLine(entries[position].Card.TypeLine)))
                 {
-                    throw new InvalidOperationException($"Card '{outName}' is removed twice in one variant.");
+                    string count = priorCuts == 1 ? "twice" : $"{priorCuts + 1} times";
+                    throw new InvalidOperationException($"Card '{outName}' is removed {count} in one variant.");
                 }
 
                 if (keep.Contains(outName))
@@ -141,7 +145,13 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                     throw new InvalidOperationException($"Card '{incoming.Name}' is outside the commanders' color identity.");
                 }
 
-                replacements.Add(position, incoming);
+                if (!replacements.TryGetValue(position, out var copies))
+                {
+                    copies = [];
+                    replacements.Add(position, copies);
+                }
+
+                copies.Add(incoming);
             }
 
             string id = string.Join("; ", swaps.Select(swap => $"{swap.Out} > {swap.In}"));
@@ -172,7 +182,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         new() { Name = name, NormalizedName = CardNormalizer.Normalize(name), Board = "mainboard", Quantity = 1 };
 
     private static IReadOnlyList<DeckCardEntry> ApplyReplacements(IReadOnlyList<DeckCardEntry> entries,
-        IReadOnlyDictionary<int, ScryfallCardData> replacements)
+        IReadOnlyDictionary<int, List<ScryfallCardData>> replacements)
     {
         if (replacements.Count == 0)
         {
@@ -189,13 +199,16 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                 continue;
             }
 
-            // Replacing the last copy keeps every other card in its original shuffle position.
-            if (entry.Quantity > 1)
+            // Cuts consume copies from the end, so write replacements in reverse cut order.
+            if (entry.Quantity > incoming.Count)
             {
-                updated.Add(entry with { Quantity = entry.Quantity - 1 });
+                updated.Add(entry with { Quantity = entry.Quantity - incoming.Count });
             }
 
-            updated.Add(entry with { Card = incoming, Quantity = 1 });
+            for (int copy = incoming.Count - 1; copy >= 0; copy--)
+            {
+                updated.Add(entry with { Card = incoming[copy], Quantity = 1 });
+            }
         }
 
         return updated;

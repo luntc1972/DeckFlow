@@ -39,6 +39,8 @@ internal static class GoldfishComboBuilder
         ["infinite mana of any colour"] = ColoredMana,
     };
 
+    internal const string TooManyCardsReason = "more than four cards";
+
     private static readonly Regex SymbolMana = new(
         @"^infinite (?<symbols>(?:\{[WUBRGC]\}\s*)+) mana$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -53,7 +55,7 @@ internal static class GoldfishComboBuilder
                 !string.IsNullOrWhiteSpace(name) && index.TryResolve(name, out var card) ? card!.Name : name).ToArray();
             string? reason = combo.HasTemplatePieces || names.Length == 0 || names.Any(string.IsNullOrWhiteSpace)
                 ? "needs a card that is not named"
-                : names.Length > 4 ? "more than four cards"
+                : names.Length > 4 ? TooManyCardsReason
                 : names.Any(name => !deckNames.Contains(name) || !index.TryResolve(name, out _)) ? "a piece is not in the deck"
                 : null;
             return (Names: names, Reason: reason, Results: combo.Results);

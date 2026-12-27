@@ -132,19 +132,8 @@ internal static class SwapReason
 
         foreach (var removed in uncovered)
         {
-            var jobs = Targets.Where(target => removed.Hits.HasFlag(target.Target))
-                .Select(target => target.Label).ToList();
-            if (removed.Jobs.HasFlag(InteractionJob.ClearBoard))
-                jobs.Add("board wipes");
-            if (removed.Jobs.HasFlag(InteractionJob.ProtectOwn))
-                jobs.Add("protection");
-            var description = jobs.Count switch
-            {
-                0 => "interaction",
-                1 => jobs[0],
-                _ => $"{string.Join(", ", jobs.Take(jobs.Count - 1))} and {jobs[^1]}",
-            };
-            yield return $"{char.ToUpperInvariant(description[0])}{description[1..]} from {removed.Name}.";
+            string description = InteractionLost(removed);
+            yield return $"{char.ToUpperInvariant(description[0])}{description[1..]}.";
         }
 
         foreach (var card in evidence.Out.Where(card => card.UnreadLines.Count > 0))
@@ -185,6 +174,26 @@ internal static class SwapReason
         (InteractionTarget.Land, "land removal"),
         (InteractionTarget.Spell, "counterspells")
     ];
+
+    internal static string InteractionLost(InteractionCard removed)
+    {
+        var jobs = Targets.Where(target => removed.Hits.HasFlag(target.Target))
+            .Select(target => target.Label).ToList();
+        if (removed.Jobs.HasFlag(InteractionJob.ClearBoard))
+            jobs.Add("board wipes");
+        if (removed.Jobs.HasFlag(InteractionJob.ProtectOwn))
+            jobs.Add("protection");
+        string description = JoinDescriptions(jobs, "interaction");
+
+        return $"{description} from {removed.Name}";
+    }
+
+    internal static string JoinDescriptions(IReadOnlyList<string> descriptions, string empty = "") => descriptions.Count switch
+    {
+        0 => empty,
+        1 => descriptions[0],
+        _ => $"{string.Join(", ", descriptions.Take(descriptions.Count - 1))} and {descriptions[^1]}",
+    };
 
     private static string Unread(SwapCardFacts card) => $"Not read on {card.Name}: {string.Join(" / ", card.UnreadLines)}";
 

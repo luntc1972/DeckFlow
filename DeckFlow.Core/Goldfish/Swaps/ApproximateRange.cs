@@ -19,10 +19,11 @@ internal static class ApproximateRange
             if (effect.Approximation is not { } approximation)
                 return effect;
 
-            if ((high ? approximation.High : approximation.Low) is { } amount)
+            bool useHigh = effect.Kind == GoldfishCard.EffectKind.LifeLoss ? !high : high;
+            if ((useHigh ? approximation.High : approximation.Low) is { } amount)
                 return GoldfishScenarios.ReplaceAmount(effect, approximation, amount);
 
-            decimal factor = high ? 1.5m : 0.5m;
+            decimal factor = useHigh ? 1.5m : 0.5m;
             if (approximation.Chance < 1)
                 return effect with { Approximation = approximation with { Chance = Math.Min(1, approximation.Chance * factor) } };
 

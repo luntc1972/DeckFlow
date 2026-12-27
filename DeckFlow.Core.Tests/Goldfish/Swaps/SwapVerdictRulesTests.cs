@@ -6,6 +6,36 @@ namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 
 public sealed class SwapVerdictRulesTests
 {
+    [Theory]
+    [InlineData(false, "creature removal from Swords to Plowshares")]
+    [InlineData(true, "creature removal from Swords to Plowshares and protection from B")]
+    public void Review01LostInteractionWithoutClearSpeedGainIsYourCall(bool multiple, string lost)
+    {
+        var removal = Removal("Swords to Plowshares", InteractionTarget.Creature);
+        var protection = Card("B") with
+        {
+            Interaction = new("B", InteractionJob.ProtectOwn, InteractionTarget.None, 2, false, true, false, FromOwner: false)
+        };
+        var evidence = Evidence(multiple ? [removal, protection] : [removal], [Card("New")]);
+        var answer = SwapVerdictRules.Decide(evidence);
+
+        Assert.Equal(SwapVerdict.YourCall, answer.Verdict);
+        Assert.Equal($"The deck loses {lost}, with no clear speed gain.",
+            answer.Reasons[0]);
+    }
+
+    [Theory]
+    [InlineData(.02, false, SwapVerdict.FasterYourCall)]
+    [InlineData(-.02, false, SwapVerdict.Worse)]
+    [InlineData(0, true, SwapVerdict.CannotTell)]
+    public void LostInteractionPreservesClearSpeedAndUnreadVerdicts(double gain, bool unread, SwapVerdict expected)
+    {
+        var incoming = unread ? Unread("New") : Card("New");
+        var evidence = Evidence([Removal("Swords to Plowshares", InteractionTarget.Creature)], [incoming], Measurement(gain));
+
+        Assert.Equal(expected, SwapVerdictRules.Decide(evidence).Verdict);
+    }
+
     [Fact]
     public void Rule0SelfSwapOverridesConfirmationAndInteraction()
     {

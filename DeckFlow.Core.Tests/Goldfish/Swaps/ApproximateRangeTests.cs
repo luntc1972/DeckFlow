@@ -8,6 +8,48 @@ namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 public sealed class ApproximateRangeTests
 {
     [Theory]
+    [InlineData(false, 5, 3, 1.5, .6)]
+    [InlineData(true, 1, 1, .5, .2)]
+    public void Review05OwnLifeLossReversesSavedAndFallbackDirections(bool high, int rangeAmount,
+        int fallbackAmount, double perInput, double chance)
+    {
+        AssertLifeLossShift(EffectKind.LifeLoss, high, rangeAmount, fallbackAmount, perInput, chance);
+    }
+
+    [Theory]
+    [InlineData(false, 1, 1, .5, .2)]
+    [InlineData(true, 5, 3, 1.5, .6)]
+    public void OpponentLifeLossKeepsSavedAndFallbackDirections(bool high, int rangeAmount,
+        int fallbackAmount, double perInput, double chance)
+    {
+        AssertLifeLossShift(EffectKind.OpponentLifeLoss, high, rangeAmount, fallbackAmount, perInput, chance);
+    }
+
+    private static void AssertLifeLossShift(EffectKind kind, bool high, int rangeAmount, int fallbackAmount,
+        double perInput, double chance)
+    {
+        Effect Shift(GoldfishApproximation approximation)
+        {
+            var card = Approximate("Drain", approximation) with
+            {
+                Effects = [new(kind, Trigger.Resolution, 2) { Approximation = approximation }]
+            };
+            return ShiftLibrary(card, high);
+        }
+
+        var saved = Shift(new(2, null, 1, .4m, 1, 5));
+        var amount = Shift(new(2, null, 1, 1, null, null));
+        var probability = Shift(new(2, null, 1, .4m, null, null));
+
+        Assert.Equal(rangeAmount, saved.Amount);
+        Assert.Equal((decimal)rangeAmount, saved.Approximation!.Base);
+        Assert.Equal(fallbackAmount, amount.Amount);
+        Assert.Equal((decimal)fallbackAmount, amount.Approximation!.Base);
+        Assert.Equal((decimal)perInput, amount.Approximation.PerInput);
+        Assert.Equal((decimal)chance, probability.Approximation!.Chance);
+    }
+
+    [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 5)]
     public void SavedRangeReplacesBaseOnNamedCommanderOnly(bool high, int amount)

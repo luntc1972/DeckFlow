@@ -11,6 +11,99 @@ public sealed class InteractionReaderTests
         | InteractionTarget.Enchantment | InteractionTarget.Planeswalker;
 
     [Theory]
+    [InlineData("noncreature permanent", InteractionTarget.Creature)]
+    [InlineData("nonartifact permanent", InteractionTarget.Artifact)]
+    [InlineData("nonenchantment permanent", InteractionTarget.Enchantment)]
+    [InlineData("nonplaneswalker permanent", InteractionTarget.Planeswalker)]
+    [InlineData("noncreature, nonland permanent", InteractionTarget.Creature | InteractionTarget.Land)]
+    public void Review04PermanentQualifiersExcludeOnlyNamedTypes(string target, InteractionTarget excluded)
+    {
+        var card = ReadInteraction("Removal", "Instant", $"Destroy target {target}.");
+
+        Assert.Equal((Nonland | InteractionTarget.Land) & ~excluded, card.Hits);
+    }
+
+    [Theory]
+    [InlineData("nonland permanent", Nonland)]
+    [InlineData("noncreature artifact", InteractionTarget.Artifact)]
+    [InlineData("nonblack creature", InteractionTarget.Creature)]
+    public void ExistingPermanentAndExplicitTypeTargetsArePreserved(string target, InteractionTarget expected)
+    {
+        var card = ReadInteraction("Removal", "Instant", $"Destroy target {target}.");
+
+        Assert.Equal(expected, card.Hits);
+    }
+
+    [Theory]
+    [InlineData("+1")]
+    [InlineData("-2")]
+    [InlineData("−2")]
+    [InlineData("0")]
+    [InlineData("X")]
+    public void Review03LoyaltyRemovalIsReusableAtSorcerySpeed(string cost)
+    {
+        var card = ReadInteraction("Walker", "Legendary Planeswalker", $"{cost}: Destroy target creature.");
+
+        Assert.True(card.Reusable);
+        Assert.False(card.InstantSpeed);
+    }
+
+    [Fact]
+    public void OrdinaryActivatedRemovalRemainsInstantSpeedAndReusable()
+    {
+        var card = ReadInteraction("Artifact", "Artifact", "{T}: Destroy target creature.");
+
+        Assert.True(card.InstantSpeed);
+        Assert.True(card.Reusable);
+    }
+
+    [Theory]
+    [InlineData("Counter target noncreature spell.")]
+    [InlineData("Counter target creature spell.")]
+    [InlineData("Counter target spell with mana value 3 or less.")]
+    [InlineData("Counter target spell unless its controller pays {2}.")]
+    public void Review02LimitedCounterCannotCoverUnlimitedCounter(string text)
+    {
+        var limited = ReadInteraction("Limited", "Instant", text);
+        var unlimited = ReadInteraction("Counterspell", "Instant", "Counter target spell.");
+
+        Assert.False(InteractionReader.Covers(limited, unlimited));
+    }
+
+    [Theory]
+    [InlineData("Counter target spell.")]
+    [InlineData("Counter target noncreature spell.")]
+    [InlineData("Counter target noncreature spell. Counter target spell.")]
+    [InlineData("Counter that spell.")]
+    public void UnlimitedOrMatchingCounterCoversLimitedCounter(string text)
+    {
+        var limited = ReadInteraction("Negate", "Instant", "Counter target noncreature spell.");
+
+        Assert.True(InteractionReader.Covers(ReadInteraction("Replacement", "Instant", text), limited));
+    }
+
+    [Theory]
+    [InlineData("Counter target noncreature spell. Counter target spell.", false)]
+    [InlineData("Counter that spell.", false)]
+    [InlineData("Counter target noncreature spell.", true)]
+    public void MixedUnlimitedClausesAndOwnerCorrectionsCoverCounterspell(string text, bool corrected)
+    {
+        var unlimited = ReadInteraction("Counterspell", "Instant", "Counter target spell.");
+        var replacement = ReadInteraction("Replacement", "Instant", text,
+            corrected ? (InteractionJob.StopSpell, InteractionTarget.Spell) : null);
+
+        Assert.True(InteractionReader.Covers(replacement, unlimited));
+    }
+
+    private static InteractionCard ReadInteraction(string name, string type, string oracle,
+        (InteractionJob Jobs, InteractionTarget Hits)? correction = null) =>
+        Assert.IsType<InteractionCard>(InteractionReader.Read(new DeckCardEntry
+        {
+            Card = new() { Name = name, TypeLine = type, OracleText = oracle, ManaCost = "{1}{U}" },
+            Quantity = 1
+        }, [], correction));
+
+    [Theory]
     [InlineData("Swan Song", "Instant", "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.",
         InteractionJob.StopSpell, InteractionTarget.Spell)]
     [InlineData("Swords to Plowshares", "Instant", "Exile target creature. Its controller gains life equal to its power.",

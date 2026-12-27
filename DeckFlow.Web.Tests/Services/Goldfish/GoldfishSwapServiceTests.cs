@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Goldfish.Swaps;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
@@ -14,6 +16,44 @@ namespace DeckFlow.Web.Tests.Services.Goldfish;
 public sealed class GoldfishSwapServiceTests
 {
     private const int IslandCount = 58;
+
+    [Fact]
+    public async Task Review10TwoBasicCutsPreserveLibraryAndContributionPositions()
+    {
+        var result = await new Fixture().PrepareAsync([[new("Island", "Candidate"), new("Island", "Other")]]);
+        var original = result.Current.Deck;
+        var variant = Assert.Single(result.Variants);
+        var expected = original.Library.Select(card => card.Name).ToArray();
+        expected[IslandCount - 1] = "Candidate";
+        expected[IslandCount - 2] = "Other";
+
+        Assert.Equal(expected, variant.Deck.Library.Select(card => card.Name));
+        var baseline = Assert.IsType<GoldfishDeck>(SwapTester.ContributionBaseline(original, ["Island", "Island"]));
+        expected[IslandCount - 1] = "";
+        expected[IslandCount - 2] = "";
+        Assert.Equal(expected, baseline.Library.Select(card => card.Name));
+    }
+
+    [Fact]
+    public async Task Review10RemovingMoreBasicCopiesThanAvailableReportsTheAttemptedCount()
+    {
+        var fixture = new Fixture { BasicCopies = 2 };
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync([[new("Island", "Candidate"), new("Island", "Other"), new("Island", "Front // Back")]]));
+
+        Assert.StartsWith("Card 'Island' is removed ", error.Message);
+        Assert.Contains("3", error.Message.Replace("three", "3", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("in one variant", error.Message);
+    }
+
+    [Fact]
+    public async Task RemovingTheSameSingletonTwiceStillFails()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new Fixture().PrepareAsync([[new("Pièce", "Candidate"), new("Pièce", "Other")]]));
+
+        Assert.Equal("Card 'Pièce' is removed twice in one variant.", error.Message);
+    }
 
     /// <summary>Checks library order when the last copy in a stack is replaced.</summary>
     [Fact]
@@ -248,6 +288,7 @@ public sealed class GoldfishSwapServiceTests
         ];
 
         public CommanderSpellbookResult? Combos { get; init; } = new([], []);
+        public int BasicCopies { get; init; } = IslandCount;
         public bool IncludeUnknown { get; init; }
         public bool IncludeTwoFacedCard { get; init; }
         public ScryfallCard? FallbackCard { get; init; }
@@ -267,7 +308,11 @@ public sealed class GoldfishSwapServiceTests
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
         {
-            List<DeckEntry> entries = [Entry("Commander", board: "commander"), Entry("Island", IslandCount), Entry("Pièce"), Entry("Anchor")];
+            List<DeckEntry> entries = [Entry("Commander", board: "commander"), Entry("Island", BasicCopies), Entry("Pièce"), Entry("Anchor")];
+            if (BasicCopies < IslandCount)
+            {
+                entries.Add(Entry("Mountain", IslandCount - BasicCopies));
+            }
             if (IncludeUnknown)
             {
                 entries.Add(Entry("Unknown"));

@@ -31,8 +31,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         {
             cancellationToken.ThrowIfCancellationRequested();
             var after = interaction.Summarize(variant.Entries, bracket, ownerCorrections);
-            var swaps = variant.Swaps.Where(swap => !string.Equals(swap.Out, swap.In, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            var swaps = ChangedSwaps(variant).ToArray();
             var outgoing = swaps.Select(swap => FindInteraction(before, swap.Out)).OfType<InteractionCard>().ToArray();
             var incoming = swaps.Select(swap => FindInteraction(after, swap.In)).OfType<InteractionCard>().ToArray();
             var candidate = new SwapVariant(variant.Id, variant.Deck)
@@ -56,8 +55,8 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             cancellationToken.ThrowIfCancellationRequested();
             var afterCombos = UnsupportedCombos(variant);
             var afterPieces = afterCombos.SelectMany(combo => combo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var outgoing = variant.Swaps.Select(swap => CardFacts(swap.Out, current, before, beforePieces, afterPieces, targets)).ToArray();
-            var incoming = variant.Swaps.Select(swap => CardFacts(swap.In, variant, after, beforePieces, afterPieces, targets)).ToArray();
+            var outgoing = swaps.Select(swap => CardFacts(swap.Out, current, before, beforePieces, afterPieces, targets)).ToArray();
+            var incoming = swaps.Select(swap => CardFacts(swap.In, variant, after, beforePieces, afterPieces, targets)).ToArray();
 
             result.Confirmed.TryGetValue(variant.Id, out var measured);
             var unfavourable = measured is null ? null : ConfirmUnfavourable(current.Deck, variant, result,
@@ -98,10 +97,11 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
     internal static SwapMeasurement? ConfirmUnfavourable(GoldfishDeck current, PreparedVariant variant,
         SwapTestResult result, int bracket, int seed, int gamesPerBatch, CancellationToken cancellationToken)
     {
+        var swaps = ChangedSwaps(variant).ToArray();
         var highCurrent = ApproximateRange.Shift(current,
-            variant.Swaps.Select(swap => swap.Out).ToHashSet(StringComparer.OrdinalIgnoreCase), high: true);
+            swaps.Select(swap => swap.Out).ToHashSet(StringComparer.OrdinalIgnoreCase), high: true);
         var lowVariant = ApproximateRange.Shift(variant.Deck,
-            variant.Swaps.Select(swap => swap.In).ToHashSet(StringComparer.OrdinalIgnoreCase), high: false);
+            swaps.Select(swap => swap.In).ToHashSet(StringComparer.OrdinalIgnoreCase), high: false);
         // Shift returns the original deck when none of the selected cards has an approximate reading.
         return ReferenceEquals(current, highCurrent) && ReferenceEquals(variant.Deck, lowVariant)
             ? null
@@ -109,8 +109,17 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
                 result.OpponentDelay, bracket, seed, gamesPerBatch, cancellationToken, includeHealth: false);
     }
 
-    private static IReadOnlyList<IReadOnlyList<string>> UnsupportedCombos(PreparedVariant variant) =>
-        variant.SkippedCombos.Where(combo => combo.NoSupportedPayoff).Select(combo => combo.CardNames).ToArray();
+    private static IEnumerable<CardSwap> ChangedSwaps(PreparedVariant variant) =>
+        variant.Swaps.Where(swap => !string.Equals(swap.Out, swap.In, StringComparison.OrdinalIgnoreCase));
+
+    private static IReadOnlyList<IReadOnlyList<string>> UnsupportedCombos(PreparedVariant variant)
+    {
+        var names = variant.Deck.Commanders.Concat(variant.Deck.Library).Select(card => card.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return variant.SkippedCombos.Where(combo => combo.NoSupportedPayoff
+                || (combo.Reason == GoldfishComboBuilder.TooManyCardsReason && combo.CardNames.All(names.Contains)))
+            .Select(combo => combo.CardNames).ToArray();
+    }
 
     private static IReadOnlyList<IReadOnlyList<string>> ExceptCombos(IReadOnlyList<IReadOnlyList<string>> combos,
         IReadOnlyList<IReadOnlyList<string>> other)

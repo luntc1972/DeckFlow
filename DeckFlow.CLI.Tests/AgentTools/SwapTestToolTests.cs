@@ -63,6 +63,50 @@ public sealed class SwapTestToolTests
     }
 
     [Fact]
+    public void Review09TrustReportsOnlyNewSkippedCombosWithTheirVariant()
+    {
+        var commander = new GoldfishCard { Name = "Commander" };
+        var deck = new GoldfishDeck([commander],
+            Enumerable.Repeat(new GoldfishCard { Name = "Island" }, 60).ToArray(), []);
+        var shared = new GoldfishSkippedCombo(["Existing Piece"], "Existing reason.");
+        var added = new GoldfishSkippedCombo(["New Piece", "Partner"], "New payoff reason.");
+        var current = new PreparedVariant("Current", [], [], deck, [shared]);
+        var changed = current with
+        {
+            Id = "Variant with new combo",
+            SkippedCombos = [shared, added]
+        };
+        var unchanged = current with { Id = "Variant with shared combo" };
+        var interaction = new InteractionSummary([], Enum.GetValues<InteractionJob>().ToDictionary(job => job, _ => 0),
+            new Dictionary<InteractionTarget, int>(), 0, 0, new Dictionary<string, int>(), []);
+        PreparedVariant[] variants = [changed, unchanged];
+        var report = new SwapTestReport(8, null, interaction, variants.Select(variant => new SwapTestVariantReport(
+            variant.Id, variant.Swaps, new(SwapVerdict.NotConfirmed, [], [], []), new(0, 0), null, interaction)).ToArray());
+        var data = new SwapTestData(new(current, variants, []), report, 3, 1);
+
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(data,
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var trust = json.RootElement.GetProperty("trustCheck");
+        Assert.Single(trust.GetProperty("skippedCombos").EnumerateArray());
+        var entry = Assert.Single(trust.GetProperty("addedSkippedCombos").EnumerateArray()).GetRawText();
+        Assert.Contains(changed.Id, entry);
+        Assert.Contains("New Piece", entry);
+        Assert.Contains("Partner", entry);
+        Assert.Contains(added.Reason, entry);
+        Assert.DoesNotContain("Existing Piece", entry);
+
+        string packet = SwapTestText.Format(data);
+        Assert.DoesNotContain(unchanged.Id, entry);
+        string trustText = packet[packet.IndexOf("Trust check", StringComparison.Ordinal)..];
+        Assert.Contains(changed.Id, trustText);
+        Assert.Contains("New Piece + Partner", trustText);
+        Assert.Contains(added.Reason, trustText);
+        Assert.DoesNotContain(unchanged.Id, trustText);
+        var currentOnly = new SwapTestData(new(current, [], []), new(8, null, interaction, []), 3, 1);
+        Assert.DoesNotContain(added.Reason, SwapTestText.Format(currentOnly));
+    }
+
+    [Fact]
     public async Task RejectsFortyOneVariantsBeforePreparation()
     {
         var service = new RecordingSwapService();

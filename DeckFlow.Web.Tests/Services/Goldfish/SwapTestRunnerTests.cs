@@ -19,6 +19,110 @@ public sealed class SwapTestRunnerTests
     private static readonly GoldfishCard Commander = new() { Name = "Commander" };
     private static readonly SwapTestRunner Runner = new(new SwapInteractionService(new FloorResolver()));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Review06CompleteFivePieceComboAffectsVerdictAndShowsOdds(bool add)
+    {
+        var piece = new GoldfishCard { Name = "Piece" };
+        var otherPieces = new GoldfishCard[] { new() { Name = "A" }, new() { Name = "B" }, new() { Name = "C" } };
+        var names = new[] { Commander.Name, piece.Name, "A", "B", "C" };
+        var without = List("Without", Blank, add ? null : new CardSwap(piece.Name, Blank.Name));
+        var withPiece = List("With", piece, add ? new CardSwap(Blank.Name, piece.Name) : null);
+        withPiece = withPiece with
+        {
+            Deck = new GoldfishDeck([Commander], [.. otherPieces, .. withPiece.Deck.Library.Skip(3)], []),
+            SkippedCombos = [new GoldfishSkippedCombo(names, "more than four cards")],
+        };
+
+        var report = Assert.Single(Run(add ? without : withPiece, [add ? withPiece : without]).Variants);
+
+        Assert.Equal(SwapVerdict.CannotTell, report.Answer.Verdict);
+        var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
+        Assert.Equal(names, Assert.Single(add ? odds.CombosAdded : odds.CombosRemoved));
+        Assert.Contains((add ? odds.After : odds.Before).Rows, row => row.Natural > 0);
+        Assert.All((add ? odds.Before : odds.After).Rows, row => Assert.Equal(0d, row.Natural));
+    }
+
+    [Theory]
+    [InlineData("more than four cards")]
+    [InlineData("needs a card that is not named")]
+    public void IncompleteOrUnnamedComboDoesNotAffectVerdict(string reason)
+    {
+        var piece = new GoldfishCard { Name = "Piece" };
+        var current = List("Current", Blank);
+        GoldfishCard[] pieces = [piece, new() { Name = "A" }, new() { Name = "B" }, new() { Name = "C" }];
+        var present = reason == "more than four cards" ? pieces[..^1] : pieces;
+        var variant = List("Swap", piece, new CardSwap(Blank.Name, piece.Name)) with
+        {
+            SkippedCombos = [new GoldfishSkippedCombo([Commander.Name, .. pieces.Select(card => card.Name)], reason)],
+            Deck = new GoldfishDeck([Commander], [.. present, .. Enumerable.Repeat(Blank, 60 - present.Length)], []),
+        };
+
+        var report = Assert.Single(Run(current, [variant]).Variants);
+
+        Assert.NotEqual(SwapVerdict.CannotTell, report.Answer.Verdict);
+        Assert.Null(report.ComboOdds);
+    }
+
+    [Theory]
+    [InlineData(false, SwapVerdict.YourCall)]
+    [InlineData(true, SwapVerdict.Change)]
+    public void Review02CounterspellCoverageControlsSwapVerdict(bool upgrade, SwapVerdict expected)
+    {
+        var counterspell = new GoldfishCard { Name = "Counterspell" };
+        var negate = new GoldfishCard { Name = "Negate" };
+        var unrestricted = "Counter target spell.";
+        var restricted = "Counter target noncreature spell.";
+        var outgoing = upgrade ? negate : counterspell;
+        var incoming = upgrade ? counterspell : negate;
+        var current = List("Current", outgoing, oracle: upgrade ? restricted : unrestricted);
+        var variant = List("Swap", incoming, new CardSwap(outgoing.Name, incoming.Name),
+            upgrade ? unrestricted : restricted);
+
+        Assert.Equal(expected, Assert.Single(Run(current, [variant]).Variants).Answer.Verdict);
+    }
+
+    [Fact]
+    public void Review07SelfPairDoesNotChangeVerdictEvidenceOrEstimates()
+    {
+        var self = new GoldfishCard
+        {
+            Name = "Self",
+            IsModelled = true,
+            Lines = [new("Make something.", GoldfishLineStatus.Approximate)],
+            Effects = [new(EffectKind.Draw, Trigger.Resolution, 1) { Approximation = new(1, null, 0, 1, 0, 2) }]
+        };
+        var incoming = new GoldfishCard { Name = "Incoming" };
+        var current = WithSelf(List("Current", Blank));
+        var variant = WithSelf(List("Swap", incoming, new CardSwap(Blank.Name, incoming.Name)));
+        var withSelfPair = variant with
+        {
+            Swaps = [new CardSwap(self.Name, self.Name), .. variant.Swaps]
+        };
+
+        var plainRun = Run(current, [variant]);
+        var plain = Assert.Single(plainRun.Variants);
+        var mixed = Assert.Single(Run(current, [withSelfPair]).Variants);
+        var result = new SwapTestResult(plainRun.HeadlineTurn, plainRun.OpponentDelay,
+            new Dictionary<string, SwapDifference>(), new Dictionary<string, SwapMeasurement>());
+
+        Assert.Equal(withSelfPair.Swaps, mixed.Swaps);
+        Assert.Equal(plain.Answer.Verdict, mixed.Answer.Verdict);
+        Assert.Equal(plain.Answer.Reasons, mixed.Answer.Reasons);
+        Assert.Equal(plain.Answer.GivesUp, mixed.Answer.GivesUp);
+        Assert.Equal(plain.Answer.Notes, mixed.Answer.Notes);
+        Assert.Equal(plain.Screened, mixed.Screened);
+        Assert.Null(SwapTestRunner.ConfirmUnfavourable(current.Deck, withSelfPair, result,
+            Bracket, Seed, GamesPerBatch, default));
+
+        PreparedVariant WithSelf(PreparedVariant list) => list with
+        {
+            Deck = new GoldfishDeck([Commander], [self, .. list.Deck.Library.Skip(1)], []),
+            Entries = [.. list.Entries, new() { Card = new() { Name = self.Name, TypeLine = "Sorcery" }, Quantity = 1 }]
+        };
+    }
+
     [Fact]
     public void SelfSwapHasZeroDifference()
     {
