@@ -542,19 +542,19 @@ public sealed class EdhrecCommanderThemeServiceTests : IDisposable
     public void SelectDefaultThemes_ReturnsAtMostThree()
     {
         IReadOnlyList<CutLabCommanderTheme> themes = [Theme("a", 50), Theme("b", 20), Theme("c", 15), Theme("d", 10), Theme("e", 5)];
-        var selected = EdhrecCommanderThemeService.SelectDefaultThemes(themes);
+        var selected = CutLabPlanThemes.SelectDefaultThemes(themes);
         Assert.Equal(EdhrecCommanderThemeService.PreselectMaximumThemes, selected.Count);
         Assert.True(themes.Count(theme => (double)theme.DeckCount / 100 >= EdhrecCommanderThemeService.PreselectMinimumShare) > selected.Count);
     }
 
     [Fact]
-    public void SelectDefaultThemes_ZeroTotal_ReturnsEmpty() => Assert.Empty(EdhrecCommanderThemeService.SelectDefaultThemes([Theme("a", 0)]));
+    public void SelectDefaultThemes_ZeroTotal_ReturnsEmpty() => Assert.Empty(CutLabPlanThemes.SelectDefaultThemes([Theme("a", 0)]));
 
     [Fact]
     public void SelectDefaultThemes_ExcludesThemesBelowMinimumShare()
     {
         IReadOnlyList<CutLabCommanderTheme> themes = [Theme("a", 95), Theme("b", 4), Theme("c", 1)];
-        var selected = EdhrecCommanderThemeService.SelectDefaultThemes(themes);
+        var selected = CutLabPlanThemes.SelectDefaultThemes(themes);
         Assert.All(selected, theme => Assert.True((double)theme.DeckCount / 100 >= EdhrecCommanderThemeService.PreselectMinimumShare));
         Assert.Equal(["a"], selected.Select(theme => theme.Slug));
     }

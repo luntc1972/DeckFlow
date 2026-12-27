@@ -37,14 +37,14 @@ internal static class AgentDraftLegality
             FaceTexts = card.CardFaces?.Select(face => face.OracleText).ToArray() ?? []
         }).ToArray();
         var knownCommanders = commanderFacts.Select(AgentCommanderPairEligibility.IsKnown).ToArray();
-        Add("commander-not-eligible", commanders.Where((_, index) => knownCommanders[index]
+        Add(AgentDraftLegalityCodes.CommanderNotEligible, commanders.Where((_, index) => knownCommanders[index]
             && (!AgentCommanderPairEligibility.IsEligible(commanderFacts[index])
                 || (commanders.Length == 1 && AgentCommanderPairEligibility.IsBackground(commanderFacts[index])))));
         if (commanders.Length == 2 && knownCommanders.All(known => known)
             && !AgentCommanderPairEligibility.IsCompatible(commanderFacts[0], commanders[0].Name,
                 commanderFacts[1], commanders[1].Name))
         {
-            Add("commander-pair-not-legal", commanders);
+            Add(AgentDraftLegalityCodes.CommanderPairNotLegal, commanders);
         }
 
         var checkedCards = cards.Select(entry =>
@@ -60,31 +60,31 @@ internal static class AgentDraftLegality
                 string.Equals(status, CommanderLegalityStatus.NotLegal, StringComparison.OrdinalIgnoreCase));
         }).ToArray();
 
-        Add("banned-in-commander", checkedCards.Where(entry => entry.Facts?.IsBanned == true && !entry.NotLegal)
+        Add(AgentDraftLegalityCodes.BannedInCommander, checkedCards.Where(entry => entry.Facts?.IsBanned == true && !entry.NotLegal)
             .Select(entry => entry.Card));
-        Add("not-legal-in-commander", checkedCards.Where(entry => entry.Facts is not null && entry.NotLegal)
+        Add(AgentDraftLegalityCodes.NotLegalInCommander, checkedCards.Where(entry => entry.Facts is not null && entry.NotLegal)
             .Select(entry => entry.Card));
 
         if (commanders.All(card => card.ColorIdentity is not null))
         {
             var identity = commanders.SelectMany(card => card.ColorIdentity!).ToHashSet(StringComparer.Ordinal);
-            Add("outside-colour-identity", checkedCards.Where(entry => entry.Facts is not null
+            Add(AgentDraftLegalityCodes.OutsideColourIdentity, checkedCards.Where(entry => entry.Facts is not null
                 && CommanderIdentityCheck.IsWithinCommanderIdentity(entry.Facts.ColorIdentity, identity)
                     == CommanderIdentityCheckResult.Illegal).Select(entry => entry.Card));
         }
 
-        Add("duplicate-cards", checkedCards.Where(entry =>
+        Add(AgentDraftLegalityCodes.DuplicateCards, checkedCards.Where(entry =>
                 entry.Facts?.ExceedsCopyLimit((int)Math.Min(entry.Quantity, int.MaxValue)) == true
                 || (entry.Quantity > int.MaxValue && entry.Facts?.MaxCopies == int.MaxValue))
             .Select(entry => entry.Card));
         if (total != DeckLegality.CommanderDeckSize)
         {
-            warnings.Add(new AgentDraftLegalityWarning { Code = "deck-size", Cards = [], Total = total });
+            warnings.Add(new AgentDraftLegalityWarning { Code = AgentDraftLegalityCodes.DeckSize, Cards = [], Total = total });
         }
 
         var uncheckedCards = checkedCards.Where(entry => entry.Facts is null).Select(entry => entry.Card).ToHashSet();
         uncheckedCards.UnionWith(commanders.Where((_, index) => !knownCommanders[index]));
-        Add("legality-unchecked", cards.Select(entry => entry.Card).Where(uncheckedCards.Contains));
+        Add(AgentDraftLegalityCodes.LegalityUnchecked, cards.Select(entry => entry.Card).Where(uncheckedCards.Contains));
         return warnings;
 
         void Add(string code, IEnumerable<ScryfallCard> affected)

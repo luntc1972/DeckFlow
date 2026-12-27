@@ -1,3 +1,4 @@
+using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 
 namespace DeckFlow.Studio.Models.Agent;
@@ -11,16 +12,16 @@ internal static class AgentDraftLegalityText
         var suffix = remaining > 0 ? $" and {remaining} more" : "";
         return notice.Code switch
         {
-            "commander-not-eligible" when notice.Count == 1 => $"{names} cannot be a commander.",
-            "commander-not-eligible" => $"These cannot be commanders: {names}{suffix}.",
-            "commander-pair-not-legal" when notice.Cards.Count == 2 =>
+            AgentDraftLegalityCodes.CommanderNotEligible when notice.Count == 1 => $"{names} cannot be a commander.",
+            AgentDraftLegalityCodes.CommanderNotEligible => $"These cannot be commanders: {names}{suffix}.",
+            AgentDraftLegalityCodes.CommanderPairNotLegal when notice.Cards.Count == 2 =>
                 $"{notice.Cards[0]} and {notice.Cards[1]} cannot be paired as commanders{suffix}.",
-            "banned-in-commander" => $"Banned in Commander: {names}{suffix}.",
-            "not-legal-in-commander" => $"Not legal in Commander: {names}{suffix}.",
-            "outside-colour-identity" => $"Outside the commanders' color identity: {names}{suffix}.",
-            "duplicate-cards" => $"More than one copy: {names}{suffix}.",
-            "deck-size" => $"This list has {notice.Total} cards including commanders. A Commander deck has 100.",
-            "legality-unchecked" => $"Legality could not be checked for: {names}{suffix}.",
+            AgentDraftLegalityCodes.BannedInCommander => $"Banned in Commander: {names}{suffix}.",
+            AgentDraftLegalityCodes.NotLegalInCommander => $"Not legal in Commander: {names}{suffix}.",
+            AgentDraftLegalityCodes.OutsideColourIdentity => $"Outside the commanders' color identity: {names}{suffix}.",
+            AgentDraftLegalityCodes.DuplicateCards => $"More than one copy: {names}{suffix}.",
+            AgentDraftLegalityCodes.DeckSize => $"This list has {notice.Total} cards including commanders. A Commander deck has 100.",
+            AgentDraftLegalityCodes.LegalityUnchecked => $"Legality could not be checked for: {names}{suffix}.",
             _ => $"A legality check flagged {notice.Count} {(notice.Count == 1 ? "card" : "cards")}."
         };
     }

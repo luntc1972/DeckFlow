@@ -392,7 +392,7 @@
         ? draft.Warnings : [];
 
     private IEnumerable<AgentDraftLegalityNotice> LegalityNotices =>
-        Draft.Import?.Value?.LegalityWarnings.Where(notice => notice.Code != "deck-size" || (Draft.Mode switch
+        Draft.Import?.Value?.LegalityWarnings.Where(notice => notice.Code != AgentDraftLegalityCodes.DeckSize || (Draft.Mode switch
         {
             AgentMode.Build => notice.Total is not < DeckLegality.CommanderDeckSize,
             AgentMode.Trim => notice.Total is not > DeckLegality.CommanderDeckSize,

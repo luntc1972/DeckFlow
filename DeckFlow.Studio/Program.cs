@@ -34,7 +34,7 @@ public partial class Program
         // Why: resolve the data dir + logs dir BEFORE anything can fail so a packaged,
         // double-clicked exe that crashes on startup (e.g. Kestrel port-in-use) still leaves a
         // log file on disk after the console window closes. logs/ sits beside content-kb.db.
-        var studioDataDirectory = ResolveStudioDataDirectory();
+        var studioDataDirectory = StudioDataDirectory.Resolve();
         var logDirectory = Path.Combine(studioDataDirectory, "logs");
         Directory.CreateDirectory(logDirectory);
         var logFilePath = Path.Combine(logDirectory, "studio-.log");
@@ -305,14 +305,5 @@ public partial class Program
     {
         var artifacts = DeckFlow.Web.Services.DeckFlowDatabaseConnectionFactory.ResolveArtifactsPath(contentRoot);
         return Path.Combine(artifacts, "category-knowledge.db");
-    }
-
-    private static string ResolveStudioDataDirectory()
-    {
-        var dataDir = Environment.GetEnvironmentVariable("MTG_DATA_DIR");
-        var root = string.IsNullOrWhiteSpace(dataDir)
-            ? Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "studio")
-            : Path.Combine(dataDir, "studio");
-        return Path.GetFullPath(root);
     }
 }

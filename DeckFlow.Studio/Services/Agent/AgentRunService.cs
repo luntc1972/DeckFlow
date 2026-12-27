@@ -43,7 +43,7 @@ internal sealed class AgentRunService(
         AgentCliTempFolder createdFolder;
         try
         {
-            createdFolder = createTempFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createTempFolder();
+            createdFolder = CreateTempFolder();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -79,20 +79,11 @@ internal sealed class AgentRunService(
             mapped = new(AgentWorkbenchOutcome.ExecutionFailure, null);
         }
 
-        var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
-        var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
-        if (unreadableDraft)
-        {
-            failure = failure with
-            {
-                Sentence = missingSpec
-                    ? $"The agent CLI reply has no data.spec. The CLI is probably older than this Studio. CLI: {run.CliPath}."
-                    : "The agent CLI reply did not contain a readable run spec."
-            };
-        }
-
-        journal.Record(failure);
-        failureLog.Log(invocation, run, failure, runRoot);
+        var failure = RecordCliFailure(invocation, run, parse, mapped, () => unreadableDraft
+            ? missingSpec
+                ? $"The agent CLI reply has no data.spec. The CLI is probably older than this Studio. CLI: {run.CliPath}."
+                : "The agent CLI reply did not contain a readable run spec."
+            : null);
         return mapped.Outcome switch
         {
             AgentWorkbenchOutcome.MalformedInput => AgentWorkbenchResult<AgentRunSpecDraft>.MalformedInput(
@@ -120,7 +111,7 @@ internal sealed class AgentRunService(
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            using var folder = createTempFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createTempFolder();
+            using var folder = CreateTempFolder();
             var spec = AgentWorkbenchSpecJson.SerializeSpec(request.Spec with { RunId = null });
             var budget = AgentWorkbenchSpecJson.SerializeBudget(request.Budget);
             var specPath = await folder.WriteAllTextAsync("run-spec.json", Encoding.UTF8.GetString(spec), cancellationToken);
@@ -153,10 +144,7 @@ internal sealed class AgentRunService(
             }
 
             var mapped = AgentCliOutcomeMapper.Map(parse, run.ExitCode);
-            var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
-            var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
-            journal.Record(failure);
-            failureLog.Log(invocation, run, failure, runRoot);
+            var failure = RecordCliFailure(invocation, run, parse, mapped);
             return new(kind, runId, mapped.Outcome, Message(kind, failure.Sentence), operationId, errorReplyReceived);
         }
         catch (OperationCanceledException exception) when (failureKind == AgentRunInitializationKind.NotCreated &&
@@ -186,6 +174,28 @@ internal sealed class AgentRunService(
         static string Message(AgentRunInitializationKind kind, string sentence) => kind == AgentRunInitializationKind.Unknown
             ? $"Studio could not confirm whether a run was created. {sentence}"
             : sentence;
+    }
+
+    private AgentCliTempFolder CreateTempFolder() =>
+        createTempFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createTempFolder();
+
+    private AgentCliFailure RecordCliFailure(
+        AgentCliInvocation invocation,
+        AgentCliRunResult run,
+        AgentCliEnvelopeParseResult parse,
+        AgentCliMappedOutcome mapped,
+        Func<string?>? getSentence = null)
+    {
+        var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
+        var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
+        if (getSentence?.Invoke() is { } sentence)
+        {
+            failure = failure with { Sentence = sentence };
+        }
+
+        journal.Record(failure);
+        failureLog.Log(invocation, run, failure, runRoot);
+        return failure;
     }
 
     private static (AgentRunInitializationKind Kind, Guid? RunId, bool ErrorReplyReceived) ClassifyInitialization(
@@ -244,12 +254,10 @@ internal sealed class AgentRunService(
             {
                 // Why: Cached settings can identify the run but cannot confirm its deck markers.
                 status = status with { Constraints = fresh ? spec.Constraints : null };
-                cache.Remember(runId, StatusKind, status, stored.ReadAt);
-                readStatus.ClearStale(runId, StatusKind);
+                RememberFresh(runId, StatusKind, status, stored.ReadAt);
                 if (fresh)
                 {
-                    cache.Remember(runId, SettingsKind, spec, settingsReadAt);
-                    readStatus.ClearStale(runId, SettingsKind);
+                    RememberFresh(runId, SettingsKind, spec, settingsReadAt);
                 }
                 else
                 {
@@ -262,15 +270,8 @@ internal sealed class AgentRunService(
             mapped = new(AgentWorkbenchOutcome.ExecutionFailure, null);
         }
 
-        var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
-        var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
-        if (envelope is { Ok: true } && run.ExitCode == 0)
-        {
-            failure = failure with { Sentence = "Studio could not read the run status." };
-        }
-
-        journal.Record(failure);
-        failureLog.Log(invocation, run, failure, runRoot);
+        var failure = RecordCliFailure(invocation, run, parse, mapped, () =>
+            envelope is { Ok: true } && run.ExitCode == 0 ? "Studio could not read the run status." : null);
         if (cache.TryGet<AgentRunStatus>(runId, StatusKind, out _, out var lastReadAt))
         {
             readStatus.MarkStale(runId, StatusKind, lastReadAt);
@@ -315,8 +316,7 @@ internal sealed class AgentRunService(
 
         foreach (var run in listing.Runs)
         {
-            cache.Remember(run.RunId, SummaryKind, run, readAt);
-            readStatus.ClearStale(run.RunId, SummaryKind);
+            RememberFresh(run.RunId, SummaryKind, run, readAt);
         }
 
         var skippedCount = 0;
@@ -403,13 +403,18 @@ internal sealed class AgentRunService(
 
     internal static string RevisionKind(Guid revisionId) => $"revision:{revisionId:D}";
 
+    private void RememberFresh<T>(Guid runId, string kind, T value, DateTimeOffset readAt)
+    {
+        cache.Remember(runId, kind, value, readAt);
+        readStatus.ClearStale(runId, kind);
+    }
+
     private AgentWorkbenchResult<T> MapRevisionRead<T>(Guid runId, string kind, AgentRunRead<T> read, AgentErrorCode missingCode)
     {
         var operationId = Guid.NewGuid();
         if (read.Status == AgentRunReadStatus.Ok && read.Value is { } value)
         {
-            cache.Remember(runId, kind, value, read.ReadAt);
-            readStatus.ClearStale(runId, kind);
+            RememberFresh(runId, kind, value, read.ReadAt);
             return AgentWorkbenchResult<T>.Succeeded(operationId, value, "Loaded run revisions.");
         }
 

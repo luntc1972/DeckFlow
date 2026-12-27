@@ -20,6 +20,7 @@ public sealed class AgentWorkbenchSessionState
     internal bool DraftNeverSaved { get; set; }
     internal bool AllowMissingDraft { get; set; }
     internal bool DraftClearedForInitialize { get; set; }
+    internal bool DraftMayBeMissing => AllowMissingDraft || DraftNeverSaved || DraftClearedForInitialize;
     internal bool DraftChangedElsewhere { get; set; }
     internal bool DraftRemovedElsewhere { get; set; }
 

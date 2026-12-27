@@ -73,7 +73,7 @@ public sealed class AgentWorkbenchCoordinator(
     /// <param name="runId">The identifier of the run to look up.</param>
     public AgentCliFailure? GetLoadFailure(string runId)
     {
-        var key = Guid.TryParse(runId, out var id) ? id.ToString() : runId;
+        var key = RunKey(runId);
         lock (_loadFailures)
         {
             return _loadFailures.GetValueOrDefault(key);
@@ -83,7 +83,7 @@ public sealed class AgentWorkbenchCoordinator(
     /// <summary>Returns the history and revision detail failure sentences for the specified run.</summary>
     internal (string? History, string? Detail) GetRevisionFailures(string runId)
     {
-        var key = Guid.TryParse(runId, out var id) ? id.ToString() : runId;
+        var key = RunKey(runId);
         var view = _runs.GetValueOrDefault(key);
         return (view?.HistoryFailure, view?.DetailFailure);
     }
@@ -172,8 +172,7 @@ public sealed class AgentWorkbenchCoordinator(
 
     private async Task<AgentWorkbenchSnapshot?> LoadAsync(string runId, CancellationToken cancellationToken, bool refresh)
     {
-        var parsed = Guid.TryParse(runId, out var id);
-        var key = parsed ? id.ToString() : runId;
+        var key = RunKey(runId, out var id);
         var load = BeginLoad();
 
         return await ReadRunAsync(key, id, cancellationToken,
@@ -293,7 +292,12 @@ public sealed class AgentWorkbenchCoordinator(
     /// <summary>Returns the most recent in-memory snapshot for the specified run.</summary>
     /// <param name="runId">The identifier of the run to look up.</param>
     public AgentWorkbenchSnapshot? GetSnapshot(string runId) =>
-        _runs.GetValueOrDefault(Guid.TryParse(runId, out var id) ? id.ToString() : runId)?.Snapshot;
+        _runs.GetValueOrDefault(RunKey(runId))?.Snapshot;
+
+    private static string RunKey(string runId) => RunKey(runId, out _);
+
+    private static string RunKey(string runId, out Guid id) =>
+        Guid.TryParse(runId, out id) ? id.ToString() : runId;
 
     private async Task<AgentRunOutcome?> ReadFinishOutcomeAsync(Guid runId, Guid selectedRevisionId, CancellationToken token)
     {
@@ -375,9 +379,7 @@ public sealed class AgentWorkbenchCoordinator(
                 ? revisionDetail.Decklist : null;
         var currentDetail = revisionDetail?.Lineage.RevisionId == status.Status.CurrentRevisionId ? revisionDetail : null;
         var detailState = currentDetail?.CardDetailState ?? AgentCardDetailState.Unreadable;
-        var detailsById = detailState == AgentCardDetailState.Unreadable
-            ? new Dictionary<Guid, AgentRunDeckEntry>()
-            : currentDetail!.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
+        var detailsById = DetailsById(detailState, currentDetail);
         var cards = MapDeckRows(deck ?? [], detailsById, status.Constraints);
         var evaluation = revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
             ? revisionDetail.Evaluation : null;
@@ -433,6 +435,12 @@ public sealed class AgentWorkbenchCoordinator(
             ReadRunOutTimes(status.RunId, status.Status), status.Constraints, finishReadFailed);
         return snapshot;
     }
+
+    private static Dictionary<Guid, AgentRunDeckEntry> DetailsById(
+        AgentCardDetailState detailState, AgentRunRevisionDetail? detail) =>
+        detailState == AgentCardDetailState.Unreadable
+            ? new Dictionary<Guid, AgentRunDeckEntry>()
+            : detail!.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
 
     private static AgentDeckCardRow[] MapDeckRows(IEnumerable<AgentRunDeckEntry> deck,
         IReadOnlyDictionary<Guid, AgentRunDeckEntry> details, AgentConstraints? constraints) =>
@@ -853,9 +861,7 @@ public sealed class AgentWorkbenchCoordinator(
         var snapshot = view.Snapshot;
         if (result.Value is { } observation)
         {
-            var observedRevisionId = observation.RevisionId.ToString();
-            var revisionLabel = snapshot.Revisions.FirstOrDefault(revision => revision.Id == observedRevisionId)?.Label
-                ?? (snapshot.CurrentRevisionId == observedRevisionId ? snapshot.Run.CurrentRevisionLabel : null);
+            var revisionLabel = KnownRevisionLabel(snapshot, observation.RevisionId);
             var evidence = new AgentEvidenceItem(AgentDisplayText.Format(observation.Tool), observation.Provider, observation.RevisionId,
                 observation.Status, observation.Freshness, observation.Completeness, observation.IsCached,
                 observation.MeasuredAt, observation.IsProvisional)
@@ -957,9 +963,7 @@ public sealed class AgentWorkbenchCoordinator(
             return null;
         }
 
-        var detailsById = detail.CardDetailState == AgentCardDetailState.Unreadable
-            ? new Dictionary<Guid, AgentRunDeckEntry>()
-            : detail.Decklist.DistinctBy(card => card.CardId).ToDictionary(card => card.CardId);
+        var detailsById = DetailsById(detail.CardDetailState, detail);
         var evaluation = detail.Evaluation;
         var isSelectedFinal = snapshot.SelectedFinalRevisionId == revision;
         var gates = (evaluation?.Gates.Select(MapGate) ?? [])

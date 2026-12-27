@@ -19,10 +19,7 @@ internal static class AgentCliCommands
             throw new ArgumentException("The run ID must not be empty.", nameof(runId));
         }
 
-        if (operationId == Guid.Empty)
-        {
-            throw new ArgumentException("The operation ID must not be empty.", nameof(operationId));
-        }
+        RequireOperationId(operationId);
 
         return new AgentCliInvocation(
             ["agent", "status", runId.ToString("D")],
@@ -41,20 +38,11 @@ internal static class AgentCliCommands
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(specPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(budgetPath);
-        if (!Path.IsPathFullyQualified(specPath))
-        {
-            throw new ArgumentException("The init spec path must be absolute.", nameof(specPath));
-        }
+        RequireAbsolutePath(specPath, "The init spec path must be absolute.", nameof(specPath));
 
-        if (!Path.IsPathFullyQualified(budgetPath))
-        {
-            throw new ArgumentException("The init budget path must be absolute.", nameof(budgetPath));
-        }
+        RequireAbsolutePath(budgetPath, "The init budget path must be absolute.", nameof(budgetPath));
 
-        if (operationId == Guid.Empty)
-        {
-            throw new ArgumentException("The operation ID must not be empty.", nameof(operationId));
-        }
+        RequireOperationId(operationId);
 
         return new AgentCliInvocation(
             ["agent", "init", specPath, budgetPath],
@@ -81,15 +69,9 @@ internal static class AgentCliCommands
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-        if (!Path.IsPathFullyQualified(outputPath))
-        {
-            throw new ArgumentException("The draft output path must be absolute.", nameof(outputPath));
-        }
+        RequireAbsolutePath(outputPath, "The draft output path must be absolute.", nameof(outputPath));
 
-        if (operationId == Guid.Empty)
-        {
-            throw new ArgumentException("The operation ID must not be empty.", nameof(operationId));
-        }
+        RequireOperationId(operationId);
 
         var isUrl = request.SourceKind == AgentDraftDeckSourceKind.Url;
         return new AgentCliInvocation(
@@ -101,5 +83,21 @@ internal static class AgentCliCommands
             operationId,
             Stdin: isUrl ? null : Encoding.UTF8.GetBytes(request.Source),
             Timeout: limits.DraftTimeout);
+    }
+
+    private static void RequireOperationId(Guid operationId)
+    {
+        if (operationId == Guid.Empty)
+        {
+            throw new ArgumentException("The operation ID must not be empty.", nameof(operationId));
+        }
+    }
+
+    private static void RequireAbsolutePath(string path, string message, string paramName)
+    {
+        if (!Path.IsPathFullyQualified(path))
+        {
+            throw new ArgumentException(message, paramName);
+        }
     }
 }

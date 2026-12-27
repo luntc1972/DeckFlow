@@ -288,9 +288,6 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
         }
     }
 
-    internal static IReadOnlyList<CutLabCommanderTheme> SelectDefaultThemes(IReadOnlyList<CutLabCommanderTheme> themes)
-        => CutLabPlanThemes.SelectDefaultThemes(themes);
-
     private async Task<FetchResult> FetchAsync(string resource, string fileName, CancellationToken cancellationToken)
     {
         CacheEntry? cached = null;

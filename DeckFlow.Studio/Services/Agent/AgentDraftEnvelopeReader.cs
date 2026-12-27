@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 
 namespace DeckFlow.Studio.Services.Agent;
@@ -90,10 +91,10 @@ internal static class AgentDraftEnvelopeReader
             total = size;
         }
 
-        if ((code == "deck-size" && total is null) ||
-            (code == "commander-pair-not-legal" && cards.GetArrayLength() != 2) ||
-            (cards.GetArrayLength() == 0 && code is "commander-not-eligible" or "banned-in-commander"
-                or "not-legal-in-commander" or "outside-colour-identity" or "duplicate-cards" or "legality-unchecked"))
+        if ((code == AgentDraftLegalityCodes.DeckSize && total is null) ||
+            (code == AgentDraftLegalityCodes.CommanderPairNotLegal && cards.GetArrayLength() != 2) ||
+            (cards.GetArrayLength() == 0 && code is AgentDraftLegalityCodes.CommanderNotEligible or AgentDraftLegalityCodes.BannedInCommander
+                or AgentDraftLegalityCodes.NotLegalInCommander or AgentDraftLegalityCodes.OutsideColourIdentity or AgentDraftLegalityCodes.DuplicateCards or AgentDraftLegalityCodes.LegalityUnchecked))
         {
             return null;
         }

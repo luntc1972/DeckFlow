@@ -640,8 +640,7 @@ public sealed partial class AgentWorkbench
                 Session.DraftId = Guid.NewGuid();
             }
 
-            var allowMissing = !overwrite && (Session.AllowMissingDraft || Session.DraftNeverSaved
-                || Session.DraftClearedForInitialize);
+            var allowMissing = !overwrite && Session.DraftMayBeMissing;
             var result = await DraftStorage.SaveAsync(Session.DraftId, Session.WizardId, Session.DraftRevision,
                 allowMissing, overwrite, draft.Fields, draft.Step, CancellationToken.None);
             Session.DraftRemovedElsewhere = result.Removed;
@@ -793,8 +792,7 @@ public sealed partial class AgentWorkbench
             }
 
             // An explicitly confirmed retry can still own a draft whose file this session removed.
-            var allowMissing = Session.AllowMissingDraft || Session.DraftNeverSaved
-                || Session.DraftClearedForInitialize;
+            var allowMissing = Session.DraftMayBeMissing;
             Session.AllowMissingDraft = false;
             try
             {
