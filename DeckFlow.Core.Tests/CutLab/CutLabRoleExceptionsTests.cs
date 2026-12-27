@@ -21,6 +21,25 @@ public sealed class CutLabRoleExceptionsTests
     }
 
     [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("[{")]
+    public void Parse_InvalidListThrowsWithListName(string json)
+    {
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() => CutLabRoleExceptions.Parse(json));
+
+        Assert.Contains("Cut Lab role exceptions list", exception.Message);
+    }
+
+    [Fact]
+    public void Parse_AcceptsStaxAndRecursion()
+    {
+        var entries = CutLabRoleExceptions.Parse("""[{"name":"Card","add":["stax","recursion"],"reason":"Reason."}]""");
+
+        Assert.Equal(["stax", "recursion"], entries[CutLabCardNames.Normalize("Card")].Add);
+    }
+
+    [Theory]
     [InlineData("""[{"add":["payoffs"],"reason":"Reason."}]""", "<missing name>")]
     [InlineData("""[{"name":" ","add":["payoffs"],"reason":"Reason."}]""", "<missing name>")]
     [InlineData("""[{"name":"Card","add":["payoffs"]}]""", "Card")]

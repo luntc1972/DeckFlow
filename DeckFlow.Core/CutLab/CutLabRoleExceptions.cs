@@ -20,9 +20,26 @@ internal static class CutLabRoleExceptions
     internal static bool TryGet(string name, [NotNullWhen(true)] out CutLabRoleException? entry)
         => Entries.Value.TryGetValue(CutLabCardNames.Normalize(name), out entry);
 
+    private static JsonDocument ParseDocument(string json)
+    {
+        try
+        {
+            return JsonDocument.Parse(json);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("The Cut Lab role exceptions list contains invalid JSON.", exception);
+        }
+    }
+
     internal static IReadOnlyDictionary<string, CutLabRoleException> Parse(string json)
     {
-        using JsonDocument document = JsonDocument.Parse(json);
+        using JsonDocument document = ParseDocument(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidDataException("The Cut Lab role exceptions list must be a JSON array.");
+        }
+
         Dictionary<string, CutLabRoleException> entries = new(CutLabCardNames.Comparer);
 
         foreach (JsonElement element in document.RootElement.EnumerateArray())

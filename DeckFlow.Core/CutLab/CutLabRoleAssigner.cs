@@ -15,21 +15,18 @@ namespace DeckFlow.Core.CutLab;
 /// </summary>
 public static partial class CutLabRoleAssigner
 {
-    // Keep exception placement consistent with the order of the rules in AssignRoles.
     private static readonly string[] RoleKeys =
     [
         CutLabRoleKeys.Lands,
         CutLabRoleKeys.Ramp,
         CutLabRoleKeys.Draw,
-        CutLabRoleKeys.Tutor,
         CutLabRoleKeys.InteractionTargeted,
         CutLabRoleKeys.InteractionMass,
         CutLabRoleKeys.Protection,
         CutLabRoleKeys.Engines,
         CutLabRoleKeys.Payoffs,
         CutLabRoleKeys.Wincons,
-        CutLabRoleKeys.Recursion,
-        CutLabRoleKeys.Stax,
+        CutLabRoleKeys.Tutor,
     ];
 
     // Shared primary-type order used both for UI grouping and deterministic service-side ranking.
@@ -219,7 +216,7 @@ public static partial class CutLabRoleAssigner
         {
             assigned.RemoveAll(role => exception.Remove.Contains(role));
             assigned.AddRange(exception.Add.Except(assigned, StringComparer.Ordinal));
-            assigned.Sort((left, right) => Array.IndexOf(RoleKeys, left).CompareTo(Array.IndexOf(RoleKeys, right)));
+            assigned = CutLabRoleOverrideRules.CanonicalOrder.Where(assigned.Contains).ToList();
         }
 
         if (assigned.Count == 0)
@@ -231,7 +228,8 @@ public static partial class CutLabRoleAssigner
     }
 
     internal static bool IsAssignableExceptionRole(string? role)
-        => role is not null && role != CutLabRoleKeys.Lands && RoleKeys.Contains(role);
+        => role is not null && role != CutLabRoleKeys.Lands && role != CutLabRoleKeys.Residual
+            && CutLabRoleOverrideRules.CanonicalOrder.Contains(role);
 
     private static bool HasSharedPayoff(string typeLine, string oracle, IReadOnlyList<string> categories, ManabaseMode mode, bool payoffMerit)
     {
