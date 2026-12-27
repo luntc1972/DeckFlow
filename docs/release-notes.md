@@ -10,6 +10,9 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 - **Home page headline:** The headline now rotates through the available tools. Each visit starts on the next one, and it moves on every 8 seconds while the page stays open. It has a pause button and a dot for each tool, holds while you point at it or focus it, and does not rotate on its own when reduced motion is on. On desktop it now uses the same card colours as on phones.
 - **Ramp counts:** Farseek, Nature's Lore, Three Visits and other cards that put a land onto the battlefield by searching for a land type now count as ramp in the role tally and in Manabase. Decks running them show more ramp and may get a slightly lower land recommendation.
+- **Deck Sync:** The swap checklist now appears after you choose printings. Before, it showed only in browsers with JavaScript turned off. A new comparison hides the old checklist.
+- **Deck Sync:** Comparisons and exports now leave out Archidekt maybeboard cards, as they already did for Moxfield. This also applies to the CLI `diff` tool and the deckbuilding agent.
+- **Mana Base:** The downloaded analysis now uses the commander you picked when a deck has more than one candidate.
 - **Cut Lab:** After a card quantity change, the lands summary now shows the same cEDH land target as the page. Conditional rituals such as Songs of the Damned, Rain of Filth and Culling the Weak previously lowered only the summary target by up to half a land each.
 - **Cut Lab:** **Start over** in the results toolbar now clears the saved intake form. Previously the pasted deck came back on the fresh page.
 - **Cut Lab:** Cards that deal damage to a target creature or take control of a target permanent now count as Targeted interaction when no community tag covers them. So do removal effects whose text mentions your own permanents, such as Reaper King and Ram Through. No card loses the role.

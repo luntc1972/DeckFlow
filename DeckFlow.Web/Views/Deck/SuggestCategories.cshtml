@@ -22,7 +22,7 @@
 @await Html.PartialAsync("_DeckToolTabs", Model.ActiveTab)
 
 <div class="warning-banner">
-    Suggestions are merged into one ranked category list. Cached store results are the default source, and exact Archidekt deck matches are optional.
+    Suggestions are merged into one ranked category list. All sources is preselected, and exact Archidekt deck matches are optional.
 </div>
 
 <div class="error-banner @(string.IsNullOrWhiteSpace(Model.SuggestionErrorMessage) ? "hidden" : string.Empty)" role="alert" data-api-panel="suggest-error">
@@ -59,7 +59,7 @@
     </div>
 
     <div class="mode-note">
-        <span>Cached data is the default. Switch to a reference deck only when you want exact deck-local categories from a specific Archidekt list.</span>
+        <span>All sources is preselected. Switch to a reference deck only when you want exact deck-local categories from a specific Archidekt list.</span>
     </div>
     <div class="mode-note">
         <span>Cached results reflect the latest completed Archidekt harvest stored locally.</span>

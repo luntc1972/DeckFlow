@@ -12,7 +12,7 @@
 <section class="result-panel">
     <h2>Current status</h2>
     <p>Load-unpacked only for now — no Chrome Web Store listing yet.</p>
-    <p>The DeckFlow bridge uses an allowed-origins list in the extension settings. Version 0.1.1 and later allow <code>deckflow.gg</code> by default, so the public site works out of the box. Version 0.1.3 and later also allow <code>localhost</code> and <code>127.0.0.1</code> on any port. Only add an origin manually if you run DeckFlow on some other host.</p>
+    <p>The DeckFlow bridge uses an allowed-origins list in the extension settings. Version 0.1.1 and later allow <code>deckflow.gg</code> by default, so the public site works out of the box. Version 0.1.3 and later also allow <code>localhost</code> and <code>127.0.0.1</code> on any port. If you run DeckFlow on another host, add its address to <code>content_scripts.matches</code> in <code>manifest.json</code>, reload the extension, then add the origin on the Options page.</p>
 </section>
 
 <section class="result-panel">
@@ -24,7 +24,7 @@
         <li>Turn on <strong>Developer mode</strong>.</li>
         <li>Click <strong>Load unpacked</strong>.</li>
         <li>Select the unzipped <code>deckflow-bridge</code> folder.</li>
-        <li>On the public <code>deckflow.gg</code> site this is all you need. If you run DeckFlow on another host, open the extension's details page &rarr; <strong>Extension options</strong> and add that origin to the allow list.</li>
+        <li>On the public <code>deckflow.gg</code> site this is all you need. If you run DeckFlow on another host, add its address to <code>content_scripts.matches</code> in <code>manifest.json</code>, reload the extension, then open the extension's details page &rarr; <strong>Extension options</strong> and add that origin to the allow list.</li>
         <li>Return to DeckFlow and submit the Moxfield URL again.</li>
     </ol>
 </section>
