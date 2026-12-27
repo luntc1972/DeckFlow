@@ -281,6 +281,41 @@ public sealed class GoldfishReadingTests
     }
 
     [Fact]
+    public void DescribeEstimatesShowsExpectedAmountAndEveryEffectOnTheEstimatedLine()
+    {
+        const string treasure = """{"kind":"treasure","trigger":"turnStart","amount":1,"chance":0.6}""";
+        const string draw = """{"kind":"draw","trigger":"turnStart","amount":1}""";
+        const string exactLine = "You gain 2 life. Choose a color.";
+        var deck = Profile(Card("Fixture", "Artifact", MixedLine + "\n" + exactLine));
+        string exact = Reading("Fixture", exactLine, "effects", DrawEffect).Trim('[', ']');
+        string approximate = Approximate("Fixture", MixedLine, $"[{treasure},{draw}]").Trim('[', ']');
+        var applied = Apply(deck, $"[{exact},{approximate}]");
+        Assert.Equal(2, applied.AppliedReadings.Count);
+
+        var card = Find(applied.Deck, "Fixture");
+        Assert.Equal(
+            $"Estimate for Fixture: “{MixedLine}” is counted as: you create 0.6 Treasure at your upkeep; you draw 1 at your upkeep. Estimated value.",
+            Assert.Single(GoldfishReadingDescription.DescribeEstimates(card)));
+
+        var exactOnly = Apply(deck, $"[{exact}]");
+        Assert.Empty(GoldfishReadingDescription.DescribeEstimates(Find(exactOnly.Deck, "Fixture")));
+    }
+
+    [Fact]
+    public void DescribeEstimatesHandlesAnEstimatedLineWithoutMappedEffects()
+    {
+        var card = new GoldfishCard
+        {
+            Name = "Fixture",
+            Lines = [new(MixedLine, GoldfishLineStatus.Approximate) { ApproximationReason = "Estimated value." }],
+            Effects = [new(EffectKind.Draw, Trigger.Resolution, 1)]
+        };
+
+        Assert.Equal($"Estimate for Fixture: “{MixedLine}” has no counted effect. Estimated value.",
+            Assert.Single(GoldfishReadingDescription.DescribeEstimates(card)));
+    }
+
+    [Fact]
     public void ApproximateCardsStayOutsideExactCoverage()
     {
         var applied = Apply(MixedDeck(), Approximate("Fixture", MixedLine, DrawEffect));

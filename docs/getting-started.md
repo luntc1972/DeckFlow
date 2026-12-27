@@ -40,7 +40,7 @@ Use the example file in place of the example's `--swap` argument. Include only k
 3. **Checkup** — Run `tool goldfish` on your current deck to see when it wins.
 4. **Pick cards** — Choose cuts and replacements, and mark cards you want to keep.
 5. **Swap test** — Try each alternative. Simulated games ignore interaction, so the report counts it separately.
-6. **Answer** — Read the verdict, the reason, and what the swap gives up.
+6. **Answer** — Read the verdict, the reason, and what the swap gives up. When a swapped card relies on an estimated reading, the notes show the estimate used.
 7. **Decide** — Use the report and what you know about your table to choose which changes to make.
 
 | Verdict | What it means |

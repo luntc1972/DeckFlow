@@ -168,6 +168,28 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains("Not read on New: Draw an extra card.", answer.Notes);
     }
 
+    [Theory]
+    [InlineData(false, SwapVerdict.Change)]
+    [InlineData(true, SwapVerdict.FasterYourCall)]
+    public void EstimateNotesFollowExistingNotesInSwapOrderWithoutChangingTheAnswer(bool unreadOutgoing, SwapVerdict expected)
+    {
+        var outgoing = unreadOutgoing ? Unread("Old") : Card("Old");
+        var incoming = Unread("New");
+        var measurement = Measurement(.02);
+        var baseline = SwapVerdictRules.Decide(Evidence([outgoing], [incoming], measurement));
+        const string outgoingEstimate = "Estimate for Old";
+        const string incomingEstimate = "Estimate for New";
+        var answer = SwapVerdictRules.Decide(Evidence(
+            [outgoing with { Estimates = [outgoingEstimate] }],
+            [incoming with { Estimates = [outgoingEstimate, incomingEstimate] }], measurement));
+
+        Assert.Equal(expected, answer.Verdict);
+        Assert.Equal(baseline.Verdict, answer.Verdict);
+        Assert.Equal(baseline.Reasons.ToArray(), answer.Reasons.ToArray());
+        Assert.Equal(baseline.GivesUp.ToArray(), answer.GivesUp.ToArray());
+        Assert.Equal(baseline.Notes.Concat([outgoingEstimate, incomingEstimate]).ToArray(), answer.Notes.ToArray());
+    }
+
     [Fact]
     public void KellanStyleSwapIsFasterYourCallAndNamesArtifactRemoval()
     {

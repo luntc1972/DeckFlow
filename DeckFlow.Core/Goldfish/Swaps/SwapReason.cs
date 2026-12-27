@@ -151,6 +151,9 @@ internal static class SwapReason
             foreach (var card in evidence.In.Where(card => card.UnreadLines.Count > 0))
                 yield return Unread(card);
         }
+
+        foreach (string estimate in evidence.Out.Concat(evidence.In).SelectMany(card => card.Estimates).Distinct(StringComparer.Ordinal))
+            yield return estimate;
     }
 
     private static readonly (InteractionTarget Target, string Label)[] Targets =

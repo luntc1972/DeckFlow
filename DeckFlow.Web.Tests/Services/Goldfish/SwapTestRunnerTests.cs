@@ -254,6 +254,43 @@ public sealed class SwapTestRunnerTests
     }
 
     [Fact]
+    public void SwapNotesShowAppliedEstimatesOnlyForSwappedCards()
+    {
+        var incoming = new GoldfishCard
+        {
+            Name = "Treasure Maker",
+            Lines = [new("Make something.", GoldfishLineStatus.Unread)]
+        };
+        var commander = Commander with
+        {
+            Lines = [new("Draw something.", GoldfishLineStatus.Unread)]
+        };
+        var readings = GoldfishReadingReader.Read("""
+            [
+              {"card":"Treasure Maker","line":"Make something.","outcome":"approximate","reason":"Sometimes makes Treasure.",
+               "effects":[{"kind":"treasure","trigger":"turnStart","amount":1,"chance":0.6}]},
+              {"card":"Commander","line":"Draw something.","outcome":"approximate","reason":"Sometimes draws.",
+               "effects":[{"kind":"draw","trigger":"spellCast","amount":1,"chance":0.4}]}
+            ]
+            """);
+        Assert.Empty(readings.Errors);
+
+        var current = List("Current", Blank);
+        var variant = List("Variant", incoming, new CardSwap(Blank.Name, incoming.Name));
+        var appliedCurrent = GoldfishReadingApplicator.Apply(new GoldfishDeck([commander], current.Deck.Library, []), readings);
+        var appliedVariant = GoldfishReadingApplicator.Apply(new GoldfishDeck([commander], variant.Deck.Library, []), readings);
+        Assert.Single(appliedCurrent.AppliedReadings);
+        Assert.Equal(2, appliedVariant.AppliedReadings.Count);
+
+        var report = Run(current with { Deck = appliedCurrent.Deck }, [variant with { Deck = appliedVariant.Deck }]);
+
+        var notes = Assert.Single(report.Variants).Answer.Notes;
+        Assert.Equal(
+            "Estimate for Treasure Maker: “Make something.” is counted as: you create 0.6 Treasure at your upkeep. Sometimes makes Treasure.",
+            Assert.Single(notes, note => note.StartsWith("Estimate for ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void SixDistinctSwapsLeaveExactlyOneUnconfirmed()
     {
         var current = List("Current", Blank);

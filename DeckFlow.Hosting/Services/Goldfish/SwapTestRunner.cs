@@ -134,7 +134,10 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             IsTutor(data, targets),
             beforePieces.Contains(name) || afterPieces.Contains(name),
             FindInteraction(summary, name),
-            card.IsLand, card.ManaValue, type);
+            card.IsLand, card.ManaValue, type)
+        {
+            Estimates = GoldfishReadingDescription.DescribeEstimates(card)
+        };
     }
 
     private static bool IsTutor(ScryfallCardData card, IReadOnlyDictionary<string, IReadOnlyList<string>> targets,
