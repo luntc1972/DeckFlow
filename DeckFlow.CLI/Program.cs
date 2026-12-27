@@ -124,12 +124,13 @@ var oracleTagMapOption = new Option<string>("--map", () => Path.Combine("DeckFlo
 var oracleTagOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Hosting", "Data", "oracle-tag-role-index")) { Description = "Output directory for the generated index." };
 var oracleTagCacheDirOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk")) { Description = "Directory for cached Scryfall bulk downloads." };
 var oracleTagRefreshOption = new Option<bool>("--refresh") { Description = "Force a fresh bulk download." };
-var roleFloorResearchCommand = new Command("role-floor-research", "Reconstruct commander corpora, classify roles oracle-only, and measure role-floor divergence. The connection string may be supplied by --connection-string or by the DECKFLOW_ROLE_FLOOR_CONNECTION_STRING environment variable. Exit codes: 0 = success with at least one qualifying commander and artifacts written; 1 = bad arguments, taxonomy drift, or unhandled exception; 2 = ran successfully but zero commanders cleared the minimum deck count, so no artifact was written.");
+var roleFloorResearchCommand = new Command("role-floor-research", "Reconstruct commander corpora, count deck roles, and measure role-floor divergence. The connection string may be supplied by --connection-string or by the DECKFLOW_ROLE_FLOOR_CONNECTION_STRING environment variable. Exit codes: 0 = success with at least one qualifying commander and artifacts written; 1 = bad arguments, taxonomy drift, no community tags for any card, or unhandled exception; 2 = ran successfully but zero commanders cleared the minimum deck count, so no artifact was written.");
 // Why: name DECKFLOW_ROLE_FLOOR_CONNECTION_STRING here deliberately so --help tells operators how to keep the credential off the command line (plan 02-04 D-07); this is a help-text mention only, and RoleFloorResearchCommandRunner remains the single read site.
 var roleFloorResearchConnectionStringOption = new Option<string?>("--connection-string") { Description = "Postgres connection string for the category-knowledge corpus. Optional on the command line; if omitted the value is read from the DECKFLOW_ROLE_FLOOR_CONNECTION_STRING environment variable. Prefer the environment variable because command-line arguments are visible in the process list. Supplying the flag overrides the environment variable.", IsRequired = false };
 var roleFloorResearchMinDecksOption = new Option<int>("--min-decks", () => 40) { Description = "Minimum deduped deck count required for a commander to qualify." };
 var roleFloorResearchModeOption = new Option<string>("--mode", () => "cedh") { Description = "casual | focused | cedh -- resolved via CutLabRoleAssigner.ResolveMode" };
 var roleFloorResearchCardsCacheOption = new Option<string>("--cards-cache", () => Path.Combine("_role-floor-research", "cards_full.json")) { Description = "Path to the resumable Scryfall cards cache JSON." };
+var roleFloorResearchCombosOption = new Option<string>("--combos") { Description = "Path to the Commander Spellbook bulk variants file (JSON or gzip).", IsRequired = true };
 var roleFloorResearchLimitOption = new Option<int?>("--limit") { Description = "Cap the number of commanders loaded. Omit for the full corpus. Intended for cheap smoke runs that prove the exit-2 guard without paying the full membership load; a limited run is labelled in the artifacts and is NOT evidence." };
 // Why: the Python fetcher writes the EDHREC corpus to --outdir, while the CLI reads it from
 // --edhrec-data; that deliberate asymmetry matches the existing scripts/cedh-baseline pipeline,
@@ -270,6 +271,7 @@ roleFloorResearchCommand.AddOption(roleFloorResearchConnectionStringOption);
 roleFloorResearchCommand.AddOption(roleFloorResearchMinDecksOption);
 roleFloorResearchCommand.AddOption(roleFloorResearchModeOption);
 roleFloorResearchCommand.AddOption(roleFloorResearchCardsCacheOption);
+roleFloorResearchCommand.AddOption(roleFloorResearchCombosOption);
 roleFloorResearchCommand.AddOption(roleFloorResearchEdhrecDataOption);
 roleFloorResearchCommand.AddOption(roleFloorResearchOutOption);
 roleFloorResearchCommand.AddOption(roleFloorResearchOutJsonOption);
@@ -494,10 +496,20 @@ roleFloorBaselineCommand.SetHandler((string findingsPath, string outputDirectory
     Environment.ExitCode = RoleFloorBaselineCommandRunner.RunAsync(findingsPath, outputDirectory, generated, thresholdsPath).GetAwaiter().GetResult();
 }, roleFloorBaselineFindingsOption, roleFloorBaselineOutOption, roleFloorBaselineGeneratedOption, roleFloorBaselineThresholdsOption);
 
-roleFloorResearchCommand.SetHandler((string? connectionString, int minDecks, string mode, string cardsCachePath, string? edhrecDataPath, string outputPath, string outputJsonPath, int? commanderLimit) =>
+roleFloorResearchCommand.SetHandler(context =>
 {
-    Environment.ExitCode = RoleFloorResearchCommandRunner.RunAsync(connectionString, minDecks, mode, cardsCachePath, outputPath, outputJsonPath, edhrecDataPath, commanderLimit).GetAwaiter().GetResult();
-}, roleFloorResearchConnectionStringOption, roleFloorResearchMinDecksOption, roleFloorResearchModeOption, roleFloorResearchCardsCacheOption, roleFloorResearchEdhrecDataOption, roleFloorResearchOutOption, roleFloorResearchOutJsonOption, roleFloorResearchLimitOption);
+    var parseResult = context.ParseResult;
+    Environment.ExitCode = RoleFloorResearchCommandRunner.RunAsync(
+        parseResult.GetValueForOption(roleFloorResearchConnectionStringOption),
+        parseResult.GetValueForOption(roleFloorResearchMinDecksOption),
+        parseResult.GetValueForOption(roleFloorResearchModeOption)!,
+        parseResult.GetValueForOption(roleFloorResearchCardsCacheOption)!,
+        parseResult.GetValueForOption(roleFloorResearchOutOption)!,
+        parseResult.GetValueForOption(roleFloorResearchOutJsonOption)!,
+        parseResult.GetValueForOption(roleFloorResearchCombosOption)!,
+        parseResult.GetValueForOption(roleFloorResearchEdhrecDataOption),
+        parseResult.GetValueForOption(roleFloorResearchLimitOption)).GetAwaiter().GetResult();
+});
 
 edhrecRoleGridCommand.SetHandler((string edhrecCsvPath, string averagesCsvPath, string cardsCachePath, string mode, int minDecks, string outputPath, string outputJsonPath, bool dryRun) =>
 {

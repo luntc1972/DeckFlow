@@ -11,7 +11,6 @@ using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
-using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Research;
 using DeckFlow.Core.Storage;
 using DeckFlow.Hosting.Http;
@@ -166,6 +165,7 @@ internal static class RoleFloorResearchCommandRunner
         string cardsCachePath,
         string outputPath,
         string outputJsonPath,
+        string combosPath,
         string? edhrecDataPath = null,
         int? commanderLimit = null,
         CancellationToken cancellationToken = default)
@@ -199,6 +199,12 @@ internal static class RoleFloorResearchCommandRunner
             return 1;
         }
 
+        if (string.IsNullOrWhiteSpace(combosPath))
+        {
+            Console.Error.WriteLine("--combos is required.");
+            return 1;
+        }
+
         try
         {
             EdhrecReadResult? edhrecReadResult = null;
@@ -211,6 +217,10 @@ internal static class RoleFloorResearchCommandRunner
                     return 1;
                 }
             }
+
+            RoleFloorComboIndex comboIndex = await RoleFloorComboIndex.LoadAsync(combosPath, cancellationToken).ConfigureAwait(false);
+            Console.WriteLine(FormattableString.Invariant(
+                $"Commander Spellbook bulk variants: {comboIndex.Count:N0}. Source timestamp: {comboIndex.SourceTimestamp ?? "unavailable"}."));
 
             int? activeCommanderLimit = commanderLimit is > 0 ? commanderLimit : null;
             string runTimestampUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
@@ -259,23 +269,12 @@ internal static class RoleFloorResearchCommandRunner
                 async (index, token) =>
                 {
                     string commanderName = commanderRows[index].CommanderName;
-                    IReadOnlyList<CategoryDeckMembership> memberships =
-                        await repository.GetCategoryDeckMembershipForCommanderAsync(
-                            commanderName,
-                            boardFilter: "mainboard",
-                            cancellationToken: token).ConfigureAwait(false);
+                    var rawDecks = await RoleFloorCommanderDecks
+                        .LoadAsync(repository, commanderName, token).ConfigureAwait(false);
 
-                    var rawDecks = memberships
-                        .GroupBy(membership => membership.DeckId)
-                        .ToDictionary(
-                            group => group.Key,
-                            group => new HashSet<string>(
-                                group.Select(membership => membership.CardName),
-                                StringComparer.OrdinalIgnoreCase));
-
-                    foreach (HashSet<string> cardNames in rawDecks.Values)
+                    foreach (RoleFloorDeckMembership deck in rawDecks.Values)
                     {
-                        foreach (string cardName in cardNames)
+                        foreach (string cardName in deck.Mainboard.Concat(deck.Commanders))
                         {
                             distinctCardNameSet.TryAdd(cardName, 0);
                         }
@@ -287,8 +286,6 @@ internal static class RoleFloorResearchCommandRunner
                         Interlocked.Add(ref rawDecksWithMembership, rawDecks.Count);
                     }
 
-                    // RAW N can undercount reality because a processed deck with zero category-tagged
-                    // cards is invisible to this reconstruction pipeline, not merely thin.
                     commanderDeckSets[index] = new CommanderDeckSet
                     {
                         CommanderName = commanderName,
@@ -333,8 +330,11 @@ internal static class RoleFloorResearchCommandRunner
 
             foreach (CommanderDeckSet commander in commanderDecks.Values)
             {
-                commander.RepresentativeDecks = DeduplicateDecks(commander.RawDecks, contentHashes);
+                commander.RepresentativeDecks = RoleFloorCommanderDecks.DeduplicateDecks(commander.RawDecks, contentHashes);
             }
+
+            IReadOnlyDictionary<string, IReadOnlyList<string>> categoriesByName = await RoleFloorCardClassifier
+                .LoadCategoriesAsync(repository, distinctCardNames, cancellationToken).ConfigureAwait(false);
 
             CardResolutionResult cardResolution = await ResolveCardsAsync(
                 resolver,
@@ -350,33 +350,11 @@ internal static class RoleFloorResearchCommandRunner
             string? edhrecMinSaveDate = null;
             string? edhrecMaxSaveDate = null;
 
+            var deckAnalysis = new RoleFloorCommanderDecks(
+                cardResolution.ResolvedCards, categoriesByName, resolvedMode, comboIndex, TargetRoles);
             foreach (CommanderDeckSet commander in commanderDecks.Values)
             {
-                foreach ((long deckId, HashSet<string> cardNames) in commander.RepresentativeDecks)
-                {
-                    var roleCounts = TargetRoles.ToDictionary(role => role, _ => 0, StringComparer.Ordinal);
-                    foreach (string cardName in cardNames)
-                    {
-                        if (!cardResolution.ResolvedCards.TryGetValue(cardName, out ScryfallCardData? card))
-                        {
-                            continue;
-                        }
-
-                        // Commander is singleton for every nonland card that can plausibly earn one
-                        // of the target roles, so the research harness classifies quantity as 1.
-                        CardFact fact = ScryfallCardFactMapper.ToCardFact(card, quantity: 1, isCommander: false);
-                        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], resolvedMode);
-                        foreach (string role in roles)
-                        {
-                            if (roleCounts.ContainsKey(role))
-                            {
-                                roleCounts[role]++;
-                            }
-                        }
-                    }
-
-                    commander.RepresentativeRoleCounts[deckId] = roleCounts;
-                }
+                deckAnalysis.CountRepresentativeDecks(commander.RepresentativeDecks, commander.RepresentativeRoleCounts);
             }
 
             if (edhrecReadResult is not null)
@@ -395,14 +373,8 @@ internal static class RoleFloorResearchCommandRunner
                     IReadOnlyDictionary<string, int> roleCounts = EdhrecRoleTally.TallyRoleCounts(
                         TargetRoles,
                         cell.Cards
-                            .Where(cardEntry => cardResolution.ResolvedCards.TryGetValue(cardEntry.Name, out _))
-                            .Select(cardEntry =>
-                            {
-                                ScryfallCardData card = cardResolution.ResolvedCards[cardEntry.Name];
-                                CardFact fact = ScryfallCardFactMapper.ToCardFact(card, quantity: 1, isCommander: false);
-                                IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], resolvedMode);
-                                return (Roles: roles, Quantity: cardEntry.Quantity);
-                            }));
+                            .Where(cardEntry => deckAnalysis.RolesByName.ContainsKey(cardEntry.Name))
+                            .Select(cardEntry => (Roles: deckAnalysis.RolesByName[cardEntry.Name], Quantity: cardEntry.Quantity)));
 
                     int harnessLandCount = roleCounts["lands"];
                     // Why: EDHREC's aggregate land count and the harness's
@@ -523,6 +495,8 @@ internal static class RoleFloorResearchCommandRunner
             var computation = new ResearchComputation
             {
                 MinDeckCount = minDeckCount,
+                ComboCount = comboIndex.Count,
+                ComboSourceTimestamp = comboIndex.SourceTimestamp,
                 DatabaseHost = databaseHost,
                 RunTimestampUtc = runTimestampUtc,
                 HarnessCommitSha = harnessCommitSha,
@@ -698,33 +672,6 @@ internal static class RoleFloorResearchCommandRunner
         }
 
         return rows;
-    }
-
-    private static Dictionary<long, HashSet<string>> DeduplicateDecks(
-        IReadOnlyDictionary<long, HashSet<string>> rawDecks,
-        IReadOnlyDictionary<long, string?> contentHashes)
-    {
-        var representatives = new Dictionary<long, HashSet<string>>();
-
-        foreach (IGrouping<string?, long> hashGroup in rawDecks.Keys.GroupBy(
-                     deckId => contentHashes.TryGetValue(deckId, out string? hash) ? hash : null,
-                     StringComparer.Ordinal))
-        {
-            if (hashGroup.Key is null)
-            {
-                foreach (long deckId in hashGroup)
-                {
-                    representatives[deckId] = rawDecks[deckId];
-                }
-
-                continue;
-            }
-
-            long representativeDeckId = hashGroup.Min();
-            representatives[representativeDeckId] = rawDecks[representativeDeckId];
-        }
-
-        return representatives;
     }
 
     private static async Task<CardResolutionResult> ResolveCardsAsync(
@@ -1038,7 +985,7 @@ internal static class RoleFloorResearchCommandRunner
             _ => new List<double>(),
             StringComparer.Ordinal);
 
-        foreach (Dictionary<string, int> deckCounts in commanderDecks.SelectMany(set => set.RepresentativeRoleCounts.Values))
+        foreach (IReadOnlyDictionary<string, int> deckCounts in commanderDecks.SelectMany(set => set.RepresentativeRoleCounts.Values))
         {
             foreach (string role in TargetRoles)
             {
@@ -1321,7 +1268,11 @@ internal static class RoleFloorResearchCommandRunner
         builder.AppendLine(FormattableString.Invariant(
             $"A commander-role row clears the written statistical bar only when DEDUPED N >= {computation.MinDeckCount}, the commander's P25 is >= {RatioHigh:0.###}x or <= {RatioLow:0.###}x the corpus P25 (or differs by at least {AbsoluteFloorGap:0.0} cards when the corpus P25 is zero), and |z| >= {ZThreshold:0.0}; z is computed as (commanderMean - corpusMean) / (corpusStdDev / sqrt(n))."));
         builder.AppendLine("RAW N is the count of distinct reconstructed mainboard deck_queue ids for a commander before content-hash collapse; DEDUPED N collapses same-content_hash near-duplicates to one representative deck per non-null hash, so DEDUPED N is the only N compared against the threshold or passed into ClearsFloorBar.");
-        builder.AppendLine("Every card is classified oracle-only with the production role assigner using empty categories: categories are intentionally always `[]` because `PlanRoleClassifier.Classify` is categories-first and first-hit-wins, so using live Archidekt tags would partially measure each commander playerbase's tagging habits rather than the card's mechanics. Cut Lab no longer grants wincons or tutor roles for combo membership, so no combo credit exists to undercount. This matches the already-shipped `CutLabSimulationService.cs:517` call shape, but it means these findings do not reproduce what CutLabRoleAssigner outputs today for an actually-tagged production decklist.");
+        builder.AppendLine("Each card is classified with the production role assigner and the same community tag lookup Cut Lab uses by default (Legacy lookup with `CategoryLookupOptions.CutLabMeaningful`). Tags are pooled per card across the corpus.");
+        builder.AppendLine("Postgres deck counts include the commander board. The production deck-level passes count pieces of winning combos as wincons and token makers as ramp when the deck can turn their tokens into mana. Combo membership grants no tutor role.");
+        builder.AppendLine(FormattableString.Invariant(
+            $"Combos come from Commander Spellbook's bulk file in place of the live lookup. The index contains {computation.ComboCount:N0} usable variants. Source timestamp: {computation.ComboSourceTimestamp ?? "unavailable"}."));
+        builder.AppendLine("EDHREC cells tally roles per card and do not use the deck-level passes.");
         builder.AppendLine("The verdict is computed from the commander's 25th percentile against the corpus 25th percentile; the mean z-score is retained only as a significance gate because a sample percentile has no closed-form standard error.");
         builder.AppendLine("When the corpus P25 is zero, the multiplicative ratio is undefined and `ComputeRatio` returns 0.0, so the bar falls back to an absolute gap of 2.0 cards; that is the smallest floor difference worth stating as a recommendation.");
         builder.AppendLine("EDHREC cells never enter the go/no-go, because ClearsFloorBar requires a standard deviation and a sample size that a single synthesized average deck cannot supply.");
@@ -1332,21 +1283,20 @@ internal static class RoleFloorResearchCommandRunner
         builder.AppendLine(FormattableString.Invariant(
             $"This run reconstructed {computation.RawDeckCount} raw mainboard decks, {computation.DedupedDeckCount} deduped representative decks, enumerated {computation.CommandersEnumerated} commanders, and retained {computation.Commanders.Count} qualifying commanders at the primary DEDUPED-N threshold of {computation.MinDeckCount}."));
         builder.AppendLine(FormattableString.Invariant(
-            $"Unresolved Scryfall card names excluded from tallies: {computation.UnresolvedCardCount} total ({computation.UnresolvedNotFoundCount} not_found, {computation.UnresolvedRateLimitedAfterRetryCount} rate_limited_after_retry)."));
+            $"Unresolved Scryfall card names with no card text or base roles: {computation.UnresolvedCardCount} total ({computation.UnresolvedNotFoundCount} not_found, {computation.UnresolvedRateLimitedAfterRetryCount} rate_limited_after_retry)."));
         builder.AppendLine();
         builder.AppendLine("Known gaps:");
-        builder.AppendLine("- Card-level category-tag coverage gap: a tagged deck can still leave individual cards uncategorized, so reconstructed decklists may miss cards.");
-        builder.AppendLine("- Deck-level invisibility gap: a processed deck with zero category-tagged cards contributes no membership rows at all and is invisible to this pipeline.");
         builder.AppendLine("- content_hash NULL dedup limitation: dedup is conservative, not perfect, because older deck_queue rows may still have NULL content_hash values.");
-        builder.AppendLine("- Cut Lab no longer grants wincons or tutor roles for combo membership, so no combo credit exists to undercount.");
+        builder.AppendLine("- Combos that need a generic template piece are left out because the harness does not run the Scryfall queries that define those pieces. Wincon counts can differ from Cut Lab in either direction. A deck can miss a combo, and in decks with more than 20 combos the omitted combos free places for others.");
+        builder.AppendLine("- Above 20 combos, the harness keeps the most popular and breaks ties by file order. The live service's order may differ.");
         builder.AppendLine("- ManabaseMode is fixed per run, so this pass does not compare role floors across multiple play-experience modes.");
         builder.AppendLine("- The `other` residual role is deliberately excluded because it measures fallback classifier coverage rather than deck-construction structure.");
-        builder.AppendLine("- Postgres decks are classified as singleton card sets because Commander is singleton for the target nonland roles there, while EDHREC cells preserve real decklist quantities so basics and other repeated entries are counted at their actual quantity.");
-        builder.AppendLine("- Oracle-only classification means these findings do not reproduce today's category-aware production role output for a tagged decklist.");
-        builder.AppendLine("- Cards that still fail after harness-side HTTP 429 retry are tracked separately as `rate_limited_after_retry`; like true `not_found` names, they are excluded from classification tallies, but this run distinguishes the two unresolved reasons.");
+        builder.AppendLine("- Postgres counts each card name once per deck, including each land name. EDHREC tallies and Cut Lab count copies. Postgres lands figures are therefore not comparable with Cut Lab. Lands is not a shipped floor.");
+        builder.AppendLine("- Regenerate the floors if the BoardRole lookup, `analysis.cut-lab.oracle-tag-roles`, or `analysis.cut-lab.sim-final-roles` is enabled, or if any role rule or deck-level pass changes.");
+        builder.AppendLine("- Cards that still fail after harness-side HTTP 429 retry are tracked separately as `rate_limited_after_retry`; like true `not_found` names, they lack oracle text and base roles, but can still receive wincon credit from a complete combo. This run reports the two unresolved reasons separately.");
         builder.AppendLine(FormattableString.Invariant($"- EDHREC quantity-parse failures excluded rather than dropped silently: {computation.EdhrecParseFailureCount} raw deck entries across all ingested cells failed the quantity-prefix parse and were left out of classification."));
         builder.AppendLine(FormattableString.Invariant($"- EDHREC parsed-card-count anomalies: {computation.EdhrecCardCountAnomalyCount} ingested cells did not sum to 100 parsed cards after quantity parsing."));
-        builder.AppendLine("- `boardFilter: \"mainboard\"` commander-membership exclusion of `sideboard` and `maybeboard` rows is verified by `CategoryCacheSchemaParityTests.GetCategoryDeckMembershipForCommanderAsync_BoardFilterMainboard_ExcludesSideboardAndMaybeboardRows`.");
+        builder.AppendLine("- `CategoryCacheSchemaParityTests.GetDeckCardsForCommanderAsync_Boards_ReturnsOnlySelectedBoards` verifies that `boards: [\"mainboard\", \"commander\"]` excludes sideboard and maybeboard cards.");
         builder.AppendLine(FormattableString.Invariant($"- Protection vocabulary disclosure (unconditional): {BuildProtectionUnderDetectionPointer()}"));
         AppendBlock(builder, BuildCorpusHygieneNotice(computation));
         builder.AppendLine();
@@ -1638,7 +1588,7 @@ internal static class RoleFloorResearchCommandRunner
                 recencyWindow = (string?)null,
                 unparsedPayloadFields = CorpusHygieneUnparsedPayloadFields,
                 commanderInferredFrom = "card-category",
-                phase5NonGatingRationale = "Phase 5 remains non-gating because edhBracket is only ~25% filled on the payload; even the deepest commander has 917 decks, so 917 x 25% / 5 brackets is roughly 46 decks per cell against EDHREC's 400-deck floor. That arithmetic strengthens decision D-A rather than weakening it.",
+                phase5NonGatingRationale = "As recorded in July 2026, edhBracket was only ~25% filled on the payload and the deepest commander had 917 decks, which implied roughly 46 decks per cell (917 x 25% / 5 brackets) against EDHREC's 400-deck floor. Phase 5 remains non-gating. That arithmetic strengthens decision D-A rather than weakening it.",
             },
             casualBiasObjection = new
             {
@@ -1714,7 +1664,7 @@ internal static class RoleFloorResearchCommandRunner
         if (string.Equals(verdict, "contradicts", StringComparison.Ordinal))
         {
             builder.AppendLine();
-            builder.AppendLine("This contradicts the prior, so per the ROADMAP this is a finding about the methodology before it is a finding about decks. First suspects: the P25-versus-point-estimate difference, the EDHREC land self-check deltas from plan 02-06, and the Postgres corpus category-tag coverage gaps already listed in Known gaps.");
+            builder.AppendLine("This contradicts the prior, so per the ROADMAP this is a finding about the methodology before it is a finding about decks. First suspects: the P25-versus-point-estimate difference and the EDHREC land self-check deltas from plan 02-06.");
         }
         else if (string.Equals(verdict, "insufficient data", StringComparison.Ordinal))
         {
@@ -1986,7 +1936,7 @@ internal static class RoleFloorResearchCommandRunner
         }
 
         return FormattableString.Invariant(
-            $"{spreadClause} Using this run's Postgres mean ({FormatMetric(postgresMean)}) as the only comparable scalar from the within-commander corpus, it sits closest on average to {agreement.ClosestReferenceSet}, computed over {FormatBracketSet(agreement.ComparisonBrackets)} (brackets where all three sets carry a value). Agreement among the three EDHREC-derived baselines says nothing about this run's Postgres P25 result, which measures a quantity none of them can measure.");
+            $"{spreadClause} The Postgres mean ({FormatMetric(postgresMean)}) has the smallest numeric gap to {agreement.ClosestReferenceSet}, averaged over {FormatBracketSet(agreement.ComparisonBrackets)} (brackets where all three sets carry a value). The Postgres mean counts land names and the reference means count copies, so this gap does not measure agreement. Agreement among the three EDHREC-derived baselines says nothing about this run's Postgres P25 result, which measures a quantity none of them can measure.");
     }
 
     private static string FormatBracketSet(IReadOnlyList<string> brackets)
@@ -2070,13 +2020,13 @@ internal static class RoleFloorResearchCommandRunner
         string observedEdhrecRange = FormatEdhrecDateRange(computation.EdhrecCoverage.MinSaveDate, computation.EdhrecCoverage.MaxSaveDate);
         var builder = new StringBuilder();
         builder.AppendLine("### Corpus hygiene disclosure");
-        builder.AppendLine("Corpus scale: 397,063 decks, 151,202 processed, 4,003 commanders with processed decks. Depth: 847 commanders at >=40 decks, 346 at >=100, 88 at >=250, 17 at >=500, deepest 917.");
+        builder.AppendLine("As recorded in July 2026, the corpus contained 397,063 decks, with 151,202 processed and 4,003 commanders with processed decks. Of those commanders, 847 had >=40 decks, 346 had >=100, 88 had >=250, and 17 had >=500, with 917 decks for the deepest commander.");
         builder.AppendLine("From a random sample of n=300 processed decks drawn across commanders clearing the >=40 gate: 286/287 live decks are `deckFormat` 3 (Commander), 99.65% (one was format 7); 13/300 (4.3%) deck ids are dead — 404, private, or deleted; 7/287 (2.4%) live decks are `theorycrafted`. Created-year spread: 213x 2026, 62x 2025, 10x 2024, 1x 2023, 1x 2021.");
         builder.AppendLine("There is no recency window. Decks are counted regardless of age, and the corpus carries no `createdAt` or `updatedAt` at all — the year figures above come from the sample's live API responses, not from stored data.");
         builder.AppendLine("The 4.3% dead-id rate inflates every deck count in this document, including the deduped counts the go/no-go breadth bar is applied against.");
         builder.AppendLine(FormattableString.Invariant(
             $"`ArchidektApiDeckImporter` parses `cards[]` only. {string.Join(", ", CorpusHygieneUnparsedPayloadFields.Select(field => $"`{field}`"))} are unparsed and unstored, so commander-ness is inferred from a card categorized `Commander`, never from the deck's declared format."));
-        builder.AppendLine("This is a stated limitation, not a blocker. Phase 5 remains independent and non-gating: `edhBracket` is present on the payload at roughly 25% fill and is free to capture, but the deepest commander has 917 decks, so 917 x 25% / 5 brackets is roughly 46 decks per cell against EDHREC's 400 floor. Archidekt bracket capture therefore cannot fill a bracket cell for any commander, now or after a full backfill. That arithmetic strengthens decision D-A rather than weakening it.");
+        builder.AppendLine("This is a stated limitation, not a blocker. Phase 5 remains independent and non-gating. As recorded in July 2026, `edhBracket` was present on the payload at roughly 25% fill and was free to capture. The deepest commander had 917 decks, which implied roughly 46 decks per cell (917 x 25% / 5 brackets) against EDHREC's 400 floor. At the recorded corpus depth, Archidekt bracket capture could not fill a bracket cell for any commander, even with a full backfill. That arithmetic strengthens decision D-A rather than weakening it.");
         builder.AppendLine(FormattableString.Invariant(
             $"By contrast, the EDHREC side does carry a recency window through each cell's `savedate_summary`; this run observed an overall range of {observedEdhrecRange}."));
         return builder.ToString().TrimEnd();
@@ -2293,13 +2243,13 @@ internal static class RoleFloorResearchCommandRunner
         return Math.Sqrt(variance);
     }
 
-    /// <summary>Holds raw and deduplicated decks plus role counts for one commander during corpus analysis.</summary>
+    /// <summary>Holds raw and deduplicated decks plus role counts for one commander.</summary>
     private sealed class CommanderDeckSet
     {
         public required string CommanderName { get; init; }
-        public required Dictionary<long, HashSet<string>> RawDecks { get; init; }
-        public Dictionary<long, HashSet<string>> RepresentativeDecks { get; set; } = [];
-        public Dictionary<long, Dictionary<string, int>> RepresentativeRoleCounts { get; } = [];
+        public required Dictionary<long, RoleFloorDeckMembership> RawDecks { get; init; }
+        public Dictionary<long, RoleFloorDeckMembership> RepresentativeDecks { get; set; } = [];
+        public Dictionary<long, IReadOnlyDictionary<string, int>> RepresentativeRoleCounts { get; } = [];
         public int RawN => RawDecks.Count;
         public int DedupedN => RepresentativeDecks.Count;
     }
@@ -2308,6 +2258,8 @@ internal static class RoleFloorResearchCommandRunner
     private sealed class ResearchComputation
     {
         public int MinDeckCount { get; init; }
+        public int ComboCount { get; init; }
+        public string? ComboSourceTimestamp { get; init; }
         public required string DatabaseHost { get; init; }
         public required string RunTimestampUtc { get; init; }
         public required string HarnessCommitSha { get; init; }

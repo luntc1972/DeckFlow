@@ -610,6 +610,43 @@ internal sealed partial class CardCategoryRepository
         return FilterGenericMembershipWithFallback(memberships.ToList());
     }
 
+    internal async Task<IReadOnlyList<CommanderDeckCard>> GetDeckCardsForCommanderAsync(
+        string commanderName,
+        IReadOnlyCollection<string>? boards = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(commanderName);
+        var normalizedBoards = boards?.Select(NormalizeBoard).Distinct(StringComparer.Ordinal).ToArray();
+        await _schema.EnsureSchemaAsync(cancellationToken);
+
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        // Category labels must not decide deck membership. Per-card totals also cover untagged cards.
+        var queryTemplate = """
+            SELECT DISTINCT q.id AS DeckId, c.display_name AS CardName, t.board AS Board
+            FROM card_deck_totals t
+            JOIN cards c ON c.id = t.card_id
+            JOIN sources s ON s.id = t.source_id
+            JOIN deck_queue q ON q.id = s.deck_queue_id
+            WHERE LOWER(q.commander_name) = LOWER(@commanderName)
+              AND q.processed = 1 AND q.skipped = 0
+              {0};
+            """;
+        var boardMembership = _connectionInfo.IsPostgres ? "= ANY(@boards)" : "IN @boards";
+        var filterClause = normalizedBoards is null ? string.Empty : $"AND t.board {boardMembership}";
+        var deckCards = await connection.QueryAsync<CommanderDeckCard>(new CommandDefinition(
+            string.Format(queryTemplate, filterClause),
+            new
+            {
+                commanderName,
+                boards = normalizedBoards
+            },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return deckCards.ToList();
+    }
+
     /// <summary>
     /// Replaces all observations for a source with the provided rows.
     /// </summary>
