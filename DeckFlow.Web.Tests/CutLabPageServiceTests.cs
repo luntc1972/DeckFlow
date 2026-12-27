@@ -4392,21 +4392,21 @@ public sealed class CutLabPageServiceTests
         Assert.Equal("Targeted removal", targetedRow.DisplayLabel);
         Assert.Equal(1, targetedRow.InPoolCount);
         Assert.Equal(11, targetedRow.Floor);
-        Assert.Equal(7, targetedRow.DefaultValue);
+        Assert.Equal(9, targetedRow.DefaultValue);
         Assert.True(targetedRow.IsUserSet);
         Assert.True(targetedRow.AtFloor);
         Assert.Equal("Bracket", targetedRow.SourceLabel);
-        Assert.Equal("Default for B4 (approximate, old B4 band): 7", targetedRow.SourceDetail);
+        Assert.Equal("Default for B4 (approximate, old B4 band): 9", targetedRow.SourceDetail);
 
         CutLabFloorRowView massRow = Assert.Single(model.FloorRows, row => row.RoleKey == "interaction-mass");
         Assert.Equal("Mass removal", massRow.DisplayLabel);
         Assert.Equal(0, massRow.InPoolCount);
         Assert.Equal(4, massRow.Floor);
-        Assert.Equal(3, massRow.DefaultValue);
+        Assert.Equal(1, massRow.DefaultValue);
         Assert.True(massRow.IsUserSet);
         Assert.True(massRow.AtFloor);
         Assert.Equal("Bracket", massRow.SourceLabel);
-        Assert.Equal("Default for B4 (approximate, old B4 band): 3", massRow.SourceDetail);
+        Assert.Equal("Default for B4 (approximate, old B4 band): 1", massRow.SourceDetail);
 
         Assert.Equal(2, result.State!.RoleFloors.Count);
         Assert.Contains(result.State.RoleFloors, floor => floor.Role == "interaction-targeted" && floor.Floor == 11 && floor.IsUserSet);

@@ -28,6 +28,17 @@ public sealed class RoleFloorTaxonomyGuardTests
         }
     }
 
+    [Fact]
+    public void GetTargetRoleKeys_RoleGridUsesHistoricalOrder()
+    {
+        var runner = typeof(RoleFloorResearchCommandRunner).Assembly.GetType("DeckFlow.CLI.EdhrecRoleGridCommandRunner", throwOnError: true)!;
+        var targets = runner.GetMethod("GetTargetRoleKeys", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        Assert.Equal(
+            ["lands", "ramp", "draw", "interaction-targeted", "interaction-mass", "protection", "engines", "payoffs", "wincons", "tutor"],
+            Assert.IsType<string[]>(targets.Invoke(null, null)));
+    }
+
     [Theory]
     [MemberData(nameof(Modes))]
     public void ValidateTaxonomy_RoleGridAllShippedModes_ReturnsNull(ManabaseMode mode)

@@ -51,12 +51,12 @@ public sealed class CutLabFloorDefaultsTests
         AssertFloor(resolved[0], "lands", 36, false, 36, 36, null, 4, false);
         AssertFloor(resolved[1], "ramp", 10, false, 10, 10, null, 4, false);
         AssertFloor(resolved[2], "draw", 10, false, 10, 10, null, 4, false);
-        AssertFloor(resolved[3], "interaction-targeted", 7, false, 7, 7, null, 4, false);
-        AssertFloor(resolved[4], "interaction-mass", 3, false, 3, 3, null, 4, false);
-        AssertFloor(resolved[5], "protection", 4, false, 4, 4, null, 4, false);
-        AssertFloor(resolved[6], "engines", 6, false, 6, 6, null, 4, false);
-        AssertFloor(resolved[7], "payoffs", 6, false, 6, 6, null, 4, false);
-        AssertFloor(resolved[8], "wincons", 3, false, 3, 3, null, 4, false);
+        AssertFloor(resolved[3], "interaction-targeted", 9, false, 9, 9, null, 4, false);
+        AssertFloor(resolved[4], "interaction-mass", 1, false, 1, 1, null, 4, false);
+        AssertFloor(resolved[5], "protection", 1, false, 1, 1, null, 4, false);
+        AssertFloor(resolved[6], "engines", 5, false, 5, 5, null, 4, false);
+        AssertFloor(resolved[7], "payoffs", 3, false, 3, 3, null, 4, false);
+        AssertFloor(resolved[8], "wincons", 4, false, 4, 4, null, 4, false);
     }
 
     [Fact]
@@ -94,11 +94,11 @@ public sealed class CutLabFloorDefaultsTests
         AssertFloor(resolved[0], "lands", 36, false, 36, 36, null, 1, false);
         AssertFloor(resolved[1], "ramp", 8, false, 8, 8, null, 1, false);
         AssertFloor(resolved[2], "draw", 10, false, 10, 10, null, 1, false);
-        AssertFloor(resolved[3], "interaction-targeted", 4, false, 4, 4, null, 1, false);
-        AssertFloor(resolved[4], "interaction-mass", 2, false, 2, 2, null, 1, false);
-        AssertFloor(resolved[5], "protection", 2, false, 2, 2, null, 1, false);
-        AssertFloor(resolved[6], "engines", 4, false, 4, 4, null, 1, false);
-        AssertFloor(resolved[7], "payoffs", 4, false, 4, 4, null, 1, false);
+        AssertFloor(resolved[3], "interaction-targeted", 9, false, 9, 9, null, 1, false);
+        AssertFloor(resolved[4], "interaction-mass", 1, false, 1, 1, null, 1, false);
+        AssertFloor(resolved[5], "protection", 1, false, 1, 1, null, 1, false);
+        AssertFloor(resolved[6], "engines", 5, false, 5, 5, null, 1, false);
+        AssertFloor(resolved[7], "payoffs", 3, false, 3, 3, null, 1, false);
         AssertFloor(resolved[8], "wincons", 2, false, 2, 2, null, 1, false);
     }
 
@@ -116,7 +116,7 @@ public sealed class CutLabFloorDefaultsTests
             priorFloors: []);
 
         AssertFloor(resolved[0], "lands", 30, false, 30, 30, null, 5, false);
-        AssertFloor(resolved[3], "interaction-targeted", 9, false, 9, 9, null, 5, false);
+        AssertFloor(resolved[3], "interaction-targeted", 11, false, 11, 11, null, 5, false);
         Assert.All(resolved, floor => Assert.Null(floor.ApproximateOldRow));
     }
 
@@ -175,7 +175,7 @@ public sealed class CutLabFloorDefaultsTests
         Assert.Equal(expectedLands, lands.DefaultValue);
         Assert.Equal(approximateLandRow, lands.ApproximateOldRow);
         var targeted = Assert.Single(floors, floor => floor.Role == "interaction-targeted");
-        Assert.Equal(7, targeted.DefaultValue);
+        Assert.Equal(9, targeted.DefaultValue);
         Assert.Equal(4, targeted.ApproximateOldRow);
     }
 
@@ -222,20 +222,22 @@ public sealed class CutLabFloorDefaultsTests
                 },
             ]);
 
-        AssertFloor(resolved[3], "interaction-targeted", 15, true, 7, 7, null, 4, false);
+        AssertFloor(resolved[3], "interaction-targeted", 15, true, 9, 9, null, 4, false);
         AssertFloor(resolved[2], "draw", 10, false, 10, 10, null, 4, false);
     }
 
     [Theory]
-    [InlineData(2, 6)]
-    [InlineData(3, 8)]
-    [InlineData(4, 10)]
-    [InlineData(5, 12)]
-    public void ResolveDefaults_InteractionSplitPreservesMergedBudgetPerBracket(int bracket, int expectedMergedFloor)
+    [InlineData(2, "Focused", 9, 1, 1, 5, 3, 2)]
+    [InlineData(3, "Focused", 9, 1, 1, 5, 3, 2)]
+    [InlineData(4, "Focused", 9, 1, 1, 5, 3, 4)]
+    [InlineData(5, "cEDH", 11, 0, 1, 4, 1, 7)]
+    [InlineData(5, "Focused", 9, 1, 1, 5, 3, 4)]
+    public void ResolveDefaults_UsesBuiltInTargetsForMappedBracket(
+        int bracket, string playExperience, int targeted, int mass, int protection, int engines, int payoffs, int wincons)
     {
         var resolved = CutLabFloorDefaults.ResolveDefaults(
             declaredBracket: bracket,
-            playExperience: bracket == 5 ? "cEDH" : "Focused",
+            playExperience: playExperience,
             commanderManaValue: 3.0,
             commanderNames: ["Atraxa, Praetors' Voice"],
             baseline: new FakeBaselineProvider(new ManabaseBracketBaseline { Bracket = bracket, AvgLands = 36.4, DeckCount = 1000 }),
@@ -243,10 +245,12 @@ public sealed class CutLabFloorDefaultsTests
             roleFloorBaseline: null,
             priorFloors: []);
 
-        int targeted = resolved.Single(floor => floor.Role == "interaction-targeted").DefaultValue;
-        int mass = resolved.Single(floor => floor.Role == "interaction-mass").DefaultValue;
-
-        Assert.Equal(expectedMergedFloor, targeted + mass);
+        Assert.Equal(targeted, resolved.Single(floor => floor.Role == "interaction-targeted").DefaultValue);
+        Assert.Equal(mass, resolved.Single(floor => floor.Role == "interaction-mass").DefaultValue);
+        Assert.Equal(protection, resolved.Single(floor => floor.Role == "protection").DefaultValue);
+        Assert.Equal(engines, resolved.Single(floor => floor.Role == "engines").DefaultValue);
+        Assert.Equal(payoffs, resolved.Single(floor => floor.Role == "payoffs").DefaultValue);
+        Assert.Equal(wincons, resolved.Single(floor => floor.Role == "wincons").DefaultValue);
     }
 
     [Fact]
@@ -289,7 +293,7 @@ public sealed class CutLabFloorDefaultsTests
             9,
             false,
             9,
-            6,
+            5,
             9,
             4,
             false);
@@ -307,7 +311,7 @@ public sealed class CutLabFloorDefaultsTests
             cedhBaseline: null,
             roleFloorBaseline: new FakeRoleFloorBaselineProvider(new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
-                ["payoffs"] = 2,
+                ["payoffs"] = 1,
             }),
             priorFloors: []);
 
@@ -317,11 +321,11 @@ public sealed class CutLabFloorDefaultsTests
         AssertFloor(
             payoffs,
             "payoffs",
-            6,
+            3,
             false,
-            6,
-            6,
-            2,
+            3,
+            3,
+            1,
             4,
             false);
     }
@@ -338,18 +342,18 @@ public sealed class CutLabFloorDefaultsTests
             cedhBaseline: null,
             roleFloorBaseline: new FakeRoleFloorBaselineProvider(new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
-                ["engines"] = 6,
+                ["engines"] = 5,
             }),
             priorFloors: []);
 
         AssertFloor(
             resolved.Single(floor => floor.Role == "engines"),
             "engines",
-            6,
+            5,
             false,
-            6,
-            6,
-            6,
+            5,
+            5,
+            5,
             4,
             false);
     }
@@ -474,7 +478,7 @@ public sealed class CutLabFloorDefaultsTests
             8,
             true,
             9,
-            6,
+            5,
             9,
             4,
             false);

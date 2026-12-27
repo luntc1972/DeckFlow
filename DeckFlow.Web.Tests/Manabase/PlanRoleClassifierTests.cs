@@ -567,6 +567,18 @@ public sealed class PlanRoleClassifierTests
             PlanRoleClassifier.Classify(Fact("Sorcery", "Draw two cards."), new[] { "Card Draw" }, isComboPiece: false, ManabaseMode.Casual));
     }
 
+    [Theory]
+    [InlineData("Impact Tremors", "Enchantment", "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent.", null)]
+    [InlineData("Triumph of the Hordes", "Sorcery", "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)", "Finisher")]
+    public void Classify_CutLabPayoffCards_DoNotEarnPlanPayoff(string name, string typeLine, string oracle, string? category)
+    {
+        CardFact fact = Fact(typeLine, oracle, name);
+
+        PlanRole roles = PlanRoleClassifier.Classify(fact, category is null ? [] : [category], isComboPiece: false, ManabaseMode.Casual);
+
+        Assert.False(roles.HasFlag(PlanRole.Payoff));
+    }
+
     [Fact]
     public void Classify_NonPermanentPayoffCategory_IsStripped()
     {

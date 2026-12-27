@@ -942,7 +942,7 @@ public sealed class CutLabRoleAssignerTests
             new[] { "Win Condition" },
             ManabaseMode.Casual);
 
-        Assert.Equal(["wincons"], roles);
+        Assert.Equal(["payoffs", "wincons"], roles);
     }
 
     [Theory]
@@ -1068,6 +1068,380 @@ public sealed class CutLabRoleAssignerTests
         Assert.Equal(Expected(legacyInteraction), CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh));
         Assert.Equal(Expected(legacyInteraction), CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh, simFinalRoles: false));
         Assert.Equal(Expected(finalInteraction), CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh, simFinalRoles: true));
+    }
+
+    private const string ImpactTremorsOracle = "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent.";
+    private const string BloodArtistOracle = "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life.";
+    private const string MayhemDevilOracle = "Whenever a player sacrifices a permanent, this creature deals 1 damage to any target.";
+    private const string CoatOfArmsOracle = "Each creature gets +1/+1 for each other creature on the battlefield that shares at least one creature type with it. (For example, if two Goblin Warriors and a Goblin Shaman are on the battlefield, each gets +2/+2.)";
+    private const string LightningBoltOracle = "Lightning Bolt deals 3 damage to any target.";
+
+    [Theory]
+    [InlineData("Impact Tremors", "Enchantment", ImpactTremorsOracle)]
+    [InlineData("Blood Artist", "Creature — Vampire", BloodArtistOracle)]
+    [InlineData("Guttersnipe", "Creature — Goblin Shaman", "Whenever you cast an instant or sorcery spell, this creature deals 2 damage to each opponent.")]
+    [InlineData("Purphoros, God of the Forge", "Legendary Enchantment Creature — God", "Indestructible\nAs long as your devotion to red is less than five, Purphoros isn't a creature.\nWhenever another creature you control enters, Purphoros deals 2 damage to each opponent.\n{2}{R}: Creatures you control get +1/+0 until end of turn.")]
+    [InlineData("Sanguine Bond", "Enchantment", "Whenever you gain life, target opponent loses that much life.")]
+    [InlineData("Mayhem Devil", "Creature — Devil", MayhemDevilOracle)]
+    [InlineData("Warstorm Surge", "Enchantment", "Whenever a creature you control enters, it deals damage equal to its power to any target.")]
+    [InlineData("Niv-Mizzet, Parun", "Legendary Creature — Dragon Wizard", "This spell can't be countered.\nFlying\nWhenever you draw a card, Niv-Mizzet deals 1 damage to any target.\nWhenever a player casts an instant or sorcery spell, you draw a card.")]
+    [InlineData("Orcish Bowmasters", "Creature — Orc Archer", "Flash\nWhen this creature enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, this creature deals 1 damage to any target. Then amass Orcs 1.")]
+    [InlineData("Aetherflux Reservoir", "Artifact", "Whenever you cast a spell, you gain 1 life for each spell you've cast this turn.\nPay 50 life: This artifact deals 50 damage to any target.")]
+    [InlineData("Shared Animosity", "Enchantment", "Whenever a creature you control attacks, it gets +1/+0 until end of turn for each other attacking creature that shares a creature type with it.")]
+    [InlineData("Coat of Arms", "Artifact", CoatOfArmsOracle)]
+    [InlineData("Cathars' Crusade", "Enchantment", "Whenever a creature you control enters, put a +1/+1 counter on each creature you control.")]
+    [InlineData("Beastmaster Ascension", "Enchantment", "Whenever a creature you control attacks, you may put a quest counter on this enchantment.\nAs long as this enchantment has seven or more quest counters on it, creatures you control get +5/+5.")]
+    [InlineData("Avenger of Zendikar", "Creature — Elemental", "When this creature enters, create a 0/1 green Plant creature token for each land you control.\nLandfall — Whenever a land you control enters, you may put a +1/+1 counter on each Plant creature you control.")]
+    [InlineData("Overrun", "Sorcery", "Creatures you control get +3/+3 and gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)")]
+    [InlineData("Exsanguinate", "Sorcery", "Each opponent loses X life. You gain life equal to the life lost this way.")]
+    [InlineData("Return of the Wildspeaker", "Instant", "Choose one —\n• Draw cards equal to the greatest power among non-Human creatures you control.\n• Non-Human creatures you control get +3/+3 until end of turn.")]
+    [InlineData("Felidar Retreat", "Enchantment", "Landfall — Whenever a land you control enters, choose one —\n• Create a 2/2 white Cat Beast creature token.\n• Put a +1/+1 counter on each creature you control. Those creatures gain vigilance until end of turn.")]
+    [InlineData("Door of Destinies", "Artifact", "As this artifact enters, choose a creature type.\nWhenever you cast a spell of the chosen type, put a charge counter on this artifact.\nCreatures you control of the chosen type get +1/+1 for each charge counter on this artifact.")]
+    [InlineData("Chronicle of Victory", "Legendary Artifact", "As Chronicle of Victory enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2 and have first strike and trample.\nWhenever you cast a spell of the chosen type, draw a card.")]
+    [InlineData("Thunderfoot Baloth", "Creature — Beast", "Trample\nLieutenant — As long as you control your commander, this creature gets +2/+2 and other creatures you control get +2/+2 and have trample.")]
+    [InlineData("Elvish Warmaster", "Creature — Elf Warrior", "Whenever one or more other Elves you control enter, create a 1/1 green Elf Warrior creature token. This ability triggers only once each turn.\n{5}{G}{G}: Elves you control get +2/+2 and gain deathtouch until end of turn.")]
+    [InlineData("Tendershoot Dryad", "Creature — Dryad", "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of each upkeep, create a 1/1 green Saproling creature token.\nSaprolings you control get +2/+2 as long as you have the city's blessing.")]
+    [InlineData("Ouroboroid", "Creature — Plant Wurm", "At the beginning of combat on your turn, put X +1/+1 counters on each creature you control, where X is this creature's power.")]
+    [InlineData("Unholy Annex // Ritual Chamber", "Enchantment — Room", "At the beginning of your end step, draw a card. If you control a Demon, each opponent loses 2 life and you gain 2 life. Otherwise, you lose 2 life.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)")]
+    [InlineData("Caldera Pyremaw", "Creature — Dragon", "Flying\nWhenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature. Then this creature deals damage equal to its power to target opponent.")]
+    [InlineData("Black Waltz No. 3", "Legendary Creature — Wizard", "Flying, deathtouch\nWhenever you cast a noncreature spell, Black Waltz No. 3 deals 2 damage to each opponent.")]
+    [InlineData("Relentless Assault", "Sorcery", "Untap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase.")]
+    [InlineData("Agent of the Iron Throne", "Legendary Enchantment — Background", "Commander creatures you own have \"Whenever an artifact or creature you control is put into a graveyard from the battlefield, each opponent loses 1 life.\"")]
+    [InlineData("Bio-Asset Allocator", "Artifact Creature — Borg", "Artifact creatures you control have \"Whenever this creature attacks, each opponent loses 1 life and you gain 1 life.\"")]
+    [InlineData("Caretaker's Talent", "Enchantment — Class", "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.\n{W}: Level 2\nWhen this Class becomes level 2, create a token that's a copy of target token you control.\n{3}{W}: Level 3\nCreature tokens you control get +2/+2.")]
+    [InlineData("Summon: Knights of Round", "Enchantment Creature — Saga Knight", "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after V.)\nI, II, III, IV — Create three 2/2 white Knight creature tokens.\nV — Ultimate End — Other creatures you control get +2/+2 until end of turn. Put an indestructible counter on each of them.\nIndestructible")]
+    [InlineData("Moraug, Fury of Akoum", "Legendary Creature — Minotaur Warrior", "Each creature you control gets +1/+0 for each time it has attacked this turn.\nLandfall — Whenever a land you control enters, if it's your main phase, there's an additional combat phase after this phase. At the beginning of that combat, untap all creatures you control.")]
+    [InlineData("Sheoldred, the Apocalypse", "Legendary Creature — Phyrexian Praetor", "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life.")]
+    [InlineData("Massacre Wurm", "Creature — Phyrexian Wurm", "When this creature enters, creatures your opponents control get -2/-2 until end of turn.\nWhenever a creature an opponent controls dies, that player loses 2 life.")]
+    [InlineData("Kambal, Consul of Allocation", "Legendary Creature — Human Advisor", "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.")]
+    [InlineData("Nekusar, the Mindrazer", "Legendary Creature — Zombie Wizard", "At the beginning of each player's draw step, that player draws an additional card.\nWhenever an opponent draws a card, Nekusar deals 1 damage to that player.")]
+    [InlineData("Razorkin Needlehead", "Creature — Human Assassin", "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them.")]
+    [InlineData("Suture Priest", "Creature — Phyrexian Cleric", "Whenever another creature you control enters, you may gain 1 life.\nWhenever a creature an opponent controls enters, you may have that player lose 1 life.")]
+    [InlineData("Bloodchief Ascension", "Enchantment", "At the beginning of each end step, if an opponent lost 2 or more life this turn, you may put a quest counter on this enchantment. (Damage causes loss of life.)\nWhenever a card is put into an opponent's graveyard from anywhere, if this enchantment has three or more quest counters on it, you may have that player lose 2 life. If you do, you gain 2 life.")]
+    [InlineData("Painful Quandary", "Enchantment", "Whenever an opponent casts a spell, that player loses 5 life unless they discard a card.")]
+    [InlineData("Emberwilde Captain", "Creature — Djinn Pirate", "When this creature enters, you become the monarch.\nWhenever an opponent attacks you while you're the monarch, this creature deals damage to that player equal to the number of cards in their hand.")]
+    [InlineData("Gleeful Arsonist", "Creature — Human Wizard", "Whenever an opponent casts a noncreature spell, this creature deals damage equal to its power to that player.\nUndying (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)")]
+    [InlineData("Vial Smasher the Fierce", "Legendary Creature — Goblin Berserker", "Whenever you cast your first spell each turn, choose an opponent at random. Vial Smasher deals damage equal to that spell's mana value to that player or a planeswalker that player controls.\nPartner (You can have two commanders if both have partner.)")]
+    [InlineData("Barrensteppe Siege", "Enchantment", "As this enchantment enters, choose Abzan or Mardu.\n• Abzan — At the beginning of your end step, put a +1/+1 counter on each creature you control.\n• Mardu — At the beginning of your end step, if a creature died under your control this turn, each opponent sacrifices a creature of their choice.")]
+    [InlineData("Cordial Vampire", "Creature — Vampire", "Whenever this creature or another creature dies, put a +1/+1 counter on each Vampire you control.")]
+    [InlineData("Eggnogger's 'Stache", "Artifact", "Lands you control have \"{T}: Refill your mug with a festive drink.\" (If you don't have a mug, go grab a mug! It's the holidays!)\nAt the beginning of combat on your turn, if you have a drink 'stache, put two +1/+1 counters on each creature you control.")]
+    [InlineData("Opponent's Upkeep", "Enchantment", "At the beginning of each opponent's upkeep, that opponent loses 1 life.")]
+    [InlineData("Creature Controller", "Enchantment", "Whenever a creature an opponent controls dies, this enchantment deals 1 damage to its controller.")]
+    [InlineData("Permanent Controller", "Enchantment", "Whenever a permanent an opponent controls leaves the battlefield, that permanent's controller loses 2 life.")]
+    [InlineData("Spell Controller", "Enchantment", "Whenever an opponent copies a spell, this enchantment deals 1 damage to that spell's controller.")]
+    [InlineData("Team Double Strike", "Instant", "Creatures you control gain double strike until end of turn.")]
+    [InlineData("Steel Overseer", "Artifact Creature — Construct", "{T}: Put a +1/+1 counter on each artifact creature you control.")]
+    [InlineData("Shalai, Voice of Plenty", "Legendary Creature — Angel", "Flying\nYou, planeswalkers you control, and other creatures you control have hexproof.\n{4}{G}{G}: Put a +1/+1 counter on each creature you control.")]
+    [InlineData("Mikaeus, the Lunarch", "Legendary Creature — Human Cleric", "Mikaeus enters with X +1/+1 counters on it.\n{T}: Put a +1/+1 counter on Mikaeus.\n{T}, Remove a +1/+1 counter from Mikaeus: Put a +1/+1 counter on each other creature you control.")]
+    [InlineData("Brainstealer Dragon", "Creature — Dragon Horror", "Flying\nAt the beginning of your end step, exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it.\nWhenever a nonland permanent an opponent owns enters the battlefield under your control, they lose life equal to its mana value.")]
+    [InlineData("Palantír of Orthanc", "Legendary Artifact", "At the beginning of your end step, put an influence counter on Palantír of Orthanc and scry 2. Then target opponent may have you draw a card. If that player doesn't, you mill X cards, where X is the number of influence counters on Palantír of Orthanc, and that player loses life equal to the total mana value of those cards.")]
+    [InlineData("Kediss, Emberclaw Familiar", "Legendary Creature — Elemental Lizard", "Whenever a commander you control deals combat damage to an opponent, it deals that much damage to each other opponent.\nPartner (You can have two commanders if both have partner.)")]
+    [InlineData("Stuffy Doll", "Artifact Creature — Construct", "Indestructible\nAs this creature enters, choose a player.\nWhenever this creature is dealt damage, it deals that much damage to the chosen player.\n{T}: This creature deals 1 damage to itself.")]
+    [InlineData("Revenge of Ravens", "Enchantment", "Whenever a creature attacks you or a planeswalker you control, that creature's controller loses 1 life and you gain 1 life.")]
+    [InlineData("Raid Bombardment", "Enchantment", "Whenever a creature you control with power 2 or less attacks, this enchantment deals 1 damage to the player or planeswalker that creature is attacking.")]
+    [InlineData("Hellrider", "Creature — Devil", "Haste\nWhenever a creature you control attacks, this creature deals 1 damage to the player or planeswalker it's attacking.")]
+    [InlineData("Canopy Gargantuan", "Creature — Dragon", "Flying, ward {2}\nAt the beginning of your upkeep, put a number of +1/+1 counters on each other creature you control equal to that creature's toughness.")]
+    [InlineData("Akroma's Will", "Instant", "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Creatures you control gain flying, vigilance, and double strike until end of turn.\n• Creatures you control gain lifelink, indestructible, and protection from each color until end of turn.")]
+    [InlineData("Rise of the Eldrazi", "Sorcery", "This spell can't be countered.\nDestroy target permanent. Target player draws four cards. Take an extra turn after this one.\nExile Rise of the Eldrazi.")]
+    [InlineData("Karn's Temporal Sundering", "Legendary Sorcery", "(You may cast a legendary sorcery only if you control a legendary creature or planeswalker.)\nTarget player takes an extra turn after this one. Return up to one target nonland permanent to its owner's hand. Exile Karn's Temporal Sundering.")]
+    [InlineData("Attack Reward", "Enchantment", "Whenever a creature you control attacks, this enchantment deals 1 damage to the defending player.")]
+    [InlineData("Delete", "Sorcery", "Delete deals X damage to each nonartifact creature and each player.")]
+    [InlineData("Soulfire Eruption", "Sorcery", "Choose any number of target creatures, planeswalkers, and/or players. For each of them, exile the top card of your library, then Soulfire Eruption deals damage equal to that card's mana value to that permanent or player. You may play the exiled cards until the end of your next turn.")]
+    [InlineData("Firestorm", "Instant", "As an additional cost to cast this spell, discard X cards.\nFirestorm deals X damage to each of X targets.")]
+    [InlineData("Fumulus, the Infestation", "Legendary Creature — Vampire Insect", "Flying, deathtouch\nWhenever a player sacrifices a nontoken creature, create a 1/1 black Insect creature token with flying.\nWhenever an Insect, Leech, Slug, or Worm you control attacks, defending player loses 1 life and you gain 1 life.")]
+    [InlineData("Brutal Hordechief", "Creature — Orc Warrior", "Whenever a creature you control attacks, defending player loses 1 life and you gain 1 life.\n{3}{R/W}{R/W}: Creatures your opponents control block this turn if able, and you choose how those creatures block.")]
+    [InlineData("Leeching Sliver", "Creature — Sliver", "Whenever a Sliver you control attacks, defending player loses 1 life.")]
+    [InlineData("Entropic Battlecruiser", "Artifact — Spacecraft", "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n1+ | Whenever an opponent discards a card, they lose 3 life.\n8+ | Flying, deathtouch\nWhenever this Spacecraft attacks, each opponent discards a card. Each opponent who can't loses 3 life.")]
+    [InlineData("Triggered Planeswalker", "Legendary Planeswalker", "+1: Draw a card.\nWhenever a creature you control attacks, defending player loses 1 life.")]
+    public void AssignRoles_PayoffOracleWithNoCategories_HasPayoff(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.Contains("payoffs", roles);
+    }
+
+    [Fact]
+    public void AssignRoles_QuotedGrantedAbility_PreservesOnlySharedPermanentPayoff()
+    {
+        const string name = "Quoted granted ability";
+        const string oracle = "Whenever you cast a spell, create a token with \"At the beginning of your end step, each opponent loses 1 life.\"";
+
+        Assert.False(CutLabPayoffText.IsPayoff("Enchantment", oracle, name));
+        Assert.Contains("payoffs", CutLabRoleAssigner.AssignRoles(Fact(name, "Enchantment", oracle), [], ManabaseMode.Casual));
+        Assert.DoesNotContain("payoffs", CutLabRoleAssigner.AssignRoles(Fact(name, "Sorcery", oracle), [], ManabaseMode.Casual));
+    }
+
+    [Theory]
+    [InlineData("All That Glitters", "Enchantment — Aura", "Enchant creature\nEnchanted creature gets +1/+1 for each artifact and/or enchantment you control.")]
+    [InlineData("Storm-Kiln Artist", "Creature — Dwarf Shaman", "This creature gets +1/+0 for each artifact you control.\nMagecraft — Whenever you cast or copy an instant or sorcery spell, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")")]
+    [InlineData("Ethereal Armor", "Enchantment — Aura", "Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control and has first strike.")]
+    [InlineData("Glorious Anthem", "Enchantment", "Creatures you control get +1/+1.")]
+    [InlineData("Bastion Protector", "Creature — Human Soldier", "Commander creatures you control get +2/+2 and have indestructible.")]
+    [InlineData("Walking Ballista", "Artifact Creature — Construct", "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.")]
+    [InlineData("Goblin Bombardment", "Enchantment", "Sacrifice a creature: This enchantment deals 1 damage to any target.")]
+    [InlineData("Inferno Titan", "Creature — Giant", "{R}: This creature gets +1/+0 until end of turn.\nWhenever this creature enters or attacks, it deals 3 damage divided as you choose among one, two, or three targets.")]
+    [InlineData("Lightning Bolt", "Instant", LightningBoltOracle)]
+    [InlineData("Shivan Dragon", "Creature — Dragon", "Flying\n{R}: This creature gets +1/+0 until end of turn.")]
+    [InlineData("Sulfuric Vortex", "Enchantment", "At the beginning of each player's upkeep, this enchantment deals 2 damage to that player.\nIf a player would gain life, that player gains no life instead.")]
+    [InlineData("Soul Warden", "Creature — Human Cleric", "Whenever another creature enters, you gain 1 life.")]
+    [InlineData("Flopsie, Bumi's Buddy", "Legendary Creature — Ape Goat", "When Flopsie enters, put a +1/+1 counter on each creature you control.\nEach creature you control with power 4 or greater can't be blocked by more than one creature.")]
+    [InlineData("Temur Battle Rage", "Instant", "Target creature gains double strike until end of turn.\nFerocious — That creature also gains trample until end of turn if you control a creature with power 4 or greater.")]
+    [InlineData("Assault Strobe", "Sorcery", "Target creature gains double strike until end of turn. (It deals both first-strike and regular combat damage.)")]
+    [InlineData("Oliphaunt", "Creature — Elephant", "Trample\nWhenever this creature attacks, another target creature you control gets +2/+0 and gains trample until end of turn.\nMountaincycling {1} ({1}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)")]
+    [InlineData("Arabella, Abandoned Doll", "Legendary Artifact Creature — Toy", "Whenever Arabella attacks, it deals X damage to each opponent and you gain X life, where X is the number of creatures you control with power 2 or less.")]
+    [InlineData("Mysidian Elder", "Creature — Human Wizard", "When this creature enters, create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"")]
+    [InlineData("Intangible Virtue", "Enchantment", "Creature tokens you control get +1/+1 and have vigilance.")]
+    [InlineData("Rising of the Day", "Enchantment", "Creatures you control have haste.\nLegendary creatures you control get +1/+0.")]
+    [InlineData("Manabarbs", "Enchantment", "Whenever a player taps a land for mana, this enchantment deals 1 damage to that player.")]
+    [InlineData("Quietus Spike", "Artifact — Equipment", "Equipped creature has deathtouch.\nWhenever equipped creature deals combat damage to a player, that player loses half their life, rounded up.\nEquip {3}")]
+    [InlineData("Ballista Charger", "Artifact — Vehicle", "Whenever this Vehicle attacks, it deals 1 damage to any target.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)")]
+    [InlineData("Buccaneer's Bravado", "Instant", "Choose one —\n• Target creature gets +1/+1 and gains first strike until end of turn.\n• Target Pirate gets +1/+1 and gains double strike until end of turn.")]
+    [InlineData("Violent Urge", "Instant", "Target creature gets +1/+0 and gains first strike until end of turn.\nDelirium — If there are four or more card types among cards in your graveyard, that creature gains double strike until end of turn.")]
+    [InlineData("Quick Draw", "Instant", "Target creature you control gets +1/+1 and gains first strike until end of turn. Creatures target opponent controls lose first strike and double strike until end of turn.")]
+    [InlineData("Practiced Offense", "Sorcery", "Put a +1/+1 counter on each creature target player controls. Target creature gains your choice of double strike or lifelink until end of turn.\nFlashback {1}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)")]
+    [InlineData("Eriette's Whisper", "Sorcery", "Target opponent discards two cards. Create a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)")]
+    [InlineData("Twisted Fealty", "Sorcery", "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.\nCreate a Wicked Role token attached to up to one target creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)")]
+    [InlineData("Champions of Archery // Join the Group", "Legendary Creature — Human Archer", "Reach\nCommanders you control get +X/+0, where X is the number of commanders you control.")]
+    [InlineData("Single Creature Double Strike", "Instant", "Untap target creature. It gains double strike until end of turn.")]
+    [InlineData("Smaug the Magnificent", "Legendary Creature — Dragon", "Flying, haste\nWhenever Smaug attacks, he deals damage equal to the number of Treasures you control to any target.\nAt the beginning of your upkeep, create a Treasure token.")]
+    [InlineData("Dáin of the Ancient Halls", "Legendary Creature — Dwarf Noble", "Vigilance, haste\nWhenever Dáin attacks, he deals damage equal to the number of Dwarves you control to each opponent.")]
+    [InlineData("Elspeth, Storm Slayer", "Legendary Planeswalker — Elspeth", "If one or more tokens would be created under your control, twice that many of those tokens are created instead.\n+1: Create a 1/1 white Soldier creature token.\n0: Put a +1/+1 counter on each creature you control. Those creatures gain flying until your next turn.\n−3: Destroy target creature an opponent controls with mana value 3 or greater.")]
+    [InlineData("Eldrazi Monument", "Artifact", "Creatures you control get +1/+1 and have flying and indestructible.\nAt the beginning of your upkeep, sacrifice a creature. If you can't, sacrifice this artifact.")]
+    [InlineData("The Example Captain", "Legendary Creature — Human", "Whenever Example attacks, it deals 2 damage to each opponent.")]
+    [InlineData("Sacrificial Captain", "Legendary Creature — Human", "{T}, Sacrifice Sacrificial: Put a +1/+1 counter on each creature you control.")]
+    [InlineData("Ornate Statue", "Artifact", "Exile this artifact: Put a +1/+1 counter on each creature you control.")]
+    [InlineData("Nissa, Ascended Animist", "Legendary Planeswalker — Nissa", "Compleated ({G/P} can be paid with {G} or 2 life. For each {G/P} paid with life, this planeswalker enters with two fewer loyalty counters.)\n+1: Create an X/X green Phyrexian Horror creature token, where X is Nissa's loyalty.\n−1: Destroy target artifact or enchantment.\n−7: Until end of turn, creatures you control get +1/+1 for each Forest you control and gain trample.")]
+    [InlineData("Garruk Wildspeaker", "Legendary Planeswalker — Garruk", "+1: Untap two target lands.\n−1: Create a 3/3 green Beast creature token.\n−4: Creatures you control get +3/+3 and gain trample until end of turn.")]
+    [InlineData("Sorin the Mirthless", "Legendary Planeswalker — Sorin", "+1: Look at the top card of your library. You may reveal that card and put it into your hand. If you do, you lose life equal to its mana value.\n−2: Create a 2/3 black Vampire creature token with flying and lifelink.\n−7: Sorin deals 13 damage to any target. You gain 13 life.")]
+    [InlineData("Ajani, Wise Counselor", "Legendary Planeswalker — Ajani", "+2: You gain 1 life for each creature you control.\n−3: Creatures you control get +2/+2 until end of turn.\n−9: Put X +1/+1 counters on target creature, where X is your life total.")]
+    [InlineData("Mindspring Merfolk", "Creature — Merfolk Wizard", "Exhaust — {X}{U}{U}, {T}: Draw X cards. Put a +1/+1 counter on each Merfolk creature you control. (Activate each exhaust ability only once.)")]
+    [InlineData("Split Instant", "Instant", "Draw a card. // Each opponent loses 10 life.")]
+    [InlineData("Modal Loyalty", "Legendary Planeswalker", "0: Choose one —\n• Creatures you control get +3/+3 until end of turn.\n• Draw a card.\n-X: This planeswalker deals 12 damage to any target.")]
+    [InlineData("Pain for All", "Enchantment — Aura", "Enchant creature you control\nWhen this Aura enters, enchanted creature deals damage equal to its power to any other target.\nWhenever enchanted creature is dealt damage, it deals that much damage to each opponent.")]
+    [InlineData("Relic Bind", "Enchantment — Aura", "Enchant artifact an opponent controls\nWhenever enchanted artifact becomes tapped, choose one —\n• This Aura deals 1 damage to target player or planeswalker.\n• Target player gains 1 life.")]
+    [InlineData("Heart of Bogardan", "Enchantment", "Cumulative upkeep {2} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhen a player doesn't pay this enchantment's cumulative upkeep, this enchantment deals X damage to target player or planeswalker and each creature that player or that planeswalker's controller controls, where X is twice the number of age counters on this enchantment minus 2.")]
+    [InlineData("Electro, Assaulting Battery", "Legendary Creature — Human Villain", "Flying\nYou don't lose unspent red mana as steps and phases end.\nWhenever you cast an instant or sorcery spell, add {R}.\nWhen Electro leaves the battlefield, you may pay {X}. When you do, he deals X damage to target player.")]
+    public void AssignRoles_NonPayoffOracleWithNoCategories_HasNoPayoff(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.DoesNotContain("payoffs", roles);
+    }
+
+    [Theory]
+    [InlineData("Triumph of the Hordes", "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)")]
+    [InlineData("Time Warp", "Target player takes an extra turn after this one.")]
+    public void AssignRoles_SorceryWithFinisherCategory_HasPayoff(string name, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, "Sorcery", oracle), ["Finisher"], ManabaseMode.Casual);
+
+        Assert.Contains("payoffs", roles);
+    }
+
+    [Theory]
+    [InlineData("Akroma's Will", "Instant", "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Creatures you control gain flying, vigilance, and double strike until end of turn.\n• Creatures you control gain lifelink, indestructible, and protection from each color until end of turn.", "Protection")]
+    [InlineData("Karn's Temporal Sundering", "Legendary Sorcery", "(You may cast a legendary sorcery only if you control a legendary creature or planeswalker.)\nTarget player takes an extra turn after this one. Return up to one target nonland permanent to its owner's hand. Exile Karn's Temporal Sundering.", "Removal")]
+    [InlineData("Rise of the Eldrazi", "Sorcery", "This spell can't be countered.\nDestroy target permanent. Target player draws four cards. Take an extra turn after this one. Exile Rise of the Eldrazi.", "Removal")]
+    [InlineData("Maestros Charm", "Instant", "Choose one —\n• Look at the top five cards of your library. Put one of those cards into your hand and the rest into your graveyard.\n• Each opponent loses 3 life and you gain 3 life.\n• Maestros Charm deals 5 damage to target creature or planeswalker.", "Removal")]
+    [InlineData("Season of Loss", "Sorcery", "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n• {P} — Each player sacrifices a creature.\n• {P}{P} — Draw a card for each creature you controlled that died this turn.\n• {P}{P}{P} — Each opponent loses life equal to the number of creature cards in your graveyard.", "Removal")]
+    [InlineData("Plea for Power", "Sorcery", "Will of the council — Starting with you, each player votes for time or knowledge. If time gets more votes, take an extra turn after this one. If knowledge gets more votes or the vote is tied, draw three cards.", "Draw")]
+    [InlineData("Time Walk", "Sorcery", "Take an extra turn after this one.", "Draw")]
+    public void AssignRoles_SpellWithOtherRoleCategory_HasPayoff(string name, string typeLine, string oracle, string category)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [category], ManabaseMode.Casual);
+
+        Assert.Contains("payoffs", roles);
+    }
+
+    [Theory]
+    [InlineData("Chandra's Ignition", "Sorcery", "Target creature you control deals damage equal to its power to each other creature and each opponent.", true)]
+    [InlineData("Chandra's Ignition", "Sorcery", "Target creature you control deals damage equal to its power to each other creature and each opponent.", true, "Removal")]
+    [InlineData("Crackle with Power", "Sorcery", "Crackle with Power deals five times X damage to each of up to X targets.", true)]
+    [InlineData("Comet Storm", "Instant", "Multikicker {1} (You may pay an additional {1} any number of times as you cast this spell.)\nChoose any target, then choose another target for each time this spell was kicked. Comet Storm deals X damage to each of them.", true)]
+    [InlineData("Electrodominance", "Instant", "Electrodominance deals X damage to any target. You may cast a spell with mana value X or less from your hand without paying its mana cost.", true)]
+    [InlineData("Jaya's Immolating Inferno", "Legendary Sorcery", "(You may cast a legendary sorcery only if you control a legendary creature or planeswalker.)\nJaya's Immolating Inferno deals X damage to each of up to three targets.", true)]
+    [InlineData("Fireball", "Sorcery", "This spell costs {1} more to cast for each target beyond the first.\nFireball deals X damage divided evenly, rounded down, among any number of targets.", true)]
+    [InlineData("Banefire", "Sorcery", "Banefire deals X damage to any target.\nIf X is 5 or more, this spell can't be countered and the damage can't be prevented.", true)]
+    [InlineData("Fling", "Instant", "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target.", true)]
+    [InlineData("Price of Progress", "Instant", "Price of Progress deals damage to each player equal to twice the number of nonbasic lands that player controls.", true)]
+    [InlineData("Earthquake", "Sorcery", "Earthquake deals X damage to each creature without flying and each player.", true)]
+    [InlineData("Fateful Tempest", "Sorcery", "Council's dilemma — Starting with you, each player votes for past or present. You mill a card for each past vote, then Fateful Tempest deals damage to each opponent equal to the total mana value of cards milled this way. Exile the top card of your library for each present vote. Until the end of your next turn, you may play the exiled cards.", true)]
+    [InlineData("Corrupt", "Sorcery", "Corrupt deals damage to any target equal to the number of Swamps you control. You gain life equal to the damage dealt this way.", true)]
+    [InlineData("Goblin War Strike", "Sorcery", "Goblin War Strike deals damage to target player or planeswalker equal to the number of Goblins you control.", true)]
+    [InlineData("Explosive Singularity", "Sorcery", "As an additional cost to cast this spell, you may tap any number of untapped creatures you control. This spell costs {1} less to cast for each creature tapped this way.\nExplosive Singularity deals 10 damage to any target.", true)]
+    [InlineData("Sorin's Vengeance", "Sorcery", "Sorin's Vengeance deals 10 damage to target player or planeswalker and you gain 10 life.", true)]
+    [InlineData("Blood for the Blood God!", "Instant", "This spell costs {1} less to cast for each creature that died this turn.\nDiscard your hand, then draw eight cards. Blood for the Blood God! deals 8 damage to each opponent. Exile Blood for the Blood God!", true)]
+    [InlineData("Lightning Bolt", "Instant", "Lightning Bolt deals 3 damage to any target.", false)]
+    [InlineData("Bump in the Night", "Sorcery", "Target opponent loses 3 life.\nFlashback {5}{R}", false, "Removal")]
+    [InlineData("Vraska's Scorn", "Sorcery", "Target opponent loses 4 life. You may search your library and/or graveyard for a card named Vraska, Scheming Gorgon, reveal it, and put it into your hand. If you search your library this way, shuffle.", false, "Removal")]
+    [InlineData("Foul-Tongue Shriek", "Instant", "Target opponent loses 1 life for each attacking creature you control. You gain that much life.", true, "Removal")]
+    [InlineData("Last Stand", "Sorcery", "Target opponent loses 2 life for each Swamp you control. Last Stand deals damage to target creature equal to the number of Mountains you control. Create a 1/1 green Saproling creature token for each Forest you control. You gain 2 life for each Plains you control. Draw a card for each Island you control, then discard that many cards.", true, "Removal")]
+    [InlineData("Boros Charm", "Instant", "Choose one —\n• Boros Charm deals 4 damage to target player or planeswalker.\n• Permanents you control gain indestructible until end of turn.\n• Target creature gains double strike until end of turn.", false)]
+    [InlineData("Delayed Blast Fireball", "Instant", "Delayed Blast Fireball deals 2 damage to each opponent and each creature they control. If this spell was cast from exile, it deals 5 damage to each opponent and each creature they control instead.\nForetell {4}{R}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)", false)]
+    [InlineData("Blasphemous Act", "Sorcery", "This spell costs {1} less to cast for each creature on the battlefield.\nBlasphemous Act deals 13 damage to each creature.", false)]
+    [InlineData("Mizzium Mortars", "Sorcery", "Mizzium Mortars deals 4 damage to target creature you don't control.\nOverload {3}{R}{R}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")", false)]
+    [InlineData("Savage Twister", "Sorcery", "Savage Twister deals X damage to each creature.", false)]
+    [InlineData("Chain Reaction", "Sorcery", "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.", false)]
+    [InlineData("Star of Extinction", "Sorcery", "Destroy target land. Star of Extinction deals 20 damage to each creature and each planeswalker.", false)]
+    [InlineData("Hunter's Insight", "Instant", "Choose target creature you control. Whenever that creature deals combat damage to a player or planeswalker this turn, draw that many cards.", false, "Draw")]
+    [InlineData("Killian's Confidence", "Sorcery", "Target creature gets +1/+1 until end of turn. Draw a card.\nWhenever one or more creatures you control deal combat damage to a player, you may pay {W/B}. If you do, return this card from your graveyard to your hand.", false, "Draw")]
+    [InlineData("Final Act", "Sorcery", "Choose one or more —\n• Destroy all creatures.\n• Destroy all planeswalkers.\n• Destroy all battles.\n• Exile all graveyards.\n• Each opponent loses all counters.", false, "Removal")]
+    [InlineData("Perch Protection", "Instant", "Gift an extra turn (You may promise an opponent a gift as you cast this spell. If you do, they take an extra turn after this one.)\nCreate four 2/2 blue Bird creature tokens with flying. If the gift was promised, all permanents you control phase out, and until your next turn, your life total can't change and you gain protection from everything.\nExile Perch Protection.", false, "Protection")]
+    [InlineData("Damage Spell", "Instant", "This spell deals twice X damage to any other target.", true)]
+    [InlineData("Damage Spell", "Instant", "Choose target opponent. This spell deals that much damage to that player.", true)]
+    [InlineData("Damage Spell", "Instant", "This spell deals 1 damage to each other player for each card you drew this turn.", true)]
+    [InlineData("Damage Spell", "Instant", "This spell deals 7 damage to each player.", false)]
+    [InlineData("Damage Spell", "Instant", "Choose up to three target creatures. This spell deals X damage to each of them.", false)]
+    [InlineData("Damage Spell", "Instant", "This spell deals X damage divided as you choose among any number of target creatures.", false)]
+    [InlineData("Damage Spell", "Instant", "This spell deals 8 damage to you.", false)]
+    [InlineData("Damage Spell", "Instant", "Destroy target permanent. This spell deals 8 damage to its controller.", false)]
+    public void AssignRoles_DamageAndTaggedSpellPayoffs(string name, string typeLine, string oracle, bool expected, string? category = null)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(
+            Fact(name, typeLine, oracle), category is null ? [] : [category], ManabaseMode.Casual);
+
+        Assert.Equal(expected, roles.Contains("payoffs"));
+    }
+
+    [Fact]
+    public void AssignRoles_TemurBattleRageWithFinisherCategory_HasPayoff()
+    {
+        CardFact fact = Fact("Temur Battle Rage", "Instant",
+            "Target creature gains double strike until end of turn.\nFerocious — That creature also gains trample until end of turn if you control a creature with power 4 or greater.");
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, ["Finisher"], ManabaseMode.Casual);
+
+        Assert.Contains("payoffs", roles);
+    }
+
+    [Fact]
+    public void AssignRoles_LightningBoltWithBurnCategory_HasNoPayoff()
+    {
+        CardFact fact = Fact("Lightning Bolt", "Instant", LightningBoltOracle);
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, ["Burn"], ManabaseMode.Casual);
+
+        Assert.DoesNotContain("payoffs", roles);
+    }
+
+    [Fact]
+    public void AssignRoles_BloodArtistWithCardDrawCategory_HasPayoff()
+    {
+        CardFact fact = Fact("Blood Artist", "Creature — Vampire", BloodArtistOracle);
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, ["Card Draw"], ManabaseMode.Casual);
+
+        Assert.Contains("payoffs", roles);
+    }
+
+    [Fact]
+    public void AssignRoles_MayhemDevilWithRemovalCategory_HasTargetedInteractionAndPayoff()
+    {
+        CardFact fact = Fact("Mayhem Devil", "Creature — Devil", MayhemDevilOracle);
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, ["Removal"], ManabaseMode.Casual);
+
+        Assert.Contains("interaction-targeted", roles);
+        Assert.Contains("payoffs", roles);
+    }
+
+    [Fact]
+    public void AssignRoles_LandWithPayoffTrigger_HasNoPayoff()
+    {
+        CardFact fact = Fact("Payoff Trigger Land", "Land", ImpactTremorsOracle);
+
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+
+        Assert.Contains("lands", roles);
+        Assert.DoesNotContain("payoffs", roles);
+    }
+
+    [Theory]
+    [InlineData("Impact Tremors", "Enchantment", ImpactTremorsOracle)]
+    [InlineData("Coat of Arms", "Artifact", CoatOfArmsOracle)]
+    public void AssignRoles_PayoffOracleWithNoCategories_HasNoWincon(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.DoesNotContain("wincons", roles);
+    }
+
+    [Theory]
+    [InlineData("Alandra, Sky Dreamer", "Legendary Creature — Merfolk Wizard", "Whenever you draw your second card each turn, create a 2/2 blue Drake creature token with flying.\nWhenever you draw your fifth card each turn, Alandra and Drakes you control each get +X/+X until end of turn, where X is the number of cards in your hand.")]
+    [InlineData("Aurelia, the Law Above", "Legendary Creature — Angel", "Flying, vigilance, haste\nWhenever a player attacks with three or more creatures, you draw a card.\nWhenever a player attacks with five or more creatures, Aurelia deals 3 damage to each of your opponents and you gain 3 life.")]
+    [InlineData("Black Vise", "Artifact", "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is the number of cards in their hand minus 4.")]
+    [InlineData("Broodwarden", "Creature — Eldrazi Drone", "Eldrazi Spawn creatures you control get +2/+1.")]
+    [InlineData("Champions from Beyond", "Enchantment", "When this enchantment enters, create X 1/1 colorless Hero creature tokens.\nLight Party — Whenever you attack with four or more creatures, scry 2, then draw a card.\nFull Party — Whenever you attack with eight or more creatures, those creatures get +4/+4 until end of turn.")]
+    [InlineData("Death Cloud", "Sorcery", "Each player loses X life, discards X cards, sacrifices X creatures of their choice, then sacrifices X lands of their choice.")]
+    [InlineData("Flameblade Angel", "Creature — Angel", "Flying\nWhenever a source an opponent controls deals damage to you or a permanent you control, you may have this creature deal 1 damage to that source's controller.")]
+    [InlineData("Keranos, God of Storms", "Legendary Enchantment Creature — God", "Indestructible\nAs long as your devotion to blue and red is less than seven, Keranos isn't a creature.\nReveal the first card you draw on each of your turns. Whenever you reveal a land card this way, draw a card. Whenever you reveal a nonland card this way, Keranos deals 3 damage to any target.")]
+    [InlineData("Ob Nixilis, Unshackled", "Legendary Creature — Demon", "Flying, trample\nWhenever an opponent searches their library, that player sacrifices a creature of their choice and loses 10 life.\nWhenever another creature dies, put a +1/+1 counter on Ob Nixilis.")]
+    [InlineData("Overwhelming Stampede", "Sorcery", "Until end of turn, creatures you control gain trample and get +X/+X, where X is the greatest power among creatures you control.")]
+    [InlineData("Raggadragga, Goreguts Boss", "Legendary Creature — Human Boar", "Each creature you control with a mana ability gets +2/+2.\nWhenever a creature you control with a mana ability attacks, untap it.\nWhenever you cast a spell, if at least seven mana was spent to cast it, untap target creature. It gets +7/+7 and gains trample until end of turn.")]
+    [InlineData("The Rack", "Artifact", "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand.")]
+    [InlineData("Triumph of the Hordes", "Sorcery", "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)")]
+    [InlineData("Vaan, Street Thief", "Legendary Creature — Human Scout", "Whenever one or more Scouts, Pirates, and/or Rogues you control deal combat damage to a player, exile the top card of that player's library. You may cast it. If you don't, create a Treasure token.\nWhenever you cast a spell you don't own, put a +1/+1 counter on each Scout, Pirate, and Rogue you control.")]
+    public void AssignRoles_PayoffAddExceptions_HavePayoffsWithoutTags(string name, string typeLine, string oracle)
+    {
+        IReadOnlyList<string> roles = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), [], ManabaseMode.Casual);
+
+        Assert.Single(roles, role => role == "payoffs");
+        Assert.DoesNotContain("other", roles);
+
+        if (name == "Keranos, God of Storms")
+        {
+            Assert.Contains("draw", roles);
+            Assert.Contains("engines", roles);
+
+            IReadOnlyList<string> withStax = CutLabRoleAssigner.AssignRoles(Fact(name, typeLine, oracle), ["stax"], ManabaseMode.Casual);
+            Assert.Equal(["draw", "engines", "payoffs", "stax"],
+                withStax.Where(role => role is "draw" or "engines" or "payoffs" or "stax"));
+        }
+    }
+
+    [Theory]
+    [InlineData("Armageddon Clock", "Artifact", "At the beginning of your upkeep, put a doom counter on this artifact.\nAt the beginning of your draw step, this artifact deals damage equal to the number of doom counters on it to each player.\n{4}: Remove a doom counter from this artifact. Any player may activate this ability but only during any upkeep step.")]
+    [InlineData("Bellowing Mauler", "Creature — Ogre Warrior", "At the beginning of your end step, each player loses 4 life unless they sacrifice a nontoken creature of their choice.")]
+    [InlineData("Blood Tyrant", "Creature — Vampire", "Flying, trample\nAt the beginning of your upkeep, each player loses 1 life. Put a +1/+1 counter on this creature for each 1 life lost this way.\nWhenever a player loses the game, put five +1/+1 counters on this creature.")]
+    [InlineData("Coalhauler Swine", "Creature — Boar Beast", "Whenever this creature is dealt damage, it deals that much damage to each player.")]
+    [InlineData("Descent into Avernus", "Enchantment", "At the beginning of your upkeep, put two descent counters on this enchantment. Then each player creates X Treasure tokens and this enchantment deals X damage to each player, where X is the number of descent counters on this enchantment.")]
+    [InlineData("Desolation", "Enchantment", "At the beginning of each end step, each player who tapped a land for mana this turn sacrifices a land of their choice. This enchantment deals 2 damage to each player who sacrificed a Plains this way.")]
+    [InlineData("Rumbling Slum", "Creature — Elemental", "At the beginning of your upkeep, this creature deals 1 damage to each player.")]
+    [InlineData("Shadowheart, Sharran Cleric", "Legendary Creature — Human Elf Cleric", "Deathtouch\nSpecialize {2}. Activate only if a player has 13 or less life.\nAt the beginning of your end step, Shadowheart deals 1 damage to each player.")]
+    [InlineData("Spawn of Mayhem", "Creature — Demon", "Spectacle {1}{B}{B} (You may cast this spell for its spectacle cost rather than its mana cost if an opponent lost life this turn.)\nFlying, trample\nAt the beginning of your upkeep, this creature deals 1 damage to each player. Then if you have 10 or less life, put a +1/+1 counter on this creature.")]
+    [InlineData("Triskaidekaphobia", "Enchantment", "At the beginning of your upkeep, choose one —\n• Each player with exactly 13 life loses the game, then each player gains 1 life.\n• Each player with exactly 13 life loses the game, then each player loses 1 life.")]
+    public void AssignRoles_PayoffRemoveExceptions_HaveNoPayoffsEvenWithFinisherTag(string name, string typeLine, string oracle)
+    {
+        CardFact fact = Fact(name, typeLine, oracle);
+        IReadOnlyList<string> untagged = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual);
+        string[] tags = name == "Desolation" ? ["finisher", "stax"] : ["finisher"];
+        IReadOnlyList<string> tagged = CutLabRoleAssigner.AssignRoles(fact, tags, ManabaseMode.Casual);
+
+        Assert.DoesNotContain("payoffs", untagged);
+        Assert.DoesNotContain("payoffs", tagged);
+        Assert.Contains("payoffs", CutLabRoleAssigner.AssignRoles(fact with { Name = "Renamed Card" }, ["finisher"], ManabaseMode.Casual));
+
+        switch (name)
+        {
+            case "Descent into Avernus":
+                Assert.Contains("ramp", untagged);
+                break;
+            case "Desolation":
+                Assert.Contains("stax", tagged);
+                break;
+            case "Rumbling Slum":
+                Assert.Equal(["other"], untagged);
+                break;
+        }
+    }
+
+    [Fact]
+    public void AssignRoles_PayoffException_UsesCardName()
+    {
+        CardFact fact = Fact("Black Vise", "Artifact", "Flying");
+
+        Assert.Equal(["payoffs"], CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual));
+        Assert.Equal(["other"], CutLabRoleAssigner.AssignRoles(fact with { Name = "Renamed Black Vise" }, [], ManabaseMode.Casual));
     }
 
     private static CardFact Fact(string name, string typeLine, string? oracle = null) => new()

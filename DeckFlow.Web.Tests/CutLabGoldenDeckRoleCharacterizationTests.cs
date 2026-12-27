@@ -106,11 +106,9 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
             "Bubbling Muck",
             "Chain of Smog",
             "Delney, Streetwise Lookout",
-            "Enduring Tenacity",
             "Orim's Chant",
             "Reward the Faithful",
             "Silence",
-            "Tinybones, Pocket Nuisance",
         ];
         string[] actual = facts
             .Where(fact => CutLabEnablersPass.Apply(families, fact.FrontOracleText, Assign(fact)).Contains("other") && !fact.TypeLine.Contains("Land", StringComparison.Ordinal))
@@ -156,10 +154,9 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
         Assert.Equal(ManabaseMode.Casual, Mode);
         Assert.Equal(129, facts.Count);
         Assert.Equal(106, nonlands.Length);
-        Assert.Equal(29, other.Length);
+        Assert.Equal(22, other.Length);
         Assert.Equal<string>(
         [
-            "Bloodchief Ascension",
             "Bofur, Reliable Guardian // Concerted Care",
             "Bubbling Muck",
             "Chain of Smog",
@@ -169,24 +166,18 @@ public sealed class CutLabGoldenDeckRoleCharacterizationTests
             "Delney, Streetwise Lookout",
             "Dr. Pulaski, Cynical Clinician",
             "Elixir of Immortality",
-            "Enduring Tenacity",
             "Enlightened Confidant",
-            "Feast of Sanity",
-            "Kambal, Consul of Allocation",
             "Leonin Elder",
             "Lurrus of the Dream-Den",
-            "MacCready, Lamplight Mayor",
             "Martyr of Sands",
             "Ocelot Pride",
             "Orim's Chant",
             "Peace of Mind",
             "Reward the Faithful",
             "Serra Ascendant",
-            "Sheoldred, the Apocalypse",
             "Silence",
             "Soul Warden",
             "Soul's Attendant",
-            "Tinybones, Pocket Nuisance",
             "Zuran Orb"
         ], other);
     }

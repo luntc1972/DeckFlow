@@ -5,8 +5,8 @@ using DeckFlow.Core.Manabase;
 namespace DeckFlow.Core.CutLab;
 
 /// <summary>
-/// Assigns each pool card to zero or more of Cut Lab's ten structural role keys using only the
-/// existing role and deck-stat classifiers. This taxonomy is wider than <see cref="PlanRole"/>:
+/// Assigns each pool card to Cut Lab roles using role and deck-stat classifiers and card-specific
+/// exceptions. This taxonomy is wider than <see cref="PlanRole"/>:
 /// lands, ramp, and filler draw still matter for slot competition even though
 /// <see cref="PlanRoleClassifier"/> deliberately excludes them from plan-presence roles, and Cut
 /// Lab intentionally splits interaction more finely than the shared <see cref="PlanRole"/>
@@ -112,7 +112,7 @@ public static partial class CutLabRoleAssigner
         string oracle = fact.FrontOracleText;
         bool isLand = CutLabLockRules.IsLand(fact);
         // AssignRoles never uses combo membership; the builder grants wincons only through CutLabComboWinconPass.
-        PlanRole roles = PlanRoleClassifier.Classify(fact, categories, isComboPiece: false, mode, out _);
+        PlanRole roles = PlanRoleClassifier.Classify(fact, categories, isComboPiece: false, mode, out _, out bool payoffMerit);
         // Why: neutralize name and type so an Instant front alone cannot grant land interaction.
         // Read FrontOracleText so spell-front MDFCs like Fell the Profane keep the removal that LandFaceOracleText would drop.
         PlanRole oracleRoles = isLand
@@ -185,7 +185,11 @@ public static partial class CutLabRoleAssigner
             assigned.Add(CutLabRoleKeys.Engines);
         }
 
-        if ((isLand ? oracleRoles : roles).HasFlag(PlanRole.Payoff))
+        if (isLand ? oracleRoles.HasFlag(PlanRole.Payoff)
+            : CutLabPayoffText.IsPayoff(typeLine, oracle, fact.Name)
+                || roles.HasFlag(PlanRole.Payoff)
+                || (CardTypeLine.IsNonPermanentFront(typeLine)
+                    && HasSharedPayoff(typeLine, oracle, categories, mode, payoffMerit)))
         {
             assigned.Add(CutLabRoleKeys.Payoffs);
         }
@@ -208,12 +212,33 @@ public static partial class CutLabRoleAssigner
             assigned.Add(CutLabRoleKeys.Stax);
         }
 
+        if (CutLabRoleExceptions.TryGet(fact.Name, out var exception))
+        {
+            assigned.RemoveAll(role => exception.Remove.Contains(role));
+            assigned.AddRange(exception.Add.Except(assigned, StringComparer.Ordinal));
+            assigned = CutLabRoleOverrideRules.CanonicalOrder.Where(assigned.Contains).ToList();
+        }
+
         if (assigned.Count == 0)
         {
             assigned.Add(CutLabRoleKeys.Residual);
         }
 
         return assigned;
+    }
+
+    internal static bool IsAssignableExceptionRole(string? role)
+        => role is not null && role != CutLabRoleKeys.Lands && role != CutLabRoleKeys.Residual
+            && CutLabRoleOverrideRules.CanonicalOrder.Contains(role);
+
+    private static bool HasSharedPayoff(string typeLine, string oracle, IReadOnlyList<string> categories, ManabaseMode mode, bool payoffMerit)
+    {
+        string front = CutLabPayoffText.FrontFace(oracle);
+        string payoffOracle = CutLabPayoffText.SharedSpellPayoffOracle(front);
+        return (payoffMerit && ((payoffOracle == front
+                    && (front == oracle || DeckStatClassifier.IsClosingPowerCard(typeLine, front)))
+                || PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Payoff)))
+            || CutLabPayoffText.HasSharedSpellFinisherEvidence(payoffOracle);
     }
 
     private static bool HasRecursionCategoryTag(IReadOnlyList<string> categories)

@@ -138,14 +138,17 @@ public sealed class CutLabFloorRulesTests
         Assert.All(result.RoleFloors, floor => Assert.True(floor.IsUserSet));
     }
 
-    [Fact]
-    public void ClampFloors_WithoutBracketOverride_UsesPersistedIntentBracket()
+    [Theory]
+    [InlineData(2, 15, 10, 5)]
+    [InlineData(3, 8, 5, 3)]
+    public void ClampFloors_WithoutBracketOverride_UsesPersistedIntentBracket(
+        int bracket, int savedFloor, int expectedTargeted, int expectedMass)
     {
-        var state = CreateState(new CutLabRoleFloor { Role = "interaction", Floor = 15, IsUserSet = true }) with
+        var state = CreateState(new CutLabRoleFloor { Role = "interaction", Floor = savedFloor, IsUserSet = true }) with
         {
             Intent = new CutLabIntent
             {
-                Bracket = 2,
+                Bracket = bracket,
                 PlayExperience = "Focused",
             },
         };
@@ -154,8 +157,8 @@ public sealed class CutLabFloorRulesTests
 
         CutLabRoleFloor targeted = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-targeted");
         CutLabRoleFloor mass = Assert.Single(result.RoleFloors, floor => floor.Role == "interaction-mass");
-        Assert.Equal(10, targeted.Floor);
-        Assert.Equal(5, mass.Floor);
+        Assert.Equal(expectedTargeted, targeted.Floor);
+        Assert.Equal(expectedMass, mass.Floor);
     }
 
     [Fact]

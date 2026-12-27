@@ -16,7 +16,8 @@
   ],
   "Belladonna Took": [
     "draw",
-    "engines"
+    "engines",
+    "payoffs"
   ],
   "Bilbo\u0027s Gambit": [
     "interaction-targeted"
@@ -39,7 +40,7 @@
     "stax"
   ],
   "Bloodchief Ascension": [
-    "other"
+    "payoffs"
   ],
   "Bofur, Reliable Guardian // Concerted Care": [
     "other"
@@ -135,7 +136,7 @@
     "lands"
   ],
   "Enduring Tenacity": [
-    "other"
+    "payoffs"
   ],
   "Enlightened Confidant": [
     "other"
@@ -145,10 +146,11 @@
     "engines"
   ],
   "Exsanguinate": [
+    "payoffs",
     "wincons"
   ],
   "Feast of Sanity": [
-    "other"
+    "payoffs"
   ],
   "Fellwar Stone": [
     "ramp"
@@ -180,7 +182,7 @@
     "ramp"
   ],
   "Kambal, Consul of Allocation": [
-    "other"
+    "payoffs"
   ],
   "Kambal, Profiteering Mayor": [
     "payoffs",
@@ -211,7 +213,7 @@
     "other"
   ],
   "MacCready, Lamplight Mayor": [
-    "other"
+    "payoffs"
   ],
   "Malakir Rebirth // Malakir Mire": [
     "lands"
@@ -305,13 +307,14 @@
     "lands"
   ],
   "Sheoldred, the Apocalypse": [
-    "other"
+    "payoffs"
   ],
   "Shineshadow Snarl": [
     "lands"
   ],
   "Sickening Dreams": [
-    "interaction-mass"
+    "interaction-mass",
+    "payoffs"
   ],
   "Silence": [
     "other"
@@ -339,7 +342,8 @@
   ],
   "Starving Revenant": [
     "draw",
-    "engines"
+    "engines",
+    "payoffs"
   ],
   "Swamp": [
     "lands"
@@ -356,6 +360,7 @@
     "engines"
   ],
   "Tendrils of Agony": [
+    "payoffs",
     "wincons"
   ],
   "The Meathook Massacre": [
@@ -378,7 +383,7 @@
     "interaction-targeted"
   ],
   "Tinybones, Pocket Nuisance": [
-    "other"
+    "payoffs"
   ],
   "Toxic Deluge": [
     "interaction-mass"
