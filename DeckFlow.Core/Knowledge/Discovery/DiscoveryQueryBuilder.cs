@@ -26,18 +26,21 @@ public static class DiscoveryQueryBuilder
             ? "scryfall-otag:" + tag.Replace("otag:", "", StringComparison.Ordinal)
             : null;
 
-    /// <summary>Builds the search query with the supplied Commander ban ruleset.</summary>
-    public static string Build(DiscoveryQuery query, CommanderBanRuleset banRuleset)
+    /// <summary>Builds the legality and color clauses for the Commander card pool.</summary>
+    public static string CommanderPoolClauses(IReadOnlyCollection<string> colorIdentity, CommanderBanRuleset banRuleset)
     {
         var overrides = banRuleset.UnbanOverrides.Keys;
         var commanderClause = banRuleset.UnbanOverrides.Count == 0
             ? "legal:commander"
             : $"(legal:commander or {string.Join(" or ", overrides.Select(ExactNameClause))})";
-        var clauses = new List<string>
-        {
-            $"{commanderClause} -is:extra game:paper",
-            query.ColorIdentity.Count == 0 ? "id:c" : $"id<={string.Concat(query.ColorIdentity).ToLowerInvariant()}"
-        };
+        var colorClause = colorIdentity.Count == 0 ? "id:c" : $"id<={string.Concat(colorIdentity).ToLowerInvariant()}";
+        return $"{commanderClause} -is:extra game:paper {colorClause}";
+    }
+
+    /// <summary>Builds the search query with the supplied Commander ban ruleset.</summary>
+    public static string Build(DiscoveryQuery query, CommanderBanRuleset banRuleset)
+    {
+        var clauses = new List<string> { CommanderPoolClauses(query.ColorIdentity, banRuleset) };
 
         if (query.MinManaValue is double min)
         {
