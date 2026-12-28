@@ -36,14 +36,25 @@ internal static class AgentAddedCardsSpec
         return spec with { CanonicalCards = canonicalCards, CandidateBoards = boards };
     }
 
+    internal static bool IsInDeck(
+        AgentWorkbenchRunSpec spec, Guid cardId, string name) =>
+        spec.InitialDeck.Any(entry => MatchesCanonical(spec, entry.CardId, cardId, name))
+        || spec.Commanders.Any(commander => MatchesCanonical(spec, commander.CardId, cardId, name));
+
+    internal static bool IsAlreadyAdded(
+        AgentRunDraftState draft, Guid cardId, string name) =>
+        draft.AddedCards.Any(added => added.CardId == cardId
+            || CardNormalizer.EqualsIgnoringAccents(added.Name, name));
+
+    private static bool MatchesCanonical(
+        AgentWorkbenchRunSpec spec, Guid id, Guid cardId, string name) =>
+        id == cardId
+        || (spec.CanonicalCards.TryGetValue(id, out var identity)
+            && CardNormalizer.EqualsIgnoringAccents(identity.Name, name));
+
     internal static AgentCardAddResult Add(AgentWorkbenchRunSpec spec, AgentRunDraftState draft, AgentAddedCard card)
     {
-        bool MatchesCanonical(Guid id) => id == card.CardId
-            || (spec.CanonicalCards.TryGetValue(id, out var identity)
-                && CardNormalizer.EqualsIgnoringAccents(identity.Name, card.Name));
-
-        if (spec.InitialDeck.Any(entry => MatchesCanonical(entry.CardId))
-            || spec.Commanders.Any(commander => MatchesCanonical(commander.CardId)))
+        if (IsInDeck(spec, card.CardId, card.Name))
         {
             return AgentCardAddResult.InDeck;
         }
@@ -51,15 +62,14 @@ internal static class AgentAddedCardsSpec
         var boards = spec.CandidateBoards ?? [];
         foreach (var id in boards.SelectMany(board => board.CardIds))
         {
-            if (MatchesCanonical(id))
+            if (MatchesCanonical(spec, id, card.CardId, card.Name))
             {
                 draft.ApprovedCards.Add(id);
                 return AgentCardAddResult.Ticked;
             }
         }
 
-        if (draft.AddedCards.Any(added => added.CardId == card.CardId
-            || CardNormalizer.EqualsIgnoringAccents(added.Name, card.Name)))
+        if (IsAlreadyAdded(draft, card.CardId, card.Name))
         {
             return AgentCardAddResult.AlreadyAdded;
         }

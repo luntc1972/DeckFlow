@@ -568,28 +568,29 @@
             // A restored draft can have selections even when its import was too large to save.
             var draft = Draft;
             var sourceVersion = draft.SourceVersion;
-            var protectedCards = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded
+            var restoreSelections = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded;
+            var protectedCards = restoreSelections
                 ? draft.ProtectedCards.ToArray() : [];
-            var approvedCards = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded
+            var approvedCards = restoreSelections
                 ? draft.ApprovedCards.ToArray() : [];
-            var addedCards = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded
+            var addedCards = restoreSelections
                 ? draft.AddedCards.ToArray() : [];
             await setup.DraftAsync(request);
             if (Draft == draft && draft.SourceVersion == sourceVersion + 1)
             {
-                draft.ProtectedCards.UnionWith(Imported is { } imported
-                    ? protectedCards.Intersect(imported.InitialDeck.Select(card => card.CardId)) : protectedCards);
-                draft.ApprovedCards.UnionWith(Imported is not null
-                    ? approvedCards.Intersect(CandidateCards) : approvedCards);
-                if (Imported is { } newSpec)
+                if (Imported is { } imported)
                 {
+                    draft.ProtectedCards.UnionWith(protectedCards.Intersect(imported.InitialDeck.Select(card => card.CardId)));
+                    draft.ApprovedCards.UnionWith(approvedCards.Intersect(CandidateCards));
                     foreach (var card in addedCards)
                     {
-                        _restoredCardsFull |= AgentAddedCardsSpec.Add(newSpec, draft, card) == AgentCardAddResult.Full;
+                        _restoredCardsFull |= AgentAddedCardsSpec.Add(imported, draft, card) == AgentCardAddResult.Full;
                     }
                 }
                 else
                 {
+                    draft.ProtectedCards.UnionWith(protectedCards);
+                    draft.ApprovedCards.UnionWith(approvedCards);
                     draft.AddedCards.AddRange(addedCards);
                 }
             }
@@ -674,14 +675,10 @@
             ApprovedPool = pool == AgentPoolMode.ApprovedList
                 ? [..spec.InitialDeck, ..CandidateCards.Where(id => Draft.ApprovedCards.Contains(id)
                     && !spec.InitialDeck.Any(card => card.CardId == id && card.Zone == AgentZone.MainDeck))
+                    .Concat(Draft.AddedCards.Select(card => card.CardId))
                     .Select(id => new AgentCardQuantity
                 {
                     CardId = id,
-                    Quantity = 1,
-                    Zone = AgentZone.MainDeck
-                }), ..Draft.AddedCards.Select(card => new AgentCardQuantity
-                {
-                    CardId = card.CardId,
                     Quantity = 1,
                     Zone = AgentZone.MainDeck
                 })]

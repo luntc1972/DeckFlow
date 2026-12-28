@@ -1,6 +1,5 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Core.Agent.Workbench
-@using DeckFlow.Core.Normalization
 @using DeckFlow.Studio.Services.Agent
 @using DeckFlow.Studio.ViewModels.Agent
 @using DeckFlow.Web.Services
@@ -117,15 +116,9 @@
     private bool IsCurrent(AgentWorkbenchRunSpec spec, AgentRunDraftState draft) =>
         !_disposed && ReferenceEquals(Spec, spec) && ReferenceEquals(Draft, draft);
 
-    private bool CanSuggest(CommanderCardChoice card)
-    {
-        bool Matches(Guid id, string? name) => id == card.CardId
-            || (name is not null && CardNormalizer.EqualsIgnoringAccents(name, card.Name));
-
-        return !Spec.InitialDeck.Select(entry => entry.CardId).Concat(Spec.Commanders.Select(commander => commander.CardId))
-            .Any(id => Matches(id, Spec.CanonicalCards.GetValueOrDefault(id)?.Name))
-            && !Draft.AddedCards.Any(added => Matches(added.CardId, added.Name));
-    }
+    private bool CanSuggest(CommanderCardChoice card) =>
+        !AgentAddedCardsSpec.IsInDeck(Spec, card.CardId, card.Name)
+        && !AgentAddedCardsSpec.IsAlreadyAdded(Draft, card.CardId, card.Name);
 
     private async Task SearchAsync(ChangeEventArgs args)
     {
@@ -252,21 +245,16 @@
             return;
         }
 
-        var spec = Spec;
-        var draft = Draft;
         ClearMessages();
-        var changed = Apply(spec, draft, card);
+        var changed = Apply(card);
 
-        if (IsCurrent(spec, draft))
-        {
-            _searchNumber++;
-            _searchCancellation?.Cancel();
-            _searchCancellation = null;
-            _search = "";
-            _suggestions = null;
-            _searching = false;
-            _focusSearch = true;
-        }
+        _searchNumber++;
+        _searchCancellation?.Cancel();
+        _searchCancellation = null;
+        _search = "";
+        _suggestions = null;
+        _searching = false;
+        _focusSearch = true;
 
         if (changed)
         {
@@ -332,7 +320,7 @@
             var changed = false;
             foreach (var card in lookup.Found)
             {
-                changed |= Apply(spec, draft, card);
+                changed |= Apply(card);
             }
 
             if (changed)
@@ -360,15 +348,15 @@
         _full = false;
     }
 
-    private bool Apply(AgentWorkbenchRunSpec spec, AgentRunDraftState draft, CommanderCardChoice card)
+    private bool Apply(CommanderCardChoice card)
     {
-        var approvedCount = draft.ApprovedCards.Count;
-        switch (AgentAddedCardsSpec.Add(spec, draft, new AgentAddedCard(card.CardId, card.Name)))
+        var approvedCount = Draft.ApprovedCards.Count;
+        switch (AgentAddedCardsSpec.Add(Spec, Draft, new AgentAddedCard(card.CardId, card.Name)))
         {
             case AgentCardAddResult.Added:
                 return true;
             case AgentCardAddResult.Ticked:
-                return draft.ApprovedCards.Count != approvedCount;
+                return Draft.ApprovedCards.Count != approvedCount;
             case AgentCardAddResult.InDeck:
                 _rejections.Add(new CommanderCardRejection(card.Name, "Already in the deck."));
                 break;
