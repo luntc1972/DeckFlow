@@ -1,3 +1,4 @@
+@using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
 
 <article class="proposal-card rounded p-3 mb-3">
@@ -9,52 +10,122 @@
             @(" · ")@AgentDisplayText.Format(Proposal.GateStatus)
         }
     </p>
-    <RevisionChanges Adds="Proposal.Adds" Removes="Proposal.Removes" />
-    <h5>Affected goals</h5>
-    @if (Proposal.Goals.Count == 0 && ShowMissingGoalChanges)
-    {
-        <p>Goal changes unavailable.</p>
-    }
-    else if (Proposal.Goals.Count > 0)
-    {
-        <ul>
-            @foreach (var goal in Proposal.Goals)
-            {
-                <li>@goal.Label: @(goal.Before ?? "Unknown") → @(goal.After ?? "Unknown") <span class="workbench-meta">@AgentDisplayText.Format(goal.Unit)</span> (@AgentDisplayText.Format(goal.Status))</li>
-            }
-        </ul>
-    }
-    <p>@Proposal.Rationale</p>
-    @if (ShowActions)
-    {
-        <ProposalActions Analyze="Analyze" Accept="Accept" Reject="Reject" Compare="Compare"
-                         Explanation="Explanation" Observe="Observe" OnAccept="OnAccept" OnReject="OnReject"
-                         OnCompare="OnCompare" OnExplanation="OnExplanation" OnObserve="OnObserve"
-                         DisabledReason="@DisabledReason" NoEligibleProposal="NoEligibleProposal" />
-    }
-    <details open="@(Proposal.Unknowns.Count > 0)">
-        <summary>Unknowns (@Proposal.Unknowns.Count)</summary>
-        @Entries(Proposal.Unknowns)
-    </details>
-    <details>
-        <summary>Evidence (@(Proposal.MeasuredEvidence.Count + Proposal.QualitativeJudgment.Count + Proposal.EvidenceSources.Count))</summary>
-        <h5>Measured evidence</h5>
-        @Entries(Proposal.MeasuredEvidence)
-        <h5>Qualitative judgment</h5>
-        @Entries(Proposal.QualitativeJudgment)
-        <h5>Evidence sources</h5>
-        @Entries(Proposal.EvidenceSources)
-    </details>
-    <details>
-        <summary>Trade-offs (@Proposal.TradeOffs.Count)</summary>
-        @Entries(Proposal.TradeOffs)
-    </details>
-    <details>
-        <summary>Gates and required packages (@(Proposal.Gates.Count == 0
+    <p class="workbench-meta">Base revision: @(Proposal.BaseRevisionLabel ?? Proposal.BaseRevisionId) ·
+        Candidate revision: @(Proposal.CandidateRevisionLabel ?? Proposal.CandidateRevisionId)</p>
+    <div class="proposal-measured">
+        <RevisionChanges Adds="Proposal.Adds" Removes="Proposal.Removes" />
+        <h5>Affected goals</h5>
+        @if (Proposal.Goals.Count > 0)
+        {
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Goal</th>
+                            <th scope="col">Before</th>
+                            <th scope="col">After</th>
+                            <th scope="col">Sealed target</th>
+                            <th scope="col">Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var goal in Proposal.Goals)
+                        {
+                            <tr id="@goal.RowId" tabindex="@(goal.RowId is null ? null : "-1")">
+                                <th scope="row">
+                                    @goal.Label
+                                    @if (goal.Unit != AgentGoalUnit.None)
+                                    {
+                                        @(" ")<span class="workbench-meta">(@AgentDisplayText.Format(goal.Unit))</span>
+                                    }
+                                </th>
+                                <td>@(goal.Before ?? (goal.Unit == AgentGoalUnit.None ? "—" : "Unknown"))</td>
+                                <td>@(goal.After ?? (goal.Unit == AgentGoalUnit.None ? "—" : "Unknown"))</td>
+                                <td>@goal.Target</td>
+                                <td>
+                                    @AgentDisplayText.Format(goal.Status)
+                                    @if (!string.IsNullOrWhiteSpace(goal.Detail))
+                                    {
+                                        <div>@goal.Detail</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (Proposal.UnknownStrategicGoals.Count > 0 || Proposal.QualitativeJudgment.Count > 0)
+        {
+            <p>This run has no measured goal.</p>
+        }
+        else if (ShowMissingGoalChanges)
+        {
+            <p>Goal changes unavailable.</p>
+        }
+        <h5>Gates and required packages (@(Proposal.Gates.Count == 0
             ? "nothing to check"
-            : $"{Proposal.Gates.Count(gate => gate.Status == AgentDisplayStatus.Pass)} of {Proposal.Gates.Count} passed"))</summary>
-        @Entries(Proposal.Gates.Select(gate => $"{gate.Label}: {AgentDisplayText.Format(gate.Status)}").ToArray())
-    </details>
+            : $"{Proposal.Gates.Count(gate => gate.Status == AgentDisplayStatus.Pass)} of {Proposal.Gates.Count} passed"))</h5>
+        @if (Proposal.Gates.Count > 0)
+        {
+            <ul>
+                @foreach (var gate in Proposal.Gates)
+                {
+                    <li id="@gate.RowId" tabindex="@(gate.RowId is null ? null : "-1")">@gate.Label: @AgentDisplayText.Format(gate.Status)</li>
+                }
+            </ul>
+        }
+        <h5>Unknowns (@(Proposal.Unknowns.Count + Proposal.UnknownStrategicGoals.Count))</h5>
+        @if (Proposal.Unknowns.Count + Proposal.UnknownStrategicGoals.Count == 0)
+        {
+            <p>No information reported.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var unknown in Proposal.Unknowns)
+                {
+                    <li>@unknown</li>
+                }
+                @foreach (var goal in Proposal.UnknownStrategicGoals)
+                {
+                    <li id="@goal.RowId" tabindex="@(goal.RowId is null ? null : "-1")">@goal.Label: not known. The agent's judgment is below.</li>
+                }
+            </ul>
+        }
+        <details>
+            <summary>Evidence (@(Proposal.MeasuredEvidence.Count + Proposal.EvidenceSources.Count))</summary>
+            <h6>Measured evidence</h6>
+            @Entries(Proposal.MeasuredEvidence)
+            <h6>Evidence sources</h6>
+            @Entries(Proposal.EvidenceSources)
+        </details>
+    </div>
+    <section class="proposal-judgment rounded p-3 my-3">
+        <h5>Agent's judgment (not measured)</h5>
+        @if (!string.IsNullOrWhiteSpace(Proposal.Rationale))
+        {
+            <p>@Proposal.Rationale</p>
+        }
+        @if (Proposal.QualitativeJudgment.Count > 0)
+        {
+            @Entries(Proposal.QualitativeJudgment)
+        }
+        else if (string.IsNullOrWhiteSpace(Proposal.Rationale))
+        {
+            <p>The agent gave no judgment or rationale.</p>
+        }
+        @if (Proposal.TradeOffs.Count > 0)
+        {
+            <h6>Trade-offs</h6>
+            @Entries(Proposal.TradeOffs)
+        }
+        @if (Proposal.JudgmentEvidenceSources.Count > 0)
+        {
+            <h6>Judgment evidence sources</h6>
+            @Entries(Proposal.JudgmentEvidenceSources)
+        }
+    </section>
     <details>
         <summary>Technical details</summary>
         <dl>
@@ -72,34 +143,6 @@
     [Parameter] public bool ShowMissingGoalChanges { get; init; } = true;
     /// <summary>Whether the proposal is a saved Analyze alternative.</summary>
     [Parameter] public bool Analyze { get; init; }
-    /// <summary>Page-supplied availability for acceptance.</summary>
-    [Parameter] public (bool Visible, bool Enabled) Accept { get; init; }
-    /// <summary>Page-supplied availability for rejection.</summary>
-    [Parameter] public (bool Visible, bool Enabled) Reject { get; init; }
-    /// <summary>Page-supplied availability for comparison.</summary>
-    [Parameter] public (bool Visible, bool Enabled) Compare { get; init; }
-    /// <summary>Page-supplied availability for an explanation.</summary>
-    [Parameter] public (bool Visible, bool Enabled) Explanation { get; init; }
-    /// <summary>Page-supplied availability for additional observations.</summary>
-    [Parameter] public (bool Visible, bool Enabled) Observe { get; init; }
-    /// <summary>Raised when the owner requests acceptance.</summary>
-    [Parameter] public EventCallback OnAccept { get; init; }
-    /// <summary>Raised when the owner requests rejection with a required reason.</summary>
-    [Parameter] public EventCallback<string> OnReject { get; init; }
-    /// <summary>Raised when the owner requests comparison.</summary>
-    [Parameter] public EventCallback OnCompare { get; init; }
-    /// <summary>Raised when the owner requests an explanation.</summary>
-    [Parameter] public EventCallback OnExplanation { get; init; }
-    /// <summary>Raised when the owner requests additional observations.</summary>
-    [Parameter] public EventCallback OnObserve { get; init; }
-    /// <summary>Explains why proposal review actions are unavailable.</summary>
-    [Parameter] public string DisabledReason { get; init; } = "Action unavailable for this proposal.";
-
-    /// <summary>Whether a connected run has no proposal eligible for acceptance.</summary>
-    [Parameter] public bool NoEligibleProposal { get; init; }
-
-    /// <summary>Whether to render actions inline when the card is used outside the stage.</summary>
-    [Parameter] public bool ShowActions { get; init; } = true;
 
     private static RenderFragment Entries(IReadOnlyList<string> entries) => @<text>
         @if (entries.Count == 0)

@@ -99,11 +99,11 @@ public sealed class AgentNothingToJudgeTests : BunitContext
                 ]
                 : []
         };
-        var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, proposal));
+        using var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, proposal));
 
-        var summary = Assert.Single(panel.FindAll("summary"),
+        var heading = Assert.Single(panel.FindAll(".proposal-measured h5"),
             item => item.TextContent.StartsWith("Gates and required packages", StringComparison.Ordinal));
-        Assert.Equal(expected, summary.TextContent.Trim());
+        Assert.Equal(expected, heading.TextContent.Trim());
     }
 
     /// <summary>Checks the text and styling when neither evaluation nor budget data is available.</summary>

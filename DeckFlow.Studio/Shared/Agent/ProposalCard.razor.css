@@ -3,10 +3,15 @@
 }
 
 /* RevisionChanges renders Additions followed by Removals. */
-article ::deep > section:first-of-type > h5 {
+.proposal-measured ::deep > section:first-of-type > h5 {
     color: var(--studio-success-text);
 }
 
-article ::deep > section:nth-of-type(2) > h5 {
+.proposal-measured ::deep > section:nth-of-type(2) > h5 {
     color: var(--studio-secondary);
+}
+
+.proposal-judgment {
+    border: 1px solid var(--studio-border);
+    background-color: var(--studio-surface-warm);
 }

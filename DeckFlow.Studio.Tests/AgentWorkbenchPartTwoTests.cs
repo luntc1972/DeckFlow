@@ -65,7 +65,7 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
 
     /// <summary>Shows review data in separate groups and excludes Analyze acceptance.</summary>
     [Fact]
-    public void AnalyzeProposalSeparatesEvidenceAndOmitsAccept()
+    public void Card_AnalyzeProposal_SeparatesEvidenceAndOmitsAccept()
     {
         var proposal = new AgentWorkbenchProposal("preview", "base", "candidate",
             [new("Card A", 2, AgentZone.MainDeck)], [new("Card B", 1, AgentZone.MainDeck)],
@@ -76,80 +76,100 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
             EvidenceSources = ["Observation source"],
             Unknowns = ["Missing evidence"]
         };
-        var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, proposal)
-            .Add(x => x.Analyze, true).Add(x => x.Accept, (true, true)));
+        using var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, proposal)
+            .Add(x => x.Analyze, true));
 
         Assert.Contains("saved alternative version", panel.Find("h4").TextContent);
         Assert.Contains("Stale", panel.Markup);
         Assert.Contains("2 × Card A (Main deck)", panel.Find("article").TextContent);
         Assert.Empty(panel.FindAll("button"));
-        var evidence = panel.FindAll("details").Single(details =>
-            details.QuerySelector("summary")!.TextContent == "Evidence (3)");
+        var evidence = panel.Find(".proposal-measured details");
+        Assert.Equal("Evidence (2)", evidence.QuerySelector("summary")!.TextContent);
         foreach (var (heading, value) in new[] { ("Measured evidence", "Measured value"),
-            ("Qualitative judgment", "Strategic judgment"), ("Evidence sources", "Observation source") })
+            ("Evidence sources", "Observation source") })
         {
-            var group = evidence.QuerySelectorAll("h5").Single(title => title.TextContent == heading);
+            var group = evidence.QuerySelectorAll("h6").Single(title => title.TextContent == heading);
             Assert.Equal(value, group.NextElementSibling!.QuerySelector("li")!.TextContent);
         }
-        Assert.Equal("Missing evidence", panel.Find("details[open] li").TextContent);
+        Assert.Equal("Strategic judgment", panel.Find(".proposal-judgment li").TextContent);
+        Assert.Contains("Missing evidence", panel.Find(".proposal-measured").TextContent);
     }
 
     /// <summary>Reports when a proposal contains no changes or evidence.</summary>
     [Fact]
-    public void ProposalHasEmptyGroups()
+    public void Card_EmptyGroups_ShowsMissingInformation()
     {
-        var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, new AgentWorkbenchProposal(
+        using var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, new AgentWorkbenchProposal(
             "preview", "base", "candidate", [], [], false, false, AgentDisplayStatus.Unknown, "")));
         Assert.Contains("No card changes reported", panel.Markup);
         Assert.Contains("Goal changes unavailable", panel.Markup);
-        var groups = panel.FindAll("article > details");
-        Assert.All(groups.Take(4), group =>
-        {
-            Assert.False(group.HasAttribute("open"));
-            Assert.Contains("No information reported.", group.TextContent);
-        });
+        var evidence = panel.Find(".proposal-measured details");
+        Assert.False(evidence.HasAttribute("open"));
+        Assert.Contains("No information reported.", evidence.TextContent);
+        Assert.Contains("Unknowns (0)", panel.Find(".proposal-measured").TextContent);
+        Assert.Contains("Gates and required packages (nothing to check)", panel.Find(".proposal-measured").TextContent);
+        Assert.Contains("The agent gave no judgment or rationale.", panel.Find(".proposal-judgment").TextContent);
     }
 
-    /// <summary>Checks decision order, disclosures, and a required reason for rejection.</summary>
+    /// <summary>Keeps evidence and technical identifiers in collapsed disclosures.</summary>
     [Fact]
-    public void ProposalPrioritizesDecisionAndRequiresReasonAfterReveal()
+    public void Card_Disclosures_KeepsTechnicalIdsInLastDisclosure()
     {
-        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
-        focus.SetVoidResult();
-        string? reason = null;
         var proposal = new AgentWorkbenchProposal("preview", "base", "candidate", [], [],
             false, true, AgentDisplayStatus.Pass, "Rationale")
         {
             Unknowns = ["Missing evidence"]
         };
-        var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, proposal)
-            .Add(x => x.Accept, (true, true)).Add(x => x.Reject, (true, true))
-            .Add(x => x.Compare, (true, true)).Add(x => x.Explanation, (true, true)).Add(x => x.Observe, (true, true))
-            .Add(x => x.OnReject, (string value) => { reason = value; }));
+        using var panel = Render<ProposalCard>(p => p.Add(x => x.Proposal, proposal));
 
-        Assert.Equal("Accept", Assert.Single(panel.FindAll("article button.btn-primary")).TextContent);
-        var disclosures = panel.FindAll("article > details");
-        Assert.Equal(new[] { "Unknowns (1)", "Evidence (0)", "Trade-offs (0)",
-            "Gates and required packages (nothing to check)", "Technical details" },
+        var disclosures = panel.FindAll("article details");
+        Assert.Equal(new[] { "Evidence (0)", "Technical details" },
             disclosures.Select(details => details.QuerySelector("summary")!.TextContent.Trim()));
-        Assert.NotNull(disclosures[0].PreviousElementSibling!.QuerySelector("button.btn-primary"));
-        Assert.True(disclosures[0].HasAttribute("open"));
-        Assert.All(disclosures.Skip(1), details => Assert.False(details.HasAttribute("open")));
+        Assert.Contains("Missing evidence", panel.Find(".proposal-measured").TextContent);
+        Assert.All(disclosures, details => Assert.False(details.HasAttribute("open")));
         Assert.Equal(3, disclosures[^1].QuerySelectorAll(".proposal-id").Length);
         Assert.Equal(3, panel.FindAll(".proposal-id").Count);
+    }
 
-        Assert.Empty(panel.FindAll("article input"));
-        panel.FindAll("article button").Single(button => button.TextContent == "Reject…").Click();
+    /// <summary>Omits decision buttons for an Analyze proposal even when Accept would be enabled.</summary>
+    [Fact]
+    public void Actions_AnalyzeWithAcceptEnabled_OmitsDecisionButtons()
+    {
+        using var panel = Render<ProposalActions>(parameters => parameters
+            .Add(component => component.Analyze, true)
+            .Add(component => component.Accept, (true, true)));
+
+        Assert.Empty(panel.FindAll("button.decision-accept, button.decision-reject"));
+    }
+
+    /// <summary>Shows Accept and focuses the required reason when Reject is revealed.</summary>
+    [Fact]
+    public void Actions_RejectRevealed_RequiresReasonAndReportsIt()
+    {
+        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        focus.SetVoidResult();
+        string? reason = null;
+        using var panel = Render<ProposalActions>(p => p.Add(x => x.Accept, (true, true))
+            .Add(x => x.Reject, (true, true)).Add(x => x.Compare, (true, true))
+            .Add(x => x.Explanation, (true, true)).Add(x => x.Observe, (true, true))
+            .Add(x => x.OnReject, (string value) => { reason = value; }));
+
+        Assert.Equal("Accept", Assert.Single(panel.FindAll(".decision-accept")).TextContent);
+        Assert.Empty(panel.FindAll("input"));
+        var reveal = panel.Find(".decision-reject");
+        Assert.Equal("Reject…", reveal.TextContent);
+        reveal.Click();
         Assert.Single(focus.Invocations);
-        var input = panel.Find("article input[required]");
+        var input = panel.Find("input[required]");
         Assert.Equal("2048", input.GetAttribute("maxlength"));
-        var confirm = panel.FindAll("article button").Single(button => button.TextContent == "Reject");
+        var confirm = panel.Find(".decision-reject");
+        Assert.Equal("Reject", confirm.TextContent);
         Assert.True(confirm.HasAttribute("disabled"));
         confirm.Click();
         Assert.Null(reason);
 
-        input.Input("Keep the current revision");
-        confirm = panel.FindAll("article button").Single(button => button.TextContent == "Reject");
+        panel.Find("input[required]").Input("Keep the current revision");
+        confirm = panel.Find(".decision-reject");
         Assert.False(confirm.HasAttribute("disabled"));
         confirm.Click();
         Assert.Equal("Keep the current revision", reason);

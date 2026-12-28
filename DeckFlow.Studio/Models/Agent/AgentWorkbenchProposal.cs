@@ -77,9 +77,15 @@ public sealed record AgentWorkbenchProposal(
     /// <summary>The missing evidence.</summary>
     public IReadOnlyList<string> Unknowns { get; init; } = [];
 
+    /// <summary>The strategic goals with an unknown result, without their judgment text.</summary>
+    public IReadOnlyList<AgentEvaluationRow> UnknownStrategicGoals { get; init; } = [];
+
     /// <summary>The trade-offs.</summary>
     public IReadOnlyList<string> TradeOffs { get; init; } = [];
 
     /// <summary>The available evidence references.</summary>
     public IReadOnlyList<string> EvidenceSources { get; init; } = [];
+
+    /// <summary>The evidence references cited by qualitative judgments.</summary>
+    public IReadOnlyList<string> JudgmentEvidenceSources { get; init; } = [];
 }

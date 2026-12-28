@@ -1,0 +1,10 @@
+.proposal-entry[aria-pressed="true"] {
+    border-top: 2px solid var(--studio-accent);
+    color: color-mix(in srgb, var(--studio-accent) 75%, var(--studio-link));
+    font-weight: var(--fw-semibold);
+}
+
+.proposal-entry:focus-visible {
+    outline: 2px solid var(--studio-focus);
+    outline-offset: 2px;
+}

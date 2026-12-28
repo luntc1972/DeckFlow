@@ -17,4 +17,10 @@ public sealed record AgentEvaluationRow(
 {
     /// <summary>Gets the backend explanation for the evaluation, when supplied.</summary>
     public string? Detail { get; init; }
+
+    /// <summary>The sealed target for a goal row.</summary>
+    public string Target { get; init; } = "";
+
+    /// <summary>The stable identifier for a row in a proposal.</summary>
+    public string? RowId { get; init; }
 }

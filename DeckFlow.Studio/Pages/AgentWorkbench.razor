@@ -131,7 +131,7 @@ else if (RenderedRun is { } snapshot)
                     }
                     else
                     {
-                        <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze" ShowActions="false"
+                        <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze"
                                       ShowMissingGoalChanges="@(snapshot.Goals.Count > 0 || snapshot.UnmetGoals is not { Count: 0 })" />
                     }
                     break;
@@ -291,7 +291,7 @@ else if (RenderedRun is { } snapshot)
                     aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({snapshot.UndecidedCount})" : StageLabel(view))
                 @if (view == AgentView.Proposal && _markedProposalIds.Count > 0)
                 {
-                    <span class="badge text-bg-primary ms-1">New</span>
+                    <span class="badge bg-primary ms-1">New</span>
                 }
             </button>
         }

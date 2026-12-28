@@ -1,3 +1,4 @@
+using System.Globalization;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Models.Agent;
@@ -35,10 +36,21 @@ internal static class AgentProposalViewMapper
             _ => AgentDisplayStatus.Unknown
         }, null, null, default);
 
-    internal static AgentEvaluationRow MapGoal(AgentGoalEvaluation goal) =>
-        new(AgentDisplayText.Format(goal.Goal.Kind), GoalStatus(goal), FormatGoalValue(goal.Measurement?.Before),
-            FormatGoalValue(goal.Measurement?.After), goal.Goal.Unit)
-        { Detail = goal.Reason };
+    internal static AgentEvaluationRow MapGoal(AgentGoalEvaluation goal) => MapGoal(goal, useThresholds: true);
+
+    internal static AgentEvaluationRow MapGoal(AgentGoalEvaluation goal, bool useThresholds)
+    {
+        var definition = goal.Goal;
+        var before = goal.Measurement?.Before;
+        var after = goal.Measurement?.After;
+        var (beforeText, afterText) = useThresholds && definition.Unit != AgentGoalUnit.None
+            ? FormatMeasuredGoalValues(definition, before, after)
+            : (FormatGoalValue(before), FormatGoalValue(after));
+
+        return new AgentEvaluationRow(AgentDisplayText.Format(definition.Kind), GoalStatus(goal), beforeText,
+            afterText, definition.Unit)
+        { Detail = goal.Reason, Target = FormatGoalTarget(definition) };
+    }
 
     internal static IEnumerable<AgentEvaluationGate> EvaluationGates(IReadOnlyList<AgentEvaluationGate>? gates) =>
         (gates ?? []).OfType<AgentEvaluationGate>();
@@ -46,24 +58,159 @@ internal static class AgentProposalViewMapper
     internal static IEnumerable<AgentGoalEvaluation> EvaluationGoals(IReadOnlyList<AgentGoalEvaluation>? goals) =>
         (goals ?? []).OfType<AgentGoalEvaluation>().Where(goal => goal.Goal is not null);
 
-    internal static string? FormatGoalValue(decimal? value) => value?.ToString("0.##");
+    internal static string? FormatGoalValue(decimal? value) =>
+        FormatExactGoalValue(RoundGoalValue(value));
+
+    private static string? FormatExactGoalValue(decimal? value) =>
+        value?.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    private static decimal? RoundGoalValue(decimal? value, Func<decimal, bool>? preservesThresholds = null)
+    {
+        if (value is not { } stored)
+        {
+            return null;
+        }
+
+        for (var places = 2; places < 28; places++)
+        {
+            var rounded = decimal.Round(stored, places, MidpointRounding.AwayFromZero);
+            if (preservesThresholds is null || preservesThresholds(rounded))
+            {
+                return rounded;
+            }
+        }
+
+        return stored;
+    }
+
+    private static (string? Before, string? After) FormatMeasuredGoalValues(AgentGoal goal, decimal? before, decimal? after)
+    {
+        var minimum = goal.MinimumImprovement ?? 0m;
+        var tolerance = goal.RegressionTolerance ?? 0m;
+        decimal[] offsets = goal.Direction switch
+        {
+            AgentGoalDirection.Increase => [0m, minimum, -tolerance],
+            AgentGoalDirection.Decrease => [0m, -minimum, tolerance],
+            _ => [0m, -tolerance, tolerance]
+        };
+
+        bool PreservesBounds(decimal value, decimal? stored) =>
+            (goal.Floor is not { } floor || value.CompareTo(floor) == stored.GetValueOrDefault().CompareTo(floor))
+            && (goal.Ceiling is not { } ceiling || value.CompareTo(ceiling) == stored.GetValueOrDefault().CompareTo(ceiling));
+
+        var roundedBefore = RoundGoalValue(before, value => PreservesBounds(value, before));
+        var roundedAfter = RoundGoalValue(after, value => PreservesBounds(value, after));
+        if (before is { } storedBefore && after is { } storedAfter)
+        {
+            bool PreservesProgress(decimal value, decimal baseline) =>
+                offsets.All(offset =>
+                    CompareProgress(value, baseline, offset) == CompareProgress(storedAfter, storedBefore, offset));
+
+            if (!PreservesProgress(roundedAfter.GetValueOrDefault(), roundedBefore.GetValueOrDefault()))
+            {
+                // Try the shortest pair first, then add precision without moving either progress comparison.
+                roundedBefore = RoundGoalValue(storedBefore, value =>
+                    PreservesBounds(value, before) && PreservesProgress(storedAfter, value));
+                var shownBefore = roundedBefore.GetValueOrDefault();
+                roundedAfter = RoundGoalValue(storedAfter, value => PreservesBounds(value, after)
+                    && PreservesProgress(value, storedBefore) && PreservesProgress(value, shownBefore));
+            }
+        }
+
+        return (FormatExactGoalValue(roundedBefore), FormatExactGoalValue(roundedAfter));
+    }
+
+    private static int CompareProgress(decimal value, decimal baseline, decimal offset)
+    {
+        try
+        {
+            return (value - baseline).CompareTo(offset);
+        }
+        catch (OverflowException)
+        {
+            // A delta outside the decimal range is beyond every representable offset in its direction.
+            return value.CompareTo(baseline);
+        }
+    }
+
+    private static string FormatGoalTarget(AgentGoal goal)
+    {
+        if (goal.Unit == AgentGoalUnit.None)
+        {
+            return "no fixed target";
+        }
+
+        var criteria = new List<string>();
+        var floor = FormatExactGoalValue(goal.Floor);
+        var ceiling = FormatExactGoalValue(goal.Ceiling);
+        if (floor is not null && ceiling is not null)
+        {
+            criteria.Add($"{floor} to {ceiling}");
+        }
+        else if (floor is not null)
+        {
+            criteria.Add($"at least {floor}");
+        }
+        else if (ceiling is not null)
+        {
+            criteria.Add($"at most {ceiling}");
+        }
+
+        var minimum = FormatExactGoalValue(goal.MinimumImprovement);
+        criteria.Add(goal.Direction switch
+        {
+            AgentGoalDirection.Increase => minimum is null ? "higher is better" : $"increase by at least {minimum}",
+            AgentGoalDirection.Decrease => minimum is null ? "lower is better" : $"decrease by at least {minimum}",
+            _ => "keep"
+        });
+
+        if (FormatExactGoalValue(goal.RegressionTolerance) is { } tolerance)
+        {
+            criteria.Add(goal.Direction switch
+            {
+                AgentGoalDirection.Increase => $"a drop of up to {tolerance} is tolerated",
+                AgentGoalDirection.Decrease => $"a rise of up to {tolerance} is tolerated",
+                _ => $"a change of up to {tolerance} is tolerated"
+            });
+        }
+
+        return string.Join("; ", criteria);
+    }
 
     internal static AgentWorkbenchProposal MapProposal(AgentProposalSource source, Guid current, Func<Guid, string> label)
     {
         var proposal = source.Preview;
         var evaluation = proposal.Evaluation;
-        var goals = EvaluationGoals(evaluation.Goals).ToArray();
-        var measuredGoals = goals.Where(goal => goal.Goal.Kind != AgentGoalKind.StrategicAssessment).ToArray();
-        var before = measuredGoals.Select(AgentEvaluationPolicy.WasReportedMetBefore).ToArray();
+        var goals = (evaluation.Goals ?? []).Select((goal, index) => (Goal: goal, Index: index))
+            .Where(row => row.Goal?.Goal is not null).ToArray();
+        var measuredGoals = goals.Where(row => row.Goal.Goal.Kind != AgentGoalKind.StrategicAssessment).ToArray();
+        var strategicGoals = goals.Where(row => row.Goal.Goal.Kind == AgentGoalKind.StrategicAssessment).ToArray();
+        var before = measuredGoals.Select(row => AgentEvaluationPolicy.WasReportedMetBefore(row.Goal)).ToArray();
         var outcome = AgentProposalRound.DecisionOutcome(source);
         var decision = outcome is null ? null : source.Decision;
-        var evaluationGates = EvaluationGates(evaluation.Gates).ToArray();
+        var strategicGoalIndices = strategicGoals.Select(row => row.Goal.GoalIndex).ToHashSet();
+        var evaluationGates = (evaluation.Gates ?? []).Select((gate, index) => (Gate: gate, Index: index))
+            .Where(row => row.Gate is not null).ToArray();
+        var previewId = proposal.PreviewId.Value;
+        string? RowId(string kind, int index) =>
+            previewId is null ? null : FormattableString.Invariant($"p-{previewId}-{kind}-{index}");
+
+        var gates = evaluationGates.Select(row =>
+        {
+            var gate = MapGate(row.Gate);
+            // A stored hard-goal gate can include its goal's entire reason.
+            return gate with
+            {
+                RowId = RowId("gate", row.Index),
+                Label = row.Gate.GoalIndex is { } index && strategicGoalIndices.Contains(index)
+                    ? AgentDisplayText.Format(AgentGoalKind.StrategicAssessment) : gate.Label
+            };
+        }).ToArray();
         var tradeOffs = EvaluationGoals(evaluation.TradeOffs).ToArray();
         var hasCompleteEvaluation = tradeOffs.Length == evaluation.TradeOffs?.Count
             && evaluationGates.Length == evaluation.Gates?.Count
-            && goals.Length == evaluation.Goals?.Count && goals.All(goal => goal.EvidenceIds is not null);
+            && goals.Length == evaluation.Goals?.Count && goals.All(row => row.Goal.EvidenceIds is not null);
         var canAccept = hasCompleteEvaluation && AgentProposalAcceptance.CanAccept(evaluation, proposal.BaseRevisionId == current).Allowed;
-        var gates = evaluationGates.Select(MapGate).ToArray();
         var gateStatus = !hasCompleteEvaluation ? AgentDisplayStatus.Unknown
             : gates.Any(gate => gate.Status == AgentDisplayStatus.Fail) ? AgentDisplayStatus.Fail
             : gates.Count(gate => gate.Status == AgentDisplayStatus.Pass) > 0
@@ -81,20 +228,30 @@ internal static class AgentProposalViewMapper
             DecisionReason = decision?.Rationale,
             DecisionOutcome = outcome,
             GoalsMetBefore = before.Count(met => met == true),
-            GoalsMetAfter = measuredGoals.Count(AgentEvaluationPolicy.IsReportedMet),
+            GoalsMetAfter = measuredGoals.Count(row => AgentEvaluationPolicy.IsReportedMet(row.Goal)),
             GoalsMeasured = measuredGoals.Length,
             GoalsNotKnownBefore = before.Count(met => met is null),
             BaseRevisionLabel = label(proposal.BaseRevisionId),
             CandidateRevisionLabel = label(proposal.CandidateRevisionId),
-            Goals = goals.Select(MapGoal).ToArray(),
+            Goals = measuredGoals.Select(row => MapGoal(row.Goal) with
+            {
+                RowId = RowId("goal", row.Index)
+            }).ToArray(),
             Gates = gates,
-            MeasuredEvidence = goals.Where(goal => goal.Measurement is not null).Select(goal => goal.Reason).ToArray(),
+            MeasuredEvidence = measuredGoals.Where(row => row.Goal.Measurement is not null).Select(row => row.Goal.Reason).ToArray(),
             QualitativeJudgment = proposal.QualitativeJudgment.Select(judgment => judgment.Reason).ToArray(),
-            Unknowns = evaluationGates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).Select(gate => gate.Reason)
-                .Concat(goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown).Select(goal => goal.Reason)).ToArray(),
+            Unknowns = evaluationGates.Where(row => row.Gate.Status == AgentEvaluationGateStatus.Unknown
+                    && (row.Gate.GoalIndex is not { } index || !strategicGoalIndices.Contains(index))).Select(row => row.Gate.Reason)
+                .Concat(measuredGoals.Where(row => row.Goal.Status == AgentGoalEvaluationStatus.Unknown).Select(row => row.Goal.Reason)).ToArray(),
+            UnknownStrategicGoals = strategicGoals.Where(row => row.Goal.Status == AgentGoalEvaluationStatus.Unknown)
+                .Select(row => new AgentEvaluationRow(AgentDisplayText.Format(row.Goal.Goal.Kind), AgentDisplayStatus.Unknown, null, null, default)
+                {
+                    RowId = RowId("goal", row.Index)
+                }).ToArray(),
             TradeOffs = tradeOffs.Select(goal => goal.Reason).ToArray(),
-            EvidenceSources = goals.SelectMany(goal => goal.EvidenceIds ?? [])
-                .Concat(proposal.QualitativeJudgment.SelectMany(judgment => judgment.EvidenceIds))
+            EvidenceSources = measuredGoals.SelectMany(row => row.Goal.EvidenceIds ?? [])
+                .Distinct().Select(id => id.ToString()).ToArray(),
+            JudgmentEvidenceSources = proposal.QualitativeJudgment.SelectMany(judgment => judgment.EvidenceIds)
                 .Distinct().Select(id => id.ToString()).ToArray()
         };
     }

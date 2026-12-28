@@ -1,0 +1,10 @@
+.last-decision {
+    margin-block-end: 1em;
+    max-block-size: 4.5em;
+    overflow-wrap: anywhere;
+    overflow-y: auto;
+}
+
+.last-decision:focus-visible {
+    outline: 2px solid var(--studio-focus);
+}

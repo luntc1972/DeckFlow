@@ -1240,7 +1240,7 @@ public sealed class AgentWorkbenchCoordinator(
 
         return Diff(firstLabel, secondLabel, baseline, candidate) with
         {
-            Goals = afterGoals.Where(goal => goal.Measurement is not null).Select(goal => AgentProposalViewMapper.MapGoal(goal) with
+            Goals = afterGoals.Where(goal => goal.Measurement is not null).Select(goal => AgentProposalViewMapper.MapGoal(goal, useThresholds: false) with
             {
                 Before = AgentProposalViewMapper.FormatGoalValue(beforeGoals.FirstOrDefault(before => before.GoalIndex == goal.GoalIndex)?.Measurement?.After)
             }).ToArray(),

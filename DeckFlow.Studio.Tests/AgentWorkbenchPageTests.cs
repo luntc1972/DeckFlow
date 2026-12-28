@@ -263,9 +263,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         }
 
         await SeedEligibleProposalAsync(agent);
-        var page = OpenRun(agent.RunId.ToString());
+        using var page = OpenRun(agent.RunId.ToString());
         FindProposalsButton(page).Click();
-        var unavailable = page.Find(".proposal-card").QuerySelectorAll("p")
+        var unavailable = page.Find(".proposal-measured").QuerySelectorAll("p")
             .Any(paragraph => paragraph.TextContent.Trim() == "Goal changes unavailable.");
 
         Assert.Equal(hasGoals, unavailable);

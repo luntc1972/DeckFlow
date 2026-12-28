@@ -14,15 +14,15 @@
                     Goals met: @proposal.GoalsMetBefore before, @proposal.GoalsMetAfter after, of @(proposal.GoalsMeasured).
                     @if (proposal.GoalsNotKnownBefore > 0)
                     {
-                        <span>@proposal.GoalsNotKnownBefore not known before.</span>
+                        @(" ")<span>@proposal.GoalsNotKnownBefore not known before.</span>
                     }
                     @if (NewPreviewIds.Contains(proposal.PreviewId))
                     {
-                        <span class="badge text-bg-primary">New</span>
+                        @(" ")<span class="badge bg-primary">New</span>
                     }
                     @if (State(proposal) is { } state)
                     {
-                        <span>@state</span>
+                        @(" ")<span>@state</span>
                     }
                 </button>
             </li>
