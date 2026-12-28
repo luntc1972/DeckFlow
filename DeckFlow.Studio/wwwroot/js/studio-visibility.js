@@ -7,14 +7,25 @@
             return;
         }
 
-        const report = current.reference.invokeMethodAsync("OnTabVisibilityChanged", document.hidden);
-        current.latestReport = report;
-        void report.catch(() => {
-            if (registration !== current || current.latestReport !== report) {
+        const hidden = document.hidden;
+        const attempt = {};
+        current.latestAttempt = attempt;
+        void current.reference.invokeMethodAsync("OnTabVisibilityChanged", hidden).then(() => {
+            if (registration !== current || current.latestAttempt !== attempt || document.hidden !== hidden) {
                 return;
             }
 
-            // A disconnected page still needs the current visibility after reconnecting.
+            current.latestAttempt = undefined;
+            window.clearTimeout(current.retryTimer);
+            current.retryTimer = undefined;
+        }, () => {});
+
+        // Blazor can leave the invocation pending when the connection is down.
+        void Promise.resolve().then(() => {
+            if (registration !== current || current.latestAttempt !== attempt) {
+                return;
+            }
+
             current.retryTimer = window.setTimeout(() => {
                 current.retryTimer = undefined;
                 reportVisibility();

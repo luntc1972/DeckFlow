@@ -32,18 +32,19 @@ function createBrowser(hidden = false) {
     };
 }
 
-function createPage(canDeliver = () => true) {
+function createPage(canDeliver = () => true, disconnectedReport = () => Promise.reject(new Error("Blazor disconnected"))) {
     const calls = [];
     const delivered = [];
     return {
         calls,
         delivered,
-        async invokeMethodAsync(method, hidden) {
+        invokeMethodAsync(method, hidden) {
             calls.push([method, hidden]);
             if (!canDeliver()) {
-                throw new Error("Blazor disconnected");
+                return disconnectedReport();
             }
             delivered.push([method, hidden]);
+            return Promise.resolve();
         }
     };
 }
@@ -200,4 +201,151 @@ test("delivered_report_is_not_repeated", async ({ mock }) => {
     await Promise.resolve();
 
     assert.deepEqual(page.calls, [["OnTabVisibilityChanged", false], ["OnTabVisibilityChanged", true]]);
+});
+
+// A disconnected invocation can stay pending forever. Retries should make progress
+// within a few seconds without depending on an exact delay or retry mechanism.
+const pendingReport = () => new Promise(() => {});
+const hourMs = 60 * 60 * 1_000;
+
+async function advanceTimers(timers, durationMs) {
+    for (let elapsed = 0; elapsed < durationMs; elapsed += 1_000) {
+        timers.tick(Math.min(1_000, durationMs - elapsed));
+        await Promise.resolve();
+    }
+}
+
+test("pending_report_is_delivered_when_calls_succeed_again", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser(true);
+    let connected = true;
+    const page = createPage(() => connected, pendingReport);
+    browser.visibility.watch("run", page);
+    await Promise.resolve();
+
+    connected = false;
+    browser.changeVisibility(false);
+    assert.deepEqual(page.calls, [["OnTabVisibilityChanged", true], ["OnTabVisibilityChanged", false]]);
+    assert.deepEqual(page.delivered, [["OnTabVisibilityChanged", true]]);
+
+    connected = true;
+    await advanceTimers(mock.timers, retryWindowMs);
+
+    assert.deepEqual(page.delivered, [["OnTabVisibilityChanged", true], ["OnTabVisibilityChanged", false]]);
+});
+
+test("only_latest_state_is_delivered_after_pending_calls", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser(true);
+    let connected = false;
+    const page = createPage(() => connected, pendingReport);
+    browser.visibility.watch("run", page);
+    browser.changeVisibility(false);
+    browser.changeVisibility(true);
+    await advanceTimers(mock.timers, retryWindowMs);
+    browser.changeVisibility(false);
+    assert.deepEqual(page.delivered, []);
+
+    connected = true;
+    await advanceTimers(mock.timers, retryWindowMs);
+    await advanceTimers(mock.timers, retryWindowMs);
+
+    assert.deepEqual(page.delivered, [["OnTabVisibilityChanged", false]]);
+});
+
+test("unwatch_stops_redelivery_of_a_pending_report", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser();
+    let connected = false;
+    const page = createPage(() => connected, pendingReport);
+    browser.visibility.watch("run", page);
+    await Promise.resolve();
+    browser.visibility.unwatch("run");
+
+    connected = true;
+    await advanceTimers(mock.timers, retryWindowMs);
+
+    assert.deepEqual(page.calls, [["OnTabVisibilityChanged", false]]);
+});
+
+test("replacing_a_page_stops_redelivery_of_its_pending_report", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser(true);
+    let connected = false;
+    const replaced = createPage(() => connected, pendingReport);
+    browser.visibility.watch("first", replaced);
+    await Promise.resolve();
+
+    connected = true;
+    const current = createPage();
+    browser.visibility.watch("second", current);
+    await advanceTimers(mock.timers, retryWindowMs);
+
+    assert.deepEqual(replaced.calls, [["OnTabVisibilityChanged", true]]);
+    assert.deepEqual(current.calls, [["OnTabVisibilityChanged", true]]);
+});
+
+test("acknowledged_report_is_not_repeated", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser();
+    const page = createPage();
+    browser.visibility.watch("run", page);
+    await Promise.resolve();
+    await advanceTimers(mock.timers, hourMs);
+
+    assert.deepEqual(page.calls, [["OnTabVisibilityChanged", false]]);
+    assert.deepEqual(page.delivered, page.calls);
+});
+
+test("retry_waits_at_least_one_second_between_attempts", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    for (const disconnectedReport of [undefined, pendingReport]) {
+        const browser = createBrowser();
+        const page = createPage(() => false, disconnectedReport);
+        browser.visibility.watch("run", page);
+        await Promise.resolve();
+        await advanceTimers(mock.timers, 999);
+
+        assert.deepEqual(page.calls, [["OnTabVisibilityChanged", false]]);
+        browser.visibility.unwatch("run");
+    }
+});
+
+test("retry_continues_while_reports_stay_undelivered", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser();
+    const page = createPage(() => false, pendingReport);
+    browser.visibility.watch("run", page);
+    await Promise.resolve();
+    await advanceTimers(mock.timers, 3 * retryWindowMs);
+
+    assert.ok(page.calls.length >= 3, `Expected at least three attempts while disconnected, saw ${page.calls.length}`);
+
+    await advanceTimers(mock.timers, hourMs - 3 * retryWindowMs);
+    assert.ok(page.calls.length <= 3_601, `Expected at most 3601 attempts in one hour, saw ${page.calls.length}`);
+});
+
+test("late_result_of_a_replaced_page_does_not_touch_the_new_page", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const setTimeout = mock.method(globalThis, "setTimeout");
+    const setInterval = mock.method(globalThis, "setInterval");
+    const browser = createBrowser();
+    const lateReport = Promise.withResolvers();
+    const replaced = createPage(() => false, () => lateReport.promise);
+    browser.visibility.watch("first", replaced);
+
+    const current = createPage();
+    browser.visibility.watch("second", current);
+    await advanceTimers(mock.timers, retryWindowMs);
+    const timeouts = setTimeout.mock.callCount();
+    const intervals = setInterval.mock.callCount();
+
+    lateReport.reject(new Error("Blazor disconnected"));
+    await Promise.resolve();
+    await advanceTimers(mock.timers, retryWindowMs);
+
+    assert.equal(setTimeout.mock.callCount(), timeouts);
+    assert.equal(setInterval.mock.callCount(), intervals);
+    assert.deepEqual(replaced.calls, [["OnTabVisibilityChanged", false]]);
+    assert.deepEqual(current.calls, [["OnTabVisibilityChanged", false]]);
 });

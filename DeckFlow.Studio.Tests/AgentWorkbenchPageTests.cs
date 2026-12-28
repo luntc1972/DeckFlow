@@ -6214,7 +6214,15 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         page.WaitForAssertion(() => Assert.Equal("Run library", page.Find("#run-library-heading").TextContent));
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}");
 
-        await clock.WaitForTimerAsync(deadline - clock.GetUtcNow(), count: 2);
+        try
+        {
+            await clock.WaitForTimerAsync(deadline - clock.GetUtcNow(), count: 2)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException("The deadline timer was not re-armed within five seconds of closing the wizard.", exception);
+        }
         Assert.True(clock.IsTimerArmedAt(deadline));
         Assert.Empty(page.FindAll(".wizard-navigation"));
         Assert.Equal("Budget exhausted", page.Find(".run-limit-banner h2").TextContent);
