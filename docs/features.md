@@ -36,7 +36,7 @@ The public site no longer hosts the content knowledge base or creator admin page
   Every-deck rulings go on a waiting list. They change nothing live until the owner promotes them into the built-in exception file (`cutlab-role-exceptions.json`). If you also give `ruling-save --scope all` a `--deck-name`, it saves a copy for that deck to use while the suggestion waits. A deck name uses groups of lowercase letters and digits joined by single hyphens, is at most 64 characters long, and is converted to lowercase if you enter uppercase letters.
   Saving an every-deck ruling again with different roles or a different reason leaves other decks' copies unchanged, so `ruling-save` warns and lists those decks in `decksWithEarlierCopy`, and you can update a deck by saving again with `--deck-name`.
   Only `tool cutlab --deck-name` reads saved deck rulings during analysis. Its `deckRulings` report shows the deck name, rulings folder, which rulings took effect, and why others did not.
-  Set `--rulings-dir` or `DECKFLOW_RULINGS_DIR` to an existing folder outside every Git checkout. The ruling commands also require a separate data folder, set with `--data-dir` or `MTG_DATA_DIR`.
+  Set `--rulings-dir` or `DECKFLOW_RULINGS_DIR` to the full local path of an existing folder outside every Git checkout. Relative paths, paths with a `..` part, and network paths are refused. The ruling commands also require a separate data folder, set with `--data-dir` or `MTG_DATA_DIR`.
 
   ```bash
   dotnet run --project DeckFlow.CLI -- tool ruling-save --card "Mind Stone" --scope deck --deck-name clockwork-grove --add draw --reason "I use it to draw a card later." --data-dir "D:\DeckFlowData" --rulings-dir "D:\DeckFlowRulings"
