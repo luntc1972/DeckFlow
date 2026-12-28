@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <None Update="AgentTools/Fixtures/swap-test-baseline.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestSupport\Agent\added-card-spec.json" Link="Fixtures\added-card-spec.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\TestSupport\Fixtures\OracleTags\oracle-cards-sample.jsonl" Link="Fixtures\OracleTags\oracle-cards-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\TestSupport\Fixtures\OracleTags\oracle-tags-sample.jsonl" Link="Fixtures\OracleTags\oracle-tags-sample.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

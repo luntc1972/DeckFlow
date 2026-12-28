@@ -14,6 +14,22 @@ namespace DeckFlow.Core.Tests.Agent;
 
 public sealed partial class AgentCommandTests
 {
+    [Fact]
+    public async Task Candidates_TypedCard_IsListed()
+    {
+        var transport = new CandidateTransport(Page());
+        using var run = new Fixture(candidateTransport: () => transport);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "added-card-spec.json"), run.SpecPath, overwrite: true);
+        await run.InitAsync();
+
+        var evidence = await ObserveCandidatesAsync(run);
+        var source = Assert.Single(Sources(evidence), source => Text(source, "kind") == "Considering");
+        var card = Assert.Single(Candidates(source));
+        Assert.Equal("Sword of the Animist", Text(card, "cardName"));
+        Assert.Equal(Guid.Parse("5f2cf485-f97b-4302-b384-1a603a8a86b7"), card.GetProperty("canonicalCardId").GetGuid());
+        Assert.Empty(transport.Requests);
+    }
+
     private const string SwapInputFile = "swaps.json";
     private const string SwapReadingsFile = "goldfish-card-readings.json";
     private const string SwapCut = "Moonlit Harbor";

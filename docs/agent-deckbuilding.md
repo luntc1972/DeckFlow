@@ -58,6 +58,9 @@ The message “The agent CLI and Studio do not match” appears when the CLI rep
 Studio never reads the API key file or the private directory. It starts the CLI with only `MTG_DATA_DIR`, `SystemRoot`, `TEMP`, `TMP`, and `windir` in its environment and passes no proxy variables.
 
 1. In Agent Workbench, choose **New run** and import your deck. Use **Continue** to set the mode and scope, goals and constraints, then budget, knowledge and permissions.
+   - In step 2, choose **Approved list** to find a card to add or paste a list. The editor looks up cards on Scryfall and checks Commander legality and the commanders' colors.
+   - If a pasted name cannot be added, the editor lists it with a reason.
+   - In step 3, use **Find a card to protect** to filter the imported deck, then select the card to protect.
 2. Choose **Initialize run** to create and open the run.
 3. In **Launch the agent**, choose **Copy command**. Paste the command into a WSL terminal from your DeckFlow checkout and run it. If the command contains the private folder placeholder, replace it with your quoted WSL path before running it, or configure the setting and restart Studio. See [Agent Workbench settings](../DeckFlow.Studio/STUDIO-SETUP.md#agent-workbench-settings).
 
@@ -73,6 +76,8 @@ In the deck panel, group cards by **Type** or **Role**. **My categories** is ava
 the deck has owner categories. A card can appear in multiple role groups. When category
 data was unavailable at initialization, role assignments come from card text only. Older
 runs that predate stored card details show an ungrouped deck list.
+
+The Workbench page does not show swap tests yet.
 
 ### Native Linux run storage
 
@@ -134,7 +139,7 @@ A successful `tool draft-run-spec` includes `data.legalityWarnings`. Each warnin
 
 ### Commander ruleset
 
-Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis, comparison, and bracket observations. The Game Changer cap is a single number set by the owner and applies independently of the per-tier Game Changer limits. Tier 5 does not imply cEDH intent. Only the play experience determines that intent. EDHREC candidate pages still use the pre-December bracket names.
+Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis, comparison, and bracket observations. Swap tests use bracket 4 when the run has no bracket. The Game Changer cap is a single number set by the owner and applies independently of the per-tier Game Changer limits. Tier 5 does not imply cEDH intent. Only the play experience determines that intent. EDHREC candidate pages still use the pre-December bracket names.
 
 Initialization seals the current `toolSettings.commanderRulesetId` even when the run has no Game Changer cap. If the ID is missing or differs from the current ruleset, re-initialise the run. Until then, `analysis`, `compare`, `cutlab`, `manabase`, `bracket`, and `candidates` with a sealed bracket refuse to run, even when matching evidence is cached.
 
@@ -189,6 +194,7 @@ Run these commands from the repository root. Set shell variables to the IDs retu
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" cutlab
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" bracket
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" goldfish
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" swap-test --input swaps.json
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" commander-categories --revision "$REVISION_ID"
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" candidates
 dotnet run --project DeckFlow.CLI -- agent discover "$RUN_ID" "$REVISION_ID" --role ramp
@@ -202,7 +208,7 @@ dotnet run --project DeckFlow.CLI -- agent import "$RUN_ID" --authorization "$AU
 dotnet run --project DeckFlow.CLI -- agent compare "$RUN_ID"
 ```
 
-Observe the current revision in tune, trim, and build. Analyze can observe the initial revision or any indexed version. Use `--role` only for discovery and `--against` only for the `compare` and `diff` observation tools. The standalone analyze `agent compare` reads stored evidence. It is separate from the charged `agent observe … compare` tool. Each ranking group reports a `basis` of `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. See the [command reference](../agent-skills/deckflow-agent/references/commands.md) for all tools and options.
+Observe the current revision in tune, trim, and build. Analyze can observe the initial revision or any indexed version. Use `--role` only for discovery and `--against` only for the `compare` and `diff` observation tools. The standalone analyze `agent compare` reads stored evidence. It is separate from the charged `agent observe … compare` tool. Each ranking group reports a `basis` of `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. See the [command reference](../agent-skills/deckflow-agent/references/commands.md) for more command options.
 
 Use `cutlab` for an oversized pool with more than 100 cards and 101 to 150 non-commander cards. An out-of-range pool returns `ObservationUnsupported` without charging the Observation budget when its size is certain before the call, while a deck whose commander Cut Lab cannot confirm may still be charged and return `ObservationFailed`. For role evidence on a 100-card deck, use `discover --role`.
 
@@ -218,6 +224,30 @@ Only the user may import. Run import outside the supervised session. Supply a JS
 
 `candidates` returns ranked sources in sealed board order with EDHREC last. Build returns EDHREC candidates only when they are in the approved pool. It excludes commanders and cards in the selected revision, and uses the normal observation evidence reuse rules. With a sealed bracket from 1 through 5, EDHREC tries the bracket page first and tries the unfiltered commander page if the bracket page fails or has no cards. With no bracket, it requests only the unfiltered commander page. If the unfiltered page fails, EDHREC reports the source as `Unavailable`. Use the [observation reference](../agent-skills/deckflow-agent/references/commands.md#observation-tools) to read the returned ranks, New Cards flag, `decks` and `potentialDecks` counts, and source status. EDHREC candidates carry `canonicalCardId` when resolved from the run catalog or an authorized Scryfall exact-name lookup, and `canonicalCardId` is `null` otherwise. When it is not `null`, use the ID directly in preview `adds`. Preview still validates legality, color identity, and pool membership. Resolving IDs missing from the run catalog requires Scryfall `CardId` and `CardName` permissions.
 
+### Test swaps
+
+Run `agent observe <runId> <revisionId> swap-test --input <file>` to compare the observed deck with versions that make the listed swaps. Set `DECKFLOW_AGENT_INPUT_DIR`, put the JSON file directly in that directory, and pass only its plain file name. Use a regular file. The file and input directory cannot be links. Only `swap-test` accepts `--input` on `observe`.
+
+```json
+{
+  "variants": [
+    { "swaps": [{ "out": "Mind Stone", "in": "Sword of the Animist" }] }
+  ]
+}
+```
+
+Supply 1 to 20 variants with one or more swaps each. The run supplies the observed deck version, the keep list, the bracket, seed 1, and any saved card readings. The keep list covers locked cards and required package cards in that version. The test uses bracket 4 when the run has no bracket.
+
+Swap tests require a Tune or Analyze run, bracket 3 to 5, and `CardName` permission for both Scryfall and Commander Spellbook. Tune runs with an original-only pool cannot test swaps. Missing, unreadable, or invalid input files and unsupported runs are refused before a charge.
+
+The test also refuses invalid swaps before a charge. Each removal must name a card in the deck that is neither a commander nor on the keep list. A card cannot replace itself. When stored types identify nonbasic cards, a variant cannot remove or add the same one twice or add one already in the deck. In an approved-list Tune run, each incoming card must be in the approved pool. Variants with the same swap pairs and counts are duplicates in any order.
+
+A test costs one observation and can make up to eight online requests. A failure during preparation or simulation still costs that observation. For example, an unresolved name, an incoming card with illegal or unknown Commander legality in Tune, or a request beyond the limit can cause the test to fail. An unchanged test returns its stored answer when one is available and still costs one observation.
+
+The test first runs a short comparison of each variant against the observed deck. Up to five variants go on to confirmation runs. If there are more than five, the test ranks them by the change in their chance of winning by the chosen turn. It moves all but the two highest-ranked variants that lose interaction to the back of the line.
+
+The other variants are reported as “Not confirmed.” “Not confirmed” does not mean the swap is bad. To get a confirmation run for a variant, test five or fewer variants or test it alone. “Can't tell” means the simulator cannot read a card or model a combo the answer depends on, and that is not a reason to cut the card.
+
 ## Privacy and provider access
 
 The run seals the allowed providers and data types. Local knowledge reads category data from disk. Local knowledge can still be used alongside authorized network calls.
@@ -230,8 +260,8 @@ When a preview adds a card later, the preview assigns its roles using that card 
 
 | Provider | What can leave the machine |
 | --- | --- |
-| Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. |
-| Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `bracket`, `analysis`, and `compare` deck tools can send deck card names. These observations also require Scryfall card-name permission. |
+| Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. Swap tests can look up cards by name. The Workbench add-card controls can send typed or pasted names. |
+| Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `bracket`, `analysis`, `compare`, and `swap-test` deck tools can send card names. These observations also require Scryfall card-name permission. |
 | DeckFlow production API | Production knowledge calls can send commander names or card names, depending on the tool, along with the API credential. |
 | EDHREC | Only `candidates` can send a commander name (in the page URL), and only when the run spec authorizes `Edhrec` for `CommanderName`. A bracketed request also includes the bracket slug. Sealed deck tools suppress EDHREC. |
 | EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |
