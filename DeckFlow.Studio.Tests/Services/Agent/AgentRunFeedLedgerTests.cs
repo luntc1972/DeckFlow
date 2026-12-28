@@ -30,27 +30,41 @@ public sealed class AgentRunFeedLedgerTests
         var ledger = new AgentRunFeedLedger();
         var runId = Guid.NewGuid();
         var cursor = FromStart(ledger, runId);
-        var entries = Enumerable.Range(0, 128).Select(index => Proposal($"preview-{index}")).ToArray();
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const int producerCount = 8;
+        const int batchesPerProducer = 64;
+        const int entriesPerBatch = 64;
+        const int expectedCount = producerCount * batchesPerProducer * entriesPerBatch;
+        using var start = new Barrier(producerCount);
 
-        var first = Task.Run(async () =>
+        var producers = Enumerable.Range(0, producerCount).Select(producer =>
         {
-            await start.Task;
-            ledger.Append(runId, entries);
-        });
-        var second = Task.Run(async () =>
-        {
-            await start.Task;
-            ledger.Append(runId, entries.Reverse().Append(Proposal("preview-extra")).ToArray());
-        });
-        start.SetResult();
-        await Task.WhenAll(first, second);
+            var batches = Enumerable.Range(0, batchesPerProducer).Select(batch =>
+                Enumerable.Range(0, entriesPerBatch)
+                    .Select(index => Proposal($"preview-{producer}-{batch}-{index}")).ToArray()).ToArray();
+
+            return Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    foreach (var entries in batches)
+                    {
+                        start.SignalAndWait();
+                        ledger.Append(runId, entries);
+                    }
+                }
+                finally
+                {
+                    start.RemoveParticipant();
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }).ToArray();
+        await Task.WhenAll(producers);
 
         var page = ledger.Read(runId, cursor);
-        Assert.Equal(129L, page.LatestSequence);
-        Assert.Equal(Enumerable.Range(1, 129).Select(sequence => (long)sequence),
+        Assert.Equal((long)expectedCount, page.LatestSequence);
+        Assert.Equal(Enumerable.Range(1, expectedCount).Select(sequence => (long)sequence),
             page.Events.Select(item => item.Sequence));
-        Assert.Equal(129, page.Events.Select(item => item.PreviewId).Distinct().Count());
+        Assert.Equal(expectedCount, page.Events.Select(item => item.PreviewId).Distinct().Count());
     }
 
     [Fact]

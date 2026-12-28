@@ -1,7 +1,10 @@
+using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Tests.Agent;
+using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services.Agent;
+using Microsoft.Extensions.DependencyInjection;
 using static DeckFlow.Core.Tests.Agent.AgentRunReaderFixture;
 
 namespace DeckFlow.Studio.Tests.Services.Agent;
@@ -135,6 +138,109 @@ public sealed class AgentRunFeedProducerTests
         var after = ledger.Read(run.RunGuid, cursor with { Sequence = before.LatestSequence });
         Assert.Equal(before.LatestSequence, after.LatestSequence);
         Assert.Empty(after.Events);
+    }
+
+    /// <summary>A missing preview dictionary does not hide recorded decisions.</summary>
+    [Fact]
+    public void Check_NullPreviewList_AppendsTheDecisions()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+        run.Finish();
+        var state = run.State;
+        WriteState(run, state with { RevisionPreviews = null! });
+        var ledger = new AgentRunFeedLedger();
+        var cursor = Start(ledger, run.RunGuid);
+
+        var check = new AgentRunFeedProducer(run.CreateReader(), ledger).Check(run.RunGuid);
+
+        Assert.Equal(AgentRunReadStatus.Ok, check.Status);
+        AssertDecision(Assert.Single(ledger.Read(run.RunGuid, cursor).Events), state.Decisions[0].RevisionId);
+    }
+
+    /// <summary>A readable state without decisions still contributes valid previews.</summary>
+    [Fact]
+    public void Check_NullDecisionList_AppendsThePreviews()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        var reader = run.CreateReader();
+        var read = reader.ReadRun(run.RunGuid);
+        var state = Assert.IsType<AgentRunState>(read.Value);
+        var previews = new Dictionary<string, string>(state.RevisionPreviews) { ["missing-hash"] = null! };
+        var ledger = new AgentRunFeedLedger();
+        var cursor = Start(ledger, run.RunGuid);
+
+        // The store reader currently rejects a null decision list during its validation.
+        var check = new AgentRunFeedProducer(reader, ledger).Check(run.RunGuid,
+            read with { Value = state with { Decisions = null!, RevisionPreviews = previews } });
+
+        Assert.Equal(AgentRunReadStatus.Ok, check.Status);
+        AssertProposal(Assert.Single(ledger.Read(run.RunGuid, cursor).Events), preview.Id);
+    }
+
+    /// <summary>Restoring a decision in the first slot leaves the second slot's feed key intact.</summary>
+    [Fact]
+    public void Check_NullDecisionElement_KeepsTheKeysOfTheOthers()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100));
+        var store = OpenWriter(run);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        Assert.Null(store.Reject(run.RunId, first).Error);
+        Assert.Null(store.Reject(run.RunId, second).Error);
+        var state = run.State;
+        WriteState(run, state with { Decisions = [null!, state.Decisions[1]] });
+        var ledger = new AgentRunFeedLedger();
+        var producer = new AgentRunFeedProducer(run.CreateReader(), ledger);
+        var cursor = Start(ledger, run.RunGuid);
+
+        Assert.Equal(AgentRunReadStatus.Ok, producer.Check(run.RunGuid).Status);
+        AssertDecision(Assert.Single(ledger.Read(run.RunGuid, cursor).Events), second);
+
+        WriteState(run, state);
+        Assert.Equal(AgentRunReadStatus.Ok, producer.Check(run.RunGuid).Status);
+        Assert.Collection(ledger.Read(run.RunGuid, cursor).Events,
+            entry => AssertDecision(entry, second),
+            entry => AssertDecision(entry, first));
+    }
+
+    /// <summary>Apply and Finish contribute separate decision events for the same revision.</summary>
+    [Fact]
+    public void Check_FinishAfterApplyOfTheSameRevision_AppendsBothEvents()
+    {
+        using var run = CreateTuneRun();
+        var preview = StorePreAttachmentProposal(run);
+        var applied = ApplyAndVerifyNewHash(run, preview);
+        var ledger = new AgentRunFeedLedger();
+        var producer = new AgentRunFeedProducer(run.CreateReader(), ledger);
+        var cursor = Start(ledger, run.RunGuid);
+        Assert.Equal(AgentRunReadStatus.Ok, producer.Check(run.RunGuid).Status);
+
+        Assert.Null(OpenWriter(run).Finish(run.RunId, applied.RevisionId).Error);
+
+        Assert.Equal(AgentRunReadStatus.Ok, producer.Check(run.RunGuid).Status);
+        var finished = run.State.Decisions[1];
+        Assert.Equal(AgentOperation.Finish, finished.Operation);
+        Assert.Equal(applied.RevisionId, finished.RevisionId);
+        Assert.Collection(ledger.Read(run.RunGuid, cursor).Events.Where(entry => entry.Kind == AgentRunFeedEventKind.DecisionRecorded),
+            entry => AssertDecision(entry, applied.RevisionId),
+            entry => AssertDecision(entry, applied.RevisionId));
+    }
+
+    /// <summary>The root provider and both scopes share one ledger through either service type.</summary>
+    [Fact]
+    public void Registration_FeedAndLedger_AreOneSingleton()
+    {
+        using var provider = new ServiceCollection().AddAgentWorkbench().BuildServiceProvider();
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+        var ledger = provider.GetRequiredService<AgentRunFeedLedger>();
+
+        Assert.Same(ledger, provider.GetRequiredService<IAgentRunFeed>());
+        Assert.Same(ledger, first.ServiceProvider.GetRequiredService<AgentRunFeedLedger>());
+        Assert.Same(ledger, first.ServiceProvider.GetRequiredService<IAgentRunFeed>());
+        Assert.Same(ledger, second.ServiceProvider.GetRequiredService<AgentRunFeedLedger>());
+        Assert.Same(ledger, second.ServiceProvider.GetRequiredService<IAgentRunFeed>());
     }
 
     /// <summary>A damaged committed state reports an unreadable run and produces no event.</summary>
@@ -364,6 +470,14 @@ public sealed class AgentRunFeedProducerTests
         Assert.Equal(AgentOperation.Apply, decision.Operation);
         Assert.Contains("Required package 'required-package'", decision.Rationale);
         return decision;
+    }
+
+    private static void WriteState(AgentRunReaderFixture run, AgentRunState state)
+    {
+        var payload = JsonSerializer.SerializeToElement(state, AgentRunStore.JsonOptions);
+        var sha256 = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
+        File.WriteAllBytes(Path.Combine(run.RunDirectory, AgentRunStore.StateFileName),
+            JsonSerializer.SerializeToUtf8Bytes(new { sha256, payload }));
     }
 
     private static AgentRunStore OpenWriter(AgentRunReaderFixture run) =>

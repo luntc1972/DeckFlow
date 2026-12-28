@@ -40,15 +40,23 @@ internal static class AgentProposalViewMapper
             FormatGoalValue(goal.Measurement?.After), goal.Goal.Unit)
         { Detail = goal.Reason };
 
+    internal static IEnumerable<AgentEvaluationGate> EvaluationGates(IReadOnlyList<AgentEvaluationGate>? gates) =>
+        (gates ?? []).OfType<AgentEvaluationGate>();
+
+    internal static IEnumerable<AgentGoalEvaluation> EvaluationGoals(IReadOnlyList<AgentGoalEvaluation>? goals) =>
+        (goals ?? []).OfType<AgentGoalEvaluation>().Where(goal => goal.Goal is not null);
+
     internal static string? FormatGoalValue(decimal? value) => value?.ToString("0.##");
 
     internal static AgentWorkbenchProposal MapProposal(AgentProposalSource source, Guid current, Func<Guid, string> label)
     {
         var proposal = source.Preview;
         var evaluation = proposal.Evaluation;
-        var goals = (evaluation.Goals ?? []).OfType<AgentGoalEvaluation>().ToArray();
-        var evaluationGates = (evaluation.Gates ?? []).OfType<AgentEvaluationGate>().ToArray();
-        var hasCompleteEvaluation = evaluation.TradeOffs is not null && evaluationGates.Length == evaluation.Gates?.Count
+        var goals = EvaluationGoals(evaluation.Goals).ToArray();
+        var evaluationGates = EvaluationGates(evaluation.Gates).ToArray();
+        var tradeOffs = EvaluationGoals(evaluation.TradeOffs).ToArray();
+        var hasCompleteEvaluation = tradeOffs.Length == evaluation.TradeOffs?.Count
+            && evaluationGates.Length == evaluation.Gates?.Count
             && goals.Length == evaluation.Goals?.Count && goals.All(goal => goal.EvidenceIds is not null);
         var canAccept = hasCompleteEvaluation && AgentProposalAcceptance.CanAccept(evaluation, proposal.BaseRevisionId == current).Allowed;
         var gates = evaluationGates.Select(MapGate).ToArray();
@@ -72,7 +80,7 @@ internal static class AgentProposalViewMapper
             QualitativeJudgment = proposal.QualitativeJudgment.Select(judgment => judgment.Reason).ToArray(),
             Unknowns = evaluationGates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).Select(gate => gate.Reason)
                 .Concat(goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown).Select(goal => goal.Reason)).ToArray(),
-            TradeOffs = (evaluation.TradeOffs ?? []).Select(goal => goal.Reason).ToArray(),
+            TradeOffs = tradeOffs.Select(goal => goal.Reason).ToArray(),
             EvidenceSources = goals.SelectMany(goal => goal.EvidenceIds ?? [])
                 .Concat(proposal.QualitativeJudgment.SelectMany(judgment => judgment.EvidenceIds))
                 .Distinct().Select(id => id.ToString()).ToArray()

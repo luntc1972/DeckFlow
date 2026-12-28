@@ -761,44 +761,13 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
     [InlineData("gates[]")]
     [InlineData("goals[]")]
     [InlineData("evidenceIds")]
+    [InlineData("tradeOffs[]")]
+    [InlineData("goal")]
     public async Task OpenRun_StoredProposalWithNullGatesOrGoals_OpensWithAcceptUnavailable(string member)
     {
         using var run = CreateRun(withGoal: true);
         var preview = Evaluate(run, Swap(run, Second));
-        var state = run.State;
-        var originalPath = AgentRunStore.BlobPath(run.RunDirectory, state.RevisionPreviews[preview.Id]);
-        var stored = JsonNode.Parse(File.ReadAllBytes(originalPath))!;
-        var evaluation = stored["evaluation"]!;
-        switch (member)
-        {
-            case "gates[]":
-                evaluation["gates"]!.AsArray().Add((JsonNode?)null);
-                break;
-            case "goals[]":
-                evaluation["goals"]!.AsArray().Add((JsonNode?)null);
-                break;
-            case "evidenceIds":
-                evaluation["goals"]![0]![member] = null;
-                break;
-            default:
-                evaluation[member] = null;
-                break;
-        }
-        var bytes = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(stored));
-        var hash = AgentHash.Sha256(bytes);
-        var path = AgentRunStore.BlobPath(run.RunDirectory, hash);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, bytes);
-
-        var previews = new Dictionary<string, string>(state.RevisionPreviews) { [preview.Id] = hash };
-        var payload = JsonSerializer.SerializeToElement(state with
-        {
-            RevisionPreviews = previews,
-            BlobHashes = [.. state.BlobHashes, hash]
-        }, AgentRunStore.JsonOptions);
-        var sha256 = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
-        File.WriteAllBytes(Path.Combine(run.RunDirectory, "state.json"),
-            JsonSerializer.SerializeToUtf8Bytes(new { sha256, payload }));
+        RewriteStoredEvaluation(run, preview.Id, member);
 
         Connect(run);
         Assert.Equal(AgentRunReadStatus.Ok, Reader.ReadProposal(run.RunGuid, preview.Id).Status);
@@ -809,7 +778,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.Equal(AgentDisplayStatus.Unknown, proposal.GateStatus);
         Assert.False(proposal.IsEligible);
         Assert.False(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply));
-        if (member == "goals")
+        if (member is "goals" or "goal")
         {
             Assert.Empty(proposal.Goals);
         }
@@ -825,6 +794,77 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         {
             Assert.Empty(proposal.TradeOffs);
         }
+        else if (member == "tradeOffs[]")
+        {
+            Assert.Equal(preview.Evaluation.TradeOffs.Count, proposal.TradeOffs.Count);
+        }
+    }
+
+    /// <summary>Opens the current revision and displays its readable evaluation rows.</summary>
+    [Theory]
+    [InlineData("gates")]
+    [InlineData("goals")]
+    [InlineData("gates[]")]
+    [InlineData("goals[]")]
+    public async Task OpenRun_AppliedRevisionWithNullGatesOrGoals_OpensTheRun(string member)
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var state = run.Apply(preview);
+        Connect(run);
+        var original = Assert.IsType<AgentEvaluationResult>(
+            Reader.ReadRevisionDetail(run.RunGuid, state.CurrentRevisionId).Value?.Evaluation);
+
+        RewriteStoredEvaluation(run, preview.Id, member);
+
+        var snapshot = await LoadAsync(run);
+        Assert.True(snapshot.HasCurrentDeck);
+        Assert.Equal(state.CurrentRevisionId.ToString(), snapshot.CurrentRevisionId);
+        Assert.Equal(member == "gates" ? 0 : original.Gates.Count, snapshot.Gates.Count);
+        Assert.Equal(member == "goals" ? 0 : original.Goals.Count, snapshot.Goals.Count);
+    }
+
+    private static void RewriteStoredEvaluation(AgentRunReaderFixture run, string previewId, string member)
+    {
+        var state = run.State;
+        var originalHash = state.RevisionPreviews[previewId];
+        var originalPath = AgentRunStore.BlobPath(run.RunDirectory, originalHash);
+        var stored = JsonNode.Parse(File.ReadAllBytes(originalPath))!;
+        var evaluation = stored["evaluation"]!;
+        switch (member)
+        {
+            case "gates[]":
+            case "goals[]":
+            case "tradeOffs[]":
+                evaluation[member[..^2]]!.AsArray().Add((JsonNode?)null);
+                break;
+            case "evidenceIds":
+            case "goal":
+                evaluation["goals"]![0]![member] = null;
+                break;
+            default:
+                evaluation[member] = null;
+                break;
+        }
+        var bytes = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(stored));
+        var hash = AgentHash.Sha256(bytes);
+        var path = AgentRunStore.BlobPath(run.RunDirectory, hash);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+
+        var previews = new Dictionary<string, string>(state.RevisionPreviews) { [previewId] = hash };
+        var payload = JsonSerializer.SerializeToElement(state with
+        {
+            RevisionPreviews = previews,
+            Decisions = state.Decisions.Select(decision =>
+                decision.Operation == AgentOperation.Apply && decision.EvidenceHashes.Contains(originalHash)
+                    ? decision with { EvidenceHashes = decision.EvidenceHashes.Select(value => value == originalHash ? hash : value).ToArray() }
+                    : decision).ToArray(),
+            BlobHashes = [.. state.BlobHashes, hash]
+        }, AgentRunStore.JsonOptions);
+        var sha256 = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
+        File.WriteAllBytes(Path.Combine(run.RunDirectory, "state.json"),
+            JsonSerializer.SerializeToUtf8Bytes(new { sha256, payload }));
     }
 
     private AgentWorkbenchCoordinator Coordinator => Services.GetRequiredService<AgentWorkbenchCoordinator>();
