@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Normalization;
 using Microsoft.Extensions.DependencyInjection;
 using DeckFlow.Core.Knowledge.Discovery;
@@ -312,7 +313,7 @@ internal sealed class AgentCommandSession(
             preview.Changes,
             preview.Evaluation,
             plan.PackageVerification,
-            QualitativeJudgment = AgentCommandReport.QualitativeJudgments(preview.Evaluation),
+            QualitativeJudgment = AgentPreviewJudgments.From(preview.Evaluation),
             Untrusted = new { changes.Rationale }
         };
     }

@@ -220,36 +220,7 @@ public sealed class AgentRunStoreReader
     /// <summary>Reads stored proposals and their decision status in candidate creation order.</summary>
     public AgentRunRead<IReadOnlyList<AgentStoredProposal>> ReadProposals(Guid runId) =>
         ReadCaptured<IReadOnlyList<AgentStoredProposal>>(runId, (state, directory) =>
-            state.RevisionPreviews.Select(entry =>
-            {
-                var preview = LoadRevisionArtifact<AgentRevisionPreview>(directory, entry.Value);
-                if (preview.Changes is null || preview.Baseline is null || preview.Candidate?.Revision is null || preview.Evaluation is null)
-                {
-                    throw new AgentRunStore.StoreException(AgentErrorCode.StateCorrupt);
-                }
-
-                // Why: DecideRevisionPreview can re-store the artifact under a new hash. The candidate revision ID stays the same.
-                var decision = state.Decisions.LastOrDefault(recorded =>
-                    recorded.RevisionId == preview.Candidate.Revision.RevisionId &&
-                    recorded.Operation is AgentOperation.Apply or AgentOperation.Reject);
-                var status = decision?.Operation switch
-                {
-                    AgentOperation.Apply => AgentStoredProposalStatus.Applied,
-                    AgentOperation.Reject => AgentStoredProposalStatus.Rejected,
-                    _ when state.Finalization is null && preview.Changes.BaseRevisionId == state.CurrentRevisionId =>
-                        AgentStoredProposalStatus.Pending,
-                    _ => AgentStoredProposalStatus.Superseded
-                };
-                return new AgentStoredProposal
-                {
-                    PreviewId = entry.Key,
-                    BlobHash = entry.Value,
-                    Preview = preview,
-                    Status = status,
-                    Decision = decision
-                };
-            }).OrderBy(proposal => proposal.Preview.Candidate.Revision.CreatedAt)
-                .ThenBy(proposal => proposal.PreviewId, StringComparer.Ordinal).ToArray());
+            AgentStoredProposalProjector.Project(state, hash => LoadRevisionArtifact<AgentRevisionPreview>(directory, hash)));
 
     /// <summary>Reads a stored proposal by its preview identifier.</summary>
     public AgentRunRead<AgentStoredProposal> ReadProposal(Guid runId, string previewId)

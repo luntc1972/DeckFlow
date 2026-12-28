@@ -96,19 +96,66 @@ public sealed class AgentRunStoreReaderProposalTests
         SameCanonicalJson(rationale, Assert.IsType<AgentRunDecision>(stored.Decision).Rationale);
     }
 
-    /// <summary>The last decision for a candidate takes precedence.</summary>
+    /// <summary>A later Reject preserves the applied status and the original Apply decision.</summary>
     [Fact]
-    public void ReadProposals_AfterApplyAndRejectOfSameCandidate_UsesLastDecision()
+    public void ReadProposals_RejectAfterApply_StaysApplied()
     {
         using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
         var preview = run.Preview(removes: [Card(First)]);
-        run.Apply(preview);
+        var applied = run.Apply(preview);
         var rejected = run.Reject(preview.Id, "Reconsidered.");
+        Assert.Equal(AgentOperation.Apply, applied.Decisions[^1].Operation);
+        Assert.Equal(AgentOperation.Reject, rejected.Decisions[^1].Operation);
+        Assert.Equal(applied.Decisions[^1].RevisionId, rejected.Decisions[^1].RevisionId);
 
         var stored = Assert.Single(Ok(run.CreateReader().ReadProposals(run.RunGuid)));
 
-        SameCanonicalJson(AgentStoredProposalStatus.Rejected, stored.Status);
-        SameCanonicalJson(rejected.Decisions[^1], stored.Decision);
+        SameCanonicalJson(AgentStoredProposalStatus.Applied, stored.Status);
+        SameCanonicalJson(applied.Decisions[^1], stored.Decision);
+    }
+
+    /// <summary>Retries a transient sharing violation on the preview blob.</summary>
+    [Fact]
+    public void ReadProposals_PreviewReadFailsOnce_RetriesAndReturnsProposal()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        var previewPath = AgentRunStore.BlobPath(run.RunDirectory, run.State.RevisionPreviews[preview.Id]);
+        var previewReads = 0;
+        var reader = new AgentRunStoreReader(run.Root, new LocalVolumeProbe(), TimeProvider.System, path =>
+        {
+            if (path == previewPath && ++previewReads == 1)
+            {
+                throw new IOException("Sharing violation.", unchecked((int)0x80070020));
+            }
+
+            return AgentRunStore.ReadSharedBytes(path);
+        }, retryCount: 1, retryDelay: TimeSpan.Zero);
+
+        var stored = Assert.Single(Ok(reader.ReadProposals(run.RunGuid)));
+
+        Assert.Equal(preview.Id, stored.PreviewId);
+        Assert.Equal(2, previewReads);
+    }
+
+    /// <summary>Uses the injected byte reader to load the preview blob.</summary>
+    [Fact]
+    public void ReadProposals_InjectedByteReader_ReadsPreviewThroughIt()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
+        var preview = run.Preview(removes: [Card(First)]);
+        var previewPath = AgentRunStore.BlobPath(run.RunDirectory, run.State.RevisionPreviews[preview.Id]);
+        var reads = new List<string>();
+        var reader = new AgentRunStoreReader(run.Root, new LocalVolumeProbe(), TimeProvider.System, path =>
+        {
+            reads.Add(path);
+            return AgentRunStore.ReadSharedBytes(path);
+        });
+
+        var stored = Assert.Single(Ok(reader.ReadProposals(run.RunGuid)));
+
+        Assert.Equal(preview.Id, stored.PreviewId);
+        Assert.Contains(previewPath, reads);
     }
 
     /// <summary>Finalizing a run supersedes a pending preview on the current revision.</summary>
@@ -366,5 +413,10 @@ public sealed class AgentRunStoreReaderProposalTests
         SameCanonicalJson(list.Detail, proposal.Detail);
         SameCanonicalJson(list.ReadAt, proposal.ReadAt);
         Assert.Null(proposal.Value);
+    }
+
+    private sealed class LocalVolumeProbe : IAgentRunRootProbe
+    {
+        public AgentRunRootVolume GetVolume(string fullPath) => AgentRunRootVolume.LocalFixedNtfs;
     }
 }

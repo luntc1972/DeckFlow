@@ -20,6 +20,7 @@ internal sealed record AgentProposalSource(
             BaseRevisionId = stored.BaseRevisionId,
             CandidateRevisionId = stored.CandidateRevisionId,
             Evaluation = stored.Preview.Evaluation,
+            QualitativeJudgment = AgentPreviewJudgments.From(stored.Preview.Evaluation),
             Rationale = stored.Preview.Rationale?.Text
         }, stored.Preview.Changes, cardNames, stored.BlobHash, stored.Status, stored.Decision);
     }

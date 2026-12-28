@@ -1,23 +1,12 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Exporting;
 
 namespace DeckFlow.CLI.Agent;
 
 internal static class AgentCommandReport
 {
-    internal static object QualitativeJudgments(AgentEvaluationResult evaluation) =>
-        evaluation.Goals.Where(goal => goal.Goal.Kind == AgentGoalKind.StrategicAssessment)
-            .Select(goal => new
-            {
-                Source = "model judgment",
-                goal.GoalIndex,
-                goal.Status,
-                goal.CandidateAssessment,
-                goal.Reason,
-                goal.EvidenceIds
-            }).ToArray();
-
     internal static object Status(AgentRunStore store, AgentRunState state, DateTimeOffset now)
     {
         var evaluation = state.Finalization is { } final
@@ -118,7 +107,7 @@ internal static class AgentCommandReport
                 Measurements = evaluation.Goals.Where(goal => goal.Measurement is not null)
                     .Select(goal => new { goal.GoalIndex, goal.Measurement, goal.EvidenceIds, goal.Reason }).ToArray()
             },
-            QualitativeJudgment = QualitativeJudgments(evaluation),
+            QualitativeJudgment = AgentPreviewJudgments.From(evaluation),
             Budget = Cost(state, now),
             UnmetRequirements = unmetGoals,
             Uncertainties = evaluation.Gates.Where(gate => gate.Status != AgentEvaluationGateStatus.Passed)

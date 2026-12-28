@@ -45,6 +45,44 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.Equal(new[] { "agent", "status", run.RunId }, Assert.Single(_runner.Invocations).Arguments);
     }
 
+    /// <summary>Loads the candidate's strategic judgment from a stored proposal.</summary>
+    [Fact]
+    public async Task OpenRun_StoredProposalWithJudgment_KeepsJudgment()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100, Card(First)), AgentMode.Tune,
+            goals: [new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }], startTime: _clock.GetUtcNow());
+        Connect(run);
+        var store = new AgentRunStore(run.Root, Services.GetRequiredService<IAgentRunRootProbe>(), _clock);
+        var names = Assert.IsAssignableFrom<IReadOnlyDictionary<Guid, string>>(Reader.ReadCardNames(run.RunGuid).Value);
+        var workflow = new AgentRevisionWorkflow(store, new AgentDeckValidator(new ProposalCommanderFacts(), legalityCatalog: null), names);
+        var changes = new AgentRevisionChangeSet
+        {
+            BaseRevisionId = run.Initial.RevisionId,
+            Adds = [Card(Second)],
+            Removes = [Card(First)]
+        };
+        const string reason = "The replacement provides another engine outlet.";
+        var preview = await workflow.PreviewAsync(run.RunId, changes, baselineEvidence: null, rationale: null, resolveCards: null,
+            strategicAssessments:
+            [
+                new AgentPreviewStrategicAssessment
+                {
+                    GoalIndex = 0,
+                    Baseline = new() { Assessment = AgentQualitativeAssessment.Neutral, Reason = "One engine outlet." },
+                    Candidate = new() { Assessment = AgentQualitativeAssessment.Favorable, Reason = reason }
+                }
+            ]);
+        var stored = Assert.IsType<AgentRevisionPreview>(preview.Value);
+        var goal = Assert.Single(stored.Evaluation.Goals);
+        Assert.Contains(reason, goal.Reason);
+
+        var proposal = Assert.Single((await LoadAsync(run)).Proposals);
+
+        Assert.Equal(stored.Id, proposal.PreviewId);
+        Assert.Equal(goal.Reason, Assert.Single(proposal.QualitativeJudgment));
+        Assert.Equal(new[] { "agent", "status", run.RunId }, Assert.Single(_runner.Invocations).Arguments);
+    }
+
     /// <summary>Preserves every stored proposal in reader order without starting a command.</summary>
     [Fact]
     public async Task RefreshProposals_TwoStoredProposals_KeepsBoth()

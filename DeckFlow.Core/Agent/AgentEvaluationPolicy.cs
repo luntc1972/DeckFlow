@@ -236,6 +236,23 @@ public static class AgentEvaluationPolicy
     internal static bool IsSatisfied(AgentGoalEvaluation goal, bool hasCandidate) =>
         MeetsGoal(goal, hasCandidate, includeStrategicAssessment: false);
 
+    /// <summary>Reports whether the stored before value met the goal, or returns null when no before value was recorded.</summary>
+    public static bool? WasReportedMetBefore(AgentGoalEvaluation goal)
+    {
+        if (goal.Measurement?.Before is not { } before)
+        {
+            return null;
+        }
+
+        var definition = goal.Goal;
+        if (before < definition.Floor || before > definition.Ceiling)
+        {
+            return false;
+        }
+
+        return definition.Floor.HasValue || definition.Ceiling.HasValue || definition.Direction == AgentGoalDirection.Maintain;
+    }
+
     private static bool MeetsGoal(AgentGoalEvaluation goal, bool hasCandidate, bool includeStrategicAssessment)
     {
         if (goal.Status is AgentGoalEvaluationStatus.Unknown or AgentGoalEvaluationStatus.RegressionBeyondTolerance

@@ -1074,6 +1074,44 @@ public sealed partial class AgentCommandTests
         Assert.Equal(0, run.State.GetChargedCost().AcceptedRevisions);
     }
 
+    /// <summary>Preserves the ordered JSON fields of preview and finish judgments.</summary>
+    [Fact]
+    public async Task QualitativeJudgment_PreviewAndFinish_KeepFieldOrder()
+    {
+        using var run = new Fixture(complete: true, goals:
+        [
+            AgentAnalyzeWorkflowFixture.RoleGoal(floor: 1),
+            new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }
+        ], goalEvidenceProducer: new AgentGoalEvidenceProducerFixture());
+        await run.InitAsync();
+
+        var judgment = new AgentStrategicJudgment
+        {
+            Assessment = AgentQualitativeAssessment.Unfavorable,
+            Reason = "The deck lacks support for its commander."
+        };
+        var change = JsonSerializer.Serialize(new
+        {
+            BaseRevisionId = run.InitialId,
+            Adds = new[] { Card(Land) },
+            Removes = new[] { Card(Cut) },
+            StrategicAssessments = new[]
+            {
+                new AgentPreviewStrategicAssessment { GoalIndex = 1, Baseline = judgment, Candidate = judgment }
+            }
+        }, AgentCommandJson.Output);
+
+        var preview = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+        var finish = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish");
+
+        var expected = new[] { "source", "goalIndex", "status", "candidateAssessment", "reason", "evidenceIds" };
+        foreach (var result in new[] { preview, finish })
+        {
+            var entry = Assert.Single(result.GetProperty("data").GetProperty("qualitativeJudgment").EnumerateArray());
+            Assert.Equal(expected, entry.EnumerateObject().Select(property => property.Name));
+        }
+    }
+
     /// <summary>Reports partial exhaustion while deck advancement remains possible.</summary>
     [Fact]
     public async Task Status_ObservationsSpentProposalsLeft_ReportsActiveWithExhaustedCounters()
