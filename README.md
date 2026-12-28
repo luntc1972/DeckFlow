@@ -276,8 +276,11 @@ copies of the same card distinct IDs. The neutral variant fills that same slot
 with an inert, zero-mana-value nonland. It occupies a draw, contributes zero to
 the nonland mana-value average, and follows the ordinary nonland bottoming rule.
 Each variant uses its own land, ramp, color, and curve information to make a
-London keep decision. Candidate permutations and random rolls come from the
-shared trial and slot schedule.
+London keep decision. The curve caps each nonland slot's value at seven. It uses
+the supplied printed spell value when available, then the supplied effective
+spell value, ritual cost, or ramp deploy cost. Untyped filler contributes zero.
+Candidate permutations and random rolls come from the shared trial and slot
+schedule.
 
 Supply explicit physical source, spell, and fixed ritual traits. The comparison
 supports pure filler and one-card modeled sources and rejects synthesized

@@ -19,6 +19,9 @@ internal readonly record struct LondonMulliganKeepRule(int Keep, int Bottom, int
                 : new(5, 2, 1, 4, false);
     }
 
+    // An extreme printed cost should not dominate the keep band for an entire library.
+    internal static double CapCurveManaValue(double manaValue) => Math.Min(manaValue, 7);
+
     internal static double HighCurveKeepProbability(double averageManaValue) =>
         Math.Clamp((averageManaValue - HighCurveBandLow) / (HighCurveBandHigh - HighCurveBandLow), 0, 1);
 

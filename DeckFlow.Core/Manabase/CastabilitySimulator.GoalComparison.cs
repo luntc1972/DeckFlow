@@ -191,7 +191,8 @@ public static partial class CastabilitySimulator
             _active = new bool[library.Length];
             _holdGoal = request.Answer is { } answer ? new AnswerHoldGoal(answer, pips, cost, request.ColorlessSnow) : null;
             _average = Math.Round(slots.Where(slot => slot.Source?.IsLand != true)
-                .Select(slot => (double)(slot.Spell?.ManaValue ?? slot.Ritual?.OwnManaValue ?? slot.Source?.DeployCost ?? 0))
+                .Select(slot => LondonMulliganKeepRule.CapCurveManaValue(
+                    slot.Spell?.PrintedManaValue ?? slot.Spell?.ManaValue ?? slot.Ritual?.OwnManaValue ?? slot.Source?.DeployCost ?? 0))
                 .DefaultIfEmpty().Average(), 2);
             if (request.ColorAwareMulligan)
             {

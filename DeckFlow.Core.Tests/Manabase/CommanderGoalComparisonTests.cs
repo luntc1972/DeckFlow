@@ -260,6 +260,41 @@ public sealed class CommanderGoalComparisonTests(ITestOutputHelper output)
         Assert.Equal(0, result.Proposal.AnswerUnscoredTrials);
     }
 
+    [Fact]
+    public void CompareCommanderGoal_ExtremeFillerCost_UsesSharedMulliganCurveCap()
+    {
+        CommanderGoalLibrarySlot cut = new("cut", "Inert seven")
+        {
+            Spell = new SpellRequirement { Name = "Inert seven", ManaValue = 7, Pips = new Dictionary<ManaColor, int>() },
+        };
+        CommanderGoalLibrarySlot[] slots =
+        [
+            Land("first", "Island"),
+            Land("second", "Island"),
+            Land("third", "Island"),
+            Land("fourth", "Island"),
+            cut,
+            new("filler-1", "Ordinary"),
+            new("filler-2", "Ordinary"),
+        ];
+        CommanderGoalLibrarySlot extreme = new("cut", "Inert extreme")
+        {
+            Spell = new SpellRequirement { Name = "Inert extreme", ManaValue = 1000, Pips = new Dictionary<ManaColor, int>() },
+        };
+        var request = new CommanderGoalComparisonRequest(slots, extreme, Commander(), DeadlineTurn: 2)
+        {
+            Seed = 14,
+            Trials = 64,
+        };
+
+        CommanderGoalComparisonResult result = CastabilitySimulator.CompareCommanderGoal(request);
+
+        Assert.Equal([0, 0, 0, 64], result.Baseline.KeepsByAttempt);
+        Assert.Equal(result.Baseline.KeepsByAttempt, result.Proposal.KeepsByAttempt);
+        Assert.Equal(result.Baseline.CommanderCastTrials, result.Proposal.CommanderCastTrials);
+        Assert.Equal(result.Trials, result.ProposalVsBaseline.CommanderCast.BothSucceeded);
+    }
+
     private static CommanderGoalLibrarySlot Land(string id, string name)
         => new(id, name) { Source = new ManaSource { Name = name, Produces = [ManaColor.Blue] } };
 

@@ -179,8 +179,7 @@ public static class ManabaseClassifier
             if (inNinetyNine)
             {
                 mvSum += card.ManaValue * card.Quantity;
-                // Why: Cap extreme printed costs so one outlier cannot dominate the mulligan keep band.
-                mulliganMvSum += Math.Min(card.ManaValue, 7) * card.Quantity;
+                mulliganMvSum += LondonMulliganKeepRule.CapCurveManaValue(card.ManaValue) * card.Quantity;
                 nonlandCount += card.Quantity;
             }
 
