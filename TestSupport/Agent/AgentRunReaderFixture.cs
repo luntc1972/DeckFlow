@@ -175,6 +175,18 @@ internal sealed class AgentRunReaderFixture : IDisposable
 
     internal AgentRunStore Store => _store;
 
+    internal void WriteNullGoalRecord(string collection, Guid revisionId, int goalIndex)
+    {
+        var path = Path.Combine(RunDirectory, AgentRunStore.StateFileName);
+        var envelope = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(path))!;
+        var payload = envelope["payload"]!;
+        var records = payload[collection] ??= new System.Text.Json.Nodes.JsonObject();
+        var goals = records[revisionId.ToString("D")] ??= new System.Text.Json.Nodes.JsonObject();
+        goals[goalIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)] = null;
+        envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
+        File.WriteAllText(path, envelope.ToJsonString());
+    }
+
     internal AgentRunFinalization Finish() => Value(_workflow.Finish(RunId));
 
     internal void SaveLegacy(AgentRunState state) => Value(_store.Save(state));

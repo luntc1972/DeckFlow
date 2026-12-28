@@ -73,15 +73,29 @@ public sealed class AgentProposalRoundTests
         Assert.Equal(Label(Current), Build(sibling).SupersededByLabels[sibling.Preview.PreviewId]);
     }
 
+    /// <summary>An apply on another base cannot supply a superseding revision label.</summary>
+    [Fact]
+    public void Build_SupersededWithApplyOnOtherBaseOnly_NamesTheCurrentRevision()
+    {
+        var sibling = Proposal(Base, AgentStoredProposalStatus.Superseded);
+        var applied = Applied(Guid.NewGuid(), Guid.NewGuid());
+
+        var result = Build(sibling, applied);
+
+        Assert.Equal(Label(Current), result.SupersededByLabels[sibling.Preview.PreviewId]);
+    }
+
     /// <summary>Finishing after an accept preserves the earlier superseding revision.</summary>
     [Fact]
     public void Build_FinishedRunAfterAccept_KeepsAcceptedRevisionLabel()
     {
-        var accepted = Applied(Base, Current);
+        var accepted = Applied(Base, Guid.NewGuid());
         var sibling = Proposal(Base, AgentStoredProposalStatus.Superseded);
         var result = Build(accepted, sibling);
 
-        Assert.Equal(Label(accepted.Preview.CandidateRevisionId), result.SupersededByLabels[sibling.Preview.PreviewId]);
+        var acceptedLabel = Label(accepted.Preview.CandidateRevisionId);
+        Assert.Equal(acceptedLabel, result.SupersededByLabels[sibling.Preview.PreviewId]);
+        Assert.Equal(acceptedLabel, result.LastDecision!.NewRevisionLabel);
     }
 
     /// <summary>Finishing on the same revision does not give the superseded proposal a revision label.</summary>
@@ -125,6 +139,50 @@ public sealed class AgentProposalRoundTests
         var pending = Proposal(Current);
 
         Assert.Equal(pending.Preview.PreviewId, Assert.Single(Build(accepted, sibling, pending).PreviewIds));
+    }
+
+    /// <summary>A second accept keeps only the undecided siblings of that accept in the round.</summary>
+    [Fact]
+    public void Build_SecondAcceptOnNewRevision_DoesNotBringBackTheFirstRound()
+    {
+        var first = Applied(Base, Guid.NewGuid());
+        var second = Applied(first.Preview.CandidateRevisionId, Current);
+        second = second with { Decision = Record(AgentOperation.Apply, second, 1) };
+        var sibling = Proposal(second.Preview.BaseRevisionId, AgentStoredProposalStatus.Superseded);
+        var olderSibling = Proposal(Base, AgentStoredProposalStatus.Superseded);
+
+        var result = Build(first, second, sibling, olderSibling);
+
+        Assert.Equal(sibling.Preview.PreviewId, Assert.Single(result.PreviewIds));
+    }
+
+    /// <summary>Recorded apply times determine the round even when sources arrive out of order.</summary>
+    [Fact]
+    public void Build_TwoAppliesStoredOutOfOrder_UsesTheLaterOne()
+    {
+        var earlier = Applied(Base, Guid.NewGuid());
+        var later = Applied(earlier.Preview.CandidateRevisionId, Current);
+        later = later with { Decision = Record(AgentOperation.Apply, later, 1) };
+        var earlierSibling = Proposal(Base, AgentStoredProposalStatus.Superseded);
+        var laterSibling = Proposal(later.Preview.BaseRevisionId, AgentStoredProposalStatus.Superseded);
+
+        var result = Build(later, earlier, laterSibling, earlierSibling);
+
+        Assert.Equal(laterSibling.Preview.PreviewId, Assert.Single(result.PreviewIds));
+    }
+
+    /// <summary>A locally applied source without a record takes precedence over recorded applies.</summary>
+    [Fact]
+    public void Build_AppliedWithoutRecord_IsTheLastApplied()
+    {
+        var recorded = Applied(Base, Guid.NewGuid());
+        var unrecorded = Proposal(recorded.Preview.CandidateRevisionId, AgentStoredProposalStatus.Applied, Current);
+        var recordedSibling = Proposal(Base, AgentStoredProposalStatus.Superseded);
+        var unrecordedSibling = Proposal(unrecorded.Preview.BaseRevisionId, AgentStoredProposalStatus.Superseded);
+
+        var result = Build(unrecorded, recorded, unrecordedSibling, recordedSibling);
+
+        Assert.Equal(unrecordedSibling.Preview.PreviewId, Assert.Single(result.PreviewIds));
     }
 
     /// <summary>An empty current round does not reopen an older round.</summary>

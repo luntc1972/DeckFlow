@@ -47,6 +47,34 @@ public sealed class AgentProposalEvaluationStoreTests
         Assert.Equal(first.BlobHash, Read(run, repeated.Id).BlobHash);
     }
 
+    /// <summary>Judgments shared with a sibling do not refresh the sibling when its caller evidence still wins.</summary>
+    [Fact]
+    public async Task RefreshOpenProposals_UnchangedSiblingEvidence_SkipsDecisionRefreshAndKeepsHash()
+    {
+        using var run = NewRun();
+        var preview = await PreviewAsync(run, AgentQualitativeAssessment.Favorable);
+        var sibling = await PreviewAsync(run, AgentQualitativeAssessment.Favorable, remove: Second);
+        run.Evaluate(sibling,
+            CallerEvidence(run, sibling.Baseline.Revision, AgentQualitativeAssessment.Unfavorable),
+            CallerEvidence(run, sibling.Candidate.Revision, AgentQualitativeAssessment.Favorable));
+        var before = run.State;
+        Assert.Equal(AgentStoredProposalStatus.Pending, Read(run, sibling.Id).Status);
+        var refreshed = new List<string>();
+
+        var replay = run.Store.SaveRevisionPreview(run.RunId, preview, reservationId: null,
+            strategicAssessments: [NewBaselineAssessment()], refreshEvaluation: RefreshStoredEvidence,
+            decisionRefresh: (state, draft) =>
+            {
+                refreshed.Add(draft.Id);
+                return RefreshStoredEvidence(state, draft);
+            });
+
+        Assert.Null(replay.Error);
+        Assert.Equal(preview.Id, Assert.Single(refreshed));
+        Assert.NotEqual(before.RevisionPreviews[preview.Id], run.State.RevisionPreviews[preview.Id]);
+        Assert.Equal(before.RevisionPreviews[sibling.Id], run.State.RevisionPreviews[sibling.Id]);
+    }
+
     /// <summary>Refuses either order of repeated evaluation when Apply names the first hash.</summary>
     [Theory]
     [InlineData(false)]
@@ -118,6 +146,55 @@ public sealed class AgentProposalEvaluationStoreTests
         Assert.Equal(sibling.Id, repeated.Id);
         Assert.Equal(AgentQualitativeAssessment.Neutral, run.State.GoalJudgments[first.BaseRevisionId][0].Judgment.Assessment);
         Assert.Equal(first.BlobHash, Read(run, decided.Id).BlobHash);
+    }
+
+    /// <summary>Replaying a successful reservation refreshes other proposals sharing the judged base.</summary>
+    [Fact]
+    public async Task SaveRevisionPreview_SucceededReservationReplayed_RefreshesUndecidedSibling()
+    {
+        using var run = NewRun();
+        var preview = await PreviewAsync(run, AgentQualitativeAssessment.Favorable);
+        var reservation = Assert.Single(run.State.Reservations, entry => entry.Operation == AgentOperation.Preview);
+        Assert.Equal(AgentReservationStatus.Succeeded, reservation.Status);
+        var sibling = await PreviewAsync(run, AgentQualitativeAssessment.Favorable, remove: Second);
+        var before = Read(run, sibling.Id);
+        Assert.Equal(AgentStoredProposalStatus.Pending, before.Status);
+
+        var replay = run.Store.SaveRevisionPreview(run.RunId, preview, reservation.ReservationId,
+            strategicAssessments: [NewBaselineAssessment()], refreshEvaluation: RefreshStoredEvidence,
+            decisionRefresh: RefreshStoredEvidence);
+
+        Assert.Null(replay.Error);
+        Assert.Equal(preview.Id, replay.Value!.Id);
+        var refreshed = Read(run, sibling.Id);
+        Assert.NotEqual(before.BlobHash, refreshed.BlobHash);
+        Assert.Equal(AgentQualitativeAssessment.Neutral, refreshed.Preview.Baseline.GoalEvidence![0].Result!.Assessment);
+    }
+
+    /// <summary>A cached preview refreshes an undecided sibling and preserves a rejected sibling's artifact.</summary>
+    [Fact]
+    public async Task Preview_CachedWithNewBaselineJudgment_RefreshesOnlyUndecidedSibling()
+    {
+        using var run = NewRun();
+        var preview = await PreviewAsync(run, AgentQualitativeAssessment.Favorable);
+        var pending = await PreviewAsync(run, AgentQualitativeAssessment.Favorable, remove: Second);
+        var rejected = await run.PreviewAsync(adds: [Card(Land, 2)], removes: [Card(First), Card(Second)]);
+        run.Reject(rejected.Id, RejectReason);
+        var pendingBefore = Read(run, pending.Id);
+        var rejectedBefore = Read(run, rejected.Id);
+        Assert.Equal(AgentStoredProposalStatus.Pending, pendingBefore.Status);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, rejectedBefore.Status);
+        Assert.Equal(preview.Changes.BaseRevisionId, pendingBefore.BaseRevisionId);
+        Assert.Equal(preview.Changes.BaseRevisionId, rejectedBefore.BaseRevisionId);
+
+        var replay = await PreviewAsync(run, AgentQualitativeAssessment.Favorable,
+            remove: First, baseline: AgentQualitativeAssessment.Neutral);
+
+        Assert.Equal(preview.Id, replay.Id);
+        var refreshed = Read(run, pending.Id);
+        Assert.NotEqual(pendingBefore.BlobHash, refreshed.BlobHash);
+        Assert.Equal(AgentQualitativeAssessment.Neutral, refreshed.Preview.Baseline.GoalEvidence![0].Result!.Assessment);
+        Assert.Equal(rejectedBefore.BlobHash, Read(run, rejected.Id).BlobHash);
     }
 
     /// <summary>Refreshes an Analyze proposal from a stored version and refuses its old hash.</summary>
@@ -198,6 +275,77 @@ public sealed class AgentProposalEvaluationStoreTests
         CompleteMeasurement(run, first);
 
         AssertBlobsEqual(artifacts, run);
+    }
+
+    /// <summary>Changed omissions alone stale the shown hash and replace the stored artifact on refresh.</summary>
+    [Fact]
+    public async Task Decide_OnlyGoalEvidenceOmissionsChanged_RefusesUntilRefresh()
+    {
+        using var run = NewRun(withMeasuredGoal: true);
+        var preview = await PreviewAsync(run, AgentQualitativeAssessment.Favorable);
+        var shown = Read(run, preview.Id);
+        const string omissionReason = "The measurement source did not return an observation.";
+        var target = new AgentGoalMeasurementTarget
+        {
+            PreviewId = shown.PreviewId,
+            BaselineRevisionId = shown.BaseRevisionId,
+            CandidateRevisionId = shown.CandidateRevisionId
+        };
+        var omissions = new Dictionary<int, AgentGoalMeasurement> { [1] = new() { OmissionReason = omissionReason } };
+        var measurements = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>
+        {
+            [target.BaselineRevisionId] = omissions,
+            [target.CandidateRevisionId] = omissions
+        };
+
+        CompleteWithOmissions(decisionRefresh: null);
+
+        AssertRefused(run, preview, apply: false, shown.BlobHash, Behind);
+
+        CompleteWithOmissions(RefreshStoredEvidence);
+
+        var refreshed = Read(run, preview.Id);
+        Assert.NotEqual(shown.BlobHash, refreshed.BlobHash);
+        Assert.Equal(shown.Preview.Baseline.GoalEvidence![0].EvidenceId, refreshed.Preview.Baseline.GoalEvidence![0].EvidenceId);
+        Assert.Equal(shown.Preview.Candidate.GoalEvidence![0].EvidenceId, refreshed.Preview.Candidate.GoalEvidence![0].EvidenceId);
+        Assert.False(refreshed.Preview.Baseline.GoalEvidence.ContainsKey(1));
+        Assert.False(refreshed.Preview.Candidate.GoalEvidence.ContainsKey(1));
+        Assert.Equal(omissionReason, refreshed.Preview.Baseline.GoalEvidenceOmissions![1]);
+        Assert.Equal(omissionReason, refreshed.Preview.Candidate.GoalEvidenceOmissions![1]);
+        Assert.Null(run.TryReject(preview.Id, RejectReason, refreshed.BlobHash).Error);
+
+        void CompleteWithOmissions(Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? decisionRefresh)
+        {
+            var reserved = run.Store.ReserveGoalMeasurement(run.RunId, target, run.State.RunSpec.Authorization.KnowledgeSource);
+            Assert.Null(reserved.Error);
+            Assert.Null(run.Store.CompleteGoalMeasurement(run.RunId, reserved.Value!.ReservationId, measurements, decisionRefresh).Error);
+        }
+    }
+
+    /// <summary>Null legacy records do not supply evidence during refresh or matching-hash rejection.</summary>
+    [Fact]
+    public async Task RefreshOpenProposals_NullGoalRecords_RefreshesAndAllowsDecision()
+    {
+        using var run = NewRun(withMeasuredGoal: true);
+        var preview = await PreviewAsync(run, AgentQualitativeAssessment.Favorable);
+        var sibling = await run.PreviewAsync(adds: [Card(Land)], removes: [Card(Second)]);
+        var before = Read(run, sibling.Id);
+        run.WriteNullGoalRecord("goalJudgments", before.CandidateRevisionId, 0);
+        run.WriteNullGoalRecord("goalMeasurements", before.CandidateRevisionId, 1);
+
+        var replay = run.Store.SaveRevisionPreview(run.RunId, preview, reservationId: null,
+            strategicAssessments: [NewBaselineAssessment()], refreshEvaluation: RefreshStoredEvidence,
+            decisionRefresh: RefreshStoredEvidence);
+
+        Assert.Null(replay.Error);
+        var refreshed = Read(run, sibling.Id);
+        Assert.NotEqual(before.BlobHash, refreshed.BlobHash);
+        Assert.Equal(AgentQualitativeAssessment.Neutral, refreshed.Preview.Baseline.GoalEvidence![0].Result!.Assessment);
+        Assert.Empty(refreshed.Preview.Candidate.GoalEvidence!);
+        Assert.Null(run.State.GoalJudgments[before.CandidateRevisionId][0]);
+        Assert.Null(run.State.GoalMeasurements[before.CandidateRevisionId][1]);
+        Assert.Null(run.TryReject(sibling.Id, RejectReason, refreshed.BlobHash).Error);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, Read(run, sibling.Id).Status);
     }
 
     /// <summary>Refuses a matching hash when a direct measurement left the artifact behind.</summary>
@@ -309,6 +457,24 @@ public sealed class AgentProposalEvaluationStoreTests
 
     private static Task<AgentRevisionPreview> PreviewAsync(AgentRunReaderFixture run, AgentQualitativeAssessment candidate) =>
         PreviewAsync(run, candidate, remove: First);
+
+    private static AgentPreviewStrategicAssessment NewBaselineAssessment() => new()
+    {
+        GoalIndex = 0,
+        Baseline = new AgentStrategicJudgment { Assessment = AgentQualitativeAssessment.Neutral, Reason = "New baseline judgment." },
+        Candidate = new AgentStrategicJudgment
+        {
+            Assessment = AgentQualitativeAssessment.Favorable,
+            Reason = CandidateReason(AgentQualitativeAssessment.Favorable)
+        }
+    };
+
+    private static AgentRevisionPreview RefreshStoredEvidence(AgentRunState state, AgentRevisionPreview preview) =>
+        preview with
+        {
+            Baseline = AgentRevisionWorkflow.MergeGoalEvidence(state, preview.Baseline),
+            Candidate = AgentRevisionWorkflow.MergeGoalEvidence(state, preview.Candidate)
+        };
 
     private static string CandidateReason(AgentQualitativeAssessment assessment) => $"Candidate is {assessment}.";
 
