@@ -607,6 +607,71 @@ public sealed class ScryfallCommanderCardFinderTests
     }
 
     [Theory]
+    [InlineData("Smugglers Copter", "Smuggler's Copter")]
+    [InlineData("Lim Duls Vault", "Lim-Dûl's Vault")]
+    [InlineData("Borrowing 100000 Arrows", "Borrowing 100,000 Arrows")]
+    [InlineData("Solring", "Sol Ring")]
+    public async Task ResolveAsync_MissingPunctuation_UsesCollectionMatch(string name, string cardName)
+    {
+        var card = Card(cardName);
+        using var harness = new Harness { Collection = CollectionResponse(card) };
+
+        var result = await harness.Finder.ResolveAsync([name], []);
+
+        Assert.Equal(new CommanderCardChoice(Guid.Parse(card.Id!), card.Name), Assert.Single(result.Found));
+        Assert.Empty(result.Rejected);
+        Assert.Empty(harness.FallbackNames);
+    }
+
+    [Theory]
+    [InlineData("Smuggler’s Copter")]
+    [InlineData("Smuggler`s Copter")]
+    public async Task ResolveAsync_OtherApostrophes_StillMatch(string name)
+    {
+        var card = Card("Smuggler's Copter");
+        using var harness = new Harness { Collection = CollectionResponse(card) };
+
+        var result = await harness.Finder.ResolveAsync([name], []);
+
+        Assert.Equal(new CommanderCardChoice(Guid.Parse(card.Id!), card.Name), Assert.Single(result.Found));
+        Assert.Empty(result.Rejected);
+        Assert.Empty(harness.FallbackNames);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResolveAsync_NamesDifferOnlyInSpacing_KeepsEachCard(bool reversed)
+    {
+        var wasteLand = Card("Waste Land");
+        var wasteland = Card("Wasteland");
+        using var harness = new Harness
+        {
+            Collection = reversed ? CollectionResponse(wasteland, wasteLand) : CollectionResponse(wasteLand, wasteland)
+        };
+
+        var result = await harness.Finder.ResolveAsync(["Waste Land", "Wasteland"], []);
+
+        Assert.Collection(result.Found,
+            found => Assert.Equal(new CommanderCardChoice(Guid.Parse(wasteLand.Id!), wasteLand.Name), found),
+            found => Assert.Equal(new CommanderCardChoice(Guid.Parse(wasteland.Id!), wasteland.Name), found));
+        Assert.Empty(result.Rejected);
+        Assert.Empty(harness.FallbackNames);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_FallbackMissingPunctuation_Accepted()
+    {
+        var card = Card("Smuggler's Copter");
+        using var harness = new Harness { Fallback = (_, _) => card };
+
+        var result = await harness.Finder.ResolveAsync(["Smugglers Copter"], []);
+
+        Assert.Equal(new CommanderCardChoice(Guid.Parse(card.Id!), card.Name), Assert.Single(result.Found));
+        Assert.Empty(result.Rejected);
+    }
+
+    [Theory]
     [InlineData("Fire//Ice", "Fire // Ice")]
     [InlineData("SP//dr, Piloted by Peni", "SP//dr, Piloted by Peni")]
     public async Task ResolveAsync_UnspacedSlashes_UsesCollectionMatch(string name, string cardName)

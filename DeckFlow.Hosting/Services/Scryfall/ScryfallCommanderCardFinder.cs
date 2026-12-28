@@ -240,13 +240,16 @@ public sealed class ScryfallCommanderCardFinder : ICommanderCardFinder
 
         var byName = cards.Where(HasRequiredCardId)
             .SelectMany(card => NameKeys(card.Name).Select(key => (Key: key, Card: card)))
-            .ToLookup(entry => entry.Key, entry => entry.Card);
+            .ToLookup(entry => WithoutSpaces(entry.Key), entry => entry.Card);
         var matches = new List<(string, ScryfallCard?, bool)>();
         var fallbackCount = 0;
         foreach (var name in names)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var card = byName[FrontKey(name)].FirstOrDefault(candidate => MatchesName(name, candidate.Name));
+            var candidates = byName[WithoutSpaces(FrontKey(name))];
+            // Why: Exact matches win when distinct card names differ only in spacing.
+            var card = candidates.FirstOrDefault(candidate => MatchesName(name, candidate.Name))
+                ?? candidates.FirstOrDefault(candidate => MatchesName(name, candidate.Name, ignoreSpaces: true));
             var fallbackName = SafeName(name);
             var needsFallback = card is null && fallbackName.Length != 0;
             var wasChecked = !needsFallback || fallbackCount < FallbackLimit;
@@ -255,7 +258,7 @@ public sealed class ScryfallCommanderCardFinder : ICommanderCardFinder
                 fallbackCount++;
                 var fallback = await ExecuteAsync(
                     token => _resolver.SearchFallbackCardAsync(fallbackName, token), cancellationToken);
-                if (fallback is not null && MatchesName(name, fallback.Name) && HasRequiredCardId(fallback))
+                if (fallback is not null && MatchesName(name, fallback.Name, ignoreSpaces: true) && HasRequiredCardId(fallback))
                 {
                     card = fallback;
                 }
@@ -351,11 +354,16 @@ public sealed class ScryfallCommanderCardFinder : ICommanderCardFinder
         return faces.Length == 1 ? [FrontKey(faces[0])] : [FrontKey(faces[0]), string.Join(" ", faces.Select(FrontKey))];
     }
 
-    private static bool MatchesName(string typedName, string cardName)
+    private static string WithoutSpaces(string key) => key.Replace(" ", string.Empty, StringComparison.Ordinal);
+
+    private static bool MatchesName(string typedName, string cardName, bool ignoreSpaces = false)
     {
+        string MatchKey(string key) => ignoreSpaces ? WithoutSpaces(key) : key;
+        string FaceKey(string face) => MatchKey(FrontKey(face));
+
         var typedFaces = Faces(typedName);
         return typedFaces.Length == 1
-            ? NameKeys(cardName).Contains(FrontKey(typedFaces[0]))
-            : typedFaces.Select(FrontKey).SequenceEqual(Faces(cardName).Select(FrontKey));
+            ? NameKeys(cardName).Select(MatchKey).Contains(FaceKey(typedFaces[0]))
+            : typedFaces.Select(FaceKey).SequenceEqual(Faces(cardName).Select(FaceKey));
     }
 }
