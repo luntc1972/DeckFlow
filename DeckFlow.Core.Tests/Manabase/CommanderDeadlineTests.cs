@@ -71,6 +71,45 @@ public sealed class CommanderDeadlineTests
     }
 
     [Fact]
+    public void SimulateCommanderDeadline_CreatureRitualCanAccelerateAfterLibraryIsExhausted()
+    {
+        SpellRequirement commander = Commander("Commander", 4, blackPips: 1);
+        ManabaseDeck deck = Deck([commander], [Swamp("Swamp")]) with
+        {
+            TotalCards = 4,
+            Spells =
+            [
+                commander,
+                new SpellRequirement
+                {
+                    Name = "Creature",
+                    ManaValue = 2,
+                    Kinds = SpellKinds.Creature,
+                    Pips = new Dictionary<ManaColor, int>(),
+                },
+            ],
+            OneShots =
+            [
+                new OneShotMana
+                {
+                    Name = "Culling the Weak",
+                    ProducedColors = [ManaColor.Black],
+                    ProducedAmount = 4,
+                    OwnPips = new Dictionary<ManaColor, int> { [ManaColor.Black] = 1 },
+                    OwnManaValue = 1,
+                    Condition = OneShotManaCondition.SacrificeCreature,
+                },
+            ],
+        };
+
+        CommanderDeadlineResult second = Simulate(deck, commander, 2, ritualBurst: true);
+        CommanderDeadlineResult third = Simulate(deck, commander, 3, ritualBurst: true);
+
+        Assert.Equal(second.Trials, second.ManaShortTrials);
+        Assert.Equal(third.Trials, third.CastTrials);
+    }
+
+    [Fact]
     public void Analyze_PartnerGoal_ExcludesBothFromLibraryAndSupportsZeroCost()
     {
         SpellRequirement paid = Commander("Paid", 1, blackPips: 1);

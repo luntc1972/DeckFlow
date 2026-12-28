@@ -1956,11 +1956,20 @@ public static class CastabilitySimulator
                 return true;
             }
 
-            // When the library is exhausted and the board did not progress, future turns cannot
-            // add mana. All newly played sources are online by the next turn in this model.
+            // Once the library and board stop changing, only the creature eligibility used
+            // by rituals can increase. Skip to the next threshold instead of replaying the same pool.
             if (commanderDeadline.HasValue && drawPtr == library.Count && hand.Count == handSizeBeforePlaying)
             {
-                break;
+                int nextCreatureManaValue = ritualBurst
+                    ? NextRitualCreatureManaValue(library, currentTurn, lastTurn)
+                    : lastTurn;
+                if (nextCreatureManaValue == lastTurn)
+                {
+                    break;
+                }
+
+                // The loop increment moves to the first turn where this creature is eligible.
+                currentTurn = nextCreatureManaValue;
             }
         }
 
@@ -2560,6 +2569,27 @@ public static class CastabilitySimulator
         }
     }
 
+    private static int NextRitualCreatureManaValue(IReadOnlyList<LibraryCard> library, int currentTurn, int lastTurn)
+    {
+        int next = lastTurn;
+        foreach (LibraryCard card in library)
+        {
+            if (card.Creature is { } creature)
+            {
+                int manaValue = RitualCreatureManaValue(creature);
+                if (manaValue >= currentTurn)
+                {
+                    next = Math.Min(next, manaValue);
+                }
+            }
+        }
+
+        return next;
+    }
+
+    private static int RitualCreatureManaValue(SpellRequirement creature)
+        => creature.PrintedManaValue ?? creature.ManaValue;
+
     private static int CountRitualCreatures(
         IReadOnlyList<LibraryCard> library,
         ReadOnlySpan<int> drawn,
@@ -2571,7 +2601,7 @@ public static class CastabilitySimulator
         foreach (int index in drawn)
         {
             SpellRequirement? creature = library[index].Creature;
-            if (creature is null || (creature.PrintedManaValue ?? creature.ManaValue) >= currentTurn || index == targetIndex)
+            if (creature is null || RitualCreatureManaValue(creature) >= currentTurn || index == targetIndex)
             {
                 continue;
             }
