@@ -18,6 +18,7 @@ public static class AgentObservationToolExtensions
         AgentObservationTool.Diff => "diff",
         AgentObservationTool.CategorySuggest => "category-suggest",
         AgentObservationTool.Goldfish => "goldfish",
+        AgentObservationTool.SwapTest => "swap-test",
         _ => throw new ArgumentOutOfRangeException(nameof(tool))
     };
 }

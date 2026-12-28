@@ -386,6 +386,7 @@ public sealed partial class AgentObservationSession
         var usesEdhrec = candidates && AllowsEdhrec(authorization);
         var usesSpellbook = tool == Spellbook;
         var goldfish = tool == Goldfish;
+        var swapTest = tool == SwapTest;
         var deckTool = goldfish || IsDeckTool(tool);
         var usesKnowledge = !candidates && !usesSpellbook && (!deckTool || UsesDeckToolKnowledge(tool));
         var needsProductionKnowledge = usesKnowledge && source == AgentKnowledgeSource.Prod;
@@ -400,7 +401,7 @@ public sealed partial class AgentObservationSession
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
         }
 
-        var context = ((goldfish || candidates) ? state.ObservationSource : null) ?? SourceContext(authorization);
+        var context = ((goldfish || swapTest || candidates) ? state.ObservationSource : null) ?? SourceContext(authorization);
         var endpoint = context.RemoteEndpoint;
         // Why: The preview candidate does not become a stored revision until apply.
         var revisionResult = preview is null
@@ -420,7 +421,7 @@ public sealed partial class AgentObservationSession
         var parameterHash = AgentLocalFingerprint.Hash(parameters);
         var reserved = preview is null
             ? _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId,
-                bindObservationSource: !goldfish && !candidates)
+                bindObservationSource: !goldfish && !swapTest && !candidates)
             : _store.ReservePreviewPackageObservation(_runId, preview.Id, revision.RevisionId, revision.DeckHash, context);
         if (reserved.Value is not { } reservation)
         {
@@ -443,10 +444,11 @@ public sealed partial class AgentObservationSession
                 _ => AgentProvider.Local,
             },
             DeckRevisionId = revision.RevisionId,
-            DeckHash = usesSpellbook ? revision.DeckHash : null,
+            DeckHash = usesSpellbook || swapTest ? revision.DeckHash : null,
             IntentRevisionId = revision.IntentRevisionId,
             ParameterHash = parameterHash,
-            SolverVersion = goldfish ? AgentGoldfishSimulator.SimulatorVersion : null,
+            SolverVersion = goldfish ? AgentGoldfishSimulator.SimulatorVersion
+                : swapTest ? DeckFlow.Core.Goldfish.Swaps.SwapTester.SimulatorVersion : null,
             // Why: Spellbook package provenance compares against the full sealed settings.
             Settings = usesSpellbook
                 ? state.RunSpec.ToolSettings
@@ -478,6 +480,7 @@ public sealed partial class AgentObservationSession
             deckTool ? AgentCostTable.MaxDeckToolNestedRequests : _maxNestedRequests);
         AgentErrorCode? error = null;
         string? cacheKey = null;
+        string? callerDiagnostic = null;
         var affectsKnowledgeSource = false;
         try
         {
@@ -527,7 +530,7 @@ public sealed partial class AgentObservationSession
             // Why: Older Cut Lab observations could cache results with missing combo data as complete (ObservedCutLab test below).
             // Why: A cached Spellbook proof can predate the check for ambiguous deck identities.
             // Why: Package planning already considered stored evidence for this candidate.
-            else if (preview is null && current.ObservationCache.TryGetValue(key, out var hash)
+            else if (!swapTest && preview is null && current.ObservationCache.TryGetValue(key, out var hash)
                 && ReadCached<T>(hash) is { SchemaVersion: AgentEvaluationEvidence.ObservationSchemaVersion } cached
                 && cached.Result is not ObservedCutLab { ComboDataAvailable: false }
                 && (proofTargets is null || !hasAmbiguousSpellbookIdentity)
@@ -578,7 +581,7 @@ public sealed partial class AgentObservationSession
                 else if (requestBudget.Exceeded)
                 {
                     error = AgentErrorCode.NestedRequestCap;
-                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, AgentObservationReasons.RequestCapExceeded);
+                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, RequestCapDiagnostic(tool));
                 }
                 else if (!result.Ok || result.Data is not TRaw payload)
                 {
@@ -604,6 +607,11 @@ public sealed partial class AgentObservationSession
                     if (affectsKnowledgeSource && invocationSource == AgentKnowledgeSource.Prod && _apiKeyError is not null)
                     {
                         diagnostic += $" {_apiKeyError}.";
+                    }
+
+                    if (swapTest && result.Error?.Code == "input" && !string.IsNullOrWhiteSpace(result.Error.Message))
+                    {
+                        callerDiagnostic = CleanWarning(result.Error.Message);
                     }
 
                     evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, diagnostic);
@@ -737,8 +745,8 @@ public sealed partial class AgentObservationSession
                             Warnings = [.. evidence.Warnings, "Local source changed during the observation."],
                         };
                     }
-                    // Goldfish resolves current card facts on every call, reusing only the card-facts cache.
-                    else if (!goldfish && flagsHash == finalFlagsHash && (canCache?.Invoke(payload) ?? true)
+                    // A simulation depends on the Oracle and combo facts resolved for this call.
+                    else if (!goldfish && !swapTest && flagsHash == finalFlagsHash && (canCache?.Invoke(payload) ?? true)
                         && (proofTargets is not null
                             ? evidence.ComboInventory?.Proof is { Coverage: AgentSpellbookCoverage.Exact, Scan: AgentSpellbookScan.Complete }
                             : evidence.CanAssessRequiredGoal() || (usesSpellbook && !commanderRowsTruncated)))
@@ -762,7 +770,7 @@ public sealed partial class AgentObservationSession
         {
             cacheKey = null;
             (error, var status, var reason) = ClassifyFailure(exception, deadline, cancellationToken,
-                requestBudget.Exceeded, requestBudget.BlockedRequest);
+                requestBudget.Exceeded, requestBudget.BlockedRequest, tool);
             evidence = Failed(evidence with { EvidenceId = reservation.ReservationId, ObservedAt = _clock.GetUtcNow() }, status, reason);
             if (projectInventory is not null)
             {
@@ -836,7 +844,7 @@ public sealed partial class AgentObservationSession
             error is null ? AgentReservationStatus.Succeeded : AgentReservationStatus.Failed, evidence, incident, cacheKey);
         return completed.Error is { } storageError
             ? Failure<T>(storageError)
-            : new AgentRunStoreResult<AgentEvidence<T>> { Value = evidence, Error = error, Diagnostic = error is null ? null : evidence.Diagnostic };
+            : new AgentRunStoreResult<AgentEvidence<T>> { Value = evidence, Error = error, Diagnostic = error is null ? null : callerDiagnostic ?? evidence.Diagnostic };
     }
 
     private async Task<AgentToolEnvelope> ExecuteAsync(
@@ -883,6 +891,10 @@ public sealed partial class AgentObservationSession
         return usesSpellbook ? RedactResult(sanitized) : sanitized;
     }
 
+    private static string RequestCapDiagnostic(string? tool) => tool == SwapTest
+        ? "This test needed more than 8 online requests. Use exact card names, or test fewer new cards."
+        : AgentObservationReasons.RequestCapExceeded;
+
     private T RedactResult<T>(T data) where T : class
     {
         if (string.IsNullOrEmpty(_apiKey))
@@ -913,7 +925,8 @@ public sealed partial class AgentObservationSession
     }
 
     private (AgentErrorCode Error, AgentEvidenceStatus Status, string Reason) ClassifyFailure(
-        Exception exception, DateTimeOffset deadline, CancellationToken caller, bool requestCapExceeded, bool requestBlocked)
+        Exception exception, DateTimeOffset deadline, CancellationToken caller, bool requestCapExceeded, bool requestBlocked,
+        string? tool = null)
     {
         if (_clock.GetUtcNow() >= deadline)
         {
@@ -932,7 +945,7 @@ public sealed partial class AgentObservationSession
 
         if (requestCapExceeded)
         {
-            return (AgentErrorCode.NestedRequestCap, AgentEvidenceStatus.Unavailable, AgentObservationReasons.RequestCapExceeded);
+            return (AgentErrorCode.NestedRequestCap, AgentEvidenceStatus.Unavailable, RequestCapDiagnostic(tool));
         }
 
         return exception is TimeoutException or TimeoutRejectedException or OperationCanceledException

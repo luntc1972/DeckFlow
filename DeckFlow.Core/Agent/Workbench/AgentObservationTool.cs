@@ -37,5 +37,8 @@ public enum AgentObservationTool
     CategorySuggest,
 
     /// <summary>The <c>goldfish</c> tool.</summary>
-    Goldfish
+    Goldfish,
+
+    /// <summary>Compares candidate swaps on a saved deck revision.</summary>
+    SwapTest
 }

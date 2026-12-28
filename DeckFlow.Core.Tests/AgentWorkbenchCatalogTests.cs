@@ -48,6 +48,17 @@ public sealed class AgentWorkbenchCatalogTests
             }
     }
 
+    [Fact]
+    public void IsToolAllowed_SwapTest_RequiresAnalyzeOrTuneWithAnIncomingPool()
+    {
+        foreach (var mode in Enum.GetValues<AgentMode>())
+            foreach (var pool in Enum.GetValues<AgentPoolMode>())
+                Assert.Equal(mode == AgentMode.Analyze || (mode == AgentMode.Tune && pool != AgentPoolMode.OriginalOnly),
+                    AgentWorkbenchOperationCatalog.IsToolAllowed(AgentObservationTool.SwapTest, mode, pool));
+
+        Assert.Equal("swap-test", AgentObservationTool.SwapTest.ToCliName());
+    }
+
     [Theory]
     [InlineData(AgentWorkbenchOperation.DraftRunSpec, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]
     [InlineData(AgentWorkbenchOperation.Initialize, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]

@@ -80,6 +80,8 @@ internal sealed class AgentCommands : Command
         var revisionOrTool = new Argument<string>("revisionIdOrTool");
         var tool = new Argument<string?>("tool") { Arity = ArgumentArity.ZeroOrOne };
         var observeRevision = new Option<string?>("--revision", "Stored revision ID. Analyze runs can observe any indexed version.");
+        var swapInput = new Option<string?>("--input", "Swap variants file under DECKFLOW_AGENT_INPUT_DIR. Required for swap-test.");
+        var swapSeed = new Option<int?>("--seed", "Simulation seed for swap-test. Defaults to 1.");
         var statusContext = new Option<bool>("--context", "Include the sealed objective and current revision context.");
         var role = new Option<string?>("--role", "Discovery role key (required for discover).");
         var against = new Option<string?>("--against", "Second stored revision ID (required for compare and diff).");
@@ -98,8 +100,8 @@ internal sealed class AgentCommands : Command
             });
         Add("compare", "Compare analyze versions using stored evidence.", [run], run,
             (_, request) => Task.FromResult<object?>(_session.Compare(request)));
-        Add("observe", "Observe commander-categories, discover, candidates, spellbook, cutlab, manabase, bracket, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
-            [run, revisionOrTool, tool, role, against, observeRevision], run,
+        Add("observe", "Observe commander-categories, discover, candidates, spellbook, cutlab, manabase, bracket, analysis, compare, diff, category-suggest, goldfish, or swap-test on stored revisions.",
+            [run, revisionOrTool, tool, role, against, observeRevision, swapInput, swapSeed], run,
             (context, request) =>
             {
                 var first = context.ParseResult.GetValueForArgument(revisionOrTool);
@@ -115,7 +117,8 @@ internal sealed class AgentCommands : Command
 
                 return _session.ObserveAsync(request, positionalTool ?? first, ReadId(optionRevision ?? first, "revisionId"),
                     context.ParseResult.GetValueForOption(role), context.GetCancellationToken(),
-                    context.ParseResult.GetValueForOption(against));
+                    context.ParseResult.GetValueForOption(against), context.ParseResult.GetValueForOption(swapInput),
+                    context.ParseResult.GetValueForOption(swapSeed));
             });
         Add("discover", "Discover cards for a role on a stored revision.", [run, revision, role], run,
             (context, request) => _session.ObserveAsync(request, AgentObservationSession.Discover,

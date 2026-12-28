@@ -54,7 +54,7 @@ public sealed partial class AgentObservationSession
     }
 
     internal static bool IsDeckTool(string tool) =>
-        tool is "cutlab" or "manabase" or "bracket" or "analysis" or "compare" or "diff" or "category-suggest";
+        tool is "cutlab" or "manabase" or "bracket" or "analysis" or "compare" or "diff" or "category-suggest" or SwapTest;
 
     private static bool UsesDeckToolKnowledge(string tool) => tool is "cutlab" or "manabase" or "category-suggest";
 
