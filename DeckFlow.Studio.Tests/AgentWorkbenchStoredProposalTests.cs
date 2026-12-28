@@ -317,9 +317,9 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
             return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Applied"));
         };
 
-        // The third state read loads card names after the refresh already captured the pending proposals.
+        // The fifth state read loads card names after the refresh already captured the pending proposals.
         await AssertOlderReadKeepsDecisionAsync(run, barrier, preview.Id, () => Coordinator.AcceptAsync(displayed),
-            AgentStoredProposalStatus.Applied, "Applied", stateReadNumber: 3);
+            AgentStoredProposalStatus.Applied, "Applied", stateReadNumber: 5);
     }
 
     /// <summary>A pending proposal read cannot overwrite a rejection made before publication.</summary>
@@ -340,7 +340,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         };
 
         await AssertOlderReadKeepsDecisionAsync(run, barrier, preview.Id, () => Coordinator.RejectAsync(displayed, rationale),
-            AgentStoredProposalStatus.Rejected, "Rejected", stateReadNumber: 3);
+            AgentStoredProposalStatus.Rejected, "Rejected", stateReadNumber: 5);
         var source = Assert.IsType<AgentProposalSource>(Coordinator.GetProposalSource(run.RunId, preview.Id));
         Assert.Equal(rationale, source.Decision?.Rationale);
     }
