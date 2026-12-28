@@ -1,9 +1,5 @@
 using System.CommandLine;
-using DeckFlow.CLI.AgentTools.Dto;
-using DeckFlow.Core.Goldfish.Swaps;
-using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Goldfish;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
@@ -55,32 +51,9 @@ internal static class SwapTestTool
             }
 
             string source = GoldfishTool.ReadDeckSource(decks[0], context.Stdin);
-            var service = services.GetRequiredService<IGoldfishSwapService>();
-            PreparedSwapTest prepared;
-            try
-            {
-                prepared = await service.PrepareAsync(new(source, commanderName, pairs, keepNames), cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new AgentToolInputException(ex.Message);
-            }
-
-            var names = prepared.Current.Entries.Concat(prepared.Variants.SelectMany(variant => variant.Entries))
-                .Select(entry => entry.Card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var corrections = ResolveCorrections(names, file);
-            var tutorTargets = ResolveTutorTargets(names, file);
-            var warnings = prepared.Warnings.ToList();
-            if (!parsed.GetValueForOption(noAiCards))
-            {
-                prepared = await ApplyReadingsAsync(prepared, services, warnings, cancellationToken).ConfigureAwait(false);
-            }
-
-            int selectedSeed = parsed.GetValueForOption(seed);
-            var report = services.GetRequiredService<ISwapTestRunner>()
-                .Run(prepared, selectedBracket, selectedSeed, corrections, tutorTargets, cancellationToken);
-            var data = new SwapTestData(prepared, report, selectedBracket, selectedSeed);
+            var (data, warnings, _) = await SwapTestPipeline.RunAsync(new(source, commanderName, pairs, keepNames),
+                selectedBracket, parsed.GetValueForOption(seed), file, !parsed.GetValueForOption(noAiCards), services,
+                check: null, cancellationToken).ConfigureAwait(false);
             return new AgentToolOutcome(data, SwapTestText.Format(data), warnings, null);
         }, requiresKnowledge: false);
 
@@ -107,54 +80,5 @@ internal static class SwapTestTool
 
             return new CardSwap(outgoing, incoming);
         }).ToArray();
-    }
-
-    private static Dictionary<string, (InteractionJob Jobs, InteractionTarget Hits)> ResolveCorrections(
-        IReadOnlyList<string> names, SwapTestFile file)
-    {
-        var resolved = new Dictionary<string, (InteractionJob, InteractionTarget)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, correction) in file.Interaction)
-        {
-            string match = ResolveName(names, name, "Interaction card");
-
-            if (!resolved.TryAdd(match, correction))
-            {
-                throw new AgentToolInputException($"More than one interaction correction resolves to '{match}'.");
-            }
-        }
-
-        return resolved;
-    }
-
-    private static Dictionary<string, IReadOnlyList<string>> ResolveTutorTargets(IReadOnlyList<string> names, SwapTestFile file)
-    {
-        var resolved = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, targets) in file.Tutors)
-        {
-            string match = ResolveName(names, name, "Tutor card");
-            if (!resolved.TryAdd(match, targets.Select(target => ResolveName(names, target, "Tutor target")).ToArray()))
-            {
-                throw new AgentToolInputException($"More than one tutor resolves to '{match}'.");
-            }
-        }
-
-        return resolved;
-    }
-
-    private static string ResolveName(IReadOnlyList<string> names, string name, string label)
-    {
-        return names.FirstOrDefault(card => CardNormalizer.EqualsIgnoringAccents(name, card))
-            ?? throw new AgentToolInputException($"{label} '{name}' is in neither the current deck nor any variant.");
-    }
-
-    private static async Task<PreparedSwapTest> ApplyReadingsAsync(PreparedSwapTest prepared, IServiceProvider services,
-        List<string> warnings, CancellationToken cancellationToken)
-    {
-        var decks = prepared.Variants.Select(variant => variant.Deck).Prepend(prepared.Current.Deck).ToArray();
-        var files = new GoldfishReadingFiles(services.GetRequiredService<AgentToolHostOptions>().DataDir);
-        var selection = await files.SelectAsync(decks, null, warnings, cancellationToken).ConfigureAwait(false);
-        var (updated, applicationWarnings) = prepared.ApplyReadings(selection.Readings);
-        warnings.AddRange(applicationWarnings);
-        return updated;
     }
 }

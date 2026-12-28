@@ -1,18 +1,44 @@
 using System.Text;
 using System.Text.Json;
+using DeckFlow.Core.Agent;
 using DeckFlow.Core.Goldfish;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
 internal sealed class GoldfishReadingFiles(string dataDirectory)
 {
-    private readonly string _path = Path.Combine(dataDirectory, "goldfish-card-readings.json");
+    private const string FileName = "goldfish-card-readings.json";
+    private const string MissingReadingsHash = "no-file";
+    private readonly string _path = Path.Combine(dataDirectory, FileName);
 
-    internal sealed record Selection(IReadOnlyList<GoldfishReadingResult> Readings, string? NewContents, string? OriginalContents);
+    internal sealed record Selection(IReadOnlyList<GoldfishReadingResult> Readings, string? NewContents,
+        string? OriginalContents, string? ReadingsHash);
 
     private sealed record Entry(GoldfishReading Reading, JsonElement Json, string OracleHash)
     {
         internal (string Card, string Line) Key => (Reading.Card.ToUpperInvariant(), GoldfishReadingReader.NormalizeLine(Reading.Line));
+    }
+
+    internal static async Task<string?> ReadHashAsync(string dataDirectory, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            string contents = await ReadBoundedAsync(Path.Combine(dataDirectory, FileName), cancellationToken).ConfigureAwait(false);
+            return HashContents(contents);
+        }
+        catch (FileNotFoundException)
+        {
+            return MissingReadingsHash;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return MissingReadingsHash;
+        }
+        catch (Exception exception) when (IsFileError(exception))
+        {
+            return null;
+        }
     }
 
     internal async Task<Selection> SelectAsync(IReadOnlyList<GoldfishDeck> decks, string? importPath, List<string> warnings,
@@ -120,7 +146,8 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
 
         var active = cards.Select(seat => RequireValid(ReadingsJson(merged.Values
             .Where(entry => MatchesCurrentText(entry, seat)).Select(entry => entry.Json)))).ToArray();
-        return new(active, newContents, original);
+        string? readingsHash = original is not null ? HashContents(original) : writable ? MissingReadingsHash : null;
+        return new(active, newContents, original, readingsHash);
 
         static bool MatchesCurrentText(Entry entry, Dictionary<string, string> seat) =>
             seat.TryGetValue(entry.Reading.Card, out string? currentHash)
@@ -206,6 +233,8 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         var result = GoldfishReadingReader.Read(json);
         return result.Errors.Count == 0 ? result : throw new InvalidDataException(string.Join(Environment.NewLine, result.Errors));
     }
+
+    private static string HashContents(string contents) => AgentHash.Sha256(Encoding.UTF8.GetBytes(contents));
 
     private static async Task<string> ReadBoundedAsync(string path, CancellationToken cancellationToken)
     {

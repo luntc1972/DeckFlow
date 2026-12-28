@@ -1083,6 +1083,7 @@ public sealed class GoldfishToolTests
         public bool IncludeUnknown { get; init; }
         public bool IncludeComboPiece { get; init; }
         public ScryfallCard? Payoff { get; init; }
+        public ScryfallCard? Candidate { get; init; }
         public int LibrarySize { get; init; } = 60;
         public CommanderSpellbookResult? SpellbookResult { get; init; } = new([], []);
         public List<string> FallbackRequests { get; } = [];
@@ -1124,7 +1125,7 @@ public sealed class GoldfishToolTests
 
         public JsonDocument ReadResult() => JsonDocument.Parse(_stdout.ToString());
 
-        private ServiceProvider BuildHost(AgentToolHostOptions options)
+        internal ServiceProvider BuildHost(AgentToolHostOptions options)
         {
             var services = new ServiceCollection();
             services.AddSingleton(options);
@@ -1212,6 +1213,11 @@ public sealed class GoldfishToolTests
             if (Payoff is not null)
             {
                 cards.Add(Payoff);
+            }
+
+            if (Candidate is not null)
+            {
+                cards.Add(Candidate);
             }
 
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)

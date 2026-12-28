@@ -273,6 +273,78 @@ public sealed class GoldfishSwapServiceTests
     private static CommanderSpellbookResult WinsWith(string first, string second) =>
         new([new SpellbookCombo([first, second], ["Win the game"], "")], []);
 
+    [Theory]
+    [InlineData("banned")]
+    [InlineData("legal")]
+    public async Task PrepareAsync_BannedIncoming_ListsOfficialName(string status)
+    {
+        var fixture = new Fixture { CandidateCommanderStatus = status };
+
+        var result = await fixture.PrepareAsync("Pièce", "candidate");
+
+        Assert.Equal<string>(status == "banned" ? ["Candidate"] : [], result.IllegalIncoming);
+    }
+
+    [Theory]
+    [InlineData("banned")]
+    [InlineData("legal")]
+    public async Task PrepareAsync_BannedIncomingFromFallback_ListsOfficialName(string status)
+    {
+        var fixture = new Fixture
+        {
+            FallbackCard = Fixture.Card("Candidate") with
+            {
+                Legalities = new Dictionary<string, string> { ["commander"] = status },
+            },
+        };
+
+        var result = await fixture.PrepareAsync([[new("Pièce", "candidate")], [new("Island", "Candidate")]]);
+
+        Assert.Equal<string>(status == "banned" ? ["Candidate"] : [], result.IllegalIncoming);
+        Assert.Single(fixture.FallbackRequests);
+    }
+
+    [Theory]
+    [InlineData("banned")]
+    [InlineData("legal")]
+    public async Task PrepareAsync_BannedIncomingFromDeckFallback_ListsOfficialName(string status)
+    {
+        var fixture = new Fixture
+        {
+            FallbackCard = Fixture.Card("Pièce") with
+            {
+                Legalities = new Dictionary<string, string> { ["commander"] = status },
+            },
+        };
+
+        var result = await fixture.PrepareAsync("Pièce", "pièce");
+
+        Assert.Equal<string>(status == "banned" ? ["Pièce"] : [], result.IllegalIncoming);
+        Assert.Equal("Pièce", Assert.Single(fixture.FallbackRequests));
+    }
+
+    [Fact]
+    public async Task PrepareAsync_BannedIncoming_ListsDistinctNamesInFirstSeenOrder()
+    {
+        var fixture = new Fixture
+        {
+            CandidateCommanderStatus = "banned",
+            FallbackCard = Fixture.Card("Other") with
+            {
+                Legalities = new Dictionary<string, string> { ["commander"] = "banned" },
+            },
+        };
+
+        var result = await fixture.PrepareAsync([
+            [new("Pièce", "Other")],
+            [new("Pièce", "Candidate")],
+            [new("Island", "other")],
+            [new("Island", "candidate")],
+        ]);
+
+        Assert.Equal<string>(["Other", "Candidate"], result.IllegalIncoming);
+    }
+
     private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup
     {
         private static readonly ScryfallCard[] Cards =
@@ -292,6 +364,7 @@ public sealed class GoldfishSwapServiceTests
         public bool IncludeUnknown { get; init; }
         public bool IncludeTwoFacedCard { get; init; }
         public ScryfallCard? FallbackCard { get; init; }
+        public string? CandidateCommanderStatus { get; init; }
         public List<string> FallbackRequests { get; } = [];
         public List<string[]> CollectionRequests { get; } = [];
         public List<string[]> ComboRequests { get; } = [];
@@ -336,7 +409,11 @@ public sealed class GoldfishSwapServiceTests
             CollectionRequests.Add(names);
 
             var cards = Cards.Where(card => card.Name != FallbackCard?.Name &&
-                names.Contains(card.Name.Split(" // ")[0], StringComparer.OrdinalIgnoreCase)).ToList();
+                names.Contains(card.Name.Split(" // ")[0], StringComparer.OrdinalIgnoreCase))
+                .Select(card => card.Name == "Candidate" && CandidateCommanderStatus is { } status
+                    ? card with { Legalities = new Dictionary<string, string> { ["commander"] = status } }
+                    : card)
+                .ToList();
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,
