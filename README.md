@@ -358,6 +358,27 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   The commands exit 1 on bad arguments and 2 on missing required cache files or unusable input files, including a missing, corrupt,
   incompatible or stale report index.
 
+## CLI winner calibration
+
+Score completed four-player Commander replays against reviewed winners and frozen deck files.
+
+```bash
+dotnet run --project DeckFlow.CLI -- score-commander-winners \
+  --manifest reviewed-games.json --forecast calibration-forecast.json
+```
+
+Each manifest entry in `games` supplies `videoId`, `winner`, `winnerReviewed: true`, and four `players`.
+Each player supplies `player`, `currentExport`, `currentExportSha256`, and `countedCards: 100`.
+Export paths are relative to the manifest. Each snapshot must contain one or two commander cards
+and 100 counted cards across the commander and mainboard sections.
+
+The forecast supplies `seed`, `engineSha256`, `gamesPerEpisode`, and `episodes`.
+Each episode matches the manifest by video ID and names its observed winner. The `deckInputs`
+list supplies each player and snapshot hash. The `deckForecasts` list supplies each player and win count.
+The episode declares simulated games, decisive games, and games without a winner.
+
+The command verifies the inputs and prints JSON with per-game and mean multiclass Brier scores for the simulator, uniform 25% probabilities, and a fixed 50/50 blend. Lower Brier scores are better. The simulator probabilities condition on decisive trials. The command runs offline and accepts winner-only evidence from edited games.
+
 ## CLI: Content KB distill
 
 Use `distill --video-ids <ids> --redistill` to overwrite existing local notes and reset approval to pending. Studio Harvest also supports re-distilling approved and published videos after both confirmations.

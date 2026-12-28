@@ -394,6 +394,7 @@ foreach (var command in new Command[]
     NonDeckCardFactPurgeCommand.Create(),
     CardIdentityCollisionRepairCommand.Create(),
     LegacyBracketRetagCommand.Create(),
+    CommanderWinnerScoreCommand.Create(Console.Out, Console.Error),
     corpusResetCommand,
     distillCommand,
     contentKbCheckCommand,
