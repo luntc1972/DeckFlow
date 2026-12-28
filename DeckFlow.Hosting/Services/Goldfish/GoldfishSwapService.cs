@@ -177,7 +177,13 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
 
         var candidateNames = variants.SelectMany(variant => variant.Swaps).Select(swap => swap.In)
             .Distinct(StringComparer.OrdinalIgnoreCase);
-        var comboEntries = known.Concat(candidateNames.Select(CandidateEntry)).ToArray();
+        var comboEntries = known
+            .Select(card => card.Entry with
+            {
+                Name = card.OfficialName,
+                NormalizedName = CardNormalizer.Normalize(card.OfficialName),
+            })
+            .Concat(candidateNames.Select(CandidateEntry)).ToArray();
         var comboResult = await spellbook.FindAllCombosAsync(comboEntries, cancellationToken).ConfigureAwait(false);
         if (comboResult is null)
         {

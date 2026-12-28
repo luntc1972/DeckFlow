@@ -348,6 +348,17 @@ public sealed class GoldfishToolTests
     }
 
     [Fact]
+    public async Task PodComboLookupPreservesDeckSpellingAndOrder()
+    {
+        using var fixture = new Fixture { IslandDeckName = "island", IncludeComboPiece = true };
+
+        await fixture.RunServiceAsync();
+
+        Assert.Equal(new[] { "Test Commander", "island", "Combo Piece" },
+            fixture.SpellbookEntries.Select(entry => entry.Name));
+    }
+
+    [Fact]
     public async Task CommanderOverridePromotesNamedLibraryCard()
     {
         using var fixture = new Fixture { IncludeComboPiece = true };
@@ -1082,6 +1093,7 @@ public sealed class GoldfishToolTests
         public bool ProvideCommanderInFallback { get; init; }
         public bool IncludeUnknown { get; init; }
         public bool IncludeComboPiece { get; init; }
+        public string IslandDeckName { get; init; } = "Island";
         public ScryfallCard? Payoff { get; init; }
         public ScryfallCard? Candidate { get; init; }
         public int LibrarySize { get; init; } = 60;
@@ -1171,7 +1183,7 @@ public sealed class GoldfishToolTests
                 : Commander;
             List<DeckEntry> entries =
             [
-                Entry("Island", LibrarySize - (IncludeUnknown ? 1 : 0) - (IncludeComboPiece && !OmitCommander ? 1 : 0) - (Payoff is null ? 0 : 1)),
+                Entry(IslandDeckName, LibrarySize - (IncludeUnknown ? 1 : 0) - (IncludeComboPiece && !OmitCommander ? 1 : 0) - (Payoff is null ? 0 : 1)),
             ];
             if (!OmitCommander && !(badDeck && TableFailure == "commander"))
             {
