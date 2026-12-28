@@ -229,7 +229,7 @@ The shared tool runner returns these process exit codes:
 These codes describe invocations handled by the runner; CLI argument parsing and
 help are handled before tool execution.
 
-`agent tool manabase --commander-by-turn <turn>` adds `data.report.commanderDeadlines`
+`tool manabase --commander-by-turn <turn>` adds `data.report.commanderDeadlines`
 and a readable summary to the packet. The goal estimates the first cast on or before
 the requested turn under Manabase's mana development and mulligan policy. It scores
 each commander independently from the command zone, excluding all commanders from the
