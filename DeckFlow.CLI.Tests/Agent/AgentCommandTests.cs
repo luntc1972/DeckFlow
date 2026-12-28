@@ -2798,7 +2798,8 @@ public sealed partial class AgentCommandTests
         HttpStatusCode spellbookStatusCode = HttpStatusCode.OK, Uri? categoryRedirect = null,
         Func<HttpResponseMessage>? spellbookResponse = null,
         IReadOnlySet<string>? collectionMisses = null, IReadOnlySet<string>? banned = null,
-        Action<Uri>? beforeResponse = null, int comboPages = 1, bool includeSwapCombo = false) : HttpMessageHandler
+        Action<Uri>? beforeResponse = null, int comboPages = 1, bool includeSwapCombo = false,
+        IReadOnlySet<string>? missingCommanderLegality = null) : HttpMessageHandler
     {
         internal const string CategoryHost = "observe-categories.example";
         private const string RulesText = """
@@ -2946,7 +2947,9 @@ public sealed partial class AgentCommandTests
                 power = isLand ? null : "2",
                 toughness = isLand ? null : "2",
                 layout = "normal",
-                legalities = new { commander = banned?.Contains(name) == true ? "banned" : "legal" }
+                legalities = missingCommanderLegality?.Contains(name) == true
+                    ? new Dictionary<string, string>()
+                    : new Dictionary<string, string> { ["commander"] = banned?.Contains(name) == true ? "banned" : "legal" }
             };
         }
 

@@ -32,13 +32,23 @@ public static partial class CardGroundingRules
     /// <param name="legalities">Scryfall legality map keyed by format name.</param>
     /// <returns><see langword="true"/> for an explicit legal override or a deferred <c>legal</c> status.</returns>
     public static bool IsLegalForCommander(string cardName, IReadOnlyDictionary<string, string>? legalities)
+        => GetCommanderLegality(cardName, legalities) == true;
+
+    /// <summary>Resolves Commander legality using the ban ruleset and Scryfall legality data.</summary>
+    /// <param name="cardName">The card name to resolve against the ban ruleset.</param>
+    /// <param name="legalities">Scryfall legality map keyed by format name.</param>
+    /// <returns><see langword="true"/> if legal, <see langword="false"/> if not legal, or <see langword="null"/> if unknown.</returns>
+    public static bool? GetCommanderLegality(string cardName, IReadOnlyDictionary<string, string>? legalities)
     {
         var status = legalities?.GetValueOrDefault("commander");
         return CommanderBanResolver.Default.Resolve(cardName, upstreamCommanderStatus: status).Status switch
         {
             CommanderBanStatus.Banned => false,
             CommanderBanStatus.Legal => true,
-            _ => string.Equals(status, CommanderLegalStatus, StringComparison.OrdinalIgnoreCase),
+            _ when string.Equals(status, CommanderLegalityStatus.Banned, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(status, CommanderLegalityStatus.NotLegal, StringComparison.OrdinalIgnoreCase) => false,
+            _ when string.Equals(status, CommanderLegalStatus, StringComparison.OrdinalIgnoreCase) => true,
+            _ => null,
         };
     }
 

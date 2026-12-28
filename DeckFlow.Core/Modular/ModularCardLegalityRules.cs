@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using DeckFlow.Core.Commander;
 using DeckFlow.Core.Knowledge.CardGrounding;
 
 namespace DeckFlow.Core.Modular;
@@ -11,18 +10,8 @@ public static partial class ModularCardLegalityRules
     public static ModularCardLegalityFacts? CreateFacts(string cardName, string? typeLine, IReadOnlyList<string?> oracleTexts,
         IReadOnlyList<string>? colorIdentity, IReadOnlyDictionary<string, string>? legalities)
     {
-        var status = legalities?.GetValueOrDefault("commander");
-        bool? banned = CommanderBanResolver.Default.Resolve(cardName, upstreamCommanderStatus: status).Status switch
-        {
-            CommanderBanStatus.Banned => true,
-            CommanderBanStatus.Legal => false,
-            _ when string.Equals(status, CommanderLegalityStatus.Banned, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(status, CommanderLegalityStatus.NotLegal, StringComparison.OrdinalIgnoreCase) => true,
-            _ when string.Equals(status, CommanderLegalityStatus.Legal, StringComparison.OrdinalIgnoreCase) => false,
-            _ => null,
-        };
-
-        if (banned is null)
+        var legal = CardGroundingRules.GetCommanderLegality(cardName, legalities);
+        if (legal is null)
         {
             return null;
         }
@@ -55,7 +44,7 @@ public static partial class ModularCardLegalityRules
         return new ModularCardLegalityFacts
         {
             ColorIdentity = Array.AsReadOnly(colorIdentity.ToArray()),
-            IsBanned = banned.Value,
+            IsBanned = !legal.Value,
             IsSingletonExempt = unlimitedCopies || maxCopies is not null,
             MaxCopies = maxCopies,
         };

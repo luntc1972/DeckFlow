@@ -82,6 +82,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         var commanderColors = entries.Where(entry => entry.IsCommander)
             .SelectMany(entry => entry.Card.ColorIdentity ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var illegalIncoming = new List<string>();
+        var unknownIncoming = new List<string>();
         var incomingFallbacks = new Dictionary<string, ScryfallCardData?>(StringComparer.OrdinalIgnoreCase);
         var variantIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionsByName = Enumerable.Range(0, entries.Count)
@@ -121,9 +122,14 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                     throw new InvalidOperationException($"Could not resolve incoming card '{swap.In}'.");
                 }
 
-                if (!CardGroundingRules.IsLegalForCommander(incoming.Name, legalities.GetValueOrDefault(incoming.Name)))
+                var legality = CardGroundingRules.GetCommanderLegality(incoming.Name, legalities.GetValueOrDefault(incoming.Name));
+                if (legality == false)
                 {
                     illegalIncoming.Add(incoming.Name);
+                }
+                else if (legality is null)
+                {
+                    unknownIncoming.Add(incoming.Name);
                 }
 
                 swaps.Add(new CardSwap(outName, incoming.Name));
@@ -196,6 +202,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         return new PreparedSwapTest(current, prepared, warnings)
         {
             IllegalIncoming = illegalIncoming.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            UnknownIncoming = unknownIncoming.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
         };
     }
 

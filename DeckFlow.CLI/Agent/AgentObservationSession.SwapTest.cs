@@ -45,6 +45,8 @@ public sealed partial class AgentObservationSession
                     {
                         if (mode == AgentMode.Tune && prepared.IllegalIncoming.FirstOrDefault() is { } illegal)
                             throw new AgentToolInputException($"'{illegal}' is not legal in Commander.");
+                        if (mode == AgentMode.Tune && prepared.UnknownIncoming.FirstOrDefault() is { } unknown)
+                            throw new AgentToolInputException($"Commander legality for '{unknown}' is unknown.");
                     }, token);
                 readingsMatch = readingsHash is not null && readingsHash == usedReadingsHash;
                 if (plan.BracketDefaulted)

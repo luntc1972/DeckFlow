@@ -368,25 +368,45 @@ public sealed partial class AgentCommandTests
 
     /// <summary>Tune and Analyze differ on legality for both card resolution paths.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SwapTest_BannedCard_TuneRefusesAnalyzeAnswers(bool fallback)
+    [InlineData(false, false, "'Seabreeze Harbor' is not legal in Commander.")]
+    [InlineData(true, false, "'Seabreeze Harbor' is not legal in Commander.")]
+    [InlineData(false, true, "Commander legality for 'Seabreeze Harbor' is unknown.")]
+    [InlineData(true, true, "Commander legality for 'Seabreeze Harbor' is unknown.")]
+    public async Task SwapTest_BannedOrUnknownCard_TuneRefusesAnalyzeAnswers(bool fallback, bool unknown, string message)
     {
         var requests = new ConcurrentQueue<Uri>();
-        var banned = new HashSet<string> { SwapIncoming };
-        using var tune = SwapFixture(requests, misses: fallback ? banned : null, banned: banned);
+        var incoming = new HashSet<string> { SwapIncoming };
+        var misses = fallback ? incoming : null;
+        var banned = unknown ? null : incoming;
+        var missingCommanderLegality = unknown ? incoming : null;
+        using var tune = SwapFixture(requests, misses: misses, banned: banned, missingCommanderLegality: missingCommanderLegality);
         using var analyze = SwapFixture(requests, ConfigureSwapAnalyze,
-            misses: fallback ? banned : null, banned: banned);
+            misses: misses, banned: banned, missingCommanderLegality: missingCommanderLegality);
         await tune.InitAsync();
         await analyze.InitAsync();
         string input = SwapInput([(SwapCut, SwapIncoming)]);
 
-        AssertSwapError(await ObserveSwapAsync(tune, input), AgentErrorCode.ObservationFailed,
-            "'Seabreeze Harbor' is not legal in Commander.");
+        AssertSwapError(await ObserveSwapAsync(tune, input), AgentErrorCode.ObservationFailed, message);
         Assert.Equal(1, tune.State.GetChargedCost().Observations);
         Assert.Equal(fallback, requests.Any(uri => uri.AbsolutePath == "/cards/search"));
         Assert.Single(SwapEvidence(await ObserveSwapAsync(analyze, input)).GetProperty("result")
             .GetProperty("variants").EnumerateArray());
+    }
+
+    /// <summary>Tune reports a later known-illegal card ahead of an earlier card with unknown legality.</summary>
+    [Fact]
+    public async Task SwapTest_BannedCardTakesPrecedenceOverUnknownCard()
+    {
+        using var tune = SwapFixture(new ConcurrentQueue<Uri>(),
+            banned: new HashSet<string> { "Snow-Covered Island" },
+            missingCommanderLegality: new HashSet<string> { SwapIncoming });
+        await tune.InitAsync();
+
+        string input = SwapInput([(SwapCut, SwapIncoming), ("Island", "Snow-Covered Island")]);
+
+        AssertSwapError(await ObserveSwapAsync(tune, input), AgentErrorCode.ObservationFailed,
+            "'Snow-Covered Island' is not legal in Commander.");
+        Assert.Equal(1, tune.State.GetChargedCost().Observations);
     }
 
     /// <summary>Fallback searches, combo pages and executor exceptions share the charged cap failure.</summary>
@@ -507,7 +527,8 @@ public sealed partial class AgentCommandTests
     private static Fixture SwapFixture(ConcurrentQueue<Uri> requests,
         Func<AgentCommandRunSpec, AgentCommandRunSpec>? configure = null,
         IReadOnlySet<string>? misses = null, IReadOnlySet<string>? banned = null, Action<Uri>? beforeResponse = null,
-        int comboPages = 1, bool includeCombo = false, int observations = 10)
+        int comboPages = 1, bool includeCombo = false, int observations = 10,
+        IReadOnlySet<string>? missingCommanderLegality = null)
     {
         var cards = FullDeckCards().ToDictionary();
         cards.Add(Land, new AgentCommandRunSpec.CardIdentity { Name = "Island" });
@@ -520,7 +541,7 @@ public sealed partial class AgentCommandTests
                 ?? spec with { InitialDeck = deck },
             candidateTransport: () => new DeckToolTransport(requests, cards,
                 collectionMisses: misses, banned: banned, beforeResponse: beforeResponse, comboPages: comboPages,
-                includeSwapCombo: includeCombo));
+                includeSwapCombo: includeCombo, missingCommanderLegality: missingCommanderLegality));
     }
 
     private static IEnumerable<string> SwapAlternatives() =>
