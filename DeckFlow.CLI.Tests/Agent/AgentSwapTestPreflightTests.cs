@@ -130,6 +130,85 @@ public sealed class AgentSwapTestPreflightTests
         Assert.Equal("Supply at most 20 variants. This file has 21.", error.Message);
     }
 
+    [Theory]
+    [InlineData("Basic Land", 1, false)]
+    [InlineData(null, 1, false)]
+    [InlineData("Basic Land", 2, true)]
+    public void Check_RepeatCuts_BoundsKnownAndUnknownTypesByPinnedQuantity(string? typeLine, int quantity, bool valid)
+    {
+        var deck = Deck with
+        {
+            Entries = Deck.Entries.Select(card => card.CardId == Forest ? card with { Quantity = quantity } : card).ToArray(),
+        };
+        var cards = new Dictionary<Guid, AgentRunCatalogCard>(Catalog.Cards)
+        {
+            [Forest] = Catalog.Cards[Forest] with { TypeLine = typeLine },
+        };
+        var catalog = new AgentCommandCardCatalog(cards);
+        var input = new AgentSwapTestInput([new([new("Forest", "Arcane Signet"), new("forest", "Island")])]);
+        var state = State(AgentMode.Analyze);
+        if (valid)
+        {
+            Assert.Equal(2, Assert.Single(AgentSwapTestPreflight.Check(input, state, deck, catalog).Variants).Count);
+            return;
+        }
+
+        var error = Assert.Throws<AgentCommandException>(() => AgentSwapTestPreflight.Check(input, state, deck, catalog));
+        Assert.Equal(AgentErrorCode.InvalidRunInput, error.Code);
+        Assert.Equal("'forest' is removed twice in one variant.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Arcane Signet // Unrelated", "Arcane Signet")]
+    [InlineData("Epee", "Épée")]
+    public void Check_ApprovedAlias_UsesCanonicalCatalogName(string incoming, string expected)
+    {
+        var input = new AgentSwapTestInput([new([new("Forest", incoming)])]);
+        var deck = Deck with { Entries = Deck.Entries.Where(card => card.CardId != Sword).ToArray() };
+        var state = State();
+        state = state with
+        {
+            RunSpec = state.RunSpec with
+            {
+                Pool = state.RunSpec.Pool with
+                {
+                    Entries = [.. state.RunSpec.Pool.Entries, new() { CardId = Sword, Quantity = 1 }],
+                },
+            },
+        };
+
+        Assert.Equal(expected, Assert.Single(Assert.Single(AgentSwapTestPreflight.Check(input, state, deck, Catalog).Variants)).In);
+    }
+
+    [Fact]
+    public void Check_AmbiguousApprovedAlias_RequiresAnExactCardName()
+    {
+        var cards = new Dictionary<Guid, AgentRunCatalogCard>(Catalog.Cards)
+        {
+            [Signet] = Catalog.Cards[Signet] with { Name = "Split // First Side" },
+            [Sword] = Catalog.Cards[Sword] with { Name = "Split // Second Side" },
+        };
+        var catalog = new AgentCommandCardCatalog(cards);
+        var deck = Deck with { Entries = Deck.Entries.Where(card => card.CardId != Sword).ToArray() };
+        var state = State();
+        state = state with
+        {
+            RunSpec = state.RunSpec with
+            {
+                Pool = state.RunSpec.Pool with
+                {
+                    Entries = [.. state.RunSpec.Pool.Entries, new() { CardId = Sword, Quantity = 1 }],
+                },
+            },
+        };
+        var error = Assert.Throws<AgentCommandException>(() =>
+            AgentSwapTestPreflight.Check(new([new([new("Forest", "Split")])]), state, deck, catalog));
+
+        Assert.Equal("'Split' matches multiple allowed cards. Use the complete card name.", error.Message);
+        var exact = AgentSwapTestPreflight.Check(new([new([new("Forest", "Split // Second Side")])]), state, deck, catalog);
+        Assert.Equal("Split // Second Side", Assert.Single(Assert.Single(exact.Variants)).In);
+    }
+
     private static AgentRunState State(
         AgentMode mode = AgentMode.Tune, AgentPoolMode pool = AgentPoolMode.ApprovedList,
         int? bracket = null, bool scryfall = true, bool spellbook = true)

@@ -76,14 +76,17 @@ internal static class AgentSwapTestPreflight
         string[] keep = revision.Entries.Where(entry => keptIds.Contains(entry.CardId))
             .Select(entry => catalog.Names[entry.CardId]).Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase).ToArray();
-        var allowed = spec.Pool.Entries.Select(entry => Key(catalog.Names[entry.CardId])).ToHashSet(NameComparer);
+        var approvedNames = spec.Mode == AgentMode.Tune && spec.Pool.Mode == AgentPoolMode.ApprovedList
+            ? spec.Pool.Entries.Select(entry => catalog.Names[entry.CardId]).Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToLookup(Key, NameComparer)
+            : null;
         var prepared = new List<IReadOnlyList<CardSwap>>(variants.Count);
         var signatures = new List<(CardSwap[] Swaps, string Label)>(variants.Count);
         foreach (var variant in variants)
         {
             var swaps = new List<CardSwap>(variant!.Swaps!.Count);
             var inputNames = new List<string>(variant.Swaps.Count);
-            var seenOut = new HashSet<string>(NameComparer);
+            var cuts = new Dictionary<Guid, int>();
             var seenIn = new HashSet<string>(NameComparer);
             foreach (var pair in variant.Swaps)
             {
@@ -114,10 +117,14 @@ internal static class AgentSwapTestPreflight
                     throw Invalid($"'{outgoing}' is swapped for itself.");
                 }
 
-                if (!seenOut.Add(outKey) && KnownNonbasic(outCard.TypeLine))
+                int previousCuts = cuts.GetValueOrDefault(outEntry.CardId);
+                if (previousCuts >= outEntry.Quantity || (previousCuts > 0 && KnownNonbasic(outCard.TypeLine)))
                 {
-                    throw Invalid($"'{outgoing}' is removed twice in one variant.");
+                    string count = previousCuts == 1 ? "twice" : $"{previousCuts + 1} times";
+                    throw Invalid($"'{outgoing}' is removed {count} in one variant.");
                 }
+
+                cuts[outEntry.CardId] = previousCuts + 1;
 
                 var inEntry = FindInDeck(incoming, revision, catalog);
                 if (inEntry is not null && KnownNonbasic(catalog.Cards[inEntry.CardId].TypeLine))
@@ -131,12 +138,10 @@ internal static class AgentSwapTestPreflight
                     throw Invalid($"'{incoming}' is added twice in one variant.");
                 }
 
-                if (spec.Mode == AgentMode.Tune && spec.Pool.Mode == AgentPoolMode.ApprovedList && !allowed.Contains(inKey))
-                {
-                    throw Invalid($"'{incoming}' is not in the run's allowed cards.");
-                }
-
-                swaps.Add(new CardSwap(outCard.Name, incoming));
+                string preparedIncoming = approvedNames is null
+                    ? incoming
+                    : ApprovedName(incoming, approvedNames[inKey]);
+                swaps.Add(new CardSwap(outCard.Name, preparedIncoming));
                 inputNames.Add($"{outgoing} > {incoming}");
             }
 
@@ -162,6 +167,25 @@ internal static class AgentSwapTestPreflight
 
     private static AgentCardQuantity? FindInDeck(string name, AgentDeckRevision revision, AgentCommandCardCatalog catalog) =>
         revision.Entries.FirstOrDefault(entry => CardNormalizer.EqualsIgnoringAccents(catalog.Names[entry.CardId], name));
+
+    private static string ApprovedName(string incoming, IEnumerable<string> matches)
+    {
+        string[] names = matches.ToArray();
+        if (names.Length == 0)
+        {
+            throw Invalid($"'{incoming}' is not in the run's allowed cards.");
+        }
+
+        if (names.Length == 1)
+        {
+            return names[0];
+        }
+
+        string[] exact = names.Where(name => CultureInfo.InvariantCulture.CompareInfo.Compare(
+            name, incoming, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0).ToArray();
+        return exact.Length == 1 ? exact[0] :
+            throw Invalid($"'{incoming}' matches multiple allowed cards. Use the complete card name.");
+    }
 
     private static bool KnownNonbasic(string? typeLine) =>
         !string.IsNullOrWhiteSpace(typeLine) && !CardGroundingRules.IsBasicLandTypeLine(typeLine);
