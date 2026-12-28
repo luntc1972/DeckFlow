@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
+using DeckFlow.Core.CutLab;
 
 namespace DeckFlow.Core.Research;
 
@@ -8,30 +9,26 @@ namespace DeckFlow.Core.Research;
 /// </summary>
 public static class RoleFloorBaseline
 {
-    /// <summary>The role keys that may ship in the commander-aware floor snapshot.</summary>
     // Why: this list is hardcoded deliberately because RESEARCH-FINDINGS.json still includes lands
     // in rolesInScopeForPhase3, and 02-08-SUMMARY.md is the authority that overrides it.
-    public static readonly string[] AdoptedRoleKeys =
+    private static readonly (string RoleKey, int Minimum)[] AdoptedRoleMinimums =
     [
-        "ramp",
-        "draw",
-        "interaction-targeted",
-        "engines",
-        "payoffs",
-        "wincons",
+        (CutLabRoleKeys.Ramp, 8),
+        (CutLabRoleKeys.Draw, 10),
+        (CutLabRoleKeys.InteractionTargeted, 9),
+        (CutLabRoleKeys.Engines, 5),
+        (CutLabRoleKeys.Payoffs, 3),
+        (CutLabRoleKeys.Wincons, 2),
     ];
+
+    /// <summary>The role keys that may ship in the commander-aware floor snapshot.</summary>
+    public static readonly string[] AdoptedRoleKeys =
+        AdoptedRoleMinimums.Select(pair => pair.RoleKey).ToArray();
 
     /// <summary>The lowest built-in Cut Lab minimum for each adopted role across Brackets 1-4 (ramp at commander mana value 2 or less). cEDH built-in minimums for engines and payoffs are lower, and the threshold stays the same.</summary>
     public static IReadOnlyDictionary<string, int> LowestBuiltInMinimums { get; } =
-        new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["ramp"] = 8,
-            ["draw"] = 10,
-            ["interaction-targeted"] = 9,
-            ["engines"] = 5,
-            ["payoffs"] = 3,
-            ["wincons"] = 2,
-        });
+        new ReadOnlyDictionary<string, int>(AdoptedRoleMinimums.ToDictionary(
+            pair => pair.RoleKey, pair => pair.Minimum, StringComparer.Ordinal));
 
     /// <summary>The increase over <see cref="LowestBuiltInMinimums"/> at which floor(P25) ships without clearing the research bar.</summary>
     public const int BuiltInMinimumMargin = 2;

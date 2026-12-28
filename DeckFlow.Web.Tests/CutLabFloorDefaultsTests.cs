@@ -11,13 +11,10 @@ namespace DeckFlow.Web.Tests;
 /// <summary>Coverage for Cut Lab role-floor default derivation, fallbacks, and user-override merge.</summary>
 public sealed class CutLabFloorDefaultsTests
 {
+    public static TheoryData<string> AdoptedRoleKeys => new(RoleFloorBaseline.AdoptedRoleKeys);
+
     [Theory]
-    [InlineData("ramp")]
-    [InlineData("draw")]
-    [InlineData("interaction-targeted")]
-    [InlineData("engines")]
-    [InlineData("payoffs")]
-    [InlineData("wincons")]
+    [MemberData(nameof(AdoptedRoleKeys))]
     public void ResolveDefaults_BuiltInMinimumAcrossDeclaredBrackets_MatchesBaselineMinimum(string role)
     {
         var minimum = Enumerable.Range(1, 4).Min(bracket => CutLabFloorDefaults.ResolveDefaults(
