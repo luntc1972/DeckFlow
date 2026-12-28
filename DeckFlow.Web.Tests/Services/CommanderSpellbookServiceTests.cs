@@ -42,6 +42,70 @@ public sealed class CommanderSpellbookServiceTests
     }
 
     [Fact]
+    public async Task FindAllCombosAsync_SendsGivenNamesWithoutResolvingThem()
+    {
+        var bodies = new List<string>();
+        var resolver = CanonicalResolver();
+        var service = BuildRecordingService(bodies, EmptyResponse, resolver);
+        DeckEntry[] entries = [MainboardEntry($" {DoubleFaced} "), CommanderEntry("Commander"), MainboardEntry(DoubleFaced)];
+
+        Assert.NotNull(await service.FindAllCombosAsync(entries));
+
+        Assert.Equal(0, resolver.CallCount);
+        string body = Assert.Single(bodies);
+        Assert.Equal(new[] { "Commander" }, SentNames(body, "commanders"));
+        Assert.Equal(new[] { DoubleFaced }, SentNames(body, "main"));
+
+        Assert.NotNull(await service.FindCombosAsync(entries));
+
+        Assert.Equal(1, resolver.CallCount);
+        Assert.Equal(2, bodies.Count);
+    }
+
+    [Fact]
+    public async Task FindAllCombosAsync_DropsRepeatedFacesBeforeDeduplicationAndCaching()
+    {
+        var bodies = new List<string>();
+        var service = BuildRecordingService(bodies, EmptyResponse);
+        DeckEntry[] entries =
+        [
+            CommanderEntry("Commander // commander"),
+            MainboardEntry("X // X"),
+            MainboardEntry("X"),
+            MainboardEntry("A // B // a"),
+            MainboardEntry(DoubleFaced),
+        ];
+
+        Assert.NotNull(await service.FindAllCombosAsync(entries));
+        Assert.NotNull(await service.FindAllCombosAsync(
+            [CommanderEntry("Commander"), MainboardEntry("X"), MainboardEntry("A // B"), MainboardEntry(DoubleFaced)]));
+
+        var body = Assert.Single(bodies);
+        Assert.Equal(new[] { "Commander" }, SentNames(body, "commanders"));
+        Assert.Equal(new[] { "A // B", DoubleFaced, "X" }, SentNames(body, "main"));
+
+        bodies.Clear();
+        Assert.NotNull(await service.FindCombosAsync([MainboardEntry("X // X")]));
+        Assert.Equal(new[] { "X // X" }, SentNames(Assert.Single(bodies), "main"));
+    }
+
+    [Fact]
+    public async Task FindAllCombosAsync_PreCancelled_ReturnsNullWithoutWarningOrPost()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var logger = new FakeLogger<CommanderSpellbookService>();
+        var bodies = new List<string>();
+        var service = BuildRecordingService(bodies, EmptyResponse, logger: logger);
+
+        var result = await service.FindAllCombosAsync([MainboardEntry("X")], cancellation.Token);
+
+        Assert.Null(result);
+        Assert.Empty(bodies);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+    }
+
+    [Fact]
     public async Task FindAllCombosAsync_ReturnsMoreThanTwenty()
     {
         var stub = new StubHttpMessageHandler();

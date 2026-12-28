@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.Web.Services.Goldfish;
@@ -82,13 +84,16 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
                 string duration = timing.Response is { } response
                     ? $"{(response - timing.Sent).TotalSeconds:F2}s"
                     : "no response";
-                output.WriteLine($"{timing.Sent.TotalSeconds:F2}s {duration} {timing.Method} {timing.Host} {timing.Path}");
+                string bodyHash = timing.BodySha256 is { } hash ? $" SHA-256 {hash}" : "";
+                output.WriteLine($"{timing.Sent.TotalSeconds:F2}s {duration} {timing.Method} {timing.Host} {timing.Path}{bodyHash}");
                 if (timing.Response is { } received && received > lastResponse)
                 {
                     lastResponse = received;
                 }
             }
 
+            int mainCount = timings.FirstOrDefault(timing => timing.MainCount.HasValue)?.MainCount ?? 0;
+            output.WriteLine($"Names sent to the combo search: {mainCount}");
             output.WriteLine($"Seconds after the last response: {(stopwatch.Elapsed - lastResponse).TotalSeconds:F2}");
 
             int total = requests.Values.Sum();
@@ -121,7 +126,8 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
         throw new DirectoryNotFoundException("Could not locate the DeckFlow repository.");
     }
 
-    private sealed record RequestTiming(TimeSpan Sent, TimeSpan? Response, string Method, string Host, string Path);
+    private sealed record RequestTiming(TimeSpan Sent, TimeSpan? Response, string Method, string Host, string Path,
+        string? BodySha256, int? MainCount);
 
     private sealed class RequestCounter(
         ConcurrentDictionary<string, int> requests,
@@ -131,6 +137,24 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Uri uri = request.RequestUri!;
+            string? bodySha256 = null;
+            int? mainCount = null;
+            if (uri.Host.Equals("backend.commanderspellbook.com", StringComparison.OrdinalIgnoreCase))
+            {
+                byte[] body = request.Content is { } content
+                    ? await content.ReadAsByteArrayAsync(cancellationToken)
+                    : [];
+                bodySha256 = Convert.ToHexStringLower(SHA256.HashData(body));
+                if (body.Length > 0)
+                {
+                    using var json = JsonDocument.Parse(body);
+                    if (json.RootElement.TryGetProperty("main", out var main) && main.ValueKind == JsonValueKind.Array)
+                    {
+                        mainCount = main.GetArrayLength();
+                    }
+                }
+            }
+
             requests.AddOrUpdate(uri.Host, 1, static (_, count) => count + 1);
             TimeSpan sent = stopwatch.Elapsed;
             TimeSpan? received = null;
@@ -143,7 +167,8 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
             finally
             {
                 string path = Uri.UnescapeDataString(uri.PathAndQuery);
-                timings.Enqueue(new(sent, received, request.Method.Method, uri.Host, path[..Math.Min(path.Length, 200)]));
+                timings.Enqueue(new(sent, received, request.Method.Method, uri.Host, path[..Math.Min(path.Length, 200)],
+                    bodySha256, mainCount));
             }
         }
     }

@@ -91,7 +91,8 @@ public sealed class GoldfishPodService(
     {
         var (resolved, known, warnings, index, _) = await cardLoader
             .LoadAsync(deckSource, commander, tableDeck, cancellationToken).ConfigureAwait(false);
-        var comboResult = await spellbook.FindCombosAsync(known, cancellationToken).ConfigureAwait(false);
+        var comboResult = await spellbook.FindCombosAsync(known.Select(card => card.Entry).ToArray(), cancellationToken)
+            .ConfigureAwait(false);
         if (comboResult is null)
         {
             warnings.Add("Combo lookup was unavailable. The simulation ran without listed combos.");

@@ -13,7 +13,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
 {
     private const int MaxDeckSourceChars = 100_000;
 
-    internal async Task<(List<DeckCardEntry> Entries, List<DeckEntry> Known, List<string> Warnings,
+    internal async Task<(List<DeckCardEntry> Entries, List<(DeckEntry Entry, string OfficialName)> Known, List<string> Warnings,
         ScryfallCardNameIndex Index, IReadOnlyList<ScryfallCard> CollectionCards)> LoadAsync(
         string deckSource, string? commander, bool tableDeck, CancellationToken cancellationToken,
         IReadOnlyList<DeckEntry>? candidates = null, List<ScryfallCard>? deckFallbacks = null)
@@ -85,7 +85,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
 
         var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var resolved = new List<DeckCardEntry>();
-        var known = new List<DeckEntry>();
+        var known = new List<(DeckEntry Entry, string OfficialName)>();
         foreach (var entry in entries)
         {
             bool isCommander = IsBoard(entry, "commander");
@@ -118,7 +118,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
             }
             else
             {
-                known.Add(entry);
+                known.Add((entry, card.Name));
             }
 
             resolved.Add(new DeckCardEntry
