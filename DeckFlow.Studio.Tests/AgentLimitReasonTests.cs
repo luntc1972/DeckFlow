@@ -31,11 +31,9 @@ public sealed class AgentLimitReasonTests : BunitContext
         const string acceptReason = "No accepted revisions left in this run.";
         const string compareReason = "Observations are not allowed in this run.";
         var actions = Render<ProposalActions>(parameters => parameters
-            .Add(component => component.Accept, (true, false))
+            .Add(component => component.Accept, (true, false, acceptReason, null))
             .Add(component => component.Compare, (true, false))
-            .Add(component => component.AcceptLimitReason, acceptReason)
             .Add(component => component.CompareLimitReason, compareReason)
-            .Add(component => component.NoEligibleProposal, true)
             .Add(component => component.PrimaryHintOnly, true));
 
         var accept = AssertVisibleReason(actions, "Accept", acceptReason);

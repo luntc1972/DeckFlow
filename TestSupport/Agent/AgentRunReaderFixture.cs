@@ -128,9 +128,12 @@ internal sealed class AgentRunReaderFixture : IDisposable
     internal AgentRunStoreReader CreateReader(AgentRunRootVolume volume = AgentRunRootVolume.LocalFixedNtfs) =>
         new(Root, new Probe(volume), _clock);
 
+    internal AgentDeckRevision ImportAnalyzeVersion(IReadOnlyList<AgentCardQuantity> entries) =>
+        Value(_store.ImportAnalyzeVersion(RunId, entries, _names));
+
     internal AgentRevisionPreview Preview(IReadOnlyList<AgentCardQuantity>? adds = null,
-        IReadOnlyList<AgentCardQuantity>? removes = null, string? rationale = null) =>
-        Value(_workflow.Preview(RunId, new AgentRevisionChangeSet { BaseRevisionId = State.CurrentRevisionId, Adds = adds ?? [], Removes = removes ?? [] },
+        IReadOnlyList<AgentCardQuantity>? removes = null, string? rationale = null, Guid? baseRevisionId = null) =>
+        Value(_workflow.Preview(RunId, new AgentRevisionChangeSet { BaseRevisionId = baseRevisionId ?? State.CurrentRevisionId, Adds = adds ?? [], Removes = removes ?? [] },
             baselineEvidence: null, rationale: rationale));
 
     internal async Task<AgentRevisionPreview> PreviewAsync(IReadOnlyList<AgentCardQuantity>? adds = null,
@@ -177,12 +180,31 @@ internal sealed class AgentRunReaderFixture : IDisposable
 
     internal void WriteNullGoalRecord(string collection, Guid revisionId, int goalIndex)
     {
+        RewriteStatePayload(payload =>
+        {
+            var records = payload[collection] ??= new System.Text.Json.Nodes.JsonObject();
+            var goals = records[revisionId.ToString("D")] ??= new System.Text.Json.Nodes.JsonObject();
+            goals[goalIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)] = null;
+        });
+    }
+
+    internal void ReplacePreviewId(string previewId, string replacement)
+    {
+        RewriteStatePayload(payload =>
+        {
+            var previews = payload["revisionPreviews"]!.AsObject();
+            var hash = previews[previewId]!.GetValue<string>();
+            previews.Remove(previewId);
+            previews[replacement] = hash;
+        });
+    }
+
+    private void RewriteStatePayload(Action<System.Text.Json.Nodes.JsonNode> rewrite)
+    {
         var path = Path.Combine(RunDirectory, AgentRunStore.StateFileName);
         var envelope = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(path))!;
         var payload = envelope["payload"]!;
-        var records = payload[collection] ??= new System.Text.Json.Nodes.JsonObject();
-        var goals = records[revisionId.ToString("D")] ??= new System.Text.Json.Nodes.JsonObject();
-        goals[goalIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)] = null;
+        rewrite(payload);
         envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
         File.WriteAllText(path, envelope.ToJsonString());
     }

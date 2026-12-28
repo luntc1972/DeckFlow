@@ -1718,8 +1718,11 @@ public sealed partial class AgentWorkbench
         && Coordinator.GetSnapshot(snapshot.Run.RunId)?.Proposals is [{ PreviewId: var targetId, Status: AgentStoredProposalStatus.Pending }]
         && targetId == shownId;
 
-    private static bool CanShowDecisionControls(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal) =>
-        snapshot.Run.Mode != AgentMode.Analyze && proposal.Status == AgentStoredProposalStatus.Pending;
+    private bool CanShowDecisionControls(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal)
+    {
+        var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, null, null);
+        return accept.Visible || reject.Visible;
+    }
 
     private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot) =>
         snapshot.Proposals.FirstOrDefault(proposal => proposal is not null && proposal.PreviewId == _proposalId)

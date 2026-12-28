@@ -210,7 +210,39 @@ internal static class AgentProposalViewMapper
         var hasCompleteEvaluation = tradeOffs.Length == evaluation.TradeOffs?.Count
             && evaluationGates.Length == evaluation.Gates?.Count
             && goals.Length == evaluation.Goals?.Count && goals.All(row => row.Goal.EvidenceIds is not null);
-        var canAccept = hasCompleteEvaluation && AgentProposalAcceptance.CanAccept(evaluation, proposal.BaseRevisionId == current).Allowed;
+        var baseLabel = label(proposal.BaseRevisionId);
+        var acceptanceEvaluation = hasCompleteEvaluation ? evaluation : evaluation with
+        {
+            Gates = evaluationGates.Select(row => row.Gate).ToArray(),
+            Goals = goals.Select(row => row.Goal).ToArray()
+        };
+        var (canAccept, acceptanceReason) = AgentProposalAcceptance.CanAccept(acceptanceEvaluation, proposal.BaseRevisionId == current);
+        var policyReason = acceptanceReason switch
+        {
+            AgentProposalAcceptanceReason.StaleBase =>
+                $"This proposal was made against {baseLabel}. The run is now at {label(current)}.",
+            _ when !hasCompleteEvaluation => "The proposal evaluation is incomplete.",
+            AgentProposalAcceptanceReason.DecisionNotAccepted => string.IsNullOrWhiteSpace(evaluation.Reason)
+                ? "The proposal evaluation was not accepted." : evaluation.Reason,
+            _ => null
+        };
+        var countParts = new List<(string Text, string? RowId)>();
+        AddCount(evaluationGates.Where(row => row.Gate.Status == AgentEvaluationGateStatus.Failed)
+            .Select(row => RowId("gate", row.Index)).ToArray(), "failed gate");
+        AddCount(evaluationGates.Where(row => row.Gate.Status == AgentEvaluationGateStatus.Unknown)
+            .Select(row => RowId("gate", row.Index)).ToArray(), "unknown gate");
+        AddCount(goals.Where(row => row.Goal.Status == AgentGoalEvaluationStatus.Unknown)
+            .Select(row => RowId("goal", row.Index)).ToArray(), "unknown goal");
+
+        void AddCount(string?[] rowIds, string label)
+        {
+            if (rowIds.Length > 0)
+            {
+                var text = FormattableString.Invariant($"{rowIds.Length} {label}{(rowIds.Length == 1 ? "" : "s")}");
+                countParts.Add((text, rowIds[0]));
+            }
+        }
+
         var gateStatus = !hasCompleteEvaluation ? AgentDisplayStatus.Unknown
             : gates.Any(gate => gate.Status == AgentDisplayStatus.Fail) ? AgentDisplayStatus.Fail
             : gates.Count(gate => gate.Status == AgentDisplayStatus.Pass) > 0
@@ -220,7 +252,7 @@ internal static class AgentProposalViewMapper
         return new(proposal.PreviewId.Value ?? "", proposal.BaseRevisionId.ToString(),
             proposal.CandidateRevisionId.ToString(), MapChanges(source.Changes.Adds, source.CardNames),
             MapChanges(source.Changes.Removes, source.CardNames),
-            source.Status == AgentStoredProposalStatus.Pending && canAccept, proposal.BaseRevisionId != current, gateStatus, proposal.Rationale ?? "")
+            source.Status == AgentStoredProposalStatus.Pending && hasCompleteEvaluation && canAccept, proposal.BaseRevisionId != current, gateStatus, proposal.Rationale ?? "")
         {
             BlobHash = source.BlobHash,
             Status = source.Status,
@@ -231,7 +263,11 @@ internal static class AgentProposalViewMapper
             GoalsMetAfter = measuredGoals.Count(row => AgentEvaluationPolicy.IsReportedMet(row.Goal)),
             GoalsMeasured = measuredGoals.Length,
             GoalsNotKnownBefore = before.Count(met => met is null),
-            BaseRevisionLabel = label(proposal.BaseRevisionId),
+            BaseRevisionLabel = baseLabel,
+            EvaluationCountsBlock = countParts.Count == 0 ? null
+                : new(AgentAcceptBlock.CountsPrefix + string.Join(", ", countParts.Select(part => part.Text)) + ".",
+                    previewId is null ? [] : countParts),
+            AcceptancePolicyBlock = policyReason is null ? null : new(policyReason, []),
             CandidateRevisionLabel = label(proposal.CandidateRevisionId),
             Goals = measuredGoals.Select(row => MapGoal(row.Goal) with
             {

@@ -31,29 +31,27 @@
                         aria-describedby="@RejectDescription" @onclick="RevealReject">Reject…</button>
             }
         }
-        @if (!Analyze && Accept.Visible)
+        @if (Accept.Visible)
         {
-            <button type="button" class="btn btn-primary decision-accept" disabled="@(!Accept.Enabled)" aria-describedby="@Description(Accept, primary: true)" @onclick="OnAccept">Accept</button>
+            <div>
+                @if (!Accept.Enabled && Accept.Reason is { } reason)
+                {
+                    <AcceptBlockLine Id="@_acceptHintId" Sentence="@reason" Links="Accept.Links" />
+                }
+                <button type="button" class="btn btn-primary decision-accept" disabled="@(!Accept.Enabled)" aria-describedby="@(Accept.Enabled ? null : _acceptHintId)" @onclick="OnAccept">Accept</button>
+            </div>
         }
     </div>
 </div>
-@if (!Analyze && Accept.Visible && !Accept.Enabled)
-{
-    <DisabledControlHint Id="@_acceptHintId" Text="@(AcceptLimitReason ?? DecisionTargetReason ?? (NoEligibleProposal ? "No proposal is eligible to accept." : DisabledReason))" />
-}
 @if (Explanation.Visible && !Explanation.Enabled)
 {
     <span id="@_explanationHintId" class="@(PrimaryHintOnly ? "visually-hidden" : "workbench-meta")">@(ExplanationReason ?? DisabledReason)</span>
 }
-@if (Reject.Visible && !Reject.Enabled && RejectUnavailableReason is not null)
+@if (Reject.Visible && !Reject.Enabled && !ShareDecisionReason)
 {
-    <DisabledControlHint Id="@_decisionHintId" Text="@RejectUnavailableReason" />
+    <DisabledControlHint Id="@_decisionHintId" Text="@Reject.Reason" />
 }
-else if (DecisionTargetReason is not null && Reject.Visible && !Reject.Enabled)
-{
-    <span id="@_decisionHintId" class="@(!Analyze && Accept.Visible ? "visually-hidden" : "workbench-meta")">@DecisionTargetReason</span>
-}
-@if ((Reject.Visible && !Reject.Enabled && RejectUnavailableReason is null && DecisionTargetReason is null) || (Compare.Visible && !Compare.Enabled && VisibleCompareLimitReason is null)
+@if ((Compare.Visible && !Compare.Enabled && VisibleCompareLimitReason is null)
     || (Observe.Visible && !Observe.Enabled && VisibleObserveLimitReason is null))
 {
     <span id="@_hintId" class="@(PrimaryHintOnly ? "visually-hidden" : "workbench-meta")">@DisabledReason</span>
@@ -62,16 +60,15 @@ else if (DecisionTargetReason is not null && Reject.Visible && !Reject.Enabled)
 <DisabledControlHint Id="@ObserveLimitHintId" Text="@(ObserveLimitHintId == CompareLimitHintId ? null : VisibleObserveLimitReason)" />
 @if (_rejectOpen && Reject.Enabled && string.IsNullOrWhiteSpace(_reason))
 {
-    <span id="@_rejectHintId" class="visually-hidden">Enter a rejection reason.</span>
+    <DisabledControlHint Id="@_rejectHintId" Text="Enter a rejection reason." />
 }
 
 @code {
-    /// <summary>Whether the proposal is a saved Analyze alternative.</summary>
-    [Parameter] public bool Analyze { get; init; }
     /// <summary>Page-supplied availability for acceptance.</summary>
-    [Parameter] public (bool Visible, bool Enabled) Accept { get; init; }
+    [Parameter] public (bool Visible, bool Enabled, string? Reason, IReadOnlyList<(string Text, string? RowId)>? Links)
+        Accept { get; init; }
     /// <summary>Page-supplied availability for rejection.</summary>
-    [Parameter] public (bool Visible, bool Enabled) Reject { get; init; }
+    [Parameter] public (bool Visible, bool Enabled, string? Reason) Reject { get; init; }
     /// <summary>Page-supplied availability for comparison.</summary>
     [Parameter] public (bool Visible, bool Enabled) Compare { get; init; }
     /// <summary>Page-supplied availability for an explanation.</summary>
@@ -91,23 +88,11 @@ else if (DecisionTargetReason is not null && Reject.Visible && !Reject.Enabled)
     /// <summary>Explains why proposal review actions are unavailable.</summary>
     [Parameter] public string DisabledReason { get; init; } = "Action unavailable for this proposal.";
 
-    /// <summary>Explains why the displayed proposal cannot be accepted or rejected.</summary>
-    [Parameter] public string? DecisionTargetReason { get; init; }
-
-    /// <summary>Explains why the run cannot dispatch a rejection.</summary>
-    [Parameter] public string? RejectUnavailableReason { get; init; }
-
     /// <summary>Explains why an explanation cannot be requested.</summary>
     [Parameter] public string? ExplanationReason { get; init; }
 
-    /// <summary>Whether a connected run has no proposal eligible for acceptance.</summary>
-    [Parameter] public bool NoEligibleProposal { get; init; }
-
     /// <summary>Whether only the primary action's disabled reason is visible.</summary>
     [Parameter] public bool PrimaryHintOnly { get; init; }
-
-    /// <summary>Explains which run limit prevents accepting the proposal.</summary>
-    [Parameter] public string? AcceptLimitReason { get; init; }
 
     /// <summary>Explains which run limit prevents comparing the proposal.</summary>
     [Parameter] public string? CompareLimitReason { get; init; }
@@ -127,10 +112,13 @@ else if (DecisionTargetReason is not null && Reject.Visible && !Reject.Enabled)
     private string _decisionHintId => $"{_hintId}-decision";
     private string _rejectHintId => $"{_hintId}-reject";
 
-    private string? RejectDescription => Description(Reject, hintId: (RejectUnavailableReason ?? DecisionTargetReason) is null ? null : _decisionHintId);
+    private bool ShareDecisionReason => Accept.Visible && !Accept.Enabled && Accept.Reason is not null
+        && Accept.Reason == Reject.Reason && Accept.Links?.Any(link => link.RowId is not null) != true;
 
-    private string? Description((bool Visible, bool Enabled) action, bool primary = false, string? hintId = null) =>
-        action.Enabled ? null : hintId ?? (primary ? _acceptHintId : _hintId);
+    private string? RejectDescription => Reject.Enabled ? null : ShareDecisionReason ? _acceptHintId : _decisionHintId;
+
+    private string? Description((bool Visible, bool Enabled) action, string? hintId = null) =>
+        action.Enabled ? null : hintId ?? _hintId;
 
     private string _rejectReasonId => $"{_hintId}-reason";
     private ElementReference _reasonInput;

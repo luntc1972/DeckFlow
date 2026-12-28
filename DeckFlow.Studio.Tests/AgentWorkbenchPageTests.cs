@@ -3523,7 +3523,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         var page = OpenRun("sample-tune");
         ClickAndWait(FindProposalsButton(page));
-        Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
+        AssertLimitHint(page, "Accept", "Not connected to the agent");
         Assert.True(FindButton(page, "Finish run").HasAttribute("disabled"));
     }
 
@@ -3674,7 +3674,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains(stale ? "Stale preview" : "Unknown goal preview", page.Find("#workbench-stage").TextContent);
         var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
         Assert.Equal(stale, Assert.Single(snapshot.Proposals).IsStale);
-        Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
+        AssertLimitHint(page, "Accept", stale ? StaleProposalReason(page, snapshot) : "Accept is off: 1 unknown goal.");
         Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
     }
 
@@ -3706,7 +3706,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(agent.RunId.ToString());
         ClickAndWait(FindProposalsButton(page));
 
-        Assert.True(FindButton(page, "Accept").HasAttribute("disabled"));
+        AssertLimitHint(page, "Accept", gate switch
+        {
+            AgentEvaluationGateStatus.Failed => "Accept is off: 1 failed gate.",
+            AgentEvaluationGateStatus.Unknown => "Accept is off: 1 unknown gate.",
+            _ => "Review required"
+        });
         Assert.Contains("Required gate", page.Find("#workbench-stage").TextContent);
     }
 
@@ -4781,7 +4786,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         AssertHint(page, "Request explanation");
         var reasons = page.FindAll(".stage-actions button[disabled][aria-describedby]")
             .Where(button => button.Closest("[hidden]") is null)
-            .Select(button => page.Find($"#{button.GetAttribute("aria-describedby")}")).Distinct();
+            .Select(button => page.Find($"#{button.GetAttribute("aria-describedby")}")).DistinctBy(hint => hint.Id);
         Assert.Equal("Not connected to the agent",
             Assert.Single(reasons, hint => !hint.ClassList.Contains("visually-hidden")).TextContent.Trim());
 
@@ -5893,7 +5898,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         if (!spent)
         {
             Assert.Equal("Action unavailable for this proposal.", DescribeButton(page, "Compare").TextContent.Trim());
-            AssertLimitHint(page, "Accept", "No proposal is eligible to accept.");
+            AssertLimitHint(page, "Accept", StaleProposalReason(page,
+                Services.GetRequiredService<AgentWorkbenchCoordinator>().GetSnapshot(agent.RunId.ToString())!));
             Assert.Contains("visually-hidden", DescribeButton(page, "Compare").ClassList);
             Assert.False(FindButton(page, "Request more observations").HasAttribute("disabled"));
             return;
@@ -6106,7 +6112,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
         ClickAndWait(FindProposalsButton(page));
-        AssertLimitHint(page, "Accept", "No proposal is eligible to accept.");
+        AssertLimitHint(page, "Accept", StaleProposalReason(page,
+            Services.GetRequiredService<AgentWorkbenchCoordinator>().GetSnapshot(agent.RunId.ToString())!));
 
         await page.InvokeAsync(() => clock.Advance(delay));
 
@@ -6293,6 +6300,13 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Same(draft, session.Draft?.Fields);
         Assert.Empty(library.FindAll(".run-limit-banner"));
         Assert.DoesNotContain("The deadline passed at", library.Markup);
+    }
+
+    private static string StaleProposalReason(IRenderedComponent<AgentWorkbench> page,
+        DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot snapshot)
+    {
+        var proposal = Assert.Single(page.FindComponents<ProposalCard>()).Instance.Proposal;
+        return $"This proposal was made against {proposal.BaseRevisionLabel}. The run is now at {snapshot.Run.CurrentRevisionLabel}.";
     }
 
     private static string AssertLimitHint(IRenderedComponent<AgentWorkbench> page, string label, string text)

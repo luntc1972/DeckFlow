@@ -80,6 +80,12 @@ public sealed record AgentWorkbenchProposal(
     /// <summary>The strategic goals with an unknown result, without their judgment text.</summary>
     public IReadOnlyList<AgentEvaluationRow> UnknownStrategicGoals { get; init; } = [];
 
+    /// <summary>The failed and unknown evaluation rows that take precedence over other blocks.</summary>
+    internal AgentAcceptBlock? EvaluationCountsBlock { get; init; }
+
+    /// <summary>The acceptance policy's stale-base or evaluation block.</summary>
+    internal AgentAcceptBlock? AcceptancePolicyBlock { get; init; }
+
     /// <summary>The trade-offs.</summary>
     public IReadOnlyList<string> TradeOffs { get; init; } = [];
 

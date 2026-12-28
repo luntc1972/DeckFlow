@@ -11,7 +11,9 @@ using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using static DeckFlow.Core.Tests.Agent.AgentRunReaderFixture;
 
 namespace DeckFlow.Studio.Tests;
@@ -78,21 +80,221 @@ public sealed class AgentProposalReviewTests : BunitContext
         Assert.Contains($"Superseded by {label}", Entry(page, sibling.Id).TextContent);
     }
 
-    /// <summary>Opening a superseded sibling does not render decision buttons.</summary>
-    [Fact]
-    public async Task List_SiblingOpened_HasNoAcceptAndNoReject()
+    /// <summary>Names the accepted revision when opening a superseded sibling, including after finish.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SupersededProposal_OpenCard_NamesAcceptedRevisionAndHasNoControls(bool finished)
     {
         using var run = CreateRun();
         var accepted = Store(run, Second);
         var sibling = Store(run, Third);
-        run.Apply(accepted);
-        using var page = Open(run);
+        var acceptedRevision = run.Apply(accepted).CurrentRevisionId;
+        if (finished)
+        {
+            Assert.Null(run.Store.Finish(run.RunId, acceptedRevision).Error);
+        }
 
-        await Entry(page, sibling.Id).ClickAsync(new MouseEventArgs());
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+        var label = Snapshot(run).Run.CurrentRevisionLabel;
+        Assert.False(string.IsNullOrWhiteSpace(label));
+
+        await page.InvokeAsync(() => Entry(page, sibling.Id).ClickAsync(new MouseEventArgs()));
 
         Assert.Equal(sibling.Id, OpenCard(page).PreviewId);
-        Assert.Empty(page.FindAll(".decision-accept"));
-        Assert.Empty(page.FindAll(".decision-reject"));
+        AssertDecisionState(page, $"Superseded by {label}. The run moved to that revision.");
+    }
+
+    /// <summary>Shows a stored acceptance in the open review.</summary>
+    [Fact]
+    public async Task AppliedElsewhere_OpenCard_ShowsStateInsteadOfControls()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        run.Apply(proposal);
+        await CheckFeedAsync(page);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertDecisionState(page, $"Already accepted at {StoredDecisionTime(run)}.");
+    }
+
+    /// <summary>Displays a recorded decision in the page clock's local zone.</summary>
+    [Fact]
+    public async Task Decision_NonUtcLocalZone_ShowsLocalDecisionTime()
+    {
+        _clock.Zone = TimeZoneInfo.CreateCustomTimeZone("Review test UTC+05:30", TimeSpan.FromMinutes(330),
+            "Review test zone", "Review test zone");
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        run.Apply(proposal);
+        await CheckFeedAsync(page);
+
+        var recordedAt = Assert.Single(run.State.Decisions).RecordedAt;
+        var localTime = TimeZoneInfo.ConvertTime(recordedAt, _clock.Zone)
+            .ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        AssertDecisionState(page, $"Already accepted at {localTime}.");
+    }
+
+    /// <summary>Shows the owner's recorded rejection in the open review.</summary>
+    [Fact]
+    public async Task RejectedElsewhere_OpenCard_ShowsReasonInsteadOfControls()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        run.Reject(proposal.Id, OwnerReason);
+        await CheckFeedAsync(page);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertDecisionState(page, $"Already rejected at {StoredDecisionTime(run)}: {OwnerReason}");
+    }
+
+    /// <summary>Attributes an externally recorded refusal to the store.</summary>
+    [Fact]
+    public async Task RefusedByStore_OpenCard_DoesNotNameTheOwner()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        Assert.Equal(AgentErrorCode.DeadlineExpired, RefuseApply(run, proposal));
+        await CheckFeedAsync(page);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertDecisionState(page, $"The run store refused this proposal at {StoredDecisionTime(run)}: {StoreReason}");
+    }
+
+    /// <summary>Replaces both controls after the store records a rejection during Apply.</summary>
+    [Fact]
+    public async Task Accept_StoreRecordsItsOwnRejection_ReplacesControlsWithItsReason()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var agent = Connect(run);
+        using var page = OpenReview(run.RunId);
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(proposal.Id, id.Value);
+            Assert.Equal(AgentErrorCode.DeadlineExpired, RefuseApply(run, proposal));
+            return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Refused"));
+        };
+
+        Assert.False(page.Find(".decision-accept").HasAttribute("disabled"));
+        Assert.Empty(page.FindAll(".proposal-decision-state"));
+        await ClickDecisionAsync(page, ".decision-accept");
+
+        Assert.Equal(AgentErrorCode.DeadlineExpired, Assert.Single(run.State.Decisions).RefusalCode);
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertDecisionState(page, $"The run store refused this proposal at {StoredDecisionTime(run)}: {StoreReason}");
+    }
+
+    /// <summary>Shows a rejection whose stored origin cannot be determined.</summary>
+    [Fact]
+    public async Task RejectedWithUnknownOrigin_OpenCard_NamesNobody()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        run.Reject(proposal.Id, UnknownReason);
+        await CheckFeedAsync(page);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertDecisionState(page,
+            $"Already rejected at {StoredDecisionTime(run)}: {UnknownReason} The run file does not say who rejected it.");
+    }
+
+    /// <summary>Shows the result of a successful decision when its record cannot be read.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DecidedWithoutRecord_OpenCard_ShowsStateWithoutTimeOrReason(bool apply)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var agent = Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        Task<AgentWorkbenchResult> Decide(AgentPreviewId id, AgentWorkbenchOperationContext context)
+        {
+            Assert.Equal(proposal.Id, id.Value);
+            if (apply)
+            {
+                run.Apply(proposal);
+            }
+            else
+            {
+                run.Reject(proposal.Id, OwnerReason);
+            }
+
+            File.WriteAllText(Path.Combine(run.RunDirectory, "state.json"), "{");
+            agent.StatusMissing = true;
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Decided"));
+        }
+
+        agent.ApplyOverride = (_, id, context, _) => Decide(id, context);
+        agent.RejectOverride = (request, context, _) => Decide(request.PreviewId, context);
+
+        if (apply)
+        {
+            await ClickDecisionAsync(page, ".decision-accept");
+        }
+        else
+        {
+            await ClickDecisionAsync(page, ".decision-reject");
+            await page.InvokeAsync(() => page.Find("input[maxlength='2048']").Input(OwnerReason));
+            await ClickDecisionAsync(page, ".decision-reject");
+        }
+
+        var open = OpenCard(page);
+        Assert.Equal(proposal.Id, open.PreviewId);
+        Assert.Null(open.DecisionOutcome);
+        AssertDecisionState(page, apply ? "Already accepted." : "Already rejected.");
+    }
+
+    /// <summary>Explains why an undecided proposal became superseded on finishing its run.</summary>
+    [Fact]
+    public void SupersededByFinishedRun_OpenCard_SaysRunIsFinished()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        Assert.Null(run.Store.Finish(run.RunId, run.Initial.RevisionId).Error);
+        Assert.DoesNotContain(run.State.Decisions, decision => decision.Operation == AgentOperation.Apply);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertDecisionState(page, "Superseded. The run is finished.");
+    }
+
+    /// <summary>Explains why proposals on either Analyze base have no decision controls.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnalyzeRun_OpenCard_SaysItCannotBeDecidedHere(bool imported)
+    {
+        using var run = CreateRun(AgentMode.Analyze);
+        var revision = imported ? run.ImportAnalyzeVersion(Deck(100, Card(Second))) : run.Initial;
+        var proposal = run.Preview(adds: [Card(Third)], removes: [Card(imported ? Second : First)],
+            baseRevisionId: revision.RevisionId);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        var open = OpenCard(page);
+        Assert.Equal(proposal.Id, open.PreviewId);
+        Assert.Equal(imported ? AgentStoredProposalStatus.Superseded : AgentStoredProposalStatus.Pending, open.Status);
+        AssertDecisionState(page, "This is an Analyze run. Its alternatives cannot be accepted or rejected here.");
     }
 
     /// <summary>Displays every alternative even when the round exceeds the limit.</summary>
@@ -747,6 +949,702 @@ public sealed class AgentProposalReviewTests : BunitContext
         Assert.Equal($"Accepted at {time}: In: none. Out: none.", line.Find(".last-decision").TextContent);
     }
 
+    private const string FailedGateReason = "Accept is off: 1 failed gate.";
+    private const string UnknownGoalReason = "Accept is off: 1 unknown goal.";
+    private const string FailedGateAndGoalReason = "Accept is off: 1 failed gate, 1 unknown goal.";
+    private const string LimitReason = "No accepted revisions left in this run.";
+    private const string DeadlineReason = "The deadline passed at 00:00.";
+    private const string FinishedReason = "This run is already finished.";
+    private const string SampleReason = "Not connected to the agent";
+    private const string TargetReason = "This proposal is not the current decision target.";
+    private const string ChangedReason = "The run changed or is not loaded. Refresh the page data.";
+    private const string InFlightReason = "Another decision for this run is still running.";
+    private const string EvaluationReason = "Review required";
+
+    /// <summary>Explains both evaluation blocks in the line immediately above Accept.</summary>
+    [Fact]
+    public async Task Accept_FailedGateAndUnknownGoal_ShowsOneLineWithCountsAndLinks()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Failed, unknownGoal: true));
+        using var page = OpenReview(agent.RunId.ToString());
+
+        var line = AssertDecisionHint(page, ".decision-accept", FailedGateAndGoalReason);
+        Assert.Equal(line.Id, page.Find(".decision-accept").PreviousElementSibling?.Id);
+        Assert.Equal(new[] { "1 failed gate", "1 unknown goal" }, line.QuerySelectorAll("a").Select(link => link.TextContent));
+    }
+
+    /// <summary>Keeps rejection available when an unknown gate blocks acceptance.</summary>
+    [Fact]
+    public async Task Accept_UnknownGateOnly_IsDisabledAndRejectStaysAvailable()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Unknown));
+        using var page = OpenReview(agent.RunId.ToString());
+
+        AssertDecisionHint(page, ".decision-accept", "Accept is off: 1 unknown gate.");
+        AssertDecisionHint(page, ".decision-reject", null);
+    }
+
+    /// <summary>Links an unknown strategic goal to the focusable row in the unknowns section.</summary>
+    [Fact]
+    public async Task Accept_UnknownStrategicGoalOnly_CountsItAndLinksToItsRow()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(unknownGoal: true, strategic: true));
+        using var page = OpenReview(agent.RunId.ToString());
+
+        var id = Assert.Single(OpenCard(page).UnknownStrategicGoals).RowId;
+        Assert.NotNull(id);
+        var line = AssertDecisionHint(page, ".decision-accept", UnknownGoalReason);
+        Assert.EndsWith($"#{id}", Assert.Single(line.QuerySelectorAll("a")).GetAttribute("href"));
+        Assert.Equal("-1", page.Find($"#{id}").GetAttribute("tabindex"));
+    }
+
+    /// <summary>Checks that every link resolves to exactly one focusable row.</summary>
+    [Fact]
+    public async Task Accept_BlockLinks_TargetFocusableRows()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Failed, unknownGoal: true));
+        using var page = OpenReview(agent.RunId.ToString());
+
+        var line = AssertDecisionHint(page, ".decision-accept", FailedGateAndGoalReason);
+        Assert.Equal(2, line.QuerySelectorAll("a").Length);
+        foreach (var link in line.QuerySelectorAll("a"))
+        {
+            var target = Assert.Single(page.FindAll("#" + LinkDestination(link).Fragment.TrimStart('#')));
+            Assert.Equal("-1", target.GetAttribute("tabindex"));
+        }
+    }
+
+    /// <summary>Requests row focus on count-link activation while preserving the fragment URL.</summary>
+    [Theory]
+    [InlineData("available")]
+    [InlineData("failed")]
+    [InlineData("disconnected")]
+    public async Task Accept_BlockLinkActivated_RequestsRowFocusAndRetainsHref(string interop)
+    {
+        const string identifier = "studioVisibility.focusRow";
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Failed, unknownGoal: true));
+        var focus = JSInterop.SetupVoid(identifier, _ => true);
+        switch (interop)
+        {
+            case "failed":
+                focus.SetException(new JSException("Focus script unavailable."));
+                break;
+            case "disconnected":
+                focus.SetException(new JSDisconnectedException("The circuit disconnected."));
+                break;
+            default:
+                focus.SetVoidResult();
+                break;
+        }
+
+        var runId = agent.RunId.ToString();
+        using var page = OpenReview(runId);
+        const string selector = ".stage-actions .disabled-control-hint a";
+        var links = page.FindAll(selector);
+        Assert.Equal(2, links.Count);
+        var rowIds = links.Select(link => LinkDestination(link).Fragment[1..]).ToArray();
+        for (var index = 0; index < rowIds.Length; index++)
+        {
+            var href = $"agent-workbench?run={runId}#{rowIds[index]}";
+            Assert.Equal(href, page.FindAll(selector)[index].GetAttribute("href"));
+            var linkIndex = index;
+            await page.InvokeAsync(() => page.FindAll(selector)[linkIndex].ClickAsync(new MouseEventArgs()));
+            Assert.Equal(href, page.FindAll(selector)[index].GetAttribute("href"));
+        }
+
+        Assert.Equal(rowIds, JSInterop.Invocations[identifier].Select(invocation =>
+            Assert.IsType<string>(Assert.Single(invocation.Arguments))));
+    }
+
+    /// <summary>Uses plural wording and links to the first row of each kind.</summary>
+    [Fact]
+    public async Task Accept_RepeatedEvaluationBlocks_PluralizesCountsAndLinksToFirstRows()
+    {
+        using var run = CreateRun();
+        var failed = ReviewEvaluation(AgentEvaluationGateStatus.Failed, unknownGoal: true);
+        var unknown = ReviewEvaluation(AgentEvaluationGateStatus.Unknown);
+        var goal = Assert.Single(failed.Goals);
+        var evaluation = failed with
+        {
+            Gates = [.. failed.Gates, .. failed.Gates, .. unknown.Gates, .. unknown.Gates],
+            Goals = [goal, goal with { GoalIndex = 1 }]
+        };
+        var agent = await SeedReviewAsync(run, evaluation);
+        using var page = OpenReview(agent.RunId.ToString());
+
+        var line = AssertDecisionHint(page, ".decision-accept", "Accept is off: 2 failed gates, 2 unknown gates, 2 unknown goals.");
+        var proposal = OpenCard(page);
+        Assert.Equal(new[] { $"#{proposal.Gates[0].RowId}", $"#{proposal.Gates[2].RowId}", $"#{proposal.Goals[0].RowId}" },
+            line.QuerySelectorAll("a").Select(link => LinkDestination(link).Fragment));
+    }
+
+    /// <summary>Preserves the active run URL when replacing a row fragment.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Accept_BlockLinks_KeepTheRunAndReplaceTheFragment(bool hasFragment)
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Failed, unknownGoal: true));
+        var runId = agent.RunId.ToString();
+        var fragment = "";
+        if (hasFragment)
+        {
+            using var first = OpenReview(runId);
+            var line = AssertDecisionHint(first, ".decision-accept", FailedGateAndGoalReason);
+            fragment = LinkDestination(line.QuerySelectorAll("a")[0]).Fragment;
+        }
+
+        using var page = OpenReview(runId, fragment);
+        var links = AssertDecisionHint(page, ".decision-accept", FailedGateAndGoalReason).QuerySelectorAll("a");
+        Assert.Equal(2, links.Length);
+        Assert.All(links, link =>
+        {
+            var destination = LinkDestination(link);
+            Assert.Equal("/agent-workbench", destination.AbsolutePath);
+            Assert.Equal($"?run={runId}", destination.Query);
+            Assert.Equal(1, link.GetAttribute("href")!.Count(character => character == '#'));
+        });
+        if (hasFragment)
+        {
+            Assert.Equal(fragment, LinkDestination(links[0]).Fragment);
+            Assert.NotEqual(fragment, LinkDestination(links[1]).Fragment);
+        }
+    }
+
+    /// <summary>Gives a failed gate precedence over a spent revision budget.</summary>
+    [Fact]
+    public async Task Accept_FailedGateAndLimitReached_ShowsTheCounts()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Failed));
+        agent.ReportedBudget = SpentRevisions();
+        using var page = OpenReview(agent.RunId.ToString());
+
+        AssertDecisionHint(page, ".decision-accept", FailedGateReason);
+        AssertDecisionHint(page, ".decision-reject", null);
+    }
+
+    /// <summary>Gives acceptance and rejection their respective reasons on a disconnected run.</summary>
+    [Fact]
+    public void Accept_FailedGateAndNotConnected_ShowsTheCounts()
+    {
+        using var run = CreateRunWithHardGoal();
+        run.Evaluate(run.Preview(adds: [Card(Second)], removes: [Card(First)]), 60, 40, observedAt: _clock.GetUtcNow());
+        Connect(run, connected: false);
+        using var page = OpenReview(run.RunId);
+
+        AssertDecisionHint(page, ".decision-accept", FailedGateReason);
+        AssertDecisionHint(page, ".decision-reject", AgentWorkbenchMessages.AgentSessionOnly);
+    }
+
+    /// <summary>Gives a failed gate precedence over a stale base.</summary>
+    [Fact]
+    public async Task Accept_FailedGateOnStaleBase_ShowsTheCounts()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Failed), stale: true);
+        using var page = OpenReview(agent.RunId.ToString());
+
+        Assert.True(OpenCard(page).IsStale);
+        AssertDecisionHint(page, ".decision-accept", FailedGateReason);
+        AssertDecisionHint(page, ".decision-reject", null);
+    }
+
+    /// <summary>Uses the evaluation reason after the counts and run checks pass.</summary>
+    [Fact]
+    public async Task Accept_EvaluationNotAccepted_ShowsEvaluationReason()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(accepted: false));
+        using var page = OpenReview(agent.RunId.ToString());
+
+        AssertDecisionHint(page, ".decision-accept", EvaluationReason);
+        AssertDecisionHint(page, ".decision-reject", null);
+    }
+
+    /// <summary>Explains a spent revision budget for an otherwise eligible proposal.</summary>
+    [Fact]
+    public async Task Accept_LimitReached_ShowsLimitReason()
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation());
+        agent.ReportedBudget = SpentRevisions();
+        using var page = OpenReview(agent.RunId.ToString());
+
+        AssertDecisionHint(page, ".decision-accept", LimitReason);
+    }
+
+    /// <summary>Keeps rejection available when acceptance reaches its budget or deadline.</summary>
+    [Theory]
+    [InlineData(false, LimitReason)]
+    [InlineData(true, DeadlineReason)]
+    public async Task Reject_LimitReached_StaysAvailable(bool deadline, string reason)
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation());
+        if (deadline)
+        {
+            agent.Deadline = _clock.GetUtcNow();
+        }
+        else
+        {
+            agent.ReportedBudget = SpentRevisions();
+        }
+
+        using var page = OpenReview(agent.RunId.ToString());
+        AssertDecisionHint(page, ".decision-accept", reason);
+        AssertDecisionHint(page, ".decision-reject", null);
+    }
+
+    /// <summary>Explains why a pending Build proposal has no decision controls.</summary>
+    [Fact]
+    public void BuildRun_OpenPendingCard_SaysItCannotBeDecidedHere()
+    {
+        using var run = CreateRun(AgentMode.Build);
+        var stored = run.Preview(removes: [Card(First)]);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        var proposal = OpenCard(page);
+        Assert.Equal(stored.Id, proposal.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status);
+        AssertDecisionState(page, "This is a Build run. Its proposals cannot be accepted or rejected here.");
+        Assert.Empty(page.FindComponents<AcceptBlockLine>());
+    }
+
+    /// <summary>Shows the stored acceptance when a Build proposal was applied elsewhere.</summary>
+    [Fact]
+    public async Task BuildRun_OpenAppliedCard_ShowsStoredAcceptance()
+    {
+        using var run = new AgentRunReaderFixture(Deck(98, Card(First)), AgentMode.Build, startTime: _clock.GetUtcNow());
+        var stored = run.Preview(adds: [Card(Second)]);
+        Connect(run);
+        using var page = OpenReview(run.RunId);
+
+        run.Apply(stored);
+        await CheckFeedAsync(page);
+
+        var proposal = OpenCard(page);
+        Assert.Equal(stored.Id, proposal.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Applied, proposal.Status);
+        AssertDecisionState(page, $"Already accepted at {StoredDecisionTime(run)}.");
+    }
+
+    /// <summary>Checks decision availability against the dispatch guard in each run mode.</summary>
+    [Theory]
+    [InlineData(AgentMode.Trim)]
+    [InlineData(AgentMode.Tune)]
+    [InlineData(AgentMode.Build)]
+    [InlineData(AgentMode.Analyze)]
+    public async Task Decision_EachRunMode_EnabledControlsPassDispatchGuard(AgentMode mode)
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        Connect(run);
+        var loaded = await Coordinator.LoadAsync(run.RunId);
+        Assert.NotNull(loaded);
+        var snapshot = loaded with { Run = loaded.Run with { Mode = mode } };
+        var proposal = Assert.Single(snapshot.Proposals);
+        var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, Coordinator.GetLimitState(snapshot), null);
+
+        Assert.Equal(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply, null), accept.Enabled);
+        Assert.Equal(mode != AgentMode.Analyze && Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Reject, null),
+            reject.Enabled);
+        Assert.Equal(mode is AgentMode.Trim or AgentMode.Tune, accept.Visible);
+        Assert.Equal(accept.Visible, reject.Visible);
+        Assert.Equal(accept.Visible, accept.Enabled);
+        Assert.Equal(reject.Visible, reject.Enabled);
+    }
+
+    /// <summary>Refuses to dispatch decisions with a malformed proposal ID.</summary>
+    [Fact]
+    public async Task DecisionDispatch_InvalidPreviewId_RefusesBothDecisions()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        var agent = Connect(run);
+        var snapshot = await Coordinator.LoadAsync(run.RunId);
+        Assert.NotNull(snapshot);
+        Assert.True(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply));
+        Assert.True(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Reject));
+        var proposal = Assert.Single(snapshot.Proposals);
+        var invalid = snapshot with { Proposals = [proposal with { PreviewId = "invalid preview id" }] };
+        agent.ApplyOverride = (_, _, _, _) => throw new InvalidOperationException("The proposal service received an invalid Apply.");
+        agent.RejectOverride = (_, _, _) => throw new InvalidOperationException("The proposal service received an invalid Reject.");
+
+        Assert.Equal("This action is unavailable.", await Coordinator.AcceptAsync(invalid));
+        Assert.Equal("This action is unavailable.", await Coordinator.RejectAsync(invalid, "Review required"));
+    }
+
+    /// <summary>Explains incomplete evaluations and rejected evaluations without a reason.</summary>
+    [Theory]
+    [InlineData(true, "The proposal evaluation is incomplete.")]
+    [InlineData(false, "The proposal evaluation was not accepted.")]
+    public async Task Accept_IncompleteOrBlankEvaluation_ShowsPolicyReason(bool incomplete, string reason)
+    {
+        using var run = CreateRun();
+        var evaluation = incomplete
+            ? ReviewEvaluation() with { TradeOffs = null! }
+            : ReviewEvaluation(accepted: false) with { Reason = " " };
+        var agent = await SeedReviewAsync(run, evaluation);
+        using var page = OpenReview(agent.RunId.ToString());
+
+        AssertDecisionHints(page, reason, null);
+    }
+
+    /// <summary>Shares one explanation when the decision target guard blocks both controls.</summary>
+    [Fact]
+    public void Decision_NotTheStoredTarget_ShowsWrongTargetReason()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        Store(run, Third);
+        using var page = Open(run);
+
+        var line = AssertDecisionHint(page, ".decision-accept", TargetReason);
+        Assert.Equal(line.Id, AssertDecisionHint(page, ".decision-reject", TargetReason).Id);
+    }
+
+    /// <summary>Blocks both decisions until the current apply completes.</summary>
+    [Fact]
+    public Task Decision_InFlight_DisablesBothWithReason() => AssertInFlightAsync();
+
+    /// <summary>Blocks both decisions while a rejection is being recorded.</summary>
+    [Fact]
+    public Task Reject_InFlight_DisablesBothWithReason() => AssertInFlightAsync(reject: true);
+
+    /// <summary>Reports the in-flight decision before reporting an invalid target.</summary>
+    [Fact]
+    public Task Decision_InFlightAndWrongTarget_ShowsInFlightReason() => AssertInFlightAsync(wrongTarget: true);
+
+    /// <summary>Checks the first visible reason for each condition in the availability rule.</summary>
+    [Theory]
+    [InlineData("counts", FailedGateReason, null)]
+    [InlineData("counts and disconnected", FailedGateReason, AgentWorkbenchMessages.AgentSessionOnly)]
+    [InlineData("finished", FinishedReason, FinishedReason)]
+    [InlineData("limit", LimitReason, null)]
+    [InlineData("sample", SampleReason, SampleReason)]
+    [InlineData("disconnected", AgentWorkbenchMessages.AgentSessionOnly, AgentWorkbenchMessages.AgentSessionOnly)]
+    [InlineData("unloaded", ChangedReason, ChangedReason)]
+    [InlineData("revision", ChangedReason, ChangedReason)]
+    [InlineData("in flight", InFlightReason, InFlightReason)]
+    [InlineData("target", TargetReason, TargetReason)]
+    [InlineData("stale", "This proposal was made against {0}. The run is now at {1}.", null)]
+    [InlineData("evaluation", EvaluationReason, null)]
+    public async Task Accept_EveryDisabledState_HasExactlyOneVisibleReason(string scenario, string? accept, string? reject)
+    {
+        if (scenario == "in flight")
+        {
+            await AssertInFlightAsync();
+            return;
+        }
+
+        using var run = scenario == "counts and disconnected" ? CreateRunWithHardGoal() : CreateRun();
+        string runId;
+        switch (scenario)
+        {
+            case "sample":
+                Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
+                Services.AddPreviewAgentWorkbench();
+                Services.AddSingleton<IAgentProposalService, NotConnectedAgentProposalService>();
+                Services.AddScoped<NavRailState>();
+                JSInterop.SetupWorkbenchJs();
+                runId = "sample-tune";
+                break;
+            case "counts and disconnected":
+                run.Evaluate(run.Preview(adds: [Card(Second)], removes: [Card(First)]), 60, 40, observedAt: _clock.GetUtcNow());
+                Connect(run, connected: false);
+                runId = run.RunId;
+                break;
+            case "disconnected":
+            case "target":
+                Store(run, Second);
+                if (scenario == "target")
+                {
+                    Store(run, Third);
+                }
+
+                Connect(run, connected: scenario == "target");
+                runId = run.RunId;
+                break;
+            default:
+                var agent = await SeedReviewAsync(run, ReviewEvaluation(
+                    scenario == "counts" ? AgentEvaluationGateStatus.Failed : AgentEvaluationGateStatus.Passed,
+                    accepted: scenario != "evaluation"), stale: scenario == "stale");
+                if (scenario == "finished")
+                {
+                    agent.ReportedState = AgentWorkbenchRunState.Finalized;
+                }
+                else if (scenario == "limit")
+                {
+                    agent.ReportedBudget = SpentRevisions();
+                }
+
+                runId = agent.RunId.ToString();
+                break;
+        }
+
+        using var page = OpenReview(runId);
+        var snapshot = Coordinator.GetSnapshot(runId)!;
+        if (scenario is "unloaded" or "revision")
+        {
+            var shown = scenario == "unloaded"
+                ? snapshot with { Run = snapshot.Run with { RunId = Guid.NewGuid().ToString() } }
+                : snapshot with { CurrentRevisionId = Guid.NewGuid().ToString() };
+            var (acceptance, rejection) = Coordinator.GetDecisionAvailability(shown, OpenCard(page),
+                Coordinator.GetLimitState(shown), null);
+            using var actions = Render<ProposalActions>(parameters => parameters
+                .Add(component => component.Accept, (acceptance.Visible, acceptance.Enabled, acceptance.Block?.Sentence, acceptance.Block?.Links))
+                .Add(component => component.Reject, (rejection.Visible, rejection.Enabled, rejection.Block?.Sentence)));
+            AssertDecisionHints(actions, accept, reject);
+            return;
+        }
+
+        if (scenario == "stale")
+        {
+            accept = string.Format(System.Globalization.CultureInfo.InvariantCulture, accept!,
+                OpenCard(page).BaseRevisionLabel, snapshot.Run.CurrentRevisionLabel);
+        }
+
+        if (scenario == "counts and disconnected")
+        {
+            var acceptHint = AssertDecisionHint(page, ".decision-accept", accept);
+            var rejectHint = AssertDecisionHint(page, ".decision-reject", reject);
+            Assert.NotEqual(acceptHint.Id, rejectHint.Id);
+            var link = Assert.Single(acceptHint.QuerySelectorAll("a[href]"));
+            var failedGate = Assert.Single(OpenCard(page).Gates, gate => gate.Status == AgentDisplayStatus.Fail);
+            Assert.Equal($"#{failedGate.RowId}", LinkDestination(link).Fragment);
+            Assert.Empty(rejectHint.QuerySelectorAll("a"));
+        }
+        else
+        {
+            AssertDecisionHints(page, accept, reject);
+        }
+    }
+
+    /// <summary>Shows a visible reason until the owner enters a nonblank rejection reason.</summary>
+    [Fact]
+    public async Task Reject_OpenFormWithBlankReason_ShowsOneVisibleReason()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        using var page = Open(run);
+
+        await ClickDecisionAsync(page, ".decision-reject");
+        AssertDecisionHint(page, ".decision-reject", "Enter a rejection reason.");
+
+        await page.InvokeAsync(() => page.Find("input[required]").Input("  "));
+        AssertDecisionHint(page, ".decision-reject", "Enter a rejection reason.");
+
+        await page.InvokeAsync(() => page.Find("input[required]").Input("A"));
+        AssertDecisionHint(page, ".decision-reject", null);
+        Assert.DoesNotContain("Enter a rejection reason.", page.Markup);
+    }
+
+    /// <summary>Removes the rejection form hint when another caller decides the proposal.</summary>
+    [Fact]
+    public async Task Reject_OpenBlankFormThenDecidedElsewhere_HasNoReasonHint()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = Open(run);
+        await ClickDecisionAsync(page, ".decision-reject");
+        AssertDecisionHint(page, ".decision-reject", "Enter a rejection reason.");
+
+        run.Reject(proposal.Id, OwnerReason);
+        await CheckFeedAsync(page);
+
+        Assert.Empty(page.FindAll(".decision-accept, .decision-reject"));
+        Assert.DoesNotContain("Enter a rejection reason.", page.Markup);
+    }
+
+    /// <summary>Accepts an eligible proposal directly with one click.</summary>
+    [Fact]
+    public async Task Accept_EligibleProposal_HasNoReasonLineAndOneButton()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var agent = Connect(run);
+        var calls = 0;
+        agent.ApplyOverride = (_, preview, context, _) =>
+        {
+            Assert.Equal(proposal.Id, preview.Value);
+            calls++;
+            run.Apply(proposal);
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Accepted"));
+        };
+        using var page = RenderRun(run);
+        AssertDecisionHint(page, ".decision-accept", null);
+        Assert.Empty(page.FindComponents<AcceptBlockLine>());
+
+        await ClickDecisionAsync(page, ".decision-accept");
+
+        Assert.Equal(1, calls);
+        Assert.Empty(page.FindAll(".decision-accept"));
+    }
+
+    private async Task AssertInFlightAsync(bool reject = false, bool wrongTarget = false)
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        var agent = Connect(run);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.ApplyOverride = (_, _, context, _) => HoldDecisionAsync(context);
+        agent.RejectOverride = (_, context, _) => HoldDecisionAsync(context);
+        using var page = RenderRun(run);
+        AssertDecisionHint(page, ".decision-accept", null);
+        if (reject)
+        {
+            await ClickDecisionAsync(page, ".decision-reject");
+            await page.InvokeAsync(() => page.Find("input[required]").Input(OwnerReason));
+        }
+
+        var click = ClickDecisionAsync(page, reject ? ".decision-reject" : ".decision-accept");
+        try
+        {
+            await Task.WhenAny(started.Task, click);
+            Assert.True(started.Task.IsCompletedSuccessfully, "The decision service was never called.");
+            await page.InvokeAsync(() =>
+            {
+                AssertDecisionHints(page, InFlightReason, InFlightReason);
+                if (wrongTarget)
+                {
+                    var snapshot = Snapshot(run);
+                    var proposal = Assert.Single(snapshot.Proposals);
+                    var (accept, rejection) = Coordinator.GetDecisionAvailability(snapshot, proposal,
+                        Coordinator.GetLimitState(snapshot), TargetReason);
+                    Assert.Equal(InFlightReason, accept.Block?.Sentence);
+                    Assert.Equal(InFlightReason, rejection.Block?.Sentence);
+                }
+            });
+        }
+        finally
+        {
+            release.SetResult();
+            await click;
+        }
+
+        Assert.DoesNotContain(InFlightReason, page.Markup);
+        AssertDecisionHint(page, ".decision-accept", null);
+        AssertDecisionHint(page, ".decision-reject", null);
+
+        async Task<AgentWorkbenchResult> HoldDecisionAsync(AgentWorkbenchOperationContext context)
+        {
+            started.SetResult();
+            await release.Task;
+            return AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Test leaves the proposal open.");
+        }
+    }
+
+    private AgentWorkbenchCoordinator Coordinator => Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+    private async Task<FakeAgentServices> SeedReviewAsync(AgentRunReaderFixture run, AgentEvaluationResult evaluation, bool stale = false)
+    {
+        var agent = Connect(run);
+        agent.RunId = Guid.NewGuid();
+        agent.PreviewEvaluation = evaluation;
+        await Coordinator.LoadAsync(agent.RunId.ToString());
+        await Coordinator.PreviewAsync(new()
+        {
+            RunId = agent.RunId,
+            ChangeSet = new() { BaseRevisionId = stale ? agent.HistoricalRevisionId : agent.CurrentRevisionId }
+        });
+        return agent;
+    }
+
+    private IRenderedComponent<AgentWorkbench> OpenReview(string runId, string fragment = "")
+    {
+        var page = RenderRun(runId, fragment);
+        if (page.FindComponents<ProposalCard>().Count == 0)
+        {
+            var proposal = page.FindAll(".stage-dock button").Single(button =>
+                button.TextContent.Trim().StartsWith("Proposal (", StringComparison.Ordinal));
+            AgentWorkbenchPageTests.ClickAndWait(proposal);
+        }
+
+        return page;
+    }
+
+    private AgentRunReaderFixture CreateRunWithHardGoal() =>
+        new(Deck(100, Card(First)), AgentMode.Tune,
+            goals: [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints, IsHard = true, Floor = 50 }],
+            startTime: _clock.GetUtcNow());
+
+    private static AgentEvaluationResult ReviewEvaluation(AgentEvaluationGateStatus gate = AgentEvaluationGateStatus.Passed,
+        bool unknownGoal = false, bool strategic = false, bool accepted = true) =>
+        new()
+        {
+            Decision = accepted ? AgentEvaluationDecision.Accepted : AgentEvaluationDecision.Rejected,
+            Reason = EvaluationReason,
+            Gates = [new() { Status = gate, Reason = "Required gate" }],
+            Goals = unknownGoal
+                ? [new() { GoalIndex = 0, Goal = new() { Kind = strategic ? AgentGoalKind.StrategicAssessment : AgentGoalKind.Castability },
+                    Status = AgentGoalEvaluationStatus.Unknown, Reason = "No evidence" }]
+                : []
+        };
+
+    private static AgentBudgetSnapshot SpentRevisions() =>
+        new()
+        {
+            Observations = new() { Limit = 3, Remaining = 3 },
+            Proposals = new() { Limit = 3, Remaining = 3 },
+            AcceptedRevisions = new() { Limit = 1, Used = 1, Exhausted = true }
+        };
+
+    private Uri LinkDestination(IElement link) =>
+        new(new Uri(Services.GetRequiredService<NavigationManager>().BaseUri), link.GetAttribute("href")!);
+
+    private string StoredDecisionTime(AgentRunReaderFixture run) =>
+        AgentRunClockText.FormatLocalTime(Assert.Single(run.State.Decisions).RecordedAt, _clock.GetUtcNow(), _clock.LocalTimeZone);
+
+    private static void AssertDecisionState(IRenderedComponent<AgentWorkbench> page, string expected)
+    {
+        Assert.Equal(expected, Assert.Single(page.FindAll(".stage-actions .proposal-decision-state")).TextContent.Trim());
+        Assert.Empty(page.FindAll(".decision-accept, .decision-reject"));
+    }
+
+    private static Task ClickDecisionAsync(IRenderedComponent<AgentWorkbench> page, string selector) =>
+        page.InvokeAsync(() => page.Find(selector).ClickAsync(new MouseEventArgs()));
+
+    private static void AssertDecisionHints<TComponent>(IRenderedComponent<TComponent> page, string? accept, string? reject)
+        where TComponent : IComponent
+    {
+        var acceptLine = AssertDecisionHint(page, ".decision-accept", accept);
+        var rejectLine = AssertDecisionHint(page, ".decision-reject", reject);
+        if (accept is not null && reject is not null)
+        {
+            Assert.Equal(accept == reject, acceptLine.Id == rejectLine.Id);
+        }
+    }
+
+    private static IElement AssertDecisionHint<TComponent>(IRenderedComponent<TComponent> page, string selector, string? expected)
+        where TComponent : IComponent
+    {
+        var button = Assert.Single(page.FindAll(selector));
+        Assert.Equal(expected is not null, button.HasAttribute("disabled"));
+        if (expected is null)
+        {
+            Assert.False(button.HasAttribute("aria-describedby"));
+            return button;
+        }
+
+        var id = button.GetAttribute("aria-describedby");
+        Assert.False(string.IsNullOrWhiteSpace(id));
+        var hint = Assert.Single(page.FindAll($"#{id}"));
+        Assert.Equal(expected, string.Join(" ", hint.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+        Assert.Contains("disabled-control-hint", hint.ClassList);
+        Assert.DoesNotContain("visually-hidden", hint.ClassList);
+        Assert.False(hint.HasAttribute("hidden"));
+        return hint;
+    }
+
     private static AgentWorkbenchProposal CardProposal(string rationale = "") =>
         new("preview", "base", "candidate", [], [], true, false, AgentDisplayStatus.Pass, rationale);
 
@@ -770,7 +1668,7 @@ public sealed class AgentProposalReviewTests : BunitContext
         return run.TryApply(proposal).Error;
     }
 
-    private FakeAgentServices Connect(AgentRunReaderFixture run)
+    private FakeAgentServices Connect(AgentRunReaderFixture run, bool connected = true)
     {
         var state = run.State;
         var agent = new FakeAgentServices(state.RunSpec.Mode)
@@ -781,7 +1679,14 @@ public sealed class AgentProposalReviewTests : BunitContext
         };
         Services.AddStoreBackedAgentWorkbench(run.Root);
         Services.AddSingleton<IAgentRunService>(agent);
-        Services.AddSingleton<IAgentProposalService>(agent);
+        if (connected)
+        {
+            Services.AddSingleton<IAgentProposalService>(agent);
+        }
+        else
+        {
+            Services.AddSingleton<IAgentProposalService, NotConnectedAgentProposalService>();
+        }
         Services.AddSingleton<TimeProvider>(_clock);
         Services.AddScoped<NavRailState>();
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
@@ -794,9 +1699,11 @@ public sealed class AgentProposalReviewTests : BunitContext
         return RenderRun(run);
     }
 
-    private IRenderedComponent<AgentWorkbench> RenderRun(AgentRunReaderFixture run)
+    private IRenderedComponent<AgentWorkbench> RenderRun(AgentRunReaderFixture run) => RenderRun(run.RunId);
+
+    private IRenderedComponent<AgentWorkbench> RenderRun(string runId, string fragment = "")
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}{fragment}");
         var page = Render<AgentWorkbench>();
         AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
         return page;
@@ -805,9 +1712,13 @@ public sealed class AgentProposalReviewTests : BunitContext
     private AgentWorkbenchSnapshot Snapshot(AgentRunReaderFixture run) =>
         Services.GetRequiredService<AgentWorkbenchCoordinator>().GetSnapshot(run.RunId)!;
 
-    private static Task CheckFeedAsync(IRenderedComponent<AgentWorkbench> page) =>
-        ((AgentRunFeedPoller)typeof(AgentWorkbench).GetField("_feedPoller", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(page.Instance)!).CheckNowAsync();
+    private static async Task CheckFeedAsync(IRenderedComponent<AgentWorkbench> page)
+    {
+        var poller = (AgentRunFeedPoller)typeof(AgentWorkbench).GetField("_feedPoller", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(page.Instance)!;
+        await poller.CheckNowAsync();
+        await page.InvokeAsync(() => { });
+    }
 
     private static AgentWorkbenchProposal OpenCard(IRenderedComponent<AgentWorkbench> page) =>
         Assert.Single(page.FindComponents<ProposalCard>()).Instance.Proposal;

@@ -1,10 +1,18 @@
 using Bunit;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Core.Tests.Agent;
 using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Studio.Models.Agent;
+using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Services;
+using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using static DeckFlow.Core.Tests.Agent.AgentRunReaderFixture;
 
 namespace DeckFlow.Studio.Tests;
 
@@ -135,11 +143,33 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
     [Fact]
     public void Actions_AnalyzeWithAcceptEnabled_OmitsDecisionButtons()
     {
-        using var panel = Render<ProposalActions>(parameters => parameters
-            .Add(component => component.Analyze, true)
-            .Add(component => component.Accept, (true, true)));
+        using var run = new AgentRunReaderFixture(Deck(100, Card(First)), AgentMode.Analyze);
+        run.Preview(adds: [Card(Second)], removes: [Card(First)]);
+        var agent = new FakeAgentServices(AgentMode.Analyze)
+        {
+            RunId = run.RunGuid,
+            CurrentRevisionId = run.State.CurrentRevisionId,
+            Deadline = run.State.RunSpec.Authorization.Budget.Deadline
+        };
+        Services.AddStoreBackedAgentWorkbench(run.Root);
+        Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService>(agent);
+        Services.AddSingleton<TimeProvider>(new ManualAgentTimeProvider());
+        Services.AddScoped<NavRailState>();
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
+        using var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
 
-        Assert.Empty(panel.FindAll("button.decision-accept, button.decision-reject"));
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var snapshot = coordinator.GetSnapshot(run.RunId)!;
+        var proposal = Assert.Single(snapshot.Proposals) with { IsEligible = true };
+        var (accept, reject) = coordinator.GetDecisionAvailability(snapshot, proposal, coordinator.GetLimitState(snapshot), null);
+        Assert.False(accept.Visible);
+        Assert.False(accept.Enabled);
+        Assert.False(reject.Visible);
+        Assert.False(reject.Enabled);
+        Assert.Single(page.FindComponents<ProposalCard>());
+        Assert.Empty(page.FindAll("button.decision-accept, button.decision-reject"));
     }
 
     /// <summary>Shows Accept and focuses the required reason when Reject is revealed.</summary>
@@ -149,8 +179,8 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
         var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
         focus.SetVoidResult();
         string? reason = null;
-        using var panel = Render<ProposalActions>(p => p.Add(x => x.Accept, (true, true))
-            .Add(x => x.Reject, (true, true)).Add(x => x.Compare, (true, true))
+        using var panel = Render<ProposalActions>(p => p.Add(x => x.Accept, (true, true, null, null))
+            .Add(x => x.Reject, (true, true, null)).Add(x => x.Compare, (true, true))
             .Add(x => x.Explanation, (true, true)).Add(x => x.Observe, (true, true))
             .Add(x => x.OnReject, (string value) => { reason = value; }));
 

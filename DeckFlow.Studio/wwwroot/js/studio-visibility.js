@@ -34,6 +34,10 @@
     }
 
     window.studioVisibility = {
+        focusRow(id) {
+            document.getElementById(id)?.focus({ preventScroll: false });
+        },
+
         watch(id, reference) {
             if (!registration) {
                 document.addEventListener("visibilitychange", reportVisibility);

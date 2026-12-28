@@ -773,6 +773,47 @@ public sealed class AgentWorkbenchCoordinator(
         !_pending.ContainsKey((snapshot.Run.RunId, operation))
         && CanDispatch(snapshot, operation, historicalRevision, _runs.GetValueOrDefault(snapshot.Run.RunId), limit);
 
+    internal ((bool Visible, AgentAcceptBlock? Block, bool Enabled) Accept,
+        (bool Visible, AgentAcceptBlock? Block, bool Enabled) Reject) GetDecisionAvailability(
+        AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal, AgentRunLimitState? limit,
+        string? targetReason)
+    {
+        if (snapshot.Run.Mode == AgentMode.Analyze || proposal.Status != AgentStoredProposalStatus.Pending)
+        {
+            return default;
+        }
+
+        const AgentWorkbenchOperation apply = AgentWorkbenchOperation.Apply;
+        const AgentWorkbenchOperation reject = AgentWorkbenchOperation.Reject;
+        var acceptVisible = IsVisible(snapshot, apply);
+        var rejectVisible = IsVisible(snapshot, reject);
+        if (!acceptVisible && !rejectVisible)
+        {
+            return default;
+        }
+
+        var runId = snapshot.Run.RunId;
+        var view = _runs.GetValueOrDefault(runId);
+        var inFlight = _pending.ContainsKey((runId, apply)) || _pending.ContainsKey((runId, reject));
+        var acceptBlock = acceptVisible
+            ? proposal.EvaluationCountsBlock ?? RunBlock(apply) ?? proposal.AcceptancePolicyBlock
+            : null;
+        var rejectBlock = rejectVisible ? RunBlock(reject) : null;
+        return ((acceptVisible, acceptBlock, acceptVisible && acceptBlock is null),
+            (rejectVisible, rejectBlock, rejectVisible && rejectBlock is null));
+
+        AgentAcceptBlock? RunBlock(AgentWorkbenchOperation operation)
+        {
+            var reason = (limit?.RunState == AgentWorkbenchRunState.Finalized ? "This run is already finished." : limit?.GetReason(operation))
+                ?? (snapshot.IsPreview ? "Not connected to the agent" : GetOperationUnavailableReason(snapshot, operation, limit))
+                ?? (view is not { Status: not null } || limit is null || view.Snapshot.CurrentRevisionId != snapshot.CurrentRevisionId
+                    ? "The run changed or is not loaded. Refresh the page data." : null)
+                ?? (inFlight ? "Another decision for this run is still running." : null)
+                ?? targetReason;
+            return reason is null ? null : new(reason, []);
+        }
+    }
+
     internal AgentRunLimitState? GetLimitState(AgentWorkbenchSnapshot snapshot) =>
         GetLimitState(snapshot, _runs.GetValueOrDefault(snapshot.Run.RunId));
 

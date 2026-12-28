@@ -202,28 +202,57 @@ else if (RenderedRun is { } snapshot)
         @if (proposal is not null)
         {
             // The coordinator can only dispatch a decision to its single stored proposal.
-            var targetsStoredProposal = snapshot.IsPreview || TargetsStoredProposal(snapshot, proposal);
+            var targetsStoredProposal = snapshot.IsPreview
+                || (TargetsStoredProposal(snapshot, proposal) && AgentPreviewId.TryParse(proposal.PreviewId, out _));
             var pending = proposal.Status == AgentStoredProposalStatus.Pending;
-            var canShowDecisions = CanShowDecisionControls(snapshot, proposal);
-            var accept = canShowDecisions ? Availability(snapshot, AgentWorkbenchOperation.Apply, limit) : default;
-            var reject = canShowDecisions ? Availability(snapshot, AgentWorkbenchOperation.Reject, limit) : default;
-            <ProposalActions @key="proposal.PreviewId" Analyze="IsAnalyze"
-                             Accept="(accept.Visible, accept.Enabled && targetsStoredProposal)"
-                             Reject="(reject.Visible, reject.Enabled && targetsStoredProposal)"
+            var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, limit,
+                targetsStoredProposal ? null : WrongDecisionTarget);
+            <ProposalActions @key="proposal.PreviewId"
+                             Accept="(accept.Visible, accept.Enabled, accept.Block?.Sentence, accept.Block?.Links)"
+                             Reject="(reject.Visible, reject.Enabled, reject.Block?.Sentence)"
                              Compare="@(pending ? Availability(snapshot, compare, limit, proposal.CandidateRevisionId) : default)"
                              Explanation="(pending, false)" ExplanationReason="@unavailable"
                              Observe="@(pending ? Availability(snapshot, AgentWorkbenchOperation.Observe, limit) : default)"
                              OnAccept="() => DecideAsync(snapshot, proposal, token => Coordinator.AcceptAsync(snapshot, token))"
                              OnReject="reason => DecideAsync(snapshot, proposal, token => Coordinator.RejectAsync(snapshot, reason, token))"
-                             AcceptLimitReason="@OperationReason(AgentWorkbenchOperation.Apply)"
-                             RejectUnavailableReason="@OperationReason(AgentWorkbenchOperation.Reject)"
                              CompareLimitReason="@OperationReason(compare)"
                              ObserveLimitReason="@OperationReason(AgentWorkbenchOperation.Observe)"
-                             NoEligibleProposal="@(!snapshot.IsPreview && !proposal.IsEligible)"
-                             DecisionTargetReason="@(targetsStoredProposal ? null : WrongDecisionTarget)"
                              DisabledReason="@(snapshot.IsPreview ? unavailable : "Action unavailable for this proposal.")"
                              OnCompare="() => CompareAsync(snapshot, proposal.CandidateRevisionId)"
                              OnObserve="() => RequestObservationsAsync(snapshot)" PrimaryHintOnly="true" />
+            @if (!accept.Visible && !reject.Visible)
+            {
+                var time = proposal.DecidedAt is { } decidedAt
+                    ? AgentRunClockText.FormatLocalTime(decidedAt, Clock.GetUtcNow(), Clock.LocalTimeZone)
+                    : null;
+                var stateText = proposal.Status switch
+                {
+                    AgentStoredProposalStatus.Pending or AgentStoredProposalStatus.Superseded when IsAnalyze =>
+                        "This is an Analyze run. Its alternatives cannot be accepted or rejected here.",
+                    AgentStoredProposalStatus.Pending =>
+                        $"This is a {AgentDisplayText.Format(snapshot.Run.Mode)} run. Its proposals cannot be accepted or rejected here.",
+                    AgentStoredProposalStatus.Superseded when proposal.SupersededByLabel is { } label =>
+                        $"Superseded by {label}. The run moved to that revision.",
+                    AgentStoredProposalStatus.Superseded => "Superseded. The run is finished.",
+                    AgentStoredProposalStatus.Applied when proposal.DecisionOutcome == AgentProposalDecisionOutcome.Accepted && time is not null =>
+                        $"Already accepted at {time}.",
+                    AgentStoredProposalStatus.Applied => "Already accepted.",
+                    AgentStoredProposalStatus.Rejected when time is not null => proposal.DecisionOutcome switch
+                    {
+                        AgentProposalDecisionOutcome.RejectedByOwner => $"Already rejected at {time}: {proposal.DecisionReason}",
+                        AgentProposalDecisionOutcome.RefusedByStore => $"The run store refused this proposal at {time}: {proposal.DecisionReason}",
+                        AgentProposalDecisionOutcome.RejectedUnknownOrigin =>
+                            $"Already rejected at {time}: {proposal.DecisionReason} The run file does not say who rejected it.",
+                        _ => "Already rejected."
+                    },
+                    AgentStoredProposalStatus.Rejected => "Already rejected.",
+                    _ => null
+                };
+                @if (stateText is not null)
+                {
+                    <p class="proposal-decision-state">@stateText</p>
+                }
+            }
         }
         <div hidden="@(_agentView != AgentView.Chat)">
             <AgentConversation @key="(snapshot.Run.RunId, snapshot.CurrentRevisionId)" Snapshot="snapshot" ComposerOnly="true" SendingUnavailableReason="@chatUnavailableReason" PrimarySend="@(_agentView == AgentView.Chat)"

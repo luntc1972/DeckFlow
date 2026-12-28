@@ -1,0 +1,60 @@
+@using DeckFlow.Studio.Models.Agent
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<div id="@Id" class="disabled-control-hint">
+    @if (Links is { Count: > 0 } parts)
+    {
+        var pathAndQuery = Navigation.ToBaseRelativePath(Navigation.Uri).Split('#', 2)[0];
+        @AgentAcceptBlock.CountsPrefix
+        @for (var index = 0; index < parts.Count; index++)
+        {
+            var (text, rowId) = parts[index];
+            if (index > 0)
+            {
+                @(", ")
+            }
+            if (rowId is null)
+            {
+                @text
+            }
+            else
+            {
+                <a href="@($"{pathAndQuery}#{rowId}")" @onclick="args => FocusRowAsync(args, rowId)">@text</a>
+            }
+        }
+        @(".")
+    }
+    else
+    {
+        @Sentence
+    }
+</div>
+
+@code {
+    /// <summary>The ID the disabled control uses to reference this line.</summary>
+    [Parameter, EditorRequired] public string Id { get; init; } = "";
+
+    /// <summary>The full reason a decision is disabled.</summary>
+    [Parameter, EditorRequired] public string Sentence { get; init; } = "";
+
+    /// <summary>The count phrases and optional row IDs in the sentence.</summary>
+    [Parameter] public IReadOnlyList<(string Text, string? RowId)>? Links { get; init; }
+
+    private async Task FocusRowAsync(MouseEventArgs args, string rowId)
+    {
+        if (args.Button != 0 || args.CtrlKey || args.MetaKey || args.ShiftKey || args.AltKey)
+        {
+            return;
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("studioVisibility.focusRow", rowId);
+        }
+        catch (Exception)
+        {
+            // The fragment link still works if the browser or circuit disconnects.
+        }
+    }
+}
