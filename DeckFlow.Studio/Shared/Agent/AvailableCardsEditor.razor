@@ -1,0 +1,402 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Core.Agent.Workbench
+@using DeckFlow.Core.Normalization
+@using DeckFlow.Studio.Services.Agent
+@using DeckFlow.Studio.ViewModels.Agent
+@using DeckFlow.Web.Services
+@implements IDisposable
+@inject ICommanderCardFinder Finder
+@inject TimeProvider Clock
+
+<section aria-labelledby="available-cards-heading">
+    <h3 id="available-cards-heading">Available cards</h3>
+    <label>Find a card to add
+        <input class="form-control" type="search" autocomplete="off" value="@_search" @oninput="SearchAsync" @ref="_searchBox" />
+    </label>
+    @if (_searching)
+    {
+        <p role="status">Searching…</p>
+    }
+    else if (_suggestions is not null)
+    {
+        var visible = _suggestions.Where(CanSuggest).ToArray();
+        <p role="status">@(visible.Length switch { 0 => "No cards found.", 1 => "1 card found.", _ => $"{visible.Length} cards found." })</p>
+        @if (visible.Length > 0)
+        {
+            <ul>
+                @foreach (var card in visible)
+                {
+                    <li @key="card.CardId">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => ChooseAsync(card)">Add @card.Name</button>
+                    </li>
+                }
+            </ul>
+        }
+    }
+    <label>Paste a list of cards
+        <textarea class="form-control" @bind="_paste" @bind:event="oninput"></textarea>
+    </label>
+    <button type="button" class="btn btn-outline-secondary" disabled="@(_pasting || string.IsNullOrWhiteSpace(_paste))" @onclick="PasteAsync">Add list</button>
+    @if (_unavailable)
+    {
+        <p role="status">Card search is unavailable. You can still use your side boards and continue.</p>
+    }
+    @if (_full)
+    {
+        <p role="status">@FullListMessage</p>
+    }
+    @if (_rejections.Count > 0)
+    {
+        <div role="status">
+            <p>Not added:</p>
+            <ul>
+                @foreach (var rejection in _rejections)
+                {
+                    <li>@rejection.Name: @rejection.Reason</li>
+                }
+            </ul>
+        </div>
+    }
+    @if (Draft.AddedCards.Count > 0)
+    {
+        <h4 id="added-cards-heading">Added cards</h4>
+        <ul aria-labelledby="added-cards-heading">
+            @foreach (var card in Draft.AddedCards)
+            {
+                <li @key="card.CardId">
+                    @card.Name
+                    <button type="button" class="btn btn-outline-secondary" aria-label="Remove @card.Name" @onclick="() => RemoveAsync(card)">Remove</button>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    /// <summary>Gets or sets the imported run spec.</summary>
+    [Parameter, EditorRequired] public AgentWorkbenchRunSpec Spec { get; set; } = default!;
+
+    /// <summary>Gets or sets the draft being edited.</summary>
+    [Parameter, EditorRequired] public AgentRunDraftState Draft { get; set; } = default!;
+
+    /// <summary>Gets or sets the callback for a changed draft.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>Gets or sets the callback for paste lookup activity.</summary>
+    [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
+
+    internal static readonly string FullListMessage = FormattableString.Invariant(
+        $"The list is full. A run can hold {AgentCostTable.MaxCandidateBoardCards} side-board and added cards.");
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _searchCancellation;
+    private (AgentWorkbenchRunSpec Spec, AgentRunDraftState Draft, Task<IReadOnlyList<string>?> Task)? _colorLookup;
+    private IReadOnlyList<CommanderCardChoice>? _suggestions;
+    private readonly List<CommanderCardRejection> _rejections = [];
+    private ElementReference _searchBox;
+    private string _search = "";
+    private string _paste = "";
+    private long _searchNumber;
+    private bool _searching;
+    private bool _pasting;
+    private bool _unavailable;
+    private bool _full;
+    private bool _focusSearch;
+    private bool _disposed;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSearch && !_disposed)
+        {
+            _focusSearch = false;
+            await RunSetupWizard.FocusIfAvailableAsync(_searchBox);
+        }
+    }
+
+    private bool IsCurrent(AgentWorkbenchRunSpec spec, AgentRunDraftState draft) =>
+        !_disposed && ReferenceEquals(Spec, spec) && ReferenceEquals(Draft, draft);
+
+    private bool CanSuggest(CommanderCardChoice card)
+    {
+        bool Matches(Guid id, string? name) => id == card.CardId
+            || (name is not null && CardNormalizer.EqualsIgnoringAccents(name, card.Name));
+
+        return !Spec.InitialDeck.Select(entry => entry.CardId).Concat(Spec.Commanders.Select(commander => commander.CardId))
+            .Any(id => Matches(id, Spec.CanonicalCards.GetValueOrDefault(id)?.Name))
+            && !Draft.AddedCards.Any(added => Matches(added.CardId, added.Name));
+    }
+
+    private async Task SearchAsync(ChangeEventArgs args)
+    {
+        if (_disposed || _pasting)
+        {
+            return;
+        }
+
+        var number = ++_searchNumber;
+        _searchCancellation?.Cancel();
+        _searchCancellation = null;
+        _search = args.Value?.ToString() ?? "";
+        _suggestions = null;
+        var query = _search.Trim();
+        _searching = query.Length >= 2;
+        if (!_searching)
+        {
+            return;
+        }
+
+        var spec = Spec;
+        var draft = Draft;
+        bool IsLatest() => IsCurrent(spec, draft) && number == _searchNumber;
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _searchCancellation = cancellation;
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(300), Clock, cancellation.Token);
+            if (!IsLatest())
+            {
+                return;
+            }
+
+            var colors = await GetColorsAsync(spec, draft).WaitAsync(cancellation.Token);
+            if (!IsLatest())
+            {
+                return;
+            }
+
+            if (colors is null)
+            {
+                _unavailable = true;
+                return;
+            }
+
+            var suggestions = await Finder.SuggestAsync(query, colors, cancellation.Token);
+            if (IsLatest())
+            {
+                _suggestions = suggestions;
+                _unavailable = false;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            if (IsLatest())
+            {
+                _unavailable = true;
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (!_disposed && number == _searchNumber)
+            {
+                _searchCancellation = null;
+                _searching = false;
+            }
+        }
+    }
+
+    private Task<IReadOnlyList<string>?> GetColorsAsync(AgentWorkbenchRunSpec spec, AgentRunDraftState draft)
+    {
+        if (draft.CommanderColors is { } colors)
+        {
+            return Task.FromResult<IReadOnlyList<string>?>(colors);
+        }
+
+        if (_colorLookup is { } lookup && !lookup.Task.IsCompleted
+            && ReferenceEquals(lookup.Spec, spec) && ReferenceEquals(lookup.Draft, draft))
+        {
+            return lookup.Task;
+        }
+
+        var task = LookupColorsAsync(spec, draft);
+        _colorLookup = (spec, draft, task);
+        return task;
+    }
+
+    private async Task<IReadOnlyList<string>?> LookupColorsAsync(AgentWorkbenchRunSpec spec, AgentRunDraftState draft)
+    {
+        var names = spec.Commanders.Select(commander => spec.CanonicalCards.GetValueOrDefault(commander.CardId)?.Name).ToArray();
+        if (names.Length == 0 || names.Any(string.IsNullOrWhiteSpace))
+        {
+            return null;
+        }
+
+        try
+        {
+            var colors = await Finder.GetColorIdentityAsync(names.Select(name => name!).ToArray(), _lifetime.Token);
+            if (IsCurrent(spec, draft) && ReferenceEquals(draft.Import?.Value?.Spec, spec))
+            {
+                draft.CommanderColors = colors;
+            }
+
+            return colors;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+    }
+
+    private async Task ChooseAsync(CommanderCardChoice card)
+    {
+        if (_disposed || _pasting)
+        {
+            return;
+        }
+
+        var spec = Spec;
+        var draft = Draft;
+        ClearMessages();
+        var changed = Apply(spec, draft, card);
+
+        if (IsCurrent(spec, draft))
+        {
+            _searchNumber++;
+            _searchCancellation?.Cancel();
+            _searchCancellation = null;
+            _search = "";
+            _suggestions = null;
+            _searching = false;
+            _focusSearch = true;
+        }
+
+        if (changed)
+        {
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    private async Task PasteAsync()
+    {
+        if (_disposed || _pasting || string.IsNullOrWhiteSpace(_paste))
+        {
+            return;
+        }
+
+        var spec = Spec;
+        var draft = Draft;
+        var token = _lifetime.Token;
+        _pasting = true;
+        ClearMessages();
+        try
+        {
+            await OnBusyChanged.InvokeAsync(true);
+            if (!IsCurrent(spec, draft))
+            {
+                return;
+            }
+
+            var colors = await GetColorsAsync(spec, draft).WaitAsync(token);
+            if (!IsCurrent(spec, draft))
+            {
+                return;
+            }
+
+            if (colors is null)
+            {
+                _unavailable = true;
+                return;
+            }
+
+            CommanderCardLookup lookup;
+            try
+            {
+                lookup = await Finder.ResolveAsync(PastedCardNames.Read(_paste), colors, token);
+            }
+            catch (HttpRequestException)
+            {
+                if (IsCurrent(spec, draft))
+                {
+                    _unavailable = true;
+                }
+
+                return;
+            }
+
+            if (!IsCurrent(spec, draft))
+            {
+                return;
+            }
+
+            _unavailable = false;
+            _paste = "";
+            _rejections.AddRange(lookup.Rejected);
+            var changed = false;
+            foreach (var card in lookup.Found)
+            {
+                changed |= Apply(spec, draft, card);
+            }
+
+            if (changed)
+            {
+                await OnChanged.InvokeAsync();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _pasting = false;
+            }
+
+            await OnBusyChanged.InvokeAsync(false);
+        }
+    }
+
+    private void ClearMessages()
+    {
+        _rejections.Clear();
+        _full = false;
+    }
+
+    private bool Apply(AgentWorkbenchRunSpec spec, AgentRunDraftState draft, CommanderCardChoice card)
+    {
+        var approvedCount = draft.ApprovedCards.Count;
+        switch (AgentAddedCardsSpec.Add(spec, draft, new AgentAddedCard(card.CardId, card.Name)))
+        {
+            case AgentCardAddResult.Added:
+                return true;
+            case AgentCardAddResult.Ticked:
+                return draft.ApprovedCards.Count != approvedCount;
+            case AgentCardAddResult.InDeck:
+                _rejections.Add(new CommanderCardRejection(card.Name, "Already in the deck."));
+                break;
+            case AgentCardAddResult.Full:
+                _full = true;
+                break;
+        }
+
+        return false;
+    }
+
+    private Task RemoveAsync(AgentAddedCard card)
+    {
+        if (_disposed || _pasting || !Draft.AddedCards.Remove(card))
+        {
+            return Task.CompletedTask;
+        }
+
+        _full = false;
+        _focusSearch = true;
+        return OnChanged.InvokeAsync();
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

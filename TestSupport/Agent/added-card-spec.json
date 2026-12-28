@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "mode": "Tune",
+  "format": "commander",
+  "commanders": [
+    { "cardId": "b3694291-47f0-4644-8d9c-24587506ad3a", "slot": 1 }
+  ],
+  "initialStrategy": "",
+  "goals": [],
+  "constraints": {
+    "lockedCards": [],
+    "prohibitedCards": [],
+    "requiredPackages": [],
+    "legalQuantityExceptions": [],
+    "removableRequiredIntentCards": []
+  },
+  "cardIntents": [],
+  "candidateBoards": [
+    {
+      "kind": "Maybeboard",
+      "cardIds": [
+        "4b830bf7-ac68-4ebc-8f48-cba2b9c13269",
+        "0155b760-5d08-4b4b-9e2d-d12a024a6358"
+      ]
+    },
+    {
+      "kind": "Considering",
+      "cardIds": ["5f2cf485-f97b-4302-b384-1a603a8a86b7"]
+    }
+  ],
+  "toolSettings": { "featureFlags": {}, "parameters": {} },
+  "initialDeck": [
+    { "cardId": "b3694291-47f0-4644-8d9c-24587506ad3a", "quantity": 1, "zone": "CommandZone" }
+  ],
+  "poolMode": "ApprovedList",
+  "approvedPool": [
+    { "cardId": "b3694291-47f0-4644-8d9c-24587506ad3a", "quantity": 1, "zone": "CommandZone" },
+    { "cardId": "4b830bf7-ac68-4ebc-8f48-cba2b9c13269", "quantity": 1, "zone": "MainDeck" },
+    { "cardId": "5f2cf485-f97b-4302-b384-1a603a8a86b7", "quantity": 1, "zone": "MainDeck" }
+  ],
+  "approveAllLegal": false,
+  "knowledgeSource": "Local",
+  "providers": [],
+  "canonicalCards": {
+    "b3694291-47f0-4644-8d9c-24587506ad3a": { "name": "Kenrith, the Returned King" },
+    "4b830bf7-ac68-4ebc-8f48-cba2b9c13269": { "name": "Arcane Signet" },
+    "0155b760-5d08-4b4b-9e2d-d12a024a6358": { "name": "Command Tower" },
+    "5f2cf485-f97b-4302-b384-1a603a8a86b7": { "name": "Sword of the Animist" }
+  }
+}

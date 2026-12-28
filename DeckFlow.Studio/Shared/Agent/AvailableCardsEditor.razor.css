@@ -1,0 +1,34 @@
+section {
+    margin-block: var(--sp-3);
+}
+
+label {
+    display: block;
+    margin-block: var(--sp-2);
+}
+
+.form-control {
+    max-width: 100%;
+}
+
+textarea {
+    min-height: 6rem;
+}
+
+li {
+    margin-block: var(--sp-2);
+    overflow-wrap: anywhere;
+}
+
+.btn {
+    max-width: 100%;
+    white-space: normal;
+}
+
+@media (min-width: 768px) {
+    h3,
+    h4 {
+        font-size: var(--fs-meta);
+        font-weight: bold;
+    }
+}
