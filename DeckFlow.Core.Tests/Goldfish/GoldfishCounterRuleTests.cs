@@ -933,8 +933,7 @@ public sealed class GoldfishCounterRuleTests
     {
         player.BeginTriggerTurn();
         player.StartOwnTurn();
-        player.Mana.Float(new Mana(ManaColor.Green, greenMana));
-        player.PlayOwnTurn();
+        PlayWithTemporaryLands(player, ManaColor.Green, greenMana);
         player.EndTurnState();
         player.Mana.ClearFloating();
     }

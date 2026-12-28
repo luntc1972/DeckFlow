@@ -12,15 +12,19 @@ internal sealed class GoldfishPolicy
     private int _decisionNumber;
     private IGoldfishDriver Driver => _player.Driver;
 
-    internal GoldfishPolicy(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts, GoldfishChooser? chooser = null)
+    internal GoldfishPolicy(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts, bool breakTiesBySlot,
+        GoldfishChooser? chooser = null)
     {
         _player = player;
         _chooser = chooser;
+        BreakTiesBySlot = breakTiesBySlot;
         _combos = new GoldfishCombos(player, attempts);
         Search = new GoldfishSearch(player, this, _combos);
     }
 
     internal GoldfishSearch Search { get; }
+
+    internal bool BreakTiesBySlot { get; }
 
     internal bool HasNearCombo => _combos.HasNearCombo();
 
@@ -326,9 +330,9 @@ internal sealed class GoldfishPolicy
 
     internal int Compare(int left, int right)
     {
-        if (left == right)
+        if (BreakTiesBySlot || left == right)
         {
-            return 0;
+            return left.CompareTo(right);
         }
 
         string leftName = left < 0 ? "Creature token" : _player.Card(left).Name;

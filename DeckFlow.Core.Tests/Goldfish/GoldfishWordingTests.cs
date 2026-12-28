@@ -738,6 +738,22 @@ public sealed class GoldfishWordingTests
         Assert.True(player.Board[0].Tapped);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void ChooseChargeTarget_EqualShips_UsesSlotOrderInMatchedGames(bool matched, int expectedId)
+    {
+        var first = Read("Zeta", "Artifact — Spacecraft", "Station\n2+ | Flying", power: "2");
+        var second = first with { Name = "Alpha" };
+        var deck = Deck([first, second], []) with { BreakTiesBySlot = matched };
+        var player = new GoldfishGame(deck, null, 1, 0, new GoldfishStatistics()).Player!;
+        player.Resolve(0);
+        player.Resolve(1);
+
+        var target = Assert.IsType<GoldfishPlayer.Permanent>(GoldfishStation.ChooseChargeTarget(player));
+        Assert.Equal(expectedId, target.Id);
+    }
+
     [Fact]
     public void TriggeredChargePicksAnEligibleShip()
     {

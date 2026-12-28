@@ -30,6 +30,7 @@ internal interface IGoldfishDriver
     bool CanPlay(GoldfishCard card);
     int? InteractionScore(GoldfishCard card);
     bool CanReserveFor(GoldfishCard card, int amount, int available);
+    // Each call enters a new phase or step and empties every mana pool.
     void SetMainPhase(bool active);
     void AfterDraw();
     void RecordCommanderRemoval();

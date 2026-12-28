@@ -51,7 +51,6 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishScript? _script;
     private int _remaining;
     private int _lastTurn;
-    private int _spellCastTurn;
     private int _spellsCast;
     private readonly int _approximationSeed;
     private Random? _approximation;
@@ -103,7 +102,7 @@ internal sealed partial class GoldfishPlayer
         _script = script;
         PolicyRandom = policy;
         Mana = new GoldfishMana(this);
-        Policy = new GoldfishPolicy(this, facts.ComboAttempts, chooser);
+        Policy = new GoldfishPolicy(this, facts.ComboAttempts, deck.BreakTiesBySlot, chooser);
     }
 
     internal IGoldfishDriver Driver { get; }
@@ -335,7 +334,9 @@ internal sealed partial class GoldfishPlayer
 
     internal void PlayOwnTurn()
     {
+        Driver.SetMainPhase(false);
         Draw(1);
+        Driver.SetMainPhase(true);
         Driver.AfterDraw();
 
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
@@ -392,6 +393,8 @@ internal sealed partial class GoldfishPlayer
                 GoldfishLeftovers.Play(this);
             }
             UseTokens(GoldfishTokenType.Food);
+
+            Driver.SetMainPhase(false);
             if (warped is { Removed: false } && Board.Contains(warped))
             {
                 RemoveFromBoard(warped);
@@ -548,12 +551,6 @@ internal sealed partial class GoldfishPlayer
     internal void TakeFromOrigin(int id)
     {
         CardsTakenFromOrigin++;
-        if (_spellCastTurn != Driver.Turn)
-        {
-            _spellCastTurn = Driver.Turn;
-            _spellsCast = 0;
-        }
-
         _spellsCast++;
         if (id < CommanderCount)
         {
@@ -598,7 +595,7 @@ internal sealed partial class GoldfishPlayer
             GoldfishApproximationInput.Artifacts => Board.Count(permanent => permanent.Card.Types.HasFlag(CardType.Artifact)),
             GoldfishApproximationInput.Creatures => Board.Count(permanent => permanent.Creature),
             GoldfishApproximationInput.Lands => Board.Count(permanent => permanent.Land),
-            GoldfishApproximationInput.SpellsCastThisTurn => _spellCastTurn == Driver.Turn ? _spellsCast : 0,
+            GoldfishApproximationInput.SpellsCastThisTurn => _spellsCast,
             GoldfishApproximationInput.LivingOpponents => Driver.LivingOpponents,
             _ => 0,
         };

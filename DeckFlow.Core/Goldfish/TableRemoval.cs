@@ -7,6 +7,8 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static class TableRemoval
 {
+    private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
+
     private static readonly Regex Targeting = Pattern(
         @"^(destroy|exile) (?:up to one )?target (.+?)(?: you don't control| an opponent controls)?$");
     private static readonly Regex Sweep = Pattern(@"^(destroy|exile) all (.+)$");
@@ -32,7 +34,8 @@ internal static class TableRemoval
     internal enum Victims { None = 0, Creature = 1, Artifact = 2, Enchantment = 4, Planeswalker = 8, Land = 16, Nonland = 32, Any = 64 }
 
     internal readonly record struct Interaction(
-        Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null)
+        Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
+        bool ControllerGainsLifeEqualToPower = false)
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep;
 
@@ -53,25 +56,40 @@ internal static class TableRemoval
 
     private static Regex Pattern(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal readonly record struct Target(Seat? Owner, Permanent? Permanent, bool Exile)
+    internal readonly record struct Target(Seat? Controller, Permanent? Permanent, Interaction Removal)
     {
         internal void Resolve()
         {
-            if (Owner is not { Loss: null } owner || Permanent is not { Removed: false } permanent)
+            if (Controller is not { Loss: null } controller || Permanent is not { Removed: false } permanent)
             {
                 return;
             }
 
-            if (Exile)
+            GoldfishPlayer player = controller.Player;
+            if (!Removal.Exile)
             {
-                owner.Player.RemoveFromBoard(permanent);
+                player.Remove(permanent);
+                return;
             }
-            else
+
+            int life = 0;
+            if (Removal.ControllerGainsLifeEqualToPower)
             {
-                owner.Player.Remove(permanent);
+                if (!permanent.Creature || !player.Board.Contains(permanent))
+                {
+                    return;
+                }
+
+                life = GoldfishEffects.Power(player, permanent);
             }
+
+            player.RemoveFromBoard(permanent);
+            player.GainLife(life);
         }
     }
+
+    internal static bool IsExileWithLifeGain(string line) =>
+        line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
 
     internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost)
     {
@@ -95,7 +113,7 @@ internal static class TableRemoval
                 if (candidate.Kind != Kind.None)
                 {
                     unread |= removal.Kind != Kind.None;
-                    removal = candidate;
+                    removal = candidate with { ControllerGainsLifeEqualToPower = IsExileWithLifeGain(line) };
                 }
                 else if (RemovalWords.IsMatch(part) || (!Rider.IsMatch(part) && !ReadsEffect(part, cardName, hasXCost)))
                 {
@@ -268,7 +286,7 @@ internal static class TableRemoval
 
             if (target is not null)
             {
-                best = new Target(opponent, target, spell.TableInteraction.Exile);
+                best = new Target(opponent, target, spell.TableInteraction);
                 bestThreat = threat;
             }
         }

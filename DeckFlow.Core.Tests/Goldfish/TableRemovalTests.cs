@@ -12,7 +12,6 @@ public sealed class TableRemovalTests
 {
     /// <summary>Reads supported target types, qualifiers, costs, and riders.</summary>
     [Theory]
-    [InlineData("Exile target creature. Its controller gains life equal to its power.", (int)TableRemoval.Victims.Creature, true)]
     [InlineData("Destroy target artifact. It can't be regenerated.", (int)TableRemoval.Victims.Artifact, false)]
     [InlineData("Exile target enchantment an opponent controls. Draw a card.", (int)TableRemoval.Victims.Enchantment, true)]
     [InlineData("Destroy target planeswalker you don’t control. You lose 3 life.", (int)TableRemoval.Victims.Planeswalker, false)]
@@ -318,13 +317,159 @@ public sealed class TableRemovalTests
         });
     }
 
+    private const string SwordsOracle = "Exile target creature. Its controller gains life equal to its power.";
+
+    [Theory]
+    [InlineData(SwordsOracle + " Draw a card unless it was tapped.")]
+    [InlineData("Exile target creature. Its controller gains life equal to its toughness.")]
+    [InlineData("Exile target creature. Its controller gains life equal to its power, then draws a card.")]
+    [InlineData("Exile target creature you control, then return it to the battlefield under its owner's control.")]
+    [InlineData("Destroy target creature. Its controller creates a 3/3 green Frog Lizard creature token.")]
+    [InlineData("Destroy target artifact. Create X 1/1 green Saproling creature tokens, where X is its mana value.")]
+    public void Profile_CreatureExileLifeRider_RequiresExactWording(string text)
+    {
+        var card = Removal(text);
+
+        Assert.False(card.TableInteraction.ControllerGainsLifeEqualToPower);
+    }
+
+    [Fact]
+    public void Profile_SwordsToPlowshares_ModelsCreatureExileAndLifeGain()
+    {
+        var card = Removal(SwordsOracle);
+
+        Assert.Equal(new TableRemoval.Interaction(TableRemoval.Kind.Targeted, TableRemoval.Victims.Creature,
+            Exile: true, ControllerGainsLifeEqualToPower: true), card.TableInteraction);
+        Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
+    }
+
+    [Fact]
+    public void Profile_ExileWithUnmodeledLine_KeepsPartialCoverage()
+    {
+        Assert.Equal(GoldfishCardStatus.Partial, Removal(SwordsOracle + "\nUnmodeled bonus.").ReadingStatus);
+    }
+
+    [Theory]
+    [InlineData(false, 6)]
+    [InlineData(true, 6)]
+    [InlineData(false, 0)]
+    [InlineData(true, -2)]
+    public void Resolve_CreatureExileLifeRider_GivesCurrentPowerToController(bool reactive, int power)
+    {
+        var game = WithSpell(Removal(SwordsOracle));
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Prepare(seat);
+            var previousController = game.Seats[1];
+            var controller = game.Seats[0];
+            var victim = Add(game, previousController.Position, 2, toughness: 4);
+            previousController.Player.Board.Remove(victim);
+            controller.Player.Board.Add(victim);
+            victim.TemporaryPower = power - victim.Power;
+            double oldLife = controller.Life;
+            double casterLife = seat.Life;
+            double previousLife = previousController.Life;
+
+            if (reactive)
+            {
+                Assert.True(TableGame.TryInstantRemoval(seat, controller, victim));
+            }
+            else
+            {
+                Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
+            }
+
+            Assert.True(victim.Removed);
+            Assert.DoesNotContain(victim, controller.Player.Board);
+            Assert.Equal(oldLife + Math.Max(0, power), controller.Life);
+            Assert.Equal(casterLife, seat.Life);
+            Assert.Equal(previousLife, previousController.Life);
+        });
+    }
+
+    [Fact]
+    public void Cast_CounteredCreatureExile_KeepsTargetAndLife()
+    {
+        var counter = TableAnswerTestDecks.Interaction("Counter target spell.", cost: "{1}");
+        // The pod only counters nonwinning spells at mana value five or higher.
+        var game = WithSpell(Removal(SwordsOracle) with { ManaValue = 5 }, counter: counter);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Prepare(seat);
+            var opponent = game.Seats[0];
+            Permanent land = Prepare(opponent);
+            Add(game, seat.Position, 12);
+            var victim = Add(game, opponent.Position, 6);
+            double oldLife = opponent.Life;
+
+            Assert.False(seat.Player.Cast(1));
+
+            Assert.True(land.Tapped);
+            Assert.Equal(1, opponent.CounterspellsUsed);
+            Assert.False(victim.Removed);
+            Assert.Equal(oldLife, opponent.Life);
+        });
+    }
+
+    [Fact]
+    public void Cast_NoCreatureTarget_DoesNotChangeLife()
+    {
+        var game = WithSpell(Removal(SwordsOracle));
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Prepare(seat);
+            var controller = game.Seats[0];
+            var victim = Add(game, controller.Position, 6);
+            controller.Player.RemoveFromBoard(victim);
+            double oldLife = controller.Life;
+
+            Assert.False(seat.Player.Cast(1));
+            Assert.False(TableGame.TryInstantRemoval(seat, controller, victim));
+            Assert.Equal(1, Assert.Single(seat.Player.Hand));
+            Assert.Equal(oldLife, controller.Life);
+        });
+    }
+
+    [Fact]
+    public void Cast_SoloCreatureExile_DoesNotInventTargetOrLifeGain()
+    {
+        var deck = Deck([Blank], [Removal(SwordsOracle)]);
+        var player = new GoldfishGame(deck, null, 7, 0, new GoldfishStatistics()).Player!;
+        player.Hand.Add(1);
+        double life = player.Driver.Life;
+
+        Assert.True(player.Cast(1, free: true));
+
+        Assert.Equal(life, player.Driver.Life);
+    }
+
     private static GoldfishCard Removal(string text, string type = "Instant") =>
         Profile(Card("Table interaction", type, text, "{1}", 1)).Library.Single(card => card.Name == "Table interaction");
 
-    private static TableGame WithSpell(GoldfishCard spell, GoldfishCard? commander = null)
+    private static TableGame WithSpell(GoldfishCard spell, GoldfishCard? commander = null, GoldfishCard? counter = null)
     {
         GoldfishDeck[] decks = Create();
         decks[2] = Deck([commander ?? Blank], [spell, Land]);
+        if (counter is not null)
+        {
+            decks[0] = Deck([Blank], [counter, Land]);
+        }
+
         return new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true });
     }
 

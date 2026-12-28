@@ -87,7 +87,14 @@ internal sealed partial class TableGame
         void IGoldfishDriver.WinByCombo() => _game.WinByCombo(this);
         bool IGoldfishDriver.RequiresCastProgress => true;
         bool IGoldfishDriver.KeepsReserveUntapped => true;
-        void IGoldfishDriver.SetMainPhase(bool active) => MainPhase = active;
+        void IGoldfishDriver.SetMainPhase(bool active)
+        {
+            MainPhase = active;
+            foreach (Seat seat in _game.Seats)
+            {
+                seat.Player.Mana.ClearFloating();
+            }
+        }
 
         void IGoldfishDriver.AfterDraw()
         {
@@ -240,13 +247,13 @@ internal sealed partial class TableGame
                 active.Player.StartOwnTurn();
                 if (!Finished && active.Loss is null)
                 {
-                    active.MainPhase = true;
                     if (playTurn is null)
                     {
                         active.Player.PlayOwnTurn();
                     }
                     else
                     {
+                        active.Player.Driver.SetMainPhase(true);
                         playTurn(active);
                     }
                     active.MainPhase = false;

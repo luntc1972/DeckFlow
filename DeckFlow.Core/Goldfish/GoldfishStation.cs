@@ -98,7 +98,7 @@ internal static class GoldfishStation
                 }
 
                 int needed = NextTier(ship, station) - ship.Charge;
-                if (!PrefersShip(ship, needed, bestShip, bestNeeded))
+                if (!PrefersShip(ship, needed, bestShip, bestNeeded, player.Policy.BreakTiesBySlot))
                 {
                     continue;
                 }
@@ -135,7 +135,7 @@ internal static class GoldfishStation
             }
 
             int needed = NextTier(ship, station) - ship.Charge;
-            if (PrefersShip(ship, needed, best, bestNeeded))
+            if (PrefersShip(ship, needed, best, bestNeeded, player.Policy.BreakTiesBySlot))
             {
                 best = ship;
                 bestNeeded = needed;
@@ -146,10 +146,11 @@ internal static class GoldfishStation
     }
 
     private static bool PrefersShip(GoldfishPlayer.Permanent ship, int needed,
-        GoldfishPlayer.Permanent? best, int bestNeeded) =>
+        GoldfishPlayer.Permanent? best, int bestNeeded, bool breakTiesBySlot) =>
         needed > 0 && (needed < bestNeeded || (needed == bestNeeded && best is not null
             && (ship.Power > best.Power || (ship.Power == best.Power
-                && StringComparer.OrdinalIgnoreCase.Compare(ship.Card.Name, best.Card.Name) < 0))));
+                && (breakTiesBySlot ? ship.Id.CompareTo(best.Id)
+                    : StringComparer.OrdinalIgnoreCase.Compare(ship.Card.Name, best.Card.Name)) < 0))));
 
     internal static bool CanAddCharge(GoldfishPlayer player) =>
         player.Board.Any(ship => ship.Card.Station is { } station && NextTier(ship, station) > ship.Charge

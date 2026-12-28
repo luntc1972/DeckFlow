@@ -13,6 +13,8 @@ internal sealed class SwapTestMeasurementData(SwapMeasurement measurement, int t
         DifferenceTurns = measurement.CappedWinTurn.Mean,
         MarginTurns = measurement.CappedWinTurn.Margin,
     };
+    internal IReadOnlyList<(int Delay, SwapDifference WinRate)> Opponents { get; } = measurement.Opponents;
+
     public IReadOnlyList<object> OpponentWinRateDifferences { get; } = measurement.Opponents
         .Select(result => (object)new { OpponentDelay = result.Delay, WinRateDifference = SwapTestData.Points(result.WinRate) }).ToArray();
 }

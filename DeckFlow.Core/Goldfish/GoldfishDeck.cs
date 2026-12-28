@@ -34,6 +34,8 @@ public sealed record GoldfishDeck
 
     internal GoldfishDeckFacts Facts { get; }
 
+    internal bool BreakTiesBySlot { get; init; }
+
     /// <summary>Cards that start in the command zone.</summary>
     public IReadOnlyList<GoldfishCard> Commanders { get; }
 

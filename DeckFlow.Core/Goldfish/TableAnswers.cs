@@ -204,7 +204,7 @@ internal sealed partial class TableGame
 
             using var castScope = player.Driver.DeferCastTriggers();
             player.TakeFromOrigin(id);
-            new TableRemoval.Target(owner, permanent, removal.Exile).Resolve();
+            new TableRemoval.Target(owner, permanent, removal).Resolve();
             player.Resolve(id);
             return true;
         }

@@ -34,7 +34,7 @@ public static class SwapTester
         }
 
         var profile = PodProfile.ForBracket(bracket);
-        GoldfishDeck[] decks = [current, .. variants.Select(variant => variant.Deck)];
+        GoldfishDeck[] decks = ComparisonDecks(current, variants);
         var screen = MeasureBatches(decks, null, [0], seed, ScreenFirstGame, screenGamesPerBatch, ct);
         var screenTotals = Pool(screen[0]);
         int turn = HeadlineTurn(screenTotals.CumulativeWins, screenTotals.Games);
@@ -45,7 +45,7 @@ public static class SwapTester
         int? delay = null;
         for (int candidate = 0; candidate <= MaximumDelay; candidate++)
         {
-            var pod = MeasureBatches([current], profile, [candidate], seed, ScreenFirstGame, screenGamesPerBatch, ct);
+            var pod = MeasureBatches([decks[0]], profile, [candidate], seed, ScreenFirstGame, screenGamesPerBatch, ct);
             double wins = pod[0].Sum(batch => Math.Round(batch.WinRate * batch.Games));
             if (10 * wins >= Batches * screenGamesPerBatch)
             {
@@ -63,19 +63,20 @@ public static class SwapTester
                 .Skip(PreferredInteractionLossSlots).ToHashSet();
             selected = ranked.OrderBy(overflow.Contains).Take(ConfirmationSlots).ToArray();
         }
-        var confirmed = Confirm(current, selected, turn, delay, profile, seed, confirmGamesPerBatch, ct);
+        var confirmed = Confirm(current, selected, turn, ConfirmationDelays(delay), profile, seed, confirmGamesPerBatch, ct);
         return new SwapTestResult(turn, delay, screened, confirmed);
     }
 
     internal static SwapMeasurement Confirm(GoldfishDeck current, SwapVariant variant, int headlineTurn, int? delay,
         int bracket, int seed, int gamesPerBatch, CancellationToken ct) =>
-        Confirm(current, [variant], headlineTurn, delay, PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth: false)[variant.Id];
+        Confirm(current, [variant], headlineTurn, ConfirmationDelays(delay), PodProfile.ForBracket(bracket),
+            seed, gamesPerBatch, ct, includeHealth: false)[variant.Id];
 
     internal static SwapContribution MeasureContribution(GoldfishDeck current, GoldfishDeck variant, GoldfishDeck baseline,
         int headlineTurn, int bracket, int seed, int gamesPerBatch, CancellationToken ct)
     {
         var measured = Confirm(baseline, [new("Outgoing", current), new("Incoming", variant)], headlineTurn,
-            delay: null, PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth: false);
+            [], PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth: false);
         return new(measured["Outgoing"].Headline, measured["Incoming"].Headline);
     }
 
@@ -107,8 +108,12 @@ public static class SwapTester
         return new GoldfishDeck(current.Commanders, library, combos);
     }
 
+    private static int[] ConfirmationDelays(int? delay) => delay is int middle
+        ? new[] { 0, Math.Max(0, middle - 2), middle, Math.Min(MaximumDelay, middle + 2) }.Distinct().ToArray()
+        : [0];
+
     private static Dictionary<string, SwapMeasurement> Confirm(GoldfishDeck current, SwapVariant[] variants, int headlineTurn,
-        int? delay, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth = true)
+        int[] delays, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth = true)
     {
         var confirmed = new Dictionary<string, SwapMeasurement>(StringComparer.Ordinal);
         if (variants.Length == 0)
@@ -116,10 +121,7 @@ public static class SwapTester
             return confirmed;
         }
 
-        int[] delays = delay is int middle
-            ? new[] { Math.Max(0, middle - 2), middle, Math.Min(MaximumDelay, middle + 2) }.Distinct().ToArray()
-            : [];
-        GoldfishDeck[] decks = [current, .. variants.Select(variant => variant.Deck)];
+        GoldfishDeck[] decks = ComparisonDecks(current, variants);
         var solo = MeasureBatches(decks, null, [0], seed, 0, gamesPerBatch, ct);
         var pods = MeasureBatches(decks, profile, delays, seed, 0, gamesPerBatch, ct);
         var health = new GoldfishHealth?[decks.Length];
@@ -148,6 +150,10 @@ public static class SwapTester
 
         return confirmed;
     }
+
+    // Card IDs follow deck slots, which stay aligned when a swap replaces a card.
+    private static GoldfishDeck[] ComparisonDecks(GoldfishDeck current, IReadOnlyList<SwapVariant> variants) =>
+        [current with { BreakTiesBySlot = true }, .. variants.Select(variant => variant.Deck with { BreakTiesBySlot = true })];
 
     private static ParallelOptions CreateParallelOptions(CancellationToken ct) => new()
     {

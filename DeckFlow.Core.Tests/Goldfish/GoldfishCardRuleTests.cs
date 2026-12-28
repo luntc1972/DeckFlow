@@ -570,8 +570,7 @@ public sealed class GoldfishCardRuleTests
                 player.Resolve(0);
             }
 
-            player.Mana.Float(new Mana(ManaColor.Blue, 3));
-            player.PlayOwnTurn();
+            PlayWithTemporaryLands(player, ManaColor.Blue, 3);
             Assert.Equal(withCommander, player.CommanderInPlay[0]);
             return player;
         }
@@ -689,6 +688,19 @@ public sealed class GoldfishCardRuleTests
     private static GoldfishCard Guardianship { get; } = Assert.Single(Profile(
         Card("Fierce Guardianship", "Instant", $"{FreeText}\n{GuardianshipText}", "{2}{U}", 3))
         .Library, card => card.Name == "Fierce Guardianship");
+
+    internal static void PlayWithTemporaryLands(GoldfishPlayer player, ManaColor color, int count)
+    {
+        // Sources survive the draw step, but each scripted turn has its own mana budget.
+        var land = Land with { Name = "Test land", LandMana = new Mana(color, 1), LandTypes = color };
+        for (int i = 0; i < count; i++)
+        {
+            player.Board.Add(new GoldfishPlayer.Permanent(land, -1, 0, land: true, tapped: false, power: 0));
+        }
+
+        player.PlayOwnTurn();
+        player.Board.RemoveAll(permanent => ReferenceEquals(permanent.Card, land));
+    }
 
     internal static GoldfishCard Captain => TableTestDecks.Creature("Captain", 0) with { UntapsFirstTap = true };
     private static GoldfishCard Crew => TableTestDecks.Creature("Crew", 3);

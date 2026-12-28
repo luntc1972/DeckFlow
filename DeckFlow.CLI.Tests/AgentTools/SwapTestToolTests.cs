@@ -136,8 +136,13 @@ public sealed class SwapTestToolTests
         var measurement = variant.GetProperty("measurement");
         Assert.Equal(0d, measurement.GetProperty("differencePercentagePoints").GetDouble());
         Assert.Equal(0d, measurement.GetProperty("marginPercentagePoints").GetDouble());
+        Assert.Equal(JsonValueKind.Null, Data(result).GetProperty("opponentDelay").ValueKind);
+        var normalPace = Assert.Single(measurement.GetProperty("opponentWinRateDifferences").EnumerateArray());
+        Assert.Equal(0, normalPace.GetProperty("opponentDelay").GetInt32());
         var packet = result.RootElement.GetProperty("packet").GetString()!;
         Assert.Contains($"Wins by turn {Data(result).GetProperty("headlineTurn").GetInt32()}:", packet);
+        Assert.Contains("Opponent win rate at normal pace", packet);
+        Assert.Contains("No tested opponent delay reached a 10% baseline win rate during screening.", packet);
         Assert.DoesNotContain("changed by", packet);
         Assert.DoesNotContain("Fits your plan:", packet);
         Assert.Equal(0, variant.GetProperty("fitsYourPlan").GetArrayLength());

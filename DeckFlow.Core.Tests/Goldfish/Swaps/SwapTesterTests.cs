@@ -62,9 +62,73 @@ public sealed class SwapTesterTests
         Assert.Equal(zero, measurement.Headline);
         Assert.Equal(zero, measurement.CappedWinTurn);
         int delay = Assert.IsType<int>(result.OpponentDelay);
-        int[] expectedDelays = [.. new[] { Math.Max(0, delay - 2), delay, Math.Min(8, delay + 2) }.Distinct()];
+        int[] expectedDelays = [.. new[] { 0, Math.Max(0, delay - 2), delay, Math.Min(8, delay + 2) }.Distinct()];
         Assert.Equal(expectedDelays, measurement.Opponents.Select(opponent => opponent.Delay));
         Assert.All(measurement.Opponents, opponent => Assert.Equal(zero, opponent.WinRate));
+    }
+
+    [Fact]
+    public void Run_EquivalentLandRename_LeavesPairedMeasurementsIdentical()
+    {
+        var land = new GoldfishCard
+        {
+            Name = "Alpha Island",
+            IsLand = true,
+            HasLandFace = true,
+            IsBasicLand = true,
+            EntersUntapped = true,
+            Types = CardType.Land,
+            LandMana = new(ManaColor.Blue, 1),
+            LandTypes = ManaColor.Blue,
+        };
+        var ramp = Spell("Basic land search", 0) with { LandsToBattlefield = 1, SearchesBasicLandsOnly = true };
+        var attacker = AttackerDeck().Library[0];
+        var current = new GoldfishDeck([Blank],
+            [land, land with { Name = "Middle Island" }, .. Enumerable.Repeat(ramp, 20),
+                .. Enumerable.Repeat(attacker, 4), .. Enumerable.Repeat(Blank, 34)], []);
+        var renamed = new GoldfishDeck(current.Commanders,
+            [land with { Name = "Zeta Island" }, .. current.Library.Skip(1)], []);
+        var variant = new SwapVariant("rename", renamed);
+        var zero = new SwapDifference(0, 0);
+
+        var result = Measure(current, [variant]);
+        var confirmation = result.Confirmed[variant.Id];
+        Assert.Equal(zero, result.Screened[variant.Id]);
+        Assert.Equal(zero, confirmation.Headline);
+        Assert.Equal(zero, confirmation.CappedWinTurn);
+        Assert.NotEmpty(confirmation.Opponents);
+        Assert.All(confirmation.Opponents, opponent => Assert.Equal(zero, opponent.WinRate));
+        Assert.NotNull(confirmation.Before);
+        Assert.Equivalent(confirmation.Before, confirmation.After, strict: true);
+
+        var standalone = SwapTester.Confirm(current, variant, result.HeadlineTurn, result.OpponentDelay,
+            Bracket, Seed, 5, default);
+        Assert.Equal(zero, standalone.Headline);
+        Assert.Equal(zero, standalone.CappedWinTurn);
+        Assert.All(standalone.Opponents, opponent => Assert.Equal(zero, opponent.WinRate));
+
+        var contribution = SwapTester.MeasureContribution(current, renamed, current, result.HeadlineTurn,
+            Bracket, Seed, 5, default);
+        Assert.Equal(new SwapContribution(zero, zero), contribution);
+    }
+
+    [Fact]
+    public void Run_RenameBreaksNamedTutor_ReportsLoss()
+    {
+        var attacker = AttackerDeck().Library[0] with { CastingCost = new() { IsPayable = false } };
+        var tutor = Spell("Named tutor", 0) with
+        {
+            Search = new Tutor(CardType.Creature, null, Destination.Battlefield) { CardName = attacker.Name },
+        };
+        var current = new GoldfishDeck([Blank],
+            [attacker, .. Enumerable.Repeat(tutor, 20), .. Enumerable.Repeat(Blank, 39)], []);
+        var renamed = new GoldfishDeck(current.Commanders,
+            [attacker with { Name = "Renamed attacker" }, .. current.Library.Skip(1)], []);
+
+        var result = Measure(current, [new("rename", renamed)]);
+
+        Assert.True(result.Screened["rename"].IsLoss);
+        Assert.True(result.Confirmed["rename"].Headline.IsLoss);
     }
 
     [Fact]
@@ -157,13 +221,32 @@ public sealed class SwapTesterTests
     }
 
     [Fact]
-    public void DeckThatNeverWinsFinishesWithNoOpponentDelay()
+    public void Run_NoBaselineWins_StillMeasuresNormalPaceConfirmation()
     {
         var deck = NoWinDeck();
-        var result = Measure(deck, [new("same", deck)]);
+        var variant = new SwapVariant("attacker", AttackerDeck(60));
+        var result = Measure(deck, [variant]);
 
         Assert.Null(result.OpponentDelay);
-        Assert.Empty(result.Confirmed["same"].Opponents);
+        var normal = Assert.Single(result.Confirmed[variant.Id].Opponents);
+        Assert.Equal(0, normal.Delay);
+        Assert.True(normal.WinRate.IsGain);
+    }
+
+    [Theory]
+    [InlineData(null, new[] { 0 })]
+    [InlineData(0, new[] { 0, 2 })]
+    [InlineData(1, new[] { 0, 1, 3 })]
+    [InlineData(2, new[] { 0, 2, 4 })]
+    [InlineData(4, new[] { 0, 2, 4, 6 })]
+    [InlineData(8, new[] { 0, 6, 8 })]
+    public void Confirm_ScreenedDelay_MeasuresNormalPaceAndDistinctSensitivityDelays(int? delay, int[] expectedDelays)
+    {
+        var deck = NoWinDeck();
+
+        var result = SwapTester.Confirm(deck, new("same", deck), 6, delay, Bracket, Seed, 5, default);
+
+        Assert.Equal(expectedDelays, result.Opponents.Select(opponent => opponent.Delay));
     }
 
     [Fact]

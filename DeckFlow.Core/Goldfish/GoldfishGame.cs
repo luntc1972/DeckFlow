@@ -99,7 +99,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
     bool IGoldfishDriver.RequiresCastProgress => false;
     bool IGoldfishDriver.KeepsReserveUntapped => false;
-    void IGoldfishDriver.SetMainPhase(bool active) { }
+    void IGoldfishDriver.SetMainPhase(bool active) => _player?.Mana.ClearFloating();
     void IGoldfishDriver.AfterDraw() { }
     bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep) => true;
     bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => false;

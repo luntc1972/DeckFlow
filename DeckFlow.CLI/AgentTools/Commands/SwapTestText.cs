@@ -26,6 +26,12 @@ internal static class SwapTestText
             {
                 text.AppendLine(FormattableString.Invariant(
                     $"Wins by turn {data.HeadlineTurn}: {measured.CurrentWinPercent:F1}% -> {measured.VariantWinPercent:F1}% ({measured.DifferencePercentagePoints:+0.0;-0.0;0.0} points, give or take {measured.MarginPercentagePoints:F1})"));
+                foreach (var (delay, winRate) in measured.Opponents)
+                {
+                    string pace = delay == 0 ? "at normal pace" : $"at a {delay}-turn delay (sensitivity)";
+                    text.AppendLine(FormattableString.Invariant(
+                        $"Opponent win rate {pace}: {winRate.Mean * 100:+0.0;-0.0;0.0} points (margin {winRate.Margin * 100:F1})"));
+                }
                 AppendDetails(text, "Why", variant.Reasons);
             }
             else
@@ -46,9 +52,9 @@ internal static class SwapTestText
             text.AppendLine();
         }
 
-        if (data.OpponentDelay is null)
+        if (data.OpponentDelay is null && data.Variants.Any(variant => variant.Measurement is { Opponents.Count: > 0 }))
         {
-            text.AppendLine("Could not measure wins against opponents.");
+            text.AppendLine("No tested opponent delay reached a 10% baseline win rate during screening.");
             text.AppendLine();
         }
 
