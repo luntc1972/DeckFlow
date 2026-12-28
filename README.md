@@ -153,6 +153,7 @@ Put the file directly in `DECKFLOW_AGENT_INPUT_DIR` using the schema below. Each
 ```
 
 The comparison uses the revision's commander and the run's protected cards and bracket. `--seed` defaults to 1.
+A full split-card name preserves both faces during lookup.
 The run must allow card names to Scryfall and Commander Spellbook. Each completed comparison is stored as
 evidence with the standalone swap-test measurements and verdict. Repeating a request resolves the current
 card and combo facts again and charges one observation.
