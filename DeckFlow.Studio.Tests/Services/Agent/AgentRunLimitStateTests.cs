@@ -158,7 +158,7 @@ public sealed class AgentRunLimitStateTests
         Assert.Equal(proposalTime, state.ProposalsRanOutAt);
         Assert.Equal<DateTimeOffset?>(run.RevisionTime, state.AcceptedRevisionsRanOutAt);
         Assert.Null(state.ObservationsRanOutAt);
-        Assert.Equal(1, run.ExtraReadProbe.ReadCount);
+        Assert.Equal(2, run.ExtraReadProbe.ReadCount);
     }
 
     /// <summary>Refreshes the timing data when Preview returns a status on the same revision.</summary>
@@ -168,7 +168,7 @@ public sealed class AgentRunLimitStateTests
         using var run = new StoredRun();
         run.EnqueueStatus(AgentWorkbenchRunState.Active);
         var initial = Assert.IsType<AgentWorkbenchSnapshot>(await run.Coordinator.LoadAsync(run.Key));
-        Assert.Equal(0, run.ExtraReadProbe.ReadCount);
+        Assert.Equal(1, run.ExtraReadProbe.ReadCount);
 
         var request = new AgentPreviewRequest { RunId = run.RunId, ChangeSet = new() { BaseRevisionId = run.RevisionId } };
         var proposalTime = run.ReserveProposal();
@@ -181,7 +181,7 @@ public sealed class AgentRunLimitStateTests
         var state = Assert.IsType<AgentRunLimitState>(run.Coordinator.GetLimitState(exhausted));
         Assert.Equal<DateTimeOffset?>(proposalTime, state.ProposalsRanOutAt);
         Assert.Equal<DateTimeOffset?>(run.RevisionTime, state.AcceptedRevisionsRanOutAt);
-        Assert.Equal(1, run.ExtraReadProbe.ReadCount);
+        Assert.Equal(2, run.ExtraReadProbe.ReadCount);
 
         run.Preview.Status = run.StatusSummary(AgentWorkbenchRunState.DeadlineExpired);
         await run.Coordinator.PreviewAsync(request);
@@ -189,7 +189,7 @@ public sealed class AgentRunLimitStateTests
         var expired = Assert.IsType<AgentWorkbenchSnapshot>(run.Coordinator.GetSnapshot(run.Key));
         Assert.Equal(AgentWorkbenchRunState.DeadlineExpired, expired.Run.RunState);
         AssertTimesUnknown(Assert.IsType<AgentRunLimitState>(run.Coordinator.GetLimitState(expired)));
-        Assert.Equal(1, run.ExtraReadProbe.ReadCount);
+        Assert.Equal(2, run.ExtraReadProbe.ReadCount);
         Assert.Single(run.Runner.Invocations);
     }
 
@@ -199,7 +199,13 @@ public sealed class AgentRunLimitStateTests
     {
         using var run = new StoredRun();
         run.ReserveProposal();
-        run.ExtraReadProbe.BeforeRead = () => File.Delete(StatePath(run.Root, run.RunId));
+        run.ExtraReadProbe.BeforeRead = () =>
+        {
+            if (run.ExtraReadProbe.ReadCount == 2)
+            {
+                File.Delete(StatePath(run.Root, run.RunId));
+            }
+        };
         run.EnqueueStatus(AgentWorkbenchRunState.BudgetExhausted);
 
         var snapshot = Assert.IsType<AgentWorkbenchSnapshot>(await run.Coordinator.LoadAsync(run.Key));
@@ -207,7 +213,7 @@ public sealed class AgentRunLimitStateTests
         Assert.Equal(AgentWorkbenchRunState.BudgetExhausted, snapshot.Run.RunState);
         AssertTimesUnknown(Assert.IsType<AgentRunLimitState>(run.Coordinator.GetLimitState(snapshot)));
         Assert.Null(run.Coordinator.LastLoadFailure);
-        Assert.Equal(1, run.ExtraReadProbe.ReadCount);
+        Assert.Equal(2, run.ExtraReadProbe.ReadCount);
         var warning = Assert.Single(run.Logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.Equal($"Could not read budget timing data for run {run.RunId} (Unreadable).", warning.Message);
@@ -221,6 +227,11 @@ public sealed class AgentRunLimitStateTests
         var statePath = StatePath(run.Root, run.RunId);
         run.ExtraReadProbe.BeforeRead = () =>
         {
+            if (run.ExtraReadProbe.ReadCount != 2)
+            {
+                return;
+            }
+
             var envelope = JsonNode.Parse(File.ReadAllText(statePath))!;
             var payload = envelope["payload"]!;
             payload["reservations"]![0]!["cost"] = null;
@@ -234,7 +245,7 @@ public sealed class AgentRunLimitStateTests
         Assert.Equal(AgentWorkbenchRunState.BudgetExhausted, snapshot.Run.RunState);
         AssertTimesUnknown(Assert.IsType<AgentRunLimitState>(run.Coordinator.GetLimitState(snapshot)));
         Assert.Null(run.Coordinator.LastLoadFailure);
-        Assert.Equal(1, run.ExtraReadProbe.ReadCount);
+        Assert.Equal(2, run.ExtraReadProbe.ReadCount);
         Assert.Empty(run.Logger.Entries);
     }
 

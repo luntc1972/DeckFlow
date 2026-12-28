@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <Compile Include="..\TestSupport\TestDoubles\CapturingLogger.cs" Link="TestDoubles\CapturingLogger.cs" />
+    <Compile Include="..\TestSupport\Agent\AgentRunReaderFixture.cs" Link="Agent\AgentRunReaderFixture.cs" />
     <Compile Include="..\TestSupport\TestDoubles\StubHttpMessageHandler.cs" Link="TestDoubles\StubHttpMessageHandler.cs" />
     <Compile Include="..\TestSupport\TestDoubles\FakeResiliencePipelineProvider.cs" Link="TestDoubles\FakeResiliencePipelineProvider.cs" />
     <Compile Include="..\TestSupport\Infrastructure\EnvScope.cs" Link="Infrastructure\EnvScope.cs" />

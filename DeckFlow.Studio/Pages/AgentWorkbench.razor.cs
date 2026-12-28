@@ -1388,8 +1388,10 @@ public sealed partial class AgentWorkbench
     }
 
     private bool TargetsStoredProposal(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal) =>
-        Coordinator.GetSnapshot(snapshot.Run.RunId)?.Proposals is [{ PreviewId: var targetId }]
-        && targetId == proposal.PreviewId;
+        snapshot.Proposals is [{ PreviewId: var shownId, Status: AgentStoredProposalStatus.Pending }]
+        && shownId == proposal.PreviewId
+        && Coordinator.GetSnapshot(snapshot.Run.RunId)?.Proposals is [{ PreviewId: var targetId, Status: AgentStoredProposalStatus.Pending }]
+        && targetId == shownId;
 
     private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot) =>
         snapshot.Proposals.ElementAtOrDefault(ProposalIndex(snapshot));

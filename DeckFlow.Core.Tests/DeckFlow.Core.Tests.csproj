@@ -42,6 +42,7 @@
   <ItemGroup>
     <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
     <Compile Include="..\TestSupport\Agent\AgentStoreTestDirectories.cs" Link="Agent\AgentStoreTestDirectories.cs" />
+    <Compile Include="..\TestSupport\Agent\AgentRunReaderFixture.cs" Link="Agent\AgentRunReaderFixture.cs" />
     <Compile Include="..\TestSupport\ArchidektThrottleCollection.cs" Link="ArchidektThrottleCollection.cs" />
     <Compile Include="..\TestSupport\Commander\FakeSpellbookService.cs" Link="Commander\FakeSpellbookService.cs" />
     <Compile Include="..\TestSupport\Commander\SharedBracketFixture.cs" Link="Commander\SharedBracketFixture.cs" />

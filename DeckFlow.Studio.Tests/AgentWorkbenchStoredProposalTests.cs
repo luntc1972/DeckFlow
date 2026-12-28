@@ -1,0 +1,877 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Bunit;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Core.Tests.Agent;
+using DeckFlow.Studio.Models.Agent;
+using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Services;
+using DeckFlow.Studio.Services.Agent;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using static DeckFlow.Core.Tests.Agent.AgentRunReaderFixture;
+using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
+
+namespace DeckFlow.Studio.Tests;
+
+/// <summary>Exercises stored proposals through the Workbench's store-backed services.</summary>
+public sealed class AgentWorkbenchStoredProposalTests : BunitContext
+{
+    private readonly ManualAgentTimeProvider _clock = new() { Zone = TimeZoneInfo.Utc };
+    private readonly FakeAgentCliRunner _runner = new();
+
+    /// <summary>Shows the stored card names and rationale with one status invocation.</summary>
+    [Fact]
+    public void OpenRun_StoredProposal_ShowsItsCards()
+    {
+        using var run = CreateRun();
+        const string rationale = "Swap <Fixture First> for Fixture Second.";
+        run.Preview(adds: [Card(Second)], removes: [Card(First)], rationale: rationale);
+        _clock.Advance(run.State.RunSpec.Authorization.Budget.Deadline - _clock.GetUtcNow());
+        Connect(run, AgentWorkbenchRunState.DeadlineExpired);
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
+        var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
+
+        var dock = page.FindAll(".stage-dock button").Single(button => button.TextContent.Trim().StartsWith("Proposal (", StringComparison.Ordinal));
+        Assert.Equal("Proposal (1)", dock.TextContent.Trim());
+        AgentWorkbenchPageTests.ClickAndWait(dock);
+
+        var article = page.Find("#workbench-stage article");
+        Assert.Contains("Fixture First", article.TextContent);
+        Assert.Contains("Fixture Second", article.TextContent);
+        Assert.Contains(article.QuerySelectorAll("p"), paragraph => paragraph.TextContent == rationale);
+        Assert.Equal(new[] { "agent", "status", run.RunId }, Assert.Single(_runner.Invocations).Arguments);
+    }
+
+    /// <summary>Preserves every stored proposal in reader order without starting a command.</summary>
+    [Fact]
+    public async Task RefreshProposals_TwoStoredProposals_KeepsBoth()
+    {
+        using var run = CreateRun();
+        var first = run.Preview(adds: [Card(Second)], removes: [Card(First)]);
+        Connect(run);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var opened = Assert.IsType<AgentWorkbenchSnapshot>(await coordinator.LoadAsync(run.RunId));
+        Assert.Equal(first.Id, Assert.Single(opened.Proposals).PreviewId);
+
+        run.AdvanceClock();
+        var second = run.Preview(adds: [Card(Third)], removes: [Card(First)]);
+        Assert.True(await coordinator.RefreshStoredProposalsAsync(run.RunId, CancellationToken.None));
+
+        var refreshed = Assert.IsType<AgentWorkbenchSnapshot>(coordinator.GetSnapshot(run.RunId));
+        Assert.Equal(new[] { first.Id, second.Id }, refreshed.Proposals.Select(proposal => proposal.PreviewId));
+        Assert.Single(_runner.Invocations);
+    }
+
+    /// <summary>Returns the exact snapshot published to the coordinator cache.</summary>
+    [Fact]
+    public async Task LoadRun_StoredProposal_ReturnsTheCachedSnapshot()
+    {
+        using var run = CreateRun();
+        var preview = run.Preview(adds: [Card(Second)], removes: [Card(First)]);
+        Connect(run);
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+        var opened = Assert.IsType<AgentWorkbenchSnapshot>(await coordinator.LoadAsync(run.RunId));
+
+        Assert.Equal(preview.Id, Assert.Single(opened.Proposals).PreviewId);
+        Assert.Same(opened, coordinator.GetSnapshot(run.RunId));
+    }
+
+    /// <summary>Recomputes staleness for every pending source after the base advances.</summary>
+    [Fact]
+    public async Task LoadStatus_CurrentRevisionMoved_MapsEverySourceAgain()
+    {
+        using var run = CreateRun(withGoal: true);
+        var first = Swap(run, Second);
+        var second = Swap(run, Third);
+        Connect(run);
+        var before = await LoadAsync(run);
+        Assert.Equal(2, before.Proposals.Count);
+        Assert.All(before.Proposals, proposal => Assert.False(proposal.IsStale));
+
+        run.AdvanceClock();
+        var moving = Evaluate(run, run.Preview(adds: [Card(Second), Card(Third)], removes: [Card(First), Card(Land)]));
+        run.Apply(moving);
+        QueueStatus(run);
+
+        var after = await LoadAsync(run);
+        Assert.All(new[] { first, second }, preview =>
+        {
+            var proposal = Assert.Single(after.Proposals, item => item.PreviewId == preview.Id);
+            Assert.Equal(AgentStoredProposalStatus.Superseded, proposal.Status);
+            Assert.True(proposal.IsStale);
+        });
+        Assert.Same(after, Snapshot(run));
+    }
+
+    /// <summary>Replaces the in-memory source when a preview returns the same ID twice.</summary>
+    [Fact]
+    public async Task Preview_SamePreviewIdTwice_KeepsOneSource()
+    {
+        using var run = CreateRun();
+        var agent = Connect(run);
+        await LoadAsync(run);
+
+        await PreviewAsync(run);
+        var first = Assert.Single(Snapshot(run).Proposals);
+        agent.PreviewCandidateId = Guid.NewGuid();
+        await PreviewAsync(run);
+
+        var second = Assert.Single(Snapshot(run).Proposals);
+        Assert.Equal(first.PreviewId, second.PreviewId);
+        Assert.Equal(agent.PreviewCandidateId.ToString(), second.CandidateRevisionId);
+        Assert.Equal(AgentStoredProposalStatus.Pending, second.Status);
+    }
+
+    /// <summary>Inserts an in-memory preview beside a different stored proposal.</summary>
+    [Fact]
+    public async Task Preview_NextToStoredProposal_KeepsBoth()
+    {
+        using var run = CreateRun();
+        var stored = Swap(run, Second);
+        Connect(run);
+        await LoadAsync(run);
+
+        await PreviewAsync(run);
+
+        Assert.Collection(Snapshot(run).Proposals,
+            proposal => Assert.Equal(stored.Id, proposal.PreviewId),
+            proposal =>
+            {
+                Assert.NotEqual(stored.Id, proposal.PreviewId);
+                Assert.Null(proposal.BlobHash);
+            });
+    }
+
+    /// <summary>Keeps the published snapshot when a real state file cannot be parsed.</summary>
+    [Fact]
+    public async Task RefreshProposals_UnreadableStore_KeepsLastSet()
+    {
+        using var run = CreateRun();
+        Swap(run, Second);
+        Connect(run);
+        var before = await LoadAsync(run);
+        File.WriteAllText(Path.Combine(run.RunDirectory, "state.json"), "{");
+
+        Assert.Equal(AgentRunReadStatus.Unreadable, Reader.ReadProposals(run.RunGuid).Status);
+        Assert.False(await RefreshAsync(run));
+        Assert.Same(before, Snapshot(run));
+    }
+
+    /// <summary>Keeps the snapshot when proposals can be read but a new catalog blob cannot.</summary>
+    [Fact]
+    public async Task RefreshProposals_CardNamesUnreadable_KeepsLastSet()
+    {
+        using var run = CreateRun();
+        Swap(run, Second);
+        Connect(run);
+        var before = await LoadAsync(run);
+        var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentRunCatalogCard> { [Guid.NewGuid()] = new() { Name = "New catalog card" } });
+        var store = new AgentRunStore(run.Root, Services.GetRequiredService<IAgentRunRootProbe>(), _clock);
+        var added = store.AppendCatalogExtension(run.RunId, run.Initial.RevisionId,
+            JsonSerializer.SerializeToElement(catalog, AgentRunStore.JsonOptions));
+        var hash = Assert.Single(Assert.IsType<AgentRunState>(added.Value).CatalogExtensionHashes);
+        File.WriteAllText(AgentRunStore.BlobPath(run.RunDirectory, hash), "{");
+
+        Assert.Equal(AgentRunReadStatus.Ok, Reader.ReadProposals(run.RunGuid).Status);
+        Assert.Equal(AgentRunReadStatus.Unreadable, Reader.ReadCardNames(run.RunGuid).Status);
+        Assert.False(await RefreshAsync(run));
+        Assert.Same(before, Snapshot(run));
+    }
+
+    /// <summary>Preserves a preview published while a status load reads the stored set.</summary>
+    [Fact]
+    public async Task LoadStatus_PreviewInsertedDuringTheRead_KeepsIt()
+    {
+        using var run = CreateRun();
+        var stored = Swap(run, Second);
+        var barrier = new StateReadBarrier();
+        Connect(run, useFakeStatus: true, barrier: barrier);
+        await LoadAsync(run);
+        barrier.Arm();
+        var loading = Coordinator.LoadAsync(run.RunId);
+        string insertedId;
+        try
+        {
+            Assert.Same(barrier.Captured.Task, await Task.WhenAny(barrier.Captured.Task, loading));
+            await PreviewAsync(run);
+            insertedId = Assert.Single(Snapshot(run).Proposals, proposal => proposal.BlobHash is null).PreviewId;
+        }
+        finally
+        {
+            barrier.Release.TrySetResult();
+        }
+
+        var loaded = Assert.IsType<AgentWorkbenchSnapshot>(await loading);
+        Assert.Equal(new[] { stored.Id, insertedId }, loaded.Proposals.Select(proposal => proposal.PreviewId));
+        Assert.Same(loaded, Snapshot(run));
+    }
+
+    /// <summary>Serializes proposal reads so an older snapshot cannot restore a rejected proposal.</summary>
+    [Fact]
+    public async Task Refresh_OlderReadEndsAfterADecision_KeepsTheDecision()
+    {
+        using var run = CreateRun();
+        var preview = Swap(run, Second);
+        var barrier = new StateReadBarrier();
+        Connect(run, barrier: barrier);
+        await LoadAsync(run);
+        barrier.Arm();
+        var older = RefreshAsync(run);
+        Task<bool> newer;
+        try
+        {
+            Assert.Same(barrier.Captured.Task, await Task.WhenAny(barrier.Captured.Task, older));
+            run.Reject(preview.Id, "Owner rejected it.");
+            newer = RefreshAsync(run);
+            await Task.WhenAny(newer, Task.Delay(TimeSpan.FromMilliseconds(500)));
+            Assert.False(newer.IsCompleted);
+        }
+        finally
+        {
+            barrier.Release.TrySetResult();
+        }
+
+        Assert.True(await older);
+        Assert.True(await newer);
+        var snapshot = Snapshot(run);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, Assert.Single(snapshot.Proposals).Status);
+        AssertDecisionsDisabled(snapshot);
+    }
+
+    /// <summary>Disables both page actions and rejects direct repeat decisions.</summary>
+    [Fact]
+    public async Task Refresh_RejectedSoleProposal_CannotBeDecidedAgain()
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var pending = await LoadAsync(run);
+        Assert.True(Coordinator.IsEnabled(pending, AgentWorkbenchOperation.Apply));
+        Assert.True(Coordinator.IsEnabled(pending, AgentWorkbenchOperation.Reject));
+        run.Reject(preview.Id, "Owner rejected it.");
+        Assert.True(await RefreshAsync(run));
+        agent.PreviewIdOverride = preview.Id;
+        await PreviewAsync(run);
+        var rejected = Snapshot(run);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, Assert.Single(rejected.Proposals).Status);
+        AssertDecisionsDisabled(rejected);
+
+        QueueStatus(run);
+        QueueStatus(run); // The active page refreshes status after detecting the recorded proposal reservation.
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
+        var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
+        var dock = page.FindAll(".stage-dock button").Single(button => button.TextContent.Trim() == "Proposal (1)");
+        AgentWorkbenchPageTests.ClickAndWait(dock);
+        page.WaitForAssertion(() =>
+        {
+            foreach (var label in new[] { "Accept", "Reject…" })
+            {
+                var button = Assert.Single(page.FindAll(".stage-actions button"), item => item.TextContent.Trim() == label);
+                Assert.True(button.HasAttribute("disabled"));
+            }
+        });
+
+        agent.ApplyOverride = (_, _, _, _) => throw new InvalidOperationException("A rejected proposal reached Apply.");
+        Assert.Equal("This action is unavailable.", await Coordinator.AcceptAsync(rejected));
+        Assert.Equal("This action is unavailable.", await Coordinator.RejectAsync(rejected, "Try again."));
+        Assert.Empty(agent.RejectRequests);
+    }
+
+    /// <summary>Refuses an Accept when a refresh replaces the displayed proposal.</summary>
+    [Fact]
+    public async Task Accept_SoleProposalReplacedBeforeDispatch_CallsNoDecision()
+    {
+        using var run = CreateRun(withGoal: true);
+        var first = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        Assert.True(Coordinator.IsEnabled(displayed, AgentWorkbenchOperation.Apply));
+        agent.ApplyOverride = (_, _, _, _) => throw new InvalidOperationException("A replaced proposal reached Apply.");
+        await ReplaceSoleProposalAsync(run, first);
+
+        Assert.Equal("This action is unavailable.", await Coordinator.AcceptAsync(displayed));
+    }
+
+    /// <summary>Refuses a Reject when a refresh replaces the displayed proposal.</summary>
+    [Fact]
+    public async Task Reject_SoleProposalReplacedBeforeDispatch_CallsNoDecision()
+    {
+        using var run = CreateRun();
+        var first = Swap(run, Second);
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        Assert.True(Coordinator.IsEnabled(displayed, AgentWorkbenchOperation.Reject));
+        await ReplaceSoleProposalAsync(run, first);
+
+        Assert.Equal("This action is unavailable.", await Coordinator.RejectAsync(displayed, "Owner declined."));
+        Assert.Empty(agent.RejectRequests);
+    }
+
+    /// <summary>Shares the pending Accept only with another call for the same preview ID.</summary>
+    [Fact]
+    public async Task Accept_OtherProposalWhileAcceptRuns_CallsNoDecision()
+    {
+        using var run = CreateRun(withGoal: true);
+        var first = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = new List<AgentPreviewId>();
+        agent.ApplyOverride = async (_, id, context, _) =>
+        {
+            requests.Add(id);
+            started.TrySetResult();
+            await release.Task;
+            return AgentWorkbenchResult.ExecutionFailure(context.OperationId, "First result");
+        };
+
+        QueueStatus(run);
+        var accepting = Coordinator.AcceptAsync(displayed);
+        Task<string> same;
+        try
+        {
+            Assert.Same(started.Task, await Task.WhenAny(started.Task, accepting));
+            same = Coordinator.AcceptAsync(displayed);
+            Assert.Same(accepting, same);
+            Assert.False(same.IsCompleted);
+
+            await ReplaceSoleProposalAsync(run, first, evaluate: true);
+            Assert.True(Assert.Single(Snapshot(run).Proposals).IsEligible);
+            var other = Coordinator.AcceptAsync(Snapshot(run));
+            Assert.True(other.IsCompletedSuccessfully);
+            Assert.Equal("This action is unavailable.", await other);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        Assert.Equal("First result", await accepting);
+        Assert.Equal("First result", await same);
+        Assert.Equal(first.Id, Assert.Single(requests).Value);
+    }
+
+    /// <summary>Removes only the decided source when its run disappears from the store.</summary>
+    [Fact]
+    public async Task Decide_StoreHasNoSuchRun_RemovesOnlyTheDecidedSource()
+    {
+        using var run = CreateRun();
+        var first = Swap(run, Second);
+        var agent = Connect(run, useFakeStatus: true);
+        var displayed = await LoadAsync(run);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.RejectOverride = async (request, context, _) =>
+        {
+            started.TrySetResult();
+            await release.Task;
+            Assert.Equal(first.Id, request.PreviewId.Value);
+            Directory.Delete(run.RunDirectory, recursive: true);
+            agent.StatusOverride = NoStatus();
+            return AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected");
+        };
+
+        var rejecting = Coordinator.RejectAsync(displayed, "Owner declined.");
+        var sibling = await PreviewWhileRejectingAsync(run, rejecting, started, release);
+        Assert.Equal("Rejected", await rejecting);
+
+        Assert.Equal(sibling, Assert.Single(Snapshot(run).Proposals).PreviewId);
+    }
+
+    /// <summary>Retains the set and marks the decided source when the store becomes unreadable.</summary>
+    [Fact]
+    public async Task Decide_StoreUnreadableAfterwards_KeepsTheSetAndMarksTheDecision()
+    {
+        using var run = CreateRun();
+        var first = Swap(run, Second);
+        var agent = Connect(run, useFakeStatus: true);
+        var displayed = await LoadAsync(run);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.RejectOverride = async (request, context, _) =>
+        {
+            started.TrySetResult();
+            await release.Task;
+            Assert.Equal(first.Id, request.PreviewId.Value);
+            File.WriteAllText(Path.Combine(run.RunDirectory, "state.json"), "{");
+            agent.StatusOverride = NoStatus();
+            return AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected");
+        };
+
+        var rejecting = Coordinator.RejectAsync(displayed, "Owner declined.");
+        var sibling = await PreviewWhileRejectingAsync(run, rejecting, started, release);
+        Assert.Equal("Rejected", await rejecting);
+
+        Assert.Collection(Snapshot(run).Proposals,
+            proposal =>
+            {
+                Assert.Equal(first.Id, proposal.PreviewId);
+                Assert.Equal(AgentStoredProposalStatus.Rejected, proposal.Status);
+            },
+            proposal =>
+            {
+                Assert.Equal(sibling, proposal.PreviewId);
+                Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status);
+            });
+    }
+
+    /// <summary>Reads the stored decision and sibling after a disconnected status response.</summary>
+    [Fact]
+    public async Task Decide_ServiceNotConnectedAfterwards_StillReadsTheProposals()
+    {
+        using var run = CreateRun();
+        var first = Swap(run, Second);
+        var agent = Connect(run, useFakeStatus: true);
+        var displayed = await LoadAsync(run);
+        AgentRevisionPreview? sibling = null;
+        agent.RejectOverride = (request, context, _) =>
+        {
+            run.Reject(request.PreviewId.Value!, request.Rationale);
+            run.AdvanceClock();
+            sibling = Swap(run, Third);
+            agent.StatusOverride = AgentWorkbenchResult<AgentRunStatus>.NotConnected(context.OperationId, "Disconnected");
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected"));
+        };
+
+        Assert.Equal("Rejected", await Coordinator.RejectAsync(displayed, "Owner declined."));
+
+        AssertStoredRejectionAndSibling(run, first, Assert.IsType<AgentRevisionPreview>(sibling));
+    }
+
+    /// <summary>Reads the stored decision and sibling after status fails with an earlier status cached.</summary>
+    [Fact]
+    public async Task Decide_StatusFailsWithEarlierStatusKept_StillReadsTheProposals()
+    {
+        using var run = CreateRun();
+        var first = Swap(run, Second);
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        AgentRevisionPreview? sibling = null;
+        agent.RejectOverride = (request, context, _) =>
+        {
+            run.Reject(request.PreviewId.Value!, request.Rationale);
+            run.AdvanceClock();
+            sibling = Swap(run, Third);
+            _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 1, StatusReply(run.RunGuid, run.Initial.RevisionId, ok: false)));
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected"));
+        };
+
+        Assert.Equal("Rejected", await Coordinator.RejectAsync(displayed, "Owner declined."));
+
+        Assert.True(Services.GetRequiredService<AgentWorkbenchReadStatus>().IsStale(run.RunGuid, AgentRunService.StatusKind));
+        AssertStoredRejectionAndSibling(run, first, Assert.IsType<AgentRevisionPreview>(sibling));
+    }
+
+    /// <summary>Shows both pending sources when an Apply refusal records no decision.</summary>
+    [Fact]
+    public async Task Accept_RefusedWithoutARecord_KeepsEverySourceAsRead()
+    {
+        using var run = CreateRun(withGoal: true);
+        var first = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        AgentRevisionPreview? sibling = null;
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(first.Id, id.Value);
+            run.AdvanceClock();
+            sibling = Swap(run, Third);
+            return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Refused"));
+        };
+
+        QueueStatus(run);
+        Assert.Equal("Refused", await Coordinator.AcceptAsync(displayed));
+
+        var expected = new[] { first.Id, Assert.IsType<AgentRevisionPreview>(sibling).Id };
+        var snapshot = Snapshot(run);
+        Assert.Equal(expected, snapshot.Proposals.Select(proposal => proposal.PreviewId));
+        Assert.All(snapshot.Proposals, proposal => Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status));
+        var stored = Assert.IsAssignableFrom<IReadOnlyList<AgentStoredProposal>>(Reader.ReadProposals(run.RunGuid).Value);
+        Assert.All(stored, proposal => Assert.Null(proposal.Decision));
+    }
+
+    /// <summary>Shows a store-recorded rejection even when the Apply service reports refusal.</summary>
+    [Fact]
+    public async Task Accept_RefusedWithStoredRejection_ShowsTheRejection()
+    {
+        using var run = CreateRun(withGoal: true);
+        var first = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        AgentRevisionPreview? sibling = null;
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(first.Id, id.Value);
+            run.AdvanceClock();
+            sibling = Evaluate(run, Swap(run, Third));
+            run.Apply(sibling);
+            Assert.Equal(AgentErrorCode.StaleRevision, run.TryApply(first).Error);
+            QueueStatus(run);
+            return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Refused"));
+        };
+
+        Assert.Equal("Refused", await Coordinator.AcceptAsync(displayed));
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, Assert.Single(snapshot.Proposals, proposal => proposal.PreviewId == first.Id).Status);
+        Assert.Equal(AgentStoredProposalStatus.Applied, Assert.Single(snapshot.Proposals,
+            proposal => proposal.PreviewId == Assert.IsType<AgentRevisionPreview>(sibling).Id).Status);
+        var stored = Assert.IsAssignableFrom<IReadOnlyList<AgentStoredProposal>>(Reader.ReadProposals(run.RunGuid).Value);
+        var rejected = Assert.Single(stored, proposal => proposal.Preview.Id == first.Id);
+        Assert.Equal("The preview's base is no longer the current revision.", rejected.Decision?.Rationale);
+        var source = Assert.IsType<AgentProposalSource>(Coordinator.GetProposalSource(snapshot.Run.RunId, first.Id));
+        Assert.Equal("The preview's base is no longer the current revision.", source.Decision?.Rationale);
+        AssertDecisionsDisabled(snapshot);
+    }
+
+    /// <summary>Publishes an applied proposal while the status reload is blocked.</summary>
+    [Fact]
+    public async Task Accept_StatusReadStillRunning_ShowsAppliedAndSendsNoReject()
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        Assert.True(Coordinator.IsEnabled(displayed, AgentWorkbenchOperation.Apply));
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(preview.Id, id.Value);
+            run.Apply(preview);
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Applied"));
+        };
+
+        var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var readsBeforeAccept = _runner.Invocations.Count;
+        _runner.Enqueue(status.Task);
+        var accepting = Coordinator.AcceptAsync(displayed);
+        try
+        {
+            Assert.Equal(readsBeforeAccept + 1, _runner.Invocations.Count);
+            Assert.False(accepting.IsCompleted);
+            var snapshot = Snapshot(run);
+            Assert.Equal(AgentStoredProposalStatus.Applied, Assert.Single(snapshot.Proposals).Status);
+            AssertDecisionsDisabled(snapshot);
+
+            var rejecting = Coordinator.RejectAsync(displayed, "Reject from the retained snapshot.");
+            Assert.Empty(agent.RejectRequests);
+            Assert.Equal("This action is unavailable.", await rejecting);
+        }
+        finally
+        {
+            status.SetResult(StatusResult(run));
+        }
+
+        Assert.Equal("Applied", await accepting);
+        Assert.Equal(AgentStoredProposalStatus.Applied, Reader.ReadProposal(run.RunGuid, preview.Id).Value?.Status);
+    }
+
+    /// <summary>Publishes a rejected proposal while the status reload is blocked.</summary>
+    [Fact]
+    public async Task Reject_StatusReadStillRunning_ShowsRejectedAndSendsNoAccept()
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        Assert.True(Coordinator.IsEnabled(displayed, AgentWorkbenchOperation.Apply));
+        Assert.True(Coordinator.IsEnabled(displayed, AgentWorkbenchOperation.Reject));
+        agent.ApplyOverride = (_, _, _, _) => throw new InvalidOperationException("A rejected proposal reached Apply.");
+        agent.RejectOverride = (request, context, _) =>
+        {
+            Assert.Equal(preview.Id, request.PreviewId.Value);
+            run.Reject(preview.Id, request.Rationale);
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected"));
+        };
+
+        var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var readsBeforeReject = _runner.Invocations.Count;
+        _runner.Enqueue(status.Task);
+        var rejecting = Coordinator.RejectAsync(displayed, "Owner declined.");
+        try
+        {
+            Assert.Equal(readsBeforeReject + 1, _runner.Invocations.Count);
+            Assert.False(rejecting.IsCompleted);
+            var snapshot = Snapshot(run);
+            Assert.Equal(AgentStoredProposalStatus.Rejected, Assert.Single(snapshot.Proposals).Status);
+            AssertDecisionsDisabled(snapshot);
+            Assert.Equal("This action is unavailable.", await Coordinator.AcceptAsync(displayed));
+        }
+        finally
+        {
+            status.SetResult(StatusResult(run));
+        }
+
+        Assert.Equal("Rejected", await rejecting);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, Reader.ReadProposal(run.RunGuid, preview.Id).Value?.Status);
+        var source = Assert.IsType<AgentProposalSource>(Coordinator.GetProposalSource(run.RunId, preview.Id));
+        Assert.Equal("Owner declined.", source.Decision?.Rationale);
+    }
+
+    /// <summary>Keeps the applied status when cancellation prevents the reload.</summary>
+    [Fact]
+    public async Task Accept_CancelledAfterTheServiceSucceeds_ShowsApplied()
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        using var cancellation = new CancellationTokenSource();
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(preview.Id, id.Value);
+            run.Apply(preview);
+            cancellation.Cancel();
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Applied"));
+        };
+
+        Assert.Equal("The operation was cancelled.", await Coordinator.AcceptAsync(displayed, cancellation.Token));
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(AgentStoredProposalStatus.Applied, Assert.Single(snapshot.Proposals).Status);
+        AssertDecisionsDisabled(snapshot);
+    }
+
+    /// <summary>Leaves a stored proposal pending when Apply fails without deciding it.</summary>
+    [Fact]
+    public async Task Accept_ServiceDidNotSucceed_LeavesTheProposalPending()
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(preview.Id, id.Value);
+            return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Apply failed."));
+        };
+        QueueStatus(run);
+
+        Assert.Equal("Apply failed.", await Coordinator.AcceptAsync(displayed));
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(AgentStoredProposalStatus.Pending, Assert.Single(snapshot.Proposals).Status);
+        Assert.Equal(AgentStoredProposalStatus.Pending, Reader.ReadProposal(run.RunGuid, preview.Id).Value?.Status);
+        Assert.True(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply));
+        Assert.True(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Reject));
+    }
+
+    /// <summary>Opens a stored proposal with an incomplete evaluation and disables Accept.</summary>
+    [Theory]
+    [InlineData("gates")]
+    [InlineData("goals")]
+    public async Task OpenRun_StoredProposalWithNullGatesOrGoals_OpensWithAcceptUnavailable(string member)
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var state = run.State;
+        var originalPath = AgentRunStore.BlobPath(run.RunDirectory, state.RevisionPreviews[preview.Id]);
+        var stored = JsonNode.Parse(File.ReadAllBytes(originalPath))!;
+        stored["evaluation"]![member] = null;
+        var bytes = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(stored));
+        var hash = AgentHash.Sha256(bytes);
+        var path = AgentRunStore.BlobPath(run.RunDirectory, hash);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+
+        var previews = new Dictionary<string, string>(state.RevisionPreviews) { [preview.Id] = hash };
+        var payload = JsonSerializer.SerializeToElement(state with
+        {
+            RevisionPreviews = previews,
+            BlobHashes = [.. state.BlobHashes, hash]
+        }, AgentRunStore.JsonOptions);
+        var sha256 = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
+        File.WriteAllBytes(Path.Combine(run.RunDirectory, "state.json"),
+            JsonSerializer.SerializeToUtf8Bytes(new { sha256, payload }));
+
+        Connect(run);
+        Assert.Equal(AgentRunReadStatus.Ok, Reader.ReadProposal(run.RunGuid, preview.Id).Status);
+        var snapshot = await LoadAsync(run);
+        var proposal = Assert.Single(snapshot.Proposals);
+        Assert.Equal(preview.Id, proposal.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status);
+        Assert.Equal(AgentDisplayStatus.Unknown, proposal.GateStatus);
+        Assert.False(proposal.IsEligible);
+        Assert.False(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply));
+        if (member == "goals")
+        {
+            Assert.Empty(proposal.Goals);
+        }
+    }
+
+    private AgentWorkbenchCoordinator Coordinator => Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+    private AgentRunStoreReader Reader => Services.GetRequiredService<AgentRunStoreReader>();
+
+    private AgentRunReaderFixture CreateRun(bool withGoal = false) =>
+        new(Deck(100, Card(First)), AgentMode.Tune,
+            goals: withGoal ? [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints }] : null,
+            startTime: _clock.GetUtcNow());
+
+    private FakeAgentServices Connect(AgentRunReaderFixture run, AgentWorkbenchRunState state = AgentWorkbenchRunState.Active,
+        bool useFakeStatus = false, StateReadBarrier? barrier = null)
+    {
+        Services.AddStoreBackedAgentWorkbench(run.Root);
+        Services.AddSingleton<TimeProvider>(_clock);
+        Services.AddSingleton<IAgentCliRunner>(_runner);
+        Services.AddScoped<NavRailState>();
+
+        var deadline = run.State.RunSpec.Authorization.Budget.Deadline;
+        var agent = new FakeAgentServices(AgentMode.Tune)
+        {
+            RunId = run.RunGuid,
+            CurrentRevisionId = run.Initial.RevisionId,
+            ReportedState = state,
+            Deadline = deadline,
+            PreviewStatus = new()
+            {
+                State = state,
+                CurrentRevisionId = run.Initial.RevisionId,
+                Deadline = deadline,
+                Budget = new() { Observations = new(), Proposals = new(), AcceptedRevisions = new() }
+            }
+        };
+        Services.AddSingleton<IAgentProposalService>(agent);
+        if (useFakeStatus)
+        {
+            Services.AddSingleton<IAgentRunService>(agent);
+        }
+        else
+        {
+            QueueStatus(run, state);
+        }
+
+        if (barrier is not null)
+        {
+            Services.AddSingleton(provider => new AgentRunStoreReader(run.Root,
+                provider.GetRequiredService<IAgentRunRootProbe>(), _clock, barrier.Read));
+        }
+
+        return agent;
+    }
+
+    private void QueueStatus(AgentRunReaderFixture run, AgentWorkbenchRunState state = AgentWorkbenchRunState.Active) =>
+        _runner.Enqueue(StatusResult(run, state));
+
+    private static AgentCliRunResult StatusResult(AgentRunReaderFixture run, AgentWorkbenchRunState state = AgentWorkbenchRunState.Active)
+    {
+        var reply = JsonNode.Parse(StatusReply(run.RunGuid, run.State.CurrentRevisionId))!;
+        var status = reply["status"]!;
+        status["state"] = state.ToString();
+        status["deadline"] = run.State.RunSpec.Authorization.Budget.Deadline.ToString("O");
+        return CliResult(AgentCliCompletion.Exited, 0, reply.ToJsonString());
+    }
+
+    private async Task<AgentWorkbenchSnapshot> LoadAsync(AgentRunReaderFixture run) =>
+        Assert.IsType<AgentWorkbenchSnapshot>(await Coordinator.LoadAsync(run.RunId));
+
+    private AgentWorkbenchSnapshot Snapshot(AgentRunReaderFixture run) =>
+        Assert.IsType<AgentWorkbenchSnapshot>(Coordinator.GetSnapshot(run.RunId));
+
+    private Task<bool> RefreshAsync(AgentRunReaderFixture run) =>
+        Coordinator.RefreshStoredProposalsAsync(run.RunId, CancellationToken.None);
+
+    private async Task PreviewAsync(AgentRunReaderFixture run)
+    {
+        var result = await Coordinator.PreviewAsync(new()
+        {
+            RunId = run.RunGuid,
+            ChangeSet = new() { BaseRevisionId = run.Initial.RevisionId }
+        });
+        Assert.Equal("Success", result);
+    }
+
+    private static AgentRevisionPreview Swap(AgentRunReaderFixture run, Guid added) =>
+        run.Preview(adds: [Card(added)], removes: [Card(First)]);
+
+    private AgentRevisionPreview Evaluate(AgentRunReaderFixture run, AgentRevisionPreview preview) =>
+        run.Evaluate(preview, 40, 60, observedAt: _clock.GetUtcNow());
+
+    private async Task ReplaceSoleProposalAsync(AgentRunReaderFixture run, AgentRevisionPreview first, bool evaluate = false)
+    {
+        run.AdvanceClock();
+        var second = Swap(run, Third);
+        if (evaluate)
+        {
+            second = Evaluate(run, second);
+        }
+
+        var state = run.State;
+        var previews = new Dictionary<string, string>(state.RevisionPreviews);
+        Assert.True(previews.Remove(first.Id));
+        var payload = JsonSerializer.SerializeToElement(state with { RevisionPreviews = previews }, AgentRunStore.JsonOptions);
+        var sha256 = AgentHash.Sha256(AgentRunStore.Canonicalize(payload));
+        File.WriteAllBytes(Path.Combine(run.RunDirectory, "state.json"),
+            JsonSerializer.SerializeToUtf8Bytes(new { sha256, payload }));
+        Assert.True(await RefreshAsync(run));
+        Assert.Equal(second.Id, Assert.Single(Snapshot(run).Proposals).PreviewId);
+    }
+
+    private async Task<string> PreviewWhileRejectingAsync(AgentRunReaderFixture run, Task<string> rejecting,
+        TaskCompletionSource started, TaskCompletionSource release)
+    {
+        try
+        {
+            Assert.Same(started.Task, await Task.WhenAny(started.Task, rejecting));
+            await PreviewAsync(run);
+            return Assert.Single(Snapshot(run).Proposals, proposal => proposal.BlobHash is null).PreviewId;
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
+    private static AgentWorkbenchResult<AgentRunStatus> NoStatus() =>
+        new() { Outcome = AgentWorkbenchOutcome.Succeeded, Message = "No status returned." };
+
+    private void AssertStoredRejectionAndSibling(AgentRunReaderFixture run, AgentRevisionPreview first, AgentRevisionPreview sibling)
+    {
+        Assert.Collection(Snapshot(run).Proposals,
+            proposal =>
+            {
+                Assert.Equal(first.Id, proposal.PreviewId);
+                Assert.Equal(AgentStoredProposalStatus.Rejected, proposal.Status);
+            },
+            proposal =>
+            {
+                Assert.Equal(sibling.Id, proposal.PreviewId);
+                Assert.NotNull(proposal.BlobHash);
+                Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status);
+            });
+    }
+
+    private void AssertDecisionsDisabled(AgentWorkbenchSnapshot snapshot)
+    {
+        Assert.False(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply));
+        Assert.False(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Reject));
+    }
+
+    private sealed class StateReadBarrier
+    {
+        private int _armed;
+
+        internal TaskCompletionSource Captured { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal void Arm() => Volatile.Write(ref _armed, 1);
+
+        internal byte[] Read(string path)
+        {
+            var bytes = AgentRunStore.ReadSharedBytes(path);
+            if (Path.GetFileName(path) == "state.json" && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Captured.TrySetResult();
+                Release.Task.GetAwaiter().GetResult();
+            }
+
+            return bytes;
+        }
+    }
+}

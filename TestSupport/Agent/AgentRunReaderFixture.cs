@@ -16,6 +16,7 @@ internal sealed class AgentRunReaderFixture : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
 
     private readonly FixedClock _clock = new();
+    private readonly bool _ownsRoot;
     private readonly AgentRevisionWorkflow _workflow;
 
     private readonly AgentRunStore _store;
@@ -24,14 +25,19 @@ internal sealed class AgentRunReaderFixture : IDisposable
         AgentGameChangerList.TryCreate(EffectiveDate, ["Fixture First", "Fixture Second", "Fixture Third"])!;
 
     internal AgentRunReaderFixture(AgentCardQuantity[] entries, AgentMode mode = AgentMode.Trim,
-        AgentConstraints? constraints = null, IReadOnlyList<AgentGoal>? goals = null, bool thirdIllegal = false)
+        AgentConstraints? constraints = null, IReadOnlyList<AgentGoal>? goals = null, bool thirdIllegal = false,
+        DateTimeOffset? startTime = null, string? root = null, Guid? runId = null)
     {
-        var runId = Id(10);
-        RunId = runId.ToString("D");
-        Initial = new AgentDeckRevision { RevisionId = Id(11), IntentRevisionId = Id(12), DeckHash = "fixture", Entries = entries, CreatedAt = Now };
+        _ownsRoot = root is null;
+        Root = root ?? Directory.CreateTempSubdirectory("deckflow-reader-revisions-").FullName;
+        var id = runId ?? Id(10);
+        var now = startTime ?? Now;
+        _clock.UtcNow = now;
+        RunId = id.ToString("D");
+        Initial = new AgentDeckRevision { RevisionId = Id(11), IntentRevisionId = Id(12), DeckHash = "fixture", Entries = entries, CreatedAt = now };
         var spec = new AgentRunSpec
         {
-            RunId = runId,
+            RunId = id,
             InitialDeckHash = Initial.DeckHash,
             Mode = mode,
             Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
@@ -53,13 +59,13 @@ internal sealed class AgentRunReaderFixture : IDisposable
             Authorization = new AgentRunAuthorization
             {
                 AuthorizedBy = AgentAuthority.User,
-                RunFamilyId = runId,
+                RunFamilyId = id,
                 InputHash = Initial.DeckHash,
                 Mode = mode,
                 Budget = new AgentBudgetSeal
                 {
-                    StartedAt = Now.AddMinutes(-1),
-                    Deadline = Now.AddMinutes(9),
+                    StartedAt = now.AddMinutes(-1),
+                    Deadline = now.AddMinutes(9),
                     Limits = new AgentBudget { Observations = 10, Proposals = 12, AcceptedRevisions = 6, Duration = TimeSpan.FromMinutes(10) }
                 },
                 BatchLimits = new AgentBatchLimits { Adds = mode == AgentMode.Trim ? 0 : 5, Removes = 15 }
@@ -81,7 +87,7 @@ internal sealed class AgentRunReaderFixture : IDisposable
         _workflow = new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts, () => GameChangers), names);
     }
 
-    internal string Root { get; } = Directory.CreateTempSubdirectory("deckflow-reader-revisions-").FullName;
+    internal string Root { get; }
     internal string RunId { get; }
     internal Guid RunGuid => Guid.Parse(RunId);
     internal string RunDirectory => Path.Combine(Root, "agent-runs", RunId);
@@ -91,18 +97,23 @@ internal sealed class AgentRunReaderFixture : IDisposable
     internal AgentRunStoreReader CreateReader(AgentRunRootVolume volume = AgentRunRootVolume.LocalFixedNtfs) =>
         new(Root, new Probe(volume), _clock);
 
-    internal AgentRevisionPreview Preview(IReadOnlyList<AgentCardQuantity>? adds = null, IReadOnlyList<AgentCardQuantity>? removes = null) =>
-        Value(_workflow.Preview(RunId, new AgentRevisionChangeSet { BaseRevisionId = State.CurrentRevisionId, Adds = adds ?? [], Removes = removes ?? [] }));
+    internal AgentRevisionPreview Preview(IReadOnlyList<AgentCardQuantity>? adds = null,
+        IReadOnlyList<AgentCardQuantity>? removes = null, string? rationale = null) =>
+        Value(_workflow.Preview(RunId, new AgentRevisionChangeSet { BaseRevisionId = State.CurrentRevisionId, Adds = adds ?? [], Removes = removes ?? [] },
+            baselineEvidence: null, rationale: rationale));
 
     internal void AdvanceClock() => _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
 
-    internal AgentRevisionPreview Evaluate(AgentRevisionPreview preview, decimal before, decimal after) =>
-        Value(_workflow.Evaluate(RunId, preview.Id, Evidence(preview.Baseline.Revision, before),
-            Evidence(preview.Candidate.Revision, after)));
+    internal AgentRevisionPreview Evaluate(AgentRevisionPreview preview, decimal before, decimal after,
+        DateTimeOffset? observedAt = null) =>
+        Value(_workflow.Evaluate(RunId, preview.Id, Evidence(preview.Baseline.Revision, before, observedAt),
+            Evidence(preview.Candidate.Revision, after, observedAt)));
 
     internal AgentRunState Rollback() => Value(_store.Rollback(RunId, State.CurrentRevisionId));
 
-    internal AgentRunState Apply(AgentRevisionPreview preview) => Value(_workflow.Apply(RunId, preview.Id));
+    internal AgentRunState Apply(AgentRevisionPreview preview) => Value(TryApply(preview));
+
+    internal AgentRunStoreResult<AgentRunState> TryApply(AgentRevisionPreview preview) => _workflow.Apply(RunId, preview.Id);
 
     internal AgentRunState Reject(string previewId, string rationale) => Value(_workflow.Reject(RunId, previewId, rationale));
 
@@ -111,7 +122,13 @@ internal sealed class AgentRunReaderFixture : IDisposable
     internal void SaveLegacy(AgentRunState state) => Value(_store.Save(state));
 
     /// <inheritdoc />
-    public void Dispose() => Directory.Delete(Root, recursive: true);
+    public void Dispose()
+    {
+        if (_ownsRoot)
+        {
+            Directory.Delete(Root, recursive: true);
+        }
+    }
 
     private static T Value<T>(AgentRunStoreResult<T> result) where T : class
     {
@@ -127,7 +144,7 @@ internal sealed class AgentRunReaderFixture : IDisposable
     internal static AgentCardQuantity[] Deck(int count, params AgentCardQuantity[] others) =>
         [Card(Commander, zone: AgentZone.CommandZone), Card(Land, count - 1 - others.Sum(card => card.Quantity)), .. others];
 
-    private static AgentRevisionEvidence Evidence(AgentDeckRevision revision, decimal value) => new()
+    private static AgentRevisionEvidence Evidence(AgentDeckRevision revision, decimal value, DateTimeOffset? observedAt) => new()
     {
         Goals = new Dictionary<int, AgentEvidence<AgentGoalObservation>>
         {
@@ -139,7 +156,7 @@ internal sealed class AgentRunReaderFixture : IDisposable
                 DeckRevisionId = revision.RevisionId,
                 IntentRevisionId = revision.IntentRevisionId,
                 ParameterHash = "fixture-parameters",
-                ObservedAt = Now,
+                ObservedAt = observedAt ?? Now,
                 Fingerprint = new AgentSourceFingerprint { Source = "fixture", LocalContentHash = "snapshot" },
                 Status = AgentEvidenceStatus.Available,
                 Freshness = AgentEvidenceFreshness.Fresh,

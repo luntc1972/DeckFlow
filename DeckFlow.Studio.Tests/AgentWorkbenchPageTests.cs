@@ -3,6 +3,7 @@ using Bunit;
 using DeckFlow.Studio.Services;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Core.Tests.Agent;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Pages;
 using DeckFlow.Studio.Services.Agent;
@@ -1134,7 +1135,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             Assert.EndsWith($"/agent-workbench?run={agent.RunId}", Services.GetRequiredService<NavigationManager>().Uri);
             Assert.Equal(1, agent.InitializeRequests);
             Assert.Equal(1, agent.StatusRequests);
-            FindButton(page, "Run library").Click();
+            page.WaitForElement(".run-library-link", WorkbenchLoadTimeout).Click();
         }
         else
         {
@@ -1231,7 +1232,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         await FindButton(page, "Initialize run").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
-        var launch = page.Find(".run-launch-block");
+        var launch = page.WaitForElement(".run-launch-block", WorkbenchLoadTimeout);
         Assert.Equal("Launch the agent", launch.QuerySelector("h2")!.TextContent);
         var command = launch.QuerySelector("pre[aria-label='Launch command']")!.TextContent;
         Assert.StartsWith("MTG_DATA_DIR='/mnt/c/fake-runs' ", command);
@@ -1635,8 +1636,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         using var run = new FirstActionRun(Services);
         run.QueueStatus(used: 1);
         var page = afterCommand ? OpenRun(run.State.RunId.ToString()) : Render<AgentWorkbench>();
-        // Loading reads state for status, revision history, and revision detail before checking for a first action.
-        var heldRead = run.StateReads + (afterCommand ? 1 : 4);
+        // Loading reads state for status, revision history, revision detail, and proposals before checking for a first action.
+        var heldRead = run.StateReads + (afterCommand ? 1 : 5);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var timeout = TimeSpan.FromSeconds(5);
@@ -1705,7 +1706,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var snapshotField = GetPageField("_snapshot");
         var versionField = GetPageField("_firstActionVersion");
         var previousRefresh = component.CompletionRefresh;
-        using var held = run.HoldStateRead(afterCommand ? 1 : 4);
+        using var held = run.HoldStateRead(afterCommand ? 1 : 5);
         var reading = Task.Run(() => page.InvokeAsync(() =>
         {
             if (afterCommand)
@@ -1790,7 +1791,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         using var run = new FirstActionRun(Services);
         var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         run.Runner.Enqueue(status.Task);
-        using var held = run.HoldStateRead(4);
+        using var held = run.HoldStateRead(5);
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.State.RunId}");
         var page = Render<AgentWorkbench>();
         Assert.Contains("Loading workbench…", page.Markup);
@@ -1820,7 +1821,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         run.QueueStatus(used: 0);
         using var reservation = Services.GetRequiredService<AgentCliInFlightRegistry>()
             .TryBegin(new(Guid.NewGuid(), runId, "propose", run.Clock.GetUtcNow()), out _)!;
-        using var held = run.HoldStateRead(4);
+        using var held = run.HoldStateRead(5);
         var notify = Task.Run(() => page.InvokeAsync(reservation.Dispose));
 
         try
@@ -5026,19 +5027,18 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Chat", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("Proposal (0)", FindProposalsButton(page).TextContent.Trim());
         ClickAndWait(FindProposalsButton(page));
-        Assert.Contains("No proposals to review", page.Find("#workbench-stage").TextContent);
+        Assert.Contains("No proposals in this run yet.", page.Find("#workbench-stage").TextContent);
     }
 
     [Fact]
-    public void ProposalReview_Empty_ExplainsAgentSessionProposalsAreHidden()
+    public void ProposalReview_Empty_SaysNoProposalYet()
     {
         var agent = Connect(AgentMode.Tune);
         var page = OpenRun(agent.RunId.ToString());
         ClickAndWait(FindProposalsButton(page));
 
         var text = page.Find("#workbench-stage").TextContent;
-        Assert.Contains("No proposals to review.", text);
-        Assert.Contains("not shown here yet", text);
+        Assert.Contains("No proposals in this run yet.", text);
     }
 
     /// <summary>Checks that every wizard pool option uses its shared display label.</summary>
@@ -5199,6 +5199,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
         focus.SetVoidResult();
+        using var emptyRunRoot = new TestDraftDirectory(null);
+        Services.AddStoreBackedAgentWorkbench(emptyRunRoot.Path);
         var agent = Connect(AgentMode.Tune);
         agent.RejectSucceeds = succeeds;
         agent.PreviewEvaluation = new() { Decision = AgentEvaluationDecision.Accepted, Reason = "Evaluation accepted" };
@@ -5926,8 +5928,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         agent.ReportedBudget = new() { Observations = available, Proposals = available, AcceptedRevisions = available };
         await SeedEligibleProposalAsync(agent);
         StubFocusInterop();
-        var page = Render<AgentWorkbench>();
         clock.Advance(delay - TimeSpan.FromTicks(1));
+        var page = OpenRun(agent.RunId.ToString());
         var reads = 0;
         clock.OnReadUtcNow = () =>
         {
@@ -5939,7 +5941,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         await page.InvokeAsync(() =>
         {
-            Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
+            page.Render();
             Assert.Empty(page.FindAll(".run-limit-banner"));
             foreach (var label in new[] { "Finish run", "Accept", "Compare", "Request more observations", "Reject…" })
             {
@@ -5959,46 +5961,73 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     public async Task Render_FirstActionReadCompletesAfterDeadline_ShowsLimitAndDisablesActions()
     {
         using var run = new FirstActionRun(Services);
-        var agent = Connect(AgentMode.Tune);
-        agent.RunId = run.State.RunId;
-        var delay = TimeSpan.FromMinutes(10);
-        agent.Deadline = run.Clock.GetUtcNow() + delay;
-        var available = new AgentBudgetCounterSnapshot { Limit = 10, Used = 1, Remaining = 9 };
-        agent.ReportedBudget = new() { Observations = available, Proposals = available, AcceptedRevisions = available };
-        await SeedEligibleProposalAsync(agent);
+        Services.AddSingleton<IAgentProposalService>(new FakeAgentServices(AgentMode.Tune));
+        var startTime = run.Clock.GetUtcNow().AddMinutes(1);
+        using var fixture = new AgentRunReaderFixture(
+            AgentRunReaderFixture.Deck(100, AgentRunReaderFixture.Card(AgentRunReaderFixture.First)), AgentMode.Tune,
+            goals: [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints }],
+            startTime: startTime, root: run.Root);
+        var proposal = fixture.Preview(adds: [AgentRunReaderFixture.Card(AgentRunReaderFixture.Second)],
+            removes: [AgentRunReaderFixture.Card(AgentRunReaderFixture.First)]);
+        fixture.Evaluate(proposal, 40, 60, observedAt: startTime);
+        var state = fixture.State;
+        run.QueueStatus(used: 0, state: state);
         StubFocusInterop();
         var page = Render<AgentWorkbench>();
-        run.RecordAction();
-        run.Clock.Advance(delay - TimeSpan.FromTicks(1));
-        using var held = run.HoldStateRead(1);
+        page.WaitForElement(".run-library", WorkbenchLoadTimeout);
+        var deadline = state.RunSpec.Authorization.Budget.Deadline;
+        run.Clock.Advance(deadline - run.Clock.GetUtcNow() - TimeSpan.FromTicks(1));
+        using var proposalRead = new HeldStateRead();
+        using var held = new HeldStateRead();
+        var initialStateReads = run.StateReads;
+        run.BeforeStateRead = reads =>
+        {
+            // Status, history and revision detail precede the proposal and card-name reads.
+            if (reads == initialStateReads + 4)
+            {
+                proposalRead.Hold();
+            }
+            else if (reads == initialStateReads + 6)
+            {
+                held.Hold();
+            }
+        };
         var initialRenderCount = 0;
+        var deadlineRenderCount = 0;
 
         try
         {
             await page.InvokeAsync(() =>
             {
-                Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={agent.RunId}");
+                Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={fixture.RunId}");
                 Assert.Empty(page.FindAll(".run-limit-banner"));
                 initialRenderCount = page.RenderCount;
             });
 
+            await proposalRead.Started;
+            proposalRead.Dispose();
             await held.Started;
+            page.WaitForAssertion(() => Assert.False(FindButton(page, "Accept").HasAttribute("disabled")), WorkbenchLoadTimeout);
             await page.InvokeAsync(() =>
             {
-                // The parameter render has consumed the saved limit, so the yield must not cause another render.
-                Assert.Equal(initialRenderCount, page.RenderCount);
-                // The deadline timer is clamped to at least one millisecond.
-                run.Clock.Advance(TimeSpan.FromTicks(1));
+                // The asynchronous load publishes the run once while the first-action read is still pending.
+                Assert.Equal(initialRenderCount + 1, page.RenderCount);
                 Assert.Empty(page.FindAll(".run-limit-banner"));
+                run.Clock.Advance(TimeSpan.FromTicks(1));
+                Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
+                deadlineRenderCount = page.RenderCount;
             });
         }
         finally
         {
+            proposalRead.Dispose();
             held.Dispose();
         }
 
         page.WaitForAssertion(() =>
         {
+            // Wait for the parameter load to finish after the held first-action read is released.
+            Assert.True(page.RenderCount > deadlineRenderCount);
             Assert.Equal("Deadline passed", page.Find(".run-limit-banner h2").TextContent);
             foreach (var label in new[] { "Accept", "Compare", "Request more observations" })
             {
@@ -6359,8 +6388,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var page = OpenRun(agent.RunId.ToString());
         var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
         var stored = Assert.Single(snapshot.Proposals);
+        ClickAndWait(FindProposalsButton(page));
+        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
+        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+
         var alternative = stored with { PreviewId = "another-proposal", Rationale = "Second proposal rationale" };
-        // The coordinator currently projects one stored proposal. Supply the additional summary only to the page.
+        // Supply a displayed set that differs from the coordinator's live set.
         typeof(AgentWorkbench).GetField("_snapshot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(page.Instance, snapshot with { Proposals = [stored, alternative] });
         ClickAndWait(FindProposalsButton(page));
@@ -6368,8 +6401,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Contains("Proposal 1 of 2", page.Find("#workbench-stage [role=status]").TextContent);
         Assert.Empty(page.FindAll("#workbench-stage article button"));
         Assert.Equal("Accept", Assert.Single(page.FindAll(".btn-primary")).TextContent.Trim());
-        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
-        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
+        AssertHint(page, "Accept");
+        AssertHint(page, "Reject…");
+        Assert.Contains("not the current decision target", page.Find(".stage-actions").TextContent);
 
         ClickAndWait(FindButton(page, "Next"));
         Assert.Contains("Proposal 2 of 2", page.Find("#workbench-stage [role=status]").TextContent);
@@ -6447,12 +6481,17 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal AgentCardDetailState DeckDetailState { get; set; }
     internal IReadOnlyList<AgentRunDeckEntry> RevisionDeck { get; set; } = [];
     internal Guid? PreviewCandidateId { get; set; }
+    internal string? PreviewIdOverride { get; set; }
     internal AgentDeckValidationReason? RevisionValidationReason { get; set; }
     internal List<AgentRejectRequest> RejectRequests { get; } = [];
     internal AgentEvaluationResult? PreviewEvaluation { get; set; }
+    internal AgentRunStatusSummary? PreviewStatus { get; set; }
+    internal AgentWorkbenchResult<AgentRunStatus>? StatusOverride { get; set; }
+    internal Func<Guid, AgentPreviewId, AgentWorkbenchOperationContext, CancellationToken, Task<AgentWorkbenchResult>>? ApplyOverride { get; set; }
+    internal Func<AgentRejectRequest, AgentWorkbenchOperationContext, CancellationToken, Task<AgentWorkbenchResult>>? RejectOverride { get; set; }
 
     public Guid RunId { get; internal set; } = Guid.NewGuid();
-    public Guid CurrentRevisionId { get; } = Guid.NewGuid();
+    public Guid CurrentRevisionId { get; init; } = Guid.NewGuid();
     public Guid HistoricalRevisionId { get; } = Guid.NewGuid();
     public Guid OlderRevisionId { get; } = Guid.NewGuid();
     public Guid? CurrentRevisionParentId { get; set; }
@@ -6469,6 +6508,11 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         StatusRequests++;
         ReadRequests++;
         Assert.True(runId == RunId || runId == AdditionalRunId);
+        if (StatusOverride is { } status)
+        {
+            return Task.FromResult(status);
+        }
+
         if (StatusMissing)
         {
             return Task.FromResult(new AgentWorkbenchResult<AgentRunStatus>
@@ -6618,9 +6662,9 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
     {
         await PreviewRelease;
-        Assert.True(AgentPreviewId.TryParse(new string('a', 64), out var previewId));
+        Assert.True(AgentPreviewId.TryParse(PreviewIdOverride ?? new string('a', 64), out var previewId));
         var stale = request.ChangeSet.BaseRevisionId != CurrentRevisionId;
-        return await Success(new AgentProposalPreview
+        return AgentWorkbenchResult<AgentProposalPreview>.Succeeded(Guid.NewGuid(), new AgentProposalPreview
         {
             PreviewId = previewId,
             BaseRevisionId = request.ChangeSet.BaseRevisionId,
@@ -6632,7 +6676,7 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
                 Reason = "Goal is unknown",
                 Goals = stale ? [] : [new() { GoalIndex = 0, Goal = new(), Status = AgentGoalEvaluationStatus.Unknown, Reason = "Unknown" }]
             }
-        });
+        }, "Success", PreviewStatus);
     }
 
     public Task<AgentWorkbenchResult<AgentRunOutcome>> FinishAsync(Guid runId,
@@ -6739,15 +6783,19 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
 
     public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentPreviewId previewId,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Fake accept outcome"));
+        ApplyOverride is { } apply
+            ? apply(runId, previewId, context, cancellationToken)
+            : Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Fake accept outcome"));
 
     public Task<AgentWorkbenchResult> RejectAsync(AgentRejectRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
     {
         RejectRequests.Add(request);
-        return Task.FromResult(RejectSucceeds
-            ? AgentWorkbenchResult.Succeeded(context.OperationId, "Fake reject outcome")
-            : AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Fake reject outcome"));
+        return RejectOverride is { } reject
+            ? reject(request, context, cancellationToken)
+            : Task.FromResult(RejectSucceeds
+                ? AgentWorkbenchResult.Succeeded(context.OperationId, "Fake reject outcome")
+                : AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Fake reject outcome"));
     }
 
     public Task<AgentWorkbenchResult<AgentEvaluationResult>> RollbackAsync(AgentRollbackRequest request,

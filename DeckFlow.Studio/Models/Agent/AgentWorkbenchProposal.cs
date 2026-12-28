@@ -1,3 +1,5 @@
+using DeckFlow.Core.Agent;
+
 namespace DeckFlow.Studio.Models.Agent;
 
 /// <summary>A candidate revision and its review metadata.</summary>
@@ -21,6 +23,12 @@ public sealed record AgentWorkbenchProposal(
     AgentDisplayStatus GateStatus,
     string Rationale)
 {
+    /// <summary>The hash of the stored preview artifact, when available.</summary>
+    public string? BlobHash { get; init; }
+
+    /// <summary>The decision status of the proposal.</summary>
+    public AgentStoredProposalStatus Status { get; init; }
+
     /// <summary>Optional display label for the base revision identifier.</summary>
     public string? BaseRevisionLabel { get; init; }
 
