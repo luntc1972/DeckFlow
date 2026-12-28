@@ -21,6 +21,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
     /// <summary>Registers the fixed clock for each test context.</summary>
     public AgentRunServiceTests()
     {
+        JSInterop.SetupWorkbenchJs();
         Services.AddSingleton(RunClock);
     }
 

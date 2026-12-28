@@ -1,3 +1,4 @@
+using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Extensions;
@@ -11,6 +12,17 @@ namespace DeckFlow.Studio.Tests;
 /// <summary>Configures Workbench tests for sample data or an isolated run store.</summary>
 internal static class AgentWorkbenchTestServices
 {
+    /// <summary>Stubs optional session storage for Workbench feed cursors.</summary>
+    internal static void SetupWorkbenchJs(this BunitJSInterop js, string? storedCursor = null)
+    {
+        js.Setup<string?>("sessionStorage.getItem", invocation =>
+            invocation.Arguments is [string key] && key.StartsWith("deckflow-studio-run-feed:", StringComparison.Ordinal))
+            .SetResult(storedCursor);
+        js.SetupVoid("sessionStorage.setItem", invocation =>
+            invocation.Arguments is [string key, string] && key.StartsWith("deckflow-studio-run-feed:", StringComparison.Ordinal))
+            .SetVoidResult();
+    }
+
     /// <summary>Registers the Workbench with the sample-data run service.</summary>
     public static IServiceCollection AddPreviewAgentWorkbench(this IServiceCollection services) =>
         services.AddAgentWorkbench()

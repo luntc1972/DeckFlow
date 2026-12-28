@@ -26,6 +26,7 @@ public sealed class AgentWorkbenchSetupPanelTests : BunitContext
     /// <summary>Registers standard Studio page services.</summary>
     public AgentWorkbenchSetupPanelTests()
     {
+        JSInterop.SetupWorkbenchJs();
         Services.AddScoped<NavRailState>();
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
         Services.AddSingleton<TimeProvider>(RunClock);

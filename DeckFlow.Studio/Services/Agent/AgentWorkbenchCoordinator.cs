@@ -61,7 +61,8 @@ public sealed class AgentWorkbenchCoordinator(
         string? DetailFailure = null,
         (DateTimeOffset? Observations, DateTimeOffset? Proposals, DateTimeOffset? AcceptedRevisions) RunOutTimes = default,
         AgentConstraints? Constraints = null,
-        bool FinishReadFailed = false);
+        bool FinishReadFailed = false,
+        int? HistoryMark = null);
 
     /// <summary>Whether the run library is showing sample runs.</summary>
     public bool IsPreviewLibrary { get; private set; }
@@ -179,6 +180,15 @@ public sealed class AgentWorkbenchCoordinator(
             () => LoadRunAsync(runId, key, id, load, cancellationToken, refresh))).Snapshot;
     }
 
+    internal async Task<bool> ReloadStatusAsync(string runId, CancellationToken token)
+    {
+        var key = RunKey(runId, out var id);
+        var load = BeginLoad();
+
+        return (await ReadRunAsync(key, id, token,
+            () => LoadRunAsync(runId, key, id, load, token, refresh: true, keepEntry: true))).ProposalsRead;
+    }
+
     private async Task<T> ReadRunAsync<T>(string key, Guid id, CancellationToken token,
         Func<Task<T>> read, bool resetFailure = true)
     {
@@ -208,7 +218,7 @@ public sealed class AgentWorkbenchCoordinator(
 
     private async Task<(AgentWorkbenchSnapshot? Snapshot, bool ProposalsRead)> LoadRunAsync(
         string runId, string key, Guid id, long load, CancellationToken cancellationToken, bool refresh,
-        (AgentPreviewId Id, AgentStoredProposalStatus? Status)? decision = null)
+        (AgentPreviewId Id, AgentStoredProposalStatus? Status)? decision = null, bool keepEntry = false)
     {
         if (refresh && !_runs.ContainsKey(id == Guid.Empty ? runId : key))
         {
@@ -236,9 +246,9 @@ public sealed class AgentWorkbenchCoordinator(
                 }
             }
 
-            if (decision is { } failedStatusDecision)
+            if (keepEntry || decision is not null)
             {
-                return await RefreshProposalsUnderGateAsync(key, id, cancellationToken, failedStatusDecision);
+                return await RefreshProposalsUnderGateAsync(key, id, cancellationToken, decision);
             }
 
             if (readStatus.IsStale(id, AgentRunService.StatusKind) && _runs.TryGetValue(key, out var previous))
@@ -255,10 +265,10 @@ public sealed class AgentWorkbenchCoordinator(
             return (null, false);
         }
 
-        if (decision is { } noStatusDecision
+        if ((keepEntry || decision is not null)
             && (result.Outcome == AgentWorkbenchOutcome.NotConnected || result.Value is null))
         {
-            return await RefreshProposalsUnderGateAsync(key, id, cancellationToken, noStatusDecision);
+            return await RefreshProposalsUnderGateAsync(key, id, cancellationToken, decision);
         }
 
         if (result.Outcome == AgentWorkbenchOutcome.NotConnected)
@@ -272,7 +282,7 @@ public sealed class AgentWorkbenchCoordinator(
             return (null, false);
         }
 
-        return await LoadStatusAsync(key, status, cancellationToken, refresh, decision);
+        return await LoadStatusAsync(key, status, cancellationToken, refresh, decision, retryFinish: keepEntry);
     }
 
     private long BeginLoad()
@@ -351,96 +361,54 @@ public sealed class AgentWorkbenchCoordinator(
 
     private async Task<(AgentWorkbenchSnapshot? Snapshot, bool ProposalsRead)> LoadStatusAsync(
         string runId, AgentRunStatus status, CancellationToken token, bool refresh,
-        (AgentPreviewId Id, AgentStoredProposalStatus? Status)? decision)
+        (AgentPreviewId Id, AgentStoredProposalStatus? Status)? decision, bool retryFinish)
     {
-        var history = await runs.GetRevisionHistoryAsync(status.RunId, token);
-        var detail = await runs.GetRevisionAsync(status.RunId, status.Status.CurrentRevisionId, token);
         var previous = _runs.GetValueOrDefault(runId);
-        // Why: An operation refresh must not recreate a run evicted while its deck was loading.
         if (refresh && previous is null)
         {
             return (null, false);
         }
 
-        var selectedRevision = status.Status.SelectedRevisionId;
-        IReadOnlyList<string> finishGaps = [];
-        AgentEvaluationStoppingReason? finishReason = null;
-        var finishReadFailed = false;
-        if (selectedRevision is { } selected)
-        {
-            if (previous?.Snapshot.SelectedFinalRevisionId == selected && (refresh || !previous.FinishReadFailed))
-            {
-                finishReason = previous.Snapshot.StoppingReason;
-                finishGaps = previous.Snapshot.FinishEvidenceGaps;
-                finishReadFailed = previous.FinishReadFailed;
-            }
-            else
-            {
-                var outcome = await ReadFinishOutcomeAsync(status.RunId, selected, token);
-                finishReadFailed = outcome is null;
-                finishReason = outcome?.StoppingReason;
-                finishGaps = outcome is null
-                    ? [AgentRevisionExport.UnreadableFinishEvidence]
-                    : AgentRevisionExport.FormatFinishUncertainties(outcome.Uncertainties.Count);
-
-                previous = _runs.GetValueOrDefault(runId);
-                if (refresh && previous is null)
-                {
-                    return (null, false);
-                }
-            }
-        }
-
+        var current = status.Status.CurrentRevisionId;
+        var selected = status.Status.SelectedRevisionId;
         var summary = _library.GetValueOrDefault(runId);
-        var current = status.Status.CurrentRevisionId.ToString();
-        var revisionDetail = detail.Value;
-        string Label(Guid id) => RevisionLabel(id, HistoryLabel(history.Value, id), LineageLabel(revisionDetail, id));
-        // Why: A status response may identify a deck snapshot from a different revision.
-        var deck = status.DecklistRevisionId == status.Status.CurrentRevisionId ? status.Decklist
-            : revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
-                ? revisionDetail.Decklist : null;
-        var currentDetail = revisionDetail?.Lineage.RevisionId == status.Status.CurrentRevisionId ? revisionDetail : null;
-        var detailState = currentDetail?.CardDetailState ?? AgentCardDetailState.Unreadable;
-        var detailsById = DetailsById(detailState, currentDetail);
-        var cards = MapDeckRows(deck ?? [], detailsById, status.Constraints);
-        var evaluation = revisionDetail is not null && revisionDetail.Lineage.RevisionId == status.Status.CurrentRevisionId
-            ? revisionDetail.Evaluation : null;
+        var snapshot = new AgentWorkbenchSnapshot(false,
+            new(runId, string.Empty, [], status.Mode, string.Empty, 0, DeckLegality.CommanderDeckSize,
+                AgentDisplayText.Format(status.Status.State), AgentDisplayText.Format(status.KnowledgeSource), AutonomyLabel, status.Pool),
+            [], [], [], [], [], [], [])
+        {
+            GoldfishNotApplicable = !status.Goldfish.IsValid
+        };
+        var basis = new RunView(MapStatusSummary(snapshot, status.Status), [], status.Status, Constraints: status.Constraints);
+        var revision = (await ReadRevisionViewAsync(status.RunId, current, selected, previous, token,
+            keepFailedFinish: refresh && !retryFinish))!;
+        // A status response may identify a deck snapshot from a different revision.
+        var statusDeck = status.DecklistRevisionId == current ? status.Decklist : null;
+        var revisionView = WithRevision(basis, revision, current, selected, statusDeck);
+        snapshot = revisionView.Snapshot;
+
         var proposalRead = await ReadProposalsAsync(runId, status.RunId, token);
         var runOutTimes = ReadRunOutTimes(status.RunId, status.Status);
         var settings = _readCache is not null
             && _readCache.TryGet<AgentRunSpec>(status.RunId, AgentRunService.SettingsKind, out var spec, out _)
             ? spec : null;
-        var commandZone = cards.Where(card => card.Zone == AgentZone.CommandZone);
+        var commandZone = snapshot.Deck.Where(card => card.Zone == AgentZone.CommandZone);
         var commanders = summary?.Commanders ?? (settings?.Commanders is { Count: > 0 } slots
             ? slots.OrderBy(commander => commander.Slot)
                 .Join(commandZone, commander => (Guid?)commander.CardId, card => card.CardId, (_, card) => card.Name)
                 .ToArray()
             : commandZone.Select(card => card.Name).ToArray());
         var startedAt = settings?.Authorization.Budget.StartedAt ?? default;
-        var snapshot = new AgentWorkbenchSnapshot(false,
-            new(runId, summary?.DisplayName ?? AgentRunDisplayName.Format(status.RunId, commanders, status.Mode,
-                startedAt == default ? null : startedAt, timeProvider.LocalTimeZone),
-                commanders,
-                status.Mode, Label(status.Status.CurrentRevisionId), cards.Sum(card => card.Quantity), DeckLegality.CommanderDeckSize,
-                AgentDisplayText.Format(status.Status.State), AgentDisplayText.Format(status.KnowledgeSource), AutonomyLabel, status.Pool),
-            cards, [],
-            AgentProposalViewMapper.EvaluationGates(evaluation?.Gates).Select(AgentProposalViewMapper.MapGate).ToArray(),
-            AgentProposalViewMapper.EvaluationGoals(evaluation?.Goals).Select(AgentProposalViewMapper.MapGoal).ToArray(),
-            [],
-            history.Value?.Select(revision => new AgentRevisionEntry(revision.RevisionId.ToString(),
-                Label(revision.RevisionId), revision.ParentRevisionId?.ToString(), revision.CreatedAt)).ToArray() ?? [],
-            [])
+        snapshot = snapshot with
         {
-            CurrentRevisionId = current,
-            HasCurrentDeck = deck is not null,
-            CardDetailState = detailState,
-            CategoryDataAvailable = currentDetail?.CategoryDataAvailable ?? false,
-            CurrentRevisionStatus = evaluation?.Decision == AgentEvaluationDecision.Rejected
-                ? AgentDisplayStatus.Fail : AgentDisplayStatus.Unknown,
-            GoldfishNotApplicable = !status.Goldfish.IsValid
+            Run = snapshot.Run with
+            {
+                DisplayName = summary?.DisplayName ?? AgentRunDisplayName.Format(status.RunId, commanders, status.Mode,
+                    startedAt == default ? null : startedAt, timeProvider.LocalTimeZone),
+                Commanders = commanders
+            }
         };
 
-        snapshot = MapStatusSummary(snapshot, status.Status);
         if (!refresh && !_runs.ContainsKey(runId))
         {
             var initial = Compose(null);
@@ -457,24 +425,115 @@ public sealed class AgentWorkbenchCoordinator(
         {
             var sources = MergeProposalRead(latest?.ProposalSources ?? [], proposalRead, decision);
             var latestSnapshot = latest?.Snapshot;
-            var keepFinish = selectedRevision is { } selectedId && latest is not null
-                && latest.Snapshot.SelectedFinalRevisionId == selectedId && (refresh || !latest.FinishReadFailed);
+            var keepFinish = selected is not null && latestSnapshot?.SelectedFinalRevisionId == selected
+                && (!latest!.FinishReadFailed || (refresh && !retryFinish));
             var updated = snapshot with
             {
-                Proposals = MapProposals(sources, status.Status.CurrentRevisionId, history.Value, latestSnapshot, revisionDetail),
-                StoppingReason = selectedRevision is not null
-                    ? (keepFinish ? latestSnapshot?.StoppingReason : finishReason)
-                    : evaluation?.StoppingReason ?? (latestSnapshot?.SelectedFinalRevisionId is null ? latestSnapshot?.StoppingReason : null),
-                FinishEvidenceGaps = keepFinish ? latest!.Snapshot.FinishEvidenceGaps : finishGaps,
+                Proposals = MapProposals(sources, current, revisionView.RevisionHistory, latestSnapshot, revision.Detail.Value),
+                StoppingReason = keepFinish ? latestSnapshot!.StoppingReason
+                    : snapshot.StoppingReason ?? (selected is null && latestSnapshot?.SelectedFinalRevisionId is null
+                        ? latestSnapshot?.StoppingReason : null),
+                FinishEvidenceGaps = keepFinish ? latestSnapshot!.FinishEvidenceGaps : snapshot.FinishEvidenceGaps,
                 Evidence = latestSnapshot?.Evidence ?? [],
                 EvidenceFailure = latestSnapshot?.EvidenceFailure,
                 Activity = latestSnapshot?.Activity ?? [],
                 Comparisons = latestSnapshot?.Comparisons ?? []
             };
-            return new(updated, sources, status.Status, history.Value,
-                history.Value is null ? history.Message : null, detail.Value is null ? detail.Message : null,
-                runOutTimes, status.Constraints, keepFinish ? latest!.FinishReadFailed : finishReadFailed);
+            return revisionView with
+            {
+                Snapshot = updated,
+                ProposalSources = sources,
+                RunOutTimes = runOutTimes,
+                FinishReadFailed = keepFinish ? latest!.FinishReadFailed : revisionView.FinishReadFailed
+            };
         }
+    }
+
+    private sealed record RevisionRead(
+        AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>> History,
+        AgentWorkbenchResult<AgentRunRevisionDetail> Detail,
+        AgentEvaluationStoppingReason? FinishReason, IReadOnlyList<string> FinishGaps, bool FinishReadFailed);
+
+    private async Task<RevisionRead?> ReadRevisionViewAsync(
+        Guid runId, Guid current, Guid? selected, RunView? previous, CancellationToken token,
+        bool keepFailedFinish, bool requireFresh = false)
+    {
+        var history = await runs.GetRevisionHistoryAsync(runId, token);
+        if (requireFresh && (history.Value is null || readStatus.IsStale(runId, AgentRunService.HistoryKind)))
+        {
+            return null;
+        }
+
+        var detail = await runs.GetRevisionAsync(runId, current, token);
+        if (requireFresh && (detail.Value?.Lineage.RevisionId != current
+            || readStatus.IsStale(runId, AgentRunService.RevisionKind(current))))
+        {
+            return null;
+        }
+
+        AgentEvaluationStoppingReason? finishReason = null;
+        IReadOnlyList<string> finishGaps = [];
+        var finishReadFailed = false;
+        if (selected is { } selectedId)
+        {
+            if (previous?.Snapshot.SelectedFinalRevisionId == selectedId && (keepFailedFinish || !previous.FinishReadFailed))
+            {
+                finishReason = previous.Snapshot.StoppingReason;
+                finishGaps = previous.Snapshot.FinishEvidenceGaps;
+                finishReadFailed = previous.FinishReadFailed;
+            }
+            else
+            {
+                var outcome = await ReadFinishOutcomeAsync(runId, selectedId, token);
+                finishReason = outcome?.StoppingReason;
+                finishReadFailed = outcome is null;
+                finishGaps = outcome is null
+                    ? [AgentRevisionExport.UnreadableFinishEvidence]
+                    : AgentRevisionExport.FormatFinishUncertainties(outcome.Uncertainties.Count);
+            }
+        }
+
+        return new(history, detail, finishReason, finishGaps, finishReadFailed);
+    }
+
+    private static RunView WithRevision(RunView basis, RevisionRead read, Guid current, Guid? selected,
+        IReadOnlyList<AgentRunDeckEntry>? statusDeck = null)
+    {
+        var history = read.History;
+        var revisionDetail = read.Detail.Value;
+        var currentDetail = revisionDetail?.Lineage.RevisionId == current ? revisionDetail : null;
+        var deck = statusDeck ?? currentDetail?.Decklist;
+        var detailState = currentDetail?.CardDetailState ?? AgentCardDetailState.Unreadable;
+        var cards = MapDeckRows(deck ?? [], DetailsById(detailState, currentDetail), basis.Constraints);
+        var evaluation = currentDetail?.Evaluation;
+        string Label(Guid id) => RevisionLabel(id, HistoryLabel(history.Value, id), LineageLabel(revisionDetail, id));
+        var snapshot = basis.Snapshot;
+        return basis with
+        {
+            Snapshot = snapshot with
+            {
+                Run = snapshot.Run with { CurrentRevisionLabel = Label(current), CardCount = cards.Sum(card => card.Quantity) },
+                Deck = cards,
+                Gates = AgentProposalViewMapper.EvaluationGates(evaluation?.Gates).Select(AgentProposalViewMapper.MapGate).ToArray(),
+                Goals = AgentProposalViewMapper.EvaluationGoals(evaluation?.Goals).Select(AgentProposalViewMapper.MapGoal).ToArray(),
+                Revisions = history.Value?.Select(revision => new AgentRevisionEntry(revision.RevisionId.ToString(),
+                    Label(revision.RevisionId), revision.ParentRevisionId?.ToString(), revision.CreatedAt)).ToArray() ?? [],
+                CurrentRevisionId = current.ToString(),
+                HasCurrentDeck = deck is not null,
+                CardDetailState = detailState,
+                CategoryDataAvailable = currentDetail?.CategoryDataAvailable ?? false,
+                CurrentRevisionStatus = evaluation?.Decision == AgentEvaluationDecision.Rejected
+                    ? AgentDisplayStatus.Fail : AgentDisplayStatus.Unknown,
+                SelectedFinalRevisionId = selected,
+                StoppingReason = selected is not null ? read.FinishReason
+                    : evaluation?.StoppingReason ?? (snapshot.SelectedFinalRevisionId is null ? snapshot.StoppingReason : null),
+                FinishEvidenceGaps = read.FinishGaps
+            },
+            RevisionHistory = history.Value,
+            HistoryFailure = history.Value is null ? history.Message : null,
+            DetailFailure = revisionDetail is null ? read.Detail.Message : null,
+            FinishReadFailed = read.FinishReadFailed
+        };
     }
 
     private sealed record ProposalRead(AgentRunReadStatus Status, IReadOnlyList<AgentProposalSource> Sources,
@@ -512,8 +571,66 @@ public sealed class AgentWorkbenchCoordinator(
             return false;
         }
 
-        return (await ReadRunAsync(key, id, token,
-            () => RefreshProposalsUnderGateAsync(key, id, token), resetFailure: false)).ProposalsRead;
+        return await ReadRunAsync(key, id, token, async () =>
+        {
+            if (!_runs.TryGetValue(key, out var previous) || previous.Status is null)
+            {
+                return false;
+            }
+
+            var read = await Task.Run(() => storeReader.ReadRun(id), token);
+            if (read.Status != AgentRunReadStatus.Ok || read.Value is not { } state)
+            {
+                return false;
+            }
+
+            var current = state.CurrentRevisionId;
+            var selected = state.Finalization?.SelectedRevisionId;
+            // Capture the mark before history so a later decision still triggers another read.
+            var historyMark = (state.Decisions ?? []).Count(decision => decision.Operation is AgentOperation.Apply or AgentOperation.Rollback);
+            var shown = previous.Snapshot;
+            if (current.ToString() == shown.CurrentRevisionId && selected == shown.SelectedFinalRevisionId
+                && previous.HistoryMark == historyMark)
+            {
+                return (await RefreshProposalsUnderGateAsync(key, id, token)).ProposalsRead;
+            }
+
+            var revision = await ReadRevisionViewAsync(id, current, selected, previous, token,
+                keepFailedFinish: true, requireFresh: true);
+            if (revision is null)
+            {
+                return false;
+            }
+
+            var proposals = await ReadProposalsAsync(key, id, token);
+            if (proposals.Status != AgentRunReadStatus.Ok)
+            {
+                return false;
+            }
+
+            token.ThrowIfCancellationRequested();
+            return UpdateRun(key, latest =>
+            {
+                var refreshed = WithRevision(latest, revision, current, selected) with { HistoryMark = historyMark };
+                if (selected is not null && latest.Status is { } status)
+                {
+                    refreshed = refreshed with
+                    {
+                        Snapshot = refreshed.Snapshot with
+                        {
+                            Run = refreshed.Snapshot.Run with
+                            {
+                                State = AgentDisplayText.Format(AgentWorkbenchRunState.Finalized),
+                                RunState = AgentWorkbenchRunState.Finalized
+                            }
+                        },
+                        Status = status with { State = AgentWorkbenchRunState.Finalized }
+                    };
+                }
+
+                return WithProposals(refreshed, MergeProposalRead(latest.ProposalSources, proposals, null), revision.Detail.Value);
+            }) is not null;
+        }, resetFailure: false);
     }
 
     private async Task<(AgentWorkbenchSnapshot? Snapshot, bool ProposalsRead)> RefreshProposalsUnderGateAsync(
@@ -568,7 +685,8 @@ public sealed class AgentWorkbenchCoordinator(
             ProposalSources = sources,
             Snapshot = view.Snapshot with
             {
-                Proposals = MapProposals(sources, view.Status?.CurrentRevisionId ?? Guid.Empty, view.RevisionHistory,
+                Proposals = MapProposals(sources, Guid.TryParse(view.Snapshot.CurrentRevisionId, out var current) ? current : Guid.Empty,
+                    view.RevisionHistory,
                     view.Snapshot, detail, otherDetail)
             }
         };
@@ -981,25 +1099,28 @@ public sealed class AgentWorkbenchCoordinator(
             return Task.CompletedTask;
         }
 
-        if (status is null || !MatchesRevision(view, status))
+        if (status is null || !MatchesRevision(view.Snapshot, status))
         {
             return LoadAsync(runId, token, refresh: true);
         }
 
         var runOutTimes = ReadRunOutTimes(Guid.Parse(runId), status);
-        var committed = UpdateRun(runId, latest => MatchesRevision(latest, status) ? latest with
+        var committed = UpdateRun(runId, latest => MatchesRevision(latest.Snapshot, status) ? latest with
         {
             Status = status,
             Snapshot = MapStatusSummary(latest.Snapshot, status),
             RunOutTimes = runOutTimes
         } : latest);
-        return committed is not null && !MatchesRevision(committed, status)
+        return committed is not null && !MatchesRevision(committed.Snapshot, status)
             ? LoadAsync(runId, token, refresh: true) : Task.CompletedTask;
-
-        static bool MatchesRevision(RunView view, AgentRunStatusSummary status) =>
-            status.CurrentRevisionId.ToString() == view.Snapshot.CurrentRevisionId
-            && status.SelectedRevisionId == view.Snapshot.SelectedFinalRevisionId;
     }
+
+    internal bool IsStatusOlder(AgentWorkbenchSnapshot snapshot) =>
+        _runs.GetValueOrDefault(snapshot.Run.RunId)?.Status is { } status && !MatchesRevision(snapshot, status);
+
+    private static bool MatchesRevision(AgentWorkbenchSnapshot snapshot, AgentRunStatusSummary status) =>
+        status.CurrentRevisionId.ToString() == snapshot.CurrentRevisionId
+        && status.SelectedRevisionId == snapshot.SelectedFinalRevisionId;
 
     private static AgentWorkbenchSnapshot MapStatusSummary(AgentWorkbenchSnapshot snapshot, AgentRunStatusSummary status)
     {

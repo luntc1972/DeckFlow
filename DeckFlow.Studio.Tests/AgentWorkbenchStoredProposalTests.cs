@@ -880,6 +880,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         bool useFakeStatus = false, StateReadBarrier? barrier = null)
     {
         Services.AddStoreBackedAgentWorkbench(run.Root);
+        JSInterop.SetupWorkbenchJs();
         Services.AddSingleton<TimeProvider>(_clock);
         Services.AddSingleton<IAgentCliRunner>(_runner);
         Services.AddScoped<NavRailState>();

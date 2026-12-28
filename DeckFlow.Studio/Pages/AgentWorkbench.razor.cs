@@ -49,6 +49,20 @@ public sealed partial class AgentWorkbench
     [Inject]
     private ILogger<AgentWorkbench> Logger { get; set; } = default!;
 
+    [Inject]
+    private AgentRunFeedProducer FeedProducer { get; set; } = default!;
+
+    [Inject]
+    private IAgentRunFeed RunFeed { get; set; } = default!;
+
+    private AgentRunFeedPoller? _feedPoller;
+    private long _feedGeneration;
+    private bool _feedHandled;
+    private Guid? _pendingFeedRunId;
+    private AgentRunFeedCursor? _feedCursor;
+    private readonly HashSet<string> _knownProposalIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _markedProposalIds = new(StringComparer.Ordinal);
+    private int _newProposalCount;
     private ITimer? _firstActionTimer;
     private int _firstActionVersion;
     private string? _firstActionStatus;
@@ -57,6 +71,8 @@ public sealed partial class AgentWorkbench
     private string? _agentViewRunId;
     private bool _loading = true;
     private string? _operationMessage;
+    private int _pendingOperations;
+    private bool _reloadingStatus;
     private string? _requestedRunId;
     private int _loadVersion;
     private volatile bool _disposed;
@@ -93,6 +109,7 @@ public sealed partial class AgentWorkbench
     protected override void OnInitialized()
     {
         base.OnInitialized();
+        _feedPoller = new(FeedProducer, RunFeed, Clock, Logger, HandleFeedUpdateAsync);
         SetupCoordinator.Changed += OnSetupChanged;
         Session.DraftPreparationChanged += OnDraftPreparationChanged;
         _setup = SetupCheck.Check();
@@ -134,6 +151,8 @@ public sealed partial class AgentWorkbench
             return;
         }
 
+        StopFeedPoller();
+        var feedGeneration = _feedGeneration;
         if (RunId is null && Session.LastRunId is { } lastRunId)
         {
             NavigateToRun(lastRunId, replace: true);
@@ -198,6 +217,14 @@ public sealed partial class AgentWorkbench
             if (_disposed || version != _loadVersion)
             {
                 return;
+            }
+
+            if (feedGeneration == _feedGeneration && _snapshot is { IsPreview: false } shown
+                && Guid.TryParse(shown.Run.RunId, out var feedRunId))
+            {
+                _knownProposalIds.UnionWith(shown.Proposals.Select(proposal => proposal.PreviewId));
+                _pendingFeedRunId = feedRunId;
+                StateHasChanged();
             }
 
             if (completion is not null)
@@ -284,6 +311,7 @@ public sealed partial class AgentWorkbench
 
         if (_snapshot is null)
         {
+            StopFeedPoller();
             if (Session.LastRunId == completion.RunId)
             {
                 Session.LastRunId = null;
@@ -304,6 +332,8 @@ public sealed partial class AgentWorkbench
     public override void Dispose()
     {
         _disposed = true;
+        StopFeedPoller();
+        _feedPoller?.Dispose();
         StopFirstActionTimer();
         StopDeadlineTimer();
         SetupCoordinator.Changed -= OnSetupChanged;
@@ -322,9 +352,12 @@ public sealed partial class AgentWorkbench
                 : snapshot.Proposals.Count > 0 ? AgentView.Proposal : AgentView.Chat;
             _exportReturnView = snapshot.Proposals.Count > 0 ? AgentView.Proposal : AgentView.Chat;
             _proposalId = null;
+            _knownProposalIds.Clear();
+            _markedProposalIds.Clear();
+            _newProposalCount = 0;
         }
 
-        _snapshot = snapshot;
+        SetSnapshot(snapshot);
         if (snapshot is not null)
         {
             Session.LastRunId = snapshot.Run.RunId;
@@ -340,6 +373,7 @@ public sealed partial class AgentWorkbench
 
     private async Task OpenLibrary()
     {
+        StopFeedPoller();
         StopFirstActionTimer();
         Session.SetupVisible = false;
         Session.LastRunId = null;
@@ -374,6 +408,7 @@ public sealed partial class AgentWorkbench
 
         if (Session.Draft is { } draft && (Session.SetupVisible || continueExisting || draft.Fields.InitializePhase is AgentRunInitializePhase.Unknown or AgentRunInitializePhase.Failed))
         {
+            StopFeedPoller();
             StopFirstActionTimer();
             StopDeadlineTimer();
             Session.LastRunId = null;
@@ -392,6 +427,7 @@ public sealed partial class AgentWorkbench
     private void OpenWizard(Guid id, AgentRunDraftState fields, int step, (long Counter, Guid Writer) revision,
         bool allowMissing)
     {
+        StopFeedPoller();
         StopFirstActionTimer();
         StopDeadlineTimer();
         Session.LastRunId = null;
@@ -879,15 +915,60 @@ public sealed partial class AgentWorkbench
         }
 
         var version = _loadVersion;
+        var generation = _feedGeneration;
         var cancellationToken = Cts.Token;
-        var pending = operation(cancellationToken);
-        _snapshot = Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot;
-        var message = await pending;
-        if (version == _loadVersion && !cancellationToken.IsCancellationRequested)
+        _pendingOperations++;
+        try
         {
-            _snapshot = Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot;
-            _operationMessage = message;
-            await UpdateFirstActionAsync(_snapshot);
+            var pending = operation(cancellationToken);
+            SetSnapshot(Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot);
+            var message = await pending;
+            if (generation == _feedGeneration && version == _loadVersion && !cancellationToken.IsCancellationRequested)
+            {
+                SetSnapshot(Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot);
+                _operationMessage = message;
+                await UpdateFirstActionAsync(_snapshot);
+            }
+        }
+        finally
+        {
+            if (generation == _feedGeneration)
+            {
+                _pendingOperations--;
+            }
+        }
+    }
+
+    private bool ShowRunChangedNotice(AgentWorkbenchSnapshot snapshot) =>
+        _pendingOperations == 0 && _runCompletion?.Busy != true
+        && Coordinator.GetRunningCommands(snapshot.Run.RunId).Count == 0
+        && Coordinator.IsStatusOlder(snapshot);
+
+    private async Task ReloadRunStatusAsync()
+    {
+        if (_reloadingStatus || _snapshot is not { } snapshot || !ShowRunChangedNotice(snapshot))
+        {
+            return;
+        }
+
+        var generation = _feedGeneration;
+        var token = Cts.Token;
+        _reloadingStatus = true;
+        try
+        {
+            await Coordinator.ReloadStatusAsync(snapshot.Run.RunId, token);
+            if (generation == _feedGeneration && !_disposed && !token.IsCancellationRequested
+                && Coordinator.GetSnapshot(snapshot.Run.RunId) is { } updated)
+            {
+                SetSnapshot(updated);
+            }
+        }
+        finally
+        {
+            if (generation == _feedGeneration)
+            {
+                _reloadingStatus = false;
+            }
         }
     }
 
@@ -959,7 +1040,7 @@ public sealed partial class AgentWorkbench
                 if (!_disposed && version == _firstActionVersion && ReferenceEquals(_snapshot, snapshot))
                 {
                     _firstRenderLimit = null;
-                    _snapshot = refreshed ?? snapshot;
+                    SetSnapshot(refreshed ?? snapshot);
                 }
             }
 
@@ -1166,7 +1247,7 @@ public sealed partial class AgentWorkbench
 
     private void CloseExport()
     {
-        _agentView = _exportReturnView;
+        SelectView(_exportReturnView);
         _dockFocus = AgentView.Export;
     }
 
@@ -1244,6 +1325,7 @@ public sealed partial class AgentWorkbench
         var libraryOpened = libraryVisible && !_libraryWasVisible;
         _libraryWasVisible = libraryVisible;
         var draftLoad = libraryOpened ? LoadSavedDraftAsync() : Task.CompletedTask;
+        var feedStart = StartFeedFromStorageAsync();
 
         UpdateDeadlineTimer();
         if (!_disposed && _focusWizardHeading && Session.SetupVisible && _runSetupWizard is { } wizard)
@@ -1274,6 +1356,7 @@ public sealed partial class AgentWorkbench
         }
 
         await draftLoad;
+        await feedStart;
     }
 
     private static string? RevisionLabel(AgentWorkbenchSnapshot snapshot, string? revisionId) =>
@@ -1315,7 +1398,7 @@ public sealed partial class AgentWorkbench
     private Task CompareAsync(AgentWorkbenchSnapshot snapshot, string? revision)
     {
         _comparisonReturnView = _agentView;
-        _agentView = AgentView.Comparison;
+        SelectView(AgentView.Comparison);
         return ShowResultAsync(token => Coordinator.CompareAsync(snapshot, revision, token));
     }
 
@@ -1349,12 +1432,169 @@ public sealed partial class AgentWorkbench
         }
 
         _agentView = view;
+        RememberOpenProposal();
+        _newProposalCount = 0;
+        if (view == AgentView.Proposal && _proposalId is { } id)
+        {
+            _markedProposalIds.Remove(id);
+        }
     }
 
     private void BackFromComparison(bool returnToProposal)
     {
-        _agentView = returnToProposal ? AgentView.Proposal : AgentView.Chat;
+        SelectView(returnToProposal ? AgentView.Proposal : AgentView.Chat);
         _dockFocus = _agentView;
+    }
+
+    private void SetSnapshot(AgentWorkbenchSnapshot? snapshot)
+    {
+        _snapshot = snapshot;
+        RememberOpenProposal();
+        if (snapshot is not null)
+        {
+            _markedProposalIds.IntersectWith(snapshot.Proposals
+                .Where(proposal => proposal.Status == AgentStoredProposalStatus.Pending)
+                .Select(proposal => proposal.PreviewId));
+        }
+    }
+
+    private void RememberOpenProposal()
+    {
+        if (_snapshot is { } snapshot)
+        {
+            _proposalId = SelectedProposal(snapshot)?.PreviewId;
+        }
+    }
+
+    private static string FeedStorageKey(Guid runId) => $"deckflow-studio-run-feed:{runId}";
+
+    private async Task StartFeedFromStorageAsync()
+    {
+        if (_disposed || _pendingFeedRunId is not { } runId)
+        {
+            return;
+        }
+
+        _pendingFeedRunId = null;
+        var generation = _feedGeneration;
+        string? value = null;
+        try
+        {
+            value = await DeckGroupingStorage.InvokeAsync<string?>("sessionStorage.getItem", Cts.Token, FeedStorageKey(runId));
+        }
+        catch (Exception)
+        {
+            // Browser storage is optional.
+        }
+
+        if (generation == _feedGeneration && !_disposed)
+        {
+            AgentRunFeedCursor.TryParse(value, out _feedCursor);
+            _feedPoller?.Start(runId, _feedCursor, generation);
+        }
+    }
+
+    private void StopFeedPoller()
+    {
+        _feedGeneration++;
+        _pendingOperations = 0;
+        _reloadingStatus = false;
+        _feedHandled = false;
+        _pendingFeedRunId = null;
+        _feedCursor = null;
+        _feedPoller?.Stop();
+    }
+
+    internal async Task<bool> HandleFeedUpdateAsync(long generation, AgentRunFeedCheck check, AgentRunFeedPage page)
+    {
+        var handled = false;
+        await InvokeAsync(async () =>
+        {
+            if (generation != _feedGeneration || _disposed || _snapshot is not { } snapshot
+                || !Guid.TryParse(snapshot.Run.RunId, out var runId))
+            {
+                return;
+            }
+
+            if (!_feedHandled || page.Events.Count > 0 || page.ResyncRequired
+                || !string.Equals(check.CurrentRevisionId?.ToString(), snapshot.CurrentRevisionId, StringComparison.OrdinalIgnoreCase)
+                || check.IsFinished != snapshot.SelectedFinalRevisionId.HasValue)
+            {
+                var refreshed = await Coordinator.RefreshStoredProposalsAsync(snapshot.Run.RunId, Cts.Token);
+                if (generation != _feedGeneration || _disposed || !refreshed
+                    || Coordinator.GetSnapshot(snapshot.Run.RunId) is not { } updated)
+                {
+                    return;
+                }
+
+                if (!_feedHandled && !page.ResyncRequired && _feedCursor is { } resumed && page.Events.Count > 0)
+                {
+                    // A later storage event can be a re-evaluation of a proposal the owner has already seen.
+                    var history = RunFeed.Read(runId, resumed with { Sequence = 0 });
+                    if (history.ResyncRequired || history.LatestSequence < page.LatestSequence)
+                    {
+                        return;
+                    }
+
+                    var earlierIds = history.Events
+                        .Where(entry => entry.Kind == AgentRunFeedEventKind.ProposalStored && entry.Sequence <= resumed.Sequence)
+                        .Select(entry => entry.PreviewId)
+                        .ToHashSet(StringComparer.Ordinal);
+                    foreach (var entry in page.Events)
+                    {
+                        if (entry.Kind == AgentRunFeedEventKind.ProposalStored && entry.PreviewId is { } id
+                            && !earlierIds.Contains(id))
+                        {
+                            _knownProposalIds.Remove(id);
+                        }
+                    }
+                }
+
+                var count = 0;
+                foreach (var proposal in updated.Proposals)
+                {
+                    if (_knownProposalIds.Add(proposal.PreviewId) && proposal.Status == AgentStoredProposalStatus.Pending
+                        && _markedProposalIds.Add(proposal.PreviewId))
+                    {
+                        count++;
+                    }
+                }
+
+                if (count > 0)
+                {
+                    _newProposalCount = count;
+                }
+
+                SetSnapshot(updated);
+                StateHasChanged();
+            }
+
+            _feedHandled = true;
+            var cursor = new AgentRunFeedCursor { Epoch = page.Epoch, Sequence = page.LatestSequence };
+            if (cursor != _feedCursor && generation == _feedGeneration && !_disposed)
+            {
+                try
+                {
+                    await DeckGroupingStorage.InvokeVoidAsync("sessionStorage.setItem", Cts.Token,
+                        FeedStorageKey(runId), cursor.ToString());
+                }
+                catch (Exception)
+                {
+                    // Browser storage is optional.
+                }
+
+                if (generation != _feedGeneration || _disposed)
+                {
+                    return;
+                }
+
+                _feedCursor = cursor;
+            }
+
+            handled = generation == _feedGeneration && !_disposed;
+        });
+
+        return handled;
     }
 
     private int ProposalIndex(AgentWorkbenchSnapshot snapshot)
@@ -1396,8 +1636,20 @@ public sealed partial class AgentWorkbench
     private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot) =>
         snapshot.Proposals.ElementAtOrDefault(ProposalIndex(snapshot));
 
-    private void MoveProposal(AgentWorkbenchSnapshot snapshot, int offset) =>
-        _proposalId = snapshot.Proposals.ElementAtOrDefault(ProposalIndex(snapshot) + offset)?.PreviewId;
+    private void MoveProposal(AgentWorkbenchSnapshot snapshot, int offset)
+    {
+        if (snapshot.Proposals.ElementAtOrDefault(ProposalIndex(snapshot) + offset) is { } proposal)
+        {
+            SelectProposal(proposal.PreviewId);
+        }
+    }
+
+    private void SelectProposal(string id)
+    {
+        _proposalId = id;
+        _markedProposalIds.Remove(id);
+        _newProposalCount = 0;
+    }
 
     private static string DecklistDownload(string text) =>
         $"data:text/plain;charset=utf-8;base64,{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text))}";

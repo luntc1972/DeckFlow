@@ -308,6 +308,7 @@ public sealed class AgentRunLibraryTests : BunitContext
 
     private IRenderedComponent<AgentWorkbench> OpenWorkbench(string path = "agent-workbench")
     {
+        JSInterop.SetupWorkbenchJs();
         Navigation.NavigateTo(path);
         var page = Render<AgentWorkbench>();
         AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);

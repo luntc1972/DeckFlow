@@ -19,6 +19,7 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
     /// <summary>Registers the sample-data run service for the Workbench.</summary>
     public AgentWorkbenchPolishTests()
     {
+        JSInterop.SetupWorkbenchJs();
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
         Services.AddPreviewAgentWorkbench();
     }

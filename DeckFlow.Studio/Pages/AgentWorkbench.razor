@@ -112,7 +112,7 @@ else if (RenderedRun is { } snapshot)
                 case AgentView.Proposal:
                     @if (proposal is null)
                     {
-                        <p>No proposals in this run yet.</p>
+                        <p>No proposals in this run yet. A proposal from the agent's session appears here by itself.</p>
                     }
                     else
                     {
@@ -126,6 +126,16 @@ else if (RenderedRun is { } snapshot)
                                 <button type="button" class="btn btn-outline-secondary" disabled="@(index == snapshot.Proposals.Count - 1)"
                                         @onclick="() => MoveProposal(snapshot, 1)">Next</button>
                             </div>
+                        }
+                        @for (var position = 0; position < snapshot.Proposals.Count; position++)
+                        {
+                            var id = snapshot.Proposals[position].PreviewId;
+                            if (_markedProposalIds.Contains(id))
+                            {
+                                <button type="button" class="btn btn-outline-secondary proposal-new" @onclick="() => SelectProposal(id)">
+                                    Proposal @(position + 1) <span class="badge text-bg-primary">New</span>
+                                </button>
+                            }
                         }
                         <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze" ShowActions="false"
                                       ShowMissingGoalChanges="@(snapshot.Goals.Count > 0 || snapshot.UnmetGoals is not { Count: 0 })" />
@@ -259,13 +269,30 @@ else if (RenderedRun is { } snapshot)
             }
         }
         <div role="status" aria-live="polite">@_operationMessage</div>
+        @if (ShowRunChangedNotice(snapshot))
+        {
+            <div id="workbench-run-changed">
+                <p role="status" aria-live="polite">This run changed outside this page. Budget, time, unmet requirements and the other status values are from before that change.</p>
+                <button type="button" class="btn btn-outline-secondary" disabled="@_reloadingStatus"
+                        @onclick="ReloadRunStatusAsync">Load the run status</button>
+            </div>
+        }
+        @if (_newProposalCount > 0)
+        {
+            <div role="status" aria-live="polite">@(_newProposalCount == 1 ? "1 new proposal." : $"{_newProposalCount} new proposals.")</div>
+        }
     </div>
 
     <div class="stage-dock" role="group" aria-label="Workbench stage views">
         @foreach (var view in DockViews)
         {
             <button type="button" class="@(_agentView == view ? "dock-selected" : null)" aria-pressed="@AriaBool(_agentView == view)"
-                    aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({snapshot.Proposals.Count})" : StageLabel(view))</button>
+                    aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({snapshot.Proposals.Count})" : StageLabel(view))
+                @if (view == AgentView.Proposal && _markedProposalIds.Count > 0)
+                {
+                    <span class="badge text-bg-primary ms-1">New</span>
+                }
+            </button>
         }
     </div>
 }

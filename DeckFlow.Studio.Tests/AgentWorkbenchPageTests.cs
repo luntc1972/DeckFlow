@@ -33,6 +33,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     private AgentWorkbenchPageTests(string? sharedDraftDirectory)
     {
+        JSInterop.SetupWorkbenchJs();
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build());
         Services.AddPreviewAgentWorkbench();
         Services.AddScoped<NavRailState>();
@@ -1254,6 +1255,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         page.WaitForAssertion(() => Assert.Equal(WaitingForAction, WaitingLine(page).TextContent));
         Assert.Equal(1, agent.StatusRequests);
+        await StopFeedPollerAsync(page);
         await page.InvokeAsync(() => run.Clock.Advance(TimeSpan.FromSeconds(5)));
         await run.Clock.WaitForTimerAsync(TimeSpan.FromSeconds(5), count: 2).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, agent.StatusRequests);
@@ -1277,6 +1279,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         using var run = new FirstActionRun(Services);
         run.QueueStatus(used: 0);
         var page = OpenRun(run.State.RunId.ToString());
+        await StopFeedPollerAsync(page);
         Assert.Equal(WaitingForAction, WaitingLine(page).TextContent);
         Assert.Empty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
 
@@ -1384,6 +1387,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var now = run.Clock.GetUtcNow();
         run.QueueStatus(used: 0, deadline: now.AddSeconds(3));
         var page = OpenRun(run.State.RunId.ToString());
+        await StopFeedPollerAsync(page);
         var oldDue = now.AddSeconds(5);
         Assert.True(run.Clock.IsTimerArmedAt(oldDue));
 
@@ -1508,6 +1512,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var now = run.Clock.GetUtcNow();
         run.QueueStatus(used: 0);
         var page = OpenRun(run.State.RunId.ToString());
+        await StopFeedPollerAsync(page);
         run.RecordAction();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1851,6 +1856,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Services.AddSingleton<ILogger<AgentWorkbench>>(logger);
         run.QueueStatus(used: 0);
         var page = OpenRun(run.State.RunId.ToString());
+        await StopFeedPollerAsync(page);
         var pollInterval = TimeSpan.FromSeconds(5);
         var initialStateReads = run.StateReads;
         readerClock.OnReadUtcNow = () => throw new InvalidOperationException("State read failed.");
@@ -5031,14 +5037,14 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public void ProposalReview_Empty_SaysNoProposalYet()
+    public void ProposalReview_Empty_SaysProposalsAppearByThemselves()
     {
         var agent = Connect(AgentMode.Tune);
         var page = OpenRun(agent.RunId.ToString());
         ClickAndWait(FindProposalsButton(page));
 
         var text = page.Find("#workbench-stage").TextContent;
-        Assert.Contains("No proposals in this run yet.", text);
+        Assert.Contains("No proposals in this run yet. A proposal from the agent's session appears here by itself.", text);
     }
 
     /// <summary>Checks that every wizard pool option uses its shared display label.</summary>
@@ -5793,6 +5799,12 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             clock.OnReadUtcNow = null;
         }
     }
+
+    private static Task StopFeedPollerAsync(IRenderedComponent<AgentWorkbench> page) =>
+        page.InvokeAsync(() =>
+        {
+            typeof(AgentWorkbench).GetMethod("StopFeedPoller", PageMembers)!.Invoke(page.Instance, null);
+        });
 
     private const System.Reflection.BindingFlags PageMembers =
         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
