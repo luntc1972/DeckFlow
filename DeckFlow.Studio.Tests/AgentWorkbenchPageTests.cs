@@ -6180,7 +6180,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     /// <summary>Checks that opening the wizard disarms the deadline timer and reopening the run re-arms it.</summary>
     [Fact]
-    public void DeadlineTimer_WizardOpensAndCloses_DisarmsAndRearmsDeadline()
+    public async Task DeadlineTimer_WizardOpensAndCloses_DisarmsAndRearmsDeadline()
     {
         var clock = UseDeadlineClock();
         var agent = Connect(AgentMode.Tune);
@@ -6214,7 +6214,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         page.WaitForAssertion(() => Assert.Equal("Run library", page.Find("#run-library-heading").TextContent));
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={runId}");
 
-        page.WaitForAssertion(() => Assert.True(clock.IsTimerArmedAt(deadline)));
+        await clock.WaitForTimerAsync(deadline - clock.GetUtcNow(), count: 2);
+        Assert.True(clock.IsTimerArmedAt(deadline));
         Assert.Empty(page.FindAll(".wizard-navigation"));
         Assert.Equal("Budget exhausted", page.Find(".run-limit-banner h2").TextContent);
     }

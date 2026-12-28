@@ -857,6 +857,31 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.Contains("Required packages: not available for this comparison.", view.Markup);
     }
 
+    /// <summary>Skips a null gate on the current revision, the first side of the comparison.</summary>
+    [Fact]
+    public async Task CompareRevisions_CurrentEvaluationWithNullGate_ShowsGateEvidenceUnavailable()
+    {
+        using var run = CreateRun(withGoal: true);
+        var previous = run.State.CurrentRevisionId;
+        var preview = Evaluate(run, Swap(run, Second));
+        var current = run.Apply(preview).CurrentRevisionId;
+        RewriteStoredEvaluation(run, preview.Id, "gates[null]");
+        Connect(run);
+        var evaluation = Assert.IsType<AgentEvaluationResult>(Reader.ReadRevisionDetail(run.RunGuid, current).Value?.Evaluation);
+        Assert.Null(Assert.Single(evaluation.Gates));
+        var snapshot = await LoadAsync(run);
+
+        Assert.Equal(current.ToString(), snapshot.CurrentRevisionId);
+        QueueStatus(run);
+        await Coordinator.CompareAsync(snapshot, previous.ToString());
+
+        var comparison = Assert.Single(Snapshot(run).Comparisons);
+        var view = Render<DeckFlow.Studio.Shared.Agent.RevisionComparison>(parameters =>
+            parameters.Add(component => component.Comparison, comparison));
+        Assert.Contains("Legality: not available for this comparison.", view.Markup);
+        Assert.Contains("Required packages: not available for this comparison.", view.Markup);
+    }
+
     private Guid StoreHistoricalRevisionWithNullGate(AgentRunReaderFixture run)
     {
         var preview = Evaluate(run, Swap(run, Second));

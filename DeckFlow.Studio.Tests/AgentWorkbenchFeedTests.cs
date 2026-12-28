@@ -120,6 +120,41 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         });
     }
 
+    /// <summary>Discards a completed status refresh after its first-action version has been superseded.</summary>
+    [Fact]
+    public async Task FirstAction_SupersededStatusRefresh_KeepsThePageSnapshot()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var initial = Assert.IsType<AgentWorkbenchSnapshot>(Snapshot(page));
+        Assert.All(initial.Budget, counter => Assert.Equal(0, counter.Used));
+        StoreProposal(run);
+        var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(status.Task);
+        Task refresh = Task.CompletedTask;
+
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                refresh = (Task)typeof(AgentWorkbench).GetMethod("ApplyFirstActionAsync", PageMembers)!
+                    .Invoke(page.Instance, [initial, true, false])!;
+                Assert.False(refresh.IsCompleted);
+                typeof(AgentWorkbench).GetMethod("StopFirstActionTimer", PageMembers)!.Invoke(page.Instance, null);
+            });
+        }
+        finally
+        {
+            status.TrySetResult(Status(run));
+        }
+
+        await refresh;
+        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
+        var refreshed = Assert.IsType<AgentWorkbenchSnapshot>(coordinator.GetSnapshot(run.RunId));
+        Assert.NotSame(initial, refreshed);
+        Assert.Same(initial, Snapshot(page));
+    }
+
     /// <summary>Detects the first action after a command ends even if the feed replaces the loaded snapshot.</summary>
     [Theory]
     [InlineData(false)]
@@ -433,8 +468,13 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         await page.InvokeAsync(() => SetRunId(page, run.RunId));
         Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
 
+        var timerStatesAtNavigation = new List<bool>();
+        Services.GetRequiredService<NavigationManager>().LocationChanged += (_, _) =>
+            timerStatesAtNavigation.Add(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+
         await page.Find(".run-library-link").ClickAsync(new MouseEventArgs());
 
+        Assert.False(Assert.Single(timerStatesAtNavigation));
         Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
         var reads = _stateReads;
         StoreProposal(run);
@@ -453,6 +493,10 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         var draft = new DeckFlow.Studio.ViewModels.Agent.AgentRunDraftState();
         Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
 
+        var timerStatesAtNavigation = new List<bool>();
+        Services.GetRequiredService<NavigationManager>().LocationChanged += (_, _) =>
+            timerStatesAtNavigation.Add(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+
         await page.InvokeAsync(() =>
         {
             SetRunId(page, run.RunId);
@@ -460,6 +504,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
             typeof(AgentWorkbench).GetMethod("ShowSetupFromBanner", PageMembers)!.Invoke(page.Instance, null);
         });
 
+        Assert.False(Assert.Single(timerStatesAtNavigation));
         Assert.True(session.SetupVisible);
         Assert.Same(draft, session.Draft!.Value.Fields);
         Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
@@ -1224,6 +1269,29 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
 
         await TickAsync(page);
 
+        await page.InvokeAsync(() => Assert.Equal("Last checked 00:00.", FeedCheckText(page)));
+    }
+
+    /// <summary>Shows when the check started even if it finished in the next minute.</summary>
+    [Fact]
+    public async Task FeedStatus_CheckFinishesInLaterMinute_ShowsStartTime()
+    {
+        _clock.Advance(TimeSpan.FromSeconds(58));
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        using var hold = HoldRead(offset: 1);
+        var check = Poller(page).CheckNowAsync();
+        try
+        {
+            await hold.Entered.Task;
+            await page.InvokeAsync(() => _clock.Advance(TimeSpan.FromSeconds(2)));
+        }
+        finally
+        {
+            hold.Dispose();
+        }
+
+        await check;
         await page.InvokeAsync(() => Assert.Equal("Last checked 00:00.", FeedCheckText(page)));
     }
 
