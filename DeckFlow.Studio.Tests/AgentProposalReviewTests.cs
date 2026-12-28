@@ -115,6 +115,63 @@ public sealed class AgentProposalReviewTests : BunitContext
             page.Find("#workbench-stage > p").TextContent.Trim());
     }
 
+    /// <summary>Shows three alternatives without the over-limit notice.</summary>
+    [Fact]
+    public void List_ExactlyThreeProposals_OmitsRuleNotice()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        Store(run, Third);
+        run.Preview(adds: [Card(Second), Card(Third)], removes: [Card(First), Card(Land)]);
+        using var page = Open(run);
+
+        Assert.Equal(3, Snapshot(run).UndecidedCount);
+        Assert.Equal(3, page.FindAll(".proposal-entry").Count);
+        Assert.DoesNotContain("The rule is three at most.", page.Find("#workbench-stage").TextContent);
+    }
+
+    /// <summary>Shows only the generic status for a superseded entry without a revision label.</summary>
+    [Fact]
+    public void List_SupersededWithoutLabel_ShowsOnlySuperseded()
+    {
+        var proposal = new AgentWorkbenchProposal("preview", "base", "candidate", [], [],
+            false, true, AgentDisplayStatus.Unknown, "")
+        {
+            Status = AgentStoredProposalStatus.Superseded
+        };
+        using var list = Render<ProposalList>(parameters => parameters.Add(component => component.Proposals, [proposal]));
+
+        var entry = list.Find(".proposal-entry");
+        Assert.Equal("Superseded", Assert.Single(entry.Children).TextContent.Trim());
+        Assert.DoesNotContain("Superseded by", entry.TextContent);
+    }
+
+    /// <summary>Shows omitted cards and the count of goals with no before value.</summary>
+    [Fact]
+    public void List_ExtraCardsAndUnknownBefore_ShowsSummaryCounts()
+    {
+        AgentCardChange[] adds =
+        [
+            new("First card", 1, AgentZone.MainDeck),
+            new("Second card", 1, AgentZone.MainDeck),
+            new("Third card", 1, AgentZone.MainDeck),
+            new("Fourth card", 1, AgentZone.MainDeck)
+        ];
+        var proposal = new AgentWorkbenchProposal("preview", "base", "candidate", adds, [],
+            true, false, AgentDisplayStatus.Pass, "")
+        {
+            Status = AgentStoredProposalStatus.Pending,
+            GoalsMeasured = 1,
+            GoalsMetAfter = 1,
+            GoalsNotKnownBefore = 1
+        };
+        using var list = Render<ProposalList>(parameters => parameters.Add(component => component.Proposals, [proposal]));
+
+        var summary = list.Find(".proposal-entry").TextContent;
+        Assert.Contains("In: First card, Second card +2 more. Out: none.", summary);
+        Assert.Contains("1 not known before.", summary);
+    }
+
     /// <summary>Hides decision controls on a pending connected Analyze proposal.</summary>
     [Fact]
     public void Analyze_PendingProposalConnected_HasNoAcceptAndNoReject()
@@ -135,13 +192,25 @@ public sealed class AgentProposalReviewTests : BunitContext
     {
         using var run = CreateRun();
         var older = Store(run, Third);
+        run.AdvanceClock();
         var accepted = Store(run, Second);
         run.Apply(accepted);
-        var current = StoreNextRound(run);
+        run.AdvanceClock();
+        var first = StoreNextRound(run);
+        run.AdvanceClock();
+        var second = run.Preview(adds: [Card(Third)], removes: [Card(Second)]);
         using var page = Open(run);
 
-        Assert.Equal(current.Id, OpenCard(page).PreviewId);
-        Assert.Equal(current.Id, Assert.Single(page.FindAll(".proposal-entry")).GetAttribute("data-preview-id"));
+        var stored = Snapshot(run).Proposals;
+        Assert.Equal(new[] { older.Id, accepted.Id, first.Id, second.Id }, stored.Select(proposal => proposal.PreviewId));
+        Assert.Equal(AgentStoredProposalStatus.Superseded, stored[0].Status);
+        Assert.Null(stored[0].DecisionOutcome);
+        Assert.False(stored[0].IsInRound);
+        Assert.Equal(first.Id, OpenCard(page).PreviewId);
+        Assert.Equal(new[] { first.Id, second.Id },
+            page.FindAll(".proposal-entry").Select(entry => entry.GetAttribute("data-preview-id")));
+        Assert.Equal("true", Entry(page, first.Id).GetAttribute("aria-pressed"));
+        Assert.Equal("false", Entry(page, second.Id).GetAttribute("aria-pressed"));
         Assert.DoesNotContain(older.Id, page.Markup);
     }
 
@@ -195,6 +264,11 @@ public sealed class AgentProposalReviewTests : BunitContext
         await _clock.WaitForTimerAsync(TimeSpan.FromSeconds(3));
         Assert.NotEmpty(page.FindComponent<DeckPanel>().Instance.ProposalAdds);
         Assert.NotEmpty(page.FindComponent<DeckPanel>().Instance.ProposalRemoves);
+        string[] controls = ["Request explanation", "Compare", "Request more observations"];
+        foreach (var control in controls)
+        {
+            Assert.Contains(control, page.FindAll(".stage-actions button").Select(button => button.TextContent.Trim()));
+        }
 
         run.Reject(proposal.Id, OwnerReason);
         await CheckFeedAsync(page);
@@ -203,7 +277,48 @@ public sealed class AgentProposalReviewTests : BunitContext
         Assert.Equal(AgentStoredProposalStatus.Rejected, OpenCard(page).Status);
         Assert.Empty(page.FindComponent<DeckPanel>().Instance.ProposalAdds);
         Assert.Empty(page.FindComponent<DeckPanel>().Instance.ProposalRemoves);
+        foreach (var control in controls)
+        {
+            Assert.DoesNotContain(control, page.FindAll(".stage-actions button").Select(button => button.TextContent.Trim()));
+        }
+
         Assert.Empty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+    }
+
+    /// <summary>Labels a decided proposal while its entry remains open.</summary>
+    [Theory]
+    [InlineData(AgentProposalDecisionOutcome.Accepted, "Accepted")]
+    [InlineData(AgentProposalDecisionOutcome.RejectedByOwner, "Rejected")]
+    [InlineData(AgentProposalDecisionOutcome.RefusedByStore, "Refused by the run store")]
+    public async Task List_OpenDecidedProposal_ShowsDecisionLabel(AgentProposalDecisionOutcome outcome, string label)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = Open(run);
+        await _clock.WaitForTimerAsync(TimeSpan.FromSeconds(3));
+
+        switch (outcome)
+        {
+            case AgentProposalDecisionOutcome.Accepted:
+                run.Apply(proposal);
+                break;
+            case AgentProposalDecisionOutcome.RejectedByOwner:
+                run.Reject(proposal.Id, OwnerReason);
+                break;
+            case AgentProposalDecisionOutcome.RefusedByStore:
+                Assert.Equal(AgentErrorCode.DeadlineExpired, RefuseApply(run, proposal));
+                break;
+        }
+
+        await CheckFeedAsync(page);
+
+        var open = OpenCard(page);
+        Assert.Equal(proposal.Id, open.PreviewId);
+        Assert.Equal(outcome, open.DecisionOutcome);
+        Assert.False(open.IsInRound);
+        var entry = Entry(page, proposal.Id);
+        Assert.Equal("true", entry.GetAttribute("aria-pressed"));
+        Assert.Equal(label, Assert.Single(entry.Children).TextContent.Trim());
     }
 
     /// <summary>Uses the recorded decision source to render the correct wording.</summary>

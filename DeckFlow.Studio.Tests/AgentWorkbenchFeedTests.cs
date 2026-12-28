@@ -1265,6 +1265,56 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         }
     }
 
+    /// <summary>Keeps a pending proposal's typed reason visible while its status reloads.</summary>
+    [Fact]
+    public async Task ReloadStatus_ProposalStillPending_KeepsReasonVisible()
+    {
+        using var run = CreateRun(withGoal: true);
+        var proposal = StoreApplicableProposal(run);
+        using var page = await RenderRunAsync(run);
+        var actions = await TypeReasonAsync(page);
+
+        run.Apply(StoreApplicableProposal(run, Third));
+        await CheckWithoutCliAsync(page);
+        _runner.Enqueue(Status(run));
+        await page.InvokeAsync(() => ReloadButton(page).ClickAsync(new MouseEventArgs()));
+
+        run.Rollback();
+        await CheckWithoutCliAsync(page);
+        AssertPendingReasonVisible();
+
+        var invocations = _runner.Invocations.Count;
+        var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(status.Task);
+
+        var click = page.InvokeAsync(() => ReloadButton(page).ClickAsync(new MouseEventArgs()));
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                Assert.True(ReloadButton(page).HasAttribute("disabled"));
+                AssertPendingReasonVisible();
+            });
+        }
+        finally
+        {
+            status.TrySetResult(Status(run));
+            await click;
+        }
+
+        Assert.Equal("status", Assert.Single(_runner.Invocations.Skip(invocations)).ExpectedCommand);
+        Assert.Empty(page.FindAll("#workbench-run-changed"));
+        AssertPendingReasonVisible();
+
+        void AssertPendingReasonVisible()
+        {
+            var open = page.FindComponent<ProposalCard>().Instance.Proposal;
+            Assert.Equal(proposal.Id, open.PreviewId);
+            Assert.Equal(AgentStoredProposalStatus.Pending, open.Status);
+            AssertTypedReason(page, actions);
+        }
+    }
+
     /// <summary>Keeps the displayed run and its feed when a status reload fails.</summary>
     [Fact]
     public async Task ReloadStatus_Fails_KeepsTheRunAndLaterProposalsArrive()
