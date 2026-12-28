@@ -39,7 +39,7 @@ internal static class RulingSaveTool
         IReadOnlyList<string> add, IReadOnlyList<string> remove, string reason, string scope, string? deckName,
         IServiceProvider services, CancellationToken cancellationToken = default)
     {
-        RulingRules.RequireValidRuling(typedName, add, remove, reason, RulingRules.SaveFailed);
+        RulingRules.RequireValidRuling(typedName, add, remove, reason);
 
         bool saveToWaitingList = scope switch
         {
@@ -47,7 +47,7 @@ internal static class RulingSaveTool
             "deck" => false,
             _ => throw new AgentToolInputException($"{RulingRules.InvalidScope} {RulingRules.SaveFailed}")
         };
-        deckName = RulingRules.DeckNameForSave(deckName, saveToWaitingList, RulingRules.SaveFailed);
+        deckName = RulingRules.DeckNameForSave(deckName, saveToWaitingList);
 
         typedName = typedName.Trim();
         var warnings = new List<string>();

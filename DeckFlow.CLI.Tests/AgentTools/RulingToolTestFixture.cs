@@ -45,17 +45,20 @@ internal sealed class RulingToolTestFixture : IDisposable
     }
 
     /// <summary>Invokes a tool through the real host with explicit data and rulings folders.</summary>
-    internal static Task<int> InvokeRealHostAsync(TextWriter stdout, string command, string dataFolder,
+    internal static async Task<(int ExitCode, JsonElement Envelope)> InvokeRealHostAsync(string command, string dataFolder,
         string rulingsFolder, string[]? options = null, CancellationToken cancellationToken = default)
     {
+        using var stdout = new StringWriter();
         var root = new RootCommand
         {
             AgentToolCommands.Build(AgentToolHost.Build, (_, _) => Task.CompletedTask, _ => null,
                 stdout, TextWriter.Null, TextReader.Null)
         };
-        return AgentToolCommandLine.InvokeAsync(root,
+        int exitCode = await AgentToolCommandLine.InvokeAsync(root,
             ["tool", command, "--data-dir", dataFolder, "--rulings-dir", rulingsFolder, .. options ?? []])
             .WaitAsync(cancellationToken);
+        using var json = JsonDocument.Parse(stdout.ToString());
+        return (exitCode, json.RootElement.Clone());
     }
 
     internal static JsonElement AssertSuccess((int ExitCode, JsonElement Envelope) result)

@@ -32,8 +32,8 @@ internal sealed class RulingsStore(
     /// <summary>Saves a ruling to the waiting list, the named deck, or both as one change.</summary>
     public RulingSaveResult Save(RulingException ruling, bool saveToWaitingList, string? deckName, bool nameChecked)
     {
-        RulingRules.RequireValidRuling(ruling.Name, ruling.Add, ruling.Remove, ruling.Reason, RulingRules.SaveFailed);
-        deckName = RulingRules.DeckNameForSave(deckName, saveToWaitingList, RulingRules.SaveFailed);
+        RulingRules.RequireValidRuling(ruling.Name, ruling.Add, ruling.Remove, ruling.Reason);
+        deckName = RulingRules.DeckNameForSave(deckName, saveToWaitingList);
         ruling = RulingRules.NormalizeRuling(ruling);
 
         return Change(RulingRules.SaveFailed, snapshot =>
@@ -104,7 +104,7 @@ internal sealed class RulingsStore(
     {
         if (string.IsNullOrWhiteSpace(cardName))
         {
-            throw new AgentToolInputException($"The ruling name must not be empty. {RulingRules.ChangeFailed}");
+            throw new AgentToolInputException($"{RulingRules.NameRequired} {RulingRules.ChangeFailed}");
         }
 
         cardName = cardName.Trim();

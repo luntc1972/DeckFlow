@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.CLI.Tests.AgentTools.Rulings;
+using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration;
 using Xunit;
 using static DeckFlow.Core.Tests.AgentTools.RulingToolTestFixture;
@@ -19,8 +20,7 @@ public sealed class RulingSaveToolTests : IDisposable
     [Fact]
     public async Task Save_DeckScope_StoresOnlyInDeckAndReportsFirstRuling()
     {
-        var resolver = new RulingSaveNameResolver(name => name);
-        var first = await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card \"Sol Ring\" --scope deck --deck-name X --add payoffs --add enablers --add payoffs --remove ramp --reason \" Test \"", resolver);
+        var first = await InvokeSaveAsync("--card \"Sol Ring\" --scope deck --deck-name X --add payoffs --add enablers --add payoffs --remove ramp --reason \" Test \"");
         var data = AssertSuccess(first);
         Assert.Equal("Sol Ring", data.GetProperty("name").GetString());
         Assert.Equal("deck", data.GetProperty("scope").GetString());
@@ -43,7 +43,7 @@ public sealed class RulingSaveToolTests : IDisposable
         Assert.Equal("ramp", Assert.Single(ruling.Remove));
         Assert.False(ruling.FromEveryDeckRuling);
 
-        var second = await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card Island --scope deck --deck-name x --add payoffs --reason Test", resolver);
+        var second = await InvokeSaveAsync("--card Island --scope deck --deck-name x --add payoffs --reason Test");
         Assert.False(AssertSuccess(second).GetProperty("firstRulingForDeck").GetBoolean());
         snapshot = ReadSnapshot();
         Assert.Equal(2, snapshot.Decks["x"].Count);
@@ -57,7 +57,7 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_VariantSpelling_StoresOfficialName(string typedName, string officialName)
     {
         var resolver = new RulingSaveNameResolver(_ => officialName);
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save --card \"{typedName}\" --scope deck --deck-name x --add payoffs --reason Test", resolver));
+        AssertSuccess(await InvokeSaveAsync($"--card \"{typedName}\" --scope deck --deck-name x --add payoffs --reason Test", resolver));
         Assert.Equal(typedName, Assert.Single(resolver.RequestedNames));
         var ruling = Assert.Single(ReadSnapshot().Decks["x"]);
         Assert.Equal(officialName, ruling.Name);
@@ -68,8 +68,7 @@ public sealed class RulingSaveToolTests : IDisposable
     [Fact]
     public async Task Save_AllScopeWithDeck_StoresWaitingAndDeckRulings()
     {
-        var resolver = new RulingSaveNameResolver(name => name);
-        var data = AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card Island --scope all --deck-name x --add payoffs --reason Test", resolver));
+        var data = AssertSuccess(await InvokeSaveAsync("--card Island --scope all --deck-name x --add payoffs --reason Test"));
         Assert.True(data.GetProperty("savedToWaitingList").GetBoolean());
         Assert.True(data.GetProperty("savedToDeck").GetBoolean());
         var snapshot = ReadSnapshot();
@@ -85,8 +84,7 @@ public sealed class RulingSaveToolTests : IDisposable
     [Fact]
     public async Task Save_AllScopeWithoutDeck_StoresWaitingOnlyAndWarns()
     {
-        var resolver = new RulingSaveNameResolver(name => name);
-        var result = await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card Island --scope all --add payoffs --reason Test", resolver);
+        var result = await InvokeSaveAsync("--card Island --scope all --add payoffs --reason Test");
         var data = AssertSuccess(result);
         Assert.True(data.GetProperty("savedToWaitingList").GetBoolean());
         Assert.False(data.GetProperty("savedToDeck").GetBoolean());
@@ -107,13 +105,12 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_ResavedEveryDeckRuling_WarnsAboutEarlierCopies(string? deckName, string expectedNames,
         string updatedRole)
     {
-        var resolver = new RulingSaveNameResolver(name => name);
         const string seed = "--card Island --scope all --add ramp --reason Earlier";
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save {seed} --deck-name z", resolver));
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save {seed} --deck-name a", resolver));
+        AssertSuccess(await InvokeSaveAsync($"{seed} --deck-name z"));
+        AssertSuccess(await InvokeSaveAsync($"{seed} --deck-name a"));
 
         string deckOption = deckName is null ? string.Empty : $" --deck-name {deckName}";
-        var result = await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save --card Island --scope all --add {updatedRole} --reason Updated{deckOption}", resolver);
+        var result = await InvokeSaveAsync($"--card Island --scope all --add {updatedRole} --reason Updated{deckOption}");
         var data = AssertSuccess(result);
 
         Assert.Equal(expectedNames.Split(", "), data.GetProperty("decksWithEarlierCopy").EnumerateArray()
@@ -131,12 +128,11 @@ public sealed class RulingSaveToolTests : IDisposable
     [InlineData("all --add ramp --add draw --remove wincons --remove payoffs --reason Earlier", true)]
     public async Task Save_IdenticalCopiesOrDeckOnly_DoesNotWarnAboutEarlierCopies(string saveOptions, bool expectNoDeckWarning)
     {
-        var resolver = new RulingSaveNameResolver(name => name);
         const string seed = "--card Island --scope all --add ramp --add draw --remove wincons --remove payoffs --reason Earlier";
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save {seed} --deck-name a", resolver));
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save {seed} --deck-name b", resolver));
+        AssertSuccess(await InvokeSaveAsync($"{seed} --deck-name a"));
+        AssertSuccess(await InvokeSaveAsync($"{seed} --deck-name b"));
 
-        var result = await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save --card Island --scope {saveOptions}", resolver);
+        var result = await InvokeSaveAsync($"--card Island --scope {saveOptions}");
         var data = AssertSuccess(result);
 
         Assert.Empty(data.GetProperty("decksWithEarlierCopy").EnumerateArray());
@@ -151,7 +147,7 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_UnknownCard_RefusesWithoutWritingFiles()
     {
         var resolver = new RulingSaveNameResolver(_ => null);
-        var result = await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card \"Unknown Card\" --scope deck --deck-name x --add payoffs --reason Test", resolver);
+        var result = await InvokeSaveAsync("--card \"Unknown Card\" --scope deck --deck-name x --add payoffs --reason Test", resolver);
         Assert.Equal("No card named 'Unknown Card' was found on Scryfall. Nothing was saved.", AssertInputError(result));
         Assert.Equal("Unknown Card", Assert.Single(resolver.RequestedNames));
         Assert.Empty(Directory.EnumerateFileSystemEntries(_fixture.FolderPath));
@@ -162,7 +158,7 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_ScryfallUnavailable_StoresUncheckedNameAndWarns()
     {
         var resolver = new RulingSaveNameResolver(_ => throw new HttpRequestException());
-        var result = await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card \" sol ring \" --scope deck --deck-name x --add payoffs --reason Test", resolver);
+        var result = await InvokeSaveAsync("--card \" sol ring \" --scope deck --deck-name x --add payoffs --reason Test", resolver);
         var data = AssertSuccess(result);
         Assert.Equal("sol ring", data.GetProperty("name").GetString());
         Assert.False(data.GetProperty("nameChecked").GetBoolean());
@@ -178,9 +174,9 @@ public sealed class RulingSaveToolTests : IDisposable
     {
         const string arguments = "--card \"sol ring\" --scope all --deck-name x --add payoffs --reason Test";
         var unavailable = new RulingSaveNameResolver(_ => throw new HttpRequestException());
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save {arguments}", unavailable));
+        AssertSuccess(await InvokeSaveAsync($"{arguments}", unavailable));
         var available = new RulingSaveNameResolver(_ => "Sol Ring");
-        var data = AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save {arguments}", available));
+        var data = AssertSuccess(await InvokeSaveAsync($"{arguments}", available));
 
         var snapshot = ReadSnapshot();
         var waiting = Assert.Single(snapshot.Suggestions);
@@ -202,9 +198,8 @@ public sealed class RulingSaveToolTests : IDisposable
     [Fact]
     public async Task Save_AllScopeWithExistingDeckRuling_ReportsReplacedDeckOnlyRuling()
     {
-        var resolver = new RulingSaveNameResolver(name => name);
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card Island --scope deck --deck-name x --add payoffs --reason Original", resolver));
-        var data = AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card Island --scope all --deck-name x --remove payoffs --reason Replacement", resolver));
+        AssertSuccess(await InvokeSaveAsync("--card Island --scope deck --deck-name x --add payoffs --reason Original"));
+        var data = AssertSuccess(await InvokeSaveAsync("--card Island --scope all --deck-name x --remove payoffs --reason Replacement"));
 
         var ruling = Assert.Single(ReadSnapshot().Decks["x"]);
         Assert.True(ruling.FromEveryDeckRuling);
@@ -227,7 +222,7 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_InvalidInput_RefusesBeforeCheckingName(string arguments, string expectedMessage, bool includeFolder = true)
     {
         var resolver = new RulingSaveNameResolver(name => name);
-        var result = await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save --card Island {arguments}", resolver, includeFolder);
+        var result = await InvokeSaveAsync($"--card Island {arguments}", resolver, includeFolder);
         Assert.StartsWith(expectedMessage, AssertInputError(result));
         Assert.Empty(resolver.RequestedNames);
         Assert.Empty(Directory.EnumerateFileSystemEntries(_fixture.FolderPath));
@@ -252,11 +247,20 @@ public sealed class RulingSaveToolTests : IDisposable
     [InlineData("deck", "--remove draw", false)]
     public async Task Save_ScopeAndRoleCombination_WarnsOnlyWhenLiveResultCanDiffer(string scope, string roles, bool expected)
     {
-        var resolver = new RulingSaveNameResolver(name => name);
-        var result = await _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save --card Island --scope {scope} --deck-name x {roles} --reason Test", resolver);
+        var result = await InvokeSaveAsync($"--card Island --scope {scope} --deck-name x {roles} --reason Test");
         AssertSuccess(result);
         var warnings = result.Envelope.GetProperty("warnings").EnumerateArray();
         Assert.Equal(expected, warnings.Any(warning => warning.GetString() == LiveDiffersWarning));
+    }
+
+    /// <summary>Checks that Cut Lab can restore every role the tag merge can add.</summary>
+    [Fact]
+    public void CanRestoreRole_EveryTagMergeRoleRemoved_ReturnsTrue()
+    {
+        foreach (string role in CutLabTagRoleMerger.EligibleRoles)
+        {
+            Assert.True(RulingRules.CanRestoreRole([], [role]), $"Expected Cut Lab to restore '{role}'.");
+        }
     }
 
     /// <summary>Checks that the real host reaches ruling validation without category knowledge.</summary>
@@ -264,12 +268,9 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_RealHostWithoutKnowledge_ReachesInputValidation()
     {
         using var dataFolder = new RulingsTestFolder();
-        using var stdout = new StringWriter();
-        var exitCode = await InvokeRealHostAsync(stdout, "ruling-save", dataFolder.Path, _fixture.FolderPath,
+        var result = await InvokeRealHostAsync("ruling-save", dataFolder.Path, _fixture.FolderPath,
             ["--card", "Island", "--scope", "deck", "--deck-name", "x", "--add", "invalid", "--reason", "Test"]);
-
-        using var json = JsonDocument.Parse(stdout.ToString());
-        Assert.Equal("The role 'invalid' is not editable. Nothing was saved.", AssertInputError((exitCode, json.RootElement)));
+        Assert.Equal("The role 'invalid' is not editable. Nothing was saved.", AssertInputError(result));
     }
 
     /// <summary>Checks that the real host accepts an at-prefixed reason as text.</summary>
@@ -277,12 +278,9 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_RealHostWithAtPrefixedReason_ReachesRoleValidation()
     {
         using var dataFolder = new RulingsTestFolder();
-        using var stdout = new StringWriter();
-        var exitCode = await InvokeRealHostAsync(stdout, "ruling-save", dataFolder.Path, _fixture.FolderPath,
+        var result = await InvokeRealHostAsync("ruling-save", dataFolder.Path, _fixture.FolderPath,
             ["--card", "Island", "--scope", "deck", "--deck-name", "x", "--add", "invalid", "--reason", "@gatherer says so"]);
-
-        using var json = JsonDocument.Parse(stdout.ToString());
-        Assert.Equal("The role 'invalid' is not editable. Nothing was saved.", AssertInputError((exitCode, json.RootElement)));
+        Assert.Equal("The role 'invalid' is not editable. Nothing was saved.", AssertInputError(result));
     }
 
     /// <summary>Checks that resolving a front face preserves the full two-faced name.</summary>
@@ -290,7 +288,7 @@ public sealed class RulingSaveToolTests : IDisposable
     public async Task Save_FrontFaceName_StoresBothFaces()
     {
         var resolver = new RulingSaveNameResolver(_ => "Front // Back");
-        AssertSuccess(await _fixture.InvokeAsync<ICanonicalCardNameResolver>("ruling-save --card Front --scope deck --deck-name x --add payoffs --reason Test", resolver));
+        AssertSuccess(await InvokeSaveAsync("--card Front --scope deck --deck-name x --add payoffs --reason Test", resolver));
         Assert.Equal("Front", Assert.Single(resolver.RequestedNames));
         Assert.Equal("Front // Back", Assert.Single(ReadSnapshot().Decks["x"]).Name);
     }
@@ -298,5 +296,11 @@ public sealed class RulingSaveToolTests : IDisposable
     /// <inheritdoc />
     public void Dispose() => _fixture.Dispose();
 
-    private RulingsSnapshot ReadSnapshot() => new RulingsStore(_fixture.FolderPath, TimeProvider.System).Read();
+    /// <summary>Invokes ruling-save with the supplied options and an optional name resolver.</summary>
+    private Task<(int ExitCode, JsonElement Envelope)> InvokeSaveAsync(string options,
+        ICanonicalCardNameResolver? resolver = null, bool includeFolder = true) =>
+        _fixture.InvokeAsync<ICanonicalCardNameResolver>($"ruling-save {options}",
+            resolver ?? new RulingSaveNameResolver(name => name), includeFolder);
+
+    private RulingsSnapshot ReadSnapshot() => _fixture.Store.Read();
 }

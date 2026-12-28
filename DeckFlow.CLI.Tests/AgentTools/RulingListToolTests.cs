@@ -88,17 +88,13 @@ public sealed class RulingListToolTests
     {
         using var dataFolder = new RulingsTestFolder();
         using var rulingsFolder = new RulingsTestFolder();
-        using var listOutput = new StringWriter();
-        using var removeOutput = new StringWriter();
-        var listExit = await RulingToolTestFixture.InvokeRealHostAsync(listOutput, "ruling-list", dataFolder.Path, rulingsFolder.Path);
-        using var listJson = JsonDocument.Parse(listOutput.ToString());
-        var data = RulingToolTestFixture.AssertSuccess((listExit, listJson.RootElement));
+        var listResult = await RulingToolTestFixture.InvokeRealHostAsync("ruling-list", dataFolder.Path, rulingsFolder.Path);
+        var data = RulingToolTestFixture.AssertSuccess(listResult);
         Assert.Empty(data.GetProperty("waitingList").EnumerateArray());
 
-        var removeExit = await RulingToolTestFixture.InvokeRealHostAsync(removeOutput, "ruling-remove", dataFolder.Path, rulingsFolder.Path,
+        var removeResult = await RulingToolTestFixture.InvokeRealHostAsync("ruling-remove", dataFolder.Path, rulingsFolder.Path,
             ["--card", "Island", "--scope", "all"]);
-        using var removeJson = JsonDocument.Parse(removeOutput.ToString());
-        RulingToolTestFixture.AssertInputError((removeExit, removeJson.RootElement),
+        RulingToolTestFixture.AssertInputError(removeResult,
             "No ruling for 'Island' was found. Nothing was changed.");
         Assert.False(File.Exists(Path.Combine(rulingsFolder.Path, "cutlab-rulings.json")));
     }

@@ -20,13 +20,16 @@ internal static class RulingRules
     /// <summary>Error for a deck ruling with no deck name.</summary>
     internal const string DeckNameRequired = "A deck name is required for a deck ruling.";
 
+    /// <summary>Error for a ruling with no name.</summary>
+    internal const string NameRequired = "The ruling name must not be empty.";
+
     /// <summary>Returns every rule broken by a proposed ruling.</summary>
     public static IReadOnlyList<string> Check(string? name, IReadOnlyList<string>? add, IReadOnlyList<string>? remove, string? reason)
     {
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(name))
         {
-            errors.Add("The ruling name must not be empty.");
+            errors.Add(NameRequired);
         }
 
         if (string.IsNullOrWhiteSpace(reason))
@@ -68,26 +71,26 @@ internal static class RulingRules
 
     /// <summary>Rejects a ruling that breaks any validation rules.</summary>
     internal static void RequireValidRuling(string? name, IReadOnlyList<string>? add, IReadOnlyList<string>? remove,
-        string? reason, string failureSuffix)
+        string? reason)
     {
         var errors = Check(name, add, remove, reason);
         if (errors.Count > 0)
         {
-            throw new AgentToolInputException($"{string.Join(" ", errors)} {failureSuffix}");
+            throw new AgentToolInputException($"{string.Join(" ", errors)} {SaveFailed}");
         }
     }
 
     /// <summary>Resolves the deck name required by the save scope.</summary>
-    internal static string? DeckNameForSave(string? deckName, bool saveToWaitingList, string failureSuffix)
+    internal static string? DeckNameForSave(string? deckName, bool saveToWaitingList)
     {
         if (deckName is not null)
         {
-            return NormalizeDeckName(deckName, failureSuffix);
+            return NormalizeDeckName(deckName, SaveFailed);
         }
 
         if (!saveToWaitingList)
         {
-            throw new AgentToolInputException($"{DeckNameRequired} {failureSuffix}");
+            throw new AgentToolInputException($"{DeckNameRequired} {SaveFailed}");
         }
 
         return null;

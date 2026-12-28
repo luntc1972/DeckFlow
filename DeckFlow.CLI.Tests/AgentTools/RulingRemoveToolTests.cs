@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DeckFlow.CLI.Tests.AgentTools.Rulings;
 using Xunit;
 
@@ -115,12 +114,9 @@ public sealed class RulingRemoveToolTests
     {
         using var fixture = new RulingToolTestFixture();
         using var dataFolder = new RulingsTestFolder();
-        using var stdout = new StringWriter();
-        var exitCode = await RulingToolTestFixture.InvokeRealHostAsync(stdout, "ruling-remove", dataFolder.Path, fixture.FolderPath,
+        var result = await RulingToolTestFixture.InvokeRealHostAsync("ruling-remove", dataFolder.Path, fixture.FolderPath,
             ["--card", "@Island", "--scope", "deck", "--deck-name", "x"]);
-
-        using var json = JsonDocument.Parse(stdout.ToString());
-        RulingToolTestFixture.AssertInputError((exitCode, json.RootElement),
+        RulingToolTestFixture.AssertInputError(result,
             "No ruling for '@Island' was found. Nothing was changed.");
     }
 }
