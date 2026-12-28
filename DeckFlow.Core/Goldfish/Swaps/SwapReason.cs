@@ -9,9 +9,10 @@ internal static class SwapReason
     private const double MinimumCardsSeenChange = 0.1;
 
     internal static SwapAnswer Explain(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict,
-        string reason, IReadOnlyList<InteractionCard> uncovered, SwapThemeFit themes) =>
-        new(verdict, Reasons(evidence, measured, reason).ToArray(),
-            GivesUp(evidence, uncovered, themes.LostThemes).ToArray(), Notes(evidence, measured, verdict).ToArray())
+        string reason, IReadOnlyList<InteractionCard> uncovered, SwapThemeFit themes,
+        PairedWinInterval? adverseNormalPace = null) =>
+        new(verdict, Reasons(evidence, measured, reason, adverseNormalPace).ToArray(),
+            GivesUp(evidence, uncovered, themes.LostThemes).ToArray(), Notes(evidence, measured, verdict, adverseNormalPace).ToArray())
         {
             FitsYourPlan = themes.Descriptions
         };
@@ -39,12 +40,23 @@ internal static class SwapReason
         return $"{subject} {verb} about {points} {unit}.";
     }
 
-    private static IEnumerable<string> Reasons(SwapEvidence evidence, SwapMeasurement measured, string reason)
+    private static IEnumerable<string> Reasons(SwapEvidence evidence, SwapMeasurement measured, string reason,
+        PairedWinInterval? adverseNormalPace)
     {
         yield return reason;
 
-        if (NormalPaceBounds(measured) is { Upper: < -MinimumDifference } normalPace)
-            yield return $"The normal-pace opponent win-rate difference was estimated at {FormatInterval(normalPace)}.";
+        var normalPace = NormalPaceBounds(measured);
+        if (adverseNormalPace is { } adverse)
+        {
+            if (normalPace is { } primary)
+                yield return $"The primary reading's normal-pace opponent win-rate interval was {FormatInterval(primary)}.";
+
+            yield return $"The adverse reading's normal-pace opponent win-rate interval was {FormatInterval(adverse)}.";
+        }
+        else if (normalPace is { Upper: < -MinimumDifference } regression)
+        {
+            yield return $"The normal-pace opponent win-rate difference was estimated at {FormatInterval(regression)}.";
+        }
 
         if (measured.Before is { } before && measured.After is { } after)
         {
@@ -141,9 +153,10 @@ internal static class SwapReason
             yield return $"The swap leaves fewer {theme} cards for your commander.";
     }
 
-    private static IEnumerable<string> Notes(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict)
+    private static IEnumerable<string> Notes(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict,
+        PairedWinInterval? adverseNormalPace)
     {
-        if (measured.Opponents.Count == 0 && measured.PairedNormalPace is null)
+        if (measured.Opponents.Count == 0 && measured.PairedNormalPace is null && adverseNormalPace is null)
             yield return "Opponents: not measurable for this deck.";
 
         foreach (var (delay, winRate) in measured.Opponents)
@@ -162,7 +175,7 @@ internal static class SwapReason
             yield return $"{headline.Counts.Discordant} of {headline.Counts.Games} matched games differed at the tested turn.";
         }
 
-        if (verdict is SwapVerdict.Change or SwapVerdict.FasterYourCall)
+        if (verdict is SwapVerdict.CannotTell or SwapVerdict.FasterYourCall)
         {
             foreach (var card in evidence.In.Where(card => card.UnreadLines.Count > 0))
                 yield return Unread(card);

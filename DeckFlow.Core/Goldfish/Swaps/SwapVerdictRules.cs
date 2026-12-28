@@ -37,8 +37,8 @@ public static class SwapVerdictRules
 
         var themes = new SwapThemeFit(evidence);
 
-        SwapAnswer Explain(SwapVerdict verdict, string reason) =>
-            SwapReason.Explain(evidence, measured, verdict, reason, uncovered, themes);
+        SwapAnswer Explain(SwapVerdict verdict, string reason, PairedWinInterval? adverseNormalPace = null) =>
+            SwapReason.Explain(evidence, measured, verdict, reason, uncovered, themes, adverseNormalPace);
         if (InvolvesUnsupportedCombo(evidence))
         {
             return Explain(SwapVerdict.CannotTell,
@@ -62,13 +62,20 @@ public static class SwapVerdictRules
         var result = Evaluate(measured);
         if (evidence.Unfavourable is { } unfavourable && Evaluate(unfavourable).Verdict != result.Verdict)
         {
+            var adverseNormalPace = NormalPaceBounds(unfavourable);
             return Explain(SwapVerdict.CannotTell,
-                "The recommendation changes when the approximate card readings are less favourable to the swap.");
+                "The recommendation changes when the approximate card readings are less favourable to the swap.",
+                adverseNormalPace is { Upper: < -MinimumDifference } ? adverseNormalPace : null);
         }
 
-        if (result.Verdict == SwapVerdict.Change && themes.LostThemes.Count > 0)
+        if (result.Verdict == SwapVerdict.Change)
         {
-            return Explain(SwapVerdict.FasterYourCall, "The swap wins sooner more often, with a tradeoff.");
+            if (themes.LostThemes.Count > 0)
+                return Explain(SwapVerdict.FasterYourCall, "The swap wins sooner more often, with a tradeoff.");
+
+            var unreadIncoming = evidence.In.FirstOrDefault(card => card.UnreadLines.Count > 0);
+            if (unreadIncoming is not null)
+                return Explain(SwapVerdict.CannotTell, $"Unread gameplay text on {unreadIncoming.Name} could change the measured gain.");
         }
 
         return Explain(result.Verdict, result.Reason);

@@ -158,6 +158,29 @@ public sealed class SwapReasonTests
     }
 
     [Fact]
+    public void AdverseReadingNormalPaceRegressionShowsBothIntervals()
+    {
+        var measured = Measurement(.03) with
+        {
+            PairedHeadline = new(new(20, 0, 3, 77), new(.02, .04)),
+            PairedNormalPace = new(new(10, 0, 3, 87), new(.02, .04))
+        };
+        var evidence = Evidence([Removal("Old")], [Removal("New")], measured) with
+        {
+            Unfavourable = measured with
+            {
+                PairedNormalPace = new(new(10, 4, 0, 86), new(-.06, -.02))
+            }
+        };
+
+        var answer = SwapVerdictRules.Decide(evidence);
+
+        Assert.Equal(SwapVerdict.CannotTell, answer.Verdict);
+        Assert.Contains("The primary reading's normal-pace opponent win-rate interval was +2 to +4 percentage points.", answer.Reasons);
+        Assert.Contains("The adverse reading's normal-pace opponent win-rate interval was -6 to -2 percentage points.", answer.Reasons);
+    }
+
+    [Fact]
     public void NormalPaceLossNamesIntervalInReasons()
     {
         var measured = Measurement() with { Opponents = [(0, new(-.02, .004))] };

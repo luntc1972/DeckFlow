@@ -80,6 +80,26 @@ public sealed class SwapVerdictRulesTests
     }
 
     [Fact]
+    public void PairedGainWithUnresolvedIncomingInteractionTextIsInconclusive()
+    {
+        var measured = Measurement(.03) with
+        {
+            PairedHeadline = new(new(20, 0, 3, 77), new(.02, .04))
+        };
+        var incoming = Removal("New") with
+        {
+            Reading = GoldfishCardStatus.Partial,
+            UnreadLines = ["Its controller draws a card."]
+        };
+
+        var answer = SwapVerdictRules.Decide(Evidence([Removal("Old")], [incoming], measured));
+
+        Assert.Equal(SwapVerdict.CannotTell, answer.Verdict);
+        Assert.Contains("Unread gameplay text on New could change the measured gain.", answer.Reasons);
+        Assert.Contains("Not read on New: Its controller draws a card.", answer.Notes);
+    }
+
+    [Fact]
     public void Rule3InteractionWithNothingReadCanStillBeCompared()
     {
         var evidence = Evidence([Removal("Old")], [Removal("New") with { Reading = GoldfishCardStatus.None }], Measurement(.02));
@@ -220,7 +240,7 @@ public sealed class SwapVerdictRulesTests
     }
 
     [Theory]
-    [InlineData(false, SwapVerdict.Change)]
+    [InlineData(false, SwapVerdict.CannotTell)]
     [InlineData(true, SwapVerdict.FasterYourCall)]
     public void GainWithUnreadIncomingTextCarriesTheNote(bool unreadOutgoing, SwapVerdict expected)
     {
@@ -232,7 +252,7 @@ public sealed class SwapVerdictRulesTests
     }
 
     [Theory]
-    [InlineData(false, SwapVerdict.Change)]
+    [InlineData(false, SwapVerdict.CannotTell)]
     [InlineData(true, SwapVerdict.FasterYourCall)]
     public void EstimateNotesFollowExistingNotesInSwapOrderWithoutChangingTheAnswer(bool unreadOutgoing, SwapVerdict expected)
     {
