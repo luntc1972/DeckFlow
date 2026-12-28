@@ -159,6 +159,8 @@ public sealed class AgentProposalViewMapperTests
     [InlineData("90.001", "90.73770491803278688524590164", "90", null, AgentGoalDirection.Increase, null, null, "90.001", "90.74")]
     [InlineData("2.996", "3.00", "3", null, AgentGoalDirection.Increase, null, null, "2.996", "3")]
     [InlineData("4", "2.996", "3", null, AgentGoalDirection.Increase, null, null, "4", "2.996")]
+    [InlineData("2.996", "2.9955", "3", null, AgentGoalDirection.Increase, null, null, "2.996", "2.9955")]
+    [InlineData("2.9955", "2.996", "3", null, AgentGoalDirection.Increase, null, null, "2.9955", "2.996")]
     [InlineData("2", "3.004", null, "3", AgentGoalDirection.Decrease, null, null, "2", "3.004")]
     [InlineData("4", "2.99996", "3", null, AgentGoalDirection.Increase, null, null, "4", "2.99996")]
     [InlineData("4", "2.9999999999999999999999999999", "3", null, AgentGoalDirection.Increase, null, null, "4", "2.9999999999999999999999999999")]
