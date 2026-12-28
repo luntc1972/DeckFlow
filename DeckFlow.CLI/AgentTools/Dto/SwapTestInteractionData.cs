@@ -6,7 +6,7 @@ namespace DeckFlow.CLI.AgentTools.Dto;
 internal sealed class SwapTestInteractionData(InteractionSummary summary)
 {
     public IReadOnlyDictionary<InteractionJob, int> Counts { get; } = summary.Counts;
-    public IReadOnlyDictionary<string, object> Floors { get; } = summary.Floors.ToDictionary(
+    public IReadOnlyDictionary<string, SwapTestFloorData> Floors { get; } = summary.Floors.ToDictionary(
         floor => floor.Key switch
         {
             CutLabRoleKeys.InteractionTargeted => "StopSpellOrRemoveOne",
@@ -14,7 +14,7 @@ internal sealed class SwapTestInteractionData(InteractionSummary summary)
             CutLabRoleKeys.Protection => nameof(InteractionJob.ProtectOwn),
             _ => floor.Key,
         },
-        floor => (object)new { Count = summary.CountTowardFloor(floor.Key), AimFor = floor.Value });
+        floor => new SwapTestFloorData(summary.CountTowardFloor(floor.Key), floor.Value));
     public IReadOnlyList<SwapTestInteractionCardData> Cards { get; } = DescribeCards(summary.Cards);
     public IReadOnlyList<string> UnclearCards { get; } = summary.Unclear;
 

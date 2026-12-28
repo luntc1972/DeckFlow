@@ -1,3 +1,4 @@
+using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Goldfish.Swaps;
 
@@ -7,6 +8,6 @@ internal sealed record ObservedSwapVariant(
     int Number, IReadOnlyList<ObservedSwapPair> Swaps, SwapVerdict Verdict, string VerdictLabel,
     IReadOnlyList<AgentUntrustedText> Reasons, IReadOnlyList<AgentUntrustedText> GivesUp,
     IReadOnlyList<AgentUntrustedText> Notes, IReadOnlyList<AgentUntrustedText> FitsYourPlan,
-    ObservedSwapPoints ScreenedDifference, ObservedSwapMeasurement? Measurement, ObservedSwapComboOdds? ComboOdds,
+    SwapTestPointsData ScreenedDifference, ObservedSwapMeasurement? Measurement, ObservedSwapComboOdds? ComboOdds,
     ObservedSwapInteraction InteractionAfter, IReadOnlyList<ObservedSwapInteractionCard> CountedCardsAdded,
     IReadOnlyList<ObservedSwapInteractionCard> CountedCardsRemoved);

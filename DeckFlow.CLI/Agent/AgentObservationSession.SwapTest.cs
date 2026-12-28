@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
@@ -23,8 +22,7 @@ public sealed partial class AgentObservationSession
         const int seed = 1;
         string simulatorVersion = SwapTestSimulatorVersion;
         string? readingsHash = await GoldfishReadingFiles.ReadHashAsync(_dataDir, cancellationToken);
-        var keep = plan.Keep.Order(StringComparer.Ordinal).ToArray();
-        var parameters = new { plan.Variants, Keep = keep, plan.Bracket, plan.BracketDefaulted, Seed = seed };
+        var parameters = new { plan.Variants, plan.Keep, plan.Bracket, plan.BracketDefaulted, Seed = seed };
         var settingsFingerprint = AgentLocalFingerprint.Hash(new
         {
             SimulatorVersion = simulatorVersion,
@@ -33,7 +31,7 @@ public sealed partial class AgentObservationSession
         });
         string deckSource = revision.RevisionId.ToString("D");
         var decks = new Dictionary<string, DeckEntry[]> { [deckSource] = catalog.EntriesFor(revision).ToArray() };
-        var request = new SwapRequest(deckSource, null, plan.Variants, keep);
+        var request = new SwapRequest(deckSource, null, plan.Variants, plan.Keep);
         bool readingsMatch = false;
 
         return await ObserveAsync<ObservedSwapTest, ObservedSwapTest>(source, SwapTest, parameters, [],
@@ -43,10 +41,18 @@ public sealed partial class AgentObservationSession
                     request, plan.Bracket, seed, new SwapTestFile(), useSavedReadings: true, services,
                     prepared =>
                     {
-                        if (mode == AgentMode.Tune && prepared.IllegalIncoming.FirstOrDefault() is { } illegal)
-                            throw new AgentToolInputException($"'{illegal}' is not legal in Commander.");
-                        if (mode == AgentMode.Tune && prepared.UnknownIncoming.FirstOrDefault() is { } unknown)
-                            throw new AgentToolInputException($"Commander legality for '{unknown}' is unknown.");
+                        if (mode == AgentMode.Tune)
+                        {
+                            if (prepared.IllegalIncoming.FirstOrDefault() is { } illegal)
+                            {
+                                throw new AgentToolInputException($"'{illegal}' is not legal in Commander.");
+                            }
+
+                            if (prepared.UnknownLegalityIncoming.FirstOrDefault() is { } unknown)
+                            {
+                                throw new AgentToolInputException($"Commander legality for '{unknown}' is unknown.");
+                            }
+                        }
                     }, token);
                 readingsMatch = readingsHash is not null && readingsHash == usedReadingsHash;
                 if (plan.BracketDefaulted)
@@ -98,11 +104,11 @@ public sealed partial class AgentObservationSession
             data.Variants.Select((variant, index) => new ObservedSwapVariant(index + 1,
                 variant.Swaps.Select(swap => new ObservedSwapPair(Text(swap.Out), Text(swap.In))).ToArray(),
                 variant.Verdict, variant.VerdictLabel, Lines(variant.Reasons), Lines(variant.GivesUp), Lines(variant.Notes),
-                Lines(variant.FitsYourPlan), ReadNumbers<ObservedSwapPoints>(variant.ScreenedDifference),
+                Lines(variant.FitsYourPlan), variant.ScreenedDifference,
                 variant.Measurement is { } measurement ? new ObservedSwapMeasurement(measurement.CurrentWinPercent,
                     measurement.VariantWinPercent, measurement.DifferencePercentagePoints, measurement.MarginPercentagePoints,
-                    ReadNumbers<ObservedSwapTurns>(measurement.CappedAverageWinTurnDifference),
-                    measurement.OpponentWinRateDifferences.Select(ReadNumbers<ObservedSwapOpponentDifference>).ToArray()) : null,
+                    measurement.CappedAverageWinTurnDifference,
+                    measurement.OpponentWinRateDifferences) : null,
                 variant.ComboOdds is { } odds ? new ObservedSwapComboOdds(Text(odds.Meaning), odds.Rows, Lines(odds.TutorsCounted),
                     Lines(odds.TutorsNotCounted), odds.CombosAdded.Select(Lines).ToArray(),
                     odds.CombosRemoved.Select(Lines).ToArray()) : null,
@@ -116,8 +122,7 @@ public sealed partial class AgentObservationSession
             line.ApproximationReason is { } reason ? Text(reason) : null);
 
         ObservedSwapInteraction Interaction(SwapTestInteractionData interaction) =>
-            new(interaction.Counts, interaction.Floors.ToDictionary(floor => floor.Key,
-                floor => ReadNumbers<ObservedSwapFloor>(floor.Value), StringComparer.Ordinal),
+            new(interaction.Counts, interaction.Floors,
                 interaction.Cards.Select(InteractionCard).ToArray(), Lines(interaction.UnclearCards));
 
         ObservedSwapInteractionCard InteractionCard(SwapTestInteractionCardData card) =>
@@ -127,8 +132,4 @@ public sealed partial class AgentObservationSession
 
         AgentUntrustedText Text(string value) => AgentUntrustedText.FromProvider(AgentToolRunner.Redact(value, _apiKey));
     }
-
-    // The command-line DTO exposes these numeric summaries as anonymous objects.
-    private static T ReadNumbers<T>(object value) where T : class =>
-        JsonSerializer.SerializeToElement(value).Deserialize<T>()!;
 }

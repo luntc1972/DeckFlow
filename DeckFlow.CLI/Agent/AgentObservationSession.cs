@@ -948,7 +948,7 @@ public sealed partial class AgentObservationSession
     }
 
     private static string RequestCapReason(string? tool) => tool == SwapTest
-        ? "This test needed more than 8 online requests. Use exact card names, or test fewer new cards."
+        ? FormattableString.Invariant($"This test needed more than {AgentCostTable.MaxDeckToolNestedRequests} online requests. Use exact card names, or test fewer new cards.")
         : AgentObservationReasons.RequestCapExceeded;
 
     private static AgentEvidence<T> Failed<T>(AgentEvidence<T> evidence, AgentEvidenceStatus status, string reason) =>

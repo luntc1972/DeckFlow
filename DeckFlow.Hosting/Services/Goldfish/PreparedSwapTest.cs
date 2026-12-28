@@ -13,7 +13,7 @@ public sealed record PreparedSwapTest(PreparedVariant Current, IReadOnlyList<Pre
     public IReadOnlyList<string> IllegalIncoming { get; init; } = [];
 
     /// <summary>Distinct official names of incoming cards with unknown Commander legality, in order of first use.</summary>
-    public IReadOnlyList<string> UnknownIncoming { get; init; } = [];
+    public IReadOnlyList<string> UnknownLegalityIncoming { get; init; } = [];
 
     /// <summary>Applies readings and returns the updated decks and distinct application warnings.</summary>
     /// <param name="readings">Readings for the current deck followed by each variant in order.</param>

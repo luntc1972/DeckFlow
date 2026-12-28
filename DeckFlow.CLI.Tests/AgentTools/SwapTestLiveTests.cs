@@ -1,10 +1,11 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Commands;
+using DeckFlow.CLI.Tests;
+using DeckFlow.Core.Agent;
 using DeckFlow.Web.Services.Goldfish;
 using Xunit;
 using Xunit.Abstractions;
@@ -44,7 +45,7 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
         try
         {
             string deck = useWinota
-                ? await File.ReadAllTextAsync(Path.Combine(GetRepoRoot(), "DeckFlow.Web", "e2e", "fixtures", "winota-cedh.txt"))
+                ? await File.ReadAllTextAsync(Path.Combine(AgentStdinEncodingTests.GetRepoRoot(), "DeckFlow.Web", "e2e", "fixtures", "winota-cedh.txt"))
                 : KenrithDeck;
             string commander = useWinota ? "Winota, Joiner of Forces" : "Kenrith, the Returned King";
             string outgoing = useWinota ? "Academy Rector" : "Demonic Consultation";
@@ -53,10 +54,9 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
             var request = new SwapRequest(deck, commander, variants, []);
             var swapsFile = new SwapTestFile();
 
-            var requests = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var timings = new ConcurrentQueue<RequestTiming>();
             var stopwatch = new Stopwatch();
-            var budget = new AgentObservationRequestBudget(() => new RequestCounter(requests, timings, stopwatch)
+            var budget = new AgentObservationRequestBudget(() => new RequestCounter(timings, stopwatch)
             {
                 InnerHandler = new SocketsHttpHandler
                 {
@@ -73,9 +73,10 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
             var result = await SwapTestPipeline.RunAsync(request, 4, 1, swapsFile, useSavedReadings: false, host, null, default);
             stopwatch.Stop();
 
-            foreach (var (hostname, count) in requests.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            foreach (var group in timings.GroupBy(timing => timing.Host, StringComparer.OrdinalIgnoreCase)
+                         .OrderBy(hostTimings => hostTimings.Key, StringComparer.Ordinal))
             {
-                output.WriteLine($"{hostname}: {count} requests");
+                output.WriteLine($"{group.Key}: {group.Count()} requests");
             }
 
             TimeSpan lastResponse = TimeSpan.Zero;
@@ -96,7 +97,7 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
             output.WriteLine($"Names sent to the combo search: {mainCount}");
             output.WriteLine($"Seconds after the last response: {(stopwatch.Elapsed - lastResponse).TotalSeconds:F2}");
 
-            int total = requests.Values.Sum();
+            int total = timings.Count;
             output.WriteLine($"Total requests: {total}");
             output.WriteLine($"Elapsed seconds: {stopwatch.Elapsed.TotalSeconds:F2}");
             output.WriteLine($"Variants: {result.Data.Variants.Count}");
@@ -112,25 +113,10 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
         }
     }
 
-    private static string GetRepoRoot()
-    {
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, ".editorconfig"))
-                && File.Exists(Path.Combine(directory.FullName, "DeckFlow.sln")))
-            {
-                return directory.FullName;
-            }
-        }
-
-        throw new DirectoryNotFoundException("Could not locate the DeckFlow repository.");
-    }
-
     private sealed record RequestTiming(TimeSpan Sent, TimeSpan? Response, string Method, string Host, string Path,
         string? BodySha256, int? MainCount);
 
     private sealed class RequestCounter(
-        ConcurrentDictionary<string, int> requests,
         ConcurrentQueue<RequestTiming> timings,
         Stopwatch stopwatch) : DelegatingHandler
     {
@@ -144,7 +130,7 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
                 byte[] body = request.Content is { } content
                     ? await content.ReadAsByteArrayAsync(cancellationToken)
                     : [];
-                bodySha256 = Convert.ToHexStringLower(SHA256.HashData(body));
+                bodySha256 = AgentHash.Sha256(body);
                 if (body.Length > 0)
                 {
                     using var json = JsonDocument.Parse(body);
@@ -155,7 +141,6 @@ public sealed class SwapTestLiveTests(ITestOutputHelper output)
                 }
             }
 
-            requests.AddOrUpdate(uri.Host, 1, static (_, count) => count + 1);
             TimeSpan sent = stopwatch.Elapsed;
             TimeSpan? received = null;
             try

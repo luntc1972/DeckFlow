@@ -323,7 +323,7 @@ public sealed class GoldfishSwapServiceTests
         var result = await fixture.PrepareAsync("Pièce", "candidate");
 
         Assert.Equal<string>(status is "banned" or "not_legal" ? ["Candidate"] : [], result.IllegalIncoming);
-        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownIncoming);
+        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownLegalityIncoming);
     }
 
     /// <summary>Classifies fallback cards by Commander legality and reports each official name once.</summary>
@@ -345,7 +345,7 @@ public sealed class GoldfishSwapServiceTests
         var result = await fixture.PrepareAsync([[new("Pièce", "candidate")], [new("Island", "Candidate")]]);
 
         Assert.Equal<string>(status is "banned" or "not_legal" ? ["Candidate"] : [], result.IllegalIncoming);
-        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownIncoming);
+        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownLegalityIncoming);
         Assert.Single(fixture.FallbackRequests);
     }
 
@@ -403,7 +403,7 @@ public sealed class GoldfishSwapServiceTests
         ]);
 
         Assert.Equal<string>(["Mana Crypt"], result.IllegalIncoming);
-        Assert.Equal<string>(["Other", "Candidate"], result.UnknownIncoming);
+        Assert.Equal<string>(["Other", "Candidate"], result.UnknownLegalityIncoming);
     }
 
     private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup

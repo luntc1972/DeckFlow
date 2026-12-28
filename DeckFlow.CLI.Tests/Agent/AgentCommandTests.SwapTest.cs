@@ -200,7 +200,7 @@ public sealed partial class AgentCommandTests
         using var run = SwapFixture(requests, spec => spec with
         {
             ToolSettings = spec.ToolSettings with { Bracket = 5 },
-        });
+        }, smallSimulation: true);
         await run.InitAsync();
 
         var result = SwapEvidence(await ObserveSwapAsync(run, SwapInput([(SwapCut, SwapIncoming)])))
@@ -253,7 +253,7 @@ public sealed partial class AgentCommandTests
             return change == "bracket"
                 ? analyze with { ToolSettings = analyze.ToolSettings with { Bracket = 4 } }
                 : analyze;
-        });
+        }, smallSimulation: true);
         await run.InitAsync();
         string input = SwapInput([(SwapCut, SwapIncoming)]);
         _ = SwapEvidence(await ObserveSwapAsync(run, input));
@@ -300,11 +300,12 @@ public sealed partial class AgentCommandTests
     {
         var requests = new ConcurrentQueue<Uri>();
         Fixture? current = null;
-        using var run = SwapFixture(requests, beforeResponse: _ => current?.WriteFile(SwapReadingsFile, "[ ]"));
+        using var run = SwapFixture(requests, beforeResponse: _ => current?.WriteFile(SwapReadingsFile, "[ ]"),
+            smallSimulation: true);
         await run.InitAsync();
         current = run;
         run.WriteFile(SwapReadingsFile, "[]");
-        run.AfterObservationTool = () => run.WriteFile(SwapReadingsFile, "[]");
+        run.AfterObservationTool = _ => run.WriteFile(SwapReadingsFile, "[]");
         string input = SwapInput([(SwapCut, SwapIncoming)]);
 
         _ = SwapEvidence(await ObserveSwapAsync(run, input));
@@ -320,7 +321,7 @@ public sealed partial class AgentCommandTests
     public async Task SwapTest_UnknownCard_ChargedAndNamed()
     {
         var requests = new ConcurrentQueue<Uri>();
-        using var run = SwapFixture(requests, misses: new HashSet<string> { "Xyzzy" });
+        using var run = SwapFixture(requests, misses: new HashSet<string> { "Xyzzy" }, smallSimulation: true);
         await run.InitAsync();
         const string message = "Could not resolve incoming card 'Xyzzy'.";
         string input = SwapInput([(SwapCut, "Xyzzy")]);
@@ -418,8 +419,15 @@ public sealed partial class AgentCommandTests
     {
         var requests = new ConcurrentQueue<Uri>();
         var incoming = SwapAlternatives().Take(9).ToArray();
-        using var run = SwapFixture(requests, misses: fallback ? incoming.ToHashSet() : null, comboPages: fallback ? 1 : 9);
-        run.ThrowAfterObservationCap = throws;
+        using var run = SwapFixture(requests, misses: fallback ? incoming.ToHashSet() : null,
+            comboPages: fallback ? 1 : 9, smallSimulation: true);
+        run.AfterObservationTool = budget =>
+        {
+            if (throws && budget.Exceeded)
+            {
+                throw new InvalidOperationException("Fixture transport exceeded the cap.");
+            }
+        };
         await run.InitAsync();
         string input = SwapInput(incoming.Select(name => new[] { (SwapCut, name) }).ToArray());
 
@@ -443,7 +451,7 @@ public sealed partial class AgentCommandTests
     public async Task SwapTest_UnreadableReadingsFile_NotReused()
     {
         var requests = new ConcurrentQueue<Uri>();
-        using var run = SwapFixture(requests);
+        using var run = SwapFixture(requests, smallSimulation: true);
         await run.InitAsync();
         File.WriteAllBytes(Path.Combine(run.Root, SwapReadingsFile), [0xff]);
         string input = SwapInput([(SwapCut, SwapIncoming)]);
@@ -528,7 +536,7 @@ public sealed partial class AgentCommandTests
         Func<AgentCommandRunSpec, AgentCommandRunSpec>? configure = null,
         IReadOnlySet<string>? misses = null, IReadOnlySet<string>? banned = null, Action<Uri>? beforeResponse = null,
         int comboPages = 1, bool includeCombo = false, int observations = 10,
-        IReadOnlySet<string>? missingCommanderLegality = null)
+        IReadOnlySet<string>? missingCommanderLegality = null, bool smallSimulation = false)
     {
         var cards = FullDeckCards().ToDictionary();
         cards.Add(Land, new AgentCommandRunSpec.CardIdentity { Name = "Island" });
@@ -541,7 +549,10 @@ public sealed partial class AgentCommandTests
                 ?? spec with { InitialDeck = deck },
             candidateTransport: () => new DeckToolTransport(requests, cards,
                 collectionMisses: misses, banned: banned, beforeResponse: beforeResponse, comboPages: comboPages,
-                includeSwapCombo: includeCombo, missingCommanderLegality: missingCommanderLegality));
+                includeSwapCombo: includeCombo, missingCommanderLegality: missingCommanderLegality))
+        {
+            UseSmallSwapRunner = smallSimulation,
+        };
     }
 
     private static IEnumerable<string> SwapAlternatives() =>

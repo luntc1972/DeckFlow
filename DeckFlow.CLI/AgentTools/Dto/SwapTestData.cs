@@ -14,9 +14,6 @@ internal sealed class SwapTestData(PreparedSwapTest prepared, SwapTestReport rep
     public IReadOnlyList<SwapTestVariantData> Variants { get; } = report.Variants
         .Select(variant => new SwapTestVariantData(variant, report.Interaction, report.HeadlineTurn)).ToArray();
 
-    internal static object Points(SwapDifference difference) => new
-    {
-        DifferencePercentagePoints = difference.Mean * 100,
-        MarginPercentagePoints = difference.Margin * 100,
-    };
+    internal static SwapTestPointsData Points(SwapDifference difference) =>
+        new(difference.Mean * 100, difference.Margin * 100);
 }

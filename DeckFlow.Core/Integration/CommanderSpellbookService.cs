@@ -124,7 +124,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService, ICom
             {
                 // Why: Complete lookups already receive official Scryfall names.
                 cancellationToken.ThrowIfCancellationRequested();
-                sentNames = new Dictionary<string, string>();
+                sentNames = main.Distinct(StringComparer.Ordinal)
+                    .ToDictionary(name => name, DropRepeatedFaces, StringComparer.Ordinal);
             }
             else
             {
@@ -138,8 +139,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService, ICom
             return null;
         }
         List<string> RemapNames(IEnumerable<string> names) => names
-            .Select(n => complete ? DropRepeatedFaces(n) :
-                sentNames.TryGetValue(n, out var sentName) && !string.IsNullOrWhiteSpace(sentName) ? sentName : n)
+            .Select(n => sentNames.TryGetValue(n, out var sentName) && !string.IsNullOrWhiteSpace(sentName) ? sentName : n)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();

@@ -27,6 +27,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Web.Services.Goldfish;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using DeckFlow.Core.Analysis;
@@ -2559,8 +2560,8 @@ public sealed partial class AgentCommandTests
         internal int ProviderCalls { get; private set; }
         internal Func<string?>? ReadCommanderRulesetId { get; set; }
         internal string? SwapSimulatorVersion { get; set; }
-        internal Action? AfterObservationTool { get; set; }
-        internal bool ThrowAfterObservationCap { get; set; }
+        internal bool UseSmallSwapRunner { get; init; }
+        internal Action<AgentObservationRequestBudget>? AfterObservationTool { get; set; }
         internal bool ReturnObservationInputError { get; set; }
         internal Action<AgentRunStore>? ConfigureObservationStore { get; set; }
         internal AgentRunStore Store => new(Root, new Probe(), Clock);
@@ -2737,15 +2738,18 @@ public sealed partial class AgentCommandTests
                                         services.AddSingleton(_spellbookNames);
                                     }
 
+                                    if (UseSmallSwapRunner)
+                                    {
+                                        services.AddScoped<ISwapTestRunner, SmallSwapTestRunner>();
+                                    }
+
                                     services.UseIsolatedSpellbookPipeline();
                                 }, proofTargets: invocation.SpellbookProofTargets),
                             (_, _) => Task.CompletedTask, GetEnvironment, TextWriter.Null, TextWriter.Null);
                         var result = await runner.RunStructuredAsync(invocation, ReturnObservationInputError
                             ? (_, _) => throw new AgentToolInputException("Fixture input detail.")
                             : invoke, token);
-                        AfterObservationTool?.Invoke();
-                        if (ThrowAfterObservationCap && budget.Exceeded)
-                            throw new InvalidOperationException("Fixture transport exceeded the cap.");
+                        AfterObservationTool?.Invoke(budget);
 
                         return result;
                     },
