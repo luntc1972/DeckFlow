@@ -37,8 +37,10 @@ public static class SwapVerdictRules
 
         var themes = new SwapThemeFit(evidence);
 
-        SwapAnswer Explain(SwapVerdict verdict, string reason, PairedWinInterval? adverseNormalPace = null) =>
-            SwapReason.Explain(evidence, measured, verdict, reason, uncovered, themes, adverseNormalPace);
+        var adverseNormalPace = evidence.Unfavourable is { } scenario ? NormalPaceBounds(scenario) : null;
+        SwapAnswer Explain(SwapVerdict verdict, string reason) =>
+            SwapReason.Explain(evidence, measured, verdict, reason, uncovered, themes,
+                adverseNormalPace is { Upper: < -MinimumDifference } ? adverseNormalPace : null);
         if (InvolvesUnsupportedCombo(evidence))
         {
             return Explain(SwapVerdict.CannotTell,
@@ -62,10 +64,8 @@ public static class SwapVerdictRules
         var result = Evaluate(measured);
         if (evidence.Unfavourable is { } unfavourable && Evaluate(unfavourable).Verdict != result.Verdict)
         {
-            var adverseNormalPace = NormalPaceBounds(unfavourable);
             return Explain(SwapVerdict.CannotTell,
-                "The recommendation changes when the approximate card readings are less favourable to the swap.",
-                adverseNormalPace is { Upper: < -MinimumDifference } ? adverseNormalPace : null);
+                "The recommendation changes when the approximate card readings are less favourable to the swap.");
         }
 
         if (result.Verdict == SwapVerdict.Change)

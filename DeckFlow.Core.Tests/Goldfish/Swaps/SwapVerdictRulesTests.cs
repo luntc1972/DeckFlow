@@ -116,6 +116,30 @@ public sealed class SwapVerdictRulesTests
     }
 
     [Fact]
+    public void AdverseIntervalRemainsVisibleWhenTheTradeoffVerdictIsUnchanged()
+    {
+        var measured = Measurement(.03) with
+        {
+            PairedNormalPace = new(new(10, 0, 3, 87), new(.02, .04))
+        };
+        var adverse = measured with
+        {
+            PairedNormalPace = new(new(10, 4, 0, 86), new(-.06, -.02))
+        };
+        var evidence = Evidence(
+            [Removal("Old", InteractionTarget.Artifact)],
+            [Removal("New", InteractionTarget.Creature)], measured) with
+        {
+            Unfavourable = adverse
+        };
+
+        var answer = SwapVerdictRules.Decide(evidence);
+
+        Assert.Equal(SwapVerdict.YourCall, answer.Verdict);
+        Assert.Contains(answer.Reasons, reason => reason.Contains("adverse reading") && reason.Contains("-6 to -2 percentage points"));
+    }
+
+    [Fact]
     public void UnfavourableOpponentLossIsCannotTell()
     {
         var measured = Measurement(.02);
