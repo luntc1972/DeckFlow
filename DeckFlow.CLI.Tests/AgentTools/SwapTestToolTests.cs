@@ -141,6 +141,7 @@ public sealed class SwapTestToolTests
         Assert.Equal(0d, paired.GetProperty("upperPercentagePoints").GetDouble());
         Assert.Equal(0, paired.GetProperty("beforeOnly").GetInt32());
         Assert.Equal(0, paired.GetProperty("afterOnly").GetInt32());
+        Assert.Equal(0, paired.GetProperty("accessedEither").GetInt32());
         int games = paired.GetProperty("games").GetInt32();
         Assert.True(games > 0);
         Assert.Equal(games, paired.GetProperty("bothWin").GetInt32() + paired.GetProperty("neitherWin").GetInt32());
@@ -158,6 +159,28 @@ public sealed class SwapTestToolTests
         Assert.Equal(0, variant.GetProperty("fitsYourPlan").GetArrayLength());
         Assert.Contains(fixture.SpellbookEntries, entry => entry.Name == "Island");
         Assert.Equal(measurement.GetProperty("currentWinPercent").GetDouble(), measurement.GetProperty("variantWinPercent").GetDouble());
+    }
+
+    [Fact]
+    public async Task DistinctSwapReportsChangedCardExposureOnlyForSoloConfirmation()
+    {
+        using var fixture = new Fixture
+        {
+            Payoff = new ScryfallCard("Fast Finisher", "{0}", "Creature — Fish", "Haste", "20", "20", [], [], null, null, null),
+            ReplacementCard = new ScryfallCard("Replacement", "{0}", "Artifact", null, null, null, [], [], null, null, null),
+        };
+        int exitCode = await InvokeAsync(fixture, "--swap \"Fast Finisher > Replacement\"");
+        using var result = fixture.ReadResult();
+        Assert.True(exitCode == 0, result.RootElement.GetRawText());
+        var measurement = FirstVariant(Data(result)).GetProperty("measurement");
+        var paired = measurement.GetProperty("pairedHeadline");
+
+        int accessed = paired.GetProperty("accessedEither").GetInt32();
+        Assert.InRange(accessed, 1, paired.GetProperty("games").GetInt32());
+        var outcomes = paired.GetProperty("accessedOutcomes");
+        Assert.Equal(accessed, outcomes.EnumerateObject().Sum(property => property.Value.GetInt32()));
+        Assert.False(measurement.GetProperty("pairedNormalPace").TryGetProperty("accessedEither", out _));
+        Assert.Contains("A swapped card was accessed by turn", result.RootElement.GetProperty("packet").GetString());
     }
 
     [Fact]

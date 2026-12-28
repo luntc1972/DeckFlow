@@ -465,7 +465,9 @@ internal sealed partial class GoldfishPlayer
                 break;
             }
 
-            Hand.Add(_library[--_remaining]);
+            int id = _library[--_remaining];
+            RecordSlotAccess(id);
+            Hand.Add(id);
             if (!opening)
             {
                 _health?.SeeCard();
@@ -496,7 +498,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishCard card = Card(id);
         if (card.IsLand)
         {
-            _remaining--;
+            RemoveTop();
             EnterLand(id, forceTapped: true);
         }
         else
@@ -830,6 +832,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void SetAside(int index)
     {
+        RecordSlotAccess(_library[index]);
         Array.Copy(_library, index + 1, _library, index, --_remaining - index);
     }
 
@@ -839,7 +842,15 @@ internal sealed partial class GoldfishPlayer
 
     internal int TopCard => _remaining == 0 ? -1 : _library[_remaining - 1];
 
-    internal void RemoveTop() => _remaining--;
+    internal void RemoveTop()
+    {
+        RecordSlotAccess(TopCard);
+        _remaining--;
+    }
+
+    internal GoldfishStatistics? SlotAccess { get; init; }
+
+    internal void RecordSlotAccess(int id) => SlotAccess?.RecordSlotAccess(id, Driver.Turn);
 
     internal void PutOnTop(int id) => _library[_remaining++] = id;
 

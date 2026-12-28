@@ -114,7 +114,12 @@ public static class GoldfishSimulator
 
     // Record one flag per original game; wipe twins do not add to these statistics.
     internal static PodResult SimulatePairedSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
-        int delay, Memory<bool> recordedWins, int? recordedWinByTurn, CancellationToken cancellationToken)
+        int delay, Memory<bool> recordedWins, int? recordedWinByTurn, CancellationToken cancellationToken) =>
+        SimulatePairedSetting(deck, options, profile, delay, recordedWins, recordedWinByTurn, default, cancellationToken);
+
+    internal static PodResult SimulatePairedSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
+        int delay, Memory<bool> recordedWins, int? recordedWinByTurn, GoldfishAccessCapture access,
+        CancellationToken cancellationToken)
     {
         ValidateFirstGame(options);
         if (recordedWins.Length != options.Games)
@@ -123,7 +128,7 @@ public static class GoldfishSimulator
         }
 
         return Simulate(deck, options, profile, cancellationToken, delay: delay,
-            recordedWins: recordedWins, recordedWinByTurn: recordedWinByTurn).Pod;
+            recordedWins: recordedWins, recordedWinByTurn: recordedWinByTurn, access: access).Pod;
     }
 
     private static void ValidateFirstGame(GoldfishOptions options)
@@ -138,9 +143,9 @@ public static class GoldfishSimulator
     private static (PodResult Pod, GoldfishWipeResult? Wipe) Simulate(
         GoldfishDeck deck, GoldfishOptions options, PodProfile? profile, CancellationToken cancellationToken,
         PodResult? solo = null, int delay = 0, bool measureWipes = false,
-        Memory<bool> recordedWins = default, int? recordedWinByTurn = null)
+        Memory<bool> recordedWins = default, int? recordedWinByTurn = null, GoldfishAccessCapture access = default)
     {
-        var statistics = new GoldfishStatistics(recordedWins, recordedWinByTurn);
+        var statistics = new GoldfishStatistics(recordedWins, recordedWinByTurn, access);
         var wipes = measureWipes ? new GoldfishWipeTally() : null;
         var opponentLineup = new OpponentLineup(profile, options);
         var clocks = new int[PodRules.TurnLimit + 2];

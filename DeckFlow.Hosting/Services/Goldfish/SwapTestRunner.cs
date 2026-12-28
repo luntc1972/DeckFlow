@@ -34,7 +34,8 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             var swaps = ChangedSwaps(variant).ToArray();
             var outgoing = swaps.Select(swap => FindInteraction(before, swap.Out)).OfType<InteractionCard>().ToArray();
             var incoming = swaps.Select(swap => FindInteraction(after, swap.In)).OfType<InteractionCard>().ToArray();
-            var candidate = new SwapVariant(variant.Id, variant.Deck)
+            var candidate = SwapVariant.ForPreparedReplacement(variant.Id, current.Deck, variant.Deck,
+                swaps.Select(swap => (swap.Out, swap.In)).ToArray()) with
             {
                 LosesInteraction = SwapVerdictRules.UncoveredInteraction(outgoing, incoming).Count > 0,
             };

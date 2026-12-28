@@ -142,6 +142,9 @@ Paired swap tests break simulation ties by card slot so renaming a card alone do
 Swap confirmation always measures opponent win rate at normal pace. Delayed opponents are reported as sensitivity scenarios.
 Confirmed solo and normal-pace estimates use matched game outcomes and report paired confidence bounds.
 The primary verdict checks the full solo interval against a one-percentage-point tolerance.
+For matched replacement slots, solo confirmation also reports how many pairs accessed a swapped card by the tested turn.
+Exposure includes opening hands and cards reached through draws, explicit reveals, selected searches, or play from the top.
+The paired interval includes every confirmed game.
 In table goldfish, Swords to Plowshares gives the exiled creature’s controller life equal to its power at resolution.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.

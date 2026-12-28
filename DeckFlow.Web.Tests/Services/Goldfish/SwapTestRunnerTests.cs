@@ -125,6 +125,26 @@ public sealed class SwapTestRunnerTests
     }
 
     [Fact]
+    public void Run_UsesVerifiedPreparedSlotsForAccessEvidence()
+    {
+        var incoming = Blank with { Name = "Incoming" };
+        var current = List("Current", Blank);
+        var unaligned = List("Unaligned", incoming, new CardSwap(Blank.Name, incoming.Name));
+        var aligned = unaligned with
+        {
+            Id = "Aligned",
+            Deck = new GoldfishDeck(current.Deck.Commanders, [incoming, .. current.Deck.Library.Skip(1)], []),
+            Entries = [current.Entries[0], current.Entries[1] with { Quantity = 59 }, unaligned.Entries[1] with { Quantity = 1 }],
+        };
+
+        var result = Run(current, [aligned, unaligned]);
+
+        var alignedEvidence = Assert.IsType<PairedWinEvidence>(result.Variants[0].Measurement?.PairedHeadline);
+        Assert.InRange(Assert.IsType<int>(alignedEvidence.AccessedEither), 1, alignedEvidence.Counts.Games - 1);
+        Assert.Null(Assert.IsType<PairedWinEvidence>(result.Variants[1].Measurement?.PairedHeadline).AccessedEither);
+    }
+
+    [Fact]
     public void SelfSwapHasZeroDifference()
     {
         var current = List("Current", Blank) with

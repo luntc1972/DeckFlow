@@ -1094,6 +1094,7 @@ public sealed class GoldfishToolTests
         public bool IncludeUnknown { get; init; }
         public bool IncludeComboPiece { get; init; }
         public string IslandDeckName { get; init; } = "Island";
+        public ScryfallCard? ReplacementCard { get; init; }
         public ScryfallCard? Payoff { get; init; }
         public ScryfallCard? Candidate { get; init; }
         public int LibrarySize { get; init; } = 60;
@@ -1242,6 +1243,11 @@ public sealed class GoldfishToolTests
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
         {
             FallbackRequests.Add(cardName);
+            if (ReplacementCard?.Name == cardName)
+            {
+                return Task.FromResult<ScryfallCard?>(ReplacementCard);
+            }
+
             return Task.FromResult(ProvideCommanderInFallback && cardName == Commander.Name ? Commander : null);
         }
 
