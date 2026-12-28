@@ -110,7 +110,7 @@ public static class TableSimulator
                     for (int index = first; index < first + count; index++)
                     {
                         token.ThrowIfCancellationRequested();
-                        var game = new TableGame(adjusted, options.Seed, index);
+                        var game = new TableGame(adjusted, options.Seed, index, enableRepeatableUntapFinish: options.EnableRepeatableUntapFinish);
                         game.Run(token);
                         if (game.Winner is { } winner)
                         {
@@ -148,7 +148,7 @@ public static class TableSimulator
         {
             Seed = options.Seed,
             Threats = options.Threats
-                ? new TableThreatFinder(decks).Analyze(options.Seed, threatSettings, cancellationToken)
+                ? new TableThreatFinder(decks, options.EnableRepeatableUntapFinish).Analyze(options.Seed, threatSettings, cancellationToken)
                 : null,
         };
     }
@@ -159,7 +159,7 @@ public static class TableSimulator
         for (int index = 0; index < options.Games; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var game = new TableGame(decks, options.Seed, index);
+            var game = new TableGame(decks, options.Seed, index, enableRepeatableUntapFinish: options.EnableRepeatableUntapFinish);
             game.Run(cancellationToken);
             yield return game;
         }

@@ -10,8 +10,9 @@ internal sealed partial class TableThreatFinder
 
     private readonly GoldfishDeck[] _decks;
     private readonly bool[][] _eligible;
+    private readonly bool _enableRepeatableUntapFinish;
 
-    internal TableThreatFinder(IReadOnlyList<GoldfishDeck> decks)
+    internal TableThreatFinder(IReadOnlyList<GoldfishDeck> decks, bool enableRepeatableUntapFinish = false)
     {
         if (decks.Count != TableSimulator.SeatCount)
         {
@@ -19,6 +20,7 @@ internal sealed partial class TableThreatFinder
         }
 
         _decks = decks.ToArray();
+        _enableRepeatableUntapFinish = enableRepeatableUntapFinish;
         _eligible = new bool[_decks.Length][];
         var exclusions = new TableThreatExclusions[_decks.Length];
         for (int seat = 0; seat < _decks.Length; seat++)

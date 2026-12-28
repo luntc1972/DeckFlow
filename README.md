@@ -137,6 +137,8 @@ The one-deck report includes Deck health. It shows how often you run short of ma
 
 For an experimental four-deck table, run `tool goldfish --knowledge-source local --data-dir <path> --deck a.txt --deck b.txt --deck c.txt --deck d.txt`. Mark the commanders in each list if they cannot be inferred, and use `--games` for games per table; `--bracket`, `--commander`, `--pod`, and `--rival-delay` apply only to single-deck runs. The table uses simple play rules and omits politics, defensive blocking plans, and card effects the simulator cannot read.
 
+Code that calls the table simulator can set `TableOptions.EnableRepeatableUntapFinish` for controlled experiments. It checks whether Argothian Elder and Staff of Domination can use two lands already in play to fund repeated Goblin Sharpshooter pings. The check uses the table’s existing removal window and skips unresolved attachment, targeting, and response cases. The option defaults to off.
+
 In both goldfish modes, unspent mana expires between modeled phases and steps, and spell counts reset at the start of each player’s turn.
 Paired swap tests break simulation ties by card slot so renaming a card alone does not reorder tied choices.
 Swap confirmation always measures opponent win rate at normal pace. Delayed opponents are reported as sensitivity scenarios.

@@ -83,6 +83,7 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => _game.AnswerSpell(this, spell);
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
+        internal bool TryRepeatableUntapFinish() => _game._enableRepeatableUntapFinish && _game.TryRepeatableUntapFinish(this);
         internal int CombosStopped { get; set; }
         void IGoldfishDriver.WinByCombo() => _game.WinByCombo(this);
         bool IGoldfishDriver.RequiresCastProgress => true;
@@ -163,17 +164,19 @@ internal sealed partial class TableGame
     private readonly (Placement Request, int Seed, int Game)? _placement;
     private readonly GoldfishTriggerQueue _queue;
     private readonly bool _hasOpponentCastEvents;
+    private readonly bool _enableRepeatableUntapFinish;
     private TableLoss? _lastLoss;
     private Seat? _active;
 
     internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null,
-        GoldfishScript? script = null, Placement? placement = null)
+        GoldfishScript? script = null, Placement? placement = null, bool enableRepeatableUntapFinish = false)
     {
         if (placement is not null)
         {
             _placement = (placement, seed, index);
         }
 
+        _enableRepeatableUntapFinish = enableRepeatableUntapFinish;
         _queue = new GoldfishTriggerQueue(shared: true, afterDrain: CheckOutcome);
         Seats = new Seat[TableSimulator.SeatCount];
         for (int position = 0; position < Seats.Length; position++)
@@ -197,6 +200,7 @@ internal sealed partial class TableGame
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
     internal Seat? Winner { get; private set; }
+    internal bool WonByRepeatableUntapFinish { get; private set; }
     internal bool Usable { get; private set; } = true;
     internal TableLossCause? WinCause => _lastLoss is { ResponsibleSeat: int source } && source == Winner?.Position
         ? _lastLoss.Cause : null;

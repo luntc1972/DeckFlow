@@ -85,14 +85,14 @@ internal sealed partial class TableThreatFinder
         for (int number = first; number < first + count; number++)
         {
             nextCard = offset + 1;
-            var present = new TableGame(_decks, seed, number, placement: placement);
+            var present = new TableGame(_decks, seed, number, placement: placement, enableRepeatableUntapFinish: _enableRepeatableUntapFinish);
             present.Run(token, recordEarly: RecordCard);
             if (!present.Usable)
             {
                 continue;
             }
 
-            var absent = new TableGame(_decks, seed, number, placement: latePlacement);
+            var absent = new TableGame(_decks, seed, number, placement: latePlacement, enableRepeatableUntapFinish: _enableRepeatableUntapFinish);
             absent.Run(token);
             rows[offset] = TableThreatPairs.Encode(present.Winner?.Position, absent.Winner?.Position);
             offset += TableThreatPairs.RowSize;

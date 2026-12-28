@@ -109,7 +109,18 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
     internal bool TryWin(bool boardOnly = false)
     {
-        if (_lastAttempt == player.Driver.Turn || _attempts.Count == 0)
+        if (_lastAttempt == player.Driver.Turn)
+        {
+            return false;
+        }
+
+        if (player.Driver is TableGame.Seat seat && seat.TryRepeatableUntapFinish())
+        {
+            _lastAttempt = player.Driver.Turn;
+            return true;
+        }
+
+        if (_attempts.Count == 0)
         {
             return false;
         }
