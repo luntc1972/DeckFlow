@@ -270,7 +270,7 @@
                 }
                 @if (CanInitialize)
                 {
-                    <button type="button" class="btn btn-primary" disabled="@(InitializeHint is not null)"
+                    <button type="button" class="btn btn-primary wizard-advance" disabled="@(InitializeHint is not null)"
                             aria-describedby="@(InitializeHint is null ? null : "workbench-initialize-hint")" @onclick="InitializeAsync">Initialize run</button>
                     <DisabledControlHint Id="workbench-initialize-hint" Text="@InitializeHint" />
                 }
@@ -287,7 +287,7 @@
             }
             @if (_step < 4)
             {
-                <button type="button" class="btn btn-primary" disabled="@(ContinueHint is not null)"
+                <button type="button" class="btn btn-primary wizard-advance" disabled="@(ContinueHint is not null)"
                         aria-describedby="@(ContinueHint is null ? null : "workbench-continue-hint")" @onclick="NextAsync">Continue</button>
                 <DisabledControlHint Id="workbench-continue-hint" Text="@ContinueHint" />
             }

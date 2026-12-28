@@ -151,7 +151,9 @@
     border-color: var(--studio-button-border);
 }
 
-.stage-actions ::deep .btn-primary.decision-accept {
+/* Why: Accept is the only filled button in the run view, and setup fills only the buttons that move forward. */
+.stage-actions ::deep .btn-primary.decision-accept,
+.workbench-page ::deep .btn-primary.wizard-advance {
     --studio-button-text: var(--studio-on-accent);
     --studio-button-bg: var(--studio-accent-strong);
     --studio-button-border: var(--studio-accent);
@@ -173,12 +175,6 @@
     background-color: var(--studio-surface-warm);
     border-color: var(--studio-control-border);
     opacity: 1;
-}
-
-.workbench-page ::deep .btn-primary:is(:disabled, .disabled) {
-    color: var(--studio-on-accent);
-    background-color: color-mix(in srgb, var(--studio-accent-strong) 85%, var(--studio-surface));
-    border-color: var(--studio-accent);
 }
 
 button:focus-visible,
