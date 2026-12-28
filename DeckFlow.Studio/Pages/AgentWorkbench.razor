@@ -104,6 +104,11 @@ else if (RenderedRun is { } snapshot)
     <RunHealthSummary Snapshot="snapshot" ShowLimitBanner="showLimitBanner" @key="snapshot.Run.RunId"
                       Now="@(_renderedDeadline ? snapshot.Run.Deadline : _durationNow)" />
 
+    @if (!snapshot.IsPreview && _feedPoller is not null)
+    {
+        <RunFeedStatus ReadStatus="ReadFeedStatus" Subscribe="SubscribeToFeedStatus" RefreshAsync="RefreshFeedAsync" />
+    }
+
     <div class="workspace">
         <section class="workspace-panel" id="workbench-stage" aria-labelledby="workbench-stage-heading">
             <h2 id="workbench-stage-heading">@StageLabel(_agentView)</h2>

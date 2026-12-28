@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Bunit;
+using Bunit.TestDoubles;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Tests.Agent;
@@ -1213,6 +1214,419 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
     }
 
+    /// <summary>Shows the latest check time after the first timer tick.</summary>
+    [Fact]
+    public async Task FeedStatus_AfterCheck_ShowsLastCheckedTime()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        Assert.Equal("Not checked yet.", FeedCheckText(page));
+
+        await TickAsync(page);
+
+        await page.InvokeAsync(() => Assert.Equal("Last checked 00:00.", FeedCheckText(page)));
+    }
+
+    /// <summary>Formats the check time in the injected clock's local zone.</summary>
+    [Fact]
+    public async Task FeedStatus_OtherTimeZone_ShowsLocalTime()
+    {
+        _clock.Zone = TimeZoneInfo.CreateCustomTimeZone("Test zone", TimeSpan.FromHours(3), "Test zone", "Test zone");
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+
+        await CheckWithoutCliAsync(page);
+
+        await page.InvokeAsync(() => Assert.Equal("Last checked 03:00.", FeedCheckText(page)));
+    }
+
+    /// <summary>Identifies the opening snapshot as the source when no check has succeeded.</summary>
+    [Fact]
+    public async Task FeedStatus_FirstCheckFails_SaysTheStateIsFromTheOpening()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        _beforeStateRead = (_, _) => throw new IOException("Run is unreadable.");
+
+        await CheckWithoutCliAsync(page);
+
+        await page.InvokeAsync(() =>
+        {
+            Assert.Equal("Last checked 00:00.", FeedCheckText(page));
+            Assert.Equal("Studio cannot read the run. Showing the state from when the page opened it.", FeedFailureText(page));
+        });
+    }
+
+    /// <summary>Shows the same status and Refresh control across the main views.</summary>
+    [Fact]
+    public async Task FeedStatus_RunWithoutProposals_IsShownInChat()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        await CheckWithoutCliAsync(page);
+        Assert.Equal("Chat", page.Find("#workbench-stage-heading").TextContent);
+        AssertFeedControls();
+
+        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        Assert.Equal("Proposal review", page.Find("#workbench-stage-heading").TextContent);
+        AssertFeedControls();
+
+        await DockButton(page, "History").ClickAsync(new MouseEventArgs());
+        Assert.Equal("History", page.Find("#workbench-stage-heading").TextContent);
+        AssertFeedControls();
+
+        void AssertFeedControls()
+        {
+            Assert.Equal("Last checked 00:00.", FeedCheckText(page));
+            Assert.Equal("Refresh proposals", page.Find(".run-feed-status button").TextContent);
+        }
+    }
+
+    /// <summary>Clears the prior time before the new run's cursor read completes.</summary>
+    [Fact]
+    public async Task FeedStatus_OtherRunOpened_ShowsNoTimeOfTheFirstRun()
+    {
+        using var run = CreateRun();
+        using var other = CreateRun(run.Root);
+        var page = await RenderRunAsync(run);
+        await CheckWithoutCliAsync(page);
+        await page.InvokeAsync(() => Assert.Equal("Last checked 00:00.", FeedCheckText(page)));
+        var held = JSInterop.Setup<string?>("sessionStorage.getItem", FeedKey(other));
+        _runner.Enqueue(Status(other));
+
+        try
+        {
+            await OpenAsync(page, other);
+
+            Assert.Single(held.Invocations);
+            Assert.Equal(other.RunId, Snapshot(page)!.Run.RunId);
+            Assert.Equal("Not checked yet.", FeedCheckText(page));
+        }
+        finally
+        {
+            await page.InvokeAsync(() => held.SetResult(null));
+        }
+    }
+
+    /// <summary>Resumes the feed from the browser callback without waiting for a timer.</summary>
+    [Fact]
+    public async Task TabHidden_ThenVisible_ChecksAtOnce()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var reads = _stateReads;
+        var calls = _runner.Invocations.Count;
+
+        await page.InvokeAsync(() => page.Instance.OnTabVisibilityChanged(true));
+        Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + TimeSpan.FromSeconds(30)));
+        Assert.Equal(reads, _stateReads);
+
+        await page.InvokeAsync(() => page.Instance.OnTabVisibilityChanged(false));
+        await _clock.WaitForTimerAsync(Interval, count: 2);
+
+        Assert.True(_stateReads > reads);
+        Assert.Equal(calls, _runner.Invocations.Count);
+    }
+
+    /// <summary>Checks the public instance method and argument used by the browser.</summary>
+    [Fact]
+    public void OnTabVisibilityChanged_CanBeCalledByTheScript()
+    {
+        var method = Assert.Single(typeof(AgentWorkbench).GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            method => method.GetCustomAttributes<JSInvokableAttribute>()
+                .Any(attribute => (attribute.Identifier ?? method.Name) == "OnTabVisibilityChanged"));
+
+        Assert.Equal(typeof(bool), Assert.Single(method.GetParameters()).ParameterType);
+    }
+
+    /// <summary>Continues checking if the optional browser script cannot be called.</summary>
+    [Fact]
+    public async Task VisibilityScriptUnavailable_ActiveRun_KeepsThreeSeconds()
+    {
+        JSInterop.SetupVoid("studioVisibility.watch", _ => true)
+            .SetException(new JSException("Visibility script unavailable."));
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var reads = _stateReads;
+
+        await TickAsync(page);
+
+        Assert.True(_stateReads > reads);
+        Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+    }
+
+    /// <summary>Unregisters with the page's ID and gives the replacement its own ID.</summary>
+    [Fact]
+    public async Task Dispose_AfterWatch_CallsUnwatchAndReleasesTheReference()
+    {
+        using var run = CreateRun();
+        await RenderRunAsync(run);
+        var watch = Assert.Single(JSInterop.Invocations["studioVisibility.watch"]);
+        var id = Assert.IsType<string>(watch.Arguments[0]);
+        var reference = Assert.IsType<DotNetObjectReference<AgentWorkbench>>(watch.Arguments[1]);
+
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        var unwatch = Assert.Single(JSInterop.Invocations["studioVisibility.unwatch"]);
+        Assert.Equal(id, Assert.IsType<string>(Assert.Single(unwatch.Arguments)));
+        Assert.Throws<ObjectDisposedException>(() => { _ = reference.Value; });
+
+        _runner.Enqueue(Status(run));
+        RenderRun(run);
+        var watches = JSInterop.Invocations["studioVisibility.watch"];
+        Assert.Equal(2, watches.Count);
+        Assert.NotEqual(id, Assert.IsType<string>(watches[1].Arguments[0]));
+    }
+
+    /// <summary>Releases the .NET reference even if the browser rejects unregistering.</summary>
+    [Fact]
+    public async Task Dispose_UnwatchFails_StillReleasesTheReference()
+    {
+        JSInterop.SetupVoid("studioVisibility.unwatch", _ => true)
+            .SetException(new JSDisconnectedException("Browser disconnected."));
+        using var run = CreateRun();
+        await RenderRunAsync(run);
+        var watch = Assert.Single(JSInterop.Invocations["studioVisibility.watch"]);
+        var reference = Assert.IsType<DotNetObjectReference<AgentWorkbench>>(watch.Arguments[1]);
+
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        Assert.Single(JSInterop.Invocations["studioVisibility.unwatch"]);
+        Assert.Throws<ObjectDisposedException>(() => { _ = reference.Value; });
+    }
+
+    /// <summary>Starts a store read before the first timer would fire.</summary>
+    [Fact]
+    public async Task Refresh_Clicked_ChecksAtOnce()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var now = _clock.GetUtcNow();
+        var reads = _stateReads;
+
+        await RefreshAsync(page);
+
+        Assert.True(_stateReads > reads);
+        Assert.Equal(now, _clock.GetUtcNow());
+        Assert.Equal("Last checked 00:00.", FeedCheckText(page));
+    }
+
+    /// <summary>Shows a revision committed elsewhere using the store alone.</summary>
+    [Fact]
+    public async Task Refresh_ClickedAfterTheRunChangedElsewhere_StartsNoCliCall()
+    {
+        using var run = CreateRun(withGoal: true);
+        var page = await RenderRunAsync(run);
+        var calls = _runner.Invocations.Count;
+        var revision = run.Apply(StoreApplicableProposal(run)).CurrentRevisionId;
+
+        await RefreshAsync(page);
+
+        Assert.Equal(revision.ToString(), Snapshot(page)!.CurrentRevisionId);
+        Assert.Contains($"Revision {revision.ToString("N")[..8]}", page.Find(".run-meta").TextContent);
+        Assert.Equal(calls, _runner.Invocations.Count);
+    }
+
+    /// <summary>Retains the last confirmed proposals during an unreadable check and clears the notice on recovery.</summary>
+    [Fact]
+    public async Task UnreadableRun_KeepsLastProposalsAndSaysSinceWhen()
+    {
+        using var run = CreateRun();
+        var known = StoreProposal(run);
+        var page = await RenderRunAsync(run);
+        await CheckWithoutCliAsync(page);
+        _beforeStateRead = (_, _) => throw new IOException("Run is unreadable.");
+
+        await page.InvokeAsync(() => _clock.Advance(TimeSpan.FromMinutes(1)));
+        await _clock.WaitForTimerAsync(Interval, count: 3);
+        await page.InvokeAsync(() => AssertStaleProposal(page, known.Id));
+
+        _beforeStateRead = null;
+        await TickAsync(page, count: 4);
+
+        await page.InvokeAsync(() =>
+        {
+            Assert.Null(FeedFailureText(page));
+            Assert.Equal(known.Id, Assert.Single(Snapshot(page)!.Proposals).PreviewId);
+        });
+    }
+
+    /// <summary>Retries an unconfirmed proposal read without waiting for a new store write.</summary>
+    [Fact]
+    public async Task ProposalReadFails_SaysSinceWhenAndRecoversWithoutAStoreWrite()
+    {
+        using var run = CreateRun();
+        var known = StoreProposal(run);
+        var page = await RenderRunAsync(run);
+        await CheckWithoutCliAsync(page);
+        var arrival = StoreProposal(run, Third);
+        // The producer and the revision check each read the state before the proposal read.
+        var failedRead = _stateReads + 3;
+        _beforeStateRead = (_, read) =>
+        {
+            if (read == failedRead)
+            {
+                throw new IOException("Proposals are unreadable.");
+            }
+        };
+
+        await page.InvokeAsync(() => _clock.Advance(TimeSpan.FromMinutes(1)));
+        await _clock.WaitForTimerAsync(Interval, count: 3);
+        await page.InvokeAsync(() => AssertStaleProposal(page, known.Id));
+
+        await TickAsync(page, count: 4);
+
+        await page.InvokeAsync(() =>
+        {
+            Assert.Contains(Snapshot(page)!.Proposals, proposal => proposal.PreviewId == arrival.Id);
+            Assert.Null(FeedFailureText(page));
+        });
+    }
+
+    /// <summary>Updates the status child on a timer tick without rendering the header again.</summary>
+    [Fact]
+    public async Task FeedStatus_CheckWithoutNews_DoesNotRenderThePage()
+    {
+        ComponentFactories.AddStub<RunHeader>();
+        _clock.Advance(TimeSpan.FromSeconds(58));
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        await CheckWithoutCliAsync(page);
+        await page.InvokeAsync(() => Assert.Equal("Last checked 00:00.", FeedCheckText(page)));
+        await page.InvokeAsync(() =>
+        {
+            // Isolate the feed from the independent deadline display timer.
+            typeof(AgentWorkbench).GetMethod("StopDeadlineTimer", PageMembers)!.Invoke(page.Instance, null);
+        });
+        var header = page.FindComponent<Stub<RunHeader>>();
+        var before = header.RenderCount;
+
+        await TickAsync(page, count: 3);
+
+        await page.InvokeAsync(() =>
+        {
+            Assert.Equal("Last checked 00:01.", FeedCheckText(page));
+            Assert.Equal(before, header.RenderCount);
+        });
+    }
+
+    /// <summary>Suppresses the status child's render when a check finishes after disposal.</summary>
+    [Fact]
+    public async Task FeedStatus_CheckEndsAfterDispose_DoesNotRender()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var status = page.FindComponent<RunFeedStatus>();
+        using var hold = HoldRead(offset: 1);
+        var check = Poller(page).CheckNowAsync();
+        var renders = status.RenderCount;
+        try
+        {
+            await hold.Entered.Task;
+            await this.DisposeComponentsOnDispatcherAsync();
+        }
+        finally
+        {
+            hold.Dispose();
+        }
+
+        await check;
+        Assert.Equal(renders, status.RenderCount);
+    }
+
+    /// <summary>Hides the status for a preview, including after leaving a checked run.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FeedStatus_PreviewRun_IsNotShown(bool afterConnectedRun)
+    {
+        using var run = CreateRun();
+        ConfigureRunServices(run);
+        IRenderedComponent<AgentWorkbench> page;
+        if (afterConnectedRun)
+        {
+            var disconnected = false;
+            Services.AddScoped<IAgentRunService>(provider =>
+                new DisconnectableRunService(ActivatorUtilities.CreateInstance<AgentRunService>(provider), () => disconnected));
+            _runner.Enqueue(Status(run));
+            page = RenderRun(run);
+            await _clock.WaitForTimerAsync(Interval);
+            await CheckWithoutCliAsync(page);
+            await page.InvokeAsync(() =>
+            {
+                Assert.Equal("Last checked 00:00.", FeedCheckText(page));
+                disconnected = true;
+            });
+            await OpenAsync(page, "sample-tune");
+        }
+        else
+        {
+            Services.AddScoped<IAgentRunService, NotConnectedAgentRunService>();
+            Services.GetRequiredService<NavigationManager>().NavigateTo("/agent-workbench?run=sample-tune");
+            page = Render<AgentWorkbench>();
+        }
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.True(Snapshot(page) is { IsPreview: true });
+            Assert.Empty(page.FindAll(".run-feed-status"));
+            Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Refresh proposals");
+        });
+        Assert.Equal(afterConnectedRun ? 1 : 0, _runner.Invocations.Count);
+    }
+
+    private sealed class DisconnectableRunService(IAgentRunService connected, Func<bool> disconnected) : IAgentRunService
+    {
+        private readonly NotConnectedAgentRunService _preview = new();
+
+        private IAgentRunService Current => disconnected() ? _preview : connected;
+
+        /// <inheritdoc />
+        public Task<AgentWorkbenchResult<AgentRunSpecDraft>> DraftRunSpecAsync(AgentDraftRunSpecRequest request,
+            CancellationToken cancellationToken) => Current.DraftRunSpecAsync(request, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<AgentRunInitializationResult> InitializeAsync(AgentInitializeRunRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
+            Current.InitializeAsync(request, context, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<AgentWorkbenchResult<AgentRunStatus>> GetStatusAsync(Guid runId, CancellationToken cancellationToken) =>
+            Current.GetStatusAsync(runId, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<AgentWorkbenchResult<IReadOnlyList<DeckFlow.Core.Agent.Workbench.AgentRunSummary>>> ListRunsAsync(AgentRunListFilter filter,
+            CancellationToken cancellationToken) => Current.ListRunsAsync(filter, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<AgentWorkbenchResult<IReadOnlyList<AgentRunRevisionLineageEntry>>> GetRevisionHistoryAsync(
+            Guid runId, CancellationToken cancellationToken) => Current.GetRevisionHistoryAsync(runId, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<AgentWorkbenchResult<AgentRunRevisionDetail>> GetRevisionAsync(Guid runId, Guid revisionId,
+            CancellationToken cancellationToken) => Current.GetRevisionAsync(runId, revisionId, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<AgentWorkbenchResult<AgentRunOutcome>> GetOutcomeAsync(Guid runId, CancellationToken cancellationToken) =>
+            Current.GetOutcomeAsync(runId, cancellationToken);
+    }
+
+    private static string FeedCheckText(IRenderedComponent<AgentWorkbench> page) =>
+        page.Find(".run-feed-status span").TextContent;
+
+    private static string? FeedFailureText(IRenderedComponent<AgentWorkbench> page) =>
+        page.FindAll(".run-feed-status [role=status]").SingleOrDefault()?.TextContent.Trim();
+
+    private static Task RefreshAsync(IRenderedComponent<AgentWorkbench> page) =>
+        page.Find(".run-feed-status button").ClickAsync(new MouseEventArgs());
+
+    private static void AssertStaleProposal(IRenderedComponent<AgentWorkbench> page, string previewId)
+    {
+        Assert.Equal(previewId, Assert.Single(Snapshot(page)!.Proposals).PreviewId);
+        Assert.Equal("Last checked 00:01.", FeedCheckText(page));
+        Assert.Equal("Studio cannot read the run. Showing the state from 00:00.", FeedFailureText(page));
+    }
+
     private async Task CheckWithoutCliAsync(IRenderedComponent<AgentWorkbench> page)
     {
         var invocations = _runner.Invocations.Count;
@@ -1339,19 +1753,25 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         return Render<AgentWorkbench>();
     }
 
-    private async Task OpenAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run)
+    private Task OpenAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run) =>
+        OpenAsync(page, run.RunId);
+
+    private async Task OpenAsync(IRenderedComponent<AgentWorkbench> page, string runId)
     {
-        var load = await BeginOpenAsync(page, run);
+        var load = await BeginOpenAsync(page, runId);
         await load;
         await RenderCurrentStateAsync(page);
     }
 
-    private static async Task<Task> BeginOpenAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run)
+    private static Task<Task> BeginOpenAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run) =>
+        BeginOpenAsync(page, run.RunId);
+
+    private static async Task<Task> BeginOpenAsync(IRenderedComponent<AgentWorkbench> page, string runId)
     {
         Task load = Task.CompletedTask;
         await page.InvokeAsync(() =>
         {
-            SetRunId(page, run.RunId);
+            SetRunId(page, runId);
             load = (Task)typeof(AgentWorkbench).GetMethod("LoadAsync", PageMembers)!.Invoke(page.Instance, [true])!;
         });
         return load;

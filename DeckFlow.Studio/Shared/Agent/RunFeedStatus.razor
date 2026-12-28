@@ -1,0 +1,53 @@
+@using DeckFlow.Studio.Models.Agent
+@inject TimeProvider Clock
+@implements IDisposable
+
+@{
+    var status = ReadStatus();
+    _renderedStatus = status;
+}
+<div class="run-feed-status">
+    <span>@(status.LastCheck is { } lastCheck ? $"Last checked {LocalTime(lastCheck)}." : "Not checked yet.")</span>
+    <button type="button" class="btn btn-link" @onclick="() => RefreshAsync()">Refresh proposals</button>
+    @if (status.LastCheckFailed)
+    {
+        <div role="status">Studio cannot read the run. Showing the state from @(status.LastSuccess is { } lastSuccess
+            ? LocalTime(lastSuccess) : "when the page opened it").</div>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets the current feed status reader.</summary>
+    [Parameter, EditorRequired] public Func<AgentRunFeedStatus> ReadStatus { get; set; } = default!;
+
+    /// <summary>Gets or sets the subscription for feed status changes.</summary>
+    [Parameter, EditorRequired] public Func<Action, IDisposable> Subscribe { get; set; } = default!;
+
+    /// <summary>Gets or sets the request for an immediate feed check.</summary>
+    [Parameter, EditorRequired] public Func<Task> RefreshAsync { get; set; } = default!;
+
+    private IDisposable? _subscription;
+    private AgentRunFeedStatus? _renderedStatus;
+    private bool _disposed;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => _subscription = Subscribe(FeedStatusChanged);
+
+    private void FeedStatusChanged()
+    {
+        if (!_disposed && _renderedStatus != ReadStatus())
+        {
+            StateHasChanged();
+        }
+    }
+
+    private string LocalTime(DateTimeOffset time) =>
+        AgentRunClockText.FormatLocalTime(time, Clock.GetUtcNow(), Clock.LocalTimeZone);
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed = true;
+        _subscription?.Dispose();
+    }
+}

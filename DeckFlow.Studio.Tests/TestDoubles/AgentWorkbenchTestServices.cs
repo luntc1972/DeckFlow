@@ -12,9 +12,11 @@ namespace DeckFlow.Studio.Tests;
 /// <summary>Configures Workbench tests for sample data or an isolated run store.</summary>
 internal static class AgentWorkbenchTestServices
 {
-    /// <summary>Stubs optional session storage for Workbench feed cursors.</summary>
+    /// <summary>Stubs Workbench browser visibility and feed cursor storage.</summary>
     internal static void SetupWorkbenchJs(this BunitJSInterop js, string? storedCursor = null)
     {
+        js.SetupVoid("studioVisibility.watch", _ => true).SetVoidResult();
+        js.SetupVoid("studioVisibility.unwatch", _ => true).SetVoidResult();
         js.Setup<string?>("sessionStorage.getItem", invocation =>
             invocation.Arguments is [string key] && key.StartsWith("deckflow-studio-run-feed:", StringComparison.Ordinal))
             .SetResult(storedCursor);

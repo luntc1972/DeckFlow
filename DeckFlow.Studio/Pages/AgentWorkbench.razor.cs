@@ -56,8 +56,12 @@ public sealed partial class AgentWorkbench
     private IAgentRunFeed RunFeed { get; set; } = default!;
 
     private AgentRunFeedPoller? _feedPoller;
+    private readonly string _visibilityWatchId = Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<AgentWorkbench>? _visibilityReference;
+    private Task? _visibilityWatch;
     private long _feedGeneration;
     private bool _feedHandled;
+    private bool _feedRenderPending;
     private Guid? _feedRunId;
     private Guid? _pendingFeedRunId;
     private AgentRunFeedCursor? _feedCursor;
@@ -110,7 +114,8 @@ public sealed partial class AgentWorkbench
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        _feedPoller = new(FeedProducer, RunFeed, Clock, Logger, HandleFeedUpdateAsync);
+        _feedPoller = new(FeedProducer, RunFeed, Clock, Logger,
+            (generation, check, page) => HandleFeedUpdateAsync(generation, check, page, deferRender: true));
         SetupCoordinator.Changed += OnSetupChanged;
         Session.DraftPreparationChanged += OnDraftPreparationChanged;
         _setup = SetupCheck.Check();
@@ -324,13 +329,19 @@ public sealed partial class AgentWorkbench
     public override void Dispose()
     {
         _disposed = true;
-        StopFeedPoller();
         _feedPoller?.Dispose();
+        StopFeedPoller();
         StopFirstActionTimer();
         StopDeadlineTimer();
         SetupCoordinator.Changed -= OnSetupChanged;
         Session.DraftPreparationChanged -= OnDraftPreparationChanged;
         DisposeRunCompletion();
+        if (_visibilityReference is { } reference)
+        {
+            _visibilityReference = null;
+            _ = UnwatchVisibilityAsync(reference);
+        }
+
         base.Dispose();
     }
 
@@ -1313,9 +1324,52 @@ public sealed partial class AgentWorkbench
         }
     }
 
+    /// <summary>Updates the run feed cadence when the browser tab changes visibility.</summary>
+    [JSInvokable]
+    public void OnTabVisibilityChanged(bool hidden) => _feedPoller?.SetHidden(hidden);
+
+    private async Task WatchVisibilityAsync(DotNetObjectReference<AgentWorkbench> reference)
+    {
+        try
+        {
+            await DeckGroupingStorage.InvokeVoidAsync("studioVisibility.watch", _visibilityWatchId, reference);
+        }
+        catch (Exception)
+        {
+            // Browser visibility reporting is optional.
+        }
+    }
+
+    private async Task UnwatchVisibilityAsync(DotNetObjectReference<AgentWorkbench> reference)
+    {
+        try
+        {
+            if (_visibilityWatch is { } watch)
+            {
+                await watch;
+            }
+
+            await DeckGroupingStorage.InvokeVoidAsync("studioVisibility.unwatch", _visibilityWatchId);
+        }
+        catch (Exception)
+        {
+            // The renderer or browser may disconnect during teardown.
+        }
+        finally
+        {
+            reference.Dispose();
+        }
+    }
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && !_disposed)
+        {
+            _visibilityReference = DotNetObjectReference.Create(this);
+            _visibilityWatch = WatchVisibilityAsync(_visibilityReference);
+        }
+
         var libraryVisible = LibraryVisible;
         var libraryOpened = libraryVisible && !_libraryWasVisible;
         _libraryWasVisible = libraryVisible;
@@ -1352,6 +1406,10 @@ public sealed partial class AgentWorkbench
 
         await draftLoad;
         await feedStart;
+        if (firstRender && _visibilityWatch is { } watch)
+        {
+            await watch;
+        }
     }
 
     private static string? RevisionLabel(AgentWorkbenchSnapshot snapshot, string? revisionId) =>
@@ -1468,6 +1526,32 @@ public sealed partial class AgentWorkbench
         }
     }
 
+    private AgentRunFeedStatus ReadFeedStatus() => _feedPoller!.Status;
+
+    private IDisposable SubscribeToFeedStatus(Action changed) => _feedPoller!.Subscribe(() =>
+    {
+        var generation = _feedGeneration;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed || generation != _feedGeneration || _feedRunId is null)
+            {
+                return;
+            }
+
+            if (_feedRenderPending)
+            {
+                _feedRenderPending = false;
+                StateHasChanged();
+            }
+            else
+            {
+                changed();
+            }
+        });
+    });
+
+    private Task RefreshFeedAsync() => _feedPoller!.CheckNowAsync();
+
     private static string FeedStorageKey(Guid runId) => $"deckflow-studio-run-feed:{runId}";
 
     private async Task StartFeedFromStorageAsync()
@@ -1502,13 +1586,15 @@ public sealed partial class AgentWorkbench
         _pendingOperations = 0;
         _reloadingStatus = false;
         _feedHandled = false;
+        _feedRenderPending = false;
         _feedRunId = null;
         _pendingFeedRunId = null;
         _feedCursor = null;
         _feedPoller?.Stop();
     }
 
-    internal async Task<bool> HandleFeedUpdateAsync(long generation, AgentRunFeedCheck check, AgentRunFeedPage page)
+    internal async Task<bool> HandleFeedUpdateAsync(long generation, AgentRunFeedCheck check, AgentRunFeedPage page,
+        bool deferRender = false)
     {
         var handled = false;
         await InvokeAsync(async () =>
@@ -1569,7 +1655,15 @@ public sealed partial class AgentWorkbench
                 }
 
                 SetSnapshot(updated);
-                StateHasChanged();
+                if (deferRender)
+                {
+                    // The check completion can render the snapshot and its status together.
+                    _feedRenderPending = true;
+                }
+                else
+                {
+                    StateHasChanged();
+                }
             }
 
             _feedHandled = true;

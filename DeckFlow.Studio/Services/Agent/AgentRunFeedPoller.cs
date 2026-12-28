@@ -1,5 +1,6 @@
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Models.Agent;
 
 namespace DeckFlow.Studio.Services.Agent;
 
@@ -12,6 +13,7 @@ internal sealed class AgentRunFeedPoller(
     Func<long, AgentRunFeedCheck, AgentRunFeedPage, Task<bool>> deliver) : IDisposable
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SlowInterval = TimeSpan.FromSeconds(30);
     private readonly object _gate = new();
     private ITimer? _timer;
     private long _version;
@@ -19,9 +21,40 @@ internal sealed class AgentRunFeedPoller(
     private Guid? _runId;
     private AgentRunFeedCursor? _cursor;
     private long _generation;
+    private long _lastStarted;
+    private bool _hidden;
+    private bool _finished;
     private bool _checking;
     private bool _timerElapsed;
     private bool _disposed;
+    private TaskCompletionSource? _pendingFollowUp;
+    private TaskCompletionSource? _activeFollowUp;
+    private AgentRunFeedStatus _status = new(null, null, false);
+    private event Action? StatusChanged;
+
+    internal AgentRunFeedStatus Status
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _status;
+            }
+        }
+    }
+
+    internal IDisposable Subscribe(Action changed)
+    {
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                StatusChanged += changed;
+            }
+        }
+
+        return new Subscription(this, changed);
+    }
 
     internal void Start(Guid runId, AgentRunFeedCursor? cursor, long generation)
     {
@@ -32,11 +65,13 @@ internal sealed class AgentRunFeedPoller(
                 return;
             }
 
-            Stop();
+            Reset();
             _runId = runId;
             _cursor = cursor;
             _generation = generation;
-            Arm(Interval);
+            _lastStarted = clock.GetTimestamp();
+            ArmNextCheck();
+            StatusChanged?.Invoke();
         }
     }
 
@@ -44,59 +79,117 @@ internal sealed class AgentRunFeedPoller(
     {
         lock (_gate)
         {
-            _version++;
-            _runId = null;
-            _cursor = null;
-            _timerElapsed = false;
-            _timer?.Dispose();
-            _timer = null;
+            Reset();
+            StatusChanged?.Invoke();
         }
     }
 
-    internal Task CheckNowAsync() => CheckAsync();
-
-    private void Arm(TimeSpan delay)
+    private void Reset()
     {
-        var arm = ++_arm;
-        _timer = clock.CreateTimer(state => _ = CheckAsync(arm), null, delay, Timeout.InfiniteTimeSpan);
+        _version++;
+        _runId = null;
+        _cursor = null;
+        _finished = false;
+        _timerElapsed = false;
+        _timer?.Dispose();
+        _timer = null;
+        _pendingFollowUp?.TrySetResult();
+        _pendingFollowUp = null;
+        _activeFollowUp?.TrySetResult();
+        _activeFollowUp = null;
+        _status = new(null, null, false);
     }
 
-    private async Task CheckAsync(long? arm = null)
+    // A delivery callback must not await this task: the follow-up starts after delivery finishes.
+    internal Task CheckNowAsync() => CheckAsync();
+
+    internal void SetHidden(bool hidden)
     {
-        Guid runId;
-        AgentRunFeedCursor? cursor;
-        long generation;
-        long version;
-        long started;
         lock (_gate)
         {
-            if (_runId is not { } current || (arm.HasValue && (arm != _arm || _timer is null)))
+            if (_disposed || _hidden == hidden)
             {
                 return;
             }
 
+            _hidden = hidden;
+            if (_runId is null)
+            {
+                return;
+            }
+
+            if (!hidden)
+            {
+                _ = CheckNowAsync();
+            }
+            else if (!_finished && _timer is not null)
+            {
+                _timerElapsed = false;
+                ArmNextCheck();
+            }
+        }
+    }
+
+    private void ArmNextCheck()
+    {
+        var interval = _hidden || _finished ? SlowInterval : Interval;
+        var remaining = interval - clock.GetElapsedTime(_lastStarted);
+        Arm(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+    }
+
+    private void Arm(TimeSpan delay)
+    {
+        _timer?.Dispose();
+        var arm = ++_arm;
+        _timer = clock.CreateTimer(state => _ = CheckAsync(arm), null, delay, Timeout.InfiniteTimeSpan);
+    }
+
+    private Task CheckAsync(long? arm = null)
+    {
+        lock (_gate)
+        {
+            if (_runId is not { } current || (arm.HasValue && (arm != _arm || _timer is null)))
+            {
+                return Task.CompletedTask;
+            }
+
             if (_checking)
             {
-                _timerElapsed |= arm.HasValue;
-                return;
+                if (arm.HasValue)
+                {
+                    _timerElapsed = true;
+                    return Task.CompletedTask;
+                }
+
+                _pendingFollowUp ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+                return _pendingFollowUp.Task;
             }
 
             _timer?.Dispose();
             _timer = null;
             _checking = true;
-            runId = current;
-            cursor = _cursor;
-            generation = _generation;
-            version = _version;
-            started = clock.GetTimestamp();
+            _lastStarted = clock.GetTimestamp();
+            return RunCheckAsync(current, _cursor, _generation, _version, clock.GetUtcNow());
         }
+    }
 
+    private async Task RunCheckAsync(Guid runId, AgentRunFeedCursor? cursor, long generation, long version,
+        DateTimeOffset checkedAt)
+    {
+        DateTimeOffset? success = null;
+        bool? finished = null;
         try
         {
             var (check, page) = await Task.Run(() =>
             {
                 var result = producer.Check(runId);
-                return (result, result.Status == AgentRunReadStatus.Ok ? feed.Read(runId, cursor) : null);
+                if (result.Status != AgentRunReadStatus.Ok)
+                {
+                    return (result, (AgentRunFeedPage?)null);
+                }
+
+                finished = result.IsFinished;
+                return (result, feed.Read(runId, cursor));
             }).ConfigureAwait(false);
 
             lock (_gate)
@@ -114,6 +207,7 @@ internal sealed class AgentRunFeedPoller(
                     if (version == _version)
                     {
                         _cursor = new AgentRunFeedCursor { Epoch = page.Epoch, Sequence = page.LatestSequence };
+                        success = check.ReadAt;
                     }
                 }
             }
@@ -126,16 +220,29 @@ internal sealed class AgentRunFeedPoller(
         {
             lock (_gate)
             {
-                _checking = false;
                 if (version == _version)
                 {
-                    var remaining = Interval - clock.GetElapsedTime(started);
-                    Arm(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+                    _finished = finished ?? _finished;
+                    _status = new(checkedAt, success ?? _status.LastSuccess, !success.HasValue);
+                    StatusChanged?.Invoke();
+                }
+
+                _activeFollowUp?.TrySetResult();
+                _activeFollowUp = _pendingFollowUp;
+                _pendingFollowUp = null;
+                _checking = false;
+                if (_activeFollowUp is not null)
+                {
+                    _timerElapsed = false;
+                    _ = CheckAsync();
+                }
+                else if (version == _version)
+                {
+                    ArmNextCheck();
                 }
                 else if (_timerElapsed)
                 {
                     _timerElapsed = false;
-                    _timer?.Dispose();
                     Arm(TimeSpan.Zero);
                 }
             }
@@ -148,7 +255,24 @@ internal sealed class AgentRunFeedPoller(
         lock (_gate)
         {
             _disposed = true;
-            Stop();
+            StatusChanged = null;
+            Reset();
+        }
+    }
+
+    private sealed class Subscription(AgentRunFeedPoller poller, Action changed) : IDisposable
+    {
+        private AgentRunFeedPoller? _poller = poller;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _poller, null) is { } owner)
+            {
+                lock (owner._gate)
+                {
+                    owner.StatusChanged -= changed;
+                }
+            }
         }
     }
 }
