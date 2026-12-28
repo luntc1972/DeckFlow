@@ -382,6 +382,102 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal<string>(["Other", "Candidate"], result.IllegalIncoming);
     }
 
+    [Theory]
+    [InlineData("Front // Alternate")]
+    [InlineData("Frönt / Altérnate")]
+    public async Task PrepareAsync_IncomingCompleteNameWithSiblingInCollection_UsesExactFallback(string requested)
+    {
+        var fixture = new Fixture
+        {
+            TwoFacedDeckName = "Front // Back",
+            FallbackRequestName = requested,
+            FallbackCard = Fixture.Card("Front // Alternate"),
+        };
+
+        var prepared = await fixture.PrepareAsync("Pièce", requested);
+        var variant = Assert.Single(prepared.Variants);
+
+        Assert.Equal("Front // Alternate", Assert.Single(variant.Swaps).In);
+        Assert.Equal(requested, Assert.Single(fixture.FallbackRequests));
+        Assert.Contains(variant.Deck.Library, card => card.Name == "Front // Back");
+        Assert.Contains(variant.Deck.Library, card => card.Name == "Front // Alternate");
+    }
+
+    [Fact]
+    public async Task PrepareAsync_ProviderReturnsSiblingForIncomingCompleteName_RejectsSwap()
+    {
+        const string requested = "Unlisted // Requested";
+        var fixture = new Fixture
+        {
+            FallbackRequestName = requested,
+            FallbackCard = Fixture.Card("Unlisted // Other"),
+        };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PrepareAsync("Pièce", requested));
+
+        Assert.Contains($"Could not resolve incoming card '{requested}'", error.Message);
+        Assert.Equal(requested, Assert.Single(fixture.FallbackRequests));
+        Assert.Empty(fixture.ComboRequests);
+    }
+
+    [Theory]
+    [InlineData("Front // Missing", false)]
+    [InlineData("Frönt / Missing", false)]
+    [InlineData("Front // Missing", true)]
+    public async Task PrepareAsync_OutgoingOrKeptCompleteNameWithDifferentBack_IsAbsent(string requested, bool keep)
+    {
+        var fixture = new Fixture { TwoFacedDeckName = "Front // Back" };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => keep
+            ? fixture.PrepareAsync([[new("Pièce", "Candidate")]], [requested])
+            : fixture.PrepareAsync(requested, "Candidate"));
+
+        Assert.Contains($"'{requested}' is not in the deck.", error.Message);
+        Assert.Empty(fixture.ComboRequests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PrepareAsync_BaselineCompleteName_UsesExactFallbackOrPreservesBlankDraw(bool providerMatches)
+    {
+        const string requested = "Front // Alternate";
+        var fixture = new Fixture
+        {
+            TwoFacedDeckName = requested,
+            FallbackRequestName = requested,
+            FallbackCard = Fixture.Card(providerMatches ? requested : "Front // Back"),
+        };
+
+        var prepared = await fixture.PrepareAsync("Pièce", "Candidate");
+
+        Assert.Equal(requested, Assert.Single(fixture.FallbackRequests));
+        Assert.Contains(prepared.Current.Deck.Library, card => card.Name == requested);
+        Assert.DoesNotContain(prepared.Current.Deck.Library, card => card.Name == "Front // Back");
+        var comboInput = Assert.Single(fixture.ComboRequests);
+        if (providerMatches)
+        {
+            Assert.Contains(comboInput, entry => entry.Name == requested);
+            Assert.DoesNotContain(prepared.Warnings, warning => warning.Contains(requested));
+        }
+        else
+        {
+            Assert.DoesNotContain(comboInput, entry => entry.Name == requested);
+            Assert.Contains($"Could not resolve '{requested}'. It counts as a blank draw.", prepared.Warnings);
+        }
+    }
+
+    [Fact]
+    public async Task PrepareAsync_FrontAliasesAndAccentedCompleteName_ResolveTheUniqueSplitCard()
+    {
+        var fixture = new Fixture();
+
+        var prepared = await fixture.PrepareAsync([[new("Pièce", "Front")], [new("Anchor", "Frönt")], [new("Island", "Frönt / Bäck")]]);
+
+        Assert.All(prepared.Variants, variant => Assert.Equal("Front // Back", Assert.Single(variant.Swaps).In));
+        Assert.Empty(fixture.FallbackRequests);
+    }
+
     private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup
     {
         private static readonly ScryfallCard[] Cards =
@@ -402,6 +498,7 @@ public sealed class GoldfishSwapServiceTests
         public bool IncludeUnknown { get; init; }
         public string? TwoFacedDeckName { get; init; }
         public string? DeckFallbackName { get; init; }
+        public string? FallbackRequestName { get; init; }
         public ScryfallCard? FallbackCard { get; init; }
         public string? CandidateCommanderStatus { get; init; }
         public List<string> FallbackRequests { get; } = [];
@@ -475,7 +572,7 @@ public sealed class GoldfishSwapServiceTests
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
         {
             FallbackRequests.Add(cardName);
-            return Task.FromResult(string.Equals(cardName, DeckFallbackName ?? FallbackCard?.Name, StringComparison.OrdinalIgnoreCase)
+            return Task.FromResult(string.Equals(cardName, FallbackRequestName ?? DeckFallbackName ?? FallbackCard?.Name, StringComparison.OrdinalIgnoreCase)
                 ? FallbackCard
                 : null);
         }

@@ -2,6 +2,7 @@ using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
 
 namespace DeckFlow.Web.Services.Goldfish;
@@ -16,7 +17,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
     internal async Task<(List<DeckCardEntry> Entries, List<(DeckEntry Entry, string OfficialName)> Known, List<string> Warnings,
         ScryfallCardNameIndex Index, IReadOnlyList<ScryfallCard> CollectionCards)> LoadAsync(
         string deckSource, string? commander, bool tableDeck, CancellationToken cancellationToken,
-        IReadOnlyList<DeckEntry>? candidates = null, List<ScryfallCard>? deckFallbacks = null)
+        IReadOnlyList<DeckEntry>? candidates = null, List<ScryfallCard>? deckFallbacks = null, bool exactCompleteNames = false)
     {
         if (string.IsNullOrWhiteSpace(deckSource))
         {
@@ -90,10 +91,16 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
         {
             bool isCommander = IsBoard(entry, "commander");
             index.TryResolve(entry.Name, entry.SetCode, entry.CollectorNumber, out var card);
+            if (exactCompleteNames && card is not null && !MatchesRequestedName(entry.Name, card.Name, allowProviderAlias: true))
+            {
+                card = null;
+            }
+
             if (card is null && !missing.Contains(entry.Name))
             {
                 var fallback = await SearchFallbackCardAsync(entry.Name, cancellationToken).ConfigureAwait(false);
-                if (fallback is not null)
+                if (fallback is not null
+                    && (!exactCompleteNames || MatchesRequestedName(entry.Name, fallback.Name, allowProviderAlias: true)))
                 {
                     card = ScryfallCardDataMapper.ToCardData(fallback);
                     index.Add(card);
@@ -134,6 +141,24 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
 
     internal Task<ScryfallCard?> SearchFallbackCardAsync(string name, CancellationToken cancellationToken) =>
         resolver.SearchFallbackCardAsync(name, cancellationToken);
+
+    internal static bool MatchesRequestedName(string requestedName, string candidateName, bool allowProviderAlias = false)
+    {
+        if (!requestedName.Contains("//", StringComparison.Ordinal) && !requestedName.Contains(" / ", StringComparison.Ordinal))
+        {
+            // Scryfall can return the official card for an alternate printing name.
+            return allowProviderAlias || CardNormalizer.EqualsIgnoringAccents(requestedName, candidateName);
+        }
+
+        // CardNormalizer compares front faces, so compare each face separately for a complete name.
+        var requestedFaces = SplitFaces(requestedName);
+        var candidateFaces = SplitFaces(candidateName);
+        return requestedFaces.Length == candidateFaces.Length
+            && requestedFaces.Zip(candidateFaces, CardNormalizer.EqualsIgnoringAccents).All(matches => matches);
+    }
+
+    private static string[] SplitFaces(string name) =>
+        name.Replace(" / ", "//", StringComparison.Ordinal).Split("//", StringSplitOptions.TrimEntries);
 
     private static bool IsBoard(DeckEntry entry, string board) =>
         string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase);

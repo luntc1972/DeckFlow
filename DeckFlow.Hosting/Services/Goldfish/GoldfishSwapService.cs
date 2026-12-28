@@ -21,7 +21,8 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             .Select(swap => CandidateEntry(swap.In.Trim())).ToArray();
         var deckFallbacks = new List<ScryfallCard>();
         var (entries, known, warnings, index, collectionCards) = await cardLoader
-            .LoadAsync(request.DeckSource, request.Commander, tableDeck: false, cancellationToken, candidates, deckFallbacks)
+            .LoadAsync(request.DeckSource, request.Commander, tableDeck: false, cancellationToken, candidates, deckFallbacks,
+                exactCompleteNames: true)
             .ConfigureAwait(false);
 
         var legalities = new Dictionary<string, IReadOnlyDictionary<string, string>?>(StringComparer.OrdinalIgnoreCase);
@@ -35,7 +36,8 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
 
         ScryfallCardData? Resolve(string name)
         {
-            if (index.TryResolve(name, out var card))
+            if (index.TryResolve(name, out var card) && card is not null
+                && GoldfishCardLoader.MatchesRequestedName(name, card.Name))
             {
                 return card;
             }
@@ -43,8 +45,9 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             // Use accent-insensitive aliases after exact and front-face matches.
             foreach (string lookupName in lookupNames)
             {
-                if (CardNormalizer.EqualsIgnoringAccents(name, lookupName)
-                    && index.TryResolve(lookupName, out card))
+                if (GoldfishCardLoader.MatchesRequestedName(name, lookupName)
+                    && index.TryResolve(lookupName, out card) && card is not null
+                    && GoldfishCardLoader.MatchesRequestedName(name, card.Name))
                 {
                     return card;
                 }
@@ -59,14 +62,15 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
 
         string ResolveDeckName(string name)
         {
-            if (index.TryResolve(name, out var card) && card is not null && deckNames.Contains(card.Name))
+            if (index.TryResolve(name, out var card) && card is not null && deckNames.Contains(card.Name)
+                && GoldfishCardLoader.MatchesRequestedName(name, card.Name))
             {
                 return card.Name;
             }
 
             foreach (string deckName in orderedDeckNames)
             {
-                if (CardNormalizer.EqualsIgnoringAccents(name, deckName))
+                if (GoldfishCardLoader.MatchesRequestedName(name, deckName))
                 {
                     return deckName;
                 }
@@ -106,7 +110,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                 if (incoming is null && !incomingFallbacks.TryGetValue(inName, out incoming))
                 {
                     var fallback = await cardLoader.SearchFallbackCardAsync(inName, cancellationToken).ConfigureAwait(false);
-                    if (fallback is not null)
+                    if (fallback is not null && GoldfishCardLoader.MatchesRequestedName(inName, fallback.Name, allowProviderAlias: true))
                     {
                         incoming = ScryfallCardDataMapper.ToCardData(fallback);
                         index.Add(incoming);

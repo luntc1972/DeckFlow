@@ -482,9 +482,22 @@ internal sealed class AgentCommandSession(
         return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow(), workflow);
     }
 
-    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null)
+    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role,
+        CancellationToken cancellationToken, string? against = null, string? swapInput = null, int? swapSeed = null)
     {
         request.RevisionId = revisionId;
+        bool swapTest = tool == AgentObservationSession.SwapTest;
+        if (swapTest && string.IsNullOrWhiteSpace(swapInput))
+        {
+            throw new AgentCommandException("Use --input with swap-test.", AgentErrorCode.InvalidRunInput);
+        }
+
+        if (!swapTest && (swapInput is not null || swapSeed is not null))
+        {
+            throw new AgentCommandException(swapInput is not null ? "--input is supported only for swap-test."
+                : "--seed is supported only for swap-test.", AgentErrorCode.InvalidRunInput);
+        }
+
         if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover
             or AgentObservationSession.Candidates or "spellbook" or AgentObservationSession.Goldfish)
             && !AgentObservationSession.IsDeckTool(tool))
@@ -502,7 +515,7 @@ internal sealed class AgentCommandSession(
         if (tool != AgentObservationSession.Discover && role is not null)
         {
             throw new AgentCommandException("--role is supported only for discover.",
-                tool == AgentObservationSession.Goldfish ? AgentErrorCode.InvalidRunInput : null);
+                tool == AgentObservationSession.Goldfish || swapTest ? AgentErrorCode.InvalidRunInput : null);
         }
 
         Guid? againstId = null;
@@ -518,7 +531,7 @@ internal sealed class AgentCommandSession(
         else if (against is not null)
         {
             throw new AgentCommandException("--against is supported only for compare and diff.",
-                tool == AgentObservationSession.Goldfish ? AgentErrorCode.InvalidRunInput : null);
+                tool == AgentObservationSession.Goldfish || swapTest ? AgentErrorCode.InvalidRunInput : null);
         }
 
         AgentGoldfishSettings? goldfishSettings = null;
@@ -557,6 +570,11 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("The observation requires the current stored revision.", AgentErrorCode.StaleRevision);
         }
 
+        if (swapTest)
+        {
+            AgentSwapTestPreflight.CheckRun(state);
+        }
+
         using var services = BuildServices();
         var store = services.GetRequiredService<AgentRunStore>();
         var revision = AgentCommandException.Require(store.ReadRevision(request.RunId!, revisionId));
@@ -571,6 +589,9 @@ internal sealed class AgentCommandSession(
             AgentCommandException.Require(CreateWorkflow(services, request, catalog)
                 .CheckAnalyzeGoldfishEligibility(request.RunId!, state, revision));
         }
+
+        var swapPlan = swapTest ? AgentSwapTestPreflight.Check(AgentCommandJson.Parse<AgentSwapTestInput>(
+            AgentCommandJson.ReadPreviewFile(_inputDir, swapInput!, "swap test"), "swap test"), state, revision, catalog) : null;
 
         var dir = _dataDir!;
         var observation = observationFactory?.Invoke(store, request.RunId!, dir).ForRevision(revisionId)
@@ -587,6 +608,12 @@ internal sealed class AgentCommandSession(
         {
             return AgentCommandException.Require(await observation.ObserveGoldfishAsync(
                 source, state, revision, goldfishSettings, cancellationToken));
+        }
+
+        if (swapPlan is not null)
+        {
+            return AgentCommandException.Require(await observation.ObserveSwapTestAsync(
+                source, swapPlan, revision, catalog, state.RunSpec.Mode, swapSeed ?? 1, cancellationToken));
         }
 
         var commanderNames = state.RunSpec.Commanders.OrderBy(commander => commander.Slot)

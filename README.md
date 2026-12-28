@@ -143,6 +143,20 @@ Swap confirmation always measures opponent win rate at normal pace. Delayed oppo
 Confirmed solo and normal-pace estimates use matched game outcomes and report paired confidence bounds.
 The primary verdict checks the full solo interval against a one-percentage-point tolerance.
 For matched replacement slots, solo confirmation also reports how many pairs accessed a swapped card by the tested turn.
+
+In an Analyze run or a Tune run with an incoming card pool, use
+`agent observe <run-id> <revision-id> swap-test --input swaps.json` to compare swaps against a saved revision.
+Put the file directly in `DECKFLOW_AGENT_INPUT_DIR` using the schema below. Each file can include up to 20 variants.
+
+```json
+{"variants":[{"swaps":[{"out":"Arcane Signet","in":"Esper Sentinel"}]}]}
+```
+
+The comparison uses the revision's commander and the run's protected cards and bracket. `--seed` defaults to 1.
+A full split-card name preserves both faces during lookup.
+The run must allow card names to Scryfall and Commander Spellbook. Each completed comparison is stored as
+evidence with the standalone swap-test measurements and verdict. Repeating a request resolves the current
+card and combo facts again and charges one observation.
 Exposure includes opening hands and cards reached through draws, explicit reveals, selected searches, or play from the top.
 The paired interval includes every confirmed game.
 In table goldfish, Swords to Plowshares gives the exiled creature’s controller life equal to its power at resolution.
