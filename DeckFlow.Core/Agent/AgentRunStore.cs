@@ -353,9 +353,18 @@ public sealed partial class AgentRunStore
     }
 
     /// <summary>Stores a revision and charges its acceptance if the expected base is still current.</summary>
-    public AgentRunStoreResult<AgentRunState> Apply(string runId, Guid expectedBaseRevisionId, AgentDeckRevision newRevision) =>
-        Update(runId, (runDirectory, state) =>
-            ApplyRevision(runDirectory, state, expectedBaseRevisionId, newRevision, _timeProvider.GetUtcNow()));
+    public AgentRunStoreResult<AgentRunState> Apply(string runId, Guid expectedBaseRevisionId, AgentDeckRevision newRevision)
+    {
+        string? diagnostic = null;
+        var result = Update(runId, (runDirectory, state) =>
+        {
+            EnsureAnalyzeOperationAvailable(state);
+            EnsureProposalDecisionAvailable(state,
+                FindProposalForRevision(runDirectory, state, newRevision.RevisionId), ref diagnostic);
+            return ApplyRevision(runDirectory, state, expectedBaseRevisionId, newRevision, _timeProvider.GetUtcNow());
+        });
+        return result with { Diagnostic = diagnostic };
+    }
 
     private AgentRunState ApplyRevision(
         string runDirectory, AgentRunState state, Guid expectedBaseRevisionId, AgentDeckRevision newRevision,
@@ -388,9 +397,13 @@ public sealed partial class AgentRunStore
     }
 
     /// <summary>Records a rejected preview without charging the run or advancing its current revision.</summary>
-    public AgentRunStoreResult<AgentRunState> Reject(string runId, Guid revisionId) =>
-        Update(runId, (_, state) =>
+    public AgentRunStoreResult<AgentRunState> Reject(string runId, Guid revisionId)
+    {
+        string? diagnostic = null;
+        var result = Update(runId, (runDirectory, state) =>
         {
+            EnsureProposalDecisionAvailable(state,
+                FindProposalForRevision(runDirectory, state, revisionId), ref diagnostic);
             if (revisionId == Guid.Empty)
             {
                 throw new StoreException(AgentErrorCode.InvalidRunInput);
@@ -398,6 +411,8 @@ public sealed partial class AgentRunStore
 
             return RecordDecision(state, AgentOperation.Reject, revisionId, _timeProvider.GetUtcNow());
         });
+        return result with { Diagnostic = diagnostic };
+    }
 
     /// <summary>Restores the current revision's base if the expected revision is still current.</summary>
     public AgentRunStoreResult<AgentRunState> Rollback(string runId, Guid expectedCurrentRevisionId) =>
@@ -667,7 +682,7 @@ public sealed partial class AgentRunStore
 
     private static AgentRunState RecordDecision(
         AgentRunState state, AgentOperation operation, Guid revisionId, DateTimeOffset now,
-        string? rationale = null, IReadOnlyList<string>? evidenceHashes = null)
+        string? rationale = null, IReadOnlyList<string>? evidenceHashes = null, AgentErrorCode? refusalCode = null)
     {
         var decision = new AgentRunDecision
         {
@@ -676,6 +691,7 @@ public sealed partial class AgentRunStore
             CurrentRevisionId = state.CurrentRevisionId,
             RecordedAt = now,
             Rationale = rationale,
+            RefusalCode = refusalCode,
             EvidenceHashes = evidenceHashes ?? [],
         };
         return state with { Decisions = [.. state.Decisions, decision] };

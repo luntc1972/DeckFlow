@@ -48,7 +48,7 @@ public sealed class AgentRevisionTests
     }
 
     [Fact]
-    public void Apply_StalePreview_Rejects()
+    public void Apply_StalePreview_RefusesWithoutDecision()
     {
         using var run = new Fixture(Deck(102, Card(First), Card(Second)));
         var winner = run.Preview(removes: [Card(First)]);
@@ -58,12 +58,12 @@ public sealed class AgentRevisionTests
 
         var result = run.Workflow.Apply(run.RunId, stale.Id);
         Assert.Equal(AgentErrorCode.StaleRevision, result.Error);
-        Assert.Contains("base is no longer", result.Diagnostic!);
+        Assert.Equal("The preview's base is no longer the current revision.", result.Diagnostic);
         var decision = run.State.Decisions[^1];
-        Assert.Equal(AgentOperation.Reject, decision.Operation);
-        Assert.Equal(stale.Candidate.Revision.RevisionId, decision.RevisionId);
+        Assert.Single(run.State.Decisions);
+        Assert.Equal(AgentOperation.Apply, decision.Operation);
+        Assert.Equal(winner.Candidate.Revision.RevisionId, decision.RevisionId);
         Assert.Single(decision.EvidenceHashes);
-        Assert.Contains("base is no longer", decision.Rationale!);
         Assert.Equal(1, run.State.GetChargedCost().AcceptedRevisions);
     }
 
@@ -79,6 +79,20 @@ public sealed class AgentRevisionTests
         Assert.Contains("Observation is missing", blocked.Diagnostic!);
         Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);
 
+        var evaluated = run.Evaluate(preview, 40, 60);
+        Assert.Equal(AgentEvaluationDecision.Accepted, evaluated.Evaluation.Decision);
+        Assert.Equal(AgentErrorCode.ProposalAlreadyDecided, run.Workflow.Apply(run.RunId, evaluated.Id).Error);
+        Assert.Equal(AgentOperation.Reject, Assert.Single(run.State.Decisions).Operation);
+        Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+    }
+
+    /// <summary>Evidence supplied before the only decision permits acceptance.</summary>
+    [Fact]
+    public void Apply_EvidenceSuppliedBeforeDecision_Applies()
+    {
+        using var run = new Fixture(Deck(100, Card(First)), AgentMode.Tune, goals: [Castability()]);
+        var preview = run.Preview(adds: [Card(Second)], removes: [Card(First)]);
         var evaluated = run.Evaluate(preview, 40, 60);
         Assert.Equal(AgentEvaluationDecision.Accepted, evaluated.Evaluation.Decision);
         Assert.Equal(evaluated.Candidate.Revision.RevisionId, run.Apply(evaluated).CurrentRevisionId);
@@ -248,7 +262,7 @@ public sealed class AgentRevisionTests
     }
 
     [Fact]
-    public void Apply_ConformRecomputedFromParentAfterRollback()
+    public void Apply_ConformRecomputedAfterRollback_RefusesSecondApply()
     {
         using var run = new Fixture(Deck(102, Card(First)), constraints: new AgentConstraints { ProhibitedCards = [First] });
         var repaired = run.Preview(removes: [Card(First)]);
@@ -262,7 +276,11 @@ public sealed class AgentRevisionTests
 
         var retry = run.Preview(removes: [Card(First)]);
         Assert.Equal(repaired.Id, retry.Id);
-        Assert.Equal(repaired.Candidate.Revision.RevisionId, run.Apply(retry).CurrentRevisionId);
+        Assert.Empty(retry.Candidate.Validation.Failures);
+        var decisionCount = run.State.Decisions.Count;
+        Assert.Equal(AgentErrorCode.ProposalAlreadyDecided, run.Workflow.Apply(run.RunId, retry.Id).Error);
+        Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);
+        Assert.Equal(decisionCount, run.State.Decisions.Count);
         Assert.Equal(2, run.State.GetChargedCost().Proposals);
     }
 

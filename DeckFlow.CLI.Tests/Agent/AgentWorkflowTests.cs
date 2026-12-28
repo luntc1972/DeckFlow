@@ -224,10 +224,11 @@ public sealed class AgentWorkflowTests
         var converter = Card(Id(1));
         var standaloneDraw = Card(Id(2));
         var replacement = Card(Id(3));
-        using var run = new AgentWorkflowFixture(Request(AgentMode.Tune, Deck(100, converter, standaloneDraw, Card(Id(4)), Card(Id(5)))) with
+        var request = Request(AgentMode.Tune, Deck(100, converter, standaloneDraw, Card(Id(4)), Card(Id(5)))) with
         {
             Goals = [ConversionGoal() with { MinimumImprovement = 1 }]
-        });
+        };
+        using var run = new AgentWorkflowFixture(request);
         var rationale = "The deck already draws heavily. Replace a strong standalone draw spell with a resource converter. "
             + new string('x', AgentUntrustedText.MaxLength);
         var preview = run.Preview([replacement], [standaloneDraw], rationale);
@@ -240,7 +241,10 @@ public sealed class AgentWorkflowTests
         Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);
         Assert.Equal(AgentErrorCode.NoEligibleRevision, run.Workflow.Finish(run.RunId).Error);
 
-        var improved = run.Evaluate(preview, run.Measure(before, 1), run.Measure(after, 2));
+        using var rejectedRun = new AgentWorkflowFixture(request);
+        var rejectedPreview = rejectedRun.Preview([replacement], [standaloneDraw], rationale);
+        var improved = rejectedRun.Evaluate(rejectedPreview,
+            rejectedRun.Measure(rejectedPreview.Baseline.Revision, 1), rejectedRun.Measure(rejectedPreview.Candidate.Revision, 2));
         Assert.Equal(unchanged.Id, improved.Id);
         Assert.Equal(unchanged.Changes, improved.Changes);
         Assert.Equal(AgentEvaluationDecision.Accepted, improved.Evaluation.Decision);
@@ -248,15 +252,19 @@ public sealed class AgentWorkflowTests
         Assert.Equal(AgentGoalEvaluationStatus.Improved, goal.Status);
         Assert.Equal(1m, goal.Measurement!.Before);
         Assert.Equal(2m, goal.Measurement.After);
-        Value(run.Workflow.Reject(run.RunId, improved.Id, "Hold for a second review."));
-        var pendingOutcome = run.Outcome();
+        Value(rejectedRun.Workflow.Reject(rejectedRun.RunId, improved.Id, "Hold for a second review."));
+        var pendingOutcome = rejectedRun.Outcome();
         Assert.False(pendingOutcome.IsFinalized);
         Assert.Null(pendingOutcome.StoppingReason);
         Assert.Empty(pendingOutcome.AppliedRevisions);
-        run.Apply(improved);
+        using var acceptedRun = new AgentWorkflowFixture(request);
+        var acceptedPreview = acceptedRun.Preview([replacement], [standaloneDraw], rationale);
+        var accepted = acceptedRun.Evaluate(acceptedPreview,
+            acceptedRun.Measure(acceptedPreview.Baseline.Revision, 1), acceptedRun.Measure(acceptedPreview.Candidate.Revision, 2));
+        acceptedRun.Apply(accepted);
 
-        Assert.Equal(after.RevisionId, run.Finish().SelectedRevisionId);
-        var outcome = run.Outcome();
+        Assert.Equal(accepted.Candidate.Revision.RevisionId, acceptedRun.Finish().SelectedRevisionId);
+        var outcome = acceptedRun.Outcome();
         var applied = Assert.Single(outcome.AppliedRevisions);
         Assert.Equal(replacement, Assert.Single(applied.Adds));
         var removal = Assert.Single(applied.Removes);

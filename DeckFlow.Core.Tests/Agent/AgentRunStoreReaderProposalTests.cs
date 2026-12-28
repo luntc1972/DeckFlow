@@ -103,10 +103,11 @@ public sealed class AgentRunStoreReaderProposalTests
         using var run = new AgentRunReaderFixture(Deck(101, Card(First)));
         var preview = run.Preview(removes: [Card(First)]);
         var applied = run.Apply(preview);
-        var rejected = run.Reject(preview.Id, "Reconsidered.");
+        var rejected = run.TryReject(preview.Id, "Reconsidered.");
         Assert.Equal(AgentOperation.Apply, applied.Decisions[^1].Operation);
-        Assert.Equal(AgentOperation.Reject, rejected.Decisions[^1].Operation);
-        Assert.Equal(applied.Decisions[^1].RevisionId, rejected.Decisions[^1].RevisionId);
+        Assert.Equal(AgentErrorCode.ProposalAlreadyDecided, rejected.Error);
+        Assert.Single(run.State.Decisions);
+        Assert.Equal(applied.Decisions[^1].RevisionId, run.State.Decisions[^1].RevisionId);
 
         var stored = Assert.Single(Ok(run.CreateReader().ReadProposals(run.RunGuid)));
 

@@ -32,7 +32,9 @@ public sealed class AgentCliErrorTextTests
     public void Sentence_AllCodesAndOutcomes_ReturnsStudioText()
     {
         var codes = Enum.GetValues<AgentErrorCode>();
-        Assert.Equal(53, codes.Length);
+        Assert.Equal(54, codes.Length);
+        Assert.Equal("This proposal already has a decision.",
+            AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided));
         var outcomes = Enum.GetValues<AgentWorkbenchOutcome>();
         foreach (var outcome in outcomes)
         {

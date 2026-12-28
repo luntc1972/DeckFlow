@@ -336,7 +336,7 @@ public sealed class AgentPackageEvidenceWriteTests
     }
 
     [Fact]
-    public void Apply_PreviouslyRejectedPackageCompletion_ReassessesAndKeepsRejectArtifact()
+    public void Apply_PreviouslyRejectedPackageCompletion_RefusesAndKeepsRejectArtifact()
     {
         using var fixture = new Fixture(AgentMode.Tune, preAttachmentArtifact: true, completePackage: true);
         const string oldReason = "No measured improvement or supported qualitative benefit was found.";
@@ -347,19 +347,39 @@ public sealed class AgentPackageEvidenceWriteTests
         var rejectedHash = Assert.Single(rejected.EvidenceHashes);
         Assert.Equal(fixture.State.RevisionPreviews[fixture.Preview.Id], rejectedHash);
 
-        var applied = fixture.Apply(fixture.Preview.Id);
+        var rejectedBytes = File.ReadAllBytes(AgentRunStore.BlobPath(fixture.RunDirectory, rejectedHash));
+        var result = fixture.Workflow.Apply(fixture.RunId, fixture.Preview.Id);
 
-        Assert.Equal(AgentEvaluationDecision.Accepted, applied.Evaluation.Decision);
-        Assert.Contains($"Required package '{Fixture.PackageId}'", applied.Evaluation.Reason);
-        Assert.Equal(fixture.Preview.Candidate.Revision.RevisionId, fixture.State.CurrentRevisionId);
+        Assert.Equal(AgentErrorCode.ProposalAlreadyDecided, result.Error);
+        Assert.Single(fixture.State.Decisions);
+        Assert.Equal(fixture.Preview.Baseline.Revision.RevisionId, fixture.State.CurrentRevisionId);
         Assert.Equal(JsonSerializer.Serialize(rejected), JsonSerializer.Serialize(
             Assert.Single(fixture.State.Decisions, decision => decision.Operation == AgentOperation.Reject)));
         var rejectedArtifact = AgentRunStore.LoadRevisionArtifact<AgentRevisionPreview>(fixture.RunDirectory, rejectedHash);
         Assert.Equal(JsonSerializer.Serialize(fixture.Preview), JsonSerializer.Serialize(rejectedArtifact));
-        Assert.NotEqual(rejectedHash, fixture.State.RevisionPreviews[fixture.Preview.Id]);
+        Assert.Equal(rejectedHash, fixture.State.RevisionPreviews[fixture.Preview.Id]);
+        Assert.Equal(rejectedBytes, File.ReadAllBytes(AgentRunStore.BlobPath(fixture.RunDirectory, rejectedHash)));
         Assert.Equal(fixture.Preview.Id, fixture.Stored.Id);
-        Assert.Equal(AgentEvaluationDecision.Accepted, fixture.Stored.Evaluation.Decision);
+        Assert.Equal(AgentEvaluationDecision.ExplorationOnly, fixture.Stored.Evaluation.Decision);
+        Assert.Equal(oldReason, fixture.Stored.Evaluation.Reason);
+    }
+
+    /// <summary>Undecided package completion is reassessed before its first decision.</summary>
+    [Fact]
+    public void Apply_UndecidedPackageCompletion_ReassessesBeforeDecision()
+    {
+        using var fixture = new Fixture(AgentMode.Tune, preAttachmentArtifact: true, completePackage: true);
+        Assert.Equal(AgentEvaluationDecision.ExplorationOnly, fixture.Preview.Evaluation.Decision);
+        var beforeHash = fixture.State.RevisionPreviews[fixture.Preview.Id];
+        var applied = fixture.Apply(fixture.Preview.Id);
+        Assert.Equal(AgentEvaluationDecision.Accepted, applied.Evaluation.Decision);
+        Assert.Contains($"Required package '{Fixture.PackageId}'", applied.Evaluation.Reason);
+        Assert.Equal(fixture.Preview.Candidate.Revision.RevisionId, fixture.State.CurrentRevisionId);
         Assert.Equal(applied.Evaluation.Reason, fixture.Stored.Evaluation.Reason);
+        Assert.Equal(AgentEvaluationDecision.Accepted, fixture.Stored.Evaluation.Decision);
+        Assert.Equal(fixture.Preview.Id, fixture.Stored.Id);
+        Assert.NotEqual(beforeHash, fixture.State.RevisionPreviews[fixture.Preview.Id]);
+        Assert.Single(fixture.State.Decisions);
     }
 
     [Fact]

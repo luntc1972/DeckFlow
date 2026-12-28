@@ -350,7 +350,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status);
     }
 
-    /// <summary>Keeps the rejected decision when a refresh captured the proposal after its base changed.</summary>
+    /// <summary>Keeps the rejected decision when a refresh captured the proposal before a rollback restored its base.</summary>
     [Fact]
     public async Task Refresh_OlderReadReportsSupersededAfterAReject_KeepsRejected()
     {
@@ -364,6 +364,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         agent.RejectOverride = (request, context, _) =>
         {
             Assert.Equal(preview.Id, request.PreviewId.Value);
+            Assert.Equal(preview.Changes.BaseRevisionId, run.Rollback().CurrentRevisionId);
             run.Reject(preview.Id, request.Rationale);
             return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected"));
         };
@@ -631,17 +632,19 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
     public async Task Accept_RefusedWithStoredRejection_ShowsTheRejection()
     {
         using var run = CreateRun(withGoal: true);
-        var first = Evaluate(run, Swap(run, Second));
+        var preview = Evaluate(run, Swap(run, Second));
         var agent = Connect(run);
         var displayed = await LoadAsync(run);
-        AgentRevisionPreview? sibling = null;
         agent.ApplyOverride = (_, id, context, _) =>
         {
-            Assert.Equal(first.Id, id.Value);
-            run.AdvanceClock();
-            sibling = Evaluate(run, Swap(run, Third));
-            run.Apply(sibling);
-            Assert.Equal(AgentErrorCode.StaleRevision, run.TryApply(first).Error);
+            Assert.Equal(preview.Id, id.Value);
+            var deadline = run.State.RunSpec.Authorization.Budget.Deadline;
+            for (var time = run.Initial.CreatedAt; time < deadline; time = time.AddSeconds(1))
+            {
+                run.AdvanceClock();
+            }
+
+            Assert.Equal(AgentErrorCode.DeadlineExpired, run.TryApply(preview).Error);
             QueueStatus(run);
             return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Refused"));
         };
@@ -649,14 +652,15 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.Equal("Refused", await Coordinator.AcceptAsync(displayed));
 
         var snapshot = Snapshot(run);
-        Assert.Equal(AgentStoredProposalStatus.Rejected, Assert.Single(snapshot.Proposals, proposal => proposal.PreviewId == first.Id).Status);
-        Assert.Equal(AgentStoredProposalStatus.Applied, Assert.Single(snapshot.Proposals,
-            proposal => proposal.PreviewId == Assert.IsType<AgentRevisionPreview>(sibling).Id).Status);
+        var displayedProposal = Assert.Single(snapshot.Proposals);
+        Assert.Equal(preview.Id, displayedProposal.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, displayedProposal.Status);
         var stored = Assert.IsAssignableFrom<IReadOnlyList<AgentStoredProposal>>(Reader.ReadProposals(run.RunGuid).Value);
-        var rejected = Assert.Single(stored, proposal => proposal.Preview.Id == first.Id);
-        Assert.Equal("The preview's base is no longer the current revision.", rejected.Decision?.Rationale);
-        var source = Assert.IsType<AgentProposalSource>(Coordinator.GetProposalSource(snapshot.Run.RunId, first.Id));
-        Assert.Equal("The preview's base is no longer the current revision.", source.Decision?.Rationale);
+        var rejected = Assert.Single(stored, proposal => proposal.Preview.Id == preview.Id);
+        Assert.Equal(AgentErrorCode.DeadlineExpired, rejected.Decision?.RefusalCode);
+        Assert.Equal("The sealed deadline has expired.", rejected.Decision?.Rationale);
+        var source = Assert.IsType<AgentProposalSource>(Coordinator.GetProposalSource(snapshot.Run.RunId, preview.Id));
+        Assert.Equal(rejected.Decision?.Rationale, source.Decision?.Rationale);
         AssertDecisionsDisabled(snapshot);
     }
 

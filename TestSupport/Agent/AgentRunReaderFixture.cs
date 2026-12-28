@@ -115,7 +115,12 @@ internal sealed class AgentRunReaderFixture : IDisposable
 
     internal AgentRunStoreResult<AgentRunState> TryApply(AgentRevisionPreview preview) => _workflow.Apply(RunId, preview.Id);
 
-    internal AgentRunState Reject(string previewId, string rationale) => Value(_workflow.Reject(RunId, previewId, rationale));
+    internal AgentRunState Reject(string previewId, string rationale) => Value(TryReject(previewId, rationale));
+
+    internal AgentRunStoreResult<AgentRunState> TryReject(string previewId, string rationale) =>
+        _workflow.Reject(RunId, previewId, rationale);
+
+    internal AgentRunStore Store => _store;
 
     internal AgentRunFinalization Finish() => Value(_workflow.Finish(RunId));
 

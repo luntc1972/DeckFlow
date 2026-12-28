@@ -162,5 +162,8 @@ public enum AgentErrorCode
     UnresolvedCards = 51,
 
     /// <summary>The deck does not have one or two commanders.</summary>
-    InvalidDeck = 52
+    InvalidDeck = 52,
+
+    /// <summary>The proposal already has a recorded decision.</summary>
+    ProposalAlreadyDecided = 53
 }

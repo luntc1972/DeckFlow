@@ -18,6 +18,9 @@ public sealed record AgentRunDecision
     /// <summary>Gets the rationale recorded for the transition.</summary>
     public string? Rationale { get; init; }
 
+    /// <summary>Gets the error code when the store itself recorded a rejection.</summary>
+    public AgentErrorCode? RefusalCode { get; init; }
+
     /// <summary>Gets the hashes of immutable evidence used in the decision.</summary>
     public IReadOnlyList<string> EvidenceHashes { get; init; } = [];
 
@@ -29,6 +32,7 @@ public sealed record AgentRunDecision
         CurrentRevisionId == other.CurrentRevisionId &&
         RecordedAt == other.RecordedAt &&
         Rationale == other.Rationale &&
+        RefusalCode == other.RefusalCode &&
         EvidenceHashes.SequenceEqual(other.EvidenceHashes, StringComparer.Ordinal);
 
     /// <inheritdoc/>
@@ -40,6 +44,7 @@ public sealed record AgentRunDecision
         hash.Add(CurrentRevisionId);
         hash.Add(RecordedAt);
         hash.Add(Rationale);
+        hash.Add(RefusalCode);
         foreach (var evidenceHash in EvidenceHashes)
         {
             hash.Add(evidenceHash, StringComparer.Ordinal);

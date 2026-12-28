@@ -81,6 +81,32 @@ public sealed class AgentAnalyzeTests
         Assert.Null(after.Finalization);
     }
 
+    /// <summary>A chained proposal still permits its first rejection.</summary>
+    [Fact]
+    public void Analyze_RejectProposalOnOtherVersion_RecordsReject()
+    {
+        using var run = new AgentWorkflowFixture(Request(AgentMode.Analyze, Deck(100)));
+        var first = run.Preview([Card(Id(1))], [Card(Island)]);
+        var second = Value(run.ProposeFrom(first.Candidate.Revision.RevisionId, [Card(Id(2))], [Card(Island)]));
+        Assert.NotEqual(run.State.CurrentRevisionId, second.Changes.BaseRevisionId);
+        var rejected = Value(run.Workflow.Reject(run.RunId, second.Id, "Keep the first version."));
+        Assert.Equal(second.Candidate.Revision.RevisionId, Assert.Single(rejected.Decisions).RevisionId);
+        Assert.Equal(AgentOperation.Reject, rejected.Decisions[0].Operation);
+    }
+
+    /// <summary>Analyze proposals also accept only one decision.</summary>
+    [Fact]
+    public void Analyze_SecondReject_RefusesWithoutDecision()
+    {
+        using var run = new AgentWorkflowFixture(Request(AgentMode.Analyze, Deck(100)));
+        var preview = run.Preview([Card(Id(1))], [Card(Island)]);
+        Value(run.Workflow.Reject(run.RunId, preview.Id, "First reason."));
+        var before = File.ReadAllBytes(run.StatePath);
+        Assert.Equal(AgentErrorCode.ProposalAlreadyDecided, run.Workflow.Reject(run.RunId, preview.Id, "Second reason.").Error);
+        Assert.Equal(before, File.ReadAllBytes(run.StatePath));
+        Assert.Equal("First reason.", Assert.Single(run.State.Decisions).Rationale);
+    }
+
     /// <summary>Analyze records a candidate's parent and depth when the base is already a preview.</summary>
     [Fact]
     public void Analyze_PreviewFromPreview_RecordsLineage()

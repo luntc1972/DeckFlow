@@ -51,7 +51,7 @@ public sealed partial class AgentRunStore
                 reason = rejection == AgentErrorCode.DeadlineExpired
                     ? "The sealed deadline has expired."
                     : evaluation.Reason;
-                return RecordDecision(next, AgentOperation.Reject, targetId, now, reason, [hash]);
+                return RecordDecision(next, AgentOperation.Reject, targetId, now, reason, [hash], refusalCode: rejection);
             }
 
             rollback = new AgentRevisionRollback { Revision = target, Evaluation = evaluation };

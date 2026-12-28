@@ -43,6 +43,7 @@ internal static class AgentCliErrorText
         AgentErrorCode.RunStorageFailure => "The agent could not access its run storage.",
         AgentErrorCode.BudgetExhausted => "The agent run has used its budget.",
         AgentErrorCode.DeadlineExpired => "The agent run reached its deadline.",
+        AgentErrorCode.ProposalAlreadyDecided => "This proposal already has a decision.",
         AgentErrorCode.StaleRevision => "The agent run changed before this request could be applied.",
         AgentErrorCode.RunFinalized => "This agent run has already been finalized.",
         AgentErrorCode.RevisionNotFound => "The requested agent revision could not be found.",

@@ -249,41 +249,48 @@ public sealed class AgentConstructionWorkflowTests
     public void Build_FinalBatch_ValidatesFinalRequirements()
     {
         var packageCard = Card(Id(1));
-        using var run = new AgentWorkflowFixture(BuildRequest() with
+        foreach (var supplyEvidence in new[] { false, true })
         {
-            ApprovedPool = [Card(Island, 99), packageCard],
-            Constraints = new AgentConstraints
+            using var run = new AgentWorkflowFixture(BuildRequest() with
             {
-                RequiredPackages = [new AgentRequiredPackage { Id = "required-card", Cards = [packageCard] }]
-            },
-            Goals = [RoleGoal()]
-        });
+                ApprovedPool = [Card(Island, 99), packageCard],
+                Constraints = new AgentConstraints
+                {
+                    RequiredPackages = [new AgentRequiredPackage { Id = "required-card", Cards = [packageCard] }]
+                },
+                Goals = [RoleGoal()]
+            });
 
-        var first = run.Preview([Card(Island, 25)], []);
-        first = run.Evaluate(first, run.Measure(first.Baseline.Revision, 4), run.Measure(first.Candidate.Revision, 3));
-        run.Apply(first);
-        var second = run.Preview([Card(Island, 25)], []);
-        second = run.Evaluate(second, run.Measure(second.Baseline.Revision, 3), run.Measure(second.Candidate.Revision, 1));
-        Assert.Equal(AgentEvaluationDecision.Accepted, second.Evaluation.Decision);
-        Assert.Empty(second.Evaluation.Goals);
-        run.Apply(second);
-        run.Apply(run.Preview([Card(Island, 25)], []));
+            var first = run.Preview([Card(Island, 25)], []);
+            first = run.Evaluate(first, run.Measure(first.Baseline.Revision, 4), run.Measure(first.Candidate.Revision, 3));
+            run.Apply(first);
+            var second = run.Preview([Card(Island, 25)], []);
+            second = run.Evaluate(second, run.Measure(second.Baseline.Revision, 3), run.Measure(second.Candidate.Revision, 1));
+            Assert.Equal(AgentEvaluationDecision.Accepted, second.Evaluation.Decision);
+            Assert.Empty(second.Evaluation.Goals);
+            run.Apply(second);
+            run.Apply(run.Preview([Card(Island, 25)], []));
 
-        var missingPackage = run.Preview([Card(Island, 24)], []);
-        Assert.Equal(AgentEvaluationDecision.Rejected, missingPackage.Evaluation.Decision);
-        Assert.Contains(missingPackage.Evaluation.Gates, gate =>
-            gate.ValidationReason == AgentDeckValidationReason.RequiredPackage
-            && gate.Status == AgentEvaluationGateStatus.Failed);
-        Assert.NotNull(run.Workflow.Apply(run.RunId, missingPackage.Id).Error);
+            var missingPackage = run.Preview([Card(Island, 24)], []);
+            Assert.Equal(AgentEvaluationDecision.Rejected, missingPackage.Evaluation.Decision);
+            Assert.Contains(missingPackage.Evaluation.Gates, gate =>
+                gate.ValidationReason == AgentDeckValidationReason.RequiredPackage
+                && gate.Status == AgentEvaluationGateStatus.Failed);
+            Assert.NotNull(run.Workflow.Apply(run.RunId, missingPackage.Id).Error);
 
-        var candidate = run.Preview([Card(Island, 23), packageCard], []);
-        candidate = run.Evaluate(candidate, null, run.Measure(candidate.Candidate.Revision, 1));
-        Assert.Equal(AgentErrorCode.RevisionRejected, run.Workflow.Apply(run.RunId, candidate.Id).Error);
+            var candidate = run.Preview([Card(Island, 23), packageCard], []);
+            candidate = run.Evaluate(candidate, null, run.Measure(candidate.Candidate.Revision, 1));
+            if (!supplyEvidence)
+            {
+                Assert.Equal(AgentErrorCode.RevisionRejected, run.Workflow.Apply(run.RunId, candidate.Id).Error);
+                continue;
+            }
 
-        candidate = run.Evaluate(candidate, run.Measure(candidate.Baseline.Revision, 4), run.Measure(candidate.Candidate.Revision, 2));
-        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, candidate.Evaluation.StoppingReason);
-        run.Apply(candidate);
-        Assert.Equal(run.State.CurrentRevisionId, run.Finish().SelectedRevisionId);
+            candidate = run.Evaluate(candidate, run.Measure(candidate.Baseline.Revision, 4), run.Measure(candidate.Candidate.Revision, 2));
+            Assert.Equal(AgentEvaluationStoppingReason.Satisfied, candidate.Evaluation.StoppingReason);
+            run.Apply(candidate);
+            Assert.Equal(run.State.CurrentRevisionId, run.Finish().SelectedRevisionId);
+        }
     }
 
     /// <summary>Reports unknown final goal evidence while retaining the applied draft.</summary>

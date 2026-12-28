@@ -145,6 +145,7 @@ public sealed partial class AgentRunStore
                 EnsureAnalyzeOperationAvailable(state);
             }
             var preview = LoadRevisionPreview(runDirectory, state, previewId);
+            EnsureProposalDecisionAvailable(state, preview, ref rejectionReason);
             var now = RevisionTime;
             var revision = preview.Candidate.Revision;
             var hash = state.RevisionPreviews[previewId];
@@ -152,7 +153,6 @@ public sealed partial class AgentRunStore
             {
                 try
                 {
-                    EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
                     preview = ResolvePreviewPackageEvidence(runDirectory, state, preview, preview);
 
                     preview = assess(state, preview);
@@ -172,22 +172,56 @@ public sealed partial class AgentRunStore
                     }
                     rejectionReason = preview.Evaluation.Reason;
                 }
-                catch (StoreException exception) when (exception.Error is AgentErrorCode.StaleRevision
-                    or AgentErrorCode.DeadlineExpired or AgentErrorCode.BudgetExhausted or AgentErrorCode.InvalidRunInput)
+                catch (StoreException exception) when (exception.Error is AgentErrorCode.DeadlineExpired
+                    or AgentErrorCode.BudgetExhausted or AgentErrorCode.InvalidRunInput)
                 {
                     rejection = exception.Error;
-                    rejectionReason = rejection == AgentErrorCode.StaleRevision
-                        ? "The preview's base is no longer the current revision."
-                        : $"Apply failed with {rejection}.";
+                    rejectionReason = $"Apply failed with {rejection}.";
                 }
             }
 
             return RecordDecision(state, AgentOperation.Reject, revision.RevisionId, now,
-                rejectionReason ?? rationale ?? preview.Evaluation.Reason, [hash]);
+                rejectionReason ?? rationale ?? preview.Evaluation.Reason, [hash], refusalCode: rejection);
         });
         return result.Error is null && rejection is { } code
             ? AgentRunStoreResult<AgentRunState>.Failure(code) with { Diagnostic = rejectionReason }
-            : result;
+            : result with { Diagnostic = rejectionReason };
+    }
+
+    private static void EnsureProposalDecisionAvailable(
+        AgentRunState state, AgentRevisionPreview? preview, ref string? diagnostic)
+    {
+        if (preview is null)
+        {
+            return;
+        }
+
+        var (_, decision) = AgentProposalStatusRule.Status(
+            state, preview.Changes.BaseRevisionId, preview.Candidate.Revision.RevisionId);
+        if (decision is not null)
+        {
+            throw new StoreException(AgentErrorCode.ProposalAlreadyDecided);
+        }
+
+        if (state.RunSpec.Mode != AgentMode.Analyze && preview.Changes.BaseRevisionId != state.CurrentRevisionId)
+        {
+            diagnostic = "The preview's base is no longer the current revision.";
+            throw new StoreException(AgentErrorCode.StaleRevision);
+        }
+    }
+
+    private static AgentRevisionPreview? FindProposalForRevision(string runDirectory, AgentRunState state, Guid revisionId)
+    {
+        // A missing preview index is empty; every indexed preview must be complete before a direct decision.
+        var indexed = state with { RevisionPreviews = state.RevisionPreviews ?? new Dictionary<string, string>() };
+        return AgentStoredProposalProjector.Project(indexed, hash =>
+        {
+            if (string.IsNullOrEmpty(hash))
+            {
+                throw new StoreException(AgentErrorCode.StateCorrupt);
+            }
+            return LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash);
+        }).FirstOrDefault(proposal => proposal.Preview.Candidate.Revision.RevisionId == revisionId)?.Preview;
     }
 
     internal AgentRunStoreResult<AgentRevisionPreview?> ReadAppliedPreview(string runId, Guid revisionId) =>
