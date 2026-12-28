@@ -21,6 +21,9 @@ public interface IManabaseRunRequest
     /// <summary>Inclusive turn deadline for a first commander cast.</summary>
     int? CommanderByTurn => null;
 
+    /// <summary>Optional answer to keep available after the first commander cast.</summary>
+    string? HoldAnswerName => null;
+
     /// <summary>Optional reduced or alternative cost overrides, one per line as <c>Card Name: cost</c>.</summary>
     string CostOverridesText { get; }
 

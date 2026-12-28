@@ -31,6 +31,10 @@ public sealed record CommanderDeadlineResult(
     int NaturalCardsSeen,
     double NaturalSourceDrawPercent)
 {
+    /// <summary>Optional outcome for keeping a named answer available after the first commander cast.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CommanderAnswerHoldResult? AnswerHold { get; init; }
+
     /// <summary>Percentage of simulated games where the commander could be cast by the deadline.</summary>
     public double PlayablePercent => 100.0 * CastTrials / Trials;
 }

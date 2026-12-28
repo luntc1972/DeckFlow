@@ -190,6 +190,8 @@ public sealed class ManabaseToolTests
         var goal = json.RootElement.GetProperty("data").GetProperty("report").GetProperty("commanderDeadlines")[0];
         Assert.Equal(53, goal.GetProperty("playablePercent").GetDouble());
         Assert.Equal(16, goal.GetProperty("colorShortTrials").GetInt32());
+        Assert.False(goal.TryGetProperty("answerHold", out _));
+        Assert.Null(Assert.IsType<ManabaseRunRequest>(fixture.Request).HoldAnswerName);
         var packet = json.RootElement.GetProperty("packet").GetString();
         Assert.Contains("swap packet", packet);
         Assert.Contains("Atraxa by turn 4", packet);
@@ -224,6 +226,54 @@ public sealed class ManabaseToolTests
         Assert.Equal(0, fixture.Calls);
         using var json = fixture.Json();
         Assert.Contains("positive turn", json.RootElement.GetProperty("error").GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Manabase_HoldAnswer_MapsRequestAndReportsUnscoredBounds()
+    {
+        using var fixture = new ManabaseFixture
+        {
+            Analysis = Analysis() with
+            {
+                Report = new ManabaseReport
+                {
+                    ActualLands = 32,
+                    TargetLands = 34,
+                    ColorFindings = [],
+                    Summary = "summary",
+                    CommanderDeadlines =
+                    [
+                        new CommanderDeadlineResult("Atraxa", 4, 100, 53, 31, 16, 99, 32, 4, 1, true, 31, 11, 95)
+                        {
+                            AnswerHold = new CommanderAnswerHoldResult("Swan Song", 100, 47, 12, 25, 9, 6, 1, null),
+                        },
+                    ],
+                },
+            },
+        };
+
+        Assert.Equal(0, await fixture.InvokeAsync("--deck - --commander-by-turn 4 --hold-answer \"Swan Song\""));
+        Assert.Equal("Swan Song", Assert.IsType<ManabaseRunRequest>(fixture.Request).HoldAnswerName);
+        using var json = fixture.Json();
+        var hold = json.RootElement.GetProperty("data").GetProperty("report").GetProperty("commanderDeadlines")[0]
+            .GetProperty("answerHold");
+        Assert.Equal(7, hold.GetProperty("unscoredTrials").GetInt32());
+        Assert.Equal(12, hold.GetProperty("playableLowerBoundPercent").GetDouble());
+        Assert.Equal(19, hold.GetProperty("playableUpperBoundPercent").GetDouble());
+        var packet = json.RootElement.GetProperty("packet").GetString();
+        Assert.Contains("Hold Swan Song", packet);
+        Assert.Contains("12/100 verified holds", packet);
+    }
+
+    [Fact]
+    public async Task Manabase_HoldAnswerWithoutDeadline_RejectsInput()
+    {
+        using var fixture = new ManabaseFixture();
+
+        Assert.Equal(4, await fixture.InvokeAsync("--deck - --hold-answer \"Swan Song\""));
+        Assert.Equal(0, fixture.Calls);
+        using var json = fixture.Json();
+        Assert.Contains("--commander-by-turn", json.RootElement.GetProperty("error").GetProperty("message").GetString());
     }
 
     private static ManabaseAnalysisResult Analysis() =>

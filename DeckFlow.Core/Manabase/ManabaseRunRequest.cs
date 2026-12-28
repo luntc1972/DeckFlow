@@ -55,4 +55,7 @@ public sealed class ManabaseRunRequest : IManabaseRunRequest
 
     /// <summary>Inclusive turn deadline for a first commander cast.</summary>
     public int? CommanderByTurn { get; init; }
+
+    /// <summary>Optional answer to keep available after the first commander cast.</summary>
+    public string? HoldAnswerName { get; init; }
 }

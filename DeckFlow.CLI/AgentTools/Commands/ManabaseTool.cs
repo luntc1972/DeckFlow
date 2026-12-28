@@ -24,12 +24,14 @@ internal static class ManabaseTool
         var commander = new Option<string?>("--commander", "Commander name when selection is required.");
         var deckName = new Option<string?>("--deck-name", "Deck name.");
         var commanderByTurn = new Option<int?>("--commander-by-turn", "Estimate the first commander cast by this turn.");
+        var holdAnswer = new Option<string?>("--hold-answer", "Estimate keeping this instant available after the first commander cast.");
         command.AddOption(deck);
         command.AddOption(mode);
         command.AddOption(bracket);
         command.AddOption(commander);
         command.AddOption(deckName);
         command.AddOption(commanderByTurn);
+        command.AddOption(holdAnswer);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
             var runService = services.GetRequiredService<IManabaseRunService>();
@@ -45,6 +47,12 @@ internal static class ManabaseTool
                 throw new AgentToolInputException("Commander cast deadline must be a positive turn.");
             }
 
+            var answerName = parsed.GetValueForOption(holdAnswer);
+            if (answerName is not null && (deadline is null || string.IsNullOrWhiteSpace(answerName)))
+            {
+                throw new AgentToolInputException("--hold-answer requires an instant name and --commander-by-turn.");
+            }
+
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
             var request = new ManabaseRunRequest
             {
@@ -54,6 +62,7 @@ internal static class ManabaseTool
                 SelectedCommander = parsed.GetValueForOption(commander) ?? string.Empty,
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,
                 CommanderByTurn = deadline,
+                HoldAnswerName = answerName,
             };
             var requestedMode = request.Mode;
             var result = await runService
@@ -114,6 +123,17 @@ internal static class ManabaseTool
                 $"  - The {goal.LibraryCards}-card modeled library contains {goal.ModeledLandCards} lands, {goal.ModeledRampCards} recurring ramp cards and {goal.ModeledRitualCards} rituals.");
             text.AppendLine(CultureInfo.InvariantCulture,
                 $"  - Without mulligans, there is a {goal.NaturalSourceDrawPercent:F1}% chance to see at least one of {goal.CompatibleSourceCards} compatible recurring sources in {goal.NaturalCardsSeen} cards, before timing and activation.");
+            if (goal.AnswerHold is { } answer)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture,
+                    $"  - **Hold {answer.AnswerName}** — {answer.HeldTrials}/{answer.Trials} verified holds ({answer.PlayableLowerBoundPercent:F1}% to {answer.PlayableUpperBoundPercent:F1}% across all trials).");
+                text.AppendLine(CultureInfo.InvariantCulture,
+                    $"    - {answer.CommanderNotCastTrials} commander misses, {answer.AnswerMissingTrials} missing answers, {answer.InsufficientUntappedManaTrials} insufficient untapped mana, {answer.UnsupportedPaymentTrials} unsupported payments and {answer.SearchBudgetTrials} search limits.");
+                if (answer.UnsupportedReason is not null)
+                {
+                    text.Append("    - ").AppendLine(answer.UnsupportedReason);
+                }
+            }
         }
 
         return text.ToString().TrimEnd();

@@ -179,6 +179,7 @@ public static class ManabaseAnalyzer
     /// Optional callback for elapsed sub-stage timings. Omitting it leaves report content unchanged.
     /// </param>
     /// <param name="commanderByTurn">Optional inclusive deadline for a first-cast result per supported commander.</param>
+    /// <param name="holdAnswerName">Optional instant to keep available after the first modeled cast.</param>
     public static ManabaseReport Analyze(
         ManabaseDeck deck,
         ManabaseMode mode,
@@ -198,7 +199,8 @@ public static class ManabaseAnalyzer
         CedhLandContext cedhContext = default,
         int? trialsOverride = null,
         Action<ManabaseAnalysisTiming>? timingHook = null,
-        int? commanderByTurn = null)
+        int? commanderByTurn = null,
+        string? holdAnswerName = null)
     {
         ArgumentNullException.ThrowIfNull(deck);
 
@@ -305,7 +307,7 @@ public static class ManabaseAnalyzer
         IReadOnlyList<CommanderDeadlineResult>? commanderDeadlines = commanderByTurn is int deadline
             ? deck.Spells.Where(spell => spell.IsCommander && !spell.HasUnscoredBoardScaledCost)
                 .Select(spell => CastabilitySimulator.SimulateCommanderDeadline(deck, spell, deadline, trials,
-                    useManaQuantity, colorAwareMulligan, gateRampOnCastable, ritualBurstActive, colorlessSnow))
+                    useManaQuantity, colorAwareMulligan, gateRampOnCastable, ritualBurstActive, colorlessSnow, holdAnswerName))
                 .ToArray()
             : null;
 

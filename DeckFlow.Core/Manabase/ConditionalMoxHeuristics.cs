@@ -88,6 +88,7 @@ public static class ConditionalMoxHeuristics
                 Produces = adjustment.Produces,
                 EntersUntapped = adjustment.EntersUntapped,
                 Weight = adjustment.Weight,
+                IsUnsupportedForAnswerHold = true,
             });
 
             if (!adjustment.KeepFastMana)

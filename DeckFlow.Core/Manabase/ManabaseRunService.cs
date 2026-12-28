@@ -77,6 +77,7 @@ public sealed class ManabaseRunService : IManabaseRunService
             CompanionDesignator = request.CompanionName,
             SelectedCommander = request.SelectedCommander,
             CommanderByTurn = request.CommanderByTurn,
+            HoldAnswerName = request.HoldAnswerName,
             CostOverrides = parsed.Overrides,
             Bracket = bracket,
             BracketSource = bracketSource,

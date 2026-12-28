@@ -82,6 +82,8 @@ public sealed record ManaSource
     /// </summary>
     public bool IsConditional { get; init; }
 
+    internal bool IsUnsupportedForAnswerHold { get; init; }
+
     /// <summary>
     /// True for a source contributed by a command-zone card (a mana-producing commander, or the
     /// commander as a granted any-color source). Such a source still counts toward color supply

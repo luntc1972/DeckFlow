@@ -28,7 +28,7 @@ namespace DeckFlow.Core.Manabase;
 /// streams, which is fine: 20k trials swamps the per-name seed variance to well under a point.
 /// </para>
 /// </remarks>
-public static class CastabilitySimulator
+public static partial class CastabilitySimulator
 {
     // Why: LondonMulliganKeepRule owns the curve bands, while pip matching needs its own stack limit.
     private const int StackPipLimit = 16;
@@ -71,7 +71,10 @@ public static class CastabilitySimulator
     }
 
     /// <summary>Tracks a played land's colors, mana amount, basic types, and turn it becomes usable.</summary>
-    private readonly record struct PlayedLand(int Mask, int OnlineTurn, int Amount, int BasicTypeMask);
+    private readonly record struct PlayedLand(int Mask, int OnlineTurn, int Amount, int BasicTypeMask,
+        bool IsUnsupportedForAnswerHold = false);
+
+    private readonly record struct PlayedRamp(int Mask, int Cost, int OnlineTurn, int Amount, bool IsUnsupportedForAnswerHold);
 
     /// <summary>Stores compact mana and plan traits for each card processed by Monte Carlo castability trials.</summary>
     private readonly struct LibraryCard
@@ -144,6 +147,10 @@ public static class CastabilitySimulator
         public string? PlanName { get; }
 
         public bool IsPlanCard => PlanRoles != PlanRole.None;
+
+        public bool IsHeldAnswer { get; init; }
+
+        public bool IsUnsupportedForAnswerHold { get; init; }
 
         public CardKind Kind { get; }
 
@@ -312,7 +319,8 @@ public static class CastabilitySimulator
         bool colorAwareMulligan = false,
         bool gateRampOnCastable = false,
         bool ritualBurst = false,
-        bool colorlessSnow = false)
+        bool colorlessSnow = false,
+        string? holdAnswerName = null)
     {
         ArgumentNullException.ThrowIfNull(deck);
         ArgumentNullException.ThrowIfNull(commander);
@@ -325,7 +333,7 @@ public static class CastabilitySimulator
 
         SimulateCore(deck, deck.TotalCards - deck.CommanderCount, commander, commander.ManaValue,
             genericReduction: 0, trials, useManaQuantity, colorAwareMulligan, gateRampOnCastable, ritualBurst,
-            colorlessSnow, deadlineTurn, out CommanderDeadlineResult? result);
+            colorlessSnow, deadlineTurn, out CommanderDeadlineResult? result, holdAnswerName);
         return result!;
     }
 
@@ -342,14 +350,15 @@ public static class CastabilitySimulator
         bool ritualBurst,
         bool colorlessSnow,
         int? commanderDeadline,
-        out CommanderDeadlineResult? deadlineResult)
+        out CommanderDeadlineResult? deadlineResult,
+        string? holdAnswerName = null)
     {
         ArgumentNullException.ThrowIfNull(deck);
         ArgumentNullException.ThrowIfNull(spell);
 
         // 70-03b: exclude one same-name land-ramp source when scoring this spell's own row (a card
         // cannot ramp itself out). No-op unless this spell is a modeled land-ramp source.
-        IReadOnlyList<LibraryCard> library = BuildLibrary(
+        List<LibraryCard> library = BuildLibrary(
             deck, librarySize, useManaQuantity, gateRampOnCastable, ritualBurst, colorlessSnow, excludeSourceName: spell.Name);
 
         // MQ-05: distinct colors the deck actually demands across all spell pips (capped at 5). Only
@@ -372,6 +381,8 @@ public static class CastabilitySimulator
 
         // The colored pips as (bit, count) pairs for the greedy color-coverage check.
         (int Bit, int Count)[] pipReq = PipArray(spell, colorlessSnow);
+        AnswerHoldGoal? holdGoal = holdAnswerName is null ? null
+            : new AnswerHoldGoal(deck, holdAnswerName, library, pipReq, effectiveCost, colorlessSnow);
 
         int turn = Math.Max(1, effectiveTurn);
 
@@ -483,7 +494,7 @@ public static class CastabilitySimulator
                 gateRampOnCastable, ritualBurst, (spell.Name, -1, spell.IsFinisher),
                 trackEarlyCast, out bool manaShort, out bool colorShort, out int firstCastableTurn,
                 out int firstEarlyCastableTurn,
-                out bool hadUntappedT1, out bool hadByTurn3Holdable, commanderDeadline);
+                out bool hadUntappedT1, out bool hadByTurn3Holdable, commanderDeadline, holdGoal);
 
             // MULLIGAN STAGE 2 (pure observation, no rng draw): build the sample now that
             // firstCastableTurn is known, attributing it to THIS row's tracked spell.
@@ -541,7 +552,10 @@ public static class CastabilitySimulator
 
         deadlineResult = commanderDeadline is int deadline
             ? BuildDeadlineResult(spell.Name, deadline, trials, successes, manaShortFailures, colorShortFailures,
-                library, pipReq, ritualBurst)
+                library, pipReq, ritualBurst) with
+            {
+                AnswerHold = holdGoal?.BuildResult(trials, successes),
+            }
             : null;
 
         int castPercent = Math.Clamp((int)Math.Round(100.0 * successes / trials), 0, 100);
@@ -1231,7 +1245,7 @@ public static class CastabilitySimulator
         _ => $"no plan by turn {CedhMulliganCalibration.RepresentativeLineTurnCap} - mulligan",
     };
 
-    private static IReadOnlyList<LibraryCard> BuildLibrary(
+    private static List<LibraryCard> BuildLibrary(
         ManabaseDeck deck,
         int librarySize,
         bool useManaQuantity,
@@ -1495,6 +1509,8 @@ public static class CastabilitySimulator
             // pre-MQ-02 sim). Conditional/granted sources always stay 1 (the Bernoulli roll gates a
             // single speculative unit).
             int amount = useManaQuantity && !source.IsConditional ? Math.Max(1, source.ManaAmount) : 1;
+            bool unsupportedForHold = source.IsUnsupportedForAnswerHold || source.IsConditional
+                || deck.RestrictedSourceLandNames.Contains(source.Name, StringComparer.OrdinalIgnoreCase);
 
             SpellRequirement? variableCreature = !source.IsConditional
                 ? variableCreatureSources[source.Name].FirstOrDefault()
@@ -1520,7 +1536,7 @@ public static class CastabilitySimulator
                     basicTypeMask: basicTypeMask,
                     rampPips: null,
                     interactionManaValue: source.InteractionManaValue,
-                    creature: variableCreature);
+                    creature: variableCreature, unsupportedForHold: unsupportedForHold);
                 continue;
             }
 
@@ -1543,7 +1559,7 @@ public static class CastabilitySimulator
             SpellRequirement? creature = variableCreature
                 ?? (!source.IsConditional ? creatureSources[source.Name].FirstOrDefault() : null);
             AddWeighted(cards, CardKind.Ramp, mask, deployCost, source.Weight, source.IsConditional, amount,
-                rampPips: rampPips, creature: creature);
+                rampPips: rampPips, creature: creature, unsupportedForHold: unsupportedForHold);
         }
     }
 
@@ -1561,7 +1577,8 @@ public static class CastabilitySimulator
         int countTypeMask = 0,
         int basicTypeMask = 0,
         int? interactionManaValue = null,
-        SpellRequirement? creature = null)
+        SpellRequirement? creature = null,
+        bool unsupportedForHold = false)
     {
         bool isLand = kind is CardKind.UntappedLand or CardKind.TappedLand or CardKind.ConditionalCountLand;
         LibraryCard Build(double activationWeight = 1.0) => new(
@@ -1578,7 +1595,10 @@ public static class CastabilitySimulator
             rampPips: rampPips,
             isInteractionSpell: interactionManaValue.HasValue,
             planManaValue: interactionManaValue.GetValueOrDefault(),
-            creature: creature);
+            creature: creature)
+        {
+            IsUnsupportedForAnswerHold = unsupportedForHold,
+        };
 
         if (!isConditional)
         {
@@ -1691,7 +1711,7 @@ public static class CastabilitySimulator
 
         public List<int> Hand { get; } = new(24);
 
-        public List<(int Mask, int Cost, int OnlineTurn, int Amount)> RampOnBoard { get; } = new(8);
+        public List<PlayedRamp> RampOnBoard { get; } = new(8);
 
         public List<(int Mask, int Amount)> RitualGate { get; } = new(20);
 
@@ -1750,7 +1770,8 @@ public static class CastabilitySimulator
         out int firstEarlyCastableTurn,
         out bool hadUntappedT1,
         out bool hadByTurn3Holdable,
-        int? commanderDeadline = null)
+        int? commanderDeadline = null,
+        AnswerHoldGoal? holdGoal = null)
     {
         manaShort = false;
         colorShort = false;
@@ -1790,7 +1811,7 @@ public static class CastabilitySimulator
         // Ramp deployed this turn that comes online NEXT turn (cost > 0); 0-cost is same-turn.
         // We just re-scan the board each turn for simplicity (turn counts are tiny). Amount is the
         // mana it makes once online (MQ-02): 1 unless the mana-quantity flag is on.
-        List<(int Mask, int Cost, int OnlineTurn, int Amount)> rampOnBoard = gameScratch.RampOnBoard;
+        List<PlayedRamp> rampOnBoard = gameScratch.RampOnBoard;
         rampOnBoard.Clear();
 
         for (int currentTurn = 1; currentTurn <= lastTurn; currentTurn++)
@@ -1861,7 +1882,7 @@ public static class CastabilitySimulator
                         }
                     }
 
-                    foreach ((int Mask, int Cost, int OnlineTurn, int Amount) r in rampOnBoard)
+                    foreach (PlayedRamp r in rampOnBoard)
                     {
                         if (r.OnlineTurn <= currentTurn)
                         {
@@ -1870,7 +1891,11 @@ public static class CastabilitySimulator
                     }
                 }
 
-                rampSpentThisTurn = TryDeployRamp(library, active, hand, rampOnBoard, availableNow, currentTurn, onlineForRamp);
+                bool unsupportedRampPayment = holdGoal is not null
+                    && (landsOnBoard.Any(source => source.OnlineTurn <= currentTurn && source.IsUnsupportedForAnswerHold)
+                        || rampOnBoard.Any(source => source.OnlineTurn <= currentTurn && source.IsUnsupportedForAnswerHold));
+                rampSpentThisTurn = TryDeployRamp(library, active, hand, rampOnBoard, availableNow, currentTurn, onlineForRamp,
+                    unsupportedRampPayment);
             }
 
             // TAP-02 (color-matched, overridden 2026-06-28 after Codex review): record whether any
@@ -1952,6 +1977,7 @@ public static class CastabilitySimulator
             colorShort = !manaShort && !ColorsCoverable(availableColors, pipReq, effectiveCost);
             if (!manaShort && !colorShort)
             {
+                holdGoal?.ObserveFirstCast(library, hand, landsOnBoard, rampOnBoard, currentTurn);
                 firstCastableTurn = currentTurn;
                 return true;
             }
@@ -2102,7 +2128,8 @@ public static class CastabilitySimulator
         LibraryCard played = library[hand[pick]];
 
         int onlineTurn = ResolveLandOnlineTurn(played, landsOnBoard, currentTurn);
-        landsOnBoard.Add(new PlayedLand(played.ColorMask, onlineTurn, played.ManaAmount, played.BasicTypeMask));
+        landsOnBoard.Add(new PlayedLand(played.ColorMask, onlineTurn, played.ManaAmount, played.BasicTypeMask,
+            played.IsUnsupportedForAnswerHold));
         hand.RemoveAt(pick);
     }
 
@@ -2113,10 +2140,11 @@ public static class CastabilitySimulator
         IReadOnlyList<LibraryCard> library,
         bool[] active,
         List<int> hand,
-        List<(int Mask, int Cost, int OnlineTurn, int Amount)> rampOnBoard,
+        List<PlayedRamp> rampOnBoard,
         int availableNow,
         int currentTurn,
-        List<(int Mask, int Amount)>? onlineForRamp)
+        List<(int Mask, int Amount)>? onlineForRamp,
+        bool unsupportedRampPayment)
     {
         // Prefer the cheapest affordable ramp piece in hand (gets online soonest / frees mana).
         int bestHandIdx = -1;
@@ -2162,7 +2190,8 @@ public static class CastabilitySimulator
         LibraryCard ramp = library[hand[bestHandIdx]];
         // 0-cost fast mana is online the same turn; everything else next turn.
         int onlineTurn = ramp.DeployCost == 0 ? currentTurn : currentTurn + 1;
-        rampOnBoard.Add((ramp.ColorMask, ramp.DeployCost, onlineTurn, ramp.ManaAmount));
+        rampOnBoard.Add(new PlayedRamp(ramp.ColorMask, ramp.DeployCost, onlineTurn, ramp.ManaAmount,
+            ramp.IsUnsupportedForAnswerHold || (ramp.DeployCost > 0 && unsupportedRampPayment)));
         hand.RemoveAt(bestHandIdx);
         return ramp.DeployCost;
     }
@@ -2392,7 +2421,7 @@ public static class CastabilitySimulator
     // Total mana online this turn (MQ-02): each source contributes its Amount, not 1.
     private static int OnlineMana(
         List<PlayedLand> lands,
-        List<(int Mask, int Cost, int OnlineTurn, int Amount)> ramp,
+        List<PlayedRamp> ramp,
         int currentTurn)
     {
         int mana = 0;
@@ -2404,7 +2433,7 @@ public static class CastabilitySimulator
             }
         }
 
-        foreach ((int Mask, int Cost, int OnlineTurn, int Amount) r in ramp)
+        foreach (PlayedRamp r in ramp)
         {
             if (r.OnlineTurn <= currentTurn)
             {
@@ -2422,7 +2451,7 @@ public static class CastabilitySimulator
     /// </summary>
     private static bool HasColorMatchedUntappedT1(
         List<PlayedLand> landsOnBoard,
-        List<(int Mask, int Cost, int OnlineTurn, int Amount)> rampOnBoard,
+        List<PlayedRamp> rampOnBoard,
         (int Bit, int Count)[] pipReq)
     {
         int neededMask = 0;
@@ -2441,7 +2470,7 @@ public static class CastabilitySimulator
             }
         }
 
-        foreach ((int Mask, int Cost, int OnlineTurn, int Amount) ramp in rampOnBoard)
+        foreach (PlayedRamp ramp in rampOnBoard)
         {
             if (ramp.OnlineTurn <= 1 && (colorless || (ramp.Mask & neededMask) != 0))
             {
@@ -2454,7 +2483,7 @@ public static class CastabilitySimulator
 
     private static void BuildOnlineSourceView(
         List<PlayedLand> landsOnBoard,
-        List<(int Mask, int Cost, int OnlineTurn, int Amount)> rampOnBoard,
+        List<PlayedRamp> rampOnBoard,
         int currentTurn,
         List<(int Mask, int Amount)> destination)
     {
@@ -2467,7 +2496,7 @@ public static class CastabilitySimulator
             }
         }
 
-        foreach ((int Mask, int Cost, int OnlineTurn, int Amount) ramp in rampOnBoard)
+        foreach (PlayedRamp ramp in rampOnBoard)
         {
             if (ramp.OnlineTurn <= currentTurn)
             {
@@ -2687,7 +2716,8 @@ public static class CastabilitySimulator
     // Capacity-aware color assignment (MQ-02): can the online sources cover every colored pip, where a
     // single source pays up to its Amount in pips but ALL of ONE chosen color (locked on first use)?
     // A multi-color source can therefore never pay two DIFFERENT colored pips.
-    private static bool ColorsCoverable(List<(int Mask, int Amount)> sources, (int Bit, int Count)[] pipReq, int effectiveCost)
+    private static bool ColorsCoverable(List<(int Mask, int Amount)> sources, (int Bit, int Count)[] pipReq, int effectiveCost,
+        HoldPaymentBudget? budget = null)
     {
         if (pipReq.Length == 0)
         {
@@ -2712,7 +2742,7 @@ public static class CastabilitySimulator
             }
         }
 
-        if (!hasMulti)
+        if (!hasMulti && budget is null)
         {
             Span<int> masks = sources.Count <= 64 ? stackalloc int[sources.Count] : new int[sources.Count];
             for (int index = 0; index < sources.Count; index++)
@@ -2745,20 +2775,26 @@ public static class CastabilitySimulator
             remaining[s] = sources[s].Amount;
         }
 
-        return CoverPips(sources, demands, 0, remaining, locked);
+        return CoverPips(sources, demands, 0, remaining, locked, budget);
     }
 
     // Exact backtracking: assign demand[d..] to sources, each source paying up to its remaining capacity
     // in pips of ONE locked color. Returns true iff every demand can be covered simultaneously.
-    private static bool CoverPips(List<(int Mask, int Amount)> sources, ReadOnlySpan<int> demands, int d, Span<int> remaining, Span<int> locked)
+    private static bool CoverPips(List<(int Mask, int Amount)> sources, ReadOnlySpan<int> demands, int d, Span<int> remaining, Span<int> locked,
+        HoldPaymentBudget? budget)
     {
+        if (budget is not null && !budget.TryVisit())
+        {
+            return false;
+        }
+
         if (d >= demands.Length)
         {
             return true;
         }
 
         int color = demands[d];
-        for (int s = 0; s < sources.Count; s++)
+        for (int s = 0; s < sources.Count && budget?.Exhausted != true; s++)
         {
             if (remaining[s] <= 0 || (sources[s].Mask & color) == 0 || (locked[s] != 0 && locked[s] != color))
             {
@@ -2769,7 +2805,7 @@ public static class CastabilitySimulator
             locked[s] = color;
             remaining[s]--;
 
-            if (CoverPips(sources, demands, d + 1, remaining, locked))
+            if (CoverPips(sources, demands, d + 1, remaining, locked, budget))
             {
                 return true;
             }

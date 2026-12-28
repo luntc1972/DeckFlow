@@ -283,7 +283,8 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
                 "Manabase stage {Stage} finished in {ElapsedMs} ms",
                 timing.Name,
                 timing.ElapsedMilliseconds),
-            commanderByTurn: options.CommanderByTurn));
+            commanderByTurn: options.CommanderByTurn,
+            holdAnswerName: options.HoldAnswerName));
 
         bool plainLanguage = IsFeatureOn(ManabaseAnalysisFeature.PlainLanguageVerdict);
         ManabaseRampDrawBudget? budget = null;

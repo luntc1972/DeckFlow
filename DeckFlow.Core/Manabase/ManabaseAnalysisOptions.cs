@@ -34,6 +34,9 @@ public sealed record ManabaseAnalysisOptions
     /// <summary>Inclusive turn deadline for a first commander cast.</summary>
     public int? CommanderByTurn { get; init; }
 
+    /// <summary>Optional answer to keep available after the first commander cast.</summary>
+    public string? HoldAnswerName { get; init; }
+
     /// <summary>
     /// Optional explicit bracket (2-5) for the community baseline. Null in Increment 1a (the mode
     /// picks the bracket); the controller sets it from deck classification / the selector in 1b.

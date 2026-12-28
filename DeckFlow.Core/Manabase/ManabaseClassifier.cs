@@ -382,7 +382,7 @@ public static class ManabaseClassifier
         {
             TotalCards = totalCards,
             CommanderCount = commanderCount,
-            Sources = adjustedSources,
+            Sources = MarkAnswerHoldSourceRestrictions(adjustedSources, cards),
             Spells = spells,
             VariableCostRitualCreatures = variableCostRitualCreatures,
             AverageManaValue = Math.Round(avgMv, 2),
@@ -509,6 +509,45 @@ public static class ManabaseClassifier
         public required Regex Pattern { get; init; }
 
         public required SpecialLandRuleBuilder Build { get; init; }
+    }
+
+    private static IReadOnlyList<ManaSource> MarkAnswerHoldSourceRestrictions(
+        IReadOnlyList<ManaSource> sources, IReadOnlyList<CardFact> cards)
+    {
+        var sourceNames = sources.Select(source => source.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unsupported = cards.Where(card => sourceNames.Contains(card.Name) && HasUnsupportedHoldActivation(card))
+            .Select(card => card.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return unsupported.Count == 0
+            ? sources
+            : sources.Select(source => unsupported.Contains(source.Name)
+                ? source with { IsUnsupportedForAnswerHold = true }
+                : source)
+                .ToArray();
+    }
+
+    private static bool HasUnsupportedHoldActivation(CardFact card)
+    {
+        string text = OracleText.StripReminderText(card.FrontOracleText);
+        if (text.Contains("spend this mana", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("this mana can't be spent", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (string ability in text.Split('\n'))
+        {
+            int delimiter = ability.IndexOf(':');
+            if (delimiter >= 0 && ability.AsSpan(delimiter + 1).TrimStart().StartsWith("Add ", StringComparison.OrdinalIgnoreCase)
+                && (!ability.AsSpan(0, delimiter).Trim().Equals("{T}", StringComparison.OrdinalIgnoreCase)
+                    || ability.Contains("activate only", StringComparison.OrdinalIgnoreCase)
+                    || ability.Contains("for each", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AddLandCopies(

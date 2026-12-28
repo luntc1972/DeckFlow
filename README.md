@@ -126,7 +126,7 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | `compare` | `--deck-a <input>`, `--deck-b <input>`, `--bracket-a <bracket>`, `--bracket-b <bracket>` | `--deck-a-name <name>`, `--deck-b-name <name>`, `--ai-platform chatgpt\|claude` (default `claude`). Builds a deck-comparison prompt packet. |
 | `bracket` | `--deck <input>` | `--target <1-5>`, `--declared-extra-turn-plan`, `--ai-platform chatgpt\|claude` (default `claude`), `--deck-name <name>`. Classifies a Commander deck and builds a bracket prompt. |
 | `goldfish` | `--deck <input>` (one or four) | `--bracket <3-5>` (repeatable, defaults to all three), `--games <100-20000>` (default 2000 per bracket or table), `--seed <integer>` (default 1), `--commander <name>`, `--pod <type,type,type>` (one deck; choose from `aggro`, `midrange`, `combo`, `control`), `--rival-delay <0-8>` (omit to compare delays 0, 2 and 4), `--ai-brief`, `--ai-cards <file>` or `--no-ai-cards` (use only one), `--learn` (one deck), `--threats` (four decks). Simulates one Commander deck against three opponents and returns a Markdown report in `packet`. Models supported life and death triggers, mana-paid activations, and discover. `--ai-brief` prints a prompt for the card lines the simulator cannot read; `--ai-cards` checks, plays and saves the reply. |
-| `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`, `--commander-by-turn <positive turn>`. Analyzes the manabase. |
+| `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`, `--commander-by-turn <positive turn>`, `--hold-answer <instant name>`. Analyzes the manabase. |
 | `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
 | `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
 | `discover` | `--role <key>` and either `--commander <name>` (repeatable, max 2) or `--deck <input>` | `--min-mana-value <number>`, `--max-mana-value <number>`, `--type <type>`, `--oracle-text <phrase>`, `--exclude <name>` (repeatable), `--play-experience casual\|focused\|cedh`, `--limit <1-50>` (default `10`). Finds ranked Commander-legal cards within the deck color identity, with role and category evidence. |
@@ -242,6 +242,17 @@ mulligans. It measures the chance of seeing any modeled land or recurring ramp c
 that supplies at least one required pip, or any recurring source for a generic-only
 cost. Timing and activation affect the playable estimate. Failure counts describe
 the final attempt in each unsuccessful simulation.
+
+Add `--hold-answer "<instant name>"` to estimate keeping that instant available
+after the first modeled commander cast. The card must be in hand on that turn.
+Mana for the answer must come from separate untapped sources that can be used
+after the commander's cast phase. The result appears as `answerHold` under each
+commander deadline. It reports both verified holds and a playable range using
+every trial in the denominator. Ritual-dependent payments, recognized spending
+restrictions, conditional mana grants and conditional Mox estimates can leave
+trials unscored. The payment proof uses a 4,096-node search budget per applicable
+trial, and trials that exhaust it also remain unscored. Read the result as mana
+availability and hand presence under the current Manabase rules.
 
 ## Agent CLI: prod category knowledge
 
