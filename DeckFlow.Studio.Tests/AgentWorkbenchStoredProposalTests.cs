@@ -824,6 +824,51 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.Equal(member == "goals" ? 0 : original.Goals.Count, snapshot.Goals.Count);
     }
 
+    /// <summary>Shows unknown export status for a historical evaluation with only a null gate.</summary>
+    [Fact]
+    public async Task HistoricalRevision_StoredEvaluationWithNullGate_ShowsUnknown()
+    {
+        using var run = CreateRun(withGoal: true);
+        var revision = StoreHistoricalRevisionWithNullGate(run);
+        var snapshot = await LoadAsync(run);
+
+        var export = Assert.IsType<AgentRevisionExport>(
+            await Coordinator.LoadRevisionExportAsync(snapshot, revision.ToString(), CancellationToken.None));
+
+        Assert.Equal(revision.ToString(), export.RevisionId);
+        Assert.Equal(AgentDisplayStatus.Unknown, export.Status);
+    }
+
+    /// <summary>Compares a historical revision whose evaluation has no readable gate evidence.</summary>
+    [Fact]
+    public async Task CompareRevisions_StoredEvaluationWithNullGate_ShowsGateEvidenceUnavailable()
+    {
+        using var run = CreateRun(withGoal: true);
+        var revision = StoreHistoricalRevisionWithNullGate(run);
+        var snapshot = await LoadAsync(run);
+
+        QueueStatus(run);
+        await Coordinator.CompareAsync(snapshot, revision.ToString());
+
+        var comparison = Assert.Single(Snapshot(run).Comparisons);
+        var view = Render<DeckFlow.Studio.Shared.Agent.RevisionComparison>(parameters =>
+            parameters.Add(component => component.Comparison, comparison));
+        Assert.Contains("Legality: not available for this comparison.", view.Markup);
+        Assert.Contains("Required packages: not available for this comparison.", view.Markup);
+    }
+
+    private Guid StoreHistoricalRevisionWithNullGate(AgentRunReaderFixture run)
+    {
+        var preview = Evaluate(run, Swap(run, Second));
+        var revision = run.Apply(preview).CurrentRevisionId;
+        run.Rollback();
+        RewriteStoredEvaluation(run, preview.Id, "gates[null]");
+        Connect(run);
+        var evaluation = Assert.IsType<AgentEvaluationResult>(Reader.ReadRevisionDetail(run.RunGuid, revision).Value?.Evaluation);
+        Assert.Null(Assert.Single(evaluation.Gates));
+        return revision;
+    }
+
     private static void RewriteStoredEvaluation(AgentRunReaderFixture run, string previewId, string member)
     {
         var state = run.State;
@@ -833,6 +878,9 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         var evaluation = stored["evaluation"]!;
         switch (member)
         {
+            case "gates[null]":
+                evaluation["gates"] = new JsonArray((JsonNode?)null);
+                break;
             case "gates[]":
             case "goals[]":
             case "tradeOffs[]":

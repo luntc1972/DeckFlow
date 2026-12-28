@@ -58,6 +58,7 @@ public sealed partial class AgentWorkbench
     private AgentRunFeedPoller? _feedPoller;
     private long _feedGeneration;
     private bool _feedHandled;
+    private Guid? _feedRunId;
     private Guid? _pendingFeedRunId;
     private AgentRunFeedCursor? _feedCursor;
     private readonly HashSet<string> _knownProposalIds = new(StringComparer.Ordinal);
@@ -152,7 +153,6 @@ public sealed partial class AgentWorkbench
         }
 
         StopFeedPoller();
-        var feedGeneration = _feedGeneration;
         if (RunId is null && Session.LastRunId is { } lastRunId)
         {
             NavigateToRun(lastRunId, replace: true);
@@ -217,14 +217,6 @@ public sealed partial class AgentWorkbench
             if (_disposed || version != _loadVersion)
             {
                 return;
-            }
-
-            if (feedGeneration == _feedGeneration && _snapshot is { IsPreview: false } shown
-                && Guid.TryParse(shown.Run.RunId, out var feedRunId))
-            {
-                _knownProposalIds.UnionWith(shown.Proposals.Select(proposal => proposal.PreviewId));
-                _pendingFeedRunId = feedRunId;
-                StateHasChanged();
             }
 
             if (completion is not null)
@@ -996,13 +988,14 @@ public sealed partial class AgentWorkbench
         {
             var version = ++_firstActionVersion;
             var action = await Task.Run(() => ReadFirstAction(snapshot.Run.RunId));
-            if (_disposed || version != _firstActionVersion || !ReferenceEquals(_snapshot, snapshot)
-                || !ShowLaunchBlock(snapshot, Coordinator.GetLimitState(snapshot)))
+            // Why: A feed update can replace the snapshot without superseding this first-action read.
+            if (_disposed || version != _firstActionVersion || _snapshot is not { } current
+                || current.Run.RunId != snapshot.Run.RunId || !ShowLaunchBlock(current, Coordinator.GetLimitState(current)))
             {
                 return;
             }
 
-            await ApplyFirstActionAsync(snapshot, action, initial: _firstActionStatus is null);
+            await ApplyFirstActionAsync(current, action, initial: _firstActionStatus is null);
         }
     }
 
@@ -1036,11 +1029,13 @@ public sealed partial class AgentWorkbench
                     StateHasChanged();
                 }
 
-                var refreshed = await Coordinator.RefreshAfterFirstActionAsync(snapshot.Run.RunId, token);
-                if (!_disposed && version == _firstActionVersion && ReferenceEquals(_snapshot, snapshot))
+                var runId = snapshot.Run.RunId;
+                await Coordinator.RefreshAfterFirstActionAsync(runId, token);
+                if (!_disposed && version == _firstActionVersion && _snapshot is { } current && current.Run.RunId == runId)
                 {
                     _firstRenderLimit = null;
-                    SetSnapshot(refreshed ?? snapshot);
+                    // Why: The feed can publish a newer snapshot before the status refresh resumes.
+                    SetSnapshot(Coordinator.GetSnapshot(runId) ?? current);
                 }
             }
 
@@ -1449,6 +1444,13 @@ public sealed partial class AgentWorkbench
     private void SetSnapshot(AgentWorkbenchSnapshot? snapshot)
     {
         _snapshot = snapshot;
+        if (snapshot is { IsPreview: false } && Guid.TryParse(snapshot.Run.RunId, out var runId) && _feedRunId != runId)
+        {
+            // Why: Completion refresh can be the first to show a run. Reserve it through cursor restoration.
+            _feedRunId = _pendingFeedRunId = runId;
+            _knownProposalIds.UnionWith(snapshot.Proposals.Select(proposal => proposal.PreviewId));
+        }
+
         RememberOpenProposal();
         if (snapshot is not null)
         {
@@ -1500,6 +1502,7 @@ public sealed partial class AgentWorkbench
         _pendingOperations = 0;
         _reloadingStatus = false;
         _feedHandled = false;
+        _feedRunId = null;
         _pendingFeedRunId = null;
         _feedCursor = null;
         _feedPoller?.Stop();

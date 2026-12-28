@@ -1182,10 +1182,12 @@ public sealed class AgentWorkbenchCoordinator(
         var detailsById = DetailsById(detail.CardDetailState, detail);
         var evaluation = detail.Evaluation;
         var isSelectedFinal = snapshot.SelectedFinalRevisionId == revision;
-        var gates = (evaluation?.Gates.Select(AgentProposalViewMapper.MapGate) ?? [])
-            .Concat(isSelectedFinal ? snapshot.UnverifiedGates : []).ToArray();
-        var unmetGoals = (evaluation?.Goals.Where(goal => goal.MeetsBounds == false)
-            .Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Goal.Kind, goal.Reason)) ?? [])
+        var storedGates = AgentProposalViewMapper.EvaluationGates(evaluation?.Gates).Select(AgentProposalViewMapper.MapGate).ToArray();
+        // Why: Skipped gates leave the stored evidence incomplete even when the remaining gates pass.
+        var missingGates = storedGates.Length != (evaluation?.Gates?.Count ?? 0);
+        var gates = isSelectedFinal ? storedGates.Concat(snapshot.UnverifiedGates).ToArray() : storedGates;
+        var unmetGoals = AgentProposalViewMapper.EvaluationGoals(evaluation?.Goals).Where(goal => goal.MeetsBounds == false)
+            .Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Goal.Kind, goal.Reason))
             .Concat(isSelectedFinal && snapshot.UnmetGoals is { } statusGoals
                 ? statusGoals.Select(goal => AgentRevisionExport.FormatUnmetGoal(goal.Kind, goal.Reason)) : [])
             .Distinct().ToArray();
@@ -1196,9 +1198,10 @@ public sealed class AgentWorkbenchCoordinator(
             Deck = MapDeckRows(detail.Decklist, detailsById, _runs.GetValueOrDefault(runId.ToString())?.Constraints),
             CardDetailState = detail.CardDetailState,
             CategoryDataAvailable = detail.CategoryDataAvailable,
-            Status = AgentRevisionExport.ExportStatus(gates, evaluation?.Decision == AgentEvaluationDecision.Rejected,
-                isSelectedFinal, snapshot.StoppingReason, snapshot.UnmetGoals is not null && unmetGoals.Length == 0,
-                isSelectedFinal && snapshot.UnverifiedGates.Count > 0, evidenceGaps),
+            Status = missingGates ? AgentDisplayStatus.Unknown
+                : AgentRevisionExport.ExportStatus(gates, evaluation?.Decision == AgentEvaluationDecision.Rejected,
+                    isSelectedFinal, snapshot.StoppingReason, snapshot.UnmetGoals is not null && unmetGoals.Length == 0,
+                    isSelectedFinal && snapshot.UnverifiedGates.Count > 0, evidenceGaps),
             UnmetGoals = unmetGoals,
             EvidenceGaps = evidenceGaps,
             StoppingReason = isSelectedFinal ? snapshot.StoppingReason : evaluation?.StoppingReason
@@ -1215,10 +1218,10 @@ public sealed class AgentWorkbenchCoordinator(
     {
         var baseline = first.Decklist.Select(card => new AgentCardChange(card.Name ?? card.CardId.ToString(), card.Quantity, card.Zone)).ToArray();
         var candidate = second.Decklist.Select(card => new AgentCardChange(card.Name ?? card.CardId.ToString(), card.Quantity, card.Zone)).ToArray();
-        var beforeGoals = first.Evaluation?.Goals ?? [];
-        var afterGoals = second.Evaluation?.Goals ?? [];
-        var gates = (first.Evaluation?.Gates ?? []).Select(gate => (Revision: firstLabel, Gate: gate))
-            .Concat((second.Evaluation?.Gates ?? []).Select(gate => (Revision: secondLabel, Gate: gate))).ToArray();
+        var beforeGoals = AgentProposalViewMapper.EvaluationGoals(first.Evaluation?.Goals);
+        var afterGoals = AgentProposalViewMapper.EvaluationGoals(second.Evaluation?.Goals);
+        var gates = AgentProposalViewMapper.EvaluationGates(first.Evaluation?.Gates).Select(gate => (Revision: firstLabel, Gate: gate))
+            .Concat(AgentProposalViewMapper.EvaluationGates(second.Evaluation?.Gates).Select(gate => (Revision: secondLabel, Gate: gate))).ToArray();
 
         return Diff(firstLabel, secondLabel, baseline, candidate) with
         {
@@ -1230,7 +1233,7 @@ public sealed class AgentWorkbenchCoordinator(
                 or AgentDeckValidationReason.BannedCard or AgentDeckValidationReason.ColorIdentity or AgentDeckValidationReason.ColorIdentityUnknown),
             RequiredPackages = GateEvidence(gate => gate.ValidationReason is AgentDeckValidationReason.RequiredPackage
                 or AgentDeckValidationReason.RequiredPackageConditions),
-            TradeOffs = second.Evaluation?.TradeOffs.Select(goal => goal.Reason).ToArray() ?? []
+            TradeOffs = AgentProposalViewMapper.EvaluationGoals(second.Evaluation?.TradeOffs).Select(goal => goal.Reason).ToArray()
         };
 
         string[] GateEvidence(Func<AgentEvaluationGate, bool> matches) =>

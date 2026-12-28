@@ -34,6 +34,142 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         JSInterop.SetupWorkbenchJs();
     }
 
+    /// <summary>Starts the feed after a completion refresh recovers a failed initial status read.</summary>
+    [Fact]
+    public async Task Load_FirstStatusFailsAndCommandEndsBeforeLoadReturns_ArmsTheFeed()
+    {
+        using var run = CreateRun();
+        ConfigureRunServices(run);
+        var first = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(first.Task);
+        _runner.Enqueue(Status(run));
+        var registry = Services.GetRequiredService<AgentCliInFlightRegistry>();
+        using var command = registry.TryBegin(new(Guid.NewGuid(), run.RunGuid, "apply", _clock.GetUtcNow()), out _)!;
+        var page = RenderRun(run);
+
+        page.WaitForAssertion(() => Assert.Single(_runner.Invocations));
+        await page.InvokeAsync(() => command.Dispose());
+        await page.InvokeAsync(() => { });
+        first.SetResult(CliResult(AgentCliCompletion.Exited, 1, string.Empty));
+        page.WaitForAssertion(() => Assert.NotNull(Snapshot(page)));
+        await page.Instance.CompletionRefresh;
+        Assert.Equal(2, _runner.Invocations.Count);
+
+        Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+        StoreProposal(run);
+        await TickAsync(page);
+
+        Assert.StartsWith("Proposal (1)", ProposalButton(page).TextContent);
+        Assert.Equal(2, _runner.Invocations.Count);
+    }
+
+    /// <summary>Publishes the loaded budget when a feed check overlaps the first-action status refresh.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstAction_StatusRefreshOverlapsFeedCheck_ShowsTheLoadedBudget(bool feedInFlight)
+    {
+        using var run = CreateRun();
+        ConfigureRunServices(run);
+        _runner.Enqueue(Status(run));
+        var page = RenderRun(run);
+        var firstActionInterval = TimeSpan.FromSeconds(5);
+        await _clock.WaitForTimerAsync(firstActionInterval);
+        await _clock.WaitForTimerAsync(Interval);
+        await TickAsync(page);
+        Assert.Equal(0, ProposalsUsed(page));
+        var initial = Snapshot(page);
+        StoreProposal(run);
+        var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(status.Task);
+
+        try
+        {
+            if (feedInFlight)
+            {
+                using var hold = HoldRead(offset: 2);
+                var check = Poller(page).CheckNowAsync();
+                await hold.Entered.Task;
+                await page.InvokeAsync(() => _clock.Advance(firstActionInterval - Interval));
+                page.WaitForAssertion(() => Assert.Equal("The agent recorded its first action.",
+                    page.Find(".run-launch-waiting").TextContent));
+                hold.Dispose();
+                await check;
+                Assert.NotSame(initial, Snapshot(page));
+                Assert.Equal(0, ProposalsUsed(page));
+            }
+            else
+            {
+                await page.InvokeAsync(() => _clock.Advance(firstActionInterval - Interval));
+            }
+
+            page.WaitForAssertion(() => Assert.Equal("The agent recorded its first action.",
+                page.Find(".run-launch-waiting").TextContent));
+        }
+        finally
+        {
+            status.TrySetResult(Status(run));
+        }
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal(2, _runner.Invocations.Count);
+            Assert.Equal(1, ProposalsUsed(page));
+            Assert.Contains(page.FindAll(".budget-entry"), entry => entry.TextContent == "11 proposals left");
+        });
+    }
+
+    /// <summary>Detects the first action after a command ends even if the feed replaces the loaded snapshot.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstAction_FeedUpdateDuringReadAfterCommandEnds_DoesNotStayWaiting(bool updateDuringRead)
+    {
+        using var run = CreateRun();
+        ConfigureRunServices(run);
+        _runner.Enqueue(Status(run));
+        var page = RenderRun(run);
+        var firstActionInterval = TimeSpan.FromSeconds(5);
+        await _clock.WaitForTimerAsync(firstActionInterval);
+        await _clock.WaitForTimerAsync(Interval);
+        page.WaitForAssertion(() => Assert.Equal("Waiting for the agent's first recorded action.",
+            page.Find(".run-launch-waiting").TextContent));
+
+        var initial = Snapshot(page);
+        var registry = Services.GetRequiredService<AgentCliInFlightRegistry>();
+        using var command = registry.TryBegin(new(Guid.NewGuid(), run.RunGuid, "apply", _clock.GetUtcNow()), out _)!;
+        _runner.Enqueue(Status(run));
+        // Completion loads the snapshot before it starts the first-action state read.
+        using var hold = HoldReadUntil(_ => !ReferenceEquals(initial, Snapshot(page)));
+        await page.InvokeAsync(() => command.Dispose());
+        await hold.Entered.Task;
+        var loaded = Assert.IsType<AgentWorkbenchSnapshot>(Snapshot(page));
+        try
+        {
+            StoreProposal(run);
+            _runner.Enqueue(Status(run));
+            if (updateDuringRead)
+            {
+                await CheckWithoutCliAsync(page);
+                Assert.NotSame(loaded, Snapshot(page));
+            }
+        }
+        finally
+        {
+            hold.Dispose();
+        }
+
+        await page.Instance.CompletionRefresh;
+        var due = _clock.GetUtcNow() + firstActionInterval;
+        if (_clock.IsTimerArmedAt(due))
+        {
+            await page.InvokeAsync(() => _clock.FireOneShotTimerAt(due));
+        }
+
+        page.WaitForAssertion(() => Assert.Equal("The agent recorded its first action.",
+            page.Find(".run-launch-waiting").TextContent));
+    }
+
     /// <summary>Shows an externally stored proposal and checks that the CLI runner was idle.</summary>
     [Fact]
     public async Task Feed_ProposalStoredWhilePageIsOpen_ShowsItWithoutClick()
@@ -220,6 +356,43 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.StartsWith("Proposal (2)", ProposalButton(page).TextContent);
     }
 
+    /// <summary>Rejects the previous generation's update after the same run has finished reloading.</summary>
+    [Fact]
+    public async Task Feed_SameRunReopenedAndLoadedBeforeTheOldCallback_DropsTheOldUpdate()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var oldGeneration = Field<long>(page, "_feedGeneration");
+        _runner.Enqueue(Status(run));
+        await OpenAsync(page, run);
+        var loaded = Assert.IsType<AgentWorkbenchSnapshot>(Snapshot(page));
+        var generation = Field<long>(page, "_feedGeneration");
+        Assert.NotEqual(oldGeneration, generation);
+        Assert.Empty(loaded.Proposals);
+
+        var (check, update) = RecordProposalUpdate(run);
+        var reads = _stateReads;
+        var renders = page.RenderCount;
+        Assert.False(await page.Instance.HandleFeedUpdateAsync(oldGeneration, check, update));
+        Assert.Equal(reads, _stateReads);
+        Assert.Equal(renders, page.RenderCount);
+        Assert.Same(loaded, Snapshot(page));
+
+        Assert.True(await page.Instance.HandleFeedUpdateAsync(generation, check, update));
+        Assert.StartsWith("Proposal (1)", ProposalButton(page).TextContent);
+    }
+
+    private (AgentRunFeedCheck Check, AgentRunFeedPage Update) RecordProposalUpdate(AgentRunReaderFixture run)
+    {
+        var feed = Services.GetRequiredService<IAgentRunFeed>();
+        var before = feed.Read(run.RunGuid, null);
+        StoreProposal(run);
+        var check = Services.GetRequiredService<AgentRunFeedProducer>().Check(run.RunGuid);
+        var update = feed.Read(run.RunGuid, new AgentRunFeedCursor { Epoch = before.Epoch, Sequence = before.LatestSequence });
+        Assert.Single(update.Events);
+        return (check, update);
+    }
+
     /// <summary>Discards an in-flight update when the owner opens Setup.</summary>
     [Fact]
     public async Task Feed_SetupOpenedDuringCallback_DropsTheUpdate()
@@ -250,6 +423,47 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
     }
 
+    /// <summary>Stops feed checks when returning to the library from an open run.</summary>
+    [Fact]
+    public async Task OpenLibrary_StopsTheFeedPoller()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        await page.InvokeAsync(() => SetRunId(page, run.RunId));
+        Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+
+        await page.Find(".run-library-link").ClickAsync(new MouseEventArgs());
+
+        Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+        var reads = _stateReads;
+        StoreProposal(run);
+        await page.InvokeAsync(() => _clock.Advance(Interval));
+        await Poller(page).CheckNowAsync();
+        Assert.Equal(reads, _stateReads);
+    }
+
+    /// <summary>Stops feed checks when the owner continues an existing setup draft.</summary>
+    [Fact]
+    public async Task OpenSetup_WithExistingDraft_StopsTheFeedPoller()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var session = Services.GetRequiredService<AgentWorkbenchSessionState>();
+        var draft = new DeckFlow.Studio.ViewModels.Agent.AgentRunDraftState();
+        Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+
+        await page.InvokeAsync(() =>
+        {
+            SetRunId(page, run.RunId);
+            session.Draft = (draft, 1);
+            typeof(AgentWorkbench).GetMethod("ShowSetupFromBanner", PageMembers)!.Invoke(page.Instance, null);
+        });
+
+        Assert.True(session.SetupVisible);
+        Assert.Same(draft, session.Draft!.Value.Fields);
+        Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+    }
+
     /// <summary>Checks only the newly opened run after switching runs.</summary>
     [Fact]
     public async Task Feed_OtherRunOpened_StopsChecksOfTheFirst()
@@ -268,6 +482,35 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.NotEmpty(paths);
         Assert.All(paths, path => Assert.Equal(other.RunDirectory, Path.GetDirectoryName(path)));
         Assert.StartsWith("Proposal (0)", ProposalButton(page).TextContent);
+    }
+
+    /// <summary>Stops the feed when the command completion refresh removes the open snapshot.</summary>
+    [Fact]
+    public async Task CompletionRefresh_WithoutSnapshot_StopsTheFeedPoller()
+    {
+        using var run = CreateRun();
+        ConfigureRunServices(run);
+        var agent = new FakeAgentServices(AgentMode.Tune)
+        {
+            RunId = run.RunGuid,
+            CurrentRevisionId = run.Initial.RevisionId
+        };
+        Services.AddSingleton<IAgentRunService>(agent);
+        var page = RenderRun(run);
+        await _clock.WaitForTimerAsync(Interval);
+        Assert.NotNull(Snapshot(page));
+        Assert.True(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+
+        var registry = Services.GetRequiredService<AgentCliInFlightRegistry>();
+        using var command = registry.TryBegin(new(Guid.NewGuid(), run.RunGuid, "apply", _clock.GetUtcNow()), out _)!;
+        var requests = agent.StatusRequests;
+        agent.StatusMissing = true;
+        await page.InvokeAsync(() => command.Dispose());
+        await page.Instance.CompletionRefresh;
+
+        Assert.Equal(requests + 1, agent.StatusRequests);
+        Assert.Null(Snapshot(page));
+        Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
     }
 
     /// <summary>Suppresses rendering when the page is disposed during a feed read.</summary>
@@ -293,6 +536,28 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         await check;
         Assert.Equal(renders, page.RenderCount);
         Assert.False(_clock.IsTimerArmedAt(_clock.GetUtcNow() + Interval));
+    }
+
+    /// <summary>Ignores a delivered feed update after disposal, even with a matching generation.</summary>
+    [Fact]
+    public async Task Feed_CallbackAfterDisposal_DoesNotChangeThePage()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var instance = page.Instance;
+        var (check, update) = RecordProposalUpdate(run);
+        var snapshot = Snapshot(page);
+
+        await this.DisposeComponentsOnDispatcherAsync();
+
+        // Match the generation after disposal so the disposed guard is tested on its own.
+        var generation = Field<long>(instance, "_feedGeneration");
+        var reads = _stateReads;
+        var renders = page.RenderCount;
+        Assert.False(await instance.HandleFeedUpdateAsync(generation, check, update));
+        Assert.Equal(reads, _stateReads);
+        Assert.Equal(renders, page.RenderCount);
+        Assert.Same(snapshot, Field<AgentWorkbenchSnapshot?>(instance, "_snapshot"));
     }
 
     /// <summary>Marks only the proposal stored after the last handled sequence.</summary>
@@ -772,6 +1037,41 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.Empty(page.FindAll("#workbench-run-changed"));
     }
 
+    /// <summary>Shows an external finish notice except during a page command or its completion refresh.</summary>
+    [Fact]
+    public async Task RunChangedNotice_FinishedElsewhere_IsHiddenDuringCommandAndCompletionRefresh()
+    {
+        using var run = CreateRun();
+        var page = await RenderRunAsync(run);
+        var finalized = run.Finish();
+        await CheckWithoutCliAsync(page);
+        AssertRunChangedNotice(page);
+
+        var registry = Services.GetRequiredService<AgentCliInFlightRegistry>();
+        using var command = registry.TryBegin(new(Guid.NewGuid(), run.RunGuid, "apply", _clock.GetUtcNow()), out _)!;
+        await DockButton(page, "History").ClickAsync(new MouseEventArgs());
+        Assert.Empty(page.FindAll("#workbench-run-changed"));
+
+        var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(status.Task);
+        try
+        {
+            await page.InvokeAsync(() => command.Dispose());
+            await DockButton(page, "Activity").ClickAsync(new MouseEventArgs());
+            Assert.Equal(2, _runner.Invocations.Count);
+            Assert.False(page.Instance.CompletionRefresh.IsCompleted);
+            Assert.Empty(page.FindAll("#workbench-run-changed"));
+        }
+        finally
+        {
+            // Why: Status(run) models an active run, but this refresh observes the completed finish.
+            var reply = JsonNode.Parse(StatusReply(run.RunGuid, run.State.CurrentRevisionId))!;
+            reply["status"]!["selectedRevisionId"] = finalized.SelectedRevisionId.ToString();
+            status.TrySetResult(CliResult(AgentCliCompletion.Exited, 0, reply.ToJsonString()));
+            await page.Instance.CompletionRefresh;
+        }
+    }
+
     /// <summary>Suppresses the notice while the owner's acceptance is pending and after its status loads.</summary>
     [Fact]
     public async Task RunChangedNotice_OwnDecision_IsNotShown()
@@ -1003,6 +1303,17 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     private async Task<IRenderedComponent<AgentWorkbench>> RenderRunAsync(AgentRunReaderFixture run,
         IAgentProposalService? proposalService = null, AgentRunFeedLedger? ledger = null)
     {
+        ConfigureRunServices(run, proposalService, ledger);
+        _runner.Enqueue(Status(run));
+        var page = RenderRun(run);
+        await _clock.WaitForTimerAsync(Interval);
+        await RenderCurrentStateAsync(page);
+        return page;
+    }
+
+    private void ConfigureRunServices(AgentRunReaderFixture run,
+        IAgentProposalService? proposalService = null, AgentRunFeedLedger? ledger = null)
+    {
         Services.AddStoreBackedAgentWorkbench(run.Root);
         if (ledger is not null)
         {
@@ -1020,12 +1331,12 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Services.AddSingleton(provider => new AgentRunStoreReader(run.Root,
             provider.GetRequiredService<IAgentRunRootProbe>(), _clock, ReadBytes, retryCount: 0));
         JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetVoidResult();
-        _runner.Enqueue(Status(run));
+    }
+
+    private IRenderedComponent<AgentWorkbench> RenderRun(AgentRunReaderFixture run)
+    {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
-        var page = Render<AgentWorkbench>();
-        await _clock.WaitForTimerAsync(Interval);
-        await RenderCurrentStateAsync(page);
-        return page;
+        return Render<AgentWorkbench>();
     }
 
     private async Task OpenAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run)
@@ -1088,13 +1399,17 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
 
     private HeldRead HoldRead(int offset)
     {
-        var hold = new HeldRead();
         var target = _stateReads + offset;
+        return HoldReadUntil(read => read == target);
+    }
+
+    private HeldRead HoldReadUntil(Func<int, bool> matches)
+    {
+        var hold = new HeldRead();
         _beforeStateRead = (_, read) =>
         {
-            if (read == target)
+            if (matches(read) && hold.Entered.TrySetResult())
             {
-                hold.Entered.TrySetResult();
                 hold.Release.Task.GetAwaiter().GetResult();
             }
         };
@@ -1102,7 +1417,10 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     }
 
     private static T Field<T>(IRenderedComponent<AgentWorkbench> page, string name) =>
-        (T)typeof(AgentWorkbench).GetField(name, PageMembers)!.GetValue(page.Instance)!;
+        Field<T>(page.Instance, name);
+
+    private static T Field<T>(AgentWorkbench instance, string name) =>
+        (T)typeof(AgentWorkbench).GetField(name, PageMembers)!.GetValue(instance)!;
 
     private static AgentWorkbenchSnapshot? Snapshot(IRenderedComponent<AgentWorkbench> page) => Field<AgentWorkbenchSnapshot?>(page, "_snapshot");
 
