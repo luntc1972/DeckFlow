@@ -5,40 +5,72 @@ namespace DeckFlow.Core.Goldfish.Swaps;
 /// <param name="Interval">Bounds for the difference in win rate, expressed as fractions of games.</param>
 public sealed record PairedWinEvidence(PairedWinCounts Counts, PairedWinInterval Interval)
 {
+    /// <summary>Outcome counts among pairs where either side accessed a verified changed slot by the headline turn, when available.</summary>
+    /// <remarks>Includes opening hands, draws, selected search targets, and cards revealed or taken from the library.
+    /// These diagnostic counts do not condition the confidence interval.</remarks>
+    public PairedWinCounts? AccessedOutcomes { get; init; }
+
+    /// <summary>Pairs where either side accessed a verified changed slot by the headline turn, when available.</summary>
+    public int? AccessedEither => AccessedOutcomes?.Games;
+
     internal static PairedWinEvidence FromOutcomes(ReadOnlySpan<bool> before, ReadOnlySpan<bool> after,
-        int comparisons, bool provablyIdentical)
+        int comparisons, bool provablyIdentical, SwapAccessCatalog.Pair? access = null)
     {
         if (before.Length != after.Length)
         {
             throw new ArgumentException("Paired outcome buffers must contain the same number of games.", nameof(after));
         }
 
-        int both = 0;
-        int beforeOnly = 0;
-        int afterOnly = 0;
+        var accessPair = access.GetValueOrDefault();
+        var beforeAccess = accessPair.Before.Span;
+        var afterAccess = accessPair.After.Span;
+        int mask = accessPair.Mask;
+        var outcomes = new OutcomeCounts();
+        var accessed = new OutcomeCounts();
         for (int i = 0; i < before.Length; i++)
         {
-            if (before[i])
+            outcomes.Add(before[i], after[i]);
+            if (mask != 0 && ((beforeAccess[i] | afterAccess[i]) & mask) != 0)
             {
-                if (after[i])
-                {
-                    both++;
-                }
-                else
-                {
-                    beforeOnly++;
-                }
-            }
-            else if (after[i])
-            {
-                afterOnly++;
+                accessed.Add(before[i], after[i]);
             }
         }
 
-        var counts = new PairedWinCounts(both, beforeOnly, afterOnly, before.Length - both - beforeOnly - afterOnly);
+        var counts = outcomes.ToCounts();
         var interval = provablyIdentical && counts.Discordant == 0
             ? new PairedWinInterval(0, 0)
             : PairedWinInterval.FromCounts(counts, comparisons);
-        return new PairedWinEvidence(counts, interval);
+        return new PairedWinEvidence(counts, interval)
+        {
+            AccessedOutcomes = access.HasValue ? accessed.ToCounts() : null,
+        };
+    }
+
+    private struct OutcomeCounts
+    {
+        private int _both;
+        private int _beforeOnly;
+        private int _afterOnly;
+        private int _games;
+
+        internal void Add(bool before, bool after)
+        {
+            _games++;
+            if (before && after)
+            {
+                _both++;
+            }
+            else if (before)
+            {
+                _beforeOnly++;
+            }
+            else if (after)
+            {
+                _afterOnly++;
+            }
+        }
+
+        internal readonly PairedWinCounts ToCounts() =>
+            new(_both, _beforeOnly, _afterOnly, _games - _both - _beforeOnly - _afterOnly);
     }
 }

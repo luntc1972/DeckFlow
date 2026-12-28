@@ -34,7 +34,17 @@ internal sealed class SwapTestMeasurementData(SwapMeasurement measurement, int t
         public int BeforeOnly { get; } = evidence.Counts.BeforeOnly;
         public int AfterOnly { get; } = evidence.Counts.AfterOnly;
         public int NeitherWin { get; } = evidence.Counts.NeitherWin;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? AccessedEither { get; } = evidence.AccessedEither;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public AccessedEvidenceData? AccessedOutcomes { get; } =
+            evidence.AccessedOutcomes is { } counts ? new(counts.BothWin, counts.BeforeOnly, counts.AfterOnly, counts.NeitherWin) : null;
+
         public double LowerPercentagePoints { get; } = 100 * evidence.Interval.Lower;
         public double UpperPercentagePoints { get; } = 100 * evidence.Interval.Upper;
     }
+
+    internal sealed record AccessedEvidenceData(int BothWin, int BeforeOnly, int AfterOnly, int NeitherWin);
 }

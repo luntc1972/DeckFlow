@@ -1,6 +1,7 @@
 namespace DeckFlow.Core.Goldfish;
 
-internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, int? recordedWinByTurn = null)
+internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, int? recordedWinByTurn = null,
+    GoldfishAccessCapture access = default)
 {
     internal const double Normal95Multiplier = 1.96;
 
@@ -47,6 +48,16 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
         }
 
         _winsByTurn[turn]++;
+    }
+
+    internal bool TracksSlotAccess => !access.Slots.IsEmpty;
+
+    internal void RecordSlotAccess(int id, int turn)
+    {
+        if (turn <= recordedWinByTurn)
+        {
+            access.Record(Games, id);
+        }
     }
 
     internal void AddGame(Outcome result, int turn, GoldfishRival[] rivals, PodArchetype? losingOpponent)

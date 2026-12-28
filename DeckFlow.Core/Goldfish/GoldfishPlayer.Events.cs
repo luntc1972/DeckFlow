@@ -143,6 +143,7 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
+            RecordSlotAccess(id);
             GoldfishEffects.AddPowerCounters(this, creature, 1);
         }
     }
@@ -370,6 +371,7 @@ internal sealed partial class GoldfishPlayer
         for (; index >= 0; index--)
         {
             int id = _library[index];
+            RecordSlotAccess(id);
             GoldfishCard card = Card(id);
             if (!card.IsLand && card.ManaValue <= value)
             {

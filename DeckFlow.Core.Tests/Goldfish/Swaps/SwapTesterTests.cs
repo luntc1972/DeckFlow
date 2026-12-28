@@ -79,6 +79,159 @@ public sealed class SwapTesterTests
     }
 
     [Fact]
+    public void SlotAccess_TracksTurnZeroAndStopsAtHeadline()
+    {
+        var deck = NoWinDeck();
+        var slots = new byte[deck.Commanders.Count + deck.Library.Count];
+        slots[deck.Commanders.Count] = 1;
+        slots[deck.Commanders.Count + PodRules.HandSize] = 2;
+        var access = new byte[1];
+        var statistics = new GoldfishStatistics(recordedWinByTurn: 0, access: new(slots, access));
+        var game = new GoldfishGame(deck, null, Seed, 0, statistics,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true });
+
+        game.Play();
+
+        Assert.Equal(1, access[0]);
+        Assert.DoesNotContain(deck.Commanders.Count + PodRules.HandSize, game.Player!.Library.ToArray());
+    }
+
+    [Fact]
+    public void SlotAccess_IncludesCardsSeenInRejectedOpeningHand()
+    {
+        var deck = NoWinDeck();
+        var shuffle = PodRules.Stream(Seed, 0, PodRules.DeckStream);
+        int[] firstDeck = [.. Enumerable.Range(deck.Commanders.Count, deck.Library.Count).Reverse()];
+        shuffle.Shuffle(firstDeck.AsSpan());
+        int[] firstHand = firstDeck[^PodRules.HandSize..];
+        var slots = new byte[deck.Commanders.Count + deck.Library.Count];
+        for (int i = 0; i < firstHand.Length; i++)
+        {
+            slots[firstHand[i]] = (byte)(1 << i);
+        }
+
+        var access = new byte[1];
+        var statistics = new GoldfishStatistics(recordedWinByTurn: 0, access: new(slots, access));
+        var game = new GoldfishGame(deck, null, Seed, 0, statistics);
+        var player = game.Player!;
+
+        player.Open();
+
+        Assert.True(player.MulliganBottomCount > 0);
+        Assert.NotEmpty(firstHand.Except(player.Hand));
+        Assert.Equal((byte)((1 << PodRules.HandSize) - 1), access[0]);
+    }
+
+    [Fact]
+    public void SlotAccess_RecordsRevealedAndSelectedCardsInsteadOfLibraryInspections()
+    {
+        var expensive = Blank with { Name = "Expensive", ManaValue = 7 };
+        var deck = DeckWithSlots([.. Enumerable.Repeat(Blank, PodRules.HandSize), expensive, Blank, Blank]);
+        var slots = new byte[deck.Commanders.Count + deck.Library.Count];
+        int firstHidden = deck.Commanders.Count + PodRules.HandSize;
+        slots[firstHidden] = 1;
+        slots[firstHidden + 1] = 2;
+        slots[firstHidden + 2] = 4;
+        var access = new byte[1];
+        var statistics = new GoldfishStatistics(recordedWinByTurn: 0, access: new(slots, access));
+        var game = new GoldfishGame(deck, null, Seed, 0, statistics,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true });
+        var player = game.Player!;
+        player.Open();
+
+        Assert.Equal(firstHidden, player.TopCard);
+        Assert.Equal(expensive, player.Card(player.TopCard));
+        Assert.Contains(firstHidden + 2, player.Library.ToArray());
+        Assert.Equal(0, access[0]);
+
+        var creature = new GoldfishPlayer.Permanent(AttackerDeck().Library[0], 0, 0, false, false, 1);
+        player.Explore(creature);
+        Assert.Equal(1, access[0]);
+
+        player.Discover(0);
+        Assert.Equal(3, access[0]);
+
+        player.SetAside(player.Library.IndexOf(firstHidden + 2));
+        Assert.Equal(7, access[0]);
+    }
+
+    [Fact]
+    public void PreparedReplacementMetadata_MatchesDuplicateSlotsAndRejectsUnverifiedDecks()
+    {
+        var a = Blank with { Name = "A" };
+        var b = Blank with { Name = "B" };
+        var c = Blank with { Name = "C" };
+        var before = DeckWithSlots(a, a, c);
+        var after = DeckWithSlots(b, b, c);
+
+        var declared = SwapVariant.ForPreparedReplacement("aligned", before, after, [("A", "B"), ("a", "b")]);
+
+        Assert.Equal(new[] { 1, 2 }, declared.AccessSlotsAgainst(before));
+        Assert.Null(declared.AccessSlotsAgainst(before with { }));
+        Assert.Null((declared with { Deck = after with { } }).AccessSlotsAgainst(before));
+        Assert.Null(SwapVariant.ForPreparedReplacement("missing", before, after, [("A", "B")]).AccessSlotsAgainst(before));
+        var reordered = DeckWithSlots(c, b, b);
+        Assert.Null(SwapVariant.ForPreparedReplacement("reordered", before, reordered, [("A", "B"), ("A", "B")])
+            .AccessSlotsAgainst(before));
+        var otherCommander = new GoldfishDeck([a], after.Library, []);
+        Assert.Null(SwapVariant.ForPreparedReplacement("different commander", before, otherCommander, [("A", "B"), ("A", "B")])
+            .AccessSlotsAgainst(before));
+    }
+
+    [Fact]
+    public void AccessedOutcomes_SharesBaselineSlotBitsAndPairsByGame()
+    {
+        var a = Blank with { Name = "A" };
+        var b = Blank with { Name = "B" };
+        var c = Blank with { Name = "C" };
+        var before = DeckWithSlots(a, a);
+        var first = DeckWithSlots(b, a);
+        var second = DeckWithSlots(c, c);
+        SwapVariant[] variants =
+        [
+            SwapVariant.ForPreparedReplacement("first", before, first, [("A", "B")]),
+            SwapVariant.ForPreparedReplacement("second", before, second, [("A", "C"), ("A", "C")]),
+            new("undeclared", second),
+        ];
+        var capture = SwapAccessCatalog.Create(before, variants, games: 4)!;
+        var baseline = capture.Batch(deck: 0, offset: 0, count: 2);
+        baseline.Record(game: 0, id: 2);
+        baseline.Record(game: 1, id: 1);
+        capture.Batch(deck: 1, offset: 2, count: 2).Record(game: 0, id: 1);
+        capture.Batch(deck: 2, offset: 2, count: 2).Record(game: 1, id: 0);
+        bool[] beforeWins = [true, true, false, false];
+        bool[] afterWins = [true, false, true, false];
+
+        var firstEvidence = Measure(0);
+        var secondEvidence = Measure(1);
+
+        Assert.Equal(new PairedWinCounts(1, 1, 1, 1), firstEvidence.Counts);
+        Assert.Equal(2, firstEvidence.AccessedEither);
+        Assert.Equal(new PairedWinCounts(0, 1, 1, 0), firstEvidence.AccessedOutcomes);
+        Assert.Equal(new PairedWinCounts(1, 1, 0, 0), secondEvidence.AccessedOutcomes);
+        Assert.Null(Measure(2).AccessedOutcomes);
+
+        PairedWinEvidence Measure(int variant) => PairedWinEvidence.FromOutcomes(
+            beforeWins, afterWins, comparisons: 3, provablyIdentical: false, capture.ForVariant(variant));
+    }
+
+    [Fact]
+    public void Confirm_AlignedReplacement_ReportsSoloAccessWithoutNormalPaceAccess()
+    {
+        var before = NoWinDeck();
+        var after = AttackerDeck();
+        var aligned = SwapVariant.ForPreparedReplacement("attacker", before, after,
+            [(before.Library[0].Name, after.Library[0].Name)]);
+
+        var measured = SwapTester.Confirm(before, aligned, PodRules.TurnLimit, null, Bracket, Seed, 5, default);
+
+        var headline = Assert.IsType<PairedWinEvidence>(measured.PairedHeadline);
+        Assert.InRange(Assert.IsType<int>(headline.AccessedEither), 1, headline.Counts.Games - 1);
+        Assert.Equal(headline.Counts.AfterOnly, headline.AccessedOutcomes!.Value.AfterOnly);
+        Assert.Null(Assert.IsType<PairedWinEvidence>(measured.PairedNormalPace).AccessedEither);
+    }
+
+    [Fact]
     public void SameDeckGivesExactlyZero()
     {
         var deck = AttackerDeck(20);
@@ -100,6 +253,8 @@ public sealed class SwapTesterTests
         Assert.Equal(new PairedWinInterval(0, 0), normalPace.Interval);
         Assert.Equal(0, headline.Counts.Discordant);
         Assert.Equal(0, normalPace.Counts.Discordant);
+        Assert.Equal(default(PairedWinCounts), headline.AccessedOutcomes);
+        Assert.Null(normalPace.AccessedOutcomes);
     }
 
     [Fact]
@@ -399,6 +554,9 @@ public sealed class SwapTesterTests
 
     private static SwapTestResult Measure(GoldfishDeck deck, SwapVariant[] variants) =>
         SwapTester.Run(deck, variants, Bracket, Seed, 20, 5, default);
+
+    private static GoldfishDeck DeckWithSlots(params GoldfishCard[] slots) =>
+        new([Blank], [.. slots, .. Enumerable.Repeat(Blank, 60 - slots.Length)], []);
 
     private static GoldfishDeck NoWinDeck() => new([Blank], Enumerable.Repeat(Blank, 60).ToArray(), []);
 

@@ -128,7 +128,8 @@ public static class SwapTester
             ? CreateOutcomeBuffers(decks.Length, gamesPerBatch)
             : null;
         int comparisons = variants.Length * (normalPaceWins is null ? 1 : 2);
-        var solo = MeasureBatches(decks, null, [0], seed, 0, gamesPerBatch, ct, soloWins, headlineTurn);
+        var access = includePairedEvidence ? SwapAccessCatalog.Create(current, variants, Batches * gamesPerBatch) : null;
+        var solo = MeasureBatches(decks, null, [0], seed, 0, gamesPerBatch, ct, soloWins, headlineTurn, access);
         var pods = MeasureBatches(decks, profile, delays, seed, 0, gamesPerBatch, ct, normalPaceWins);
         var health = new GoldfishHealth?[decks.Length];
         if (includeHealth)
@@ -156,7 +157,8 @@ public static class SwapTester
             {
                 PairedHeadline = soloWins is null
                     ? null
-                    : PairedWinEvidence.FromOutcomes(soloWins[0], soloWins[i + 1], comparisons, identicalDeck),
+                    : PairedWinEvidence.FromOutcomes(soloWins[0], soloWins[i + 1], comparisons, identicalDeck,
+                        identicalDeck ? new SwapAccessCatalog.Pair() : access?.ForVariant(i)),
                 PairedNormalPace = normalPaceWins is null
                     ? null
                     : PairedWinEvidence.FromOutcomes(normalPaceWins[0], normalPaceWins[i + 1], comparisons, identicalDeck),
@@ -181,7 +183,7 @@ public static class SwapTester
 
     private static PodResult[][] MeasureBatches(GoldfishDeck[] decks, PodProfile? profile, int[] delays, int seed,
         int firstGame, int gamesPerBatch, CancellationToken ct, bool[][]? recordedWins = null,
-        int? recordedWinByTurn = null)
+        int? recordedWinByTurn = null, SwapAccessCatalog? access = null)
     {
         var results = Enumerable.Range(0, decks.Length * delays.Length).Select(_ => new PodResult[Batches]).ToArray();
         Parallel.For(0, results.Length * Batches, CreateParallelOptions(ct), index =>
@@ -195,7 +197,8 @@ public static class SwapTester
             // Workers write disjoint game ranges, preserving pairing even when batches finish out of order.
             results[setting][batch] = recordedWins is not null && delay == 0
                 ? GoldfishSimulator.SimulatePairedSetting(decks[deck], options, profile, delay,
-                    recordedWins[deck].AsMemory(offset, gamesPerBatch), recordedWinByTurn, ct)
+                    recordedWins[deck].AsMemory(offset, gamesPerBatch), recordedWinByTurn,
+                    access?.Batch(deck, offset, gamesPerBatch) ?? default, ct)
                 : GoldfishSimulator.SimulateSetting(decks[deck], options, profile, delay, ct);
         });
         return results;

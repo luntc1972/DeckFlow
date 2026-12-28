@@ -29,6 +29,12 @@ internal static class SwapTestText
                     : FormattableString.Invariant($"margin {measured.MarginPercentagePoints:F1}");
                 text.AppendLine(FormattableString.Invariant(
                     $"Solo wins by turn {data.HeadlineTurn}: {measured.CurrentWinPercent:F1}% -> {measured.VariantWinPercent:F1}% ({measured.DifferencePercentagePoints:+0.0;-0.0;0.0} points, {headlineUncertainty})"));
+                if (measured.PairedHeadline?.AccessedEither is int accessed)
+                {
+                    text.AppendLine(FormattableString.Invariant(
+                        $"A swapped card was accessed by turn {data.HeadlineTurn} in {accessed:N0} of {measured.PairedHeadline.Games:N0} matched game pairs."));
+                }
+
                 foreach (var (delay, winRate) in measured.Opponents)
                 {
                     string pace = delay == 0 ? "at normal pace" : $"at a {delay}-turn delay (sensitivity)";
