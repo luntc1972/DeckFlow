@@ -179,6 +179,8 @@ public static class AgentWorkbenchOperationCatalog
     /// <summary>Checks whether an observation tool is supported by the run mode and pool.</summary>
     public static bool IsToolAllowed(AgentObservationTool tool, AgentMode mode, AgentPoolMode pool) =>
         AllModes.Contains(mode) && Enum.IsDefined(tool)
+        && (tool != AgentObservationTool.SwapTest || mode == AgentMode.Analyze
+            || (mode == AgentMode.Tune && pool is AgentPoolMode.ApprovedList or AgentPoolMode.AllLegal))
         && (pool != AgentPoolMode.OriginalOnly
             || (tool != AgentObservationTool.Candidates
                 && (tool != AgentObservationTool.Discover || mode != AgentMode.Trim)));

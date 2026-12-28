@@ -98,8 +98,8 @@ internal sealed class AgentCommands : Command
             });
         Add("compare", "Compare analyze versions using stored evidence.", [run], run,
             (_, request) => Task.FromResult<object?>(_session.Compare(request)));
-        Add("observe", "Observe commander-categories, discover, candidates, spellbook, cutlab, manabase, bracket, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
-            [run, revisionOrTool, tool, role, against, observeRevision], run,
+        Add("observe", "Observe commander-categories, discover, candidates, spellbook, cutlab, manabase, bracket, analysis, compare, diff, category-suggest, goldfish, or swap-test on stored revisions.",
+            [run, revisionOrTool, tool, role, against, observeRevision, previewInput], run,
             (context, request) =>
             {
                 var first = context.ParseResult.GetValueForArgument(revisionOrTool);
@@ -115,7 +115,7 @@ internal sealed class AgentCommands : Command
 
                 return _session.ObserveAsync(request, positionalTool ?? first, ReadId(optionRevision ?? first, "revisionId"),
                     context.ParseResult.GetValueForOption(role), context.GetCancellationToken(),
-                    context.ParseResult.GetValueForOption(against));
+                    context.ParseResult.GetValueForOption(against), context.ParseResult.GetValueForOption(previewInput));
             });
         Add("discover", "Discover cards for a role on a stored revision.", [run, revision, role], run,
             (context, request) => _session.ObserveAsync(request, AgentObservationSession.Discover,

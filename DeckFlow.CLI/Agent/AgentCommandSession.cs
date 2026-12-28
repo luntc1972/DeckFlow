@@ -482,8 +482,14 @@ internal sealed class AgentCommandSession(
         return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow(), workflow);
     }
 
-    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null)
+    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null, string? inputName = null)
     {
+        bool swapTest = tool == AgentObservationSession.SwapTest;
+        if (swapTest && inputName is null)
+            throw new AgentCommandException("swap-test requires --input with a variants file.", AgentErrorCode.InvalidRunInput);
+        if (!swapTest && inputName is not null)
+            throw new AgentCommandException("--input is supported only for swap-test.", AgentErrorCode.InvalidRunInput);
+
         request.RevisionId = revisionId;
         if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover
             or AgentObservationSession.Candidates or "spellbook" or AgentObservationSession.Goldfish)
@@ -557,6 +563,15 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("The observation requires the current stored revision.", AgentErrorCode.StaleRevision);
         }
 
+        AgentSwapTestInput? swapInput = null;
+        if (swapTest)
+        {
+            AgentSwapTestPreflight.CheckRun(state);
+            const string inputKind = "swap test";
+            swapInput = AgentCommandJson.Parse<AgentSwapTestInput>(
+                AgentCommandJson.ReadPreviewFile(_inputDir, inputName!, inputKind), inputKind);
+        }
+
         using var services = BuildServices();
         var store = services.GetRequiredService<AgentRunStore>();
         var revision = AgentCommandException.Require(store.ReadRevision(request.RunId!, revisionId));
@@ -577,6 +592,13 @@ internal sealed class AgentCommandSession(
             ?? AgentValidationComposition.CreateObservationSession(services, request.RunId!, dir, getEnvironment,
                 expectedRevisionId: revisionId, sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
         var source = KnowledgeSourceFor(state);
+        if (swapInput is not null)
+        {
+            var plan = AgentSwapTestPreflight.Check(swapInput, state, revision, catalog);
+            return AgentCommandException.Require(await observation.ObserveSwapTestAsync(
+                source, plan, revision, catalog, state.RunSpec.Mode, cancellationToken));
+        }
+
         if (tool == AgentObservationSession.Candidates)
         {
             return AgentCommandException.Require(await observation.ObserveCandidatesAsync(

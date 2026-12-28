@@ -193,6 +193,7 @@ public static class AgentDisplayText
         AgentObservationTool.Diff => "Diff",
         AgentObservationTool.CategorySuggest => "Category suggestions",
         AgentObservationTool.Goldfish => "Goldfish",
+        AgentObservationTool.SwapTest => "Swap test",
         _ => "Unknown"
     };
 

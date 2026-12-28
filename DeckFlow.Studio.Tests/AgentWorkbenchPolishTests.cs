@@ -57,6 +57,7 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         AssertDisplayText<AgentCandidateBoardKind>(AgentDisplayText.Format);
         AssertDisplayText<AgentDraftDeckSourceKind>(AgentDisplayText.Format);
         AssertDisplayText<AgentProviderData>(AgentDisplayText.Format);
+        Assert.Equal("Swap test", AgentDisplayText.Format(AgentObservationTool.SwapTest));
         AssertDisplayText<AgentObservationTool>(AgentDisplayText.Format);
         AssertDisplayText<AgentWorkbenchOperation>(AgentDisplayText.Format);
     }
