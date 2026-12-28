@@ -32,7 +32,13 @@ internal readonly record struct LondonMulliganKeepRule(int Keep, int Bottom, int
                 || (highCurveKeepProbability > 0 && random.NextDouble() < highCurveKeepProbability);
         }
 
-        return lands >= LowLands && lands <= HighLands && highLandCountOk
-            && (!RampGate || lands > LowLands || hasRamp);
+        return AcceptsBand(lands, hasRamp, highLandCountOk);
     }
+
+    internal bool Accepts(int lands, bool hasRamp, double highCurveKeepProbability, double keepRoll)
+        => AcceptsBand(lands, hasRamp, Keep < 6 || lands is not (4 or 5) || keepRoll < highCurveKeepProbability);
+
+    private bool AcceptsBand(int lands, bool hasRamp, bool highLandCountOk)
+        => lands >= LowLands && lands <= HighLands && highLandCountOk
+            && (!RampGate || lands > LowLands || hasRamp);
 }

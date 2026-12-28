@@ -223,7 +223,7 @@ public static partial class CastabilitySimulator
         /// source.
         /// </para>
         /// </summary>
-        public double ActivationWeight { get; }
+        public double ActivationWeight { get; init; }
 
         /// <summary>True when <see cref="ActivationWeight"/> is below a full source (needs a per-trial roll).</summary>
         public bool IsPartial => ActivationWeight < 1.0;
@@ -2983,7 +2983,7 @@ public static partial class CastabilitySimulator
 
         Array.Copy(deck0, shuffled, library.Count);
         ShufflePrefix(shuffled, prefix, rng);
-        return LondonMulligan(library, shuffled, active, rng, avgMv, prefix, isSingleton, colorAware, deckColorCount);
+        return LondonMulligan(library, shuffled, active, rng, avgMv, prefix, isSingleton, colorAware, deckColorCount, out _);
     }
 
     // ---- London mulligan ------------------------------------------------------------------
@@ -2992,7 +2992,9 @@ public static partial class CastabilitySimulator
     // non-lands first (London: see all 7, choose what to bottom). Returns the kept hand size, with
     // the kept cards moved to the front of `shuffled`. Bands widen with average mana value so a
     // higher curve tolerates more lands.
-    private static int LondonMulligan(IReadOnlyList<LibraryCard> library, int[] shuffled, bool[] active, Random rng, double avgMv, int prefix, bool isSingleton, bool colorAware, int deckColorCount)
+    private static int LondonMulligan(IReadOnlyList<LibraryCard> library, int[] shuffled, bool[] active, Random? rng,
+        double avgMv, int prefix, bool isSingleton, bool colorAware, int deckColorCount, out int keepAttempt,
+        ManabaseGoalTrialSchedule? schedule = null)
     {
         double highCurveKeepProbability = LondonMulliganKeepRule.HighCurveKeepProbability(avgMv);
         int last = LondonMulliganKeepRule.LastDepth(isSingleton);
@@ -3000,9 +3002,13 @@ public static partial class CastabilitySimulator
         {
             // Depth 0's prefix is already shuffled by the caller; each later depth reshuffles to draw
             // a genuinely fresh 7.
-            if (depth > 0)
+            if (schedule is not null)
             {
-                ShufflePrefix(shuffled, prefix, rng);
+                schedule.OrderAt(depth).CopyTo(shuffled);
+            }
+            else if (depth > 0)
+            {
+                ShufflePrefix(shuffled, prefix, rng!);
             }
 
             int lands = CountLands(library, active, shuffled, 7);
@@ -3010,7 +3016,9 @@ public static partial class CastabilitySimulator
             bool forced = depth == last;
             bool hasRamp = rule.RampGate && lands == rule.LowLands
                 && CountRamp(library, active, shuffled, 7) >= 1;
-            bool landsOk = rule.Accepts(lands, hasRamp, highCurveKeepProbability, rng);
+            bool landsOk = schedule is null
+                ? rule.Accepts(lands, hasRamp, highCurveKeepProbability, rng!)
+                : rule.Accepts(lands, hasRamp, highCurveKeepProbability, schedule.KeepRollAt(depth));
 
             // MQ-05: a non-forced keep also needs the opening lands to show enough distinct colors.
             // Gate is a no-op when the flag is off or this is the forced final keep — in those cases the
@@ -3028,10 +3036,12 @@ public static partial class CastabilitySimulator
                     BottomCards(library, shuffled, toBottom: rule.Bottom, prefix: prefix);
                 }
 
+                keepAttempt = depth;
                 return rule.Keep;
             }
         }
 
+        keepAttempt = last;
         return 5;
     }
 

@@ -48,6 +48,18 @@ public static partial class CastabilitySimulator
         private int _unsupportedPaymentTrials;
         private int _searchBudgetTrials;
 
+        public GoalTrialOutcome LastOutcome { get; private set; }
+
+        public AnswerHoldGoal(SpellRequirement answer, (int Bit, int Count)[] commanderPips, int commanderCost, bool colorlessSnow)
+        {
+            _commanderPips = commanderPips;
+            _commanderCost = commanderCost;
+            _answerName = answer.Name;
+            _answerPips = PipArray(answer, colorlessSnow);
+            _answerCost = Math.Max(answer.ManaValue, TotalPips(_answerPips));
+            _combinedPips = [.. _commanderPips, .. _answerPips];
+        }
+
         public AnswerHoldGoal(
             ManabaseDeck deck,
             string requestedName,
@@ -128,8 +140,10 @@ public static partial class CastabilitySimulator
             List<PlayedRamp> ramp,
             int currentTurn)
         {
+            LastOutcome = GoalTrialOutcome.Failed;
             if (_answerIssue is not null)
             {
+                LastOutcome = GoalTrialOutcome.Unscored;
                 _unsupportedPaymentTrials++;
                 return;
             }
@@ -163,6 +177,7 @@ public static partial class CastabilitySimulator
             _budget.Reset();
             if (!ColorsCoverable(_commanderSources, _commanderPips, _commanderCost, _budget))
             {
+                LastOutcome = GoalTrialOutcome.Unscored;
                 if (_budget.Exhausted)
                 {
                     _searchBudgetTrials++;
@@ -197,10 +212,12 @@ public static partial class CastabilitySimulator
 
             if (held)
             {
+                LastOutcome = GoalTrialOutcome.Succeeded;
                 _heldTrials++;
             }
             else if (_budget.Exhausted)
             {
+                LastOutcome = GoalTrialOutcome.Unscored;
                 _searchBudgetTrials++;
             }
             else
@@ -224,6 +241,7 @@ public static partial class CastabilitySimulator
         {
             if (hasUnsupportedSources)
             {
+                LastOutcome = GoalTrialOutcome.Unscored;
                 _unsupportedPaymentTrials++;
             }
             else

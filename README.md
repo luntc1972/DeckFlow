@@ -268,6 +268,37 @@ trials unscored. The payment proof uses a 4,096-node search budget per applicabl
 trial, and trials that exhaust it also remain unscored. Read the result as mana
 availability and hand presence under the current Manabase rules.
 
+### Paired Manabase goal comparison
+
+`CastabilitySimulator.CompareCommanderGoal` accepts an ordered list of physical
+library slots and one proposal that reuses the slot ID being replaced. Give
+copies of the same card distinct IDs. The neutral variant fills that same slot
+with an inert, zero-mana-value nonland. It occupies a draw, contributes zero to
+the nonland mana-value average, and follows the ordinary nonland bottoming rule.
+Each variant uses its own land, ramp, color, and curve information to make a
+London keep decision. Candidate permutations and random rolls come from the
+shared trial and slot schedule.
+
+Supply explicit physical source, spell, and fixed ritual traits. The comparison
+supports pure filler and one-card modeled sources and rejects synthesized
+conditional sources and ambiguous slot identity. A physical source can carry a
+separate activation probability. Activation uncertainty, known unsupported
+payments, and answer search limits can widen the paired bounds. Each contrast
+keeps all paired trials in its denominator.
+
+In the controlled 99-slot fixture, changing one of 18 Forests into a blue
+fast-mana source lowered double-green commander casts by turn 2 from
+12,484 to 11,570 of 20,000 paired trials. The neutral slot had 11,646 casts.
+The proposal held the named blue answer in 93 trials, compared with zero for
+both other variants. This fixture measures a color and protection tradeoff
+under the supplied Manabase traits.
+
+Run the fixture and smaller payment and pairing checks with the Core test runner.
+
+```bash
+dotnet test DeckFlow.Core.Tests/DeckFlow.Core.Tests.csproj --filter FullyQualifiedName~CommanderGoalComparisonTests --logger 'console;verbosity=detailed'
+```
+
 ## Agent CLI: prod category knowledge
 
 CLI tools can read the live site's category knowledge (category counts per card and per commander)
