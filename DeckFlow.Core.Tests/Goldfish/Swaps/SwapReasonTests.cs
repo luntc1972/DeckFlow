@@ -157,21 +157,31 @@ public sealed class SwapReasonTests
             reason => reason.StartsWith("Wins by turn", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(0, "at full speed")]
-    [InlineData(1, "slowed by 1 turn")]
-    [InlineData(2, "slowed by 2 turns")]
-    public void OpponentOnlyLossNamesOpponentsAndExplainsDelay(int delay, string pace)
+    [Fact]
+    public void NormalPaceLossNamesIntervalInReasons()
     {
-        var measured = Measurement() with { Opponents = [(delay, new(-.02, .004))] };
+        var measured = Measurement() with { Opponents = [(0, new(-.02, .004))] };
         var evidence = Evidence([Card("Old")], [Card("New")], measured);
         var answer = SwapVerdictRules.Decide(evidence);
         Assert.Equal(SwapVerdict.Worse, answer.Verdict);
-        Assert.Equal("The swap won less often against opponents.", answer.Reasons[0]);
-        Assert.Contains($"Against opponents {pace}, the win rate changed by -2 points (margin 0.4).", answer.Reasons);
+        Assert.Equal("The swap won less often against opponents at normal pace.", answer.Reasons[0]);
+        Assert.Contains("The normal-pace opponent win-rate difference was estimated at -2.4 to -1.6 percentage points.", answer.Reasons);
 
         var both = SwapVerdictRules.Decide(evidence with { Measured = measured with { Headline = new(-.03, .004) } });
         Assert.Equal("The swap won less often in solo games.", both.Reasons[0]);
+    }
+
+    [Theory]
+    [InlineData(1, "1 turn")]
+    [InlineData(2, "2 turns")]
+    public void DelayedOpponentLossAppearsOnlyAsSensitivity(int delay, string delayLabel)
+    {
+        var measured = Measurement(.02) with { Opponents = [(delay, new(-.02, .004))] };
+        var answer = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured));
+
+        Assert.Equal(SwapVerdict.Change, answer.Verdict);
+        Assert.Contains($"With opponents delayed by {delayLabel} as a sensitivity scenario, the win-rate difference was estimated at -2.4 to -1.6 percentage points.",
+            answer.Notes);
     }
 
     [Fact]

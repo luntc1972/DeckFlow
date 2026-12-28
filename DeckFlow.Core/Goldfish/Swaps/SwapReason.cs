@@ -43,11 +43,8 @@ internal static class SwapReason
     {
         yield return reason;
 
-        if (evidence.Out.Concat(evidence.In).All(card => card.Interaction is null))
-        {
-            foreach (var (delay, winRate) in measured.Opponents.Where(test => test.WinRate.IsLoss))
-                yield return OpponentLoss(delay, winRate);
-        }
+        if (NormalPaceBounds(measured) is { Upper: < -MinimumDifference } normalPace)
+            yield return $"The normal-pace opponent win-rate difference was estimated at {FormatInterval(normalPace)}.";
 
         if (measured.Before is { } before && measured.After is { } after)
         {
@@ -146,14 +143,23 @@ internal static class SwapReason
 
     private static IEnumerable<string> Notes(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict)
     {
-        if (measured.Opponents.Count == 0)
+        if (measured.Opponents.Count == 0 && measured.PairedNormalPace is null)
             yield return "Opponents: not measurable for this deck.";
 
-        var interaction = evidence.Out.Concat(evidence.In).Where(card => card.Interaction is not null).ToArray();
-        if (interaction.Length > 0 && interaction.All(card => card.Reading == GoldfishCardStatus.Full && card.UnreadLines.Count == 0))
+        foreach (var (delay, winRate) in measured.Opponents)
         {
-            foreach (var (delay, winRate) in measured.Opponents.Where(test => test.WinRate.IsLoss))
-                yield return OpponentLoss(delay, winRate);
+            if (delay > 0 && Bounds(null, winRate) is { } delayed && (delayed.Lower > 0 || delayed.Upper < 0))
+            {
+                string delayLabel = delay == 1 ? "1 turn" : $"{delay} turns";
+                yield return $"With opponents delayed by {delayLabel} as a sensitivity scenario, the win-rate difference was estimated at {FormatInterval(delayed)}.";
+            }
+        }
+
+        if (verdict == SwapVerdict.CannotTell && measured.PairedHeadline is { } headline
+            && headline.Interval is not { Lower: >= -MinimumDifference, Upper: <= MinimumDifference }
+            && headline.Interval is { Lower: <= MinimumDifference, Upper: >= -MinimumDifference })
+        {
+            yield return $"{headline.Counts.Discordant} of {headline.Counts.Games} matched games differed at the tested turn.";
         }
 
         if (verdict is SwapVerdict.Change or SwapVerdict.FasterYourCall)
@@ -194,19 +200,8 @@ internal static class SwapReason
 
     private static string Unread(SwapCardFacts card) => $"Not read on {card.Name}: {string.Join(" / ", card.UnreadLines)}";
 
-    private static string OpponentLoss(int delay, SwapDifference winRate)
-    {
-        string pace = delay switch
-        {
-            0 => "at full speed",
-            1 => "slowed by 1 turn",
-            _ => $"slowed by {delay} turns"
-        };
-        return $"Against opponents {pace}, the win rate changed by {Difference(winRate)}.";
-    }
-
-    private static string Difference(SwapDifference difference) =>
-        FormattableString.Invariant($"{difference.Mean * 100:+0.##;-0.##;0} points (margin {difference.Margin * 100:0.##})");
+    private static string FormatInterval(PairedWinInterval interval) =>
+        FormattableString.Invariant($"{interval.Lower * 100:+0.##;-0.##;0} to {interval.Upper * 100:+0.##;-0.##;0} percentage points");
 
     private static bool IsMeaningfulShareChange(double before, double after) =>
         Math.Abs(after - before) >= MinimumDifference - DifferenceTolerance;

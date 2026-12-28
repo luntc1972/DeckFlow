@@ -21,8 +21,11 @@ public sealed class SwapTesterTests
         var profile = withOpponents ? PodProfile.ForBracket(Bracket) : null;
         var report = GoldfishSimulator.Run(deck, options);
         var whole = withOpponents ? Assert.Single(report.Pods) : report.Solo;
-        var batches = Enumerable.Range(0, 4).Select(batch => GoldfishSimulator.SimulateSetting(
-            deck, options with { Games = 250, FirstGame = batch * 250 }, profile, 4, default)).ToArray();
+        const int headlineTurn = 6;
+        var batchWins = new bool[options.Games];
+        var batches = Enumerable.Range(0, 4).Select(batch => GoldfishSimulator.SimulatePairedSetting(
+            deck, options with { Games = 250, FirstGame = batch * 250 }, profile, 4,
+            batchWins.AsMemory(batch * 250, 250), headlineTurn, default)).ToArray();
 
         Assert.Equal(whole.Wins, (batches.Sum(p => p.Wins.Combo), batches.Sum(p => p.Wins.Combat),
             batches.Sum(p => p.Wins.CommanderDamage), batches.Sum(p => p.Wins.Drain)));
@@ -32,7 +35,11 @@ public sealed class SwapTesterTests
             Assert.Equal(whole.CumulativeWins[turn], batches.Average(p => p.CumulativeWins[turn]), 12);
         }
 
-        Assert.Equal(whole.WinRate, GoldfishSimulator.SimulateSetting(deck, options, profile, 4, default).WinRate);
+        var fullWins = new bool[options.Games];
+        var full = GoldfishSimulator.SimulatePairedSetting(deck, options, profile, 4, fullWins, headlineTurn, default);
+        Assert.Equal(whole.WinRate, full.WinRate);
+        Assert.Equal(fullWins, batchWins);
+        Assert.Equal(whole.CumulativeWins[headlineTurn - 1], (double)batchWins.Count(won => won) / options.Games, 12);
         if (profile is not null)
         {
             var lineup = new GoldfishSimulator.OpponentLineup(profile, options);
@@ -51,6 +58,27 @@ public sealed class SwapTesterTests
     }
 
     [Fact]
+    public void PairedOutcomeCutoff_MirrorsSoloCurveAndOverallPodRate()
+    {
+        var soloWins = new bool[4];
+        var podWins = new bool[4];
+        var solo = new GoldfishStatistics(soloWins, recordedWinByTurn: 6);
+        var pod = new GoldfishStatistics(podWins);
+        foreach (var statistics in new[] { solo, pod })
+        {
+            statistics.AddGame(GoldfishStatistics.Outcome.Combo, 0, [], null);
+            statistics.AddGame(GoldfishStatistics.Outcome.Combat, 6, [], null);
+            statistics.AddGame(GoldfishStatistics.Outcome.Combat, 7, [], null);
+            statistics.AddGame(GoldfishStatistics.Outcome.RivalWin, 6, [], null);
+        }
+
+        Assert.Equal(new[] { false, true, false, false }, soloWins);
+        Assert.Equal(new[] { true, true, true, false }, podWins);
+        Assert.Equal(solo.CumulativeWins()[5], (double)soloWins.Count(won => won) / solo.Games);
+        Assert.Equal((double)pod.Wins / pod.Games, (double)podWins.Count(won => won) / pod.Games);
+    }
+
+    [Fact]
     public void SameDeckGivesExactlyZero()
     {
         var deck = AttackerDeck(20);
@@ -65,6 +93,40 @@ public sealed class SwapTesterTests
         int[] expectedDelays = [.. new[] { 0, Math.Max(0, delay - 2), delay, Math.Min(8, delay + 2) }.Distinct()];
         Assert.Equal(expectedDelays, measurement.Opponents.Select(opponent => opponent.Delay));
         Assert.All(measurement.Opponents, opponent => Assert.Equal(zero, opponent.WinRate));
+        var headline = Assert.IsType<PairedWinEvidence>(measurement.PairedHeadline);
+        var normalPace = Assert.IsType<PairedWinEvidence>(measurement.PairedNormalPace);
+        Assert.Equal(measurement.SoloBefore.CumulativeWins[result.HeadlineTurn - 1], headline.Counts.BothWin);
+        Assert.Equal(new PairedWinInterval(0, 0), headline.Interval);
+        Assert.Equal(new PairedWinInterval(0, 0), normalPace.Interval);
+        Assert.Equal(0, headline.Counts.Discordant);
+        Assert.Equal(0, normalPace.Counts.Discordant);
+    }
+
+    [Fact]
+    public void PairedCounts_EqualMarginals_PreserveBothDirectionsOfDiscordance()
+    {
+        var evidence = PairedWinEvidence.FromOutcomes([true, true, false, false],
+            [true, false, true, false], comparisons: 1, provablyIdentical: false);
+
+        Assert.Equal(new PairedWinCounts(1, 1, 1, 1), evidence.Counts);
+        Assert.Equal(0, evidence.Counts.Difference);
+        Assert.True(evidence.Interval.Lower < 0);
+        Assert.True(evidence.Interval.Upper > 0);
+    }
+
+    [Fact]
+    public void Run_DistinctDecksWithNoWins_RetainsUncertainty()
+    {
+        var result = Measure(NoWinDeck(), [new("distinct", NoWinDeck())]);
+        var measurement = result.Confirmed["distinct"];
+
+        Assert.All(new[] { measurement.PairedHeadline, measurement.PairedNormalPace }, paired =>
+        {
+            var evidence = Assert.IsType<PairedWinEvidence>(paired);
+            Assert.Equal(new PairedWinCounts(0, 0, 0, measurement.SoloBefore.Games), evidence.Counts);
+            Assert.True(evidence.Interval.Lower < 0);
+            Assert.True(evidence.Interval.Upper > 0);
+        });
     }
 
     [Fact]
@@ -145,8 +207,14 @@ public sealed class SwapTesterTests
     {
         var result = Measure(NoWinDeck(), [new("attacker", AttackerDeck())]);
 
-        Assert.True(result.Confirmed["attacker"].Headline.IsGain);
-        Assert.True(result.Confirmed["attacker"].CappedWinTurn.IsLoss);
+        var measurement = result.Confirmed["attacker"];
+        Assert.True(measurement.Headline.IsGain);
+        Assert.True(measurement.CappedWinTurn.IsLoss);
+        var paired = Assert.IsType<PairedWinEvidence>(measurement.PairedHeadline);
+        Assert.Equal(measurement.SoloBefore.Games, paired.Counts.Games);
+        Assert.Equal(measurement.SoloBefore.CumulativeWins[result.HeadlineTurn - 1], paired.Counts.BothWin + paired.Counts.BeforeOnly);
+        Assert.Equal(measurement.SoloAfter.CumulativeWins[result.HeadlineTurn - 1], paired.Counts.BothWin + paired.Counts.AfterOnly);
+        Assert.Equal(measurement.Headline.Mean, paired.Counts.Difference, 12);
     }
 
     [Fact]
@@ -228,9 +296,14 @@ public sealed class SwapTesterTests
         var result = Measure(deck, [variant]);
 
         Assert.Null(result.OpponentDelay);
-        var normal = Assert.Single(result.Confirmed[variant.Id].Opponents);
+        var measurement = result.Confirmed[variant.Id];
+        var normal = Assert.Single(measurement.Opponents);
         Assert.Equal(0, normal.Delay);
         Assert.True(normal.WinRate.IsGain);
+        var paired = Assert.IsType<PairedWinEvidence>(measurement.PairedNormalPace);
+        Assert.Equal(measurement.SoloBefore.Games, paired.Counts.Games);
+        Assert.Equal(0, paired.Counts.BothWin + paired.Counts.BeforeOnly);
+        Assert.Equal(normal.WinRate.Mean, paired.Counts.Difference, 12);
     }
 
     [Theory]

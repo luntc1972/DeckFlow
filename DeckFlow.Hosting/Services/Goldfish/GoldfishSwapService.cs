@@ -168,8 +168,9 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         }
 
         var current = Build("Current", [], entries, comboResult, index);
-        var prepared = variants.Select(variant => Build(
-            variant.Id, variant.Swaps, variant.Entries, comboResult, index)).ToArray();
+        var prepared = variants.Select(variant => ReferenceEquals(entries, variant.Entries)
+            ? current with { Id = variant.Id, Swaps = variant.Swaps }
+            : Build(variant.Id, variant.Swaps, variant.Entries, comboResult, index)).ToArray();
         return new PreparedSwapTest(current, prepared, warnings);
     }
 

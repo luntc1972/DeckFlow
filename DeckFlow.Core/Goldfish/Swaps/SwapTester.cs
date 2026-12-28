@@ -76,7 +76,7 @@ public static class SwapTester
         int headlineTurn, int bracket, int seed, int gamesPerBatch, CancellationToken ct)
     {
         var measured = Confirm(baseline, [new("Outgoing", current), new("Incoming", variant)], headlineTurn,
-            [], PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth: false);
+            [], PodProfile.ForBracket(bracket), seed, gamesPerBatch, ct, includeHealth: false, includePairedEvidence: false);
         return new(measured["Outgoing"].Headline, measured["Incoming"].Headline);
     }
 
@@ -113,7 +113,8 @@ public static class SwapTester
         : [0];
 
     private static Dictionary<string, SwapMeasurement> Confirm(GoldfishDeck current, SwapVariant[] variants, int headlineTurn,
-        int[] delays, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth = true)
+        int[] delays, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth = true,
+        bool includePairedEvidence = true)
     {
         var confirmed = new Dictionary<string, SwapMeasurement>(StringComparer.Ordinal);
         if (variants.Length == 0)
@@ -122,8 +123,13 @@ public static class SwapTester
         }
 
         GoldfishDeck[] decks = ComparisonDecks(current, variants);
-        var solo = MeasureBatches(decks, null, [0], seed, 0, gamesPerBatch, ct);
-        var pods = MeasureBatches(decks, profile, delays, seed, 0, gamesPerBatch, ct);
+        bool[][]? soloWins = includePairedEvidence ? CreateOutcomeBuffers(decks.Length, gamesPerBatch) : null;
+        bool[][]? normalPaceWins = includePairedEvidence && delays.Contains(0)
+            ? CreateOutcomeBuffers(decks.Length, gamesPerBatch)
+            : null;
+        int comparisons = variants.Length * (normalPaceWins is null ? 1 : 2);
+        var solo = MeasureBatches(decks, null, [0], seed, 0, gamesPerBatch, ct, soloWins, headlineTurn);
+        var pods = MeasureBatches(decks, profile, delays, seed, 0, gamesPerBatch, ct, normalPaceWins);
         var health = new GoldfishHealth?[decks.Length];
         if (includeHealth)
         {
@@ -143,9 +149,18 @@ public static class SwapTester
             var opponents = delays.Select((rivalDelay, index) =>
                 (rivalDelay, Difference(pods[index], pods[(i + 1) * delays.Length + index], pod => pod.WinRate))).ToArray();
             var soloAfter = solo[i + 1];
+            bool identicalDeck = ReferenceEquals(current, variants[i].Deck);
             confirmed.Add(variants[i].Id, new SwapMeasurement(
                 Difference(solo[0], soloAfter, pod => pod.CumulativeWins[headlineTurn - 1]),
-                Difference(solo[0], soloAfter, CappedWinTurn), opponents, health[0], health[i + 1], soloBefore, Pool(soloAfter)));
+                Difference(solo[0], soloAfter, CappedWinTurn), opponents, health[0], health[i + 1], soloBefore, Pool(soloAfter))
+            {
+                PairedHeadline = soloWins is null
+                    ? null
+                    : PairedWinEvidence.FromOutcomes(soloWins[0], soloWins[i + 1], comparisons, identicalDeck),
+                PairedNormalPace = normalPaceWins is null
+                    ? null
+                    : PairedWinEvidence.FromOutcomes(normalPaceWins[0], normalPaceWins[i + 1], comparisons, identicalDeck),
+            });
         }
 
         return confirmed;
@@ -161,17 +176,27 @@ public static class SwapTester
         MaxDegreeOfParallelism = Math.Max(1, (int)(Environment.ProcessorCount * 2L / 3)),
     };
 
+    private static bool[][] CreateOutcomeBuffers(int decks, int gamesPerBatch) =>
+        Enumerable.Range(0, decks).Select(_ => new bool[Batches * gamesPerBatch]).ToArray();
+
     private static PodResult[][] MeasureBatches(GoldfishDeck[] decks, PodProfile? profile, int[] delays, int seed,
-        int firstGame, int gamesPerBatch, CancellationToken ct)
+        int firstGame, int gamesPerBatch, CancellationToken ct, bool[][]? recordedWins = null,
+        int? recordedWinByTurn = null)
     {
         var results = Enumerable.Range(0, decks.Length * delays.Length).Select(_ => new PodResult[Batches]).ToArray();
         Parallel.For(0, results.Length * Batches, CreateParallelOptions(ct), index =>
         {
             int setting = index / Batches;
             int batch = index % Batches;
-            var options = new GoldfishOptions { Games = gamesPerBatch, Seed = seed, FirstGame = firstGame + batch * gamesPerBatch };
-            results[setting][batch] = GoldfishSimulator.SimulateSetting(
-                decks[setting / delays.Length], options, profile, delays[setting % delays.Length], ct);
+            int deck = setting / delays.Length;
+            int delay = delays[setting % delays.Length];
+            int offset = batch * gamesPerBatch;
+            var options = new GoldfishOptions { Games = gamesPerBatch, Seed = seed, FirstGame = firstGame + offset };
+            // Workers write disjoint game ranges, preserving pairing even when batches finish out of order.
+            results[setting][batch] = recordedWins is not null && delay == 0
+                ? GoldfishSimulator.SimulatePairedSetting(decks[deck], options, profile, delay,
+                    recordedWins[deck].AsMemory(offset, gamesPerBatch), recordedWinByTurn, ct)
+                : GoldfishSimulator.SimulateSetting(decks[deck], options, profile, delay, ct);
         });
         return results;
     }

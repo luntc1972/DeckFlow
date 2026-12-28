@@ -82,7 +82,7 @@ public sealed class SwapVerdictRulesTests
     [Fact]
     public void Rule3InteractionWithNothingReadCanStillBeCompared()
     {
-        var evidence = Evidence([Removal("Old")], [Removal("New") with { Reading = GoldfishCardStatus.None }]);
+        var evidence = Evidence([Removal("Old")], [Removal("New") with { Reading = GoldfishCardStatus.None }], Measurement(.02));
         Assert.Equal(SwapVerdict.Change, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
@@ -99,7 +99,10 @@ public sealed class SwapVerdictRulesTests
     public void UnfavourableOpponentLossIsCannotTell()
     {
         var measured = Measurement(.02);
-        var unfavourable = measured with { Opponents = [(1, new SwapDifference(0, .01)), (2, new SwapDifference(-.005, .001))] };
+        var unfavourable = measured with
+        {
+            PairedNormalPace = new(new(10, 4, 0, 86), new(-.06, -.02))
+        };
         var evidence = Evidence([Card("Old")], [Card("New")], measured);
         Assert.Equal(SwapVerdict.CannotTell, SwapVerdictRules.Decide(evidence with { Unfavourable = unfavourable }).Verdict);
         Assert.Equal(SwapVerdict.Change, SwapVerdictRules.Decide(evidence with { Unfavourable = measured with { Headline = new(.03, .001) } }).Verdict);
@@ -122,15 +125,17 @@ public sealed class SwapVerdictRulesTests
     public void Rule5HeadlineLossTakesPriorityOverFullCoverage()
     {
         var evidence = Evidence([Removal("Old")], [Removal("New")], Measurement(-.02));
-        Assert.Equal(SwapVerdict.YourCall, SwapVerdictRules.Decide(evidence).Verdict);
+        Assert.Equal(SwapVerdict.Worse, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
     [Fact]
-    public void Rule5CountsOpponentLossAtAnyDelayWithoutHeadlineLoss()
+    public void DelayedLossAddsSensitivityWithoutOverridingEquivalentHeadline()
     {
         var measured = Measurement() with { Opponents = [(0, new(0, .01)), (3, new(-.005, .001))] };
-        var evidence = Evidence([Card("Old")], [Card("New")], measured);
-        Assert.Equal(SwapVerdict.Worse, SwapVerdictRules.Decide(evidence).Verdict);
+        var answer = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured));
+
+        Assert.Equal(SwapVerdict.NoRealDifference, answer.Verdict);
+        Assert.Contains(answer.Notes, note => note.Contains("delayed by 3 turns as a sensitivity scenario"));
     }
 
     [Theory]
@@ -141,7 +146,7 @@ public sealed class SwapVerdictRulesTests
         var creature = Removal("New creature", InteractionTarget.Creature);
         var broad = Removal("New broad", InteractionTarget.Creature | InteractionTarget.Artifact);
         var evidence = Evidence([Removal("Old creature", InteractionTarget.Creature), Removal("Old artifact")],
-            broadFirst ? [broad, creature] : [creature, broad]);
+            broadFirst ? [broad, creature] : [creature, broad], Measurement(.02));
         Assert.Equal(SwapVerdict.Change, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
@@ -163,19 +168,48 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.YourCall, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
-    [Fact]
-    public void InteractionSwapIgnoresOpponentLoss()
+    [Theory]
+    [InlineData(0, SwapVerdict.Worse)]
+    [InlineData(.02, SwapVerdict.YourCall)]
+    public void NormalPaceLossBlocksUnconditionalChangeWithPartialInteraction(double soloMean, SwapVerdict expected)
     {
-        var measured = Measurement() with { Opponents = [(2, new(-.03, .001))] };
-        var outgoing = Removal("Old");
-        var evidence = Evidence([outgoing], [Removal("New")], measured);
-        var answer = SwapVerdictRules.Decide(evidence);
-        Assert.Equal(SwapVerdict.Change, answer.Verdict);
-        Assert.Equal("Against opponents slowed by 2 turns, the win rate changed by -3 points (margin 0.1).", Assert.Single(answer.Notes));
-        Assert.Empty(SwapVerdictRules.Decide(evidence with
+        var measured = Measurement(soloMean) with
         {
-            Out = [outgoing with { Reading = GoldfishCardStatus.Partial, UnreadLines = ["Unknown text"] }]
-        }).Notes);
+            PairedNormalPace = new(new(10, 3, 0, 87), new(-.04, -.02)),
+            Opponents = [(0, new(.03, .002)), (2, new(.03, .001))]
+        };
+        var outgoing = Removal("Old") with { Reading = GoldfishCardStatus.Partial, UnreadLines = ["Unknown text"] };
+        var incoming = Removal("New") with { Reading = GoldfishCardStatus.Partial, UnreadLines = ["Another effect"] };
+        var answer = SwapVerdictRules.Decide(Evidence([outgoing], [incoming], measured));
+
+        Assert.Equal(expected, answer.Verdict);
+        Assert.Contains(answer.Reasons, reason => reason.Contains("normal-pace") && reason.Contains("-4 to -2 percentage points"));
+        Assert.Contains(answer.Notes, note => note.Contains("sensitivity scenario") && note.Contains("+2.9 to +3.1 percentage points"));
+    }
+
+    [Theory]
+    [InlineData(-.0101, SwapVerdict.YourCall)]
+    [InlineData(-.01, SwapVerdict.Change)]
+    public void NormalPaceAdverseIntervalMustClearTheLossThreshold(double upper, SwapVerdict expected)
+    {
+        var measured = Measurement(.02) with
+        {
+            PairedNormalPace = new(new(10, 3, 0, 87), new(-.04, upper))
+        };
+        var answer = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured));
+
+        Assert.Equal(expected, answer.Verdict);
+    }
+
+    [Theory]
+    [InlineData(.001, SwapVerdict.NoRealDifference)]
+    [InlineData(.03, SwapVerdict.CannotTell)]
+    public void CoveredInteractionWithoutHeadlineGainDoesNotRecommendChange(double margin, SwapVerdict expected)
+    {
+        var measured = Measurement(0, margin);
+        var answer = SwapVerdictRules.Decide(Evidence([Removal("Old")], [Removal("New")], measured));
+
+        Assert.Equal(expected, answer.Verdict);
     }
 
     [Fact]
@@ -229,18 +263,45 @@ public sealed class SwapVerdictRulesTests
     }
 
     [Theory]
-    [InlineData(.0099, .001, SwapVerdict.NoRealDifference)]
-    [InlineData(.01, .001, SwapVerdict.Change)]
-    [InlineData(.00999999999999998, .001, SwapVerdict.Change)]
-    [InlineData(.01, .01, SwapVerdict.NoRealDifference)]
-    [InlineData(-.0099, .001, SwapVerdict.NoRealDifference)]
-    [InlineData(-.01, .001, SwapVerdict.Worse)]
-    [InlineData(-.00999999999999998, .001, SwapVerdict.Worse)]
+    [InlineData(.0101, .03, SwapVerdict.Change)]
+    [InlineData(.01, .03, SwapVerdict.CannotTell)]
+    [InlineData(-.03, -.0101, SwapVerdict.Worse)]
+    [InlineData(-.03, -.01, SwapVerdict.CannotTell)]
     [InlineData(-.01, .01, SwapVerdict.NoRealDifference)]
-    public void MinimumDifferenceAndMarginBoundaries(double mean, double margin, SwapVerdict expected)
+    [InlineData(-.009, .0101, SwapVerdict.CannotTell)]
+    [InlineData(-.03, .03, SwapVerdict.CannotTell)]
+    public void PairedIntervalEndpointsDetermineMeaningfulHeadlineDifference(double lower, double upper, SwapVerdict expected)
     {
-        var evidence = Evidence([Card("Old")], [Card("New")], Measurement(mean, margin));
-        Assert.Equal(expected, SwapVerdictRules.Decide(evidence).Verdict);
+        var measured = Measurement(.04) with
+        {
+            PairedHeadline = new(new(20, 3, 3, 74), new(lower, upper))
+        };
+        Assert.Equal(expected, SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured)).Verdict);
+    }
+
+    [Fact]
+    public void LegacyFlatZeroMarginSuppliesNoUsableInterval()
+    {
+        var answer = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], Measurement(0, 0)));
+
+        Assert.Equal(SwapVerdict.CannotTell, answer.Verdict);
+        Assert.Contains(answer.Reasons, reason => reason.Contains("usable win-rate interval"));
+    }
+
+    [Theory]
+    [InlineData(100, SwapVerdict.CannotTell)]
+    [InlineData(10000, SwapVerdict.NoRealDifference)]
+    public void ZeroDiscordanceStillRequiresAnIntervalWithinTolerance(int games, SwapVerdict expected)
+    {
+        var counts = new PairedWinCounts(20, 0, 0, games - 20);
+        var interval = PairedWinInterval.FromCounts(counts);
+        var measured = Measurement(0, 0) with { PairedHeadline = new(counts, interval) };
+        var answer = SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured));
+
+        Assert.True(interval.Lower < 0 && interval.Upper > 0);
+        Assert.Equal(expected, answer.Verdict);
+        if (expected == SwapVerdict.CannotTell)
+            Assert.Contains($"0 of {games} matched games differed at the tested turn.", answer.Notes);
     }
 
     [Fact]

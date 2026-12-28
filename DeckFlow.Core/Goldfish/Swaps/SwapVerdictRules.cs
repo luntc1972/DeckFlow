@@ -8,8 +8,13 @@ public static class SwapVerdictRules
 
     internal const double DifferenceTolerance = 1e-9;
 
-    private static bool HasGain(SwapMeasurement measurement) =>
-        measurement.Headline.IsGain && measurement.Headline.Mean >= MinimumDifference - DifferenceTolerance;
+    internal static PairedWinInterval? Bounds(PairedWinEvidence? paired, SwapDifference? legacy) =>
+        paired?.Interval ?? (legacy is { Margin: > 0 } estimate
+            ? new PairedWinInterval(estimate.Mean - estimate.Margin, estimate.Mean + estimate.Margin)
+            : null);
+
+    internal static PairedWinInterval? NormalPaceBounds(SwapMeasurement measurement) =>
+        Bounds(measurement.PairedNormalPace, measurement.Opponents.FirstOrDefault(test => test.Delay == 0).WinRate);
 
     /// <summary>Decides a swap from the supplied evidence.</summary>
     public static SwapAnswer Decide(SwapEvidence evidence)
@@ -52,6 +57,7 @@ public static class SwapVerdictRules
         bool coversInteraction = replacesInteraction
             && !evidence.Out.Any(HasUnreadNonInteraction)
             && uncovered.Count == 0;
+        bool addsInteraction = UncoveredInteraction(incoming, outgoing).Count > 0;
 
         var result = Evaluate(measured);
         if (evidence.Unfavourable is { } unfavourable && Evaluate(unfavourable).Verdict != result.Verdict)
@@ -62,57 +68,62 @@ public static class SwapVerdictRules
 
         if (result.Verdict == SwapVerdict.Change && themes.LostThemes.Count > 0)
         {
-            return HasGain(measured)
-                ? Explain(SwapVerdict.FasterYourCall, "The swap wins sooner more often, with a tradeoff.")
-                : Explain(SwapVerdict.YourCall,
-                    "The incoming cards cover the interaction traded away, but the swap leaves fewer cards for your commander's plan.");
+            return Explain(SwapVerdict.FasterYourCall, "The swap wins sooner more often, with a tradeoff.");
         }
 
         return Explain(result.Verdict, result.Reason);
 
         (SwapVerdict Verdict, string Reason) Evaluate(SwapMeasurement measurement)
         {
-            var headline = measurement.Headline;
-            bool gain = HasGain(measurement);
-            bool loss = headline.IsLoss && headline.Mean <= -MinimumDifference + DifferenceTolerance;
-            bool opponentLoss = outgoing.Length == 0 && incoming.Length == 0
-                && measurement.Opponents.Any(test => test.WinRate.IsLoss);
+            var headline = Bounds(measurement.PairedHeadline, measurement.Headline);
+            bool gain = headline is { Lower: > MinimumDifference };
+            bool loss = headline is { Upper: < -MinimumDifference };
+            bool opponentLoss = NormalPaceBounds(measurement) is { Upper: < -MinimumDifference };
 
             if (loss || opponentLoss)
             {
                 string reason = loss
                     ? "The swap won less often in solo games."
-                    : "The swap won less often against opponents.";
+                    : "The swap won less often against opponents at normal pace.";
                 if (evidence.In.Any(HasUnreadNonInteraction))
                     return (SwapVerdict.CannotTell, reason + " An incoming card has unread text.");
-                if (incoming.Length > 0)
-                    return (SwapVerdict.YourCall, reason + " It adds interaction in return.");
+                if (gain)
+                    return (SwapVerdict.YourCall, reason + " The solo result improved.");
+                if (addsInteraction)
+                    return (SwapVerdict.YourCall, reason + " The incoming cards add interaction in return.");
                 return (SwapVerdict.Worse, reason);
             }
 
-            if (replacesInteraction)
-                return coversInteraction
-                    ? (SwapVerdict.Change, "The incoming cards cover the interaction traded away.")
-                    : (SwapVerdict.YourCall, "The swap changes which interaction you can count on.");
-
-            if (incoming.Length > 0 && !gain)
-                return (SwapVerdict.YourCall, "The swap adds interaction without a clear speed gain.");
+            if (replacesInteraction && !coversInteraction)
+                return (SwapVerdict.YourCall, "The swap changes which interaction you can count on.");
 
             if (gain)
-                return outgoing.Length > 0 || evidence.Out.Any(card => card.UnreadLines.Count > 0)
+                return (uncovered.Count > 0 || evidence.Out.Any(card => card.UnreadLines.Count > 0))
                     ? (SwapVerdict.FasterYourCall, "The swap wins sooner more often, with a tradeoff.")
                     : (SwapVerdict.Change, "The swap wins sooner more often.");
 
             if (cards.Any(HasUnreadNonInteraction))
                 return (SwapVerdict.CannotTell, "Unread text could change the result.");
 
-            if (outgoing.Length > 0)
+            if (coversInteraction && themes.LostThemes.Count > 0)
+                return (SwapVerdict.YourCall,
+                    "The incoming cards cover the interaction traded away, but the swap leaves fewer cards for your commander's plan.");
+
+            if (addsInteraction)
+                return (SwapVerdict.YourCall, "The swap adds interaction while the speed result remains uncertain or equivalent.");
+
+            if (uncovered.Count > 0)
             {
                 string lost = SwapReason.JoinDescriptions(uncovered.Select(SwapReason.InteractionLost).ToArray());
                 return (SwapVerdict.YourCall, $"The deck loses {lost}, with no clear speed gain.");
             }
 
-            return (SwapVerdict.NoRealDifference, "The tests found no clear difference in win speed.");
+            if (headline is { Lower: >= -MinimumDifference, Upper: <= MinimumDifference })
+                return (SwapVerdict.NoRealDifference, "The solo win-rate interval is within one percentage point either way.");
+
+            return (SwapVerdict.CannotTell, headline is null
+                ? "Confirmation needs a usable win-rate interval for this comparison."
+                : "The solo win-rate interval is too wide for a clear recommendation.");
         }
     }
 

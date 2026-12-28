@@ -10,4 +10,11 @@ namespace DeckFlow.Core.Goldfish.Swaps;
 /// <param name="SoloAfter">Pooled solo counts for the variant.</param>
 public sealed record SwapMeasurement(SwapDifference Headline, SwapDifference CappedWinTurn,
     IReadOnlyList<(int Delay, SwapDifference WinRate)> Opponents, GoldfishHealth? Before, GoldfishHealth? After,
-    SwapTotals SoloBefore, SwapTotals SoloAfter);
+    SwapTotals SoloBefore, SwapTotals SoloAfter)
+{
+    /// <summary>Exact matched outcomes for solo wins by the headline turn, when measured.</summary>
+    public PairedWinEvidence? PairedHeadline { get; init; }
+
+    /// <summary>Exact matched outcomes for pod wins at delay zero, when measured.</summary>
+    public PairedWinEvidence? PairedNormalPace { get; init; }
+}

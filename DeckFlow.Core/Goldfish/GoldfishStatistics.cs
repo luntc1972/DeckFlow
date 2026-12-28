@@ -1,6 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
-internal sealed class GoldfishStatistics
+internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, int? recordedWinByTurn = null)
 {
     internal const double Normal95Multiplier = 1.96;
 
@@ -51,8 +51,14 @@ internal sealed class GoldfishStatistics
 
     internal void AddGame(Outcome result, int turn, GoldfishRival[] rivals, PodArchetype? losingOpponent)
     {
-        Add(result, turn);
         int won = IsWin(result) ? 1 : 0;
+        if (!recordedWins.IsEmpty)
+        {
+            // Solo curves start at turn one, whereas the overall pod win rate counts every win.
+            recordedWins.Span[Games] = won != 0 && (recordedWinByTurn is not int limit || turn > 0 && turn <= limit);
+        }
+
+        Add(result, turn);
 
         Span<int> seats = stackalloc int[ArchetypeCount];
         seats.Clear();

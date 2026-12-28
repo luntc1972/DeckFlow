@@ -24,13 +24,19 @@ internal static class SwapTestText
             text.AppendLine($"{variant.VerdictLabel}: {string.Join("; ", variant.Swaps.Select(swap => $"{swap.Out} > {swap.In}"))}");
             if (variant.Measurement is { } measured)
             {
+                string headlineUncertainty = measured.PairedHeadline is { } headline
+                    ? PairedInterval(headline)
+                    : FormattableString.Invariant($"margin {measured.MarginPercentagePoints:F1}");
                 text.AppendLine(FormattableString.Invariant(
-                    $"Wins by turn {data.HeadlineTurn}: {measured.CurrentWinPercent:F1}% -> {measured.VariantWinPercent:F1}% ({measured.DifferencePercentagePoints:+0.0;-0.0;0.0} points, give or take {measured.MarginPercentagePoints:F1})"));
+                    $"Solo wins by turn {data.HeadlineTurn}: {measured.CurrentWinPercent:F1}% -> {measured.VariantWinPercent:F1}% ({measured.DifferencePercentagePoints:+0.0;-0.0;0.0} points, {headlineUncertainty})"));
                 foreach (var (delay, winRate) in measured.Opponents)
                 {
                     string pace = delay == 0 ? "at normal pace" : $"at a {delay}-turn delay (sensitivity)";
+                    string uncertainty = delay == 0 && measured.PairedNormalPace is { } normal
+                        ? PairedInterval(normal)
+                        : FormattableString.Invariant($"margin {winRate.Margin * 100:F1}");
                     text.AppendLine(FormattableString.Invariant(
-                        $"Opponent win rate {pace}: {winRate.Mean * 100:+0.0;-0.0;0.0} points (margin {winRate.Margin * 100:F1})"));
+                        $"Opponent win rate {pace}: {winRate.Mean * 100:+0.0;-0.0;0.0} points ({uncertainty})"));
                 }
                 AppendDetails(text, "Why", variant.Reasons);
             }
@@ -72,6 +78,10 @@ internal static class SwapTestText
         text.AppendLine("To correct a card, list its jobs and what it hits under interaction in your swaps file.");
         return text.ToString();
     }
+
+    private static string PairedInterval(SwapTestMeasurementData.PairedEvidenceData paired) =>
+        FormattableString.Invariant(
+            $"95% paired interval {paired.LowerPercentagePoints:+0.##;-0.##;0} to {paired.UpperPercentagePoints:+0.##;-0.##;0} points over {paired.Games:N0} games");
 
     private static void AppendComboOdds(StringBuilder text, SwapTestComboOddsData odds)
     {

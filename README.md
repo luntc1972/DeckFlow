@@ -140,6 +140,8 @@ For an experimental four-deck table, run `tool goldfish --knowledge-source local
 In both goldfish modes, unspent mana expires between modeled phases and steps, and spell counts reset at the start of each player’s turn.
 Paired swap tests break simulation ties by card slot so renaming a card alone does not reorder tied choices.
 Swap confirmation always measures opponent win rate at normal pace. Delayed opponents are reported as sensitivity scenarios.
+Confirmed solo and normal-pace estimates use matched game outcomes and report paired confidence bounds.
+The primary verdict checks the full solo interval against a one-percentage-point tolerance.
 In table goldfish, Swords to Plowshares gives the exiled creature’s controller life equal to its power at resolution.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.

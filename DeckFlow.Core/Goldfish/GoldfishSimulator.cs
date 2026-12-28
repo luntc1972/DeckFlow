@@ -112,6 +112,20 @@ public static class GoldfishSimulator
         return Simulate(deck, options, profile, cancellationToken, delay: delay).Pod;
     }
 
+    // Record one flag per original game; wipe twins do not add to these statistics.
+    internal static PodResult SimulatePairedSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
+        int delay, Memory<bool> recordedWins, int? recordedWinByTurn, CancellationToken cancellationToken)
+    {
+        ValidateFirstGame(options);
+        if (recordedWins.Length != options.Games)
+        {
+            throw new ArgumentException("The outcome buffer must have one slot per game.", nameof(recordedWins));
+        }
+
+        return Simulate(deck, options, profile, cancellationToken, delay: delay,
+            recordedWins: recordedWins, recordedWinByTurn: recordedWinByTurn).Pod;
+    }
+
     private static void ValidateFirstGame(GoldfishOptions options)
     {
         if (options.FirstGame < 0 || options.FirstGame > int.MaxValue - (options.Games - 1)
@@ -123,9 +137,10 @@ public static class GoldfishSimulator
 
     private static (PodResult Pod, GoldfishWipeResult? Wipe) Simulate(
         GoldfishDeck deck, GoldfishOptions options, PodProfile? profile, CancellationToken cancellationToken,
-        PodResult? solo = null, int delay = 0, bool measureWipes = false)
+        PodResult? solo = null, int delay = 0, bool measureWipes = false,
+        Memory<bool> recordedWins = default, int? recordedWinByTurn = null)
     {
-        var statistics = new GoldfishStatistics();
+        var statistics = new GoldfishStatistics(recordedWins, recordedWinByTurn);
         var wipes = measureWipes ? new GoldfishWipeTally() : null;
         var opponentLineup = new OpponentLineup(profile, options);
         var clocks = new int[PodRules.TurnLimit + 2];

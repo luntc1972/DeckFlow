@@ -14,6 +14,7 @@ public sealed class SwapTestRunnerTests
     private const int Seed = 71;
     // The simulator needs at least 100 games, and a run always has 20 batches.
     private const int GamesPerBatch = 5;
+    private const int EquivalenceGamesPerBatch = 30;
     private const string Removal = "Exile target creature. Its controller gains life equal to its power.";
     private static readonly GoldfishCard Blank = new() { Name = "Blank" };
     private static readonly GoldfishCard Commander = new() { Name = "Commander" };
@@ -59,16 +60,16 @@ public sealed class SwapTestRunnerTests
             Deck = new GoldfishDeck([Commander], [.. present, .. Enumerable.Repeat(Blank, 60 - present.Length)], []),
         };
 
-        var report = Assert.Single(Run(current, [variant]).Variants);
+        var report = Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
 
         Assert.NotEqual(SwapVerdict.CannotTell, report.Answer.Verdict);
         Assert.Null(report.ComboOdds);
     }
 
     [Theory]
-    [InlineData(false, SwapVerdict.YourCall)]
-    [InlineData(true, SwapVerdict.Change)]
-    public void Review02CounterspellCoverageControlsSwapVerdict(bool upgrade, SwapVerdict expected)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Review02CounterspellCoverageAloneDoesNotRecommendSwap(bool upgrade)
     {
         var counterspell = new GoldfishCard { Name = "Counterspell" };
         var negate = new GoldfishCard { Name = "Negate" };
@@ -80,7 +81,7 @@ public sealed class SwapTestRunnerTests
         var variant = List("Swap", incoming, new CardSwap(outgoing.Name, incoming.Name),
             upgrade ? unrestricted : restricted);
 
-        Assert.Equal(expected, Assert.Single(Run(current, [variant]).Variants).Answer.Verdict);
+        Assert.Equal(SwapVerdict.YourCall, Assert.Single(Run(current, [variant]).Variants).Answer.Verdict);
     }
 
     [Fact]
@@ -192,11 +193,11 @@ public sealed class SwapTestRunnerTests
         var current = List("Current", Blank);
         var incoming = List("Swap", new GoldfishCard { Name = "Incoming" }, new CardSwap(Blank.Name, "Incoming"));
 
-        var uncorrected = Assert.Single(Run(current, [incoming]).Variants);
+        var uncorrected = Assert.Single(Run(current, [incoming], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
         var corrected = Assert.Single(Run(current, [incoming], new Dictionary<string, (InteractionJob, InteractionTarget)>
         {
             ["incoming"] = (InteractionJob.RemoveOne, InteractionTarget.Creature)
-        }).Variants);
+        }, confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
 
         Assert.Equal(SwapVerdict.NoRealDifference, uncorrected.Answer.Verdict);
         Assert.Equal(SwapVerdict.YourCall, corrected.Answer.Verdict);
@@ -217,7 +218,7 @@ public sealed class SwapTestRunnerTests
         var combo = new GoldfishSkippedCombo([Commander.Name], "No supported payoff") { NoSupportedPayoff = true };
 
         var report = Assert.Single(Run(current with { SkippedCombos = before ? [combo] : [] },
-            [variant with { SkippedCombos = after ? [combo] : [] }]).Variants);
+            [variant with { SkippedCombos = after ? [combo] : [] }], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
 
         Assert.Equal(expected, report.Answer.Verdict);
         if (expected == SwapVerdict.CannotTell)
@@ -282,12 +283,12 @@ public sealed class SwapTestRunnerTests
         var tutor = new GoldfishCard { Name = "Arcum Dagsson" };
         var variant = List("Swap", tutor, new CardSwap(Blank.Name, tutor.Name)) with { SkippedCombos = [combo] };
 
-        var withoutTargets = Assert.Single(Run(current, [variant]).Variants);
+        var withoutTargets = Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
         Assert.NotEqual(SwapVerdict.CannotTell, withoutTargets.Answer.Verdict);
         Assert.Null(withoutTargets.ComboOdds);
 
         var targets = new Dictionary<string, IReadOnlyList<string>> { [tutor.Name] = [Commander.Name] };
-        var withTargets = Assert.Single(Run(current, [variant], tutorTargets: targets).Variants);
+        var withTargets = Assert.Single(Run(current, [variant], tutorTargets: targets, confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
         Assert.Equal(SwapVerdict.CannotTell, withTargets.Answer.Verdict);
         var odds = Assert.IsType<SwapComboOdds>(withTargets.ComboOdds);
         Assert.Contains(tutor.Name, odds.After.TutorsCounted);
@@ -304,7 +305,7 @@ public sealed class SwapTestRunnerTests
         var variant = List("Swap", ramp, new CardSwap(Blank.Name, ramp.Name),
             "Search your library for a Forest card, put that card onto the battlefield, then shuffle.");
 
-        Assert.Equal(SwapVerdict.NoRealDifference, Assert.Single(Run(current, [variant]).Variants).Answer.Verdict);
+        Assert.Equal(SwapVerdict.NoRealDifference, Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants).Answer.Verdict);
     }
 
     [Fact]
@@ -512,8 +513,9 @@ public sealed class SwapTestRunnerTests
 
     private static SwapTestReport Run(PreparedVariant current, IReadOnlyList<PreparedVariant> variants,
         IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? corrections = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null) =>
-        Runner.Run(new(current, variants, []), Bracket, Seed, GamesPerBatch, GamesPerBatch, corrections, tutorTargets);
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null,
+        int confirmationGamesPerBatch = GamesPerBatch) =>
+        Runner.Run(new(current, variants, []), Bracket, Seed, GamesPerBatch, confirmationGamesPerBatch, corrections, tutorTargets);
 
     private static PreparedVariant List(string id, GoldfishCard card, CardSwap? swap = null, string oracle = "") =>
         new(id, swap is null ? [] : [swap],
