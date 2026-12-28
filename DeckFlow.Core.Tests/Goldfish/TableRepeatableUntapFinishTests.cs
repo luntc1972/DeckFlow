@@ -23,6 +23,12 @@ public sealed class TableRepeatableUntapFinishTests
     [InlineData("unknown equipment", false)]
     [InlineData("shroud", false)]
     [InlineData("damage prevention", false)]
+    [InlineData("Seal of Primordium", false)]
+    [InlineData("Walking Ballista", false)]
+    [InlineData("Blood Moon", false)]
+    [InlineData("Living Plane", false)]
+    [InlineData("Vedalken Orrery", false)]
+    [InlineData("opposing mana ability", true)]
     [InlineData("nonactive pilot", false)]
     public void Run_RepeatableUntapFinish_RequiresLegalBoard(string scenario, bool wins)
     {
@@ -36,14 +42,20 @@ public sealed class TableRepeatableUntapFinishTests
 
             var pilot = scenario == "nonactive pilot" ? game.Seats[1] : active;
             SetBoard(pilot, game.Turn, scenario);
-            if (scenario == "damage prevention")
+            string? opposingText = scenario switch
             {
-                Add(game.Seats[1], new GoldfishCard
-                {
-                    Name = "Damage prevention",
-                    IsPermanent = true,
-                    OracleText = "Prevent all damage that would be dealt to you.",
-                }, id: 81);
+                "damage prevention" => "Prevent all damage that would be dealt to you.",
+                "Seal of Primordium" => "Sacrifice this enchantment: Destroy target artifact or enchantment.",
+                "Walking Ballista" => "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.",
+                "Blood Moon" => "Nonbasic lands are Mountains.",
+                "Living Plane" => "All lands are 1/1 creatures that are still lands.",
+                "Vedalken Orrery" => "You may cast spells as though they had flash.",
+                "opposing mana ability" => "{T}: Add {G}.",
+                _ => null,
+            };
+            if (opposingText is not null)
+            {
+                Add(game.Seats[1], new GoldfishCard { Name = scenario, IsPermanent = true, OracleText = opposingText }, id: 81);
             }
 
             pilot.Player.Policy.CheckBoardCombo();
@@ -63,11 +75,12 @@ public sealed class TableRepeatableUntapFinishTests
 
     /// <summary>Supported removal can resolve, and unresolved answers to activated abilities make the finish unsafe.</summary>
     [Theory]
-    [InlineData("Destroy target land.", true)]
-    [InlineData("Counter target activated or triggered ability.", false)]
-    public void Run_RepeatableUntapFinish_OpposingAnswerStopsWin(string oracle, bool answersThroughRemovalWindow)
+    [InlineData("Instant", "Destroy target land.", true)]
+    [InlineData("Instant", "Counter target activated or triggered ability.", false)]
+    [InlineData("Land", "Channel — {1}{U}, Discard this card: Return target artifact to its owner's hand.", false)]
+    public void Run_RepeatableUntapFinish_OpposingAnswerStopsWin(string type, string oracle, bool answersThroughRemovalWindow)
     {
-        var answer = Profile(Card("Opponent answer", "Instant", oracle, "{1}", 1))
+        var answer = Profile(Card("Opponent answer", type, oracle, "{1}", 1))
             .Library.Single(card => card.Name == "Opponent answer");
         TableGame game = Game(enabled: true, removal: answer);
         game.Run(default, active =>
@@ -155,7 +168,7 @@ public sealed class TableRepeatableUntapFinishTests
                 };
             }
 
-            Add(seat, land, 26).Tapped = scenario == "tapped land";
+            Add(seat, land, 26, scenario == "Living Plane" ? turn : 0).Tapped = scenario == "tapped land";
         }
 
         if (scenario is "unknown equipment" or "shroud")

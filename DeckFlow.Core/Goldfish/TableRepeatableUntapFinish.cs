@@ -11,16 +11,26 @@ internal sealed partial class TableGame
     private static readonly Regex UnrestrictedLandMana = new(
         @"^\{T\}: Add (?<mana>\{[WUBRGC]\})+\.$", RegexOptions.CultureInvariant);
 
+    private static readonly Regex ManaOnlyActivation = new(
+        @"^Add (?:(?:\{[WUBRGC]\})+(?: for each creature you control)?|one mana of any color)\.$",
+        RegexOptions.CultureInvariant);
+
     private static readonly Regex UnresolvedFinishEffect = new(
         @"\b(?:attach(?:ed)?|equip|enchant|reconfigure|fortify|shroud|hexproof|ward|protection|phased out|"
         + @"can't|can’t|cannot|instead|gain control|lose all abilities|for mana)\b"
         + @"|\b(?:prevent[^\n]*damage|damage[^\n]*prevent(?:ed)?|abilit(?:y|ies)[^\n]*cost|"
-        + @"cost[^\n]*abilit(?:y|ies)|becomes? tapped|dealt damage|loses? life)\b",
+        + @"cost[^\n]*abilit(?:y|ies)|becomes? tapped|dealt damage|loses? life|as though[^\n]*flash)\b"
+        + @"|\b(?:lands?|plains|islands|swamps|mountains|forests|deserts|gates)\b[^\n.]*"
+        + @"\b(?:is|are|becomes?|gains?|loses?|has|have)\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     private static readonly Regex UnresolvedFinishResponse = new(
         @"\bcounter\b[^\n]*\babilit(?:y|ies)\b|\b(?:end the turn|tap target|phase out|phases out)\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex UnresolvedHandAbility = new(
+        @"^\s*(?:channel\b|cycling\b|[^\n:]*\b(?:discard this card|exile this card from your hand)\b[^\n:]*:)",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
     private int _lastRepeatableUntapAttemptTurn;
 
@@ -66,7 +76,7 @@ internal sealed partial class TableGame
             || !HasOracleLine(staff.Card, "{1}: Untap this artifact.")
             || !HasOracleLine(staff.Card, "{3}, {T}: Untap target creature.")
             || !HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target.")
-            || Seats.Any(seat => seat.Loss is null && (seat.Player.Board.Any(HasUnresolvedFinishEffect)
+            || Seats.Any(seat => seat.Loss is null && (seat.Player.Board.Any(piece => HasUnresolvedFinishEffect(piece, seat != caster))
                 || seat != caster && seat.Player.Hand.Any(id => HasUnresolvedFinishResponse(seat.Player.Card(id))))))
         {
             return null;
@@ -132,11 +142,32 @@ internal sealed partial class TableGame
         card.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(line, StringComparer.Ordinal);
 
     private static bool HasUnresolvedFinishResponse(GoldfishCard card) =>
-        card.Types.HasFlag(CardType.Instant) && card.TableInteraction.Kind != TableRemoval.Kind.Targeted
+        UnresolvedHandAbility.IsMatch(card.OracleText)
+        || card.Types.HasFlag(CardType.Instant) && card.TableInteraction.Kind != TableRemoval.Kind.Targeted
         && (card.IsTargetedRemoval || card.IsSweeper || UnresolvedFinishEffect.IsMatch(card.OracleText)
             || UnresolvedFinishResponse.IsMatch(card.OracleText));
 
-    private static bool HasUnresolvedFinishEffect(Permanent permanent) =>
+    private static bool HasUnresolvedFinishEffect(Permanent permanent, bool opposing) =>
         !permanent.Removed && ((permanent.Card.Types & (CardType.Aura | CardType.Equipment)) != CardType.None
-            || UnresolvedFinishEffect.IsMatch(permanent.Card.OracleText));
+            || UnresolvedFinishEffect.IsMatch(permanent.Card.OracleText)
+            || opposing && HasNonManaActivation(permanent.Card.OracleText));
+
+    private static bool HasNonManaActivation(string oracleText)
+    {
+        if (!oracleText.Contains(':'))
+        {
+            return false;
+        }
+
+        foreach (string line in oracleText.Split('\n'))
+        {
+            int separator = line.IndexOf(':');
+            if (separator >= 0 && !ManaOnlyActivation.IsMatch(line[(separator + 1)..].Trim()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
