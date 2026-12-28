@@ -245,16 +245,14 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     {
         using var run = CreateRun();
         var proposal = StoreProposal(run);
-        var page = await RenderRunAsync(run, new FakeAgentServices(AgentMode.Tune));
+        using var page = await RenderRunAsync(run, new FakeAgentServices(AgentMode.Tune));
         Assert.False(page.Find(".decision-reject").HasAttribute("disabled"));
 
         run.Reject(proposal.Id, "Reject from the terminal.");
         await TickAsync(page);
 
         Assert.Equal(AgentStoredProposalStatus.Rejected, page.FindComponent<ProposalCard>().Instance.Proposal.Status);
-        var actions = page.FindComponent<ProposalActions>().Instance;
-        Assert.False(actions.Accept.Enabled);
-        Assert.False(actions.Reject.Enabled);
+        Assert.Empty(page.FindAll(".decision-accept, .decision-reject"));
     }
 
     /// <summary>Retries a failed proposal read without requiring another store write.</summary>
@@ -293,7 +291,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
             .OrderBy(entry => entry.Preview.Id, StringComparer.Ordinal).ToArray();
         var firstShown = StoreProposal(run, changes[1].Card);
         Assert.Equal(changes[1].Preview.Id, firstShown.Id);
-        var page = await RenderRunAsync(run);
+        using var page = await RenderRunAsync(run);
         var actions = page.FindComponent<ProposalActions>().Instance;
         await page.Find(".decision-reject").ClickAsync(new MouseEventArgs());
         page.Find("input[maxlength='2048']").Input("Keep this rejection reason.");
@@ -303,7 +301,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
 
         Assert.Equal(firstShown.Candidate.Revision.CreatedAt, arrival.Candidate.Revision.CreatedAt);
         Assert.Equal(arrival.Id, Snapshot(page)!.Proposals[0].PreviewId);
-        Assert.Contains("Proposal 2 of 2", Stage(page));
+        Assert.Equal("true", Entry(page, firstShown.Id).GetAttribute("aria-pressed"));
         Assert.Same(actions, page.FindComponent<ProposalActions>().Instance);
         Assert.Equal("Keep this rejection reason.", page.Find("input[maxlength='2048']").GetAttribute("value"));
     }
@@ -804,16 +802,36 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     {
         using var run = CreateRun();
         StoreProposal(run);
-        var page = await RenderRunAsync(run);
+        using var page = await RenderRunAsync(run);
         var arrival = StoreProposal(run, Third);
         await TickAsync(page);
 
         AssertMarked(page, arrival.Id);
         Assert.Equal("1 new proposal.", NewProposalNotice(page));
-        await page.Find(".proposal-new").ClickAsync(new MouseEventArgs());
+        await Entry(page, arrival.Id).ClickAsync(new MouseEventArgs());
         Assert.Equal(arrival.Id, page.FindComponent<ProposalCard>().Instance.Proposal.PreviewId);
         AssertNoMarkers(page);
         Assert.Null(NewProposalNotice(page));
+    }
+
+    /// <summary>Acknowledges only the selected alternative when two arrive together.</summary>
+    [Fact]
+    public async Task List_Select_ClearsOnlyThatNewMarker()
+    {
+        using var run = CreateRun();
+        StoreProposal(run);
+        using var page = await RenderRunAsync(run);
+        var selected = StoreProposal(run, Third);
+        var other = run.Preview(adds: [Card(Second), Card(Third)], removes: [Card(First), Card(Land)]);
+        await TickAsync(page);
+
+        Assert.Equal("New", Entry(page, selected.Id).QuerySelector(".badge")?.TextContent);
+        Assert.Equal("New", Entry(page, other.Id).QuerySelector(".badge")?.TextContent);
+        await Entry(page, selected.Id).ClickAsync(new MouseEventArgs());
+
+        Assert.Equal("true", Entry(page, selected.Id).GetAttribute("aria-pressed"));
+        Assert.Null(Entry(page, selected.Id).QuerySelector(".badge"));
+        AssertMarked(page, other.Id);
     }
 
     /// <summary>Announces the first arrival in Chat and clears the marker when Proposal is selected.</summary>
@@ -839,7 +857,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     public async Task Arrival_FirstProposalInTheEmptyProposalView_KeepsItsMarkerUntilOpened()
     {
         using var run = CreateRun();
-        var page = await RenderRunAsync(run);
+        using var page = await RenderRunAsync(run);
         await ProposalButton(page).ClickAsync(new MouseEventArgs());
         var arrival = StoreProposal(run);
         await TickAsync(page);
@@ -848,7 +866,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         AssertMarked(page, arrival.Id);
         await TickAsync(page, count: 3);
         AssertMarked(page, arrival.Id);
-        await page.Find(".proposal-new").ClickAsync(new MouseEventArgs());
+        await Entry(page, arrival.Id).ClickAsync(new MouseEventArgs());
         AssertNoMarkers(page);
     }
 
@@ -857,8 +875,8 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     public async Task Arrival_MarkedProposalDecidedElsewhere_LosesItsMarker()
     {
         using var run = CreateRun();
-        var page = await RenderRunAsync(run);
-        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        using var page = await RenderRunAsync(run);
+        await page.InvokeAsync(() => ProposalButton(page).ClickAsync(new MouseEventArgs()));
         var arrival = StoreProposal(run);
         await TickAsync(page);
         AssertMarked(page, arrival.Id);
@@ -1003,15 +1021,49 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     {
         using var run = CreateRun(withGoal: true);
         var proposal = StoreApplicableProposal(run);
-        var page = await RenderRunAsync(run);
+        using var page = await RenderRunAsync(run);
         var actions = await TypeReasonAsync(page);
 
-        var revision = run.Apply(proposal).CurrentRevisionId;
+        var sibling = StoreApplicableProposal(run, Third);
+        var revision = run.Apply(sibling).CurrentRevisionId;
         await CheckWithoutCliAsync(page);
 
         Assert.Equal(revision.ToString(), Snapshot(page)!.CurrentRevisionId);
         Assert.Equal(proposal.Id, Field<string>(page, "_proposalId"));
+        var open = page.FindComponent<ProposalCard>().Instance.Proposal;
+        Assert.Equal(proposal.Id, open.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Superseded, open.Status);
+        Assert.Same(actions, page.FindComponent<ProposalActions>().Instance);
+        Assert.Empty(page.FindAll(".decision-accept, .decision-reject, input[maxlength='2048']"));
+    }
+
+    /// <summary>Restores the typed reason when rollback makes the open proposal pending again.</summary>
+    [Fact]
+    public async Task Feed_OpenProposalSupersededThenPendingAgain_KeepsTypedReason()
+    {
+        using var run = CreateRun(withGoal: true);
+        var original = StoreApplicableProposal(run);
+        using var page = await RenderRunAsync(run);
+        var actions = await TypeReasonAsync(page);
+
+        var sibling = StoreApplicableProposal(run, Third);
+        run.Apply(sibling);
+        await CheckWithoutCliAsync(page);
+
+        var open = page.FindComponent<ProposalCard>().Instance.Proposal;
+        Assert.Equal(original.Id, open.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Superseded, open.Status);
+        Assert.Same(actions, page.FindComponent<ProposalActions>().Instance);
+        Assert.Empty(page.FindAll(".decision-accept, .decision-reject, input[maxlength='2048']"));
+
+        run.Rollback();
+        await CheckWithoutCliAsync(page);
+
+        open = page.FindComponent<ProposalCard>().Instance.Proposal;
+        Assert.Equal(original.Id, open.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Pending, open.Status);
         AssertTypedReason(page, actions);
+        Assert.True(page.Find(".decision-reject").HasAttribute("disabled"));
     }
 
     /// <summary>Retries history or detail when a store read fails without another write.</summary>
@@ -1166,10 +1218,10 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     {
         using var run = CreateRun(withGoal: true);
         var proposal = StoreApplicableProposal(run);
-        var page = await RenderRunAsync(run);
+        using var page = await RenderRunAsync(run);
         var actions = await TypeReasonAsync(page);
-        run.Apply(proposal);
-        run.Preview(adds: [Card(Third)], removes: [Card(Second)]);
+        var sibling = StoreApplicableProposal(run, Third);
+        run.Apply(sibling);
         await CheckWithoutCliAsync(page);
         Assert.Equal(1, ProposalsUsed(page));
         var invocations = _runner.Invocations.Count;
@@ -1180,7 +1232,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         try
         {
             await page.InvokeAsync(() => Assert.True(ReloadButton(page).HasAttribute("disabled")));
-            AssertTypedReason(page, actions);
+            AssertSupersededReasonHidden();
         }
         finally
         {
@@ -1193,7 +1245,24 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.Empty(page.FindAll("#workbench-run-changed"));
         Assert.Equal("Proposal review", page.Find("#workbench-stage-heading").TextContent);
         Assert.Equal(proposal.Id, Field<string>(page, "_proposalId"));
+        AssertSupersededReasonHidden();
+
+        run.Rollback();
+        await CheckWithoutCliAsync(page);
+
+        var restored = page.FindComponent<ProposalCard>().Instance.Proposal;
+        Assert.Equal(proposal.Id, restored.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Pending, restored.Status);
         AssertTypedReason(page, actions);
+
+        void AssertSupersededReasonHidden()
+        {
+            var open = page.FindComponent<ProposalCard>().Instance.Proposal;
+            Assert.Equal(proposal.Id, open.PreviewId);
+            Assert.Equal(AgentStoredProposalStatus.Superseded, open.Status);
+            Assert.Same(actions, page.FindComponent<ProposalActions>().Instance);
+            Assert.Empty(page.FindAll("input[maxlength='2048']"));
+        }
     }
 
     /// <summary>Keeps the displayed run and its feed when a status reload fails.</summary>
@@ -1751,18 +1820,19 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
 
     private void AssertFeedRead(AgentRunReaderFixture run) => Assert.Equal(1, FeedReads(run));
 
+    private static AngleSharp.Dom.IElement Entry(IRenderedComponent<AgentWorkbench> page, string id) =>
+        Assert.Single(page.FindAll(".proposal-entry"), entry => entry.GetAttribute("data-preview-id") == id);
+
     private static void AssertMarked(IRenderedComponent<AgentWorkbench> page, string id)
     {
-        var marker = Assert.Single(page.FindAll(".proposal-new"));
-        var position = Snapshot(page)!.Proposals.TakeWhile(proposal => proposal.PreviewId != id).Count() + 1;
-        Assert.Contains($"Proposal {position}", marker.TextContent);
-        Assert.Equal("New", marker.QuerySelector(".badge")?.TextContent);
+        Assert.Single(page.FindAll(".proposal-entry .badge"));
+        Assert.Equal("New", Entry(page, id).QuerySelector(".badge")?.TextContent);
         Assert.Equal("New", ProposalButton(page).QuerySelector(".badge")?.TextContent);
     }
 
     private static void AssertNoMarkers(IRenderedComponent<AgentWorkbench> page)
     {
-        Assert.Empty(page.FindAll(".proposal-new"));
+        Assert.Empty(page.FindAll(".proposal-entry .badge"));
         Assert.Null(ProposalButton(page).QuerySelector(".badge"));
     }
 

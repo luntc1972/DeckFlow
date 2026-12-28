@@ -350,10 +350,11 @@ public sealed partial class AgentWorkbench
         if (snapshot is not null && _agentViewRunId != snapshot.Run.RunId)
         {
             _agentViewRunId = snapshot.Run.RunId;
+            var hasRound = snapshot.Proposals.Any(proposal => proposal is { IsInRound: true });
             _agentView = snapshot.StoppingReason is not null || snapshot.SelectedFinalRevisionId is not null
                 ? AgentView.Export
-                : snapshot.Proposals.Count > 0 ? AgentView.Proposal : AgentView.Chat;
-            _exportReturnView = snapshot.Proposals.Count > 0 ? AgentView.Proposal : AgentView.Chat;
+                : hasRound ? AgentView.Proposal : AgentView.Chat;
+            _exportReturnView = hasRound ? AgentView.Proposal : AgentView.Chat;
             _proposalId = null;
             _knownProposalIds.Clear();
             _markedProposalIds.Clear();
@@ -1694,19 +1695,6 @@ public sealed partial class AgentWorkbench
         return handled;
     }
 
-    private int ProposalIndex(AgentWorkbenchSnapshot snapshot)
-    {
-        for (var index = 0; index < snapshot.Proposals.Count; index++)
-        {
-            if (snapshot.Proposals[index].PreviewId == _proposalId)
-            {
-                return index;
-            }
-        }
-
-        return 0;
-    }
-
     private const string WrongDecisionTarget = "This proposal is not the current decision target.";
 
     private async Task DecideAsync(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal,
@@ -1716,9 +1704,9 @@ public sealed partial class AgentWorkbench
         await ShowResultAsync(token => TargetsStoredProposal(snapshot, proposal)
             ? operation(token) : Task.FromResult(WrongDecisionTarget));
 
-        // The keyed action panel is removed when its proposal is no longer shown.
         if (version == _loadVersion && _agentView == AgentView.Proposal && _snapshot is { } updated
-            && SelectedProposal(updated)?.PreviewId != proposal.PreviewId)
+            && (SelectedProposal(updated) is not { } selected || selected.PreviewId != proposal.PreviewId
+                || (CanShowDecisionControls(snapshot, proposal) && !CanShowDecisionControls(updated, selected))))
         {
             _dockFocus = _agentView;
         }
@@ -1730,16 +1718,12 @@ public sealed partial class AgentWorkbench
         && Coordinator.GetSnapshot(snapshot.Run.RunId)?.Proposals is [{ PreviewId: var targetId, Status: AgentStoredProposalStatus.Pending }]
         && targetId == shownId;
 
-    private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot) =>
-        snapshot.Proposals.ElementAtOrDefault(ProposalIndex(snapshot));
+    private static bool CanShowDecisionControls(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal) =>
+        snapshot.Run.Mode != AgentMode.Analyze && proposal.Status == AgentStoredProposalStatus.Pending;
 
-    private void MoveProposal(AgentWorkbenchSnapshot snapshot, int offset)
-    {
-        if (snapshot.Proposals.ElementAtOrDefault(ProposalIndex(snapshot) + offset) is { } proposal)
-        {
-            SelectProposal(proposal.PreviewId);
-        }
-    }
+    private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot) =>
+        snapshot.Proposals.FirstOrDefault(proposal => proposal is not null && proposal.PreviewId == _proposalId)
+        ?? snapshot.Proposals.FirstOrDefault(proposal => proposal is { IsInRound: true });
 
     private void SelectProposal(string id)
     {

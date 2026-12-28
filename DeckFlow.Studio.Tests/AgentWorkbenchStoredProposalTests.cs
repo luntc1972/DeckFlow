@@ -279,6 +279,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         var snapshot = Snapshot(run);
         Assert.Equal(AgentStoredProposalStatus.Rejected, Assert.Single(snapshot.Proposals).Status);
         AssertDecisionsDisabled(snapshot);
+        AssertNoDecisionButtons(run);
     }
 
     /// <summary>Keeps the applied decision when a refresh captured a pending proposal before acceptance.</summary>
@@ -435,21 +436,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.Equal(AgentStoredProposalStatus.Rejected, Assert.Single(rejected.Proposals).Status);
         AssertDecisionsDisabled(rejected);
 
-        QueueStatus(run);
-        QueueStatus(run); // The active page refreshes status after detecting the recorded proposal reservation.
-        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
-        var page = Render<AgentWorkbench>();
-        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
-        var dock = page.FindAll(".stage-dock button").Single(button => button.TextContent.Trim() == "Proposal (1)");
-        AgentWorkbenchPageTests.ClickAndWait(dock);
-        page.WaitForAssertion(() =>
-        {
-            foreach (var label in new[] { "Accept", "Reject…" })
-            {
-                var button = Assert.Single(page.FindAll(".stage-actions button"), item => item.TextContent.Trim() == label);
-                Assert.True(button.HasAttribute("disabled"));
-            }
-        });
+        AssertNoDecisionButtons(run);
 
         agent.ApplyOverride = (_, _, _, _) => throw new InvalidOperationException("A rejected proposal reached Apply.");
         Assert.Equal("This action is unavailable.", await Coordinator.AcceptAsync(rejected));
@@ -752,6 +739,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         var source = Assert.IsType<AgentProposalSource>(Coordinator.GetProposalSource(snapshot.Run.RunId, preview.Id));
         Assert.Equal(rejected.Decision?.Rationale, source.Decision?.Rationale);
         AssertDecisionsDisabled(snapshot);
+        AssertNoDecisionButtons(run);
     }
 
     /// <summary>Publishes an applied proposal while the status reload is blocked.</summary>
@@ -1462,6 +1450,18 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
                 Assert.NotNull(proposal.BlobHash);
                 Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status);
             });
+    }
+
+    private void AssertNoDecisionButtons(AgentRunReaderFixture run)
+    {
+        QueueStatus(run);
+        QueueStatus(run); // The active page refreshes status after detecting the recorded proposal reservation.
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
+        using var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
+        var dock = page.FindAll(".stage-dock button").Single(button => button.TextContent.Trim() == "Proposal (0)");
+        AgentWorkbenchPageTests.ClickAndWait(dock);
+        Assert.Empty(page.FindAll(".decision-accept, .decision-reject"));
     }
 
     private void AssertDecisionsDisabled(AgentWorkbenchSnapshot snapshot)

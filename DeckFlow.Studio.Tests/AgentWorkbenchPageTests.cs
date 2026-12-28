@@ -3502,15 +3502,14 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public void AnalyzeRunOffersRejectAndOmitsFinishRollbackAndAccept()
+    public void AnalyzeRun_OpenProposal_HasNoDecisionControls()
     {
-        var page = OpenRun("sample-analyze");
+        using var page = OpenRun("sample-analyze");
 
         Assert.Equal("Sample Analyze run", page.Find("header h1").TextContent);
         ClickAndWait(FindProposalsButton(page));
-        Assert.NotNull(FindButton(page, "Reject…"));
         Assert.DoesNotContain(page.FindAll("button"), button =>
-            button.TextContent.Trim() is "Finish run" or "Rollback" or "Accept");
+            button.TextContent.Trim() is "Finish run" or "Rollback" or "Accept" or "Reject…" or "Reject");
     }
 
     [Fact]
@@ -3712,9 +3711,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public async Task AnalyzeCanRejectAConnectedPreview()
+    public async Task Reject_ConnectedPreview_SendsReasonAsTyped()
     {
-        var agent = Connect(AgentMode.Analyze);
+        var agent = Connect(AgentMode.Tune);
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         await coordinator.LoadAsync(agent.RunId.ToString());
         await coordinator.PreviewAsync(new()
@@ -3723,7 +3722,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
         });
 
-        var page = OpenRun(agent.RunId.ToString());
+        using var page = OpenRun(agent.RunId.ToString());
         ClickAndWait(FindProposalsButton(page));
         var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
         focus.SetVoidResult();
@@ -3742,7 +3741,6 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         page.Find(reason).Input(rationale);
 
         Assert.False(FindButton(page, "Reject").HasAttribute("disabled"));
-        Assert.DoesNotContain(page.FindAll("button"), button => button.TextContent.Trim() == "Accept");
 
         ClickAndWait(FindButton(page, "Reject"));
 
@@ -6393,7 +6391,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
-    public async Task ProposalReviewPinsActionsAndOnlyEnablesDecisionsForStoredProposal()
+    public async Task ProposalReview_SelectedEntry_PinsActionsForStoredProposal()
     {
         var agent = Connect(AgentMode.Tune);
         agent.PreviewCandidateId = agent.HistoricalRevisionId;
@@ -6406,7 +6404,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
         });
 
-        var page = OpenRun(agent.RunId.ToString());
+        using var page = OpenRun(agent.RunId.ToString());
         var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
         var stored = Assert.Single(snapshot.Proposals);
         ClickAndWait(FindProposalsButton(page));
@@ -6419,22 +6417,23 @@ public sealed class AgentWorkbenchPageTests : BunitContext
             .SetValue(page.Instance, snapshot with { Proposals = [stored, alternative] });
         ClickAndWait(FindProposalsButton(page));
 
-        Assert.Contains("Proposal 1 of 2", page.Find("#workbench-stage [role=status]").TextContent);
+        Assert.Equal(new[] { "true", "false" }, page.FindAll(".proposal-entry").Select(entry => entry.GetAttribute("aria-pressed")));
         Assert.Empty(page.FindAll("#workbench-stage article button"));
         Assert.Equal("Accept", Assert.Single(page.FindAll(".btn-primary")).TextContent.Trim());
         AssertHint(page, "Accept");
         AssertHint(page, "Reject…");
         Assert.Contains("not the current decision target", page.Find(".stage-actions").TextContent);
 
-        ClickAndWait(FindButton(page, "Next"));
-        Assert.Contains("Proposal 2 of 2", page.Find("#workbench-stage [role=status]").TextContent);
+        ClickAndWait(page.FindAll(".proposal-entry")[1]);
+        Assert.Equal(new[] { "false", "true" }, page.FindAll(".proposal-entry").Select(entry => entry.GetAttribute("aria-pressed")));
         Assert.Contains(alternative.Rationale, page.Find("#workbench-stage article").TextContent);
         AssertHint(page, "Accept");
         AssertHint(page, "Reject…");
         Assert.Contains("not the current decision target", page.Find(".stage-actions").TextContent);
         Assert.Empty(agent.RejectRequests);
 
-        ClickAndWait(FindButton(page, "Previous"));
+        ClickAndWait(page.FindAll(".proposal-entry")[0]);
+        Assert.Equal(new[] { "true", "false" }, page.FindAll(".proposal-entry").Select(entry => entry.GetAttribute("aria-pressed")));
         ClickAndWait(FindButton(page, "Compare"));
         Assert.Equal("Comparison", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("Back to proposal", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());

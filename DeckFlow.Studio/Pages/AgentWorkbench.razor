@@ -1,5 +1,6 @@
 @page "/agent-workbench"
 @inherits StudioCancellableComponentBase
+@using DeckFlow.Core.Agent
 @using DeckFlow.Core.Agent.Workbench
 @using DeckFlow.Studio.Models.Agent
 @using DeckFlow.Studio.Services.Agent
@@ -46,8 +47,9 @@ else if (RenderedRun is { } snapshot)
         || (_agentView == AgentView.Comparison && _comparisonReturnView == AgentView.History);
     var selectedDeckRevision = (historyView || _agentView == AgentView.Export)
         && _historicalRevision != snapshot.CurrentRevisionId ? _historicalRevision : null;
-    var deckProposal = historyView || selectedDeckRevision is not null ? null : SelectedProposal(snapshot);
-    var proposal = _agentView == AgentView.Proposal ? deckProposal : null;
+    var openProposal = historyView || selectedDeckRevision is not null ? null : SelectedProposal(snapshot);
+    var deckProposal = openProposal is { Status: AgentStoredProposalStatus.Pending } ? openProposal : null;
+    var proposal = _agentView == AgentView.Proposal ? openProposal : null;
     var export = _agentView == AgentView.Export ? ExportRevision(snapshot) : null;
     var revisionFailures = Coordinator.GetRevisionFailures(snapshot.Run.RunId);
     <RunHeader Snapshot="snapshot" OnOpenLibrary="OpenLibrary">
@@ -115,33 +117,20 @@ else if (RenderedRun is { } snapshot)
             @switch (_agentView)
             {
                 case AgentView.Proposal:
+                    @if (snapshot.UndecidedCount > 3)
+                    {
+                        <p>The agent stored @snapshot.UndecidedCount alternatives. The rule is three at most.</p>
+                    }
+                    <ProposalList Proposals="snapshot.Proposals" OpenPreviewId="@openProposal?.PreviewId"
+                                  NewPreviewIds="_markedProposalIds" OnSelect="SelectProposal" />
                     @if (proposal is null)
                     {
-                        <p>No proposals in this run yet. A proposal from the agent's session appears here by itself.</p>
+                        <p>@(snapshot.Proposals.Count == 0
+                            ? "No proposals in this run yet. A proposal from the agent's session appears here by itself."
+                            : "No undecided proposals in this round.")</p>
                     }
                     else
                     {
-                        @if (snapshot.Proposals.Count > 1)
-                        {
-                            var index = ProposalIndex(snapshot);
-                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2" role="group" aria-label="Proposal navigation">
-                                <span role="status">Proposal @(index + 1) of @snapshot.Proposals.Count</span>
-                                <button type="button" class="btn btn-outline-secondary" disabled="@(index == 0)"
-                                        @onclick="() => MoveProposal(snapshot, -1)">Previous</button>
-                                <button type="button" class="btn btn-outline-secondary" disabled="@(index == snapshot.Proposals.Count - 1)"
-                                        @onclick="() => MoveProposal(snapshot, 1)">Next</button>
-                            </div>
-                        }
-                        @for (var position = 0; position < snapshot.Proposals.Count; position++)
-                        {
-                            var id = snapshot.Proposals[position].PreviewId;
-                            if (_markedProposalIds.Contains(id))
-                            {
-                                <button type="button" class="btn btn-outline-secondary proposal-new" @onclick="() => SelectProposal(id)">
-                                    Proposal @(position + 1) <span class="badge text-bg-primary">New</span>
-                                </button>
-                            }
-                        }
                         <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze" ShowActions="false"
                                       ShowMissingGoalChanges="@(snapshot.Goals.Count > 0 || snapshot.UnmetGoals is not { Count: 0 })" />
                     }
@@ -214,13 +203,16 @@ else if (RenderedRun is { } snapshot)
         {
             // The coordinator can only dispatch a decision to its single stored proposal.
             var targetsStoredProposal = snapshot.IsPreview || TargetsStoredProposal(snapshot, proposal);
-            var accept = Availability(snapshot, AgentWorkbenchOperation.Apply, limit);
-            var reject = Availability(snapshot, AgentWorkbenchOperation.Reject, limit);
+            var pending = proposal.Status == AgentStoredProposalStatus.Pending;
+            var canShowDecisions = CanShowDecisionControls(snapshot, proposal);
+            var accept = canShowDecisions ? Availability(snapshot, AgentWorkbenchOperation.Apply, limit) : default;
+            var reject = canShowDecisions ? Availability(snapshot, AgentWorkbenchOperation.Reject, limit) : default;
             <ProposalActions @key="proposal.PreviewId" Analyze="IsAnalyze"
                              Accept="(accept.Visible, accept.Enabled && targetsStoredProposal)"
                              Reject="(reject.Visible, reject.Enabled && targetsStoredProposal)"
-                             Compare="Availability(snapshot, compare, limit, proposal.CandidateRevisionId)"
-                             Explanation="(true, false)" ExplanationReason="@unavailable" Observe="Availability(snapshot, AgentWorkbenchOperation.Observe, limit)"
+                             Compare="@(pending ? Availability(snapshot, compare, limit, proposal.CandidateRevisionId) : default)"
+                             Explanation="(pending, false)" ExplanationReason="@unavailable"
+                             Observe="@(pending ? Availability(snapshot, AgentWorkbenchOperation.Observe, limit) : default)"
                              OnAccept="() => DecideAsync(snapshot, proposal, token => Coordinator.AcceptAsync(snapshot, token))"
                              OnReject="reason => DecideAsync(snapshot, proposal, token => Coordinator.RejectAsync(snapshot, reason, token))"
                              AcceptLimitReason="@OperationReason(AgentWorkbenchOperation.Apply)"
@@ -239,7 +231,7 @@ else if (RenderedRun is { } snapshot)
         </div>
         @if (_agentView == AgentView.Comparison)
         {
-            var returnToProposal = _comparisonReturnView == AgentView.Proposal && snapshot.Proposals.Count > 0;
+            var returnToProposal = _comparisonReturnView == AgentView.Proposal && SelectedProposal(snapshot) is not null;
             <button type="button" class="btn btn-primary" @onclick="() => BackFromComparison(returnToProposal)">
                 @(returnToProposal ? "Back to proposal" : "Back to chat")
             </button>
@@ -288,11 +280,15 @@ else if (RenderedRun is { } snapshot)
         }
     </div>
 
+    @if (snapshot.LastDecision is { } decision)
+    {
+        <LastDecisionLine Decision="decision" />
+    }
     <div class="stage-dock" role="group" aria-label="Workbench stage views">
         @foreach (var view in DockViews)
         {
             <button type="button" class="@(_agentView == view ? "dock-selected" : null)" aria-pressed="@AriaBool(_agentView == view)"
-                    aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({snapshot.Proposals.Count})" : StageLabel(view))
+                    aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({snapshot.UndecidedCount})" : StageLabel(view))
                 @if (view == AgentView.Proposal && _markedProposalIds.Count > 0)
                 {
                     <span class="badge text-bg-primary ms-1">New</span>

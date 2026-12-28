@@ -1,0 +1,68 @@
+@using DeckFlow.Core.Agent
+@using DeckFlow.Studio.Models.Agent
+
+@if (Proposals.Any(IsListed))
+{
+    <ul aria-label="Round proposals" class="list-unstyled">
+        @foreach (var proposal in Proposals.Where(IsListed))
+        {
+            <li @key="proposal.PreviewId">
+                <button type="button" class="btn btn-outline-secondary proposal-entry" data-preview-id="@proposal.PreviewId"
+                        aria-pressed="@(proposal.PreviewId == OpenPreviewId ? "true" : "false")"
+                        @onclick="() => OnSelect.InvokeAsync(proposal.PreviewId)">
+                    In: @(Summarize(proposal.Adds)). Out: @(Summarize(proposal.Removes)).
+                    Goals met: @proposal.GoalsMetBefore before, @proposal.GoalsMetAfter after, of @(proposal.GoalsMeasured).
+                    @if (proposal.GoalsNotKnownBefore > 0)
+                    {
+                        <span>@proposal.GoalsNotKnownBefore not known before.</span>
+                    }
+                    @if (NewPreviewIds.Contains(proposal.PreviewId))
+                    {
+                        <span class="badge text-bg-primary">New</span>
+                    }
+                    @if (State(proposal) is { } state)
+                    {
+                        <span>@state</span>
+                    }
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    /// <summary>The stored proposals in snapshot order.</summary>
+    [Parameter] public IReadOnlyList<AgentWorkbenchProposal> Proposals { get; init; } = [];
+    /// <summary>The preview ID of the open proposal.</summary>
+    [Parameter] public string? OpenPreviewId { get; init; }
+    /// <summary>Preview IDs whose arrival has yet to be acknowledged.</summary>
+    [Parameter] public IReadOnlySet<string> NewPreviewIds { get; init; } = new HashSet<string>();
+    /// <summary>Raised with the selected preview ID.</summary>
+    [Parameter] public EventCallback<string> OnSelect { get; init; }
+
+    private bool IsListed(AgentWorkbenchProposal? proposal) =>
+        proposal is not null && (proposal.IsInRound || proposal.PreviewId == OpenPreviewId);
+
+    private static string Summarize(IReadOnlyList<AgentCardChange>? cards)
+    {
+        var names = cards?.Where(card => card is not null).Select(card => card.Name).ToArray() ?? [];
+        if (names.Length == 0)
+        {
+            return "none";
+        }
+
+        var first = string.Join(", ", names.Take(2));
+        return names.Length > 2 ? $"{first} +{names.Length - 2} more" : first;
+    }
+
+    private static string? State(AgentWorkbenchProposal proposal) => proposal.Status switch
+    {
+        AgentStoredProposalStatus.Superseded => string.IsNullOrWhiteSpace(proposal.SupersededByLabel)
+            ? "Superseded" : $"Superseded by {proposal.SupersededByLabel}",
+        AgentStoredProposalStatus.Applied => "Accepted",
+        AgentStoredProposalStatus.Rejected when proposal.DecisionOutcome == AgentProposalDecisionOutcome.RefusedByStore
+            => "Refused by the run store",
+        AgentStoredProposalStatus.Rejected => "Rejected",
+        _ => null
+    };
+}

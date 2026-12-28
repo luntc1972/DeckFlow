@@ -1,0 +1,27 @@
+@using DeckFlow.Studio.Models.Agent
+@inject TimeProvider Clock
+
+<p class="workbench-meta last-decision">@Text()</p>
+
+@code {
+    /// <summary>The latest recorded decision in the run.</summary>
+    [Parameter, EditorRequired] public AgentLastDecision Decision { get; init; } = default!;
+
+    private string Text()
+    {
+        var time = AgentRunClockText.FormatLocalTime(Decision.DecidedAt, Clock.GetUtcNow(), Clock.LocalTimeZone);
+        var reason = Decision.Reason;
+        return Decision.Outcome switch
+        {
+            AgentProposalDecisionOutcome.Accepted =>
+                $"Accepted at {time}: In: {Names(Decision.CardsIn)}. Out: {Names(Decision.CardsOut)}. New revision {Decision.NewRevisionLabel}.",
+            AgentProposalDecisionOutcome.RejectedByOwner => $"Rejected at {time}: {reason}",
+            AgentProposalDecisionOutcome.RefusedByStore => $"Refused by the run store at {time}: {reason}",
+            _ => $"Rejected at {time}: {reason} The run file does not say who rejected it."
+        };
+    }
+
+    private static string Names(IReadOnlyList<AgentCardChange>? cards) =>
+        cards is null ? "none" : string.Join(", ", cards.Where(card => card is not null)
+            .Select(card => card.Name).DefaultIfEmpty("none"));
+}
