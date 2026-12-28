@@ -132,4 +132,17 @@ public sealed class WslPathNormalizerTests
 
         Assert.Empty(writes);
     }
+
+    /// <summary>Verifies rulings paths are translated only on Windows.</summary>
+    [Theory]
+    [InlineData(true, @"C:\rulings")]
+    [InlineData(false, "/mnt/c/rulings")]
+    public void NormalizeEnvironment_RulingsMountPath_NormalizesOnlyOnWindows(bool isWindows, string expected)
+    {
+        var environment = new Dictionary<string, string> { ["DECKFLOW_RULINGS_DIR"] = "/mnt/c/rulings" };
+
+        WslPathNormalizer.NormalizeEnvironment(environment.GetValueOrDefault, (name, value) => environment[name] = value, isWindows);
+
+        Assert.Equal(expected, environment["DECKFLOW_RULINGS_DIR"]);
+    }
 }

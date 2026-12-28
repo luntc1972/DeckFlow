@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DeckFlow.Core.CutLab;
 
 namespace DeckFlow.CLI.AgentTools.Dto;
@@ -23,4 +24,8 @@ public sealed record CutLabData(
 
     /// <summary>Gets the effective date of the Commander ruleset used by the command.</summary>
     public DateOnly CommanderRulesetDate { get; init; }
+
+    /// <summary>Gets the outcome of the saved rulings requested for this analysis.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CutLabDeckRulings? DeckRulings { get; init; }
 }

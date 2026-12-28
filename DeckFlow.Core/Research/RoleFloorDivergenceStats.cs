@@ -2,8 +2,10 @@ namespace DeckFlow.Core.Research;
 
 /// <summary>
 /// The single, written statistical bar Cycle 21 Phase 2 applies uniformly to every commander/role
-/// pair per decision D-B; no other file may re-derive or fork this threshold logic, and
-/// <see cref="ClearsFloorBar"/> is the only verdict bar. The adopted floor statistic is the 25th
+/// pair per decision D-B. Only <see cref="ClearsFloorBar"/> decides this test, and no other file
+/// may re-derive or fork its threshold logic. Separately, <see cref="RoleFloorBaseline.Build"/>
+/// can ship a floor at least <see cref="RoleFloorBaseline.BuiltInMinimumMargin"/> above the
+/// role's <see cref="RoleFloorBaseline.LowestBuiltInMinimums"/> value. The adopted floor statistic is the 25th
 /// percentile rather than the mean. The adopted defaults are minDeckCount=40, ratioLow=0.667,
 /// ratioHigh=1.5, zThreshold=2.0, and absoluteFloorGap=2.0: N=40 keeps the standard error of a
 /// role-count mean to roughly stdev/sqrt(40) for a corpus of a few thousand decks, tight enough to
