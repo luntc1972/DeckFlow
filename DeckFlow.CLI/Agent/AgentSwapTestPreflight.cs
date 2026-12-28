@@ -97,8 +97,6 @@ internal static class AgentSwapTestPreflight
 
                 string outgoing = pair.Out.Trim();
                 string incoming = pair.In.Trim();
-                string outKey = Key(outgoing);
-                string inKey = Key(incoming);
                 var outEntry = FindInDeck(outgoing, revision, catalog) ??
                     throw Invalid($"'{outgoing}' is not in the deck.");
                 var outCard = catalog.Cards[outEntry.CardId];
@@ -112,7 +110,12 @@ internal static class AgentSwapTestPreflight
                     throw Invalid($"'{outgoing}' is on the keep list.");
                 }
 
-                if (NameComparer.Equals(outKey, inKey))
+                string[] approvedMatches = approvedNames?[Key(incoming)].ToArray() ?? [];
+                string? approvedName = ApprovedName(incoming, approvedMatches);
+                var inEntry = FindInDeck(approvedName ?? incoming, revision, catalog, permitAlias: approvedName is null);
+                string preparedIncoming = approvedName ?? (inEntry is null ? incoming : catalog.Names[inEntry.CardId]);
+                string inKey = FullKey(preparedIncoming);
+                if (NameComparer.Equals(FullKey(outCard.Name), inKey))
                 {
                     throw Invalid($"'{outgoing}' is swapped for itself.");
                 }
@@ -126,32 +129,35 @@ internal static class AgentSwapTestPreflight
 
                 cuts[outEntry.CardId] = previousCuts + 1;
 
-                var inEntry = FindInDeck(incoming, revision, catalog);
                 if (inEntry is not null && KnownNonbasic(catalog.Cards[inEntry.CardId].TypeLine))
                 {
                     throw Invalid($"'{incoming}' is already in the deck.");
                 }
 
                 if (!seenIn.Add(inKey) && catalog.Cards.Values.Any(card =>
-                    CardNormalizer.EqualsIgnoringAccents(card.Name, incoming) && KnownNonbasic(card.TypeLine)))
+                    NameComparer.Equals(FullKey(card.Name), inKey) && KnownNonbasic(card.TypeLine)))
                 {
                     throw Invalid($"'{incoming}' is added twice in one variant.");
                 }
 
-                string preparedIncoming = approvedNames is null
-                    ? incoming
-                    : ApprovedName(incoming, approvedNames[inKey]);
+                if (approvedNames is not null && approvedName is null)
+                {
+                    throw approvedMatches.Length == 0
+                        ? Invalid($"'{incoming}' is not in the run's allowed cards.")
+                        : Invalid($"'{incoming}' matches multiple allowed cards. Use the complete card name.");
+                }
+
                 swaps.Add(new CardSwap(outCard.Name, preparedIncoming));
                 inputNames.Add($"{outgoing} > {incoming}");
             }
 
-            CardSwap[] signature = swaps.OrderBy(swap => Key(swap.Out), NameComparer)
-                .ThenBy(swap => Key(swap.In), NameComparer).ToArray();
+            CardSwap[] signature = swaps.OrderBy(swap => FullKey(swap.Out), NameComparer)
+                .ThenBy(swap => FullKey(swap.In), NameComparer).ToArray();
             foreach (var prior in signatures)
             {
                 if (prior.Swaps.Length == signature.Length && prior.Swaps.Zip(signature).All(pair =>
-                    CardNormalizer.EqualsIgnoringAccents(pair.First.Out, pair.Second.Out) &&
-                    CardNormalizer.EqualsIgnoringAccents(pair.First.In, pair.Second.In)))
+                    NameComparer.Equals(FullKey(pair.First.Out), FullKey(pair.Second.Out)) &&
+                    NameComparer.Equals(FullKey(pair.First.In), FullKey(pair.Second.In))))
                 {
                     throw Invalid($"The swap '{prior.Label}' is listed twice.");
                 }
@@ -165,32 +171,45 @@ internal static class AgentSwapTestPreflight
             BracketDefaulted: spec.ToolSettings.Bracket is null);
     }
 
-    private static AgentCardQuantity? FindInDeck(string name, AgentDeckRevision revision, AgentCommandCardCatalog catalog) =>
-        revision.Entries.FirstOrDefault(entry => CardNormalizer.EqualsIgnoringAccents(catalog.Names[entry.CardId], name));
-
-    private static string ApprovedName(string incoming, IEnumerable<string> matches)
+    private static AgentCardQuantity? FindInDeck(
+        string name, AgentDeckRevision revision, AgentCommandCardCatalog catalog, bool permitAlias = true)
     {
-        string[] names = matches.ToArray();
-        if (names.Length == 0)
+        string key = Key(name);
+        string fullKey = FullKey(name);
+        var matches = revision.Entries.Where(entry => NameComparer.Equals(Key(catalog.Names[entry.CardId]), key)).ToArray();
+        var exact = matches.Where(entry => NameComparer.Equals(FullKey(catalog.Names[entry.CardId]), fullKey)).ToArray();
+        if (exact.Length == 1)
         {
-            throw Invalid($"'{incoming}' is not in the run's allowed cards.");
+            return exact[0];
         }
 
+        if (exact.Length > 1 || (permitAlias && NameComparer.Equals(key, fullKey) && matches.Length > 1))
+        {
+            throw Invalid($"'{name}' matches multiple cards in the deck. Use the complete card name.");
+        }
+
+        return permitAlias && NameComparer.Equals(key, fullKey) && matches.Length == 1 ? matches[0] : null;
+    }
+
+    private static string? ApprovedName(string incoming, string[] names)
+    {
         if (names.Length == 1)
         {
             return names[0];
         }
 
-        string[] exact = names.Where(name => CultureInfo.InvariantCulture.CompareInfo.Compare(
-            name, incoming, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0).ToArray();
-        return exact.Length == 1 ? exact[0] :
-            throw Invalid($"'{incoming}' matches multiple allowed cards. Use the complete card name.");
+        string fullKey = FullKey(incoming);
+        string[] exact = names.Where(name => NameComparer.Equals(FullKey(name), fullKey)).ToArray();
+        return exact.Length == 1 ? exact[0] : null;
     }
 
     private static bool KnownNonbasic(string? typeLine) =>
         !string.IsNullOrWhiteSpace(typeLine) && !CardGroundingRules.IsBasicLandTypeLine(typeLine);
 
     private static string Key(string name) => CardNormalizer.Normalize(name);
+
+    private static string FullKey(string name) => string.Join(" // ",
+        name.Split([" // ", " / "], StringSplitOptions.None).Select(Key));
 
     private static AgentCommandException Invalid(string message) => new(message, AgentErrorCode.InvalidRunInput);
 }

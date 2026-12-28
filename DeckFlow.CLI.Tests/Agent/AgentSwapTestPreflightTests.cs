@@ -209,6 +209,56 @@ public sealed class AgentSwapTestPreflightTests
         Assert.Equal("Split // Second Side", Assert.Single(Assert.Single(exact.Variants)).In);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Check_ExplicitDistinctApprovedCardsWithSameFront_KeepsBothAlternatives(bool separateVariants)
+    {
+        var catalog = SplitCatalog();
+        var deck = Deck with { Entries = Deck.Entries.Where(card => card.CardId != Sword).ToArray() };
+        var state = State();
+        state = state with
+        {
+            RunSpec = state.RunSpec with
+            {
+                Pool = state.RunSpec.Pool with
+                {
+                    Entries = [.. state.RunSpec.Pool.Entries, new() { CardId = Sword, Quantity = 1 }],
+                },
+            },
+        };
+        var first = new AgentSwapTestPair("Forest", "Split // First Side");
+        var second = new AgentSwapTestPair(separateVariants ? "Forest" : "Old Idol", "Split // Second Side");
+        AgentSwapTestInput input = separateVariants ? new([new([first]), new([second])]) : new([new([first, second])]);
+
+        var plan = AgentSwapTestPreflight.Check(input, state, deck, catalog);
+
+        Assert.Equal(["Split // First Side", "Split // Second Side"], plan.Variants.SelectMany(variant => variant).Select(swap => swap.In));
+    }
+
+    [Fact]
+    public void Check_ExplicitOutgoingNameWithSharedFront_UsesExactPinnedEntry()
+    {
+        var deck = Deck with { Entries = [new() { CardId = Signet, Quantity = 1 }, .. Deck.Entries] };
+        var plan = AgentSwapTestPreflight.Check(new([new([new("Split // Second Side", "Island")])]),
+            State(AgentMode.Analyze), deck, SplitCatalog());
+
+        Assert.Equal("Split // Second Side", Assert.Single(Assert.Single(plan.Variants)).Out);
+        var error = Assert.Throws<AgentCommandException>(() =>
+            AgentSwapTestPreflight.Check(new([new([new("Split", "Island")])]),
+                State(AgentMode.Analyze), deck, SplitCatalog()));
+        Assert.Contains("multiple cards in the deck", error.Message);
+    }
+
+    private static AgentCommandCardCatalog SplitCatalog() => new(new Dictionary<Guid, AgentRunCatalogCard>
+    {
+        [Commander] = Catalog.Cards[Commander],
+        [Forest] = Catalog.Cards[Forest],
+        [Idol] = Catalog.Cards[Idol],
+        [Signet] = Catalog.Cards[Signet] with { Name = "Split // First Side" },
+        [Sword] = Catalog.Cards[Sword] with { Name = "Split // Second Side" },
+    });
+
     private static AgentRunState State(
         AgentMode mode = AgentMode.Tune, AgentPoolMode pool = AgentPoolMode.ApprovedList,
         int? bracket = null, bool scryfall = true, bool spellbook = true)
