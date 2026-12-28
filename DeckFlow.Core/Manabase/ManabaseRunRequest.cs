@@ -52,4 +52,7 @@ public sealed class ManabaseRunRequest : IManabaseRunRequest
 
     /// <inheritdoc />
     public int? Bracket { get; set; }
+
+    /// <summary>Inclusive turn deadline for a first commander cast.</summary>
+    public int? CommanderByTurn { get; init; }
 }

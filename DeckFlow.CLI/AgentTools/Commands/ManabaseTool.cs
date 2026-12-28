@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.Globalization;
+using System.Text;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
@@ -21,11 +23,13 @@ internal static class ManabaseTool
         var bracket = new Option<int?>("--bracket", $"Commander bracket override: {AgentToolOptions.DescribeBracketRange(2, 5)} (otherwise auto-classified when enabled).");
         var commander = new Option<string?>("--commander", "Commander name when selection is required.");
         var deckName = new Option<string?>("--deck-name", "Deck name.");
+        var commanderByTurn = new Option<int?>("--commander-by-turn", "Estimate the first commander cast by this turn.");
         command.AddOption(deck);
         command.AddOption(mode);
         command.AddOption(bracket);
         command.AddOption(commander);
         command.AddOption(deckName);
+        command.AddOption(commanderByTurn);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
             var runService = services.GetRequiredService<IManabaseRunService>();
@@ -33,6 +37,12 @@ internal static class ManabaseTool
             if (selectedBracket is int chosenBracket && !runService.IsValidBracket(chosenBracket))
             {
                 throw new AgentToolInputException("Bracket must be between 2 and 5.");
+            }
+
+            var deadline = parsed.GetValueForOption(commanderByTurn);
+            if (deadline is <= 0)
+            {
+                throw new AgentToolInputException("Commander cast deadline must be a positive turn.");
             }
 
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
@@ -43,6 +53,7 @@ internal static class ManabaseTool
                 Bracket = selectedBracket,
                 SelectedCommander = parsed.GetValueForOption(commander) ?? string.Empty,
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,
+                CommanderByTurn = deadline,
             };
             var requestedMode = request.Mode;
             var result = await runService
@@ -71,6 +82,40 @@ internal static class ManabaseTool
         }
 
         var packet = string.IsNullOrWhiteSpace(analysis.PromptSwapPrompt) ? null : analysis.PromptSwapPrompt;
+        if (analysis.Report?.CommanderDeadlines is { } deadlines)
+        {
+            packet = AppendCommanderDeadlines(packet, deadlines);
+        }
+
         return new AgentToolOutcome(data, packet, warnings, null);
+    }
+
+    private static string AppendCommanderDeadlines(string? packet, IReadOnlyList<CommanderDeadlineResult> deadlines)
+    {
+        var text = new StringBuilder(packet);
+        if (text.Length > 0)
+        {
+            text.AppendLine().AppendLine();
+        }
+
+        text.AppendLine("## First commander cast deadline");
+        if (deadlines.Count == 0)
+        {
+            return text.Append("No commander with a modeled casting cost was resolved.").ToString();
+        }
+
+        foreach (CommanderDeadlineResult goal in deadlines)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"- **{goal.CommanderName} by turn {goal.DeadlineTurn}** — {goal.PlayablePercent:F1}% playable ({goal.CastTrials}/{goal.Trials} trials with mulligans).");
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"  - On the last attempt, {goal.ManaShortTrials} failed trials were short of mana and {goal.ColorShortTrials} were short of required pips.");
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"  - The {goal.LibraryCards}-card modeled library contains {goal.ModeledLandCards} lands, {goal.ModeledRampCards} recurring ramp cards and {goal.ModeledRitualCards} rituals.");
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"  - Without mulligans, there is a {goal.NaturalSourceDrawPercent:F1}% chance to see at least one of {goal.CompatibleSourceCards} compatible recurring sources in {goal.NaturalCardsSeen} cards, before timing and activation.");
+        }
+
+        return text.ToString().TrimEnd();
     }
 }

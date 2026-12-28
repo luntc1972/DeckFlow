@@ -163,6 +163,69 @@ public sealed class ManabaseToolTests
         }
     }
 
+    [Fact]
+    public async Task Manabase_CommanderDeadline_MapsRequestAndEmitsGoal()
+    {
+        using var fixture = new ManabaseFixture
+        {
+            Analysis = Analysis() with
+            {
+                Report = new ManabaseReport
+                {
+                    ActualLands = 32,
+                    TargetLands = 34,
+                    ColorFindings = [],
+                    Summary = "summary",
+                    CommanderDeadlines =
+                    [
+                        new CommanderDeadlineResult("Atraxa", 4, 100, 53, 31, 16, 99, 32, 4, 1, true, 31, 11, 95),
+                    ],
+                },
+            },
+        };
+
+        Assert.Equal(0, await fixture.InvokeAsync("--deck - --commander-by-turn 4"));
+        Assert.Equal(4, Assert.IsType<ManabaseRunRequest>(fixture.Request).CommanderByTurn);
+        using var json = fixture.Json();
+        var goal = json.RootElement.GetProperty("data").GetProperty("report").GetProperty("commanderDeadlines")[0];
+        Assert.Equal(53, goal.GetProperty("playablePercent").GetDouble());
+        Assert.Equal(16, goal.GetProperty("colorShortTrials").GetInt32());
+        var packet = json.RootElement.GetProperty("packet").GetString();
+        Assert.Contains("swap packet", packet);
+        Assert.Contains("Atraxa by turn 4", packet);
+        Assert.Contains("53/100 trials", packet);
+    }
+
+    [Fact]
+    public async Task Manabase_CommanderDeadlineOmitted_KeepsLegacyReportAndPacket()
+    {
+        using var fixture = new ManabaseFixture
+        {
+            Analysis = Analysis() with
+            {
+                Report = new ManabaseReport { ActualLands = 32, TargetLands = 34, ColorFindings = [], Summary = "summary" },
+            },
+        };
+
+        Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
+        Assert.Null(Assert.IsType<ManabaseRunRequest>(fixture.Request).CommanderByTurn);
+        using var json = fixture.Json();
+        Assert.False(json.RootElement.GetProperty("data").GetProperty("report").TryGetProperty("commanderDeadlines", out _));
+        Assert.Equal("swap packet", json.RootElement.GetProperty("packet").GetString());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Manabase_CommanderDeadlineNonPositive_RejectsInput(int turn)
+    {
+        using var fixture = new ManabaseFixture();
+        Assert.Equal(4, await fixture.InvokeAsync($"--deck - --commander-by-turn {turn}"));
+        Assert.Equal(0, fixture.Calls);
+        using var json = fixture.Json();
+        Assert.Contains("positive turn", json.RootElement.GetProperty("error").GetProperty("message").GetString());
+    }
+
     private static ManabaseAnalysisResult Analysis() =>
         new(null, "summary", ["unresolved card"], "import notice", "swap packet", [], null, null, false);
 

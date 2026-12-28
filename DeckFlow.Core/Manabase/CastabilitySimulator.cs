@@ -296,6 +296,53 @@ public static class CastabilitySimulator
         bool gateRampOnCastable = false,
         bool ritualBurst = false,
         bool colorlessSnow = false)
+        => SimulateCore(deck, librarySize, spell, effectiveTurn, genericReduction, trials, useManaQuantity,
+            colorAwareMulligan, gateRampOnCastable, ritualBurst, colorlessSnow, null, out _);
+
+    /// <summary>
+    /// Estimates the first commander cast through an inclusive deadline, without commander tax,
+    /// assumed cost reducers, or mana from the other commander. The spell requirement can carry a cost override.
+    /// </summary>
+    public static CommanderDeadlineResult SimulateCommanderDeadline(
+        ManabaseDeck deck,
+        SpellRequirement commander,
+        int deadlineTurn,
+        int trials = DefaultTrials,
+        bool useManaQuantity = false,
+        bool colorAwareMulligan = false,
+        bool gateRampOnCastable = false,
+        bool ritualBurst = false,
+        bool colorlessSnow = false)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        ArgumentNullException.ThrowIfNull(commander);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(deadlineTurn);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trials);
+        if (!commander.IsCommander)
+        {
+            throw new ArgumentException("The spell must be a commander.", nameof(commander));
+        }
+
+        SimulateCore(deck, deck.TotalCards - deck.CommanderCount, commander, commander.ManaValue,
+            genericReduction: 0, trials, useManaQuantity, colorAwareMulligan, gateRampOnCastable, ritualBurst,
+            colorlessSnow, deadlineTurn, out CommanderDeadlineResult? result);
+        return result!;
+    }
+
+    private static CardCastability SimulateCore(
+        ManabaseDeck deck,
+        int librarySize,
+        SpellRequirement spell,
+        int effectiveTurn,
+        int genericReduction,
+        int trials,
+        bool useManaQuantity,
+        bool colorAwareMulligan,
+        bool gateRampOnCastable,
+        bool ritualBurst,
+        bool colorlessSnow,
+        int? commanderDeadline,
+        out CommanderDeadlineResult? deadlineResult)
     {
         ArgumentNullException.ThrowIfNull(deck);
         ArgumentNullException.ThrowIfNull(spell);
@@ -321,7 +368,7 @@ public static class CastabilitySimulator
         }
         int printedGeneric = Math.Max(0, spell.ManaValue - totalPips);
         int effectiveGeneric = Math.Max(0, printedGeneric - Math.Max(0, genericReduction));
-        int effectiveCost = Math.Max(Math.Max(1, totalPips), effectiveGeneric + totalPips);
+        int effectiveCost = Math.Max(commanderDeadline.HasValue ? 0 : 1, effectiveGeneric + totalPips);
 
         // The colored pips as (bit, count) pairs for the greedy color-coverage check.
         (int Bit, int Count)[] pipReq = PipArray(spell, colorlessSnow);
@@ -335,7 +382,7 @@ public static class CastabilitySimulator
         int manaShortFailures = 0; // had wrong/short mana count regardless of colors
         int colorShortFailures = 0; // had enough total mana but couldn't cover the pips
         long delaySum = 0; // sum of max(0, firstCastableTurn - onCurveTurn) over all trials
-        bool trackEarlyCast = spell.IsCommander && turn > 1;
+        bool trackEarlyCast = commanderDeadline is null && spell.IsCommander && turn > 1;
         int[] earlyCastByTurn = trackEarlyCast ? new int[turn - 1] : Array.Empty<int>();
         int turn1UntappedSuccesses = 0; // TAP-02: trials with >=1 untapped/usable source on turn 1
         int byTurn3HoldableSuccesses = 0; // cEDH lens seed: trials castable from online sources on turns 1-3
@@ -377,7 +424,8 @@ public static class CastabilitySimulator
         // far cheaper than a full Fisher-Yates of ~99 cards.
         // Critically it must cover BOTH the mulligan look AND every per-turn draw — otherwise the
         // un-shuffled tail (which BuildLibrary front-loads with sources) biases draws land-heavy.
-        int prefix = Math.Min(library.Count, 7 + turn + GraceWindow(turn) + 2);
+        // Deadline variants use the same complete shuffle so changing the deadline holds the sampled decks fixed.
+        int prefix = commanderDeadline.HasValue ? library.Count : Math.Min(library.Count, 7 + turn + GraceWindow(turn) + 2);
 
         for (int t = 0; t < trials; t++)
         {
@@ -435,7 +483,7 @@ public static class CastabilitySimulator
                 gateRampOnCastable, ritualBurst, (spell.Name, -1, spell.IsFinisher),
                 trackEarlyCast, out bool manaShort, out bool colorShort, out int firstCastableTurn,
                 out int firstEarlyCastableTurn,
-                out bool hadUntappedT1, out bool hadByTurn3Holdable);
+                out bool hadUntappedT1, out bool hadByTurn3Holdable, commanderDeadline);
 
             // MULLIGAN STAGE 2 (pure observation, no rng draw): build the sample now that
             // firstCastableTurn is known, attributing it to THIS row's tracked spell.
@@ -491,6 +539,11 @@ public static class CastabilitySimulator
             }
         }
 
+        deadlineResult = commanderDeadline is int deadline
+            ? BuildDeadlineResult(spell.Name, deadline, trials, successes, manaShortFailures, colorShortFailures,
+                library, pipReq, ritualBurst)
+            : null;
+
         int castPercent = Math.Clamp((int)Math.Round(100.0 * successes / trials), 0, 100);
         IReadOnlyList<int> earlyCastPercents = Array.Empty<int>();
         if (earlyCastByTurn.Length > 0)
@@ -533,6 +586,50 @@ public static class CastabilitySimulator
             MulliganTo5Trials = mulliganTo5,
             RepresentativeOpeners = openerSamples,
         };
+    }
+
+    private static CommanderDeadlineResult BuildDeadlineResult(
+        string commanderName,
+        int deadline,
+        int trials,
+        int castTrials,
+        int manaShortTrials,
+        int colorShortTrials,
+        IReadOnlyList<LibraryCard> library,
+        (int Bit, int Count)[] pipReq,
+        bool ritualBurst)
+    {
+        int neededPipMask = 0;
+        foreach ((int bit, _) in pipReq)
+        {
+            neededPipMask |= bit;
+        }
+
+        int lands = 0;
+        int ramp = 0;
+        int ritualCards = 0;
+        int compatible = 0;
+        foreach (LibraryCard card in library)
+        {
+            if (card.IsLand || card.Kind == CardKind.Ramp)
+            {
+                lands += card.IsLand ? 1 : 0;
+                ramp += card.Kind == CardKind.Ramp ? 1 : 0;
+                if (neededPipMask == 0 || (card.ColorMask & neededPipMask) != 0)
+                {
+                    compatible++;
+                }
+            }
+            else if (card.Kind == CardKind.OneShotMana)
+            {
+                ritualCards++;
+            }
+        }
+
+        int cardsSeen = (int)Math.Min(library.Count, 7L + deadline);
+        double naturalDrawPercent = 100 * Hypergeometric.AtLeast(library.Count, compatible, cardsSeen, 1);
+        return new CommanderDeadlineResult(commanderName, deadline, trials, castTrials, manaShortTrials, colorShortTrials,
+            library.Count, lands, ramp, ritualCards, ritualBurst, compatible, cardsSeen, naturalDrawPercent);
     }
 
     // ---- library construction -------------------------------------------------------------
@@ -1652,7 +1749,8 @@ public static class CastabilitySimulator
         out int firstCastableTurn,
         out int firstEarlyCastableTurn,
         out bool hadUntappedT1,
-        out bool hadByTurn3Holdable)
+        out bool hadByTurn3Holdable,
+        int? commanderDeadline = null)
     {
         manaShort = false;
         colorShort = false;
@@ -1663,12 +1761,11 @@ public static class CastabilitySimulator
         // Snail's metric forgives a short delay; lower drops get a slightly wider window (a 1-drop is
         // rarely cast exactly on turn 1, but a player will still happily cast it on turn 2-3). The
         // window shrinks with the curve so a 6-drop isn't credited for casting on turn 10.
-        int grace = GraceWindow(turn);
-        int lastTurn = turn + grace;
+        int lastTurn = commanderDeadline ?? turn + GraceWindow(turn);
 
         // Default: never castable within the grace window → cap the "first castable" at one turn past
         // the last simulated turn, so the delay metric is bounded (not implementation-dependent).
-        firstCastableTurn = lastTurn + 1;
+        firstCastableTurn = commanderDeadline.HasValue ? 0 : lastTurn + 1;
 
         // Hand = first handCount indices of the shuffled library; library draw pointer follows.
         int drawPtr = handCount;
@@ -1706,6 +1803,8 @@ public static class CastabilitySimulator
             {
                 hand.Add(shuffled[drawPtr++]);
             }
+
+            int handSizeBeforePlaying = hand.Count;
 
             // Play one land this turn: prefer an untapped land that adds a still-missing color THIS turn,
             // then any untapped land, then a tapped land (it won't help this turn but builds the board).
@@ -1814,8 +1913,8 @@ public static class CastabilitySimulator
                 }
             }
 
-            // From the effective turn onward, test castability; succeed on the first turn it lands.
-            if (currentTurn < turn)
+            // Legacy rows test from the effective turn. Deadline goals try the full payment on every turn.
+            if (commanderDeadline is null && currentTurn < turn)
             {
                 continue;
             }
@@ -1848,24 +1947,21 @@ public static class CastabilitySimulator
                     currentTurn, landsOnBoard.Count, availableColors, gameScratch);
             }
 
-            if (TotalMana(availableColors) < effectiveCost)
+            manaShort = TotalMana(availableColors) < effectiveCost;
+            // A multicolor source can pay up to its amount in pips, all of one chosen color.
+            colorShort = !manaShort && !ColorsCoverable(availableColors, pipReq, effectiveCost);
+            if (!manaShort && !colorShort)
             {
-                manaShort = true;
-                colorShort = false;
-                continue;
+                firstCastableTurn = currentTurn;
+                return true;
             }
 
-            // Color coverage: assign online sources to cover every colored pip; a source pays up to its
-            // amount in pips, all of ONE chosen color (so a multi-color source can't pay two colors).
-            if (!ColorsCoverable(availableColors, pipReq, effectiveCost))
+            // When the library is exhausted and the board did not progress, future turns cannot
+            // add mana. All newly played sources are online by the next turn in this model.
+            if (commanderDeadline.HasValue && drawPtr == library.Count && hand.Count == handSizeBeforePlaying)
             {
-                manaShort = false;
-                colorShort = true;
-                continue;
+                break;
             }
-
-            firstCastableTurn = currentTurn;
-            return true;
         }
 
         return false;

@@ -282,7 +282,8 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
             timingHook: timing => _logger.LogInformation(
                 "Manabase stage {Stage} finished in {ElapsedMs} ms",
                 timing.Name,
-                timing.ElapsedMilliseconds)));
+                timing.ElapsedMilliseconds),
+            commanderByTurn: options.CommanderByTurn));
 
         bool plainLanguage = IsFeatureOn(ManabaseAnalysisFeature.PlainLanguageVerdict);
         ManabaseRampDrawBudget? budget = null;

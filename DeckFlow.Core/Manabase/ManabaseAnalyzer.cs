@@ -178,6 +178,7 @@ public static class ManabaseAnalyzer
     /// <param name="timingHook">
     /// Optional callback for elapsed sub-stage timings. Omitting it leaves report content unchanged.
     /// </param>
+    /// <param name="commanderByTurn">Optional inclusive deadline for a first-cast result per supported commander.</param>
     public static ManabaseReport Analyze(
         ManabaseDeck deck,
         ManabaseMode mode,
@@ -196,7 +197,8 @@ public static class ManabaseAnalyzer
         bool useHealthBandHeadlineFloor = false,
         CedhLandContext cedhContext = default,
         int? trialsOverride = null,
-        Action<ManabaseAnalysisTiming>? timingHook = null)
+        Action<ManabaseAnalysisTiming>? timingHook = null,
+        int? commanderByTurn = null)
     {
         ArgumentNullException.ThrowIfNull(deck);
 
@@ -300,6 +302,13 @@ public static class ManabaseAnalyzer
                     deck, librarySize, trials, useManaQuantity, colorAwareMulligan, gateRampOnCastable, ritualBurstActive, colorlessSnow, mode, keepShapes)
                 : null);
 
+        IReadOnlyList<CommanderDeadlineResult>? commanderDeadlines = commanderByTurn is int deadline
+            ? deck.Spells.Where(spell => spell.IsCommander && !spell.HasUnscoredBoardScaledCost)
+                .Select(spell => CastabilitySimulator.SimulateCommanderDeadline(deck, spell, deadline, trials,
+                    useManaQuantity, colorAwareMulligan, gateRampOnCastable, ritualBurstActive, colorlessSnow))
+                .ToArray()
+            : null;
+
         return new ManabaseReport
         {
             ActualLands = actualLands,
@@ -316,6 +325,7 @@ public static class ManabaseAnalyzer
             UseHealthBandCastability = useHealthBandCastability,
             UseHealthBandHeadlineFloor = useHealthBandHeadlineFloor,
             Castability = castability,
+            CommanderDeadlines = commanderDeadlines,
             ColorSpellCounts = colorSpellCounts,
             CommanderColors = CommanderColors(deck).ToArray(),
             LandTarget = landTarget,

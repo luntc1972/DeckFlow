@@ -18,6 +18,9 @@ public interface IManabaseRunRequest
     /// <summary>Optional explicit commander choice when the importer needs user help.</summary>
     string SelectedCommander { get; }
 
+    /// <summary>Inclusive turn deadline for a first commander cast.</summary>
+    int? CommanderByTurn => null;
+
     /// <summary>Optional reduced or alternative cost overrides, one per line as <c>Card Name: cost</c>.</summary>
     string CostOverridesText { get; }
 

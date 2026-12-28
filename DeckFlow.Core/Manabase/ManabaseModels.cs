@@ -1300,6 +1300,10 @@ public sealed record ManabaseReport
     /// </summary>
     public IReadOnlyList<CardCastability> Castability { get; init; } = Array.Empty<CardCastability>();
 
+    /// <summary>First-cast goals per modeled commander, or null when no deadline was requested.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CommanderDeadlineResult>? CommanderDeadlines { get; init; }
+
     /// <summary>
     /// Deck-level "avg on-curve" cast rate: the rounded mean of
     /// <see cref="CardCastability.CastPercent"/> across tracked NON-commander castability rows
