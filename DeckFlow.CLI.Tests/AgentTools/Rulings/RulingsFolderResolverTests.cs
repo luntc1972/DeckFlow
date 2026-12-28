@@ -30,6 +30,35 @@ public sealed class RulingsFolderResolverTests : IDisposable
         Assert.False(Directory.Exists(missing));
     }
 
+    /// <summary>Checks path shape before other checks for either configuration source.</summary>
+    [Theory]
+    [InlineData("rulings-relative-does-not-exist")]
+    [InlineData(".")]
+    [InlineData(@"\\server\share\rulings")]
+    [InlineData("//server/share/rulings")]
+    public void Resolve_RelativeOrNetworkPath_RefusesBeforeOtherChecks(string path)
+    {
+        AssertPathShapeRefused(path);
+    }
+
+    /// <summary>Checks refusal of a parent segment in a path to an existing folder.</summary>
+    [Fact]
+    public void Resolve_ParentSegmentPath_RefusesBeforeOtherChecks()
+    {
+        var existing = Directory.CreateDirectory(Path.Combine(_folder.Path, "existing"));
+        var path = Path.Combine(existing.FullName, "..", existing.Name);
+        AssertPathShapeRefused(path);
+    }
+
+    private static void AssertPathShapeRefused(string path)
+    {
+        const string expected = "The rulings folder must be a full path with no \"..\" part, and not a network path.";
+        Assert.Equal(expected, Assert.Throws<AgentToolInputException>(() =>
+            RulingsFolderResolver.Resolve(path, _ => null)).Message);
+        Assert.Equal(expected, Assert.Throws<AgentToolInputException>(() =>
+            RulingsFolderResolver.Resolve(null, _ => path)).Message);
+    }
+
     /// <summary>Checks refusal inside a checkout or worktree for either configuration source.</summary>
     [Theory]
     [InlineData(false, false)]
