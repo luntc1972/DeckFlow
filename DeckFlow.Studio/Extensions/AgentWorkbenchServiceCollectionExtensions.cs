@@ -33,6 +33,9 @@ public static class AgentWorkbenchServiceCollectionExtensions
             provider.GetRequiredService<IAgentHostEnvironment>().GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable),
             provider.GetRequiredService<IAgentRunRootProbe>(),
             provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<AgentRunFeedLedger>();
+        services.AddSingleton<IAgentRunFeed>(static provider => provider.GetRequiredService<AgentRunFeedLedger>());
+        services.AddSingleton<AgentRunFeedProducer>();
         services.AddScoped<IAgentRunService, AgentRunService>();
 
         // Why: The remaining adapters are not connected yet. See design 6.1/6.2 and ADR 0012.
