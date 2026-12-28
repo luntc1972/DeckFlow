@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Models;
@@ -90,6 +92,239 @@ public sealed class CutLabToolTests
         using var json = fixture.Json();
         AssertExcluded(json.RootElement);
     }
+
+    [Fact]
+    public async Task CutLab_NoDeckName_OmitsDeckRulings()
+    {
+        using var fixture = new CutLabFixture();
+
+        Assert.Equal(0, await fixture.InvokeAsync("--deck -"));
+
+        using var json = fixture.Json();
+        Assert.False(json.RootElement.GetProperty("data").TryGetProperty("deckRulings", out _));
+    }
+
+    [Theory]
+    [InlineData(false, "none")]
+    [InlineData(true, "alpha, zeta")]
+    public async Task CutLab_DeckWithoutRulings_WarnsAndReportsEmptyLists(bool otherDecks, string available)
+    {
+        using var rulings = new RulingToolTestFixture();
+        if (otherDecks)
+        {
+            rulings.Save("Sol Ring", "zeta");
+            rulings.Save("Arcane Signet", "alpha");
+        }
+        using var fixture = new CutLabFixture();
+
+        Assert.Equal(0, await fixture.InvokeAsync($"--deck - --deck-name empty --rulings-dir \"{rulings.FolderPath}\""));
+
+        Assert.Null(Assert.IsType<CutLabAnalysisOptions>(fixture.Options).PriorState);
+        using var json = fixture.Json();
+        var warning = Assert.Single(json.RootElement.GetProperty("warnings").EnumerateArray());
+        Assert.Equal($"No rulings are saved for deck 'empty'. Decks with rulings: {available}.", warning.GetString());
+        var report = json.RootElement.GetProperty("data").GetProperty("deckRulings");
+        Assert.Equal("empty", report.GetProperty("deckName").GetString());
+        Assert.Equal(rulings.FolderPath, report.GetProperty("rulingsFolder").GetString());
+        Assert.Empty(report.GetProperty("applied").EnumerateArray());
+        Assert.Empty(report.GetProperty("notApplied").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task CutLab_DeckWithTwoRulings_PassesOrderedOverridesInCoreEmptyState()
+    {
+        using var rulings = new RulingToolTestFixture();
+        rulings.Save("Sol Ring", "example");
+        rulings.Store.Save(new RulingException
+        {
+            Name = "Arcane Signet",
+            Add = ["draw"],
+            Remove = ["interaction-targeted", "interaction-mass"],
+            Reason = "Test ruling with distinct role changes.",
+        }, saveToWaitingList: false, deckName: "example", nameChecked: false);
+        using var baseline = new CutLabFixture();
+        using var fixture = new CutLabFixture();
+        const string options = "--deck - --primary-plan ramp --secondary-plan draw --bracket 3 --play-experience casual --commander Atraxa --include-sideboard --include-maybeboard";
+
+        Assert.Equal(0, await baseline.InvokeAsync(options));
+        Assert.Equal(0, await fixture.InvokeAsync($"{options} --deck-name EXAMPLE --rulings-dir \"{rulings.FolderPath}\""));
+
+        var actual = Assert.IsType<CutLabAnalysisOptions>(fixture.Options);
+        var prior = Assert.IsType<CutLabState>(actual.PriorState);
+        Assert.Equal(CutLabStateSerializer.Deserialize(null).BracketScale, prior.BracketScale);
+        Assert.Collection(prior.RoleOverrides, first =>
+        {
+            Assert.Equal("Sol Ring", first.Name);
+            Assert.Equal(new[] { "ramp" }, first.Added);
+            Assert.Equal(new[] { "wincons" }, first.Removed);
+        }, second =>
+        {
+            Assert.Equal("Arcane Signet", second.Name);
+            Assert.Equal(new[] { "draw" }, second.Added);
+            Assert.Equal(new[] { "interaction-targeted", "interaction-mass" }, second.Removed);
+        });
+        Assert.Equal(baseline.Options, actual with { PriorState = null });
+    }
+
+    [Fact]
+    public async Task CutLab_DeckWithRulings_ReportsAppliedAndCommanderOutcomes()
+    {
+        using var rulings = new RulingToolTestFixture();
+        rulings.Save("Sol Ring", "example");
+        rulings.Save("Atraxa", "example");
+        using var fixture = new CutLabFixture { Result = RulingRunResult() };
+
+        Assert.Equal(0, await fixture.InvokeAsync($"--deck - --deck-name example --rulings-dir \"{rulings.FolderPath}\""));
+
+        using var json = fixture.Json();
+        var report = json.RootElement.GetProperty("data").GetProperty("deckRulings");
+        var applied = Assert.Single(report.GetProperty("applied").EnumerateArray());
+        Assert.Equal("Sol Ring", applied.GetProperty("card").GetString());
+        Assert.Equal(new[] { "ramp" }, applied.GetProperty("add").Deserialize<string[]>());
+        Assert.Equal(new[] { "wincons" }, applied.GetProperty("remove").Deserialize<string[]>());
+        Assert.Equal(new[] { "ramp" }, applied.GetProperty("reportedRoles").Deserialize<string[]>());
+        Assert.True(applied.GetProperty("nameChecked").GetBoolean());
+        var notApplied = Assert.Single(report.GetProperty("notApplied").EnumerateArray());
+        Assert.Equal("Atraxa", notApplied.GetProperty("card").GetString());
+        Assert.Equal("commander", notApplied.GetProperty("reason").GetString());
+        Assert.Equal(new[] { "ramp" }, notApplied.GetProperty("missingAdds").Deserialize<string[]>());
+        Assert.Equal(new[] { "wincons" }, notApplied.GetProperty("remainingRemoves").Deserialize<string[]>());
+    }
+
+    [Fact]
+    public async Task CutLab_MissingRulingsFolder_RefusesWithoutCallingService()
+    {
+        using var rulings = new RulingToolTestFixture();
+        using var fixture = new CutLabFixture();
+        string missing = Path.Combine(rulings.FolderPath, "missing");
+
+        Assert.Equal(4, await fixture.InvokeAsync($"--deck - --deck-name example --rulings-dir \"{missing}\""));
+
+        Assert.Null(fixture.Options);
+        using var json = fixture.Json();
+        Assert.Equal("Specify an existing rulings folder with --rulings-dir or DECKFLOW_RULINGS_DIR.",
+            json.RootElement.GetProperty("error").GetProperty("message").GetString());
+    }
+
+    /// <summary>Checks that an invalid deck name is refused before analysis starts.</summary>
+    [Fact]
+    public async Task CutLab_InvalidDeckName_RefusesWithoutCallingService()
+    {
+        using var rulings = new RulingToolTestFixture();
+        using var fixture = new CutLabFixture();
+
+        int exitCode = await fixture.InvokeAsync($"--deck - --deck-name bad_name --rulings-dir \"{rulings.FolderPath}\"");
+
+        Assert.Null(fixture.Options);
+        using var json = fixture.Json();
+        RulingToolTestFixture.AssertInputError((exitCode, json.RootElement),
+            "The deck name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be at most 64 characters. No analysis was run.");
+    }
+
+    [Fact]
+    public async Task CutLab_RulingsDirWithoutDeckName_RefusesWithoutCallingService()
+    {
+        using var rulings = new RulingToolTestFixture();
+        using var fixture = new CutLabFixture();
+
+        Assert.Equal(4, await fixture.InvokeAsync($"--deck - --rulings-dir \"{rulings.FolderPath}\""));
+
+        Assert.Null(fixture.Options);
+        using var json = fixture.Json();
+        Assert.Equal("--rulings-dir requires --deck-name.", json.RootElement.GetProperty("error").GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task CutLab_SameResultWithAndWithoutDeckNames_PreservesExistingDataAndWarnings()
+    {
+        using var rulings = new RulingToolTestFixture();
+        rulings.Save("Sol Ring", "example");
+        var result = RulingRunResult();
+        using var baseline = new CutLabFixture { Result = result };
+        using var empty = new CutLabFixture { Result = result };
+        using var saved = new CutLabFixture { Result = result };
+        string folder = $"--rulings-dir \"{rulings.FolderPath}\"";
+
+        Assert.Equal(0, await baseline.InvokeAsync("--deck -"));
+        Assert.Equal(0, await empty.InvokeAsync($"--deck - --deck-name empty {folder}"));
+        Assert.Equal(0, await saved.InvokeAsync($"--deck - --deck-name example {folder}"));
+
+        using var baselineJson = baseline.Json();
+        using var emptyJson = empty.Json();
+        using var savedJson = saved.Json();
+        var baselineData = baselineJson.RootElement.GetProperty("data").Deserialize<JsonObject>()!;
+        var emptyData = emptyJson.RootElement.GetProperty("data").Deserialize<JsonObject>()!;
+        var savedData = savedJson.RootElement.GetProperty("data").Deserialize<JsonObject>()!;
+        Assert.True(emptyData.Remove("deckRulings"));
+        Assert.True(savedData.Remove("deckRulings"));
+        Assert.True(JsonNode.DeepEquals(baselineData, emptyData));
+        Assert.True(JsonNode.DeepEquals(baselineData, savedData));
+        Assert.Equal(new[] { "import warning" }, baselineJson.RootElement.GetProperty("warnings").Deserialize<string[]>());
+        Assert.Equal(new[] { "import warning", "No rulings are saved for deck 'empty'. Decks with rulings: example." },
+            emptyJson.RootElement.GetProperty("warnings").Deserialize<string[]>());
+    }
+
+    [Fact]
+    public async Task CutLab_DataWithDeckRulings_ExcludesForbiddenMembers()
+    {
+        using var rulings = new RulingToolTestFixture();
+        rulings.Save("Sol Ring", "example");
+        rulings.Save("Atraxa", "example");
+        using var fixture = new CutLabFixture { Result = RulingRunResult() with { SerializedStateJson = "private state" } };
+
+        Assert.Equal(0, await fixture.InvokeAsync($"--deck - --deck-name example --rulings-dir \"{rulings.FolderPath}\""));
+
+        using var json = fixture.Json();
+        var data = json.RootElement.GetProperty("data");
+        Assert.True(data.TryGetProperty("deckRulings", out _));
+        AssertExcluded(data);
+    }
+
+    [Theory]
+    [InlineData("service error")]
+    [InlineData(null)]
+    public async Task CutLab_UnsuccessfulRunWithDeckName_ReportsErrorAndNoData(string? error)
+    {
+        using var rulings = new RulingToolTestFixture();
+        rulings.Save("Sol Ring", "example");
+        using var fixture = new CutLabFixture { Result = new CutLabRunResult { ErrorMessage = error } };
+
+        Assert.Equal(4, await fixture.InvokeAsync($"--deck - --deck-name example --rulings-dir \"{rulings.FolderPath}\""));
+
+        using var json = fixture.Json();
+        Assert.Equal(error ?? "no analysis produced", json.RootElement.GetProperty("error").GetProperty("message").GetString());
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("data").ValueKind);
+    }
+
+    private static CutLabRunResult RulingRunResult() => new()
+    {
+        DeckName = "Imported deck",
+        Warnings = ["import warning"],
+        Analysis = new CutLabAnalysisResult
+        {
+            Facts = new CutLabAnalysisFacts
+            {
+                HasResult = true,
+                CardCount = 102,
+                BoardCounts = new BoardCounts { MainboardCount = 102 },
+                State = new CutLabState
+                {
+                    Pool = [new CutLabPoolCard { Name = "Sol Ring" }, new CutLabPoolCard { Name = "Atraxa", IsCommander = true }],
+                },
+                RoleAssignmentsByCardName = new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["Sol Ring"] = ["ramp"],
+                    ["Atraxa"] = ["wincons"],
+                },
+                ResolvedFloors = [new CutLabResolvedFloor { Role = "ramp", Floor = 10 }],
+                Findings = new CutLabStructuralFindingsResult(
+                    [new CutLabFinding(CutLabFindingKind.CurveCongestion, "Crowded curve", "Trim expensive cards",
+                        [new CutLabFindingEvidence("Sol Ring", 1)])], true, true),
+                InitialProposalDeltas = new CutLabProposalDeltas { CardName = "Sol Ring", ChangedFamilyCount = 2 },
+            },
+            RoundPlan = new CutLabRoundPlan { Queue = [], CardsRemainingToTarget = 2 },
+        },
+    };
 
     private static void AssertExcluded(JsonElement element)
     {

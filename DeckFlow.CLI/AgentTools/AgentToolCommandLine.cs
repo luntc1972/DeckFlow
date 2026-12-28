@@ -12,9 +12,10 @@ internal static class AgentToolCommandLine
     public static Task<int> InvokeAsync(RootCommand rootCommand, string[] args)
     {
         var builder = new CommandLineBuilder(rootCommand).UseDefaults();
-        if (args.Length > 0 && args[0] == "agent")
+        if ((args.Length > 0 && args[0] == "agent")
+            || (args.Length > 1 && args[0] == "tool" && args[1] is "ruling-save" or "ruling-list" or "ruling-remove"))
         {
-            // Keep an @-prefixed rationale literal instead of expanding it as a response file.
+            // Why: Agent rationales and ruling free text (--reason, --card) can start with @ and must remain literal.
             builder.UseTokenReplacer(static (string _, out IReadOnlyList<string>? tokens, out string? error) =>
             {
                 tokens = null;

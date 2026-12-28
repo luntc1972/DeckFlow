@@ -6,6 +6,10 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Cut Lab card rulings
+
+- Save, list, and remove card role corrections with `tool ruling-save`, `tool ruling-list`, and `tool ruling-remove`. Use `tool cutlab --deck-name` to apply a deck's rulings and see which took effect. Suggestions for every deck wait for the owner to promote them.
+
 ### Unreleased — Cut Lab commander minimums
 
 - When commander floors are enabled, Cut Lab can now use a commander's own minimum for a role even if the commander falls short of the stricter test. Three quarters of that commander's decks must run at least two more cards in the role than the lowest built-in minimum (ramp 8, draw 10, targeted removal 9, engines 5, payoffs 3, win conditions 2). Cut Lab still uses the higher of the commander minimum and your deck's built-in minimum. The updated baseline covers 1,454 commanders, up from 1,408.
