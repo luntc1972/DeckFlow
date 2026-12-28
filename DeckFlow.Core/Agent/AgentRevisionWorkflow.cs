@@ -148,7 +148,7 @@ public sealed partial class AgentRevisionWorkflow(
         var preview = workflow.AssessPreview(currentState, previewId, normalized, baseRevision, candidate, baselineEvidence, null, issue,
             rationale is null ? null : AgentUntrustedText.FromProvider(rationale));
         var saved = _store.SaveRevisionPreview(runId, preview, reservationId, replaceCandidateId, strategicAssessments,
-            (latest, draft) => workflow.RefreshPreview(latest, draft));
+            (latest, draft) => workflow.RefreshPreview(latest, draft), workflow.RefreshDecisionPreview);
         if (saved.Error is not null)
         {
             _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
@@ -169,7 +169,7 @@ public sealed partial class AgentRevisionWorkflow(
             var current = cached.Baseline.Revision.RevisionId == state.CurrentRevisionId;
             var replayed = strategicAssessments is { Count: > 0 }
                 ? _store.SaveRevisionPreview(runId, cached, reservationId: null, strategicAssessments: strategicAssessments,
-                    refreshEvaluation: (latest, draft) => RefreshPreview(latest, draft))
+                    refreshEvaluation: (latest, draft) => RefreshPreview(latest, draft), decisionRefresh: RefreshDecisionPreview)
                 : state.RunSpec.Mode == AgentMode.Analyze
                     ? AgentRunStoreResult<AgentRevisionPreview>.Success(RefreshPreview(state, cached))
                     : _store.ReplayPackagePreview(runId, cached.Id, (latest, draft) => RefreshPreview(latest, draft));
@@ -271,13 +271,16 @@ public sealed partial class AgentRevisionWorkflow(
     }
 
     /// <summary>Applies the current stored evaluation of a preview using its exact base.</summary>
-    public AgentRunStoreResult<AgentRunState> Apply(string runId, string previewId) =>
-        _store.DecideRevisionPreview(runId, previewId,
-            (state, preview) => RefreshPreview(state, preview, preferStoredJudgments: state.RunSpec.Mode == AgentMode.Build));
+    public AgentRunStoreResult<AgentRunState> Apply(string runId, string previewId, string? expectedPreviewHash = null) =>
+        _store.DecideRevisionPreview(runId, previewId, RefreshDecisionPreview, expectedPreviewHash: expectedPreviewHash);
+
+    private AgentRevisionPreview RefreshDecisionPreview(AgentRunState state, AgentRevisionPreview preview) =>
+        RefreshPreview(state, preview, preferStoredJudgments: state.RunSpec.Mode == AgentMode.Build);
 
     /// <summary>Records a preview rejection and its supporting evidence without advancing the deck.</summary>
-    public AgentRunStoreResult<AgentRunState> Reject(string runId, string previewId, string rationale) =>
-        _store.DecideRevisionPreview(runId, previewId, rationale: rationale);
+    public AgentRunStoreResult<AgentRunState> Reject(string runId, string previewId, string rationale,
+        string? expectedPreviewHash = null) =>
+        _store.DecideRevisionPreview(runId, previewId, rationale: rationale, expectedPreviewHash: expectedPreviewHash);
 
     /// <summary>Builds the run outcome using current evidence for an unfinished Build run.</summary>
     public AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory = null) =>

@@ -18,6 +18,8 @@ internal sealed class AgentRunReaderFixture : IDisposable
     private readonly FixedClock _clock = new();
     private readonly bool _ownsRoot;
     private readonly AgentRevisionWorkflow _workflow;
+    private readonly IReadOnlyDictionary<Guid, string> _names;
+    private readonly bool _thirdIllegal;
 
     private readonly AgentRunStore _store;
     private static readonly DateOnly EffectiveDate = new(2026, 12, 12);
@@ -26,7 +28,7 @@ internal sealed class AgentRunReaderFixture : IDisposable
 
     internal AgentRunReaderFixture(AgentCardQuantity[] entries, AgentMode mode = AgentMode.Trim,
         AgentConstraints? constraints = null, IReadOnlyList<AgentGoal>? goals = null, bool thirdIllegal = false,
-        DateTimeOffset? startTime = null, string? root = null, Guid? runId = null)
+        DateTimeOffset? startTime = null, string? root = null, Guid? runId = null, bool withMeasuredGoal = false)
     {
         _ownsRoot = root is null;
         Root = root ?? Directory.CreateTempSubdirectory("deckflow-reader-revisions-").FullName;
@@ -52,9 +54,18 @@ internal sealed class AgentRunReaderFixture : IDisposable
             ToolSettings = new AgentToolSettings
             {
                 GameChangerCatalogEffectiveDate = "2026-12-12",
-                GameChangerCatalogSha256 = GameChangers.Sha256
+                GameChangerCatalogSha256 = GameChangers.Sha256,
+                Parameters = mode == AgentMode.Analyze
+                    ? new Dictionary<string, string> { [AgentToolSettings.AnalyzeMaxLineageDepth] = "4" }
+                    : new Dictionary<string, string>()
             },
-            Goals = goals ?? [],
+            Goals = withMeasuredGoal
+                ?
+                [
+                    new AgentGoal { Kind = AgentGoalKind.StrategicAssessment },
+                    new AgentGoal { Kind = AgentGoalKind.RoleCount, Unit = AgentGoalUnit.Count, Subject = "draw" }
+                ]
+                : goals ?? [],
             Constraints = constraints ?? new AgentConstraints(),
             Authorization = new AgentRunAuthorization
             {
@@ -72,7 +83,8 @@ internal sealed class AgentRunReaderFixture : IDisposable
             }
         };
         _store = new AgentRunStore(Root, new Probe(), _clock);
-        var names = new Dictionary<Guid, string>
+        _thirdIllegal = thirdIllegal;
+        _names = new Dictionary<Guid, string>
         {
             [Commander] = "Fixture Commander",
             [Land] = "Island",
@@ -81,10 +93,29 @@ internal sealed class AgentRunReaderFixture : IDisposable
             [Third] = "Fixture Third"
         };
         var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
-            names.ToDictionary(entry => entry.Key, entry => new AgentRunCatalogCard { Name = entry.Value }));
+            _names.ToDictionary(entry => entry.Key, entry => new AgentRunCatalogCard { Name = entry.Value }));
         Value(_store.Create(spec, Initial, [JsonSerializer.SerializeToElement(catalog, AgentRunStore.JsonOptions)]));
-        var facts = new Facts(thirdIllegal);
-        _workflow = new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts, () => GameChangers), names);
+        _workflow = CreateWorkflow();
+    }
+
+    private AgentRunReaderFixture(AgentRunReaderFixture existing)
+    {
+        Root = existing.Root;
+        RunId = existing.RunId;
+        Initial = existing.Initial;
+        _clock.UtcNow = existing._clock.UtcNow;
+        _names = existing._names;
+        _thirdIllegal = existing._thirdIllegal;
+        _store = new AgentRunStore(Root, new Probe(), _clock);
+        _workflow = CreateWorkflow();
+    }
+
+    internal AgentRunReaderFixture Reopen() => new(this);
+
+    private AgentRevisionWorkflow CreateWorkflow(IAgentGoalEvidenceProducer? producer = null)
+    {
+        var facts = new Facts(_thirdIllegal);
+        return new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts, () => GameChangers), _names, producer);
     }
 
     internal string Root { get; }
@@ -102,6 +133,23 @@ internal sealed class AgentRunReaderFixture : IDisposable
         Value(_workflow.Preview(RunId, new AgentRevisionChangeSet { BaseRevisionId = State.CurrentRevisionId, Adds = adds ?? [], Removes = removes ?? [] },
             baselineEvidence: null, rationale: rationale));
 
+    internal async Task<AgentRevisionPreview> PreviewAsync(IReadOnlyList<AgentCardQuantity>? adds = null,
+        IReadOnlyList<AgentCardQuantity>? removes = null, Guid? baseRevisionId = null,
+        IReadOnlyList<AgentPreviewStrategicAssessment>? assessments = null, IAgentGoalEvidenceProducer? producer = null)
+    {
+        var workflow = producer is null ? _workflow : CreateWorkflow(producer);
+        var changes = new AgentRevisionChangeSet
+        {
+            BaseRevisionId = baseRevisionId ?? State.CurrentRevisionId,
+            Adds = adds ?? [],
+            Removes = removes ?? []
+        };
+        return Value(await workflow.PreviewAsync(RunId, changes, baselineEvidence: null, rationale: null,
+            resolveCards: null, strategicAssessments: assessments));
+    }
+
+    internal void AdvancePastDeadline() => _clock.UtcNow = State.RunSpec.Authorization.Budget.Deadline.AddSeconds(1);
+
     internal void AdvanceClock() => _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
 
     internal AgentRevisionPreview Evaluate(AgentRevisionPreview preview, decimal before, decimal after,
@@ -109,16 +157,21 @@ internal sealed class AgentRunReaderFixture : IDisposable
         Value(_workflow.Evaluate(RunId, preview.Id, Evidence(preview.Baseline.Revision, before, observedAt),
             Evidence(preview.Candidate.Revision, after, observedAt)));
 
+    internal AgentRevisionPreview Evaluate(AgentRevisionPreview preview, AgentRevisionEvidence? baselineEvidence,
+        AgentRevisionEvidence? candidateEvidence) =>
+        Value(_workflow.Evaluate(RunId, preview.Id, baselineEvidence, candidateEvidence));
+
     internal AgentRunState Rollback() => Value(_store.Rollback(RunId, State.CurrentRevisionId));
 
     internal AgentRunState Apply(AgentRevisionPreview preview) => Value(TryApply(preview));
 
-    internal AgentRunStoreResult<AgentRunState> TryApply(AgentRevisionPreview preview) => _workflow.Apply(RunId, preview.Id);
+    internal AgentRunStoreResult<AgentRunState> TryApply(AgentRevisionPreview preview, string? expectedPreviewHash = null) =>
+        _workflow.Apply(RunId, preview.Id, expectedPreviewHash);
 
     internal AgentRunState Reject(string previewId, string rationale) => Value(TryReject(previewId, rationale));
 
-    internal AgentRunStoreResult<AgentRunState> TryReject(string previewId, string rationale) =>
-        _workflow.Reject(RunId, previewId, rationale);
+    internal AgentRunStoreResult<AgentRunState> TryReject(string previewId, string rationale, string? expectedPreviewHash = null) =>
+        _workflow.Reject(RunId, previewId, rationale, expectedPreviewHash);
 
     internal AgentRunStore Store => _store;
 

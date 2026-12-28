@@ -10,6 +10,118 @@ namespace DeckFlow.Core.Tests.Agent;
 public sealed class AgentProposalDecisionStoreTests
 {
     private const string StaleDiagnostic = "The preview's base is no longer the current revision.";
+    private const string OutdatedHashDiagnostic = "The agent evaluated this proposal again after it was shown.";
+    private const string DecisionReason = "Second reason.";
+
+    /// <summary>Refuses an Apply for an outdated evaluation without writing run state or blobs.</summary>
+    [Fact]
+    public void Apply_OutdatedExpectedHash_RefusesWithoutDecision()
+    {
+        using var run = NewEvaluationRun();
+        var (preview, outdatedHash) = Reevaluate(run);
+        AssertRefused(run, preview, true, AgentErrorCode.StaleRevision,
+            expectedPreviewHash: outdatedHash, diagnostic: OutdatedHashDiagnostic);
+    }
+
+    /// <summary>Refuses a Reject for an outdated evaluation without writing run state or blobs.</summary>
+    [Fact]
+    public void Reject_OutdatedExpectedHash_RefusesWithoutDecision()
+    {
+        using var run = NewEvaluationRun();
+        var (preview, outdatedHash) = Reevaluate(run);
+        AssertRefused(run, preview, false, AgentErrorCode.StaleRevision,
+            expectedPreviewHash: outdatedHash, diagnostic: OutdatedHashDiagnostic);
+    }
+
+    /// <summary>Compares the expected hash using ordinal, case-sensitive equality.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Decide_ExpectedHashDiffersOnlyInLetterCase_ReturnsStaleRevision(bool apply)
+    {
+        using var run = NewRun();
+        var preview = run.Preview(removes: [Card(First), Card(Second)]);
+        var hash = run.State.RevisionPreviews[preview.Id];
+        var differentCase = hash.ToUpperInvariant();
+        Assert.NotEqual(hash, differentCase);
+        Assert.Equal(hash, differentCase, ignoreCase: true);
+
+        AssertRefused(run, preview, apply, AgentErrorCode.StaleRevision, expectedPreviewHash: differentCase,
+            diagnostic: OutdatedHashDiagnostic);
+    }
+
+    /// <summary>Records an owner decision for the currently stored evaluation.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Decide_MatchingExpectedHash_RecordsDecision(bool apply)
+    {
+        using var run = NewRun();
+        var preview = run.Preview(removes: [Card(First), Card(Second)]);
+        AssertRecordedDecision(run, preview, apply, run.State.RevisionPreviews[preview.Id]);
+    }
+
+    /// <summary>Records a decision against the latest evaluation when the caller supplies no hash.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Decide_NoExpectedHashAfterNewEvaluation_RecordsDecision(bool apply)
+    {
+        using var run = NewEvaluationRun();
+        var (preview, _) = Reevaluate(run);
+        AssertRecordedDecision(run, preview, apply, expectedPreviewHash: null);
+    }
+
+    /// <summary>Reports an existing decision before comparing the evaluation hash.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Decide_DecidedProposalWithOutdatedHash_ReportsAlreadyDecided(bool apply)
+    {
+        using var run = NewEvaluationRun();
+        var (preview, outdatedHash) = Reevaluate(run);
+        run.Reject(preview.Id, "First reason.");
+        AssertRefused(run, preview, apply, AgentErrorCode.ProposalAlreadyDecided, expectedPreviewHash: outdatedHash);
+    }
+
+    /// <summary>Reports a stale base before comparing the evaluation hash.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Decide_StaleBaseWithOutdatedHash_KeepsBaseDiagnostic(bool apply)
+    {
+        using var run = NewEvaluationRun();
+        var (preview, outdatedHash) = Reevaluate(run);
+        var sibling = run.Evaluate(run.Preview(removes: [Card(Second), Card(Land)]), 40, 70);
+        run.Apply(sibling);
+        AssertRefused(run, preview, apply, AgentErrorCode.StaleRevision, expectedPreviewHash: outdatedHash);
+    }
+
+    /// <summary>Records a Reject when a matching evaluation still fails an Apply gate.</summary>
+    [Fact]
+    public void Apply_MatchingHashAndGateRefuses_RecordsReject()
+    {
+        using var run = new AgentRunReaderFixture(Deck(102, Card(First)),
+            constraints: new AgentConstraints { ProhibitedCards = [First] });
+        var preview = run.Preview(removes: [Card(Land)]);
+        var hash = run.State.RevisionPreviews[preview.Id];
+
+        Assert.Equal(AgentErrorCode.RevisionRejected, run.TryApply(preview, hash).Error);
+        var decision = Assert.Single(run.State.Decisions);
+        Assert.Equal(AgentOperation.Reject, decision.Operation);
+        Assert.Equal(preview.Candidate.Revision.RevisionId, decision.RevisionId);
+        Assert.Equal(AgentErrorCode.RevisionRejected, decision.RefusalCode);
+    }
+
+    /// <summary>Checks the evaluation hash in Analyze mode.</summary>
+    [Fact]
+    public void Reject_AnalyzeRunWithOutdatedHash_RefusesWithoutDecision()
+    {
+        using var run = NewEvaluationRun(AgentMode.Analyze);
+        var (preview, outdatedHash) = Reevaluate(run);
+        AssertRefused(run, preview, false, AgentErrorCode.StaleRevision,
+            expectedPreviewHash: outdatedHash, diagnostic: OutdatedHashDiagnostic);
+    }
 
     /// <summary>Verifies Apply AlreadyApplied RefusesWithoutDecision.</summary>
     [Fact]
@@ -396,8 +508,46 @@ public sealed class AgentProposalDecisionStoreTests
 
     private static AgentRunReaderFixture NewRun() => new(Deck(102, Card(First), Card(Second)));
 
+    private static AgentRunReaderFixture NewEvaluationRun(AgentMode mode = AgentMode.Trim) =>
+        new(Deck(102, Card(First), Card(Second)), mode, goals:
+        [
+            new AgentGoal
+            {
+                Kind = AgentGoalKind.Castability,
+                Unit = AgentGoalUnit.PercentagePoints,
+                Direction = AgentGoalDirection.Increase
+            }
+        ]);
+
+    private static (AgentRevisionPreview Preview, string OutdatedHash) Reevaluate(AgentRunReaderFixture run)
+    {
+        var first = run.Evaluate(run.Preview(removes: [Card(First), Card(Second)]), 40, 60);
+        var outdatedHash = run.State.RevisionPreviews[first.Id];
+        var second = run.Evaluate(first, 40, 70);
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.NotEqual(outdatedHash, run.State.RevisionPreviews[second.Id]);
+        return (second, outdatedHash);
+    }
+
+    private static void AssertRecordedDecision(AgentRunReaderFixture run, AgentRevisionPreview preview,
+        bool apply, string? expectedPreviewHash)
+    {
+        var result = apply ? run.TryApply(preview, expectedPreviewHash) :
+            run.TryReject(preview.Id, DecisionReason, expectedPreviewHash);
+        Assert.Null(result.Error);
+        var decision = Assert.Single(run.State.Decisions);
+        Assert.Equal(apply ? AgentOperation.Apply : AgentOperation.Reject, decision.Operation);
+        Assert.Equal(preview.Candidate.Revision.RevisionId, decision.RevisionId);
+        if (!apply)
+        {
+            Assert.Equal(DecisionReason, decision.Rationale);
+        }
+    }
+
     private static void AssertRefused(AgentRunReaderFixture run, AgentRevisionPreview preview,
-        bool apply, AgentErrorCode code, bool direct = false)
+        bool apply, AgentErrorCode code, bool direct = false, string? expectedPreviewHash = null,
+        string diagnostic = StaleDiagnostic)
     {
         var before = Capture(run);
         var budget = run.State.GetChargedCost();
@@ -406,11 +556,11 @@ public sealed class AgentProposalDecisionStoreTests
             ? apply
                 ? run.Store.Apply(run.RunId, run.State.CurrentRevisionId, preview.Candidate.Revision)
                 : run.Store.Reject(run.RunId, preview.Candidate.Revision.RevisionId)
-            : apply ? run.TryApply(preview) : run.TryReject(preview.Id, "Second reason.");
+            : apply ? run.TryApply(preview, expectedPreviewHash) : run.TryReject(preview.Id, DecisionReason, expectedPreviewHash);
         Assert.Equal(code, result.Error);
         if (code == AgentErrorCode.StaleRevision)
         {
-            Assert.Equal(StaleDiagnostic, result.Diagnostic);
+            Assert.Equal(diagnostic, result.Diagnostic);
         }
         AssertUnchanged(before, run);
         Assert.Equal(budget, run.State.GetChargedCost());

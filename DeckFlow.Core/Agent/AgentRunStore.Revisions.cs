@@ -49,7 +49,8 @@ public sealed partial class AgentRunStore
     internal AgentRunStoreResult<AgentRevisionPreview> SaveRevisionPreview(
         string runId, AgentRevisionPreview preview, Guid? reservationId, Guid? replaceCandidateId = null,
         IReadOnlyList<AgentPreviewStrategicAssessment>? strategicAssessments = null,
-        Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? refreshEvaluation = null)
+        Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? refreshEvaluation = null,
+        Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? decisionRefresh = null)
     {
         AgentRevisionPreview saved = preview;
         var result = Update(runId, (runDirectory, state) =>
@@ -60,7 +61,7 @@ public sealed partial class AgentRunStore
                 var cached = LoadRevisionPreview(runDirectory, state, preview.Id);
                 state = WithGoalJudgments(state, cached, strategicAssessments);
                 saved = refreshEvaluation!(state, ResolvePreviewPackageEvidence(runDirectory, state, cached, cached));
-                return state;
+                return RefreshJudgmentProposals(runDirectory, state, cached);
             }
 
             EnsureVersionTarget(state, preview.Changes.BaseRevisionId);
@@ -81,6 +82,7 @@ public sealed partial class AgentRunStore
                     {
                         state = WithGoalJudgments(state, saved, strategicAssessments);
                         saved = refreshEvaluation!(state, ResolvePreviewPackageEvidence(runDirectory, state, saved, saved));
+                        return RefreshJudgmentProposals(runDirectory, state, existing);
                     }
 
                     return state;
@@ -120,21 +122,26 @@ public sealed partial class AgentRunStore
                     reservationId.HasValue ? null : existing));
             }
 
-            return ReplacePreviewArtifact(runDirectory, state, saved) with
+            state = ReplacePreviewArtifact(runDirectory, state, saved) with
             {
                 BuildPreviewOrder = reservationId.HasValue && state.RunSpec.Mode == AgentMode.Build
                     ? [.. state.BuildPreviewOrder ?? [], preview.Id]
                     : state.BuildPreviewOrder
             };
+            return strategicAssessments is { Count: > 0 } ? RefreshJudgmentProposals(runDirectory, state, saved) : state;
         });
         return result.Error is { } error
             ? AgentRunStoreResult<AgentRevisionPreview>.Failure(error)
             : AgentRunStoreResult<AgentRevisionPreview>.Success(saved);
+
+        AgentRunState RefreshJudgmentProposals(string directory, AgentRunState state, AgentRevisionPreview judged) =>
+            RefreshOpenProposals(directory, state,
+                [judged.Baseline.Revision.RevisionId, judged.Candidate.Revision.RevisionId], decisionRefresh);
     }
 
     internal AgentRunStoreResult<AgentRunState> DecideRevisionPreview(
         string runId, string previewId, Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? assess = null,
-        string? rationale = null)
+        string? rationale = null, string? expectedPreviewHash = null)
     {
         AgentErrorCode? rejection = null;
         string? rejectionReason = null;
@@ -145,17 +152,37 @@ public sealed partial class AgentRunStore
                 EnsureAnalyzeOperationAvailable(state);
             }
             var preview = LoadRevisionPreview(runDirectory, state, previewId);
-            EnsureProposalDecisionAvailable(state, preview, ref rejectionReason);
+            var hash = state.RevisionPreviews[previewId];
+            if (expectedPreviewHash is not null && (preview.Changes is null || preview.Candidate?.Revision is null))
+            {
+                throw new StoreException(AgentErrorCode.StateCorrupt);
+            }
+
+            EnsureProposalDecisionAvailable(state, preview, ref rejectionReason, hash, expectedPreviewHash);
+            var assessmentState = state;
+            if (expectedPreviewHash is not null)
+            {
+                if (!HasCompletePreviewEvaluation(preview))
+                {
+                    throw new StoreException(AgentErrorCode.StateCorrupt);
+                }
+
+                assessmentState = WithAvailableGoalRecords(state);
+                if (IsPreviewEvaluationBehind(assessmentState, preview))
+                {
+                    rejectionReason = "The stored evaluation of this proposal is out of date.";
+                    throw new StoreException(AgentErrorCode.StaleRevision);
+                }
+            }
             var now = RevisionTime;
             var revision = preview.Candidate.Revision;
-            var hash = state.RevisionPreviews[previewId];
             if (assess is not null)
             {
                 try
                 {
                     preview = ResolvePreviewPackageEvidence(runDirectory, state, preview, preview);
 
-                    preview = assess(state, preview);
+                    preview = assess(assessmentState, preview);
                     state = StoreRevisionArtifact(runDirectory, state, preview, out hash);
                     if (state.RunSpec.Mode != AgentMode.Analyze)
                     {
@@ -189,7 +216,8 @@ public sealed partial class AgentRunStore
     }
 
     private static void EnsureProposalDecisionAvailable(
-        AgentRunState state, AgentRevisionPreview? preview, ref string? diagnostic)
+        AgentRunState state, AgentRevisionPreview? preview, ref string? diagnostic,
+        string? hash = null, string? expectedPreviewHash = null)
     {
         if (preview is null)
         {
@@ -208,11 +236,26 @@ public sealed partial class AgentRunStore
             diagnostic = "The preview's base is no longer the current revision.";
             throw new StoreException(AgentErrorCode.StaleRevision);
         }
+
+        if (expectedPreviewHash is not null && !string.Equals(expectedPreviewHash, hash, StringComparison.Ordinal))
+        {
+            diagnostic = "The agent evaluated this proposal again after it was shown.";
+            throw new StoreException(AgentErrorCode.StaleRevision);
+        }
     }
 
-    private static AgentRevisionPreview? FindProposalForRevision(string runDirectory, AgentRunState state, Guid revisionId)
+    /// <summary>Reads the proposals and decisions from the captured run state and its immutable preview blobs.</summary>
+    public AgentRunStoreResult<IReadOnlyList<AgentStoredProposal>> ReadProposals(AgentRunState state) =>
+        WithRun(state.RunId.ToString("D"), (runDirectory, _) =>
+            AgentRunStoreResult<IReadOnlyList<AgentStoredProposal>>.Success(ProjectProposals(runDirectory, state)));
+
+    private static AgentRevisionPreview? FindProposalForRevision(string runDirectory, AgentRunState state, Guid revisionId) =>
+        ProjectProposals(runDirectory, state)
+            .FirstOrDefault(proposal => proposal.Preview.Candidate.Revision.RevisionId == revisionId)?.Preview;
+
+    private static IReadOnlyList<AgentStoredProposal> ProjectProposals(string runDirectory, AgentRunState state)
     {
-        // A missing preview index is empty; every indexed preview must be complete before a direct decision.
+        // A missing preview index is empty; every indexed preview must be complete.
         var indexed = state with { RevisionPreviews = state.RevisionPreviews ?? new Dictionary<string, string>() };
         return AgentStoredProposalProjector.Project(indexed, hash =>
         {
@@ -221,7 +264,7 @@ public sealed partial class AgentRunStore
                 throw new StoreException(AgentErrorCode.StateCorrupt);
             }
             return LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash);
-        }).FirstOrDefault(proposal => proposal.Preview.Candidate.Revision.RevisionId == revisionId)?.Preview;
+        });
     }
 
     internal AgentRunStoreResult<AgentRevisionPreview?> ReadAppliedPreview(string runId, Guid revisionId) =>
@@ -236,7 +279,7 @@ public sealed partial class AgentRunStore
     }
 
     internal static AgentRevisionPreview LoadRevisionPreview(string runDirectory, AgentRunState state, string previewId) =>
-        state.RevisionPreviews.TryGetValue(previewId, out var hash)
+        state.RevisionPreviews?.TryGetValue(previewId, out var hash) == true
             ? LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash)
             : throw new StoreException(AgentErrorCode.RevisionPreviewNotFound);
 

@@ -6,6 +6,12 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased
+
+- **Agent CLI:** Each proposal takes one decision, including a Reject recorded when the store refuses the first Apply. The store returns `ProposalAlreadyDecided` on later decision attempts that reach its guard.
+- **Agent CLI:** Status returns `data.proposals` with each stored proposal’s status and recorded decision, including the full rationale when present.
+- **Agent CLI:** Apply and Reject accept `--expected-preview-hash` so the Workbench can bind an owner's decision to the evaluation they saw. An outdated hash returns `StaleRevision` without recording a decision.
+
 ### 2026.12.12 — Goldfish simulator and deckbuilding agent (2026-12-27)
 
 - **Home page headline:** The headline now rotates through the available tools. Each visit starts on the next one, and it moves on every 8 seconds while the page stays open. It has a pause button and a dot for each tool, holds while you point at it or focus it, and does not rotate on its own when reduced motion is on. On desktop it now uses the same card colours as on phones.

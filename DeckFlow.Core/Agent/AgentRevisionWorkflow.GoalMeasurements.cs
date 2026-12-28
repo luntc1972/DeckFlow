@@ -112,7 +112,7 @@ public sealed partial class AgentRevisionWorkflow
 
             cancellationToken.ThrowIfCancellationRequested();
             completed = measurements.Values.All(goals => goals.Count == indexes.Length && indexes.All(goals.ContainsKey))
-                ? _store.CompleteGoalMeasurement(runId, reservationId, measurements)
+                ? _store.CompleteGoalMeasurement(runId, reservationId, measurements, RefreshDecisionPreview)
                 : Fail<AgentRunState>(AgentErrorCode.InvalidRunInput, "Goal measurement results must match the requested indexes.");
         }
         catch
@@ -130,7 +130,7 @@ public sealed partial class AgentRevisionWorkflow
         return AgentRunStoreResult<bool>.Success(true);
     }
 
-    private static AgentEvaluationRevision MergeGoalEvidence(AgentRunState state, AgentEvaluationRevision revision)
+    internal static AgentEvaluationRevision MergeGoalEvidence(AgentRunState state, AgentEvaluationRevision revision)
     {
         var revisionId = revision.Revision.RevisionId;
         state.GoalJudgments.TryGetValue(revisionId, out var judgments);
@@ -198,7 +198,7 @@ public sealed partial class AgentRevisionWorkflow
         };
     }
 
-    private static AgentRevisionEvidence WithoutCallerGoalsWithStoredJudgments(
+    internal static AgentRevisionEvidence WithoutCallerGoalsWithStoredJudgments(
         AgentRunState state, Guid revisionId, AgentRevisionEvidence evidence)
     {
         if (!state.GoalJudgments.TryGetValue(revisionId, out var judgments))
@@ -213,6 +213,6 @@ public sealed partial class AgentRevisionWorkflow
         };
     }
 
-    private static AgentRevisionEvidence CallerEvidenceFrom(AgentEvaluationRevision revision) =>
+    internal static AgentRevisionEvidence CallerEvidenceFrom(AgentEvaluationRevision revision) =>
         new() { Goals = revision.CallerGoalEvidence ?? revision.GoalEvidence, Packages = revision.PackageEvidence };
 }

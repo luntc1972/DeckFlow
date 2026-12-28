@@ -85,6 +85,8 @@ internal sealed class AgentCommands : Command
         var against = new Option<string?>("--against", "Second stored revision ID (required for compare and diff).");
         var authorization = new Option<string?>("--authorization", "Path to user rollback authorization JSON.");
         var previewInput = new Option<string?>("--input", "JSON file name in DECKFLOW_AGENT_INPUT_DIR.");
+        var expectedPreviewHash = new Option<string?>("--expected-preview-hash",
+            "Hash of the stored evaluation that the owner saw. A decision on a different stored evaluation is refused.");
         var importAuthorization = new Option<string?>("--authorization", "Path to user import authorization JSON.");
 
         Add("init", "Create a user-authorized run.", [spec, budget], null,
@@ -126,11 +128,12 @@ internal sealed class AgentCommands : Command
         Add("preview", "Evaluate a typed change set from stdin or --input <name>.", [run, previewInput], run,
             (context, request) => _session.PreviewAsync(request, context.ParseResult.GetValueForOption(previewInput),
                 context.GetCancellationToken()));
-        Add("apply", "Apply a stored preview.", [run, preview], run,
-            (context, request) => Task.FromResult<object?>(_session.Apply(request, context.ParseResult.GetValueForArgument(preview))));
-        Add("reject", "Reject a stored preview with a textual rationale.", [run, preview, rationale], run,
+        Add("apply", "Apply a stored preview.", [run, preview, expectedPreviewHash], run,
+            (context, request) => Task.FromResult<object?>(_session.Apply(request, context.ParseResult.GetValueForArgument(preview),
+                context.ParseResult.GetValueForOption(expectedPreviewHash))));
+        Add("reject", "Reject a stored preview with a textual rationale.", [run, preview, expectedPreviewHash, rationale], run,
             (context, request) => Task.FromResult<object?>(_session.Reject(request, context.ParseResult.GetValueForArgument(preview),
-                context.ParseResult.GetValueForArgument(rationale))));
+                context.ParseResult.GetValueForArgument(rationale), context.ParseResult.GetValueForOption(expectedPreviewHash))));
         Add("rollback", "Restore an ancestor of the current revision.", [run, expected, target, authorization], run,
             (context, request) => Task.FromResult<object?>(_session.Rollback(request, ReadId(context, expected), ReadId(context, target),
                 context.ParseResult.GetValueForOption(authorization))));

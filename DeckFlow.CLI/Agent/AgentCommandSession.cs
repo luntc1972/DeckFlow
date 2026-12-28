@@ -414,7 +414,7 @@ internal sealed class AgentCommandSession(
                 requestBudget, sealedFlags: spec.ToolSettings.FeatureFlags, needsLocalKnowledge: false);
     }
 
-    internal object Apply(Request request, string previewId)
+    internal object Apply(Request request, string previewId, string? expectedPreviewHash = null)
     {
         if (request.State!.RunSpec.Mode == AgentMode.Analyze)
         {
@@ -424,13 +424,13 @@ internal sealed class AgentCommandSession(
         SetPreviewId(request, previewId);
         CheckBudget(request.State!, AgentRunBudgetGate.Apply);
         using var services = BuildServices();
-        var state = AgentCommandException.Require(CreateWorkflow(services, request).Apply(request.RunId!, previewId));
+        var state = AgentCommandException.Require(CreateWorkflow(services, request).Apply(request.RunId!, previewId, expectedPreviewHash));
         request.State = state;
         request.RevisionId = state.CurrentRevisionId;
         return new { Applied = true };
     }
 
-    internal object Reject(Request request, string previewId, string rationale)
+    internal object Reject(Request request, string previewId, string rationale, string? expectedPreviewHash = null)
     {
         SetPreviewId(request, previewId);
         if (string.IsNullOrWhiteSpace(rationale) || rationale.Length > MaximumRationaleLength)
@@ -439,7 +439,7 @@ internal sealed class AgentCommandSession(
         }
 
         using var services = BuildServices();
-        var state = AgentCommandException.Require(CreateWorkflow(services, request).Reject(request.RunId!, previewId, rationale));
+        var state = AgentCommandException.Require(CreateWorkflow(services, request).Reject(request.RunId!, previewId, rationale, expectedPreviewHash));
         request.State = state;
         request.RevisionId = state.Decisions.LastOrDefault(decision => decision.Operation == AgentOperation.Reject)?.RevisionId;
         return new { Untrusted = new { Rationale = rationale } };
@@ -687,7 +687,9 @@ internal sealed class AgentCommandSession(
             Goals = state.RunSpec.Goals.Select((goal, index) => new { GoalIndex = index, goal.Kind }).ToArray(),
             DecklistRevisionId = revision.RevisionId,
             Decklist = decklist,
-            Goldfish = new { IsValid = isGoldfishValid, Rejection = goldfishRejection }
+            Goldfish = new { IsValid = isGoldfishValid, Rejection = goldfishRejection },
+            Proposals = AgentCommandException.Require(store.ReadProposals(state))
+                .Select(AgentStatusProposal.FromStored).ToArray()
         };
         return request.IncludeContext ? new
         {
@@ -696,6 +698,7 @@ internal sealed class AgentCommandSession(
             data.DecklistRevisionId,
             data.Decklist,
             data.Goldfish,
+            data.Proposals,
             Context = AgentRunContextProjector.Project(state, revision, catalog.Cards)
         } : data;
     }

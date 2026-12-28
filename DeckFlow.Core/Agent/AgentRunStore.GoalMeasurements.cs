@@ -38,7 +38,8 @@ public sealed partial class AgentRunStore
     /// <summary>Atomically completes the reservation and stores the measurements for both revisions.</summary>
     public AgentRunStoreResult<AgentRunState> CompleteGoalMeasurement(
         string runId, Guid reservationId,
-        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> measurements) =>
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> measurements,
+        Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? decisionRefresh = null) =>
         Update(runId, (directory, state) =>
         {
             var reservation = state.Reservations.FirstOrDefault(entry => entry.ReservationId == reservationId)
@@ -107,9 +108,11 @@ public sealed partial class AgentRunStore
                 stored[revisionId] = merged;
             }
 
-            return WithCompletedReservation(state, reservationId, AgentReservationStatus.Succeeded)
-                with
-            { GoalMeasurements = stored };
+            state = WithCompletedReservation(state, reservationId, AgentReservationStatus.Succeeded) with
+            {
+                GoalMeasurements = stored
+            };
+            return RefreshOpenProposals(directory, state, measurements.Keys, decisionRefresh);
         });
 
     private static AgentRevisionPreview? EnsureGoalMeasurementTarget(

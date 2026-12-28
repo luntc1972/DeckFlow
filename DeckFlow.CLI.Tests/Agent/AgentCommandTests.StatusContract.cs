@@ -31,7 +31,7 @@ public sealed partial class AgentCommandTests
         var envelope = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
         AssertStatusKind(envelope, "runId", JsonValueKind.String);
         var data = envelope.GetProperty("data");
-        AssertStatusKeys(data, "mode", "goals", "decklistRevisionId", "decklist", "goldfish");
+        AssertStatusKeys(data, "mode", "goals", "decklistRevisionId", "decklist", "goldfish", "proposals");
         AssertStatusKind(data, "mode", JsonValueKind.String);
         AssertStatusKind(data, "decklistRevisionId", JsonValueKind.String);
         foreach (var goal in PopulatedStatusArray(data, "goals"))

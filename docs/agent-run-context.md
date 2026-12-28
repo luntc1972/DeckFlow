@@ -1,6 +1,6 @@
 # Agent run context
 
-`agent status <runId> --context` adds `data.context` to the normal status response. The names in `data.decklist` are unchanged and may include unverified names. Plain status preserves its five `data` keys. The context carries `runId` and `contextSchemaVersion`, currently 1. This version is independent of the envelope's `schemaVersion`. The supervised agent stops and reports an error if the context version is missing or differs from 1.
+`agent status <runId> --context` adds `data.context` to the normal status response. The names in `data.decklist` are unchanged and may include unverified names. Plain status has six `data` keys. The context carries `runId` and `contextSchemaVersion`, currently 1. This version is independent of the envelope's `schemaVersion`. The supervised agent stops and reports an error if the context version is missing or differs from 1.
 
 ## Sealed and revision-specific fields
 
@@ -24,7 +24,7 @@ The revision-specific part is `revisionId`, `deckHash`, `intentRevisionId`, and 
 
 Read full context at startup and again after compaction. Use plain status for routine checks and reuse the sealed part. A changed revision makes the cached revision-specific fields stale. Recompute pool quantities using the current revision's decklist and the sealed `maxQuantity` values, or request fresh context before planning additions. Never combine revision-specific context with a decklist from a different revision.
 
-The context, `data.decklist`, and `data.decklistRevisionId` come from one loaded run state. `data.context.revisionId` equals `data.decklistRevisionId`. The envelope `status` re-reads the run state. If `status.currentRevisionId` differs from `data.context.revisionId`, refresh.
+The context, `data.decklist`, `data.decklistRevisionId`, and `data.proposals` come from one loaded run state. `data.context.revisionId` equals `data.decklistRevisionId`. The envelope `status` re-reads the run state. If `status.currentRevisionId` differs from `data.context.revisionId`, refresh.
 
 ## Preview
 

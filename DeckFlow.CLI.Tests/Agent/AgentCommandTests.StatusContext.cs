@@ -41,8 +41,8 @@ public sealed partial class AgentCommandTests
 
         var plain = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
         var expanded = await ReadContextStatusAsync(run);
-        AssertStatusKeys(plain, "mode", "goals", "decklistRevisionId", "decklist", "goldfish");
-        AssertStatusKeys(expanded, "mode", "goals", "decklistRevisionId", "decklist", "goldfish", "context");
+        AssertStatusKeys(plain, "mode", "goals", "decklistRevisionId", "decklist", "goldfish", "proposals");
+        AssertStatusKeys(expanded, "mode", "goals", "decklistRevisionId", "decklist", "goldfish", "proposals", "context");
         foreach (var field in plain.EnumerateObject())
         {
             Assert.Equal(field.Value.GetRawText(), expanded.GetProperty(field.Name).GetRawText());
