@@ -113,12 +113,16 @@ internal sealed class GoldfishPolicy
         ManaColor colors = LandColors();
         int best = ChooseLandFromHand(colors, actualLandOnly: false);
         int top = _player.TopCard;
-        if (top >= 0 && _player.Card(top).IsLand && _player.CanPlayLandFromTop()
-            && (best < 0 || (_player.Card(best).LandMana.Colors & ~(colors | _player.Card(top).LandMana.Colors)) == 0))
+        if (top >= 0 && _player.CanPlayLandFromTop())
         {
-            _player.RemoveTop();
-            _player.EnterLand(top);
-            return true;
+            _player.RecordSlotAccess(top);
+            var topCard = _player.Card(top);
+            if (topCard.IsLand && (best < 0 || (_player.Card(best).LandMana.Colors & ~(colors | topCard.LandMana.Colors)) == 0))
+            {
+                _player.RemoveTop();
+                _player.EnterLand(top);
+                return true;
+            }
         }
 
         return _player.PlayExiledLand() || EnterLandFromHand(best, tapped: false);

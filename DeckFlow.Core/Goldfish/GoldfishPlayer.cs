@@ -850,7 +850,7 @@ internal sealed partial class GoldfishPlayer
 
     internal GoldfishStatistics? SlotAccess { get; init; }
 
-    private void RecordSlotAccess(int id) => SlotAccess?.RecordSlotAccess(id, Driver.Turn);
+    internal void RecordSlotAccess(int id) => SlotAccess?.RecordSlotAccess(id, Driver.Turn);
 
     internal void PutOnTop(int id) => _library[_remaining++] = id;
 

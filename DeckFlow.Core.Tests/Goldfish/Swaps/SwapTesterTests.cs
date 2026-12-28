@@ -155,6 +155,52 @@ public sealed class SwapTesterTests
         Assert.Equal(7, access[0]);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SlotAccess_TopCardNotPlayed_RecordsOnlyWithActivePermission(bool permissionActive, bool topIsLand)
+    {
+        var permission = Spell("Play lands from the top", 0) with
+        {
+            IsPermanent = true,
+            Effects = [new(EffectKind.LandsFromTop, Trigger.Continuous, 0)],
+        };
+        var handLand = new GoldfishCard
+        {
+            Name = "Red source",
+            IsLand = true,
+            HasLandFace = true,
+            EntersUntapped = true,
+            Types = CardType.Land,
+            LandMana = new(ManaColor.Red, 1),
+        };
+        var top = topIsLand ? handLand with { Name = "Blue source", LandMana = new(ManaColor.Blue, 1) } : Blank;
+        var deck = DeckWithSlots([permission, handLand, .. Enumerable.Repeat(Blank, PodRules.HandSize - 2), top]);
+        int topId = deck.Commanders.Count + PodRules.HandSize;
+        var slots = new byte[deck.Commanders.Count + deck.Library.Count];
+        slots[topId] = 1;
+        var access = new byte[1];
+        var statistics = new GoldfishStatistics(recordedWinByTurn: 0, access: new(slots, access));
+        var game = new GoldfishGame(deck, null, Seed, 0, statistics,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true });
+        var player = game.Player!;
+        player.Open();
+        if (permissionActive)
+        {
+            int permissionId = deck.Commanders.Count;
+            player.Hand.Remove(permissionId);
+            player.Board.Add(new GoldfishPlayer.Permanent(permission, permissionId, 0, false, false, 0));
+        }
+
+        Assert.True(player.Policy.PlayLand());
+
+        Assert.Contains(player.Board, permanent => permanent.Id == deck.Commanders.Count + 1 && permanent.Land);
+        Assert.Equal(topId, player.TopCard);
+        Assert.Equal(permissionActive ? (byte)1 : (byte)0, access[0]);
+    }
+
     [Fact]
     public void PreparedReplacementMetadata_MatchesDuplicateSlotsAndRejectsUnverifiedDecks()
     {
