@@ -53,6 +53,10 @@ internal static class AgentProposalViewMapper
         var proposal = source.Preview;
         var evaluation = proposal.Evaluation;
         var goals = EvaluationGoals(evaluation.Goals).ToArray();
+        var measuredGoals = goals.Where(goal => goal.Goal.Kind != AgentGoalKind.StrategicAssessment).ToArray();
+        var before = measuredGoals.Select(AgentEvaluationPolicy.WasReportedMetBefore).ToArray();
+        var outcome = AgentProposalRound.DecisionOutcome(source);
+        var decision = outcome is null ? null : source.Decision;
         var evaluationGates = EvaluationGates(evaluation.Gates).ToArray();
         var tradeOffs = EvaluationGoals(evaluation.TradeOffs).ToArray();
         var hasCompleteEvaluation = tradeOffs.Length == evaluation.TradeOffs?.Count
@@ -67,11 +71,19 @@ internal static class AgentProposalViewMapper
                     ? AgentDisplayStatus.Pass : AgentDisplayStatus.Unknown;
 
         return new(proposal.PreviewId.Value ?? "", proposal.BaseRevisionId.ToString(),
-            proposal.CandidateRevisionId.ToString(), MapChanges(source.Changes.Adds), MapChanges(source.Changes.Removes),
+            proposal.CandidateRevisionId.ToString(), MapChanges(source.Changes.Adds, source.CardNames),
+            MapChanges(source.Changes.Removes, source.CardNames),
             source.Status == AgentStoredProposalStatus.Pending && canAccept, proposal.BaseRevisionId != current, gateStatus, proposal.Rationale ?? "")
         {
             BlobHash = source.BlobHash,
             Status = source.Status,
+            DecidedAt = decision?.RecordedAt,
+            DecisionReason = decision?.Rationale,
+            DecisionOutcome = outcome,
+            GoalsMetBefore = before.Count(met => met == true),
+            GoalsMetAfter = measuredGoals.Count(AgentEvaluationPolicy.IsReportedMet),
+            GoalsMeasured = measuredGoals.Length,
+            GoalsNotKnownBefore = before.Count(met => met is null),
             BaseRevisionLabel = label(proposal.BaseRevisionId),
             CandidateRevisionLabel = label(proposal.CandidateRevisionId),
             Goals = goals.Select(MapGoal).ToArray(),
@@ -85,9 +97,10 @@ internal static class AgentProposalViewMapper
                 .Concat(proposal.QualitativeJudgment.SelectMany(judgment => judgment.EvidenceIds))
                 .Distinct().Select(id => id.ToString()).ToArray()
         };
-
-        IReadOnlyList<AgentCardChange> MapChanges(IReadOnlyList<AgentCardQuantity> rows) =>
-            rows.Select(card => new AgentCardChange(source.CardNames.GetValueOrDefault(card.CardId)
-                ?? card.CardId.ToString(), card.Quantity, card.Zone)).ToArray();
     }
+
+    internal static IReadOnlyList<AgentCardChange> MapChanges(IReadOnlyList<AgentCardQuantity> rows,
+        IReadOnlyDictionary<Guid, string> cardNames) =>
+        rows.Select(card => new AgentCardChange(cardNames.GetValueOrDefault(card.CardId)
+            ?? card.CardId.ToString(), card.Quantity, card.Zone)).ToArray();
 }

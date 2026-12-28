@@ -1076,6 +1076,255 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
 
     private AgentRunStoreReader Reader => Services.GetRequiredService<AgentRunStoreReader>();
 
+    /// <summary>Loading stored proposals projects the recorded rejection and its pending alternative.</summary>
+    [Fact]
+    public async Task Projection_Load_FillsRoundAndLastDecision()
+    {
+        using var run = CreateRun();
+        var rejected = Swap(run, Second);
+        var pending = Swap(run, Third);
+        run.Reject(rejected.Id, "Owner declined.");
+        Connect(run);
+
+        var snapshot = await LoadAsync(run);
+
+        Assert.Equal(1, snapshot.UndecidedCount);
+        Assert.Equal("Owner declined.", snapshot.LastDecision!.Reason);
+        Assert.Equal(pending.Id, Assert.Single(snapshot.Proposals, proposal => proposal.IsInRound).PreviewId);
+        var decided = Assert.Single(snapshot.Proposals, proposal => proposal.PreviewId == rejected.Id);
+        Assert.Equal(AgentProposalDecisionOutcome.RejectedByOwner, decided.DecisionOutcome);
+        Assert.Equal(snapshot.LastDecision.DecidedAt, decided.DecidedAt);
+        Assert.Equal(snapshot.LastDecision.Reason, decided.DecisionReason);
+    }
+
+    /// <summary>Only measured goals contribute to the counts projected from a local preview.</summary>
+    [Fact]
+    public async Task Projection_MixedGoals_CountsMeasuredGoalsOnly()
+    {
+        using var run = CreateRun();
+        var agent = Connect(run);
+        await LoadAsync(run);
+        var measured = new AgentGoal { Kind = AgentGoalKind.Castability, Floor = 50 };
+        agent.PreviewEvaluation = new()
+        {
+            Decision = AgentEvaluationDecision.Accepted,
+            Reason = "Mixed goals.",
+            Goals =
+            [
+                new()
+                {
+                    GoalIndex = 0, Goal = measured, Status = AgentGoalEvaluationStatus.Improved, Reason = "Met.",
+                    MeetsBounds = true, Measurement = new() { Before = 60, After = 70, Status = AgentEvidenceStatus.Available }
+                },
+                new()
+                {
+                    GoalIndex = 1, Goal = measured, Status = AgentGoalEvaluationStatus.Neutral, Reason = "Unmet.",
+                    MeetsBounds = false, Measurement = new() { Before = 20, After = 20, Status = AgentEvidenceStatus.Available }
+                },
+                new() { GoalIndex = 2, Goal = measured, Status = AgentGoalEvaluationStatus.Unknown, Reason = "Unknown." },
+                new()
+                {
+                    GoalIndex = 3, Goal = new() { Kind = AgentGoalKind.StrategicAssessment },
+                    Status = AgentGoalEvaluationStatus.Assessed, Reason = "Favorable.",
+                    CandidateAssessment = AgentQualitativeAssessment.Favorable
+                }
+            ]
+        };
+
+        await PreviewAsync(run);
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(1, snapshot.UndecidedCount);
+        Assert.Null(snapshot.LastDecision);
+        var proposal = Assert.Single(snapshot.Proposals);
+        Assert.True(proposal.IsInRound);
+        Assert.Equal(3, proposal.GoalsMeasured);
+        Assert.Equal(1, proposal.GoalsMetBefore);
+        Assert.Equal(1, proposal.GoalsMetAfter);
+        Assert.Equal(1, proposal.GoalsNotKnownBefore);
+    }
+
+    /// <summary>A local preview joins the stored alternative in the current round.</summary>
+    [Fact]
+    public async Task Projection_PreviewAdded_UpdatesUndecidedCount()
+    {
+        using var run = CreateRun();
+        var stored = Swap(run, Second);
+        Connect(run);
+        var before = await LoadAsync(run);
+        Assert.Equal(1, before.UndecidedCount);
+
+        await PreviewAsync(run);
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(2, snapshot.UndecidedCount);
+        Assert.Null(snapshot.LastDecision);
+        Assert.Contains(snapshot.Proposals, proposal => proposal.PreviewId == stored.Id);
+        Assert.All(snapshot.Proposals, proposal => Assert.True(proposal.IsInRound));
+    }
+
+    /// <summary>A store refresh adds a new pending alternative to the round.</summary>
+    [Fact]
+    public async Task Projection_StoredProposalArrives_UpdatesUndecidedCount()
+    {
+        using var run = CreateRun();
+        Swap(run, Second);
+        Connect(run);
+        var before = await LoadAsync(run);
+        Assert.Equal(1, before.UndecidedCount);
+        var added = Swap(run, Third);
+
+        Assert.True(await RefreshAsync(run));
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(2, snapshot.UndecidedCount);
+        Assert.Null(snapshot.LastDecision);
+        Assert.Contains(snapshot.Proposals, proposal => proposal.PreviewId == added.Id);
+        Assert.All(snapshot.Proposals, proposal => Assert.True(proposal.IsInRound));
+    }
+
+    /// <summary>A store refresh projects an external accept against the revision it reads.</summary>
+    [Fact]
+    public async Task Projection_DecisionStoredElsewhere_UpdatesLastDecisionAndSiblings()
+    {
+        using var run = CreateRun(withGoal: true);
+        var accepted = Evaluate(run, Swap(run, Second));
+        var sibling = Swap(run, Third);
+        Connect(run);
+        await LoadAsync(run);
+
+        run.Apply(accepted);
+        Assert.True(await RefreshAsync(run));
+
+        AssertAcceptedProjection(run, accepted, sibling);
+        var added = run.Preview(adds: [Card(First)], removes: [Card(Second)]);
+        Assert.True(await RefreshAsync(run));
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(1, snapshot.UndecidedCount);
+        Assert.Equal(added.Id, Assert.Single(snapshot.Proposals, proposal => proposal.IsInRound).PreviewId);
+        Assert.Equal(AgentProposalDecisionOutcome.Accepted, snapshot.LastDecision!.Outcome);
+    }
+
+    /// <summary>Accepting through the coordinator projects the saved decision and its sibling.</summary>
+    [Fact]
+    public async Task Projection_OwnDecision_UpdatesLastDecisionAndSiblings()
+    {
+        using var run = CreateRun(withGoal: true);
+        var accepted = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        var displayed = await LoadAsync(run);
+        AgentRevisionPreview? sibling = null;
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(accepted.Id, id.Value);
+            sibling = Swap(run, Third);
+            run.Apply(accepted);
+            QueueStatus(run);
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Applied"));
+        };
+
+        Assert.Equal("Applied", await Coordinator.AcceptAsync(displayed));
+
+        AssertAcceptedProjection(run, accepted, Assert.IsType<AgentRevisionPreview>(sibling));
+    }
+
+    /// <summary>A successful decision with an unreadable store keeps the earlier recorded decision until recovery.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Projection_DecisionSucceedsAndReadFails_KeepsLastDecisionAndUnknownDetails(bool apply)
+    {
+        using var run = CreateRun(withGoal: true);
+        var target = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run, useFakeStatus: true);
+        var displayed = await LoadAsync(run);
+
+        var prior = Swap(run, Third);
+        run.Reject(prior.Id, "Earlier rejection.");
+        run.AdvanceClock();
+
+        var statePath = Path.Combine(run.RunDirectory, "state.json");
+        byte[]? savedState = null;
+        AgentLastDecision? previous = null;
+        var expectedStatus = apply ? AgentStoredProposalStatus.Applied : AgentStoredProposalStatus.Rejected;
+        var expectedOutcome = apply ? AgentProposalDecisionOutcome.Accepted : AgentProposalDecisionOutcome.RejectedByOwner;
+
+        async Task<AgentWorkbenchResult> DecideAsync(AgentPreviewId id, AgentWorkbenchOperationContext context)
+        {
+            Assert.Equal(target.Id, id.Value);
+            // The decision was dispatched from the cached single-proposal view. A feed refresh now sees the earlier Reject.
+            Assert.True(await RefreshAsync(run));
+            var before = Snapshot(run);
+            Assert.Equal(1, before.UndecidedCount);
+            Assert.Equal(target.Id, Assert.Single(before.Proposals, proposal => proposal.IsInRound).PreviewId);
+            previous = Assert.IsType<AgentLastDecision>(before.LastDecision);
+            Assert.Equal("Earlier rejection.", previous.Reason);
+
+            if (apply)
+            {
+                run.Apply(target);
+            }
+            else
+            {
+                run.Reject(target.Id, "Later rejection.");
+            }
+
+            savedState = File.ReadAllBytes(statePath);
+            File.WriteAllText(statePath, "{");
+            agent.StatusOverride = NoStatus();
+            return AgentWorkbenchResult.Succeeded(context.OperationId, "Decided");
+        }
+
+        agent.ApplyOverride = (_, id, context, _) => DecideAsync(id, context);
+        agent.RejectOverride = (request, context, _) => DecideAsync(request.PreviewId, context);
+
+        Assert.Equal("Decided", await (apply ? Coordinator.AcceptAsync(displayed)
+            : Coordinator.RejectAsync(displayed, "Later rejection.")));
+
+        var unreadable = Snapshot(run);
+        Assert.Equal(0, unreadable.UndecidedCount);
+        Assert.Equivalent(previous, unreadable.LastDecision, strict: true);
+        Assert.All(unreadable.Proposals, proposal => Assert.False(proposal.IsInRound));
+        var unrecorded = Assert.Single(unreadable.Proposals, proposal => proposal.PreviewId == target.Id);
+        Assert.Equal(expectedStatus, unrecorded.Status);
+        Assert.Null(unrecorded.DecisionOutcome);
+        Assert.Null(unrecorded.DecidedAt);
+        Assert.Null(unrecorded.DecisionReason);
+
+        File.WriteAllBytes(statePath, Assert.IsType<byte[]>(savedState));
+        Assert.True(await RefreshAsync(run));
+
+        var recovered = Snapshot(run);
+        Assert.Equal(0, recovered.UndecidedCount);
+        Assert.All(recovered.Proposals, proposal => Assert.False(proposal.IsInRound));
+        var last = Assert.IsType<AgentLastDecision>(recovered.LastDecision);
+        var recorded = Assert.Single(recovered.Proposals, proposal => proposal.PreviewId == target.Id);
+        Assert.Equal(expectedOutcome, last.Outcome);
+        Assert.Equal(expectedOutcome, recorded.DecisionOutcome);
+        Assert.Equal(last.DecidedAt, recorded.DecidedAt);
+        Assert.NotNull(recorded.DecisionReason);
+        Assert.Equal(last.Reason, recorded.DecisionReason);
+    }
+
+    private void AssertAcceptedProjection(AgentRunReaderFixture run, AgentRevisionPreview accepted, AgentRevisionPreview sibling)
+    {
+        var snapshot = Snapshot(run);
+        Assert.Equal(0, snapshot.UndecidedCount);
+        var candidate = accepted.Candidate.Revision.RevisionId;
+        Assert.Equal(candidate.ToString(), snapshot.CurrentRevisionId);
+        var superseded = Assert.Single(snapshot.Proposals, proposal => proposal.IsInRound);
+        Assert.Equal(sibling.Id, superseded.PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Superseded, superseded.Status);
+        Assert.Equal(snapshot.Run.CurrentRevisionLabel, superseded.SupersededByLabel);
+        var last = Assert.IsType<AgentLastDecision>(snapshot.LastDecision);
+        Assert.Equal(AgentProposalDecisionOutcome.Accepted, last.Outcome);
+        Assert.Equal(snapshot.Run.CurrentRevisionLabel, last.NewRevisionLabel);
+        var decided = Assert.Single(snapshot.Proposals, proposal => proposal.PreviewId == accepted.Id);
+        Assert.Equal<AgentCardChange>(decided.Adds, last.CardsIn);
+        Assert.Equal<AgentCardChange>(decided.Removes, last.CardsOut);
+    }
+
     private AgentRunReaderFixture CreateRun(bool withGoal = false) =>
         new(Deck(100, Card(First)), AgentMode.Tune,
             goals: withGoal ? [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints }] : null,

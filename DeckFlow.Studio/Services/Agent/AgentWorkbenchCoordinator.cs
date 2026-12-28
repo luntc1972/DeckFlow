@@ -429,7 +429,6 @@ public sealed class AgentWorkbenchCoordinator(
                 && (!latest!.FinishReadFailed || (refresh && !retryFinish));
             var updated = snapshot with
             {
-                Proposals = MapProposals(sources, current, revisionView.RevisionHistory, latestSnapshot, revision.Detail.Value),
                 StoppingReason = keepFinish ? latestSnapshot!.StoppingReason
                     : snapshot.StoppingReason ?? (selected is null && latestSnapshot?.SelectedFinalRevisionId is null
                         ? latestSnapshot?.StoppingReason : null),
@@ -439,13 +438,13 @@ public sealed class AgentWorkbenchCoordinator(
                 Activity = latestSnapshot?.Activity ?? [],
                 Comparisons = latestSnapshot?.Comparisons ?? []
             };
-            return revisionView with
+            var loaded = revisionView with
             {
                 Snapshot = updated,
-                ProposalSources = sources,
                 RunOutTimes = runOutTimes,
                 FinishReadFailed = keepFinish ? latest!.FinishReadFailed : revisionView.FinishReadFailed
             };
+            return WithProposals(loaded, sources, revision.Detail.Value, previous: latestSnapshot);
         }
     }
 
@@ -587,7 +586,7 @@ public sealed class AgentWorkbenchCoordinator(
             var current = state.CurrentRevisionId;
             var selected = state.Finalization?.SelectedRevisionId;
             // Capture the mark before history so a later decision still triggers another read.
-            var historyMark = (state.Decisions ?? []).Count(decision => decision.Operation is AgentOperation.Apply or AgentOperation.Rollback);
+            var historyMark = (state.Decisions ?? []).Count(decision => decision is { Operation: AgentOperation.Apply or AgentOperation.Rollback });
             var shown = previous.Snapshot;
             if (current.ToString() == shown.CurrentRevisionId && selected == shown.SelectedFinalRevisionId
                 && previous.HistoryMark == historyMark)
@@ -679,28 +678,44 @@ public sealed class AgentWorkbenchCoordinator(
     }
 
     private static RunView WithProposals(RunView view, IReadOnlyList<AgentProposalSource> sources,
-        AgentRunRevisionDetail? detail = null, AgentRunRevisionDetail? otherDetail = null) =>
-        view with
+        AgentRunRevisionDetail? detail = null, AgentRunRevisionDetail? otherDetail = null,
+        AgentWorkbenchSnapshot? previous = null)
+    {
+        var snapshot = view.Snapshot;
+        var prior = previous ?? snapshot;
+        Guid.TryParse(snapshot.CurrentRevisionId, out var current);
+
+        string Label(Guid id)
+        {
+            var revisionId = id.ToString();
+            var shown = prior.Proposals.FirstOrDefault(proposal =>
+                proposal.BaseRevisionId == revisionId || proposal.CandidateRevisionId == revisionId);
+            return RevisionLabel(id, HistoryLabel(view.RevisionHistory, id),
+                LineageLabel(detail, id) ?? LineageLabel(otherDetail, id) ?? KnownRevisionLabel(prior, id)
+                ?? (shown?.BaseRevisionId == revisionId ? shown.BaseRevisionLabel : shown?.CandidateRevisionLabel)
+                ?? KnownRevisionLabel(snapshot, id));
+        }
+
+        var round = AgentProposalRound.Build(sources, snapshot.Run.Mode, current, Label);
+        var projected = sources.Select(source =>
+        {
+            var proposal = AgentProposalViewMapper.MapProposal(source, current, Label);
+            return proposal with
+            {
+                IsInRound = round.PreviewIds.Contains(source.Preview.PreviewId),
+                SupersededByLabel = round.SupersededByLabels.GetValueOrDefault(source.Preview.PreviewId)
+            };
+        }).ToArray();
+        return view with
         {
             ProposalSources = sources,
-            Snapshot = view.Snapshot with
+            Snapshot = snapshot with
             {
-                Proposals = MapProposals(sources, Guid.TryParse(view.Snapshot.CurrentRevisionId, out var current) ? current : Guid.Empty,
-                    view.RevisionHistory,
-                    view.Snapshot, detail, otherDetail)
+                Proposals = projected,
+                LastDecision = round.LastDecision
             }
         };
-
-    private static AgentWorkbenchProposal[] MapProposals(IReadOnlyList<AgentProposalSource> sources, Guid current,
-        IReadOnlyList<AgentRunRevisionLineageEntry>? history, AgentWorkbenchSnapshot? previous,
-        AgentRunRevisionDetail? detail = null, AgentRunRevisionDetail? otherDetail = null) =>
-        sources.Select(source =>
-        {
-            var shown = previous?.Proposals.FirstOrDefault(proposal => proposal.PreviewId == source.Preview.PreviewId.Value);
-            return AgentProposalViewMapper.MapProposal(source, current, id => RevisionLabel(id, HistoryLabel(history, id),
-                LineageLabel(detail, id) ?? LineageLabel(otherDetail, id) ?? KnownRevisionLabel(previous, id)
-                ?? (id == source.Preview.BaseRevisionId ? shown?.BaseRevisionLabel : shown?.CandidateRevisionLabel)));
-        }).ToArray();
+    }
 
     private static Dictionary<Guid, AgentRunDeckEntry> DetailsById(
         AgentCardDetailState detailState, AgentRunRevisionDetail? detail) =>

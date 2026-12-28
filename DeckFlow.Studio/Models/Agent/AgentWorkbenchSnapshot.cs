@@ -24,6 +24,12 @@ public sealed record AgentWorkbenchSnapshot(
     IReadOnlyList<AgentRevisionEntry> Revisions,
     IReadOnlyList<AgentConversationMessage> Messages)
 {
+    /// <summary>The latest recorded decision associated with a proposal.</summary>
+    public AgentLastDecision? LastDecision { get; init; }
+
+    /// <summary>The number of pending proposals in the current round.</summary>
+    public int UndecidedCount => Proposals.Count(proposal => proposal.IsInRound && proposal.Status == AgentStoredProposalStatus.Pending);
+
     /// <summary>Operations observed for this run.</summary>
     public IReadOnlyList<AgentActivityEntry> Activity { get; init; } = [];
 

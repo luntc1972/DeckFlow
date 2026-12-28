@@ -29,6 +29,33 @@ public sealed record AgentWorkbenchProposal(
     /// <summary>The decision status of the proposal.</summary>
     public AgentStoredProposalStatus Status { get; init; }
 
+    /// <summary>Whether the undecided proposal belongs to the current round.</summary>
+    public bool IsInRound { get; init; } = true;
+
+    /// <summary>The revision that superseded this proposal, when applicable.</summary>
+    public string? SupersededByLabel { get; init; }
+
+    /// <summary>When the decision was recorded, if known.</summary>
+    public DateTimeOffset? DecidedAt { get; init; }
+
+    /// <summary>The recorded decision rationale, if any.</summary>
+    public string? DecisionReason { get; init; }
+
+    /// <summary>The recorded decision outcome, if known.</summary>
+    public AgentProposalDecisionOutcome? DecisionOutcome { get; init; }
+
+    /// <summary>The number of measured goals that were met before the proposal.</summary>
+    public int GoalsMetBefore { get; init; }
+
+    /// <summary>The number of measured goals met by the candidate.</summary>
+    public int GoalsMetAfter { get; init; }
+
+    /// <summary>The number of goals other than strategic assessments.</summary>
+    public int GoalsMeasured { get; init; }
+
+    /// <summary>The number of measured goals without a recorded before value.</summary>
+    public int GoalsNotKnownBefore { get; init; }
+
     /// <summary>Optional display label for the base revision identifier.</summary>
     public string? BaseRevisionLabel { get; init; }
 
