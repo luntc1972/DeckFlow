@@ -349,3 +349,56 @@ test("late_result_of_a_replaced_page_does_not_touch_the_new_page", async ({ mock
     assert.deepEqual(replaced.calls, [["OnTabVisibilityChanged", false]]);
     assert.deepEqual(current.calls, [["OnTabVisibilityChanged", false]]);
 });
+
+test("stale_attempt_result_does_not_acknowledge", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser();
+    const firstReport = Promise.withResolvers();
+    const page = createPage(() => false, () => page.calls.length === 1 ? firstReport.promise : pendingReport());
+    browser.visibility.watch("run", page);
+
+    await Promise.resolve();
+    await advanceTimers(mock.timers, 3_000);
+    assert.equal(page.calls.length, 2);
+
+    firstReport.resolve();
+    await Promise.resolve();
+    await advanceTimers(mock.timers, 3_000);
+
+    assert.deepEqual(page.calls, Array(3).fill(["OnTabVisibilityChanged", false]));
+});
+
+test("tab_change_during_pending_report_is_still_reported", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser();
+    const firstReport = Promise.withResolvers();
+    const page = createPage(() => page.calls.length > 1, () => firstReport.promise);
+    browser.visibility.watch("run", page);
+
+    await Promise.resolve();
+    browser.changeVisibility(true);
+    assert.deepEqual(page.calls, [["OnTabVisibilityChanged", false]]);
+
+    firstReport.resolve();
+    await Promise.resolve();
+    await advanceTimers(mock.timers, 3_000);
+
+    assert.deepEqual(page.calls, [["OnTabVisibilityChanged", false], ["OnTabVisibilityChanged", true]]);
+    assert.deepEqual(page.delivered, [["OnTabVisibilityChanged", true]]);
+});
+
+test("acknowledgement_clears_the_pending_timer", async ({ mock }) => {
+    mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    const browser = createBrowser();
+    const report = Promise.withResolvers();
+    const page = createPage(() => false, () => report.promise);
+    browser.visibility.watch("run", page);
+
+    // Let the retry timer be scheduled before acknowledging the report.
+    await Promise.resolve();
+    report.resolve();
+    await Promise.resolve();
+    await advanceTimers(mock.timers, 3_000);
+
+    assert.deepEqual(page.calls, [["OnTabVisibilityChanged", false]]);
+});

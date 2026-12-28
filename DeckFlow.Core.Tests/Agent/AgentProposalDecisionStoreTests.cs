@@ -171,6 +171,16 @@ public sealed class AgentProposalDecisionStoreTests
         Assert.Single(run.State.Decisions);
     }
 
+    /// <summary>Concurrent Apply and Reject commit only one decision for a candidate.</summary>
+    [Fact]
+    public Task Decide_ApplyRacesRejectOnSameProposal_RecordsOneDecisionAndRefusesLoser() =>
+        AssertDecisionRaceAsync(rejectSameProposal: true, AgentErrorCode.ProposalAlreadyDecided);
+
+    /// <summary>Concurrent applies on the same base leave the losing candidate stale.</summary>
+    [Fact]
+    public Task Decide_ApplyRacesApplyOnSameBase_RecordsOneDecisionAndRefusesLoser() =>
+        AssertDecisionRaceAsync(rejectSameProposal: false, AgentErrorCode.StaleRevision);
+
     /// <summary>Verifies StoreReject RevisionWithoutProposal StillRecords.</summary>
     [Fact]
     public void StoreReject_RevisionWithoutProposal_StillRecords()
@@ -346,6 +356,42 @@ public sealed class AgentProposalDecisionStoreTests
         };
 
         Assert.NotEqual(decision, decision with { RefusalCode = AgentErrorCode.BudgetExhausted });
+    }
+
+    private static async Task AssertDecisionRaceAsync(bool rejectSameProposal, AgentErrorCode refusal)
+    {
+        for (var iteration = 0; iteration < 10; iteration++)
+        {
+            using var run = NewRun();
+            var first = run.Preview(removes: [Card(First)]);
+            var second = rejectSameProposal ? first : run.Preview(removes: [Card(Second)]);
+            using var ready = new Barrier(2);
+            Task<AgentRunStoreResult<AgentRunState>> Start(Func<AgentRunStoreResult<AgentRunState>> decide) =>
+                Task.Factory.StartNew(() =>
+                {
+                    ready.SignalAndWait();
+                    return decide();
+                }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+            var results = await Task.WhenAll(Start(() => run.TryApply(first)),
+                Start(() => rejectSameProposal ? run.TryReject(second.Id, "Concurrent owner decision.") : run.TryApply(second)));
+
+            var winner = Assert.IsType<AgentRunState>(Assert.Single(results, result => result.Error is null).Value);
+            var loser = Assert.Single(results, result => result.Error == refusal);
+            if (refusal == AgentErrorCode.StaleRevision)
+            {
+                Assert.Equal(StaleDiagnostic, loser.Diagnostic);
+            }
+
+            Assert.Single(winner.Decisions);
+
+            var payload = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(winner, AgentRunStore.JsonOptions));
+            var stateFile = Path.Combine(run.RunDirectory, AgentRunStore.StateFileName);
+            var hash = AgentHash.Sha256(payload);
+            var json = System.Text.Encoding.UTF8.GetString(payload);
+            var expected = $$"""{"sha256":"{{hash}}","payload":{{json}}}""";
+            Assert.Equal(System.Text.Encoding.UTF8.GetBytes(expected), File.ReadAllBytes(stateFile));
+        }
     }
 
     private static AgentRunReaderFixture NewRun() => new(Deck(102, Card(First), Card(Second)));

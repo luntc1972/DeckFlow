@@ -108,6 +108,15 @@ public sealed class AgentProposalStatusRuleTests
         AssertStatus(AgentStoredProposalStatus.Pending, restored);
     }
 
+    /// <summary>A rejection leaves another undecided candidate on the same base pending.</summary>
+    [Fact]
+    public void Status_OtherCandidateRejected_KeepsUndecidedCandidatePending()
+    {
+        var rejection = Decision(AgentOperation.Reject, OtherId, BaseId);
+
+        AssertStatus(AgentStoredProposalStatus.Pending, Run(BaseId, rejection));
+    }
+
     private static AgentRunState Run(Guid currentRevisionId, params AgentRunDecision[] decisions) =>
         new()
         {

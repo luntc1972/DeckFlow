@@ -301,6 +301,50 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
             AgentStoredProposalStatus.Applied, "Applied");
     }
 
+    /// <summary>A pending proposal read cannot overwrite an acceptance made before publication.</summary>
+    [Fact]
+    public async Task Refresh_PendingProposalReadFinishesAfterAccept_KeepsApplied()
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var barrier = new StateReadBarrier();
+        var agent = Connect(run, barrier: barrier);
+        var displayed = await LoadAsync(run);
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(preview.Id, id.Value);
+            run.Apply(preview);
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Applied"));
+        };
+
+        // The third state read loads card names after the refresh already captured the pending proposals.
+        await AssertOlderReadKeepsDecisionAsync(run, barrier, preview.Id, () => Coordinator.AcceptAsync(displayed),
+            AgentStoredProposalStatus.Applied, "Applied", stateReadNumber: 3);
+    }
+
+    /// <summary>A pending proposal read cannot overwrite a rejection made before publication.</summary>
+    [Fact]
+    public async Task Refresh_PendingProposalReadFinishesAfterReject_KeepsRejectedWithRationale()
+    {
+        using var run = CreateRun(withGoal: true);
+        var preview = Evaluate(run, Swap(run, Second));
+        var barrier = new StateReadBarrier();
+        var agent = Connect(run, barrier: barrier);
+        var displayed = await LoadAsync(run);
+        const string rationale = "Owner declined.";
+        agent.RejectOverride = (request, context, _) =>
+        {
+            Assert.Equal(preview.Id, request.PreviewId.Value);
+            run.Reject(preview.Id, request.Rationale);
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected"));
+        };
+
+        await AssertOlderReadKeepsDecisionAsync(run, barrier, preview.Id, () => Coordinator.RejectAsync(displayed, rationale),
+            AgentStoredProposalStatus.Rejected, "Rejected", stateReadNumber: 3);
+        var source = Assert.IsType<AgentProposalSource>(Coordinator.GetProposalSource(run.RunId, preview.Id));
+        Assert.Equal(rationale, source.Decision?.Rationale);
+    }
+
     /// <summary>Displays the newly resolved candidate when a rejected preview is stored again under the same ID.</summary>
     [Fact]
     public async Task Refresh_ProposalStoredAgainAfterAReject_ShowsThePendingProposal()
@@ -625,6 +669,52 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
         Assert.All(snapshot.Proposals, proposal => Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status));
         var stored = Assert.IsAssignableFrom<IReadOnlyList<AgentStoredProposal>>(Reader.ReadProposals(run.RunGuid).Value);
         Assert.All(stored, proposal => Assert.Null(proposal.Decision));
+    }
+
+    /// <summary>Shows the winning sibling and disables decisions after a stale Accept is refused.</summary>
+    [Fact]
+    public void Accept_RefusedBecauseBaseMoved_ShowsSupersededAndNoSecondDecision()
+    {
+        using var run = CreateRun(withGoal: true);
+        var first = Evaluate(run, Swap(run, Second));
+        var agent = Connect(run);
+        QueueStatus(run); // The active page refreshes status after detecting the recorded proposal reservation.
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/agent-workbench?run={run.RunId}");
+        var page = Render<AgentWorkbench>();
+        AgentWorkbenchPageTests.WaitForWorkbenchLoad(page);
+        AgentWorkbenchPageTests.ClickAndWait(page.FindAll(".stage-dock button")
+            .Single(button => button.TextContent.Trim() == "Proposal (1)"));
+
+        run.AdvanceClock();
+        var sibling = Evaluate(run, Swap(run, Third));
+        run.Apply(sibling);
+        QueueStatus(run);
+        const string refusal = "The preview's base is no longer the current revision.";
+        agent.ApplyOverride = (_, id, context, _) =>
+        {
+            Assert.Equal(first.Id, id.Value);
+            var result = run.TryApply(first);
+            Assert.Equal(AgentErrorCode.StaleRevision, result.Error);
+            Assert.Equal(refusal, result.Diagnostic);
+            return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, refusal));
+        };
+
+        Assert.False(page.FindAll(".stage-actions button")
+            .Single(button => button.TextContent.Trim() == "Accept").HasAttribute("disabled"));
+        AgentWorkbenchPageTests.ClickAndWait(page.FindAll(".stage-actions button")
+            .Single(button => button.TextContent.Trim() == "Accept"));
+
+        var snapshot = Snapshot(run);
+        Assert.Equal(2, snapshot.Proposals.Count);
+        Assert.Equal(AgentStoredProposalStatus.Superseded,
+            snapshot.Proposals.Single(proposal => proposal.PreviewId == first.Id).Status);
+        Assert.Equal(AgentStoredProposalStatus.Applied,
+            snapshot.Proposals.Single(proposal => proposal.PreviewId == sibling.Id).Status);
+        Assert.Equal(sibling.Candidate.Revision.RevisionId, Assert.Single(run.State.Decisions).RevisionId);
+        AssertDecisionsDisabled(snapshot);
+        Assert.DoesNotContain(page.FindAll(".stage-actions button:not([disabled])"),
+            button => button.TextContent.Trim() is "Accept" or "Reject…");
+        Assert.Contains(page.FindAll("[role='status']"), element => element.TextContent.Trim() == refusal);
     }
 
     /// <summary>Shows a store-recorded rejection even when the Apply service reports refusal.</summary>
@@ -1132,11 +1222,12 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
     }
 
     private async Task AssertOlderReadKeepsDecisionAsync(AgentRunReaderFixture run, StateReadBarrier barrier,
-        string previewId, Func<Task<string>> decide, AgentStoredProposalStatus expectedStatus, string expectedMessage)
+        string previewId, Func<Task<string>> decide, AgentStoredProposalStatus expectedStatus, string expectedMessage,
+        int stateReadNumber = 1)
     {
         var status = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         _runner.Enqueue(status.Task);
-        barrier.Arm();
+        barrier.Arm(stateReadNumber);
         var older = RefreshAsync(run);
         Task<string> decision;
         try
@@ -1170,17 +1261,18 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
 
     private sealed class StateReadBarrier
     {
-        private int _armed;
+        private int _remainingStateReads;
 
         internal TaskCompletionSource Captured { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        internal void Arm() => Volatile.Write(ref _armed, 1);
+        internal void Arm(int stateReadNumber = 1) => Volatile.Write(ref _remainingStateReads, stateReadNumber);
 
         internal byte[] Read(string path)
         {
             var bytes = AgentRunStore.ReadSharedBytes(path);
-            if (Path.GetFileName(path) == "state.json" && Interlocked.Exchange(ref _armed, 0) == 1)
+            if (Path.GetFileName(path) == "state.json" && Volatile.Read(ref _remainingStateReads) > 0
+                && Interlocked.Decrement(ref _remainingStateReads) == 0)
             {
                 Captured.TrySetResult();
                 Release.Task.GetAwaiter().GetResult();
