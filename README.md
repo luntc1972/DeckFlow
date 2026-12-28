@@ -170,7 +170,7 @@ The `manabase` response includes `data.effectiveMode` (`casual`, `focused`, or `
 Environment variables:
 
 - `MTG_DATA_DIR`: fallback existing data directory when `--data-dir` is omitted.
-- `DECKFLOW_RULINGS_DIR`: fallback when `--rulings-dir` is omitted. An existing rulings folder is required for the ruling commands and `tool cutlab --deck-name`. Keep it outside every Git checkout and separate from the data folder.
+- `DECKFLOW_RULINGS_DIR`: fallback when `--rulings-dir` is omitted. An existing rulings folder is required for the ruling commands and `tool cutlab --deck-name`. Give its full local path. Relative paths, paths with a `..` part, and network paths are refused. Keep it outside every Git checkout and separate from the data folder.
 - `DECKFLOW_AGENT_API_URL`: prod API base URL; defaults to `https://www.deckflow.gg`
   when unset or blank. Must be an absolute HTTPS URL that does not redirect (plain HTTP only for a loopback address); surrounding whitespace is trimmed.
 - `DECKFLOW_AGENT_API_KEY_FILE`: path to a private UTF-8 file of at most 4096 bytes

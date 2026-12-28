@@ -8,7 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased — Cut Lab card rulings
 
-- Save, list, and remove card role corrections with `tool ruling-save`, `tool ruling-list`, and `tool ruling-remove`. Use `tool cutlab --deck-name` to apply a deck's rulings and see which took effect. Suggestions for every deck wait for the owner to promote them.
+- Save, list, and remove card role corrections with `tool ruling-save`, `tool ruling-list`, and `tool ruling-remove`. Use `tool cutlab --deck-name` to apply a deck's rulings and see which took effect. Suggestions for every deck wait for the owner to promote them. The rulings folder requires a full local path, with no `..` part and not a network path.
 
 ### Unreleased — Cut Lab commander minimums
 
