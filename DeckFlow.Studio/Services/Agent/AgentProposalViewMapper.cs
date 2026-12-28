@@ -46,12 +46,13 @@ internal static class AgentProposalViewMapper
     {
         var proposal = source.Preview;
         var evaluation = proposal.Evaluation;
-        var hasEvaluationLists = evaluation.Gates is not null && evaluation.Goals is not null;
-        var canAccept = hasEvaluationLists && AgentProposalAcceptance.CanAccept(evaluation, proposal.BaseRevisionId == current).Allowed;
-        var goals = evaluation.Goals ?? [];
-        var evaluationGates = evaluation.Gates ?? [];
+        var goals = (evaluation.Goals ?? []).OfType<AgentGoalEvaluation>().ToArray();
+        var evaluationGates = (evaluation.Gates ?? []).OfType<AgentEvaluationGate>().ToArray();
+        var hasCompleteEvaluation = evaluation.TradeOffs is not null && evaluationGates.Length == evaluation.Gates?.Count
+            && goals.Length == evaluation.Goals?.Count && goals.All(goal => goal.EvidenceIds is not null);
+        var canAccept = hasCompleteEvaluation && AgentProposalAcceptance.CanAccept(evaluation, proposal.BaseRevisionId == current).Allowed;
         var gates = evaluationGates.Select(MapGate).ToArray();
-        var gateStatus = !hasEvaluationLists ? AgentDisplayStatus.Unknown
+        var gateStatus = !hasCompleteEvaluation ? AgentDisplayStatus.Unknown
             : gates.Any(gate => gate.Status == AgentDisplayStatus.Fail) ? AgentDisplayStatus.Fail
             : gates.Count(gate => gate.Status == AgentDisplayStatus.Pass) > 0
                 && gates.All(gate => gate.Status is AgentDisplayStatus.Pass or AgentDisplayStatus.Inherited)
@@ -71,8 +72,8 @@ internal static class AgentProposalViewMapper
             QualitativeJudgment = proposal.QualitativeJudgment.Select(judgment => judgment.Reason).ToArray(),
             Unknowns = evaluationGates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).Select(gate => gate.Reason)
                 .Concat(goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown).Select(goal => goal.Reason)).ToArray(),
-            TradeOffs = evaluation.TradeOffs.Select(goal => goal.Reason).ToArray(),
-            EvidenceSources = goals.SelectMany(goal => goal.EvidenceIds)
+            TradeOffs = (evaluation.TradeOffs ?? []).Select(goal => goal.Reason).ToArray(),
+            EvidenceSources = goals.SelectMany(goal => goal.EvidenceIds ?? [])
                 .Concat(proposal.QualitativeJudgment.SelectMany(judgment => judgment.EvidenceIds))
                 .Distinct().Select(id => id.ToString()).ToArray()
         };

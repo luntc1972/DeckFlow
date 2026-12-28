@@ -540,10 +540,11 @@ public sealed class AgentWorkbenchCoordinator(
     {
         if (read.Status == AgentRunReadStatus.Ok)
         {
-            // A preview completed during the read may be newer than the set captured by the reader.
-            var merged = read.Sources.Select(source => source.Status == AgentStoredProposalStatus.Pending
+            // A decision made during the read is newer than an undecided status captured by the reader.
+            var merged = read.Sources.Select(source => source.Status is AgentStoredProposalStatus.Pending or AgentStoredProposalStatus.Superseded
                 ? latest.FirstOrDefault(previous => previous.Preview.PreviewId == source.Preview.PreviewId
-                    && previous.Status is AgentStoredProposalStatus.Applied or AgentStoredProposalStatus.Rejected) ?? source
+                    && previous.Status is AgentStoredProposalStatus.Applied or AgentStoredProposalStatus.Rejected
+                    && !read.BeforeRead.Any(before => ReferenceEquals(before, previous))) ?? source
                 : source);
             return [.. merged, .. latest.Where(source => source.BlobHash is null
                 && !read.BeforeRead.Any(before => ReferenceEquals(before, source))
