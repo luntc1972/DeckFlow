@@ -415,6 +415,81 @@ public sealed class SwapTestToolTests
         return $"--swaps-file \"{path}\"";
     }
 
+    [Fact]
+    public async Task CommandLineOutput_UnchangedAfterExtraction()
+    {
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            Candidate = new(
+                "Candidate Rock", "{1}", "Artifact", "{T}: Add {C}.", null, null, [], [], null, null, null,
+                ProducedMana: ["C"], Legalities: new Dictionary<string, string> { ["commander"] = "legal" }),
+            ComboOracleText = "Mark the first signal.\nMark the second signal.",
+        };
+        await SaveApproximateReadingAsync(fixture);
+        string file = await WriteSwapsFileAsync(fixture, """
+            {
+              "swaps": ["Combo Piece > Candidate Rock", "Island > Island"],
+              "interaction": {"Cómbó Piece": {"jobs": ["removeone"], "hits": ["creature"]}},
+              "tutors": {"Combo Piece": ["Island"]}
+            }
+            """);
+        Assert.Equal(0, await InvokeAsync(fixture, file));
+        using var result = fixture.ReadResult();
+
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        {
+            WriteNormalized(writer, result.RootElement);
+        }
+
+        string actual = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan).ReplaceLineEndings("\n") + "\n";
+        string expectedPath = Path.Combine(AppContext.BaseDirectory, "AgentTools", "Fixtures", "swap-test-baseline.json");
+        if (File.Exists(expectedPath)
+            && string.Equals((await File.ReadAllTextAsync(expectedPath)).ReplaceLineEndings("\n"), actual, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string actualPath = Path.Combine(AppContext.BaseDirectory, "swap-test-baseline.actual.json");
+        await File.WriteAllTextAsync(actualPath, actual);
+        Assert.Fail($"Swap-test baseline is missing or different. Normalized actual output: {actualPath}");
+
+        void WriteNormalized(Utf8JsonWriter writer, JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    writer.WriteStartObject();
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        writer.WritePropertyName(property.Name);
+                        WriteNormalized(writer, property.Value);
+                    }
+
+                    writer.WriteEndObject();
+                    break;
+                case JsonValueKind.Array:
+                    writer.WriteStartArray();
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        WriteNormalized(writer, item);
+                    }
+
+                    writer.WriteEndArray();
+                    break;
+                case JsonValueKind.String:
+                    writer.WriteStringValue(element.GetString()!
+                        .Replace("\r\n", "\n", StringComparison.Ordinal)
+                        .Replace(fixture.DataDirectory, "<data-directory>", StringComparison.Ordinal));
+                    break;
+                default:
+                    element.WriteTo(writer);
+                    break;
+            }
+        }
+    }
+
     private static async Task SaveApproximateReadingAsync(Fixture fixture)
     {
         string path = Path.Combine(fixture.DataDirectory, "import.json");

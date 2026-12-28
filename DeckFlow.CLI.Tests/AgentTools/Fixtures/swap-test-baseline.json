@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 1,
+  "tool": "swap-test",
+  "ok": true,
+  "knowledgeSource": "local",
+  "enabledFlags": [],
+  "data": {
+    "trustCheck": {
+      "supportedCombos": [],
+      "skippedCombos": [],
+      "addedSkippedCombos": [],
+      "coverage": {
+        "nonlandCopies": 2,
+        "fullCopies": 1,
+        "approximateCopies": 1,
+        "approximateUnreadLines": [
+          {
+            "name": "Combo Piece",
+            "lines": [
+              {
+                "text": "Mark the second signal.",
+                "status": "Unread"
+              }
+            ]
+          }
+        ],
+        "approximation": {
+          "exact": {
+            "copies": 1,
+            "share": 0.5
+          },
+          "approximate": {
+            "copies": 1,
+            "share": 0.5
+          },
+          "partlyRead": {
+            "copies": 0,
+            "share": 0
+          },
+          "notRead": {
+            "copies": 0,
+            "share": 0
+          },
+          "checkedCopies": 0,
+          "uncheckedCopies": 1,
+          "cards": [
+            {
+              "name": "Combo Piece",
+              "checked": false,
+              "readings": [
+                {
+                  "reason": "Estimated value.",
+                  "checked": false
+                }
+              ]
+            }
+          ],
+          "respondsToOpponentCasts": false
+        },
+        "share": 0.5,
+        "partialCards": [],
+        "noneCards": [],
+        "incompleteCommanders": []
+      },
+      "swappedCards": [
+        {
+          "name": "Combo Piece",
+          "readingStatus": "Partial",
+          "approximate": true,
+          "unreadLines": [
+            {
+              "text": "Mark the second signal.",
+              "status": "Unread"
+            }
+          ]
+        },
+        {
+          "name": "Candidate Rock",
+          "readingStatus": "Full",
+          "approximate": false,
+          "unreadLines": []
+        },
+        {
+          "name": "Island",
+          "readingStatus": "Full",
+          "approximate": false,
+          "unreadLines": []
+        }
+      ]
+    },
+    "bracket": 4,
+    "seed": 1,
+    "headlineTurn": 20,
+    "opponentDelay": null,
+    "interaction": {
+      "counts": {
+        "StopSpell": 0,
+        "RemoveOne": 1,
+        "ClearBoard": 0,
+        "ProtectOwn": 0
+      },
+      "floors": {
+        "StopSpellOrRemoveOne": {
+          "count": 1,
+          "aimFor": 9
+        },
+        "ClearBoard": {
+          "count": 0,
+          "aimFor": 1
+        },
+        "ProtectOwn": {
+          "count": 0,
+          "aimFor": 1
+        }
+      },
+      "cards": [
+        {
+          "name": "Combo Piece",
+          "copies": 1,
+          "jobs": [
+            "RemoveOne"
+          ],
+          "hits": [
+            "Creature"
+          ],
+          "fromOwner": true
+        }
+      ],
+      "unclearCards": []
+    },
+    "variants": [
+      {
+        "id": "Combo Piece \u003E Candidate Rock",
+        "swaps": [
+          {
+            "out": "Combo Piece",
+            "in": "Candidate Rock"
+          }
+        ],
+        "verdict": "YourCall",
+        "verdictLabel": "Your call",
+        "reasons": [
+          "The deck loses creature removal from Combo Piece, with no clear speed gain."
+        ],
+        "givesUp": [
+          "The deck loses its last source of creature removal.",
+          "Creature removal from Combo Piece.",
+          "Not read on Combo Piece: Mark the second signal."
+        ],
+        "notes": [
+          "Estimate for Combo Piece: \u201CMark the first signal.\u201D is counted as: you draw 1.3 when the spell resolves or the permanent enters. Estimated value."
+        ],
+        "screenedDifference": {
+          "differencePercentagePoints": 0,
+          "marginPercentagePoints": 0
+        },
+        "measurement": {
+          "currentWinPercent": 0,
+          "variantWinPercent": 0,
+          "differencePercentagePoints": 0,
+          "marginPercentagePoints": 0,
+          "cappedAverageWinTurnDifference": {
+            "differenceTurns": 0,
+            "marginTurns": 0
+          },
+          "pairedHeadline": {
+            "games": 10000,
+            "bothWin": 0,
+            "beforeOnly": 0,
+            "afterOnly": 0,
+            "neitherWin": 10000,
+            "lowerPercentagePoints": -0.057666576392789715,
+            "upperPercentagePoints": 0.057666576392789715
+          },
+          "pairedNormalPace": {
+            "games": 10000,
+            "bothWin": 0,
+            "beforeOnly": 0,
+            "afterOnly": 0,
+            "neitherWin": 10000,
+            "lowerPercentagePoints": -0.057666576392789715,
+            "upperPercentagePoints": 0.057666576392789715
+          },
+          "opponentWinRateDifferences": [
+            {
+              "opponentDelay": 0,
+              "winRateDifference": {
+                "differencePercentagePoints": 0,
+                "marginPercentagePoints": 0
+              }
+            }
+          ]
+        },
+        "comboOdds": null,
+        "interactionAfter": {
+          "counts": {
+            "StopSpell": 0,
+            "RemoveOne": 0,
+            "ClearBoard": 0,
+            "ProtectOwn": 0
+          },
+          "floors": {
+            "StopSpellOrRemoveOne": {
+              "count": 0,
+              "aimFor": 9
+            },
+            "ClearBoard": {
+              "count": 0,
+              "aimFor": 1
+            },
+            "ProtectOwn": {
+              "count": 0,
+              "aimFor": 1
+            }
+          },
+          "cards": [],
+          "unclearCards": []
+        },
+        "countedCardsAdded": [],
+        "countedCardsRemoved": [
+          {
+            "name": "Combo Piece",
+            "copies": 1,
+            "jobs": [
+              "RemoveOne"
+            ],
+            "hits": [
+              "Creature"
+            ],
+            "fromOwner": true
+          }
+        ],
+        "fitsYourPlan": [
+          "not checked. Your commanders\u0027 text names none of the themes this test knows (historic, legendary, Food, Clues, Treasure)."
+        ]
+      },
+      {
+        "id": "Island \u003E Island",
+        "swaps": [
+          {
+            "out": "Island",
+            "in": "Island"
+          }
+        ],
+        "verdict": "NoRealDifference",
+        "verdictLabel": "No real difference",
+        "reasons": [
+          "All differences are zero."
+        ],
+        "givesUp": [],
+        "notes": [],
+        "screenedDifference": {
+          "differencePercentagePoints": 0,
+          "marginPercentagePoints": 0
+        },
+        "measurement": {
+          "currentWinPercent": 0,
+          "variantWinPercent": 0,
+          "differencePercentagePoints": 0,
+          "marginPercentagePoints": 0,
+          "cappedAverageWinTurnDifference": {
+            "differenceTurns": 0,
+            "marginTurns": 0
+          },
+          "pairedHeadline": {
+            "games": 10000,
+            "bothWin": 0,
+            "beforeOnly": 0,
+            "afterOnly": 0,
+            "neitherWin": 10000,
+            "lowerPercentagePoints": -0.057666576392789715,
+            "upperPercentagePoints": 0.057666576392789715
+          },
+          "pairedNormalPace": {
+            "games": 10000,
+            "bothWin": 0,
+            "beforeOnly": 0,
+            "afterOnly": 0,
+            "neitherWin": 10000,
+            "lowerPercentagePoints": -0.057666576392789715,
+            "upperPercentagePoints": 0.057666576392789715
+          },
+          "opponentWinRateDifferences": [
+            {
+              "opponentDelay": 0,
+              "winRateDifference": {
+                "differencePercentagePoints": 0,
+                "marginPercentagePoints": 0
+              }
+            }
+          ]
+        },
+        "comboOdds": null,
+        "interactionAfter": {
+          "counts": {
+            "StopSpell": 0,
+            "RemoveOne": 1,
+            "ClearBoard": 0,
+            "ProtectOwn": 0
+          },
+          "floors": {
+            "StopSpellOrRemoveOne": {
+              "count": 1,
+              "aimFor": 9
+            },
+            "ClearBoard": {
+              "count": 0,
+              "aimFor": 1
+            },
+            "ProtectOwn": {
+              "count": 0,
+              "aimFor": 1
+            }
+          },
+          "cards": [
+            {
+              "name": "Combo Piece",
+              "copies": 1,
+              "jobs": [
+                "RemoveOne"
+              ],
+              "hits": [
+                "Creature"
+              ],
+              "fromOwner": true
+            }
+          ],
+          "unclearCards": []
+        },
+        "countedCardsAdded": [],
+        "countedCardsRemoved": [],
+        "fitsYourPlan": []
+      }
+    ]
+  },
+  "packet": "Your call: Combo Piece \u003E Candidate Rock\nSolo wins by turn 20: 0.0% -\u003E 0.0% (0.0 points, 95% paired interval -0.06 to \u002B0.06 points over 10,000 games)\nOpponent win rate at normal pace: 0.0 points (95% paired interval -0.06 to \u002B0.06 points over 10,000 games)\nWhy: The deck loses creature removal from Combo Piece, with no clear speed gain.\nFits your plan: not checked. Your commanders\u0027 text names none of the themes this test knows (historic, legendary, Food, Clues, Treasure).\nYou give up: The deck loses its last source of creature removal. Creature removal from Combo Piece. Not read on Combo Piece: Mark the second signal.\nNotes: Estimate for Combo Piece: \u201CMark the first signal.\u201D is counted as: you draw 1.3 when the spell resolves or the permanent enters. Estimated value.\nInteraction: remove one thing 1 -\u003E 0 (aim for 9)\n\nNo real difference: Island \u003E Island\nSolo wins by turn 20: 0.0% -\u003E 0.0% (0.0 points, 95% paired interval -0.06 to \u002B0.06 points over 10,000 games)\nOpponent win rate at normal pace: 0.0 points (95% paired interval -0.06 to \u002B0.06 points over 10,000 games)\nWhy: All differences are zero.\nInteraction: no change\n\nNo tested opponent delay reached a 10% baseline win rate during screening.\n\nTrust check\nCards with unread text (0): none\nCards with approximate readings (1):\n  Combo Piece. Still unread: Mark the second signal.\nCombos the simulator can\u0027t win with (0): none\n\nCards counted as interaction in your current deck\n  stop a spell: none\n  remove one thing: Combo Piece (your correction)\n  clear the board: none\n  protect your cards: none\nUnclear cards: none\nTo correct a card, list its jobs and what it hits under interaction in your swaps file.\n",
+  "warnings": [],
+  "error": null
+}

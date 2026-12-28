@@ -1,5 +1,6 @@
 using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -18,9 +19,16 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
     {
         var candidates = request.Variants.SelectMany(variant => variant)
             .Select(swap => CandidateEntry(swap.In.Trim())).ToArray();
+        var deckFallbacks = new List<ScryfallCard>();
         var (entries, known, warnings, index, collectionCards) = await cardLoader
-            .LoadAsync(request.DeckSource, request.Commander, tableDeck: false, cancellationToken, candidates)
+            .LoadAsync(request.DeckSource, request.Commander, tableDeck: false, cancellationToken, candidates, deckFallbacks)
             .ConfigureAwait(false);
+
+        var legalities = new Dictionary<string, IReadOnlyDictionary<string, string>?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var card in collectionCards.Concat(deckFallbacks))
+        {
+            legalities.TryAdd(card.Name, card.Legalities);
+        }
 
         var lookupNames = collectionCards.Select(card => card.Name).Concat(entries.Select(entry => entry.Card.Name))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -73,6 +81,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var commanderColors = entries.Where(entry => entry.IsCommander)
             .SelectMany(entry => entry.Card.ColorIdentity ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var illegalIncoming = new List<string>();
         var incomingFallbacks = new Dictionary<string, ScryfallCardData?>(StringComparer.OrdinalIgnoreCase);
         var variantIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionsByName = Enumerable.Range(0, entries.Count)
@@ -96,17 +105,25 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
                 var incoming = Resolve(inName);
                 if (incoming is null && !incomingFallbacks.TryGetValue(inName, out incoming))
                 {
-                    incoming = await cardLoader.SearchFallbackCardAsync(inName, cancellationToken).ConfigureAwait(false);
-                    incomingFallbacks.Add(inName, incoming);
-                    if (incoming is not null)
+                    var fallback = await cardLoader.SearchFallbackCardAsync(inName, cancellationToken).ConfigureAwait(false);
+                    if (fallback is not null)
                     {
+                        incoming = ScryfallCardDataMapper.ToCardData(fallback);
                         index.Add(incoming);
+                        legalities.TryAdd(incoming.Name, fallback.Legalities);
                     }
+
+                    incomingFallbacks.Add(inName, incoming);
                 }
 
                 if (incoming is null)
                 {
                     throw new InvalidOperationException($"Could not resolve incoming card '{swap.In}'.");
+                }
+
+                if (!CardGroundingRules.IsLegalForCommander(incoming.Name, legalities.GetValueOrDefault(incoming.Name)))
+                {
+                    illegalIncoming.Add(incoming.Name);
                 }
 
                 swaps.Add(new CardSwap(outName, incoming.Name));
@@ -171,7 +188,10 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         var prepared = variants.Select(variant => ReferenceEquals(entries, variant.Entries)
             ? current with { Id = variant.Id, Swaps = variant.Swaps }
             : Build(variant.Id, variant.Swaps, variant.Entries, comboResult, index)).ToArray();
-        return new PreparedSwapTest(current, prepared, warnings);
+        return new PreparedSwapTest(current, prepared, warnings)
+        {
+            IllegalIncoming = illegalIncoming.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+        };
     }
 
     private static DeckEntry CandidateEntry(string name) =>

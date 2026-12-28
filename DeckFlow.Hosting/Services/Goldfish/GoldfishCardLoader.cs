@@ -16,7 +16,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
     internal async Task<(List<DeckCardEntry> Entries, List<DeckEntry> Known, List<string> Warnings,
         ScryfallCardNameIndex Index, IReadOnlyList<ScryfallCard> CollectionCards)> LoadAsync(
         string deckSource, string? commander, bool tableDeck, CancellationToken cancellationToken,
-        IReadOnlyList<DeckEntry>? candidates = null)
+        IReadOnlyList<DeckEntry>? candidates = null, List<ScryfallCard>? deckFallbacks = null)
     {
         if (string.IsNullOrWhiteSpace(deckSource))
         {
@@ -92,10 +92,12 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
             index.TryResolve(entry.Name, entry.SetCode, entry.CollectorNumber, out var card);
             if (card is null && !missing.Contains(entry.Name))
             {
-                card = await SearchFallbackCardAsync(entry.Name, cancellationToken).ConfigureAwait(false);
-                if (card is not null)
+                var fallback = await SearchFallbackCardAsync(entry.Name, cancellationToken).ConfigureAwait(false);
+                if (fallback is not null)
                 {
+                    card = ScryfallCardDataMapper.ToCardData(fallback);
                     index.Add(card);
+                    deckFallbacks?.Add(fallback);
                 }
             }
 
@@ -130,11 +132,8 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
         return (resolved, known, warnings, index, cards);
     }
 
-    internal async Task<ScryfallCardData?> SearchFallbackCardAsync(string name, CancellationToken cancellationToken)
-    {
-        var fallback = await resolver.SearchFallbackCardAsync(name, cancellationToken).ConfigureAwait(false);
-        return fallback is null ? null : ScryfallCardDataMapper.ToCardData(fallback);
-    }
+    internal Task<ScryfallCard?> SearchFallbackCardAsync(string name, CancellationToken cancellationToken) =>
+        resolver.SearchFallbackCardAsync(name, cancellationToken);
 
     private static bool IsBoard(DeckEntry entry, string board) =>
         string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase);

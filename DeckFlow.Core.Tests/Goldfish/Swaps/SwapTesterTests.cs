@@ -397,6 +397,24 @@ public sealed class SwapTesterTests
             GoldfishSimulator.Run(NoWinDeck(), new() { Games = 100, FirstGame = firstGame, Learn = learn }));
     }
 
+    [Fact]
+    public void SimulatorVersion_PinnedResult()
+    {
+        const double expectedCurrentWinPercent = 41.48;
+        const double expectedVariantWinPercent = 66.05;
+        var result = SwapTester.Run(AttackerDeck(), [new("second attacker", AttackerDeck(2))], bracket: 4, seed: 1);
+        var measurement = result.Confirmed["second attacker"];
+        double currentWinPercent = 100 * measurement.SoloBefore.CumulativeWins[^1] / measurement.SoloBefore.Games;
+        double variantWinPercent = 100 * measurement.SoloAfter.CumulativeWins[^1] / measurement.SoloAfter.Games;
+
+        Assert.Equal("commander-goldfish-2", SwapTester.SimulatorVersion);
+        Assert.True(currentWinPercent is > 0 and < 100, $"Current win percentage: {currentWinPercent:R}");
+        Assert.True(variantWinPercent is > 0 and < 100, $"Variant win percentage: {variantWinPercent:R}");
+        Assert.NotEqual(currentWinPercent, variantWinPercent);
+        Assert.Equal(expectedCurrentWinPercent, currentWinPercent, precision: 10);
+        Assert.Equal(expectedVariantWinPercent, variantWinPercent, precision: 10);
+    }
+
     private static SwapTestResult Measure(GoldfishDeck deck, SwapVariant[] variants) =>
         SwapTester.Run(deck, variants, Bracket, Seed, 20, 5, default);
 
