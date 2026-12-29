@@ -62,6 +62,18 @@ public sealed class AgentRunRootRulesTests : IDisposable
         Assert.Null(AgentRunRootRules.Normalize(path));
     }
 
+    /// <summary>Rejects a leading separator followed by a question mark, including the <c>\??\</c> device prefix.</summary>
+    [Theory]
+    [InlineData(@"\??\UNC\server\share\runs")]
+    [InlineData(@"\??\C:\runs")]
+    [InlineData("/??/UNC/server/share/runs")]
+    [InlineData(@"\?x\y")]
+    [InlineData("/?")]
+    public void Normalize_SeparatorThenQuestionMark_ReturnsNull(string path)
+    {
+        Assert.Null(AgentRunRootRules.Normalize(path));
+    }
+
     /// <summary>Rejects parent traversal in a fully qualified path.</summary>
     [Fact]
     public void Normalize_ParentSegment_ReturnsNull()

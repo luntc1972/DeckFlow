@@ -839,7 +839,9 @@ public sealed partial class AgentRunStore
     internal static string? NormalizeRunRoot(string? root)
     {
         if (string.IsNullOrWhiteSpace(root)
-            || (root.Length >= 2 && IsSeparator(root[0]) && IsSeparator(root[1]))
+            // Why: On Windows, .NET treats a separator followed by ? as fully qualified, and \??\ is a device prefix
+            // that reaches drives and network shares. Rejected on every platform, like two leading separators.
+            || (root.Length >= 2 && IsSeparator(root[0]) && (IsSeparator(root[1]) || root[1] == '?'))
             || !Path.IsPathFullyQualified(root)
             || root.Split(['/', '\\']).Contains(".."))
         {
