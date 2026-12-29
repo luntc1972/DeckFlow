@@ -6563,7 +6563,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     public async Task Decision_StaleCallbackWhileAnotherIsPending_MakesNoServiceCall(string scenario)
     {
         var agent = Connect(AgentMode.Tune);
-        await SeedEligibleProposalAsync(agent);
+        await SeedEligibleProposalAsync(agent).WaitAsync(DecisionTimeout);
         var snapshot = DecisionSnapshot(agent);
         var proposal = Assert.Single(snapshot.Proposals);
         var alternative = proposal with { PreviewId = new string('b', 64), BlobHash = new string('c', 64) };
@@ -6584,7 +6584,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         {
             var second = CompetingDecision();
             Assert.True(second.IsCompletedSuccessfully);
-            var result = await second;
+            var result = await second.WaitAsync(DecisionTimeout);
             Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
             Assert.Null(result.ErrorCode);
             Assert.Equal("Another decision for this run is still running.", result.Message);
@@ -6593,11 +6593,147 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         finally
         {
             release.SetResult(AgentWorkbenchResult.Rejected(Guid.NewGuid(), "Try again.", null));
-            await first;
+            await first.WaitAsync(DecisionTimeout);
         }
 
-        await CompetingDecision();
+        await CompetingDecision().WaitAsync(DecisionTimeout);
         Assert.Equal(2, agent.ApplyRequests.Count + agent.RejectRequests.Count);
+    }
+
+    [Fact]
+    public async Task Accept_CancelledAfterServiceAnswered_ReturnsServiceResult()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent).WaitAsync(DecisionTimeout);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        using var cancellation = new CancellationTokenSource();
+        const string message = "The proposal was accepted and stored.";
+        agent.ApplyOverride = (_, _, context, _) =>
+        {
+            cancellation.Cancel();
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, message));
+        };
+
+        var result = await DecisionCoordinator.AcceptAsync(snapshot, proposal, cancellation.Token).WaitAsync(DecisionTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
+        Assert.Equal(message, result.Message);
+        var activity = DecisionSnapshot(agent).Activity.Last();
+        Assert.Equal(message, activity.Outcome);
+        Assert.NotEqual("Cancelled", activity.State);
+    }
+
+    [Fact]
+    public async Task Reject_CancelledAfterServiceAnswered_ReturnsServiceResult()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent).WaitAsync(DecisionTimeout);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        using var cancellation = new CancellationTokenSource();
+        const string message = "The proposal was rejected and stored.";
+        agent.RejectOverride = (_, context, _) =>
+        {
+            cancellation.Cancel();
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, message));
+        };
+
+        var result = await DecisionCoordinator.RejectAsync(snapshot, proposal, DecisionReason, cancellation.Token).WaitAsync(DecisionTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
+        Assert.Equal(message, result.Message);
+        var activity = DecisionSnapshot(agent).Activity.Last();
+        Assert.Equal(message, activity.Outcome);
+        Assert.NotEqual("Cancelled", activity.State);
+    }
+
+    [Fact]
+    public async Task Accept_ReloadThrowsAfterServiceAnswered_ReturnsServiceResult()
+    {
+        var clock = UseDeadlineClock();
+        using var run = CreateDecisionRun(clock);
+        StoreDecisionProposal(run, AgentRunReaderFixture.Second, clock);
+        var agent = ConnectDecisionRun(run);
+        var readerClock = new ManualAgentTimeProvider();
+        Services.AddSingleton(provider => new AgentRunStoreReader(run.Root,
+            provider.GetRequiredService<IAgentRunRootProbe>(), readerClock, retryCount: 0));
+        await DecisionCoordinator.LoadAsync(run.RunId).WaitAsync(DecisionTimeout);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        const string message = "The proposal was stored before the reload failed.";
+        agent.ApplyOverride = (_, _, context, _) =>
+        {
+            readerClock.OnReadUtcNow = () => throw new InvalidOperationException("Proposal reload failed.");
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, message));
+        };
+
+        var result = await DecisionCoordinator.AcceptAsync(snapshot, proposal).WaitAsync(DecisionTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
+        Assert.Equal(message, result.Message);
+        var activity = DecisionSnapshot(agent).Activity.Last();
+        Assert.Equal(message, activity.Outcome);
+        Assert.NotEqual("Cancelled", activity.State);
+    }
+
+    [Fact]
+    public async Task Decision_ServiceThrows_ReleasesTheRunsDecisionSlot()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent).WaitAsync(DecisionTimeout);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        var exception = new InvalidOperationException("Apply failed before answering.");
+        agent.ApplyOverride = (_, _, _, _) => throw exception;
+
+        var first = DecisionCoordinator.AcceptAsync(snapshot, proposal);
+        Assert.Same(exception, await Assert.ThrowsAsync<InvalidOperationException>(() => first.WaitAsync(DecisionTimeout)));
+        Assert.Single(agent.ApplyRequests);
+        var rejectCalls = agent.RejectRequests.Count;
+
+        var second = await DecisionCoordinator.RejectAsync(snapshot, proposal, DecisionReason).WaitAsync(DecisionTimeout);
+
+        Assert.Equal(rejectCalls + 1, agent.RejectRequests.Count);
+        Assert.NotEqual("Another decision for this run is still running.", second.Message);
+    }
+
+    [Fact]
+    public async Task Decision_CancelledBeforeServiceAnswers_ReleasesTheRunsDecisionSlot()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent).WaitAsync(DecisionTimeout);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        using var cancellation = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<AgentWorkbenchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.ApplyOverride = (_, _, _, token) =>
+        {
+            var pending = answer.Task.WaitAsync(token);
+            started.SetResult();
+            return pending;
+        };
+
+        var first = DecisionCoordinator.AcceptAsync(snapshot, proposal, cancellation.Token);
+        try
+        {
+            await started.Task.WaitAsync(DecisionTimeout);
+        }
+        finally
+        {
+            cancellation.Cancel();
+        }
+
+        var cancelled = await first.WaitAsync(DecisionTimeout);
+        Assert.Equal(AgentWorkbenchOutcome.Cancelled, cancelled.Outcome);
+        Assert.Equal("The operation was cancelled.", cancelled.Message);
+        var rejectCalls = agent.RejectRequests.Count;
+
+        var second = await DecisionCoordinator.RejectAsync(snapshot, proposal, DecisionReason).WaitAsync(DecisionTimeout);
+
+        Assert.Equal(rejectCalls + 1, agent.RejectRequests.Count);
+        Assert.NotEqual("Another decision for this run is still running.", second.Message);
     }
 
     [Theory]
@@ -6730,6 +6866,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     private const string DecisionReason = "Keep the current deck.";
+    private static readonly TimeSpan DecisionTimeout = TimeSpan.FromSeconds(30);
 
     private AgentWorkbenchCoordinator DecisionCoordinator => Services.GetRequiredService<AgentWorkbenchCoordinator>();
 

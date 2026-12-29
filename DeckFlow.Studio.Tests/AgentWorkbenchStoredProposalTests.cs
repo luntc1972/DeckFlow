@@ -866,7 +866,7 @@ public sealed class AgentWorkbenchStoredProposalTests : BunitContext
             return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Applied"));
         };
 
-        Assert.Equal("The operation was cancelled.", (await Coordinator.AcceptAsync(displayed, displayed.Proposals[0], cancellation.Token)).Message);
+        Assert.Equal("Applied", (await Coordinator.AcceptAsync(displayed, displayed.Proposals[0], cancellation.Token)).Message);
 
         var snapshot = Snapshot(run);
         Assert.Equal(AgentStoredProposalStatus.Applied, Assert.Single(snapshot.Proposals).Status);

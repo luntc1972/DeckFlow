@@ -1444,8 +1444,16 @@ public sealed class AgentWorkbenchCoordinator(
                 var result = request is null
                     ? await proposals.ApplyAsync(runId, decisionView, context, token)
                     : await proposals.RejectAsync(request, context, token);
-                await RefreshProposalAsync(key, decisionView.PreviewId,
-                    isAccept ? AgentStoredProposalStatus.Applied : AgentStoredProposalStatus.Rejected, result, token);
+                // Why: The reload still honors caller cancellation. The decision may already be stored,
+                // so a cancelled or failed reload must not replace the service result.
+                try
+                {
+                    await RefreshProposalAsync(key, decisionView.PreviewId,
+                        isAccept ? AgentStoredProposalStatus.Applied : AgentStoredProposalStatus.Rejected, result, token);
+                }
+                catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+                {
+                }
                 RecordActivity(key, entry with { State = ActivityState(result.Outcome), Outcome = result.Message }, entry);
                 return result;
             }
