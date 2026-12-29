@@ -36,6 +36,10 @@ public sealed record SeatResult(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public GoldfishCoverage? ApproximateCoverage { get; init; }
 
+    /// <summary>Win-plan contributions and interaction coverage evaluated for this deck.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TableDeckExplanation? Explanation { get; init; }
+
     /// <summary>Wins clinched by this deck's combat damage or poison.</summary>
     public int CombatWins { get; init; }
 

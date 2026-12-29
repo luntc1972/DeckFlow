@@ -13,6 +13,38 @@ public sealed class TableSimulatorTests
 {
     private static readonly TableOptions Options = new() { Games = 100, Seed = 7 };
 
+    [Fact]
+    public void Run_FinishAndAnswers_ReportsModeledDeckCapabilities()
+    {
+        GoldfishDeck profile = GoldfishCardProfilerTests.Profile(
+            GoldfishCardProfilerTests.Card("Ominous Seas", "Enchantment",
+                "Whenever you draw a card, put a foreshadow counter on this enchantment.\n" +
+                "Remove eight foreshadow counters from this enchantment: Create an 8/8 blue Kraken creature token.\n" +
+                "Cycling {2}", "{1}{U}", 2),
+            GoldfishCardProfilerTests.Card("River's Rebuke", "Sorcery",
+                "Return all nonland permanents target player controls to their owner's hand.", "{4}{U}{U}", 6),
+            GoldfishCardProfilerTests.Card("Negate", "Instant", "Counter target noncreature spell.", "{1}{U}", 2),
+            GoldfishCardProfilerTests.Card("Ability Counter", "Instant", "Counter target activated ability.", "{U}", 1),
+            GoldfishCardProfilerTests.Card("Repeating Bounce", "Creature — Horror",
+                "Whenever you cast a spell, return target nonland permanent to its owner's hand.", "{5}{U}{U}", 7));
+        GoldfishDeck[] decks = Create();
+        decks[0] = new GoldfishDeck(profile.Commanders, profile.Library,
+            [new(["Ominous Seas", "River's Rebuke"]), new(["Ominous Seas", "Absent piece"])]);
+
+        TableDeckExplanation explanation = Assert.IsType<TableDeckExplanation>(TableSimulator.Run(decks, Options).Seats[0].Explanation);
+
+        TableDeckExplanation.FinishCard finish = Assert.Single(explanation.FinishCards);
+        Assert.Equal("Ominous Seas", finish.Name);
+        Assert.Equal(["8/8 Kraken tokens for 8 foreshadow counters"], finish.Contributions);
+        Assert.Equal(GoldfishCardStatus.Full, finish.ReadingStatus);
+        Assert.Equal(["Ominous Seas", "River's Rebuke"], Assert.Single(explanation.ComboLines));
+        Assert.Contains(new TableDeckExplanation.InteractionCard("River's Rebuke", "one opponent's board bounce", true),
+            explanation.InteractionCards);
+        Assert.Contains(new TableDeckExplanation.InteractionCard("Negate", "counterspell", true), explanation.InteractionCards);
+        Assert.Contains(new TableDeckExplanation.InteractionCard("Ability Counter", "counterspell", false), explanation.InteractionCards);
+        Assert.Contains(new TableDeckExplanation.InteractionCard("Repeating Bounce", "targeted removal", false), explanation.InteractionCards);
+    }
+
     /// <summary>Shuffled seat order preserves trigger ownership, target choice and report position.</summary>
     [Fact]
     public void ControllerTargetAndReportUseDeckPositions()

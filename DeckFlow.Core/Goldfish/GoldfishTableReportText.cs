@@ -6,6 +6,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Formats a four-deck simulation for a player.</summary>
 public static class GoldfishTableReportText
 {
+    private const int MaximumExamples = 3;
+    private const int MaximumComboPieces = 4;
+
     /// <summary>Returns the table summary, results by deck, and simulation limits.</summary>
     public static string Format(TableReport report)
     {
@@ -56,6 +59,11 @@ public static class GoldfishTableReportText
                 }
             }
             text.AppendLine($"Unread cards: {(seat.UnmodelledCards.Count == 0 ? "none" : string.Join(", ", seat.UnmodelledCards))}.");
+
+            if (seat.Explanation is { } explanation)
+            {
+                AppendExplanation(text, explanation);
+            }
         }
 
         text.AppendLine();
@@ -73,6 +81,51 @@ public static class GoldfishTableReportText
         }
 
         return text.ToString();
+    }
+
+    private static void AppendExplanation(StringBuilder text, TableDeckExplanation explanation)
+    {
+        AppendExamples(text, "Plan cards", explanation.FinishCards, DescribeFinish,
+            card => string.Join('\n', card.Contributions));
+        AppendExamples(text, "Modeled catalog combos", explanation.ComboLines, DescribeCombo);
+        AppendExamples(text, "Playable answers", explanation.InteractionCards.Where(card => card.Supported).ToArray(),
+            card => $"{card.Name} ({card.Role})", card => card.Role);
+        AppendExamples(text, "Answers outside the model", explanation.InteractionCards.Where(card => !card.Supported).ToArray(),
+            card => $"{card.Name} ({card.Role})", card => card.Role);
+    }
+
+    private static void AppendExamples<T>(StringBuilder text, string label, IReadOnlyList<T> entries,
+        Func<T, string> describe, Func<T, string>? role = null)
+    {
+        IEnumerable<T> examplesInOrder = entries;
+        if (role is not null)
+        {
+            T[] firstOfEachRole = entries.DistinctBy(role).ToArray();
+            examplesInOrder = firstOfEachRole.Concat(entries.Except(firstOfEachRole));
+        }
+
+        string examples = entries.Count == 0
+            ? ""
+            : $" include {string.Join(" · ", examplesInOrder.Take(MaximumExamples).Select(describe))}";
+        text.AppendLine($"{label} ({entries.Count}){examples}.");
+    }
+
+    private static string DescribeFinish(TableDeckExplanation.FinishCard card)
+    {
+        string? reading = card.ReadingStatus switch
+        {
+            GoldfishCardStatus.Partial => "partly read",
+            GoldfishCardStatus.None => "unread",
+            _ => null,
+        };
+        string details = string.Join(", ", reading is null ? card.Contributions : card.Contributions.Append(reading));
+        return details.Length == 0 ? card.Name : $"{card.Name} ({details})";
+    }
+
+    private static string DescribeCombo(IReadOnlyList<string> pieces)
+    {
+        string names = string.Join(" + ", pieces.Take(MaximumComboPieces));
+        return pieces.Count > MaximumComboPieces ? $"{names} + {pieces.Count - MaximumComboPieces} more" : names;
     }
 
     private static string Invariant(FormattableString value) => value.ToString(CultureInfo.InvariantCulture);

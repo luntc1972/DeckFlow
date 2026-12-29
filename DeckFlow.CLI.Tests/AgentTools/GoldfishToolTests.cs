@@ -262,7 +262,10 @@ public sealed class GoldfishToolTests
         Assert.Equal(83, data.GetProperty("seed").GetInt32());
         Assert.False(data.TryGetProperty("threats", out _));
         Assert.False(data.TryGetProperty("health", out _));
-        Assert.DoesNotContain("## Deck health", json.RootElement.GetProperty("packet").GetString(), StringComparison.Ordinal);
+        string? packet = json.RootElement.GetProperty("packet").GetString();
+        Assert.DoesNotContain("## Deck health", packet, StringComparison.Ordinal);
+        Assert.Contains("Plan cards", packet);
+        Assert.Contains("Playable answers", packet);
         Assert.Equal(100, data.GetProperty("games").GetInt32());
         Assert.Equal(new[] { "60 Island", "https://example.test/fourth", "https://example.test/second", "https://example.test/third" },
             fixture.LoadedSources);
@@ -276,6 +279,10 @@ public sealed class GoldfishToolTests
         {
             Assert.Equal(position, seat.GetProperty("position").GetInt32());
             Assert.Equal(name, seat.GetProperty("name").GetString());
+            var explanation = seat.GetProperty("explanation");
+            Assert.Equal(JsonValueKind.Array, explanation.GetProperty("finishCards").ValueKind);
+            Assert.Equal(JsonValueKind.Array, explanation.GetProperty("comboLines").ValueKind);
+            Assert.Equal(JsonValueKind.Array, explanation.GetProperty("interactionCards").ValueKind);
         }
     }
 

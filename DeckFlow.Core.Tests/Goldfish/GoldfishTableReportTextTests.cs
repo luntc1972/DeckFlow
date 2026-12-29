@@ -92,12 +92,67 @@ public sealed class GoldfishTableReportTextTests
         Assert.DoesNotContain("Scenarios", json, StringComparison.Ordinal);
         Assert.DoesNotContain(lines, line => line.Contains("Scenarios", StringComparison.Ordinal));
         Assert.Contains("Unread cards: Unread Spell.", lines);
+        Assert.DoesNotContain(lines, line => line.StartsWith("Plan cards", StringComparison.Ordinal));
 
         static SeatResult OtherSeat(int position, double lower, double upper) =>
             new(0, 0, lower, upper, null, null, null, 0, [], []) { Position = position, Name = $"Commander {position}" };
     }
 
     /// <summary>Threat details appear after ordinary text and are absent from ordinary JSON.</summary>
+    [Fact]
+    public void FormatShowsTotalsAndBoundedExamplesForDeckCapabilities()
+    {
+        var seat = new SeatResult(0, 0, 0, 0, null, null, null, 0, [], [])
+        {
+            Position = 1,
+            Name = "Draw deck",
+            Explanation = new(
+            [
+                new("Ominous Seas", ["creates attackers"], GoldfishCardStatus.Full),
+                new("Minn", ["creates attackers", "puts permanents into play"], GoldfishCardStatus.Partial),
+                new("Hullbreaker Horror", [], GoldfishCardStatus.None),
+                new("Fourth plan card", ["direct damage"], GoldfishCardStatus.Full),
+            ],
+            [
+                ["First piece", "Second piece", "Third piece", "Fourth piece", "Fifth piece"],
+                ["Second combo"],
+                ["Third combo"],
+                ["Fourth combo"],
+            ],
+            [
+                new("Counterspell", "counterspell", true),
+                new("Fourth supported answer", "counterspell", true),
+                new("Swords to Plowshares", "removal", true),
+                new("River's Rebuke", "sweeper", true),
+                new("Cyclonic Rift", "bounce", false),
+            ]),
+        };
+        var report = new TableReport(100, [seat, seat with
+        {
+            Position = 2,
+            Name = "Empty deck",
+            Explanation = new([], [], []),
+        }], 1, 10);
+
+        string[] lines = GoldfishTableReportText.Format(report).ReplaceLineEndings("\n").Split('\n');
+
+        Assert.Contains("Plan cards (4) include Ominous Seas (creates attackers) · Minn (creates attackers, " +
+            "puts permanents into play, partly read) · Hullbreaker Horror (unread).", lines);
+        Assert.Contains("Modeled catalog combos (4) include First piece + Second piece + Third piece + " +
+            "Fourth piece + 1 more · Second combo · Third combo.", lines);
+        Assert.Contains("Playable answers (4) include Counterspell (counterspell) · Swords to Plowshares (removal) · " +
+            "River's Rebuke (sweeper).", lines);
+        Assert.Contains("Answers outside the model (1) include Cyclonic Rift (bounce).", lines);
+        Assert.Contains("Plan cards (0).", lines);
+        Assert.Contains("Modeled catalog combos (0).", lines);
+        Assert.Contains("Playable answers (0).", lines);
+        Assert.Contains("Answers outside the model (0).", lines);
+        Assert.DoesNotContain(lines, line => line.Contains("Fourth plan card", StringComparison.Ordinal)
+            || line.Contains("Fifth piece", StringComparison.Ordinal)
+            || line.Contains("Fourth combo", StringComparison.Ordinal)
+            || line.Contains("Fourth supported answer", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

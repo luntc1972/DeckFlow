@@ -138,6 +138,7 @@ public static class TableSimulator
             Position = position + 1,
             Name = string.Join(" and ", decks[position].Commanders.Select(card => card.Name)),
             ReadShare = decks[position].Coverage.Share,
+            Explanation = TableDeckExplanation.FromDeck(decks[position]),
             ApproximateCoverage = hasApproximateCards ? (decks[position].Coverage.HasApproximateCards
                 ? decks[position].Coverage
                 : new GoldfishCoverage(decks[position].Commanders, decks[position].Library, showApproximation: true)) : null,

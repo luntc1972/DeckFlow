@@ -137,6 +137,7 @@ The one-deck report includes Deck health. It shows how often you run short of ma
 
 For an experimental four-deck table, run `tool goldfish --knowledge-source local --data-dir <path> --deck a.txt --deck b.txt --deck c.txt --deck d.txt`. Mark the commanders in each list if they cannot be inferred, and use `--games` for games per table; `--bracket`, `--commander`, `--pod`, and `--rival-delay` apply only to single-deck runs. The table uses simple play rules and omits politics, defensive blocking plans, and card effects the simulator cannot read.
 The table report counts this deck's combo attempts stopped by opponents under per-game interaction.
+It also lists modeled win-plan cards, combo lines from the loaded decks, and recognized answers with their table support.
 The table simulator plays River's Rebuke-style bounce against one opponent. It returns that player's nonland cards to hand, removes tokens, and moves commanders to their command zone. The table counts the effect as a sweeper.
 
 Ominous Seas gains foreshadow counters from draws and proliferate. The simulator spends them in its precombat main phase to create 8/8 blue Kraken tokens. Cycling uses the existing leftover-mana policy.
