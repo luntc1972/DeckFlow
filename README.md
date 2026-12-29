@@ -136,6 +136,7 @@ To build the oracle-tag index from Scryfall bulk data, run `dotnet run --project
 The one-deck report includes Deck health. It shows how often you run short of mana or the right colors, have mana but no spells left, or end a turn with at most one card. It also shows cards seen, how often supported combos come together, and how often you recover from a creature wipe. The mana, hand, and combo numbers come from games against opponents who do nothing.
 
 For an experimental four-deck table, run `tool goldfish --knowledge-source local --data-dir <path> --deck a.txt --deck b.txt --deck c.txt --deck d.txt`. Mark the commanders in each list if they cannot be inferred, and use `--games` for games per table; `--bracket`, `--commander`, `--pod`, and `--rival-delay` apply only to single-deck runs. The table uses simple play rules and omits politics, defensive blocking plans, and card effects the simulator cannot read.
+The table report counts this deck's combo attempts stopped by opponents under per-game interaction.
 
 Code that calls the table simulator can set `TableOptions.EnableRepeatableUntapFinish` for controlled experiments. It checks whether Argothian Elder and Staff of Domination can use two lands already in play to fund repeated Goblin Sharpshooter pings. The check uses the table’s existing removal window and skips unresolved attachment, land, targeting, and response cases. The option defaults to off.
 
