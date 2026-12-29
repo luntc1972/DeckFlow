@@ -502,6 +502,7 @@ internal sealed class GoldfishPolicy
 
                 ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
                 while (used < 5 && !Driver.Finished && !permanent.Removed
+                    && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
                         && (_player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
                 {
@@ -534,6 +535,7 @@ internal sealed class GoldfishPolicy
                     }
 
                     used++;
+                    permanent.ForeshadowCounters -= effect.ActivationForeshadowCost;
                     if (effect.ActivationTaps)
                     {
                         _player.Tap(permanent);

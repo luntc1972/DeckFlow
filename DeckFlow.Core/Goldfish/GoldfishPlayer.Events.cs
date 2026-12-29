@@ -127,6 +127,11 @@ internal sealed partial class GoldfishPlayer
                 {
                     GoldfishEffects.AddPowerCounters(this, permanent, 1);
                 }
+
+                if (!permanent.Removed && permanent.ForeshadowCounters > 0)
+                {
+                    permanent.ForeshadowCounters += CounterAmount(permanent.Card, 1);
+                }
             }
 
             Driver.ProliferatePoison();

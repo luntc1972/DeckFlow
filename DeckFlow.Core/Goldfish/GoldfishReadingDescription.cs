@@ -57,6 +57,7 @@ public static class GoldfishReadingDescription
         EffectKind.Treasure => $"you create {Amount(effect, estimate, "Treasure")}",
         EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect, estimate, "life")}",
         EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect, estimate, "life")}",
+        EffectKind.ForeshadowCounter => $"you put {Amount(effect, estimate, "foreshadow counter")} on this enchantment",
         EffectKind.Tokens => $"you create {Amount(effect, estimate, $"creature tokens with {effect.TokenPower} power each")}",
         EffectKind.TeamPump => (effect.ExcludesSource ? "your other creatures" : "your creatures")
             + $" get +{Amount(effect, estimate, "power")}"
@@ -137,11 +138,19 @@ public static class GoldfishReadingDescription
         _ => throw new InvalidOperationException($"Unexpected reading trigger {effect.Trigger}."),
     };
 
-    private static string Activation(Effect effect) => (effect.ActivationCost?.Generic, effect.ActivationTaps) switch
+    private static string Activation(Effect effect)
     {
-        (0, true) => "when you tap this permanent",
-        (int mana, true) => $"when you pay {mana} mana and tap this permanent",
-        (int mana, false) => $"when you pay {mana} mana to activate this ability",
-        _ => throw new InvalidOperationException("Reading activation has no cost."),
-    };
+        if (effect.ActivationForeshadowCost > 0)
+        {
+            return $"when you remove {effect.ActivationForeshadowCost} foreshadow counters from this enchantment";
+        }
+
+        return (effect.ActivationCost?.Generic, effect.ActivationTaps) switch
+        {
+            (0, true) => "when you tap this permanent",
+            (int mana, true) => $"when you pay {mana} mana and tap this permanent",
+            (int mana, false) => $"when you pay {mana} mana to activate this ability",
+            _ => throw new InvalidOperationException("Reading activation has no cost."),
+        };
+    }
 }

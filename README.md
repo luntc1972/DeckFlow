@@ -139,6 +139,8 @@ For an experimental four-deck table, run `tool goldfish --knowledge-source local
 The table report counts this deck's combo attempts stopped by opponents under per-game interaction.
 The table simulator plays River's Rebuke-style bounce against one opponent. It returns that player's nonland cards to hand, removes tokens, and moves commanders to their command zone. The table counts the effect as a sweeper.
 
+Ominous Seas gains foreshadow counters from draws and proliferate. The simulator spends them in its precombat main phase to create 8/8 blue Kraken tokens. Cycling uses the existing leftover-mana policy.
+
 Code that calls the table simulator can set `TableOptions.EnableRepeatableUntapFinish` for controlled experiments. It checks whether Argothian Elder and Staff of Domination can use two lands already in play to fund repeated Goblin Sharpshooter pings. The check uses the table’s existing removal window and skips unresolved attachment, land, targeting, and response cases. The option defaults to off.
 
 In both goldfish modes, unspent mana expires between modeled phases and steps, and spell counts reset at the start of each player’s turn.

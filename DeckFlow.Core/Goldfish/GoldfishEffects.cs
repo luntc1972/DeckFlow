@@ -10,13 +10,20 @@ internal static class GoldfishEffects
     private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true };
 
     internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
-        bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null)
+        bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null,
+        ManaColor colors = ManaColor.None)
     {
         GoldfishCard card = evasive ? EvasiveToken : Token;
         if (subtypes is { Count: > 0 })
         {
             card = card with { CreatureSubtypes = subtypes };
         }
+
+        if (colors != ManaColor.None)
+        {
+            card = card with { Types = CardType.Creature, CreatureColors = colors };
+        }
+
         var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power, player.Driver.OwnTurns)
         { LeavesAtEndOfTurn = attacking, BaseToughness = toughness };
         player.Board.Add(token);
@@ -123,6 +130,12 @@ internal static class GoldfishEffects
                     AddPowerCounters(player, source, amount);
                 }
                 break;
+            case EffectKind.ForeshadowCounter:
+                if (source is { Removed: false })
+                {
+                    source.ForeshadowCounters += player.CounterAmount(source.Card, amount);
+                }
+                break;
             case EffectKind.LandsFromHand:
                 for (int i = 0; i < amount && !player.Driver.Finished; i++)
                 {
@@ -142,7 +155,8 @@ internal static class GoldfishEffects
                 string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 for (int i = 0; i < fixedAmount; i++)
                 {
-                    CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness);
+                    CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness,
+                        colors: effect.TokenColors);
                 }
                 break;
             case EffectKind.Prowess:

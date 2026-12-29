@@ -421,6 +421,9 @@ public sealed record GoldfishCard
 
         /// <summary>Trade an artifact creature for a noncreature artifact from the library.</summary>
         ArtifactSearch,
+
+        /// <summary>Put foreshadow counters on the source.</summary>
+        ForeshadowCounter,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -612,6 +615,9 @@ public sealed record GoldfishCard
         /// <summary>Mana cost of an activated effect.</summary>
         public Cost? ActivationCost { get; init; }
 
+        /// <summary>Foreshadow counters removed from the source to activate this effect.</summary>
+        public int ActivationForeshadowCost { get; init; }
+
         /// <summary>The subtype of untapped creatures tapped to pay the cost.</summary>
         public string? ActivationSubtype { get; init; }
 
@@ -620,6 +626,9 @@ public sealed record GoldfishCard
 
         /// <summary>Explicit creature subtypes for the created token.</summary>
         public string TokenSubtypes { get; init; } = "";
+
+        /// <summary>Explicit colors for the created token.</summary>
+        public ManaColor TokenColors { get; init; }
 
         /// <summary>Whether activating the effect taps its source.</summary>
         public bool ActivationTaps { get; init; }

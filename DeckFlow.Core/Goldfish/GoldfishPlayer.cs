@@ -21,6 +21,7 @@ internal sealed partial class GoldfishPlayer
             card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
         internal int Power { get; set; } = power;
         internal int PowerCounters { get; set; }
+        internal int ForeshadowCounters { get; set; }
         internal int LastChargeTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
         internal int? BaseToughness { get; init; } = card.Toughness;

@@ -477,6 +477,49 @@ public sealed class GoldfishWordingTests
         Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
     }
 
+    [Theory]
+    [InlineData(7, false, 0)]
+    [InlineData(7, true, 1)]
+    [InlineData(8, false, 1)]
+    [InlineData(16, false, 2)]
+    public void OminousSeasSpendsForeshadowCountersForKrakenTokens(int draws, bool proliferate, int krakens)
+    {
+        var seas = Read("Ominous Seas", "Enchantment", """
+            Whenever you draw a card, put a foreshadow counter on this enchantment.
+            Remove eight foreshadow counters from this enchantment: Create an 8/8 blue Kraken creature token.
+            Cycling {2} ({2}, Discard this card: Draw a card.)
+            """, "{1}{U}");
+        var player = Player([seas], Enumerable.Repeat(Blank, draws).ToArray(), open: false);
+        player.Resolve(0);
+        player.Open();
+        player.Proliferate();
+        player.Draw(draws);
+        var enchantment = Assert.Single(player.Board);
+        Assert.False(enchantment.Creature);
+        Assert.Equal(0, enchantment.PowerCounters);
+        Assert.Equal(0, enchantment.Charge);
+        Assert.Equal(2, seas.CyclingCost?.Generic);
+
+        if (proliferate)
+        {
+            player.Proliferate();
+        }
+
+        player.Policy.Activate();
+        player.Policy.Activate();
+
+        var tokens = player.Board.Where(permanent => permanent.Creature).ToArray();
+        Assert.Equal(krakens, tokens.Length);
+        Assert.All(tokens, token =>
+        {
+            Assert.Contains(token.Card.CreatureSubtypes, name => name.Equals("Kraken", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(ManaColor.Blue, token.Card.CreatureColors);
+            Assert.Equal(8, GoldfishEffects.Power(player, token));
+            Assert.Equal(8, GoldfishEffects.Toughness(player, token));
+            Assert.False(player.Ready(token));
+        });
+    }
+
     [Fact]
     public void InvestigateCreatesCluesAndTrackerGainsCountersUpToTheActivationLimit()
     {
