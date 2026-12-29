@@ -1105,6 +1105,38 @@ public sealed class GoldfishWordingTests
         Assert.Single(player.Board, permanent => permanent.Creature);
     }
 
+    [Fact]
+    public void Landfall_ManaCobra_FloatsManaWithoutCreatingTreasure()
+    {
+        GoldfishCard cobra = Read("Lotus Cobra", "Creature — Snake",
+            "Landfall — Whenever a land you control enters, add one mana of any color.", "{1}{G}");
+        GoldfishPlayer player = Player([Blank], [cobra]);
+        AddReady(player, cobra);
+
+        player.Fire(Trigger.Landfall);
+
+        Assert.Equal(GoldfishCardStatus.Full, cobra.ReadingStatus);
+        Assert.Equal(1, player.Mana.Available);
+        Assert.Equal(0, player.TokenCount(GoldfishTokenType.Treasure));
+        player.Mana.ClearFloating();
+        Assert.Equal(0, player.Mana.Available);
+    }
+
+    [Fact]
+    public void Landfall_Provisioner_PilotChoosesOneTreasure()
+    {
+        GoldfishCard provisioner = Read("Tireless Provisioner", "Creature — Elf Scout",
+            "Landfall — Whenever a land you control enters, create a Food token or a Treasure token.", "{2}{G}");
+        GoldfishPlayer player = Player([Blank], [provisioner]);
+        AddReady(player, provisioner);
+
+        player.Fire(Trigger.Landfall);
+
+        Assert.Equal(GoldfishCardStatus.Full, provisioner.ReadingStatus);
+        Assert.Equal(1, player.TokenCount(GoldfishTokenType.Treasure));
+        Assert.Equal(0, player.TokenCount(GoldfishTokenType.Food));
+    }
+
     private static GoldfishCard FirstChargeExileShip() => Read(
         "U.S.S. Enterprise-D, Galaxy-Class", "Legendary Artifact — Spacecraft",
         "Whenever one or more charge counters are put on U.S.S. Enterprise-D for the first time each turn, exile the top card of your library. You may play that card this turn.\nStation");

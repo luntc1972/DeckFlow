@@ -192,6 +192,9 @@ internal static class GoldfishEffects
                     }
                 }
                 break;
+            case EffectKind.ColoredMana:
+                player.Mana.Float(new Mana(ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green, fixedAmount));
+                break;
             case EffectKind.Treasure:
                 player.MakeTokens(GoldfishTokenType.Treasure, fixedAmount);
                 break;

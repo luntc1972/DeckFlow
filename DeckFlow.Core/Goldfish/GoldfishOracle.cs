@@ -498,6 +498,19 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
+        if (timing == Trigger.Landfall && text.Equals("add one mana of any color", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.ColoredMana, timing, 1));
+            return text.Length;
+        }
+
+        if (timing == Trigger.Landfall && text.Equals("create a Food token or a Treasure token", StringComparison.OrdinalIgnoreCase))
+        {
+            // The goldfish pilot picks the mana option when the landfall trigger resolves.
+            effects.Add(new Effect(EffectKind.Treasure, timing, 1));
+            return text.Length;
+        }
+
         if (timing == Trigger.Resolution && text.Equals("Lands you control enter untapped", StringComparison.OrdinalIgnoreCase))
         {
             effects.Add(new Effect(EffectKind.UntappedLands, Trigger.Continuous, 0));

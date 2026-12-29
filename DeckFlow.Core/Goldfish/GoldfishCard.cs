@@ -424,6 +424,9 @@ public sealed record GoldfishCard
 
         /// <summary>Put foreshadow counters on the source.</summary>
         ForeshadowCounter,
+
+        /// <summary>Adds mana that can be spent as any color.</summary>
+        ColoredMana,
     }
 
     /// <summary>When an effect applies.</summary>

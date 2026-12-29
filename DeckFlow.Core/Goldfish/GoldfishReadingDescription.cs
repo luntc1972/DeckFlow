@@ -58,6 +58,7 @@ public static class GoldfishReadingDescription
         EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect, estimate, "life")}",
         EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect, estimate, "life")}",
         EffectKind.ForeshadowCounter => $"you put {Amount(effect, estimate, "foreshadow counter")} on this enchantment",
+        EffectKind.ColoredMana => $"you add {Amount(effect, estimate)} mana of any color",
         EffectKind.Tokens => $"you create {Amount(effect, estimate, $"creature tokens with {effect.TokenPower} power each")}",
         EffectKind.TeamPump => (effect.ExcludesSource ? "your other creatures" : "your creatures")
             + $" get +{Amount(effect, estimate, "power")}"
