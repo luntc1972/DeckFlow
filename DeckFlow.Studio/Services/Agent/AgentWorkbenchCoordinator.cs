@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Knowledge;
@@ -326,6 +327,12 @@ public sealed class AgentWorkbenchCoordinator(
     public AgentWorkbenchSnapshot? GetSnapshot(string runId) =>
         _runs.GetValueOrDefault(RunKey(runId))?.Snapshot;
 
+    /// <summary>Clears the decision refusal shown for the specified run.</summary>
+    /// <param name="runId">The identifier of the run to update.</param>
+    public void ClearDecisionRefusal(string runId) =>
+        UpdateRun(RunKey(runId), view => view.Snapshot.DecisionRefusal is null
+            ? view : view with { Snapshot = view.Snapshot with { DecisionRefusal = null } });
+
     internal AgentProposalSource? GetProposalSource(string runId, string previewId) =>
         _runs.GetValueOrDefault(RunKey(runId))?.ProposalSources
             .FirstOrDefault(source => source.Preview.PreviewId.Value == previewId);
@@ -442,6 +449,7 @@ public sealed class AgentWorkbenchCoordinator(
                 Evidence = latestSnapshot?.Evidence ?? [],
                 EvidenceFailure = latestSnapshot?.EvidenceFailure,
                 Activity = latestSnapshot?.Activity ?? [],
+                DecisionRefusal = latestSnapshot?.DecisionRefusal,
                 Comparisons = latestSnapshot?.Comparisons ?? []
             };
             var loaded = revisionView with
@@ -748,7 +756,7 @@ public sealed class AgentWorkbenchCoordinator(
         detail is not null && detail.Lineage.RevisionId == id ? detail.Lineage.Label : null;
 
     private static string? KnownRevisionLabel(AgentWorkbenchSnapshot? snapshot, Guid id) =>
-        snapshot?.Revisions.FirstOrDefault(revision => revision.Id == id.ToString())?.Label
+        snapshot?.Revisions?.FirstOrDefault(revision => revision?.Id == id.ToString())?.Label
         ?? (snapshot is not null && snapshot.CurrentRevisionId == id.ToString() ? snapshot.Run.CurrentRevisionLabel : null);
 
     private static AgentBudgetCounter MapBudget(string label, AgentBudgetCounterSnapshot budget) =>
@@ -900,9 +908,10 @@ public sealed class AgentWorkbenchCoordinator(
             AgentWorkbenchOperation.Observe when observations is NotConnectedAgentObservationService =>
                 AgentWorkbenchMessages.AgentSessionOnly,
             AgentWorkbenchOperation.Preview or AgentWorkbenchOperation.Apply or AgentWorkbenchOperation.Reject
-                or AgentWorkbenchOperation.Rollback or AgentWorkbenchOperation.CompareAnalyze
+                or AgentWorkbenchOperation.Rollback or AgentWorkbenchOperation.Import or AgentWorkbenchOperation.CompareAnalyze
                 or AgentWorkbenchOperation.CompareRevisions or AgentWorkbenchOperation.Finish
-                when proposals is NotConnectedAgentProposalService => AgentWorkbenchMessages.AgentSessionOnly,
+                when proposals is IAgentOperationSupport support && !support.Supports(operation) =>
+                AgentWorkbenchMessages.AgentSessionOnly,
             _ => null
         };
 
@@ -1464,6 +1473,7 @@ public sealed class AgentWorkbenchCoordinator(
                         // A logging provider failure must not replace the decision result.
                     }
                 }
+                result = ProjectDecisionRefusal(key, decisionView.PreviewId, result);
                 RecordActivity(key, entry with { State = ActivityState(result.Outcome), Outcome = result.Message }, entry);
                 return result;
             }
@@ -1483,6 +1493,52 @@ public sealed class AgentWorkbenchCoordinator(
                 _decisions.TryRemove(key, out _);
             }
         }
+    }
+
+    private AgentWorkbenchResult ProjectDecisionRefusal(string key, AgentPreviewId previewId, AgentWorkbenchResult result)
+    {
+        if (result.Outcome == AgentWorkbenchOutcome.Succeeded)
+        {
+            ClearDecisionRefusal(key);
+            return result;
+        }
+
+        string? message = null;
+        var updated = UpdateRun(key, view =>
+        {
+            message = DecisionRefusalMessage(view, previewId, result);
+            return message is null ? view : view with
+            {
+                Snapshot = view.Snapshot with { DecisionRefusal = new(previewId, result.Outcome, message) }
+            };
+        });
+        return updated is null || message is null || message == result.Message ? result : result with { Message = message };
+    }
+
+    private static string? DecisionRefusalMessage(RunView view, AgentPreviewId previewId, AgentWorkbenchResult result)
+    {
+        if (result.Outcome == AgentWorkbenchOutcome.Stale)
+        {
+            return Regex.Replace(result.Message,
+                @"\AThe run moved to (?<current>[0-9a-f-]{36})\. This proposal was made against (?<base>[0-9a-f-]{36})\.\z",
+                match => $"The run moved to {Label(match.Groups["current"].Value)}. This proposal was made against {Label(match.Groups["base"].Value)}.");
+        }
+
+        if (result.ErrorCode == AgentErrorCode.ProposalAlreadyDecided)
+        {
+            return result.Message;
+        }
+
+        // The apply reply can omit the evaluation rationale, but the store records it with the refusal code.
+        var source = view.ProposalSources.FirstOrDefault(source => source.Preview.PreviewId == previewId);
+        return source is { Decision: { RefusalCode: not null, Rationale: { } rationale } decision }
+            && decision.RefusalCode == result.ErrorCode && rationale == source.Preview.Evaluation?.Reason
+            ? rationale
+            : null;
+
+        string Label(string identifier) => Guid.TryParseExact(identifier, "D", out var id)
+            ? KnownRevisionLabel(view.Snapshot, id) ?? identifier
+            : identifier;
     }
 
     private static string ActivityState(AgentWorkbenchOutcome outcome) => outcome switch

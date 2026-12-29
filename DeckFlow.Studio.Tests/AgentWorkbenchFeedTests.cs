@@ -1063,7 +1063,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.Equal(original.Id, open.PreviewId);
         Assert.Equal(AgentStoredProposalStatus.Pending, open.Status);
         AssertTypedReason(page, actions);
-        Assert.True(page.Find(".decision-reject").HasAttribute("disabled"));
+        Assert.False(page.Find(".decision-reject").HasAttribute("disabled"));
     }
 
     /// <summary>Retries history or detail when a store read fails without another write.</summary>

@@ -39,9 +39,10 @@ public static class AgentWorkbenchServiceCollectionExtensions
         services.AddSingleton<AgentRunFeedProducer>();
         services.AddScoped<IAgentRunService, AgentRunService>();
 
-        // Why: The remaining adapters are not connected yet. See design 6.1/6.2 and ADR 0012.
+        // Apply and Reject are connected. Observation, conversation, feedback, and execution policy remain disconnected.
+        services.AddScoped<AgentProposalDecisionGuard>();
+        services.AddScoped<IAgentProposalService, AgentProposalService>();
         services.AddScoped<IAgentObservationService, NotConnectedAgentObservationService>();
-        services.AddScoped<IAgentProposalService, NotConnectedAgentProposalService>();
         services.AddScoped<IAgentConversationService, NotConnectedAgentConversationService>();
         services.AddScoped<IAgentFeedbackService, NotConnectedAgentFeedbackService>();
         services.AddScoped<IAgentExecutionPolicy, NotConnectedAgentExecutionPolicy>();

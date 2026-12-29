@@ -8,9 +8,12 @@ namespace DeckFlow.Studio.Services.Agent;
 internal sealed class AgentProposalService(
     AgentProposalDecisionGuard guard,
     IAgentCliRunner runner,
-    AgentCliFailureRecorder failureRecorder) : IAgentProposalService
+    AgentCliFailureRecorder failureRecorder) : IAgentProposalService, IAgentOperationSupport
 {
     private readonly NotConnectedAgentProposalService _notConnected = new();
+
+    bool IAgentOperationSupport.Supports(AgentWorkbenchOperation operation) =>
+        operation is AgentWorkbenchOperation.Apply or AgentWorkbenchOperation.Reject;
 
     /// <inheritdoc />
     public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentProposalViewToken view,

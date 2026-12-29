@@ -33,6 +33,24 @@ public sealed class AgentWorkbenchCompositionTests
             secondScope.ServiceProvider.GetRequiredService<IAgentCliRunner>());
     }
 
+    /// <summary>Resolves the CLI proposal adapter and its guard within each scope.</summary>
+    [Fact]
+    public void AddAgentWorkbench_ProposalService_IsTheCliAdapter()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddAgentWorkbench();
+
+        Assert.Equal(ServiceLifetime.Scoped,
+            Assert.Single(services, service => service.ServiceType == typeof(IAgentProposalService)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped,
+            Assert.Single(services, service => service.ServiceType == typeof(AgentProposalDecisionGuard)).Lifetime);
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        Assert.IsType<AgentProposalService>(scope.ServiceProvider.GetRequiredService<IAgentProposalService>());
+    }
+
     /// <summary>Keeps read state, the cache, coordination, and failure history within their scope.</summary>
     [Fact]
     public void AddAgentWorkbench_ReadServices_UsesScopedLifetimes()

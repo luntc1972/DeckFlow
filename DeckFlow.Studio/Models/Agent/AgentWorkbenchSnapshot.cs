@@ -27,6 +27,9 @@ public sealed record AgentWorkbenchSnapshot(
     /// <summary>The latest recorded decision associated with a proposal.</summary>
     public AgentLastDecision? LastDecision { get; init; }
 
+    /// <summary>The latest decision refusal shown for this run.</summary>
+    public AgentDecisionRefusal? DecisionRefusal { get; init; }
+
     /// <summary>The number of pending proposals in the current round.</summary>
     public int UndecidedCount => Proposals.Count(proposal => proposal.IsInRound && proposal.Status == AgentStoredProposalStatus.Pending);
 

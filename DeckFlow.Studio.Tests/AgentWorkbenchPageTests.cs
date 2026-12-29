@@ -4600,6 +4600,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var agent = new FakeAgentServices(AgentMode.Tune);
         agent.CurrentRevisionParentId = agent.OlderRevisionId;
         Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService, NotConnectedAgentProposalService>();
         StubFocusInterop();
         var runId = agent.RunId.ToString();
         var page = OpenRun(runId);
@@ -4613,9 +4614,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         var snapshot = Assert.IsType<DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot>(coordinator.GetSnapshot(runId));
         var revision = agent.OlderRevisionId.ToString();
-        await coordinator.FinishAsync(snapshot);
-        await coordinator.CompareAsync(snapshot, revision);
-        await coordinator.RollbackAsync(snapshot, revision);
+        var timeout = TimeSpan.FromSeconds(10);
+        await coordinator.FinishAsync(snapshot).WaitAsync(timeout);
+        await coordinator.CompareAsync(snapshot, revision).WaitAsync(timeout);
+        await coordinator.RollbackAsync(snapshot, revision).WaitAsync(timeout);
         Assert.Empty(coordinator.GetSnapshot(runId)!.Activity);
     }
 
@@ -4634,6 +4636,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         };
         agent.CurrentRevisionParentId = agent.OlderRevisionId;
         Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService, NotConnectedAgentProposalService>();
         StubFocusInterop();
         clock.Advance(TimeSpan.FromMinutes(11));
         var page = OpenRun(agent.RunId.ToString());
@@ -4681,6 +4684,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         var agent = new FakeAgentServices(AgentMode.Tune);
         Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService, NotConnectedAgentProposalService>();
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
         OpenDisconnectedProposal(page, agent);
@@ -4695,6 +4699,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     {
         var agent = new FakeAgentServices(AgentMode.Analyze);
         Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService, NotConnectedAgentProposalService>();
         StubFocusInterop();
         var page = OpenRun(agent.RunId.ToString());
         ClickAndWait(FindButton(page, "History"));

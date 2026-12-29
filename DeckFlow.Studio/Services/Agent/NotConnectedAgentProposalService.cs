@@ -3,8 +3,10 @@ using DeckFlow.Core.Agent.Workbench;
 
 namespace DeckFlow.Studio.Services.Agent;
 
-internal sealed class NotConnectedAgentProposalService : IAgentProposalService
+internal sealed class NotConnectedAgentProposalService : IAgentProposalService, IAgentOperationSupport
 {
+    bool IAgentOperationSupport.Supports(AgentWorkbenchOperation operation) => false;
+
     public Task<AgentWorkbenchResult<AgentProposalPreview>> PreviewAsync(AgentPreviewRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(AgentWorkbenchResult<AgentProposalPreview>.NotConnected(context.OperationId, AgentWorkbenchMessages.NotConnected));
