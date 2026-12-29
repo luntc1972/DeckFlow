@@ -16,6 +16,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentFirstActionCheckTests;
 using static DeckFlow.Studio.Tests.Services.Agent.AgentRunServiceTests;
+using AgentWorkbenchProposal = DeckFlow.Studio.Models.Agent.AgentWorkbenchProposal;
+using AgentWorkbenchSnapshot = DeckFlow.Studio.Models.Agent.AgentWorkbenchSnapshot;
 using AgentDeckGroupMode = DeckFlow.Studio.Models.Agent.AgentDeckGroupMode;
 using AgentDisplayStatus = DeckFlow.Studio.Models.Agent.AgentDisplayStatus;
 using AgentDisplayText = DeckFlow.Studio.Models.Agent.AgentDisplayText;
@@ -5970,7 +5972,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
-        Assert.Equal("This action is unavailable.", await coordinator.AcceptAsync(snapshot));
+        Assert.Equal("This action is unavailable.", (await coordinator.AcceptAsync(snapshot, snapshot.Proposals[0])).Message);
     }
 
     [Fact]
@@ -6404,59 +6406,390 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Download decklist", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
     }
 
-    [Fact]
-    public async Task ProposalReview_SelectedEntry_PinsActionsForStoredProposal()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProposalReview_TwoStoredProposals_DecidesTheOpenOne(bool reject)
     {
-        var agent = Connect(AgentMode.Tune);
-        agent.PreviewCandidateId = agent.HistoricalRevisionId;
-        agent.PreviewEvaluation = new() { Decision = AgentEvaluationDecision.Accepted, Reason = "Meets goals" };
-        var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
-        await coordinator.LoadAsync(agent.RunId.ToString());
-        await coordinator.PreviewAsync(new()
-        {
-            RunId = agent.RunId,
-            ChangeSet = new() { BaseRevisionId = agent.CurrentRevisionId }
-        });
+        var clock = UseDeadlineClock();
+        using var run = CreateDecisionRun(clock);
+        StoreDecisionProposal(run, AgentRunReaderFixture.Second, clock);
+        var second = StoreDecisionProposal(run, AgentRunReaderFixture.Third, clock);
+        var agent = ConnectDecisionRun(run);
+        using var page = OpenRun(run.RunId);
+        var snapshot = DecisionSnapshot(agent);
+        Assert.Equal(2, snapshot.Proposals.Count);
+        Assert.Equal(2, snapshot.Proposals.Select(proposal => proposal.PreviewId).Distinct().Count());
+        Assert.All(snapshot.Proposals, proposal => Assert.NotNull(proposal.BlobHash));
+        Assert.Equal(2, snapshot.Proposals.Select(proposal => proposal.BlobHash).Distinct().Count());
 
-        using var page = OpenRun(agent.RunId.ToString());
-        var snapshot = coordinator.GetSnapshot(agent.RunId.ToString())!;
-        var stored = Assert.Single(snapshot.Proposals);
-        ClickAndWait(FindProposalsButton(page));
-        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
-        Assert.False(FindButton(page, "Reject…").HasAttribute("disabled"));
-
-        var alternative = stored with { PreviewId = "another-proposal", Rationale = "Second proposal rationale" };
-        // Supply a displayed set that differs from the coordinator's live set.
-        typeof(AgentWorkbench).GetField("_snapshot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(page.Instance, snapshot with { Proposals = [stored, alternative] });
-        ClickAndWait(FindProposalsButton(page));
-
-        Assert.Equal(new[] { "true", "false" }, page.FindAll(".proposal-entry").Select(entry => entry.GetAttribute("aria-pressed")));
+        await page.InvokeAsync(() => FindProposalsButton(page).Click());
         Assert.Empty(page.FindAll("#workbench-stage article button"));
         Assert.Equal("Accept", Assert.Single(page.FindAll(".btn-primary")).TextContent.Trim());
-        AssertHint(page, "Accept");
-        AssertHint(page, "Reject…");
-        Assert.Contains("not the current decision target", page.Find(".stage-actions").TextContent);
-
-        ClickAndWait(page.FindAll(".proposal-entry")[1]);
-        Assert.Equal(new[] { "false", "true" }, page.FindAll(".proposal-entry").Select(entry => entry.GetAttribute("aria-pressed")));
-        Assert.Contains(alternative.Rationale, page.Find("#workbench-stage article").TextContent);
-        AssertHint(page, "Accept");
-        AssertHint(page, "Reject…");
-        Assert.Contains("not the current decision target", page.Find(".stage-actions").TextContent);
-        Assert.Empty(agent.RejectRequests);
-
-        ClickAndWait(page.FindAll(".proposal-entry")[0]);
-        Assert.Equal(new[] { "true", "false" }, page.FindAll(".proposal-entry").Select(entry => entry.GetAttribute("aria-pressed")));
         ClickAndWait(FindButton(page, "Compare"));
         Assert.Equal("Comparison", page.Find("#workbench-stage h2").TextContent);
         Assert.Equal("Back to proposal", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
-        StubFocusInterop();
         ClickAndWait(FindButton(page, "Back to proposal"));
         Assert.Equal("Proposal review", page.Find("#workbench-stage h2").TextContent);
-
         ClickAndWait(FindButton(page, "Chat"));
         Assert.Equal("Send", Assert.Single(page.FindAll(".stage-actions .btn-primary")).TextContent.Trim());
+
+        await page.InvokeAsync(() => FindProposalsButton(page).Click());
+        await page.InvokeAsync(() => page.Find($".proposal-entry[data-preview-id='{second.Id}']").Click());
+        var selectedEntry = Assert.Single(page.FindAll(".proposal-entry[aria-pressed='true']"));
+        Assert.Equal(second.Id, selectedEntry.GetAttribute("data-preview-id"));
+        var opened = Assert.Single(snapshot.Proposals, proposal => proposal.PreviewId == second.Id);
+        await ClickDecisionAsync(page, reject);
+        AssertDecisionToken(snapshot, opened, DecisionRequest(agent, reject));
+    }
+
+    [Fact]
+    public Task Accept_CoordinatorNewerThanRenderedSnapshot_ReachesServiceWithShownToken() =>
+        AssertStaleDecisionAsync(reject: false, reevaluate: false);
+
+    [Fact]
+    public Task Reject_CoordinatorNewerThanRenderedSnapshot_ReachesServiceWithShownToken() =>
+        AssertStaleDecisionAsync(reject: true, reevaluate: false);
+
+    [Fact]
+    public Task Accept_ProposalEvaluatedAgainAfterRender_SendsShownHash() =>
+        AssertStaleDecisionAsync(reject: false, reevaluate: true);
+
+    private async Task AssertStaleDecisionAsync(bool reject, bool reevaluate)
+    {
+        var clock = UseDeadlineClock();
+        using var run = CreateDecisionRun(clock);
+        var preview = StoreDecisionProposal(run, AgentRunReaderFixture.Second, clock);
+        var agent = ConnectDecisionRun(run);
+        const string message = "The service recognized the shown view.";
+        agent.ApplyOverride = (_, _, context, _) => Task.FromResult(AgentWorkbenchResult.Rejected(context.OperationId, message, null));
+        agent.RejectOverride = (_, context, _) => Task.FromResult(AgentWorkbenchResult.Rejected(context.OperationId, message, null));
+        using var page = OpenRun(run.RunId);
+        await page.InvokeAsync(() => FindProposalsButton(page).Click());
+        var shown = DecisionSnapshot(agent);
+        var proposal = Assert.Single(shown.Proposals);
+        Assert.NotNull(proposal.BlobHash);
+
+        if (reevaluate)
+        {
+            run.Evaluate(preview, 40, 70, observedAt: clock.GetUtcNow());
+        }
+        else
+        {
+            agent.CurrentRevisionId = Guid.NewGuid();
+        }
+
+        var latest = Assert.IsType<AgentWorkbenchSnapshot>(
+            await DecisionCoordinator.RefreshAfterFirstActionAsync(run.RunId, CancellationToken.None));
+        if (reevaluate)
+        {
+            var replacement = Assert.Single(latest.Proposals);
+            Assert.Equal(proposal.PreviewId, replacement.PreviewId);
+            Assert.NotEqual(proposal.BlobHash, replacement.BlobHash);
+            Assert.Equal(shown.CurrentRevisionId, latest.CurrentRevisionId);
+        }
+        else
+        {
+            Assert.NotEqual(shown.CurrentRevisionId, latest.CurrentRevisionId);
+        }
+
+        await ClickDecisionAsync(page, reject);
+        AssertDecisionToken(shown, proposal, DecisionRequest(agent, reject));
+        Assert.Contains(message, page.Markup);
+    }
+
+    [Fact]
+    public async Task Accept_ClickedTwice_CallsServiceOnce()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        var release = new TaskCompletionSource<AgentWorkbenchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.ApplyOverride = (_, _, _, _) => release.Task;
+        var first = DecisionCoordinator.AcceptAsync(snapshot, proposal);
+        var result = AgentWorkbenchResult.Succeeded(Guid.NewGuid(), "Accepted");
+        try
+        {
+            var second = DecisionCoordinator.AcceptAsync(snapshot, proposal);
+            Assert.Same(first, second);
+            release.SetResult(result);
+            Assert.Same(result, await second);
+            Assert.Single(agent.ApplyRequests);
+        }
+        finally
+        {
+            release.TrySetResult(result);
+            await first;
+        }
+    }
+
+    [Fact]
+    public async Task Decision_WhileAnotherIsPending_DisablesBothControls()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        using var page = OpenRun(agent.RunId.ToString());
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<AgentWorkbenchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.ApplyOverride = (_, _, _, _) =>
+        {
+            started.SetResult();
+            return release.Task;
+        };
+        var click = page.InvokeAsync(() => FindButton(page, "Accept").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()));
+        try
+        {
+            Assert.Same(started.Task, await Task.WhenAny(started.Task, click));
+            await page.InvokeAsync(() =>
+            {
+                AssertHint(page, "Accept");
+                AssertHint(page, "Reject…");
+                Assert.Contains("Another decision for this run is still running.", page.Find(".stage-actions").TextContent);
+            });
+        }
+        finally
+        {
+            release.SetResult(AgentWorkbenchResult.Rejected(Guid.NewGuid(), "Try again.", null));
+            await click;
+        }
+    }
+
+    [Theory]
+    [InlineData("other verb")]
+    [InlineData("other proposal")]
+    [InlineData("other reason")]
+    public async Task Decision_StaleCallbackWhileAnotherIsPending_MakesNoServiceCall(string scenario)
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        var alternative = proposal with { PreviewId = new string('b', 64), BlobHash = new string('c', 64) };
+        var release = new TaskCompletionSource<AgentWorkbenchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.ApplyOverride = (_, _, _, _) => release.Task;
+        agent.RejectOverride = (_, _, _) => release.Task;
+        var first = scenario == "other reason"
+            ? DecisionCoordinator.RejectAsync(snapshot, proposal, DecisionReason)
+            : DecisionCoordinator.AcceptAsync(snapshot, proposal);
+        Task<AgentWorkbenchResult> CompetingDecision() => scenario switch
+        {
+            "other verb" => DecisionCoordinator.RejectAsync(snapshot, proposal, DecisionReason),
+            "other proposal" => DecisionCoordinator.AcceptAsync(snapshot, alternative),
+            _ => DecisionCoordinator.RejectAsync(snapshot, proposal, "A different reason.")
+        };
+
+        try
+        {
+            var second = CompetingDecision();
+            Assert.True(second.IsCompletedSuccessfully);
+            var result = await second;
+            Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
+            Assert.Null(result.ErrorCode);
+            Assert.Equal("Another decision for this run is still running.", result.Message);
+            Assert.Equal(1, agent.ApplyRequests.Count + agent.RejectRequests.Count);
+        }
+        finally
+        {
+            release.SetResult(AgentWorkbenchResult.Rejected(Guid.NewGuid(), "Try again.", null));
+            await first;
+        }
+
+        await CompetingDecision();
+        Assert.Equal(2, agent.ApplyRequests.Count + agent.RejectRequests.Count);
+    }
+
+    [Theory]
+    [InlineData(false, null, false)]
+    [InlineData(true, null, false)]
+    [InlineData(false, "invalid", false)]
+    [InlineData(true, "invalid", false)]
+    [InlineData(false, "00000000-0000-0000-0000-000000000000", false)]
+    [InlineData(true, "00000000-0000-0000-0000-000000000000", false)]
+    [InlineData(false, null, true)]
+    [InlineData(true, null, true)]
+    public async Task Decision_ShownIdentityInvalid_MakesNoServiceCall(bool reject, string? revision, bool invalidPreview)
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        using var page = OpenRun(agent.RunId.ToString());
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        if (invalidPreview)
+        {
+            proposal = proposal with { PreviewId = "invalid" };
+        }
+
+        var shown = snapshot with { CurrentRevisionId = invalidPreview ? snapshot.CurrentRevisionId : revision, Proposals = [proposal] };
+        await page.InvokeAsync(() =>
+        {
+            typeof(AgentWorkbench).GetField("_snapshot", PageMembers)!.SetValue(page.Instance, shown);
+            page.Render();
+            AssertHint(page, "Accept");
+            AssertHint(page, "Reject…");
+            Assert.Contains("Studio cannot identify this proposal. Load the run again.", page.Find(".stage-actions").TextContent);
+        });
+
+        var result = await (reject ? DecisionCoordinator.RejectAsync(shown, proposal, DecisionReason)
+            : DecisionCoordinator.AcceptAsync(shown, proposal));
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Studio cannot identify this proposal. Load the run again.", result.Message);
+        Assert.Empty(agent.ApplyRequests);
+        Assert.Empty(agent.RejectRequests);
+    }
+
+    [Fact]
+    public async Task Decision_AfterDeadline_BlocksAcceptOnly()
+    {
+        var clock = UseDeadlineClock();
+        var agent = Connect(AgentMode.Tune);
+        agent.Deadline = clock.GetUtcNow().AddMinutes(1);
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        using var page = OpenRun(agent.RunId.ToString());
+        var shown = DecisionSnapshot(agent);
+        var proposal = Assert.Single(shown.Proposals);
+        Assert.False(FindButton(page, "Accept").HasAttribute("disabled"));
+        await page.InvokeAsync(() => clock.Advance(TimeSpan.FromMinutes(2)));
+
+        var accept = await DecisionCoordinator.AcceptAsync(shown, proposal);
+        Assert.Equal("This action is unavailable.", accept.Message);
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, accept.Outcome);
+        Assert.Empty(agent.ApplyRequests);
+        await DecisionCoordinator.RejectAsync(shown, proposal, DecisionReason);
+        AssertDecisionToken(shown, proposal, DecisionRequest(agent, reject: true));
+    }
+
+    [Theory]
+    [InlineData(0, ' ')]
+    [InlineData(3, ' ')]
+    [InlineData(2049, 'a')]
+    public async Task Reject_InvalidReason_MakesNoServiceCall(int length, char character)
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent);
+        var snapshot = DecisionSnapshot(agent);
+        var reason = new string(character, length);
+        var result = await DecisionCoordinator.RejectAsync(snapshot, Assert.Single(snapshot.Proposals), reason);
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Reject rationale must be between 1 and 2048 characters and contain non-whitespace text.", result.Message);
+        Assert.Empty(agent.RejectRequests);
+    }
+
+    [Fact]
+    public async Task Decision_OnlyAnAnswerOfTheServiceLoadsTheRun()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        var reads = agent.StatusRequests;
+        var malformed = await DecisionCoordinator.RejectAsync(snapshot, proposal, "");
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, malformed.Outcome);
+        Assert.Equal(reads, agent.StatusRequests);
+
+        var release = new TaskCompletionSource<AgentWorkbenchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.ApplyOverride = (_, _, _, _) => release.Task;
+        var first = DecisionCoordinator.AcceptAsync(snapshot, proposal);
+        var duplicate = DecisionCoordinator.AcceptAsync(snapshot, proposal);
+        Assert.Same(first, duplicate);
+        var refused = AgentWorkbenchResult.Rejected(Guid.NewGuid(), "Refused in the service.", null);
+        release.SetResult(refused);
+        Assert.Same(refused, await first);
+        Assert.Same(refused, await duplicate);
+        Assert.Equal(reads + 1, agent.StatusRequests);
+        Assert.Single(agent.ApplyRequests);
+
+        agent.RejectSucceeds = true;
+        var stored = await DecisionCoordinator.RejectAsync(snapshot, proposal, DecisionReason);
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, stored.Outcome);
+        Assert.Equal(reads + 2, agent.StatusRequests);
+        Assert.Single(agent.RejectRequests);
+    }
+
+    [Fact]
+    public async Task Rollback_CoordinatorNewerThanRenderedSnapshot_StaysRefused()
+    {
+        var agent = Connect(AgentMode.Tune);
+        agent.CurrentRevisionParentId = agent.HistoricalRevisionId;
+        await SeedEligibleProposalAsync(agent);
+        StubFocusInterop();
+        using var page = OpenRun(agent.RunId.ToString());
+        var shown = DecisionSnapshot(agent);
+        var ancestor = agent.HistoricalRevisionId.ToString();
+        Assert.True(DecisionCoordinator.IsEnabled(shown, AgentWorkbenchOperation.Rollback, ancestor));
+
+        agent.CurrentRevisionId = Guid.NewGuid();
+        var latest = Assert.IsType<AgentWorkbenchSnapshot>(
+            await DecisionCoordinator.RefreshAfterFirstActionAsync(agent.RunId.ToString(), CancellationToken.None));
+        Assert.NotEqual(shown.CurrentRevisionId, latest.CurrentRevisionId);
+        Assert.True(DecisionCoordinator.IsEnabled(latest, AgentWorkbenchOperation.Rollback, ancestor));
+        Assert.Equal("This action is unavailable.", await DecisionCoordinator.RollbackAsync(shown, ancestor));
+    }
+
+    private const string DecisionReason = "Keep the current deck.";
+
+    private AgentWorkbenchCoordinator DecisionCoordinator => Services.GetRequiredService<AgentWorkbenchCoordinator>();
+
+    private AgentWorkbenchSnapshot DecisionSnapshot(FakeAgentServices agent) =>
+        Assert.IsType<AgentWorkbenchSnapshot>(DecisionCoordinator.GetSnapshot(agent.RunId.ToString()));
+
+    private static AgentRunReaderFixture CreateDecisionRun(ManualAgentTimeProvider clock) =>
+        new(AgentRunReaderFixture.Deck(100, AgentRunReaderFixture.Card(AgentRunReaderFixture.First)), AgentMode.Tune,
+            goals: [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints }],
+            startTime: clock.GetUtcNow());
+
+    private static AgentRevisionPreview StoreDecisionProposal(AgentRunReaderFixture run, Guid added, ManualAgentTimeProvider clock) =>
+        run.Evaluate(run.Preview(adds: [AgentRunReaderFixture.Card(added)], removes: [AgentRunReaderFixture.Card(AgentRunReaderFixture.First)]),
+            40, 60, observedAt: clock.GetUtcNow());
+
+    private FakeAgentServices ConnectDecisionRun(AgentRunReaderFixture run)
+    {
+        var agent = new FakeAgentServices(AgentMode.Tune)
+        {
+            RunId = run.RunGuid,
+            CurrentRevisionId = run.State.CurrentRevisionId,
+            Deadline = run.State.RunSpec.Authorization.Budget.Deadline
+        };
+        Services.AddStoreBackedAgentWorkbench(run.Root);
+        Services.AddSingleton<IAgentRunService>(agent);
+        Services.AddSingleton<IAgentProposalService>(agent);
+        StubFocusInterop();
+        return agent;
+    }
+
+    private static async Task ClickDecisionAsync(IRenderedComponent<AgentWorkbench> page, bool reject)
+    {
+        if (reject)
+        {
+            await page.InvokeAsync(() => FindButton(page, "Reject…")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()));
+            await page.InvokeAsync(() => page.Find(".stage-actions input[required]").Input(DecisionReason));
+        }
+
+        await page.InvokeAsync(() => FindButton(page, reject ? "Reject" : "Accept")
+            .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()));
+    }
+
+    private static AgentProposalViewToken DecisionRequest(FakeAgentServices agent, bool reject)
+    {
+        if (!reject)
+        {
+            return Assert.Single(agent.ApplyRequests);
+        }
+
+        var request = Assert.Single(agent.RejectRequests);
+        Assert.Equal(DecisionReason, request.Rationale);
+        return request.View;
+    }
+
+    private static void AssertDecisionToken(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal, AgentProposalViewToken view)
+    {
+        Assert.Equal(proposal.PreviewId, view.PreviewId.Value);
+        Assert.Equal(proposal.BlobHash, view.PreviewBlobHash);
+        Assert.Equal(Guid.Parse(snapshot.CurrentRevisionId!), view.CurrentRevisionId);
     }
 
     [Fact]
@@ -6517,15 +6850,16 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
     internal Guid? PreviewCandidateId { get; set; }
     internal string? PreviewIdOverride { get; set; }
     internal AgentDeckValidationReason? RevisionValidationReason { get; set; }
+    internal List<AgentProposalViewToken> ApplyRequests { get; } = [];
     internal List<AgentRejectRequest> RejectRequests { get; } = [];
     internal AgentEvaluationResult? PreviewEvaluation { get; set; }
     internal AgentRunStatusSummary? PreviewStatus { get; set; }
     internal AgentWorkbenchResult<AgentRunStatus>? StatusOverride { get; set; }
-    internal Func<Guid, AgentPreviewId, AgentWorkbenchOperationContext, CancellationToken, Task<AgentWorkbenchResult>>? ApplyOverride { get; set; }
+    internal Func<Guid, AgentProposalViewToken, AgentWorkbenchOperationContext, CancellationToken, Task<AgentWorkbenchResult>>? ApplyOverride { get; set; }
     internal Func<AgentRejectRequest, AgentWorkbenchOperationContext, CancellationToken, Task<AgentWorkbenchResult>>? RejectOverride { get; set; }
 
     public Guid RunId { get; internal set; } = Guid.NewGuid();
-    public Guid CurrentRevisionId { get; init; } = Guid.NewGuid();
+    public Guid CurrentRevisionId { get; set; } = Guid.NewGuid();
     public Guid HistoricalRevisionId { get; } = Guid.NewGuid();
     public Guid OlderRevisionId { get; } = Guid.NewGuid();
     public Guid? CurrentRevisionParentId { get; set; }
@@ -6815,11 +7149,14 @@ internal sealed class FakeAgentServices(AgentMode mode) : IAgentRunService, IAge
         ]);
     }
 
-    public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentPreviewId previewId,
-        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
-        ApplyOverride is { } apply
-            ? apply(runId, previewId, context, cancellationToken)
+    public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentProposalViewToken view,
+        AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)
+    {
+        ApplyRequests.Add(view);
+        return ApplyOverride is { } apply
+            ? apply(runId, view, context, cancellationToken)
             : Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Fake accept outcome"));
+    }
 
     public Task<AgentWorkbenchResult> RejectAsync(AgentRejectRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default)

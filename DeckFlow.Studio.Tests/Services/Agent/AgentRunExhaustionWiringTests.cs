@@ -135,7 +135,12 @@ public sealed class AgentRunExhaustionWiringTests
             RunId = host.Observation.RunId,
             ChangeSet = new() { BaseRevisionId = host.Observation.RevisionId }
         }));
-        Assert.Equal("This action is unavailable.", await host.Coordinator.AcceptAsync(snapshot));
+        var proposal = new AgentWorkbenchProposal(new string('a', 64), "base", "candidate", [], [],
+            false, true, AgentDisplayStatus.Pass, "Displayed proposal")
+        {
+            Status = AgentStoredProposalStatus.Pending
+        };
+        Assert.Equal("This action is unavailable.", (await host.Coordinator.AcceptAsync(snapshot, proposal)).Message);
         Assert.Equal("This action is unavailable.", await host.Coordinator.RollbackAsync(snapshot, historicalRevision));
         Assert.Equal("This action is unavailable.", await host.Coordinator.CompareAsync(snapshot, historicalRevision));
         Assert.Equal(1, host.InvocationCount);

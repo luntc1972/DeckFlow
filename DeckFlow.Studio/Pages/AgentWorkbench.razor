@@ -201,20 +201,16 @@ else if (RenderedRun is { } snapshot)
     <div class="stage-actions" role="region" aria-label="Stage actions">
         @if (proposal is not null)
         {
-            // The coordinator can only dispatch a decision to its single stored proposal.
-            var targetsStoredProposal = snapshot.IsPreview
-                || (TargetsStoredProposal(snapshot, proposal) && AgentPreviewId.TryParse(proposal.PreviewId, out _));
             var pending = proposal.Status == AgentStoredProposalStatus.Pending;
-            var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, limit,
-                targetsStoredProposal ? null : WrongDecisionTarget);
+            var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, limit);
             <ProposalActions @key="proposal.PreviewId"
                              Accept="(accept.Visible, accept.Enabled, accept.Block?.Sentence, accept.Block?.Links)"
                              Reject="(reject.Visible, reject.Enabled, reject.Block?.Sentence)"
                              Compare="@(pending ? Availability(snapshot, compare, limit, proposal.CandidateRevisionId) : default)"
                              Explanation="(pending, false)" ExplanationReason="@unavailable"
                              Observe="@(pending ? Availability(snapshot, AgentWorkbenchOperation.Observe, limit) : default)"
-                             OnAccept="() => DecideAsync(snapshot, proposal, token => Coordinator.AcceptAsync(snapshot, token))"
-                             OnReject="reason => DecideAsync(snapshot, proposal, token => Coordinator.RejectAsync(snapshot, reason, token))"
+                             OnAccept="() => DecideAsync(snapshot, proposal, token => Coordinator.AcceptAsync(snapshot, proposal, token))"
+                             OnReject="reason => DecideAsync(snapshot, proposal, token => Coordinator.RejectAsync(snapshot, proposal, reason, token))"
                              CompareLimitReason="@OperationReason(compare)"
                              ObserveLimitReason="@OperationReason(AgentWorkbenchOperation.Observe)"
                              DisabledReason="@(snapshot.IsPreview ? unavailable : "Action unavailable for this proposal.")"

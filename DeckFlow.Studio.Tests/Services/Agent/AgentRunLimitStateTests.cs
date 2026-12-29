@@ -435,7 +435,7 @@ public sealed class AgentRunLimitStateTests
                 context.OperationId, preview, "Previewed changes.", Assert.IsType<AgentRunStatusSummary>(Status)));
         }
 
-        public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentPreviewId previewId,
+        public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentProposalViewToken view,
             AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

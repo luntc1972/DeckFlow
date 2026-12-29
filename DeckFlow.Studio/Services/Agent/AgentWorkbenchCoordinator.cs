@@ -36,7 +36,9 @@ public sealed class AgentWorkbenchCoordinator(
     private readonly ConcurrentDictionary<string, RunSummary> _library = new();
     private readonly ConcurrentDictionary<string, RunView> _runs = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _readGates = new();
-    private readonly ConcurrentDictionary<(string, AgentWorkbenchOperation), PendingOperation> _pending = new();
+    private readonly ConcurrentDictionary<(string, AgentWorkbenchOperation), Lazy<Task<string>>> _pending = new();
+
+    private readonly ConcurrentDictionary<string, PendingDecision> _decisions = new();
 
     private readonly Dictionary<string, AgentCliFailure> _loadFailures = [];
     private long _latestLoad;
@@ -50,7 +52,11 @@ public sealed class AgentWorkbenchCoordinator(
         }
     }
 
-    private sealed record PendingOperation(AgentPreviewId? PreviewId, Lazy<Task<string>> Task);
+    private sealed record PendingDecision(AgentWorkbenchOperation Operation, AgentProposalViewToken View,
+        string? Rationale, Task<AgentWorkbenchResult> Task);
+
+    private const string DecisionInFlight = "Another decision for this run is still running.";
+    private const string InvalidDecisionIdentity = "Studio cannot identify this proposal. Load the run again.";
 
     private sealed record RunView(
         AgentWorkbenchSnapshot Snapshot,
@@ -766,17 +772,32 @@ public sealed class AgentWorkbenchCoordinator(
     /// <param name="operation">The action to check.</param>
     /// <param name="historicalRevision">The selected historical revision identifier for actions that require one.</param>
     public bool IsEnabled(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, string? historicalRevision = null)
-        => !_pending.ContainsKey((snapshot.Run.RunId, operation)) && CanDispatch(snapshot, operation, historicalRevision);
+        => operation is AgentWorkbenchOperation.Apply or AgentWorkbenchOperation.Reject
+            ? IsDecisionEnabled(snapshot, operation, GetLimitState(snapshot))
+            : !_pending.ContainsKey((snapshot.Run.RunId, operation)) && CanDispatch(snapshot, operation, historicalRevision);
 
     internal bool IsEnabledForRender(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation,
         AgentRunLimitState? limit, string? historicalRevision = null) =>
-        !_pending.ContainsKey((snapshot.Run.RunId, operation))
-        && CanDispatch(snapshot, operation, historicalRevision, _runs.GetValueOrDefault(snapshot.Run.RunId), limit);
+        operation is AgentWorkbenchOperation.Apply or AgentWorkbenchOperation.Reject
+            ? IsDecisionEnabled(snapshot, operation, limit)
+            : !_pending.ContainsKey((snapshot.Run.RunId, operation))
+                && CanDispatch(snapshot, operation, historicalRevision, _runs.GetValueOrDefault(snapshot.Run.RunId), limit);
+
+    private bool IsDecisionEnabled(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation, AgentRunLimitState? limit) =>
+        snapshot.Proposals?.Any(proposal =>
+        {
+            if (proposal is null)
+            {
+                return false;
+            }
+
+            var (accept, reject) = GetDecisionAvailability(snapshot, proposal, limit);
+            return operation == AgentWorkbenchOperation.Apply ? accept.Enabled : reject.Enabled;
+        }) == true;
 
     internal ((bool Visible, AgentAcceptBlock? Block, bool Enabled) Accept,
         (bool Visible, AgentAcceptBlock? Block, bool Enabled) Reject) GetDecisionAvailability(
-        AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal, AgentRunLimitState? limit,
-        string? targetReason)
+        AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal, AgentRunLimitState? limit)
     {
         if (snapshot.Run.Mode == AgentMode.Analyze || proposal.Status != AgentStoredProposalStatus.Pending)
         {
@@ -794,7 +815,7 @@ public sealed class AgentWorkbenchCoordinator(
 
         var runId = snapshot.Run.RunId;
         var view = _runs.GetValueOrDefault(runId);
-        var inFlight = _pending.ContainsKey((runId, apply)) || _pending.ContainsKey((runId, reject));
+        var inFlight = _decisions.ContainsKey(runId);
         var acceptBlock = acceptVisible
             ? proposal.EvaluationCountsBlock ?? RunBlock(apply) ?? proposal.AcceptancePolicyBlock
             : null;
@@ -804,15 +825,23 @@ public sealed class AgentWorkbenchCoordinator(
 
         AgentAcceptBlock? RunBlock(AgentWorkbenchOperation operation)
         {
-            var reason = (limit?.RunState == AgentWorkbenchRunState.Finalized ? "This run is already finished." : limit?.GetReason(operation))
-                ?? (snapshot.IsPreview ? "Not connected to the agent" : GetOperationUnavailableReason(snapshot, operation, limit))
-                ?? (view is not { Status: not null } || limit is null || view.Snapshot.CurrentRevisionId != snapshot.CurrentRevisionId
-                    ? "The run changed or is not loaded. Refresh the page data." : null)
-                ?? (inFlight ? "Another decision for this run is still running." : null)
-                ?? targetReason;
+            var reason = DecisionRunBlock(snapshot, operation, view, limit)
+                ?? (inFlight ? DecisionInFlight : null)
+                ?? (GetViewToken(snapshot, proposal) is null ? InvalidDecisionIdentity : null);
             return reason is null ? null : new(reason, []);
         }
     }
+
+    private string? DecisionRunBlock(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation,
+        RunView? view, AgentRunLimitState? limit) =>
+        (limit?.RunState == AgentWorkbenchRunState.Finalized ? "This run is already finished." : limit?.GetReason(operation))
+        ?? (snapshot.IsPreview ? "Not connected to the agent" : GetOperationUnavailableReason(snapshot, operation, limit))
+        ?? (view?.Status is null || limit is null ? "The run changed or is not loaded. Refresh the page data." : null);
+
+    private static AgentProposalViewToken? GetViewToken(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal) =>
+        AgentPreviewId.TryParse(proposal.PreviewId, out var previewId)
+        && Guid.TryParse(snapshot.CurrentRevisionId, out var revisionId) && revisionId != Guid.Empty
+            ? new(previewId, proposal.BlobHash, revisionId) : null;
 
     internal AgentRunLimitState? GetLimitState(AgentWorkbenchSnapshot snapshot) =>
         GetLimitState(snapshot, _runs.GetValueOrDefault(snapshot.Run.RunId));
@@ -856,8 +885,6 @@ public sealed class AgentWorkbenchCoordinator(
             && view.Snapshot.CurrentRevisionId == snapshot.CurrentRevisionId
             && limit?.IsBlocked(operation) == false
             && GetOperationUnavailableReason(snapshot, operation, limit) is null
-            && (operation != AgentWorkbenchOperation.Apply || snapshot.Proposals.Any(proposal => proposal.IsEligible && proposal.Status == AgentStoredProposalStatus.Pending))
-            && (operation != AgentWorkbenchOperation.Reject || snapshot.Proposals.Any(proposal => proposal.Status == AgentStoredProposalStatus.Pending))
             && (operation != AgentWorkbenchOperation.Rollback || IsAncestor(snapshot, historicalRevision))
             && (operation != AgentWorkbenchOperation.CompareRevisions
                 || (historicalRevision != snapshot.CurrentRevisionId
@@ -1018,43 +1045,20 @@ public sealed class AgentWorkbenchCoordinator(
 
     /// <summary>Applies the stored proposal if the run and evaluation allow acceptance.</summary>
     /// <param name="snapshot">The snapshot of the run containing the proposal.</param>
+    /// <param name="proposal">The proposal shown to the owner.</param>
     /// <param name="token">Cancels proposal acceptance.</param>
-    public Task<string> AcceptAsync(AgentWorkbenchSnapshot snapshot, CancellationToken token = default)
-    {
-        var id = DecisionTarget(snapshot);
-        return Dispatch(snapshot, AgentWorkbenchOperation.Apply, null, async (runId, context) =>
-        {
-            var result = await proposals.ApplyAsync(runId, id.GetValueOrDefault(), context, token);
-            await RefreshProposalAsync(snapshot.Run.RunId, id.GetValueOrDefault(), AgentStoredProposalStatus.Applied, result, token);
-            return (result.Message, result.Outcome);
-        }, id);
-    }
+    public Task<AgentWorkbenchResult> AcceptAsync(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal,
+        CancellationToken token = default) =>
+        DispatchDecision(snapshot, proposal, AgentWorkbenchOperation.Apply, null, token);
 
-    /// <summary>Rejects the stored proposal after validating the owner rationale.</summary>
-    /// <param name="snapshot">The snapshot of the run containing the proposal.</param>
+    /// <summary>Rejects the shown proposal after validating the owner rationale.</summary>
+    /// <param name="snapshot">The snapshot shown to the owner.</param>
+    /// <param name="proposal">The proposal shown to the owner.</param>
     /// <param name="rationale">The owner’s reason for rejecting the proposal.</param>
     /// <param name="token">Cancels proposal rejection.</param>
-    public Task<string> RejectAsync(AgentWorkbenchSnapshot snapshot, string rationale, CancellationToken token = default)
-    {
-        var id = DecisionTarget(snapshot);
-        return Dispatch(snapshot, AgentWorkbenchOperation.Reject, null, async (runId, context) =>
-        {
-            var request = new AgentRejectRequest
-            {
-                RunId = runId,
-                PreviewId = id.GetValueOrDefault(),
-                Rationale = rationale
-            };
-            if (request.Validate() is { } error)
-            {
-                return (error, AgentWorkbenchOutcome.MalformedInput);
-            }
-
-            var result = await proposals.RejectAsync(request, context, token);
-            await RefreshProposalAsync(snapshot.Run.RunId, id.GetValueOrDefault(), AgentStoredProposalStatus.Rejected, result, token);
-            return (result.Message, result.Outcome);
-        }, id);
-    }
+    public Task<AgentWorkbenchResult> RejectAsync(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal,
+        string rationale, CancellationToken token = default) =>
+        DispatchDecision(snapshot, proposal, AgentWorkbenchOperation.Reject, rationale, token);
 
     /// <summary>Requests a rollback from the current revision to the selected historical revision.</summary>
     /// <param name="snapshot">The snapshot containing the expected current revision.</param>
@@ -1366,25 +1370,119 @@ public sealed class AgentWorkbenchCoordinator(
             }
         });
 
-    private static AgentPreviewId? DecisionTarget(AgentWorkbenchSnapshot? snapshot) =>
-        snapshot?.Proposals is [{ Status: AgentStoredProposalStatus.Pending, PreviewId: var value }]
-        && AgentPreviewId.TryParse(value, out var id) ? id : null;
+    private Task<AgentWorkbenchResult> DispatchDecision(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal,
+        AgentWorkbenchOperation operation, string? rationale, CancellationToken token)
+    {
+        const string unavailable = "This action is unavailable.";
+        var key = snapshot.Run.RunId;
+        var shown = GetViewToken(snapshot, proposal);
+        if (_decisions.TryGetValue(key, out var pending))
+        {
+            return PendingTask(pending);
+        }
+
+        var view = _runs.GetValueOrDefault(key);
+        var limit = GetLimitState(snapshot, view);
+        var isAccept = operation == AgentWorkbenchOperation.Apply;
+        if (snapshot.Run.Mode == AgentMode.Analyze || !IsVisible(snapshot, operation)
+            || DecisionRunBlock(snapshot, operation, view, limit) is not null
+            || proposal.Status != AgentStoredProposalStatus.Pending
+            || (isAccept && (proposal.EvaluationCountsBlock is not null || proposal.AcceptancePolicyBlock is not null)))
+        {
+            return Task.FromResult(snapshot.IsPreview
+                ? AgentWorkbenchResult.NotConnected(Guid.Empty, AgentWorkbenchMessages.NotConnected)
+                : AgentWorkbenchResult.Rejected(Guid.Empty, unavailable, null));
+        }
+
+        if (shown is null)
+        {
+            return Task.FromResult(AgentWorkbenchResult.MalformedInput(Guid.Empty, InvalidDecisionIdentity));
+        }
+
+        var runId = Guid.Parse(key);
+        var request = isAccept ? null : new AgentRejectRequest { RunId = runId, View = shown, Rationale = rationale! };
+        if (request?.Validate() is { } error)
+        {
+            return Task.FromResult(AgentWorkbenchResult.MalformedInput(Guid.Empty, error));
+        }
+
+        var completion = new TaskCompletionSource<AgentWorkbenchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var candidate = new PendingDecision(operation, shown, rationale, completion.Task);
+        var winner = _decisions.GetOrAdd(key, candidate);
+        if (ReferenceEquals(winner, candidate))
+        {
+            _ = CompleteAsync(shown);
+        }
+
+        return PendingTask(winner);
+
+        Task<AgentWorkbenchResult> PendingTask(PendingDecision decision) =>
+            decision.Operation == operation && decision.View == shown && decision.Rationale == rationale
+                ? decision.Task
+                : Task.FromResult(AgentWorkbenchResult.Rejected(Guid.Empty, DecisionInFlight, null));
+
+        async Task CompleteAsync(AgentProposalViewToken decisionView)
+        {
+            try
+            {
+                completion.SetResult(await ExecuteAsync(decisionView));
+            }
+            catch (Exception exception)
+            {
+                completion.SetException(exception);
+            }
+        }
+
+        async Task<AgentWorkbenchResult> ExecuteAsync(AgentProposalViewToken decisionView)
+        {
+            var entry = new AgentActivityEntry { Operation = AgentDisplayText.Format(operation), State = "Running", Time = timeProvider.GetUtcNow() };
+            var context = OwnerContext();
+            try
+            {
+                RecordActivity(key, entry);
+                token.ThrowIfCancellationRequested();
+                var result = request is null
+                    ? await proposals.ApplyAsync(runId, decisionView, context, token)
+                    : await proposals.RejectAsync(request, context, token);
+                await RefreshProposalAsync(key, decisionView.PreviewId,
+                    isAccept ? AgentStoredProposalStatus.Applied : AgentStoredProposalStatus.Rejected, result, token);
+                RecordActivity(key, entry with { State = ActivityState(result.Outcome), Outcome = result.Message }, entry);
+                return result;
+            }
+            catch (OperationCanceledException)
+            {
+                var result = AgentWorkbenchResult.Cancelled(context.OperationId, "The operation was cancelled.");
+                RecordActivity(key, entry with { State = "Cancelled", Outcome = result.Message }, entry);
+                return result;
+            }
+            catch
+            {
+                RecordActivity(key, entry with { State = "Failed" }, entry);
+                throw;
+            }
+            finally
+            {
+                _decisions.TryRemove(key, out _);
+            }
+        }
+    }
+
+    private static string ActivityState(AgentWorkbenchOutcome outcome) => outcome switch
+    {
+        AgentWorkbenchOutcome.Succeeded => "Completed",
+        AgentWorkbenchOutcome.Cancelled => "Cancelled",
+        AgentWorkbenchOutcome.TimedOut => "Timed out",
+        _ => "Failed"
+    };
 
     private Task<string> Dispatch(AgentWorkbenchSnapshot snapshot, AgentWorkbenchOperation operation,
-        string? historicalRevision, Func<Guid, AgentWorkbenchOperationContext, Task<(string Message, AgentWorkbenchOutcome Outcome)>> execute,
-        AgentPreviewId? previewId = null)
+        string? historicalRevision, Func<Guid, AgentWorkbenchOperationContext, Task<(string Message, AgentWorkbenchOutcome Outcome)>> execute)
     {
         const string unavailable = "This action is unavailable.";
         var key = (snapshot.Run.RunId, operation);
-        var isDecision = operation is AgentWorkbenchOperation.Apply or AgentWorkbenchOperation.Reject;
-        if (!MatchesDecisionTarget())
-        {
-            return Task.FromResult(unavailable);
-        }
-
         if (_pending.TryGetValue(key, out var pending))
         {
-            return PendingTask(pending);
+            return pending.Value;
         }
 
         if (!CanDispatch(snapshot, operation, historicalRevision))
@@ -1392,14 +1490,7 @@ public sealed class AgentWorkbenchCoordinator(
             return Task.FromResult(snapshot.IsPreview ? AgentWorkbenchMessages.NotConnected : unavailable);
         }
 
-        return PendingTask(_pending.GetOrAdd(key, _ => new(previewId, new Lazy<Task<string>>(ExecuteAsync))));
-
-        bool MatchesDecisionTarget() =>
-            !isDecision || (previewId is not null && DecisionTarget(GetSnapshot(key.Item1)) == previewId);
-
-        Task<string> PendingTask(PendingOperation pendingOperation) =>
-            pendingOperation.PreviewId == previewId
-                ? pendingOperation.Task.Value : Task.FromResult(unavailable);
+        return _pending.GetOrAdd(key, _ => new Lazy<Task<string>>(ExecuteAsync)).Value;
 
         async Task<string> ExecuteAsync()
         {
@@ -1407,20 +1498,8 @@ public sealed class AgentWorkbenchCoordinator(
             RecordActivity(key.Item1, entry);
             try
             {
-                if (!MatchesDecisionTarget())
-                {
-                    RecordActivity(key.Item1, entry with { State = "Failed", Outcome = unavailable }, entry);
-                    return unavailable;
-                }
-
                 var (message, outcome) = await execute(Guid.Parse(snapshot.Run.RunId), OwnerContext());
-                var state = outcome switch
-                {
-                    AgentWorkbenchOutcome.Succeeded => "Completed",
-                    AgentWorkbenchOutcome.Cancelled => "Cancelled",
-                    AgentWorkbenchOutcome.TimedOut => "Timed out",
-                    _ => "Failed"
-                };
+                var state = ActivityState(outcome);
                 RecordActivity(key.Item1, entry with { State = state, Outcome = message }, entry);
                 return message;
             }

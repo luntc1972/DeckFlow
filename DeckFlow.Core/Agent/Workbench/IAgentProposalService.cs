@@ -13,10 +13,10 @@ public interface IAgentProposalService
     /// A green badge is not authorization. Apply can still return StaleRevision, RevisionRejected,
     /// RevisionEvidenceMissing, or RevisionExplorationOnly.
     /// </remarks>
-    Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentPreviewId previewId,
+    Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentProposalViewToken view,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default);
 
-    /// <summary>Records a rejection using free <c>agent reject</c> (design C).</summary>
+    /// <summary>Records a rejection of the shown proposal using free <c>agent reject</c> (design C).</summary>
     /// <remarks>Validate and pass the raw rationale unchanged, including leading and trailing whitespace.</remarks>
     Task<AgentWorkbenchResult> RejectAsync(AgentRejectRequest request,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default);

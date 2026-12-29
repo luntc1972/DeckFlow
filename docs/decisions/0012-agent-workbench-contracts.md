@@ -12,6 +12,8 @@ Keep all file paths inside the adapter. Initialization carries the reviewed spec
 
 OperationId is a correlation ID and an in-flight de-duplication key for the UI and adapter. The run store has no knowledge of it. Preview replay uses the change-set hash. If an adapter offers idempotency, it must persist the recorded result by OperationId and return it for a known ID without invoking the command again. After a failed or lost call, reconcile through GetStatusAsync before retrying. A retry may charge under CLI and store rules regardless of OperationId.
 
+The view token carries the preview ID, the preview content hash when available, and the current revision ID shown to the owner. The adapter refuses Accept or Reject if the run no longer matches the token. The run store enforces one decision per proposal under its lock. The view token is not a security boundary. Every implementation that dispatches decisions must check the token before dispatch. An implementation that dispatches nothing only takes it as a parameter.
+
 ## Adapter wiring
 
 - Invoke a known CLI executable with typed arguments and no shell. Validate caller, IDs, and operation-specific input at the adapter boundary. Supply a URL as the draft deck argument and inline decklist text through stdin with `--deck -`. Own draft output, init inputs, and authorization files.
@@ -29,7 +31,7 @@ OperationId is a correlation ID and an in-flight de-duplication key for the UI a
 
 ## Wiring acceptance tests
 
-- Confirm a stored preview replay reserves no additional Proposal. Confirm goal-measurement retry can reserve an Observation. If the adapter implements OperationId idempotency, confirm a known ID returns the recorded result without invoking the command again.
+- Confirm a stored preview replay reserves no additional Proposal in `AgentCommandTests.Preview_StoredReplay_ReservesNoAdditionalProposal`. Confirm goal-measurement retry can reserve an Observation. If the adapter implements OperationId idempotency, confirm a known ID returns the recorded result without invoking the command again.
 - Verify exhaustion behavior per counter and deadline, including finish after exhaustion.
 - Verify reconnect and cancellation against an existing conversation job. Reloading must not start a second job.
 - Verify finish can select an ancestor while the current revision differs.

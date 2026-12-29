@@ -9,7 +9,7 @@ internal sealed class NotConnectedAgentProposalService : IAgentProposalService
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(AgentWorkbenchResult<AgentProposalPreview>.NotConnected(context.OperationId, AgentWorkbenchMessages.NotConnected));
 
-    public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentPreviewId previewId,
+    public Task<AgentWorkbenchResult> ApplyAsync(Guid runId, AgentProposalViewToken view,
         AgentWorkbenchOperationContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(AgentWorkbenchResult.NotConnected(context.OperationId, AgentWorkbenchMessages.NotConnected));
 

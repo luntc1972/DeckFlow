@@ -904,6 +904,24 @@ public sealed partial class AgentCommandTests
 
     /// <summary>Retries omitted measurement on a cached preview after spending the last Proposal.</summary>
     [Fact]
+    public async Task Preview_StoredReplay_ReservesNoAdditionalProposal()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        var change = Change(run.InitialId, removes: [Card(Cut)]);
+        var first = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+        var afterFirst = run.State;
+        Assert.Equal(1, afterFirst.GetChargedCost().Proposals);
+
+        var replay = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+
+        Assert.Equal(Text(first, "previewId"), Text(replay, "previewId"));
+        var afterReplay = run.State;
+        Assert.Equal(afterFirst.GetChargedCost().Proposals, afterReplay.GetChargedCost().Proposals);
+        Assert.Equal(afterFirst.Reservations.Count, afterReplay.Reservations.Count);
+    }
+
+    [Fact]
     public async Task Preview_ReplayAfterLastProposal_Remeasures()
     {
         var producer = new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true };

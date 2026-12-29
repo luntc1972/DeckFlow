@@ -1182,7 +1182,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         {
             ApplyOverride = async (_, id, context, _) =>
             {
-                Assert.Equal(proposal.Id, id.Value);
+                Assert.Equal(proposal.Id, id.PreviewId.Value);
                 run.Apply(proposal);
                 stored.SetResult();
                 await release.Task;

@@ -22,7 +22,7 @@ public sealed class AgentWorkbenchValidationTests
     public void RejectValidatesRawRationaleWithoutTrimming()
     {
         Assert.True(AgentPreviewId.TryParse(new string('a', 64), out var previewId));
-        var request = new AgentRejectRequest { RunId = Guid.NewGuid(), PreviewId = previewId, Rationale = string.Empty };
+        var request = new AgentRejectRequest { RunId = Guid.NewGuid(), View = new(previewId, null, Guid.NewGuid()), Rationale = string.Empty };
 
         Assert.NotNull(request.Validate());
         Assert.NotNull((request with { Rationale = new string(' ', 2048) }).Validate());
@@ -34,7 +34,21 @@ public sealed class AgentWorkbenchValidationTests
         Assert.StartsWith(" ", valid.Rationale);
         Assert.EndsWith("\t", valid.Rationale);
         Assert.NotNull((valid with { RunId = Guid.Empty }).Validate());
-        Assert.NotNull((valid with { PreviewId = default }).Validate());
+    }
+
+    [Fact]
+    public void RejectRequest_ViewWithoutPreviewOrRevision_IsInvalid()
+    {
+        Assert.True(AgentPreviewId.TryParse(new string('a', 64), out var previewId));
+        var request = new AgentRejectRequest
+        {
+            RunId = Guid.NewGuid(),
+            View = new(previewId, null, Guid.NewGuid()),
+            Rationale = "Declined."
+        };
+        Assert.Null(request.Validate());
+        Assert.NotNull((request with { View = request.View with { PreviewId = default } }).Validate());
+        Assert.NotNull((request with { View = request.View with { CurrentRevisionId = Guid.Empty } }).Validate());
     }
 
     [Fact]

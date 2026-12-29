@@ -182,8 +182,9 @@ public sealed class AgentProposalReviewTests : BunitContext
         var proposal = Store(run, Second);
         var agent = Connect(run);
         using var page = OpenReview(run.RunId);
-        agent.ApplyOverride = (_, id, context, _) =>
+        agent.ApplyOverride = (_, view, context, _) =>
         {
+            var id = view.PreviewId;
             Assert.Equal(proposal.Id, id.Value);
             Assert.Equal(AgentErrorCode.DeadlineExpired, RefuseApply(run, proposal));
             return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Refused"));
@@ -243,8 +244,8 @@ public sealed class AgentProposalReviewTests : BunitContext
             return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Decided"));
         }
 
-        agent.ApplyOverride = (_, id, context, _) => Decide(id, context);
-        agent.RejectOverride = (request, context, _) => Decide(request.PreviewId, context);
+        agent.ApplyOverride = (_, view, context, _) => Decide(view.PreviewId, context);
+        agent.RejectOverride = (request, context, _) => Decide(request.View.PreviewId, context);
 
         if (apply)
         {
@@ -588,15 +589,16 @@ public sealed class AgentProposalReviewTests : BunitContext
         using var run = CreateRun();
         var proposal = Store(run, Second);
         var agent = Connect(run);
-        agent.ApplyOverride = (_, id, context, _) =>
+        agent.ApplyOverride = (_, view, context, _) =>
         {
+            var id = view.PreviewId;
             Assert.Equal(proposal.Id, id.Value);
             Assert.Equal(AgentErrorCode.DeadlineExpired, RefuseApply(run, proposal));
             return Task.FromResult(AgentWorkbenchResult.ExecutionFailure(context.OperationId, "Refused"));
         };
         agent.RejectOverride = (request, context, _) =>
         {
-            Assert.Equal(proposal.Id, request.PreviewId.Value);
+            Assert.Equal(proposal.Id, request.View.PreviewId.Value);
             run.Reject(proposal.Id, request.Rationale);
             return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, "Rejected"));
         };
@@ -956,7 +958,7 @@ public sealed class AgentProposalReviewTests : BunitContext
     private const string DeadlineReason = "The deadline passed at 00:00.";
     private const string FinishedReason = "This run is already finished.";
     private const string SampleReason = "Not connected to the agent";
-    private const string TargetReason = "This proposal is not the current decision target.";
+    private const string IdentityReason = "Studio cannot identify this proposal. Load the run again.";
     private const string ChangedReason = "The run changed or is not loaded. Refresh the page data.";
     private const string InFlightReason = "Another decision for this run is still running.";
     private const string EvaluationReason = "Review required";
@@ -1251,7 +1253,7 @@ public sealed class AgentProposalReviewTests : BunitContext
         Assert.NotNull(loaded);
         var snapshot = loaded with { Run = loaded.Run with { Mode = mode } };
         var proposal = Assert.Single(snapshot.Proposals);
-        var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, Coordinator.GetLimitState(snapshot), null);
+        var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, Coordinator.GetLimitState(snapshot));
 
         Assert.Equal(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply, null), accept.Enabled);
         Assert.Equal(mode != AgentMode.Analyze && Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Reject, null),
@@ -1274,12 +1276,17 @@ public sealed class AgentProposalReviewTests : BunitContext
         Assert.True(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Apply));
         Assert.True(Coordinator.IsEnabled(snapshot, AgentWorkbenchOperation.Reject));
         var proposal = Assert.Single(snapshot.Proposals);
-        var invalid = snapshot with { Proposals = [proposal with { PreviewId = "invalid preview id" }] };
+        var invalidProposal = proposal with { PreviewId = "invalid preview id" };
+        var invalid = snapshot with { Proposals = [invalidProposal] };
         agent.ApplyOverride = (_, _, _, _) => throw new InvalidOperationException("The proposal service received an invalid Apply.");
         agent.RejectOverride = (_, _, _) => throw new InvalidOperationException("The proposal service received an invalid Reject.");
 
-        Assert.Equal("This action is unavailable.", await Coordinator.AcceptAsync(invalid));
-        Assert.Equal("This action is unavailable.", await Coordinator.RejectAsync(invalid, "Review required"));
+        var accept = await Coordinator.AcceptAsync(invalid, invalidProposal);
+        var reject = await Coordinator.RejectAsync(invalid, invalidProposal, "Review required");
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, accept.Outcome);
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, reject.Outcome);
+        Assert.Equal(IdentityReason, accept.Message);
+        Assert.Equal(IdentityReason, reject.Message);
     }
 
     /// <summary>Explains incomplete evaluations and rejected evaluations without a reason.</summary>
@@ -1298,17 +1305,30 @@ public sealed class AgentProposalReviewTests : BunitContext
         AssertDecisionHints(page, reason, null);
     }
 
-    /// <summary>Shares one explanation when the decision target guard blocks both controls.</summary>
+    /// <summary>Scopes a rejection draft to the open proposal.</summary>
     [Fact]
-    public void Decision_NotTheStoredTarget_ShowsWrongTargetReason()
+    public async Task RejectReason_TypedForOneProposal_IsNotCarriedToAnother()
     {
         using var run = CreateRun();
-        Store(run, Second);
-        Store(run, Third);
-        using var page = Open(run);
+        var first = Store(run, Second);
+        var second = Store(run, Third);
+        var agent = Connect(run);
+        using var page = RenderRun(run);
 
-        var line = AssertDecisionHint(page, ".decision-accept", TargetReason);
-        Assert.Equal(line.Id, AssertDecisionHint(page, ".decision-reject", TargetReason).Id);
+        await page.InvokeAsync(() => page.Find($".proposal-entry[data-preview-id='{first.Id}']").Click());
+        await ClickDecisionAsync(page, ".decision-reject");
+        await page.InvokeAsync(() => page.Find("input[required]").Input("Reason for the first proposal."));
+
+        await page.InvokeAsync(() => page.Find($".proposal-entry[data-preview-id='{second.Id}']").Click());
+        await ClickDecisionAsync(page, ".decision-reject");
+        Assert.Equal(string.Empty, page.Find("input[required]").GetAttribute("value") ?? string.Empty);
+        Assert.Empty(agent.RejectRequests);
+
+        await page.InvokeAsync(() => page.Find("input[required]").Input(OwnerReason));
+        await ClickDecisionAsync(page, ".decision-reject");
+        var request = Assert.Single(agent.RejectRequests);
+        Assert.Equal(second.Id, request.View.PreviewId.Value);
+        Assert.Equal(OwnerReason, request.Rationale);
     }
 
     /// <summary>Blocks both decisions until the current apply completes.</summary>
@@ -1321,7 +1341,7 @@ public sealed class AgentProposalReviewTests : BunitContext
 
     /// <summary>Reports the in-flight decision before reporting an invalid target.</summary>
     [Fact]
-    public Task Decision_InFlightAndWrongTarget_ShowsInFlightReason() => AssertInFlightAsync(wrongTarget: true);
+    public Task Decision_InFlightAndInvalidIdentity_ShowsInFlightReason() => AssertInFlightAsync(invalidIdentity: true);
 
     /// <summary>Checks the first visible reason for each condition in the availability rule.</summary>
     [Theory]
@@ -1332,9 +1352,8 @@ public sealed class AgentProposalReviewTests : BunitContext
     [InlineData("sample", SampleReason, SampleReason)]
     [InlineData("disconnected", AgentWorkbenchMessages.AgentSessionOnly, AgentWorkbenchMessages.AgentSessionOnly)]
     [InlineData("unloaded", ChangedReason, ChangedReason)]
-    [InlineData("revision", ChangedReason, ChangedReason)]
     [InlineData("in flight", InFlightReason, InFlightReason)]
-    [InlineData("target", TargetReason, TargetReason)]
+    [InlineData("identity", IdentityReason, IdentityReason)]
     [InlineData("stale", "This proposal was made against {0}. The run is now at {1}.", null)]
     [InlineData("evaluation", EvaluationReason, null)]
     public async Task Accept_EveryDisabledState_HasExactlyOneVisibleReason(string scenario, string? accept, string? reject)
@@ -1363,14 +1382,8 @@ public sealed class AgentProposalReviewTests : BunitContext
                 runId = run.RunId;
                 break;
             case "disconnected":
-            case "target":
                 Store(run, Second);
-                if (scenario == "target")
-                {
-                    Store(run, Third);
-                }
-
-                Connect(run, connected: scenario == "target");
+                Connect(run, connected: false);
                 runId = run.RunId;
                 break;
             default:
@@ -1392,13 +1405,13 @@ public sealed class AgentProposalReviewTests : BunitContext
 
         using var page = OpenReview(runId);
         var snapshot = Coordinator.GetSnapshot(runId)!;
-        if (scenario is "unloaded" or "revision")
+        if (scenario is "unloaded" or "identity")
         {
             var shown = scenario == "unloaded"
                 ? snapshot with { Run = snapshot.Run with { RunId = Guid.NewGuid().ToString() } }
-                : snapshot with { CurrentRevisionId = Guid.NewGuid().ToString() };
+                : snapshot with { CurrentRevisionId = "invalid" };
             var (acceptance, rejection) = Coordinator.GetDecisionAvailability(shown, OpenCard(page),
-                Coordinator.GetLimitState(shown), null);
+                Coordinator.GetLimitState(shown));
             using var actions = Render<ProposalActions>(parameters => parameters
                 .Add(component => component.Accept, (acceptance.Visible, acceptance.Enabled, acceptance.Block?.Sentence, acceptance.Block?.Links))
                 .Add(component => component.Reject, (rejection.Visible, rejection.Enabled, rejection.Block?.Sentence)));
@@ -1472,8 +1485,9 @@ public sealed class AgentProposalReviewTests : BunitContext
         var proposal = Store(run, Second);
         var agent = Connect(run);
         var calls = 0;
-        agent.ApplyOverride = (_, preview, context, _) =>
+        agent.ApplyOverride = (_, view, context, _) =>
         {
+            var preview = view.PreviewId;
             Assert.Equal(proposal.Id, preview.Value);
             calls++;
             run.Apply(proposal);
@@ -1489,7 +1503,7 @@ public sealed class AgentProposalReviewTests : BunitContext
         Assert.Empty(page.FindAll(".decision-accept"));
     }
 
-    private async Task AssertInFlightAsync(bool reject = false, bool wrongTarget = false)
+    private async Task AssertInFlightAsync(bool reject = false, bool invalidIdentity = false)
     {
         using var run = CreateRun();
         Store(run, Second);
@@ -1514,12 +1528,13 @@ public sealed class AgentProposalReviewTests : BunitContext
             await page.InvokeAsync(() =>
             {
                 AssertDecisionHints(page, InFlightReason, InFlightReason);
-                if (wrongTarget)
+                if (invalidIdentity)
                 {
                     var snapshot = Snapshot(run);
                     var proposal = Assert.Single(snapshot.Proposals);
-                    var (accept, rejection) = Coordinator.GetDecisionAvailability(snapshot, proposal,
-                        Coordinator.GetLimitState(snapshot), TargetReason);
+                    var invalid = proposal with { PreviewId = "invalid" };
+                    var (accept, rejection) = Coordinator.GetDecisionAvailability(snapshot, invalid,
+                        Coordinator.GetLimitState(snapshot));
                     Assert.Equal(InFlightReason, accept.Block?.Sentence);
                     Assert.Equal(InFlightReason, rejection.Block?.Sentence);
                 }

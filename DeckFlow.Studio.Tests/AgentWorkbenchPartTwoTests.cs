@@ -163,7 +163,7 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
         var coordinator = Services.GetRequiredService<AgentWorkbenchCoordinator>();
         var snapshot = coordinator.GetSnapshot(run.RunId)!;
         var proposal = Assert.Single(snapshot.Proposals) with { IsEligible = true };
-        var (accept, reject) = coordinator.GetDecisionAvailability(snapshot, proposal, coordinator.GetLimitState(snapshot), null);
+        var (accept, reject) = coordinator.GetDecisionAvailability(snapshot, proposal, coordinator.GetLimitState(snapshot));
         Assert.False(accept.Visible);
         Assert.False(accept.Enabled);
         Assert.False(reject.Visible);

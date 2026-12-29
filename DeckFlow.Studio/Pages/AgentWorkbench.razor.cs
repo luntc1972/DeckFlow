@@ -1695,14 +1695,11 @@ public sealed partial class AgentWorkbench
         return handled;
     }
 
-    private const string WrongDecisionTarget = "This proposal is not the current decision target.";
-
     private async Task DecideAsync(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal,
-        Func<CancellationToken, Task<string>> operation)
+        Func<CancellationToken, Task<AgentWorkbenchResult>> operation)
     {
         var version = _loadVersion;
-        await ShowResultAsync(token => TargetsStoredProposal(snapshot, proposal)
-            ? operation(token) : Task.FromResult(WrongDecisionTarget));
+        await ShowResultAsync(async token => (await operation(token)).Message);
 
         if (version == _loadVersion && _agentView == AgentView.Proposal && _snapshot is { } updated
             && (SelectedProposal(updated) is not { } selected || selected.PreviewId != proposal.PreviewId
@@ -1712,21 +1709,15 @@ public sealed partial class AgentWorkbench
         }
     }
 
-    private bool TargetsStoredProposal(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal) =>
-        snapshot.Proposals is [{ PreviewId: var shownId, Status: AgentStoredProposalStatus.Pending }]
-        && shownId == proposal.PreviewId
-        && Coordinator.GetSnapshot(snapshot.Run.RunId)?.Proposals is [{ PreviewId: var targetId, Status: AgentStoredProposalStatus.Pending }]
-        && targetId == shownId;
-
     private bool CanShowDecisionControls(AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal)
     {
-        var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, null, null);
+        var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, null);
         return accept.Visible || reject.Visible;
     }
 
     private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot) =>
-        snapshot.Proposals.FirstOrDefault(proposal => proposal is not null && proposal.PreviewId == _proposalId)
-        ?? snapshot.Proposals.FirstOrDefault(proposal => proposal is { IsInRound: true });
+        snapshot.Proposals?.FirstOrDefault(proposal => proposal is not null && proposal.PreviewId == _proposalId)
+        ?? snapshot.Proposals?.FirstOrDefault(proposal => proposal is { IsInRound: true });
 
     private void SelectProposal(string id)
     {
