@@ -5,10 +5,13 @@ import { runInNewContext } from "node:vm";
 
 const script = readFileSync(new URL("../../DeckFlow.Studio/wwwroot/js/studio-visibility.js", import.meta.url), "utf8");
 
-function createBrowser(hidden = false) {
+function createBrowser(hidden = false, elements = new Map()) {
     const listeners = new Set();
     const document = {
         hidden,
+        getElementById(id) {
+            return elements.get(id) ?? null;
+        },
         addEventListener(type, listener) {
             assert.equal(type, "visibilitychange");
             listeners.add(listener);
@@ -48,6 +51,28 @@ function createPage(canDeliver = () => true, disconnectedReport = () => Promise.
         }
     };
 }
+
+test("focusRow_focuses_only_the_matching_element_and_allows_scrolling", () => {
+    const focusCalls = [];
+    const browser = createBrowser(false, new Map([
+        ["target", { focus: ({ preventScroll }) => focusCalls.push(["target", preventScroll]) }],
+        ["other", { focus: ({ preventScroll }) => focusCalls.push(["other", preventScroll]) }]
+    ]));
+
+    browser.visibility.focusRow("target");
+
+    assert.deepEqual(focusCalls, [["target", false]]);
+});
+
+test("focusRow_with_missing_element_does_not_focus_anything", () => {
+    const focusCalls = [];
+    const browser = createBrowser(false, new Map([
+        ["other", { focus: () => focusCalls.push("other") }]
+    ]));
+
+    assert.doesNotThrow(() => browser.visibility.focusRow("missing"));
+    assert.deepEqual(focusCalls, []);
+});
 
 test("watch_reports_present_value_once", () => {
     for (const hidden of [true, false]) {

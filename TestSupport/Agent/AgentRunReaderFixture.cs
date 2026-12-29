@@ -188,17 +188,6 @@ internal sealed class AgentRunReaderFixture : IDisposable
         });
     }
 
-    internal void ReplacePreviewId(string previewId, string replacement)
-    {
-        RewriteStatePayload(payload =>
-        {
-            var previews = payload["revisionPreviews"]!.AsObject();
-            var hash = previews[previewId]!.GetValue<string>();
-            previews.Remove(previewId);
-            previews[replacement] = hash;
-        });
-    }
-
     private void RewriteStatePayload(Action<System.Text.Json.Nodes.JsonNode> rewrite)
     {
         var path = Path.Combine(RunDirectory, AgentRunStore.StateFileName);

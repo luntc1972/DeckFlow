@@ -1063,6 +1063,33 @@ public sealed class AgentProposalReviewTests : BunitContext
             Assert.IsType<string>(Assert.Single(invocation.Arguments))));
     }
 
+    /// <summary>Skips row focus when a count link is activated with a modifier or non-left button.</summary>
+    [Theory]
+    [InlineData(true, false, false, false, 0)]
+    [InlineData(false, true, false, false, 0)]
+    [InlineData(false, false, true, false, 0)]
+    [InlineData(false, false, false, true, 0)]
+    [InlineData(false, false, false, false, 1)]
+    public async Task Accept_BlockLinkModifiedClick_DoesNotRequestRowFocus(
+        bool ctrlKey, bool shiftKey, bool altKey, bool metaKey, int button)
+    {
+        using var run = CreateRun();
+        var agent = await SeedReviewAsync(run, ReviewEvaluation(AgentEvaluationGateStatus.Failed, unknownGoal: true));
+        using var page = OpenReview(agent.RunId.ToString());
+        var link = page.Find(".stage-actions .disabled-control-hint a");
+
+        await page.InvokeAsync(() => link.ClickAsync(new MouseEventArgs
+        {
+            CtrlKey = ctrlKey,
+            ShiftKey = shiftKey,
+            AltKey = altKey,
+            MetaKey = metaKey,
+            Button = button
+        }));
+
+        Assert.Empty(JSInterop.Invocations["studioVisibility.focusRow"]);
+    }
+
     /// <summary>Uses plural wording and links to the first row of each kind.</summary>
     [Fact]
     public async Task Accept_RepeatedEvaluationBlocks_PluralizesCountsAndLinksToFirstRows()
