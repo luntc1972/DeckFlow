@@ -10,6 +10,9 @@ internal sealed class AgentProposalService(
     IAgentCliRunner runner,
     AgentCliFailureRecorder failureRecorder) : IAgentProposalService, IAgentOperationSupport
 {
+    internal const string UnconfirmedDecisionMessage =
+        "Studio could not confirm the result. Load the run again to see whether the decision was stored.";
+
     private readonly NotConnectedAgentProposalService _notConnected = new();
 
     bool IAgentOperationSupport.Supports(AgentWorkbenchOperation operation) =>
@@ -55,7 +58,16 @@ internal sealed class AgentProposalService(
         var invocation = rejection is null
             ? AgentCliCommands.Apply(runId, previewId, view.PreviewBlobHash!, operationId)
             : AgentCliCommands.Reject(runId, previewId, view.PreviewBlobHash!, rejection.Rationale, operationId);
-        var run = await runner.RunAsync(invocation, cancellationToken);
+        AgentCliRunResult run;
+        try
+        {
+            run = await runner.RunAsync(invocation, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return AgentWorkbenchResult.ExecutionFailure(operationId, UnconfirmedDecisionMessage);
+        }
+
         if (run.Completion == AgentCliCompletion.AlreadyRunning)
         {
             return AgentWorkbenchResult.Rejected(operationId, AgentProposalDecisionGuard.OtherDecisionRunning, null);

@@ -261,6 +261,35 @@ public sealed class AgentDecisionRefusalTests
         Assert.Equal(expected, activity.Outcome);
     }
 
+    [Fact]
+    public async Task Accept_StoreRefusalWithOtherReason_KeepsCliSentenceAndSetsNoRefusal()
+    {
+        using var test = new DecisionFixture(withGoal: true);
+        var shown = await test.LoadAsync();
+        var reply = test.QueueDecision();
+        var pending = test.Accept(shown);
+        var stored = test.Run.Store.DecideRevisionPreview(test.Run.RunId, test.Preview.Id,
+            assess: (_, _) => throw new AgentRunStore.StoreException(AgentErrorCode.DeadlineExpired));
+        Assert.Equal(AgentErrorCode.DeadlineExpired, stored.Error);
+        var decision = Assert.Single(test.Run.State.Decisions);
+        Assert.Equal(AgentErrorCode.DeadlineExpired, decision.RefusalCode);
+        Assert.Equal("Apply failed with DeadlineExpired.", decision.Rationale);
+        var preview = Assert.IsType<AgentRevisionPreview>(test.Run.Store.ReadRevisionPreview(test.Run.RunId, test.Preview.Id).Value);
+        Assert.NotEqual(preview.Evaluation.Reason, decision.Rationale);
+        test.QueueStatus();
+        reply.SetResult(test.Reply(AgentErrorCode.DeadlineExpired) with { ExitCode = 5 });
+
+        var result = await pending.WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentErrorCode.DeadlineExpired, result.ErrorCode);
+        Assert.Equal("The agent run reached its deadline.", result.Message);
+        var snapshot = test.Snapshot();
+        Assert.Null(snapshot.DecisionRefusal);
+        var proposal = Proposal(snapshot, test.Preview.Id);
+        Assert.Equal(AgentProposalDecisionOutcome.RefusedByStore, proposal.DecisionOutcome);
+        Assert.Equal(stored.Diagnostic, proposal.DecisionReason);
+    }
+
     /// <summary>Projects the stored evaluation reason and the store-refused proposal state.</summary>
     [Fact]
     public async Task Accept_StoreRecordsEvaluationRefusal_ShowsExactReasonAndStoredOutcome()

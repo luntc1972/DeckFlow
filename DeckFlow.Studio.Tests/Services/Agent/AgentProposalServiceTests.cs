@@ -336,6 +336,48 @@ public sealed class AgentProposalServiceTests
         Assert.Single(test.Runner.Invocations);
     }
 
+    [Fact]
+    public async Task Apply_RunnerThrows_ReturnsExecutionFailureWithFixedSentence()
+    {
+        using var test = new DecisionFixture();
+        var exception = new InvalidOperationException("Apply runner failed after start.");
+        var reply = test.QueueReply();
+        var pending = test.Decide(accept: true);
+        Assert.Single(test.Runner.Invocations);
+        reply.SetException(exception);
+
+        var result = await pending.WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Equal("Studio could not confirm the result. Load the run again to see whether the decision was stored.", result.Message);
+        Assert.Null(result.ErrorCode);
+        Assert.DoesNotContain(exception.Message, result.Message);
+    }
+
+    [Fact]
+    public async Task Reject_RunnerThrows_ReturnsExecutionFailureWithFixedSentence()
+    {
+        using var test = new DecisionFixture();
+        var exception = new InvalidOperationException("Reject runner failed after start.");
+        var reply = test.QueueReply();
+        var pending = test.Decide(accept: false, reason: Rationale);
+        Assert.Single(test.Runner.Invocations);
+        reply.SetException(exception);
+
+        var result = await pending.WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Equal("Studio could not confirm the result. Load the run again to see whether the decision was stored.", result.Message);
+        Assert.Null(result.ErrorCode);
+        Assert.DoesNotContain(exception.Message, result.Message);
+        Assert.DoesNotContain(Rationale, JsonSerializer.Serialize(test.Journal.Find(test.Context.OperationId)));
+        Assert.All(test.Log.Entries, entry =>
+        {
+            Assert.DoesNotContain(Rationale, entry.Message);
+            Assert.DoesNotContain(Rationale, entry.Exception?.ToString() ?? string.Empty);
+        });
+    }
+
     /// <summary>Refuses blank and oversized rationale without invoking the CLI.</summary>
     [Theory]
     [InlineData(false)]

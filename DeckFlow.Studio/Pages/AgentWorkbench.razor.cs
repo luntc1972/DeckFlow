@@ -1699,7 +1699,19 @@ public sealed partial class AgentWorkbench
         Func<CancellationToken, Task<AgentWorkbenchResult>> operation)
     {
         var version = _loadVersion;
-        await ShowResultAsync(async token => (await operation(token)).Message);
+        await ShowResultAsync(async token =>
+        {
+            try
+            {
+                return (await operation(token)).Message;
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning(exception, "Proposal decision failed for run {RunId} with exception type {ExceptionType}.",
+                    snapshot.Run.RunId, exception.GetType().Name);
+                return AgentProposalService.UnconfirmedDecisionMessage;
+            }
+        });
 
         if (version == _loadVersion && _agentView == AgentView.Proposal && _snapshot is { } updated
             && (SelectedProposal(updated) is not { } selected || selected.PreviewId != proposal.PreviewId

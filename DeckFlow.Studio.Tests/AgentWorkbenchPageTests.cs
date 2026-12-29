@@ -6687,6 +6687,45 @@ public sealed class AgentWorkbenchPageTests : BunitContext
     }
 
     [Fact]
+    public async Task Decision_ServiceThrows_PageShowsFixedSentenceAndStaysUsable()
+    {
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent).WaitAsync(DecisionTimeout);
+        StubFocusInterop();
+        using var page = OpenRun(agent.RunId.ToString());
+        var exception = new InvalidOperationException("Apply service failed after start.");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<AgentWorkbenchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        agent.ApplyOverride = (_, _, _, _) =>
+        {
+            started.TrySetResult();
+            return answer.Task;
+        };
+
+        var click = ClickDecisionAsync(page, reject: false);
+        try
+        {
+            await started.Task.WaitAsync(DecisionTimeout);
+        }
+        finally
+        {
+            answer.SetException(exception);
+        }
+
+        await click.WaitAsync(DecisionTimeout);
+
+        const string message = "Studio could not confirm the result. Load the run again to see whether the decision was stored.";
+        Assert.Contains(page.FindAll("[role='status']"), element => element.TextContent.Trim() == message);
+        Assert.DoesNotContain(exception.Message, page.Markup);
+        Assert.DoesNotContain("Another decision for this run is still running.", page.Find(".stage-actions").TextContent);
+        Assert.Single(agent.ApplyRequests);
+
+        await ClickDecisionAsync(page, reject: false).WaitAsync(DecisionTimeout);
+
+        Assert.Equal(2, agent.ApplyRequests.Count);
+    }
+
+    [Fact]
     public async Task Decision_ServiceThrows_ReleasesTheRunsDecisionSlot()
     {
         var agent = Connect(AgentMode.Tune);
