@@ -9,6 +9,7 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasAdditionalLands;
     private int _cardsDrawn;
     private readonly bool _hasTokenEvents;
+    private readonly bool _hasHistoricCastEvents;
     internal bool HasOpponentCastEvents { get; }
 
     internal bool BatchDeaths { get; }
@@ -72,6 +73,16 @@ internal sealed partial class GoldfishPlayer
                     (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
             if (matches && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
             {
+                if (effect.Trigger == Trigger.HistoricCastOnceEachTurn)
+                {
+                    if (source.LastHistoricCastTurn == Driver.Turn)
+                    {
+                        continue;
+                    }
+
+                    source.LastHistoricCastTurn = Driver.Turn;
+                }
+
                 _triggers!.Enqueue(this, source, index, subject, amount, casterPosition);
             }
         }

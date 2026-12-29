@@ -157,8 +157,17 @@ internal static class TableCombat
         return false;
     }
 
-    private static bool SafeKill(Fighter attacker, Fighter blocker) => !attacker.Permanent.Card.IsEvasive
+    private static bool SafeKill(Fighter attacker, Fighter blocker) => CanBlock(attacker, blocker)
         && blocker.Power >= attacker.Toughness && attacker.Power < blocker.Toughness;
+
+    private static bool CanBlock(Fighter attacker, Fighter blocker)
+    {
+        GoldfishCard attacking = attacker.Permanent.Card;
+        GoldfishCard defending = blocker.Permanent.Card;
+        return attacking.HasFlying
+            ? !attacking.HasOtherEvasion && (defending.HasFlying || defending.HasReach)
+            : !attacking.IsEvasive;
+    }
 
     private static int PriorDamage(Seat attacker, Seat defender, Fighter fighter) =>
         defender.CommanderDamage?.GetValueOrDefault((attacker.Position, fighter.Permanent.Id)) ?? 0;
@@ -211,7 +220,7 @@ internal static class TableCombat
 
         for (int i = 0; i < attackers.Length && Lethal(attacker, defender, attackers, blockers, blocks); i++)
         {
-            if (blocks[i] >= 0 || attackers[i].Permanent.Card.IsEvasive)
+            if (blocks[i] >= 0)
             {
                 continue;
             }
@@ -219,7 +228,8 @@ internal static class TableCombat
             int smallest = -1;
             for (int j = 0; j < blockers.Length; j++)
             {
-                if (!used[j] && (smallest < 0 || blockers[j].Power < blockers[smallest].Power))
+                if (!used[j] && CanBlock(attackers[i], blockers[j])
+                    && (smallest < 0 || blockers[j].Power < blockers[smallest].Power))
                 {
                     smallest = j;
                 }
@@ -227,7 +237,7 @@ internal static class TableCombat
 
             if (smallest < 0)
             {
-                break;
+                continue;
             }
 
             blocks[i] = smallest;

@@ -15,7 +15,8 @@ internal sealed class GoldfishDeckFacts
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
-        NeedsTriggerQueue = Cards.Any(card => card.Effects.Any(effect =>
+        HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
+        NeedsTriggerQueue = HasHistoricCastEvents || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
@@ -57,6 +58,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCostReducers { get; }
     internal bool HasTokenEvents { get; }
     internal bool HasOpponentCastEvents { get; }
+    internal bool HasHistoricCastEvents { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
 }

@@ -1137,6 +1137,68 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, player.TokenCount(GoldfishTokenType.Food));
     }
 
+    [Theory]
+    [InlineData("{1}", 42, false)]
+    [InlineData("{2}", 41, true)]
+    public void RevealTop_SpockWithOneLand_OnlyDrawsIfSpellStaysInLibrary(string manaCost, int life, bool inHand)
+    {
+        GoldfishCard watcher = Read("Draw watcher", "Enchantment", "Whenever you draw a card, you gain 1 life.");
+        GoldfishCard spell = Read("Life spell", "Sorcery", "You gain 2 life.", manaCost);
+        GoldfishPlayer player = Player([Blank], [Land, spell, watcher]);
+        AddReady(player, watcher);
+        player.RevealTop();
+
+        player.RevealTop();
+
+        Assert.Equal(life, player.Driver.Life);
+        Assert.Equal(inHand, player.Hand.Any(id => player.Card(id) == spell));
+    }
+
+    [Fact]
+    public void HistoricSpells_SarahJane_MakesOneClueEachTurn()
+    {
+        GoldfishCard sarah = Read("Sarah Jane Smith", "Legendary Creature — Human Detective",
+            "Whenever you cast a historic spell, investigate. This ability triggers only once each turn.");
+        GoldfishCard ordinary = Read("Ordinary creature", "Creature — Human", "");
+        GoldfishCard artifact = Read("Test artifact", "Artifact", "");
+        GoldfishCard saga = Read("Test Saga", "Enchantment — Saga", "");
+        GoldfishCard legend = Read("Test legend", "Legendary Creature — Human", "");
+        GoldfishDeck deck = Deck([sarah], [ordinary, artifact, saga, legend]);
+        GoldfishDeck rival = Deck([Blank], [Land]);
+        var game = new TableGame([rival, rival, deck, rival], 7, 0, [2, 0, 3, 1],
+            new GoldfishScript { KeepOpeningHand = true });
+
+        game.Run(default, seat =>
+        {
+            if (seat.Position != 2 || game.Round > 2)
+            {
+                return;
+            }
+
+            var player = seat.Player;
+            player.Hand.Clear();
+            if (game.Round == 1)
+            {
+                AddReady(player, sarah, 0);
+                player.Hand.AddRange([1, 2, 3]);
+                Assert.True(player.Cast(1));
+                Assert.Equal(0, player.TokenCount(GoldfishTokenType.Clue));
+                Assert.True(player.Cast(2));
+                Assert.Equal(1, player.TokenCount(GoldfishTokenType.Clue));
+                Assert.True(player.Cast(3));
+                Assert.Equal(1, player.TokenCount(GoldfishTokenType.Clue));
+            }
+            else
+            {
+                player.Hand.Add(4);
+                Assert.True(player.Cast(4));
+                Assert.Equal(2, player.TokenCount(GoldfishTokenType.Clue));
+            }
+        });
+
+        Assert.Equal(GoldfishCardStatus.Full, sarah.ReadingStatus);
+    }
+
     private static GoldfishCard FirstChargeExileShip() => Read(
         "U.S.S. Enterprise-D, Galaxy-Class", "Legendary Artifact — Spacecraft",
         "Whenever one or more charge counters are put on U.S.S. Enterprise-D for the first time each turn, exile the top card of your library. You may play that card this turn.\nStation");

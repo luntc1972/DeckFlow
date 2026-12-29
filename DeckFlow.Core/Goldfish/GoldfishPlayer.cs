@@ -23,6 +23,7 @@ internal sealed partial class GoldfishPlayer
         internal int PowerCounters { get; set; }
         internal int ForeshadowCounters { get; set; }
         internal int LastChargeTurn { get; set; } = -1;
+        internal int LastHistoricCastTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
         internal int? BaseToughness { get; init; } = card.Toughness;
         internal int StartingPower { get; } = power;
@@ -67,6 +68,7 @@ internal sealed partial class GoldfishPlayer
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
         _hasTokenEvents = facts.HasTokenEvents;
+        _hasHistoricCastEvents = facts.HasHistoricCastEvents;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
         HasCounterRules = facts.HasCounterRules;
         _hasCostReducers = facts.HasCostReducers;
@@ -504,10 +506,14 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
-            Draw(1);
             if (allowFreeCast && Policy.WantsFreeCast(id, card) && card.ManaValue <= Policy.DistinctLandNames())
             {
-                Cast(id, free: true);
+                Cast(id, free: true, fromTop: true);
+            }
+
+            if (_remaining > 0 && _library[_remaining - 1] == id)
+            {
+                Draw(1);
             }
         }
     }
@@ -526,7 +532,7 @@ internal sealed partial class GoldfishPlayer
         Fire(Trigger.Landfall);
     }
 
-    internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false)
+    internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false, bool fromTop = false)
     {
         if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, id))
         {
@@ -540,6 +546,11 @@ internal sealed partial class GoldfishPlayer
         }
 
         using var castScope = Driver.DeferCastTriggers();
+        if (fromTop)
+        {
+            RemoveTop();
+        }
+
         TakeFromOrigin(id);
         if (Driver.Finished || Driver.AnswerSpell(Card(id), id < CommanderCount))
         {
@@ -567,14 +578,20 @@ internal sealed partial class GoldfishPlayer
         }
 
         Driver.SpellCast();
-        CardType types = Card(id).Types;
+        GoldfishCard card = Card(id);
+        CardType types = card.Types;
         bool instantOrSorcery = (types & (CardType.Instant | CardType.Sorcery)) != 0;
         if (_triggers is not null)
         {
-            Trigger trigger = Card(id).IsCreature ? Trigger.CreatureCast
+            Trigger trigger = card.IsCreature ? Trigger.CreatureCast
                 : (types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
                 : instantOrSorcery ? Trigger.InstantOrSorceryCast : Trigger.NoncreatureCast;
             Fire(trigger);
+            if (_hasHistoricCastEvents && card.IsHistoric)
+            {
+                Fire(Trigger.HistoricCastOnceEachTurn);
+            }
+
             return;
         }
 

@@ -7,7 +7,7 @@ internal static class GoldfishEffects
 {
     private static GoldfishCard Token { get; } = new() { Name = "Creature token", IsCreature = true };
 
-    private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true };
+    private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true, HasFlying = true };
 
     internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
         bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null,

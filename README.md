@@ -136,6 +136,8 @@ To build the oracle-tag index from Scryfall bulk data, run `dotnet run --project
 The one-deck report includes Deck health. It shows how often you run short of mana or the right colors, have mana but no spells left, or end a turn with at most one card. It also shows cards seen, how often supported combos come together, and how often you recover from a creature wipe. The mana, hand, and combo numbers come from games against opponents who do nothing.
 
 For an experimental four-deck table, run `tool goldfish --knowledge-source local --data-dir <path> --deck a.txt --deck b.txt --deck c.txt --deck d.txt`. Mark the commanders in each list if they cannot be inferred, and use `--games` for games per table; `--bracket`, `--commander`, `--pod`, and `--rival-delay` apply only to single-deck runs. The table uses simple play rules and omits politics, defensive blocking plans, and card effects the simulator cannot read.
+Flyers can be blocked by creatures with flying or reach. A spell cast directly off Commander Spock's reveal ability does not fire draw triggers.
+Sarah Jane Smith investigates once per turn when her controller casts a historic spell while she is on the battlefield.
 The table report counts this deck's combo attempts stopped by opponents under per-game interaction.
 It also lists modeled win-plan cards, combo lines from the loaded decks, and recognized answers with their table support.
 The table simulator plays River's Rebuke-style bounce against one opponent. It returns that player's nonland cards to hand, removes tokens, and moves commanders to their command zone. The table counts the effect as a sweeper.

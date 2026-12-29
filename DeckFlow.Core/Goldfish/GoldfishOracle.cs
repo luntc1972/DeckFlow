@@ -66,6 +66,8 @@ internal static class GoldfishOracle
         $@"^(?:it|that card|the card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
     private static readonly Regex TargetCharge = Pattern(
         $@"^put (?<count>{Number}) charge counters? on target (?:spacecraft|artifact)$");
+    private static readonly Regex HistoricInvestigation = Pattern(
+        @"^whenever you cast a historic spell, investigate\. This ability triggers only once each turn\.?$");
     private static readonly Regex ForeshadowCounter = Pattern(
         @"^put a foreshadow counter on (?:this enchantment|Ominous Seas)\.?$");
     private static readonly Regex ForeshadowActivation = Pattern(
@@ -196,6 +198,14 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
+            if (timing == Trigger.HistoricCastOnceEachTurn)
+            {
+                effects.Add(new Effect(EffectKind.Investigate, timing, 1) { MinimumCharge = charge });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
             if (timing == Trigger.Activation)
             {
                 if (IsForeshadowActivation(cardName, text))
@@ -398,6 +408,12 @@ internal static class GoldfishOracle
                 || LegendaryCreatureMana.IsMatch(ability) || IsForeshadowActivation(cardName, ability)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
+                continue;
+            }
+
+            if (permanent && HistoricInvestigation.IsMatch(ability))
+            {
+                yield return (Trigger.HistoricCastOnceEachTurn, ability, charge, lineIndex, false);
                 continue;
             }
 

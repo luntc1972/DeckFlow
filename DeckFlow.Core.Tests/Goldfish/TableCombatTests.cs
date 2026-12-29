@@ -198,6 +198,44 @@ public sealed class TableCombatTests
         }
     });
 
+    [Theory]
+    [InlineData("Flying", "", false)]
+    [InlineData("Flying", "Flying", true)]
+    [InlineData("Flying", "Reach", true)]
+    [InlineData("Flying\nThis creature can't be blocked.", "Flying", false)]
+    public void Combat_FlyingAttacker_OnlyAssignsLegalBlockers(string attackerAbility, string blockerAbility, bool blocks)
+    {
+        TableGame game = Scripted();
+        game.Seats[0].Life = 3;
+        Permanent attacker = AddProfiledCreature(game, 2, attackerAbility, "4", "2");
+        Permanent blocker = AddProfiledCreature(game, 0, blockerAbility, "6", "2");
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                GoldfishCombat.Attack(seat.Player);
+
+                Assert.Equal(blocks, blocker.Removed);
+                Assert.Equal(blocks, attacker.Removed);
+                Assert.Equal(blocks, game.Seats[0].Loss is null);
+            }
+        });
+    }
+
+    private static Permanent AddProfiledCreature(TableGame game, int seat, string oracle, string power, string toughness)
+    {
+        var data = GoldfishCardProfilerTests.Card("Test creature", "Creature", oracle) with
+        {
+            Power = power,
+            Toughness = toughness,
+        };
+        GoldfishCard card = GoldfishCardProfilerTests.Profile(data).Library.Single(card => card.Name == "Test creature");
+        var permanent = new Permanent(card, -1, -1, false, false, card.Power);
+        game.Seats[seat].Player.Board.Add(permanent);
+        return permanent;
+    }
+
     private static Permanent Add(TableGame game, int seat, int power, int toughness, bool evasive = false, bool vigilance = false, int id = -1,
         IReadOnlyList<Effect>? effects = null)
     {

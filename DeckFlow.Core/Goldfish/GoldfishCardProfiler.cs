@@ -36,8 +36,8 @@ public static partial class GoldfishCardProfiler
         @"\b(?:gain(?:s)?|have|has)\b[^.\n]{0,100}\bindestructible\b");
     private static readonly Regex Unblockable = Pattern(
         @"(?:^|\n)this creature can['’]t be blocked\.");
-    private static readonly Regex Evasion = Pattern(
-        @"\b(?:flying|menace|trample|shadow|fear|intimidate|skulk|horsemanship)\b");
+    private static readonly Regex OtherEvasion = Pattern(
+        @"\b(?:menace|trample|shadow|fear|intimidate|skulk|horsemanship)\b");
 
     /// <summary>Profiles the deck and expands library and commander quantities.</summary>
     /// <param name="entries">Deck entries. An unresolved card has a name and no type data.</param>
@@ -183,6 +183,8 @@ public static partial class GoldfishCardProfiler
         }
 
         bool removalSpell = types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery);
+        bool flying = (creature || spacecraft) && HasWord(keywordLines, "Flying");
+        bool otherEvasion = (creature || spacecraft) && (OtherEvasion.IsMatch(keywordLines) || Unblockable.IsMatch(text));
         var profile = new GoldfishCard
         {
             Name = fact.Name,
@@ -219,6 +221,7 @@ public static partial class GoldfishCardProfiler
             HasBoardProtection = boardProtection,
             IsCreature = creature,
             IsLegendary = HasWord(type, "Legendary"),
+            IsSaga = HasWord(type, "Saga"),
             CyclingCost = cyclingCost,
             CreatureSubtypes = creature && subtypeStart >= 0
                 ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [],
@@ -235,7 +238,10 @@ public static partial class GoldfishCardProfiler
             TapCounterBonus = permanent && ReadsTapCounterBonus(text, fact.Name) ? 1 : 0,
             FreeWithCommander = FreeWithCommander.IsMatch(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
-            IsEvasive = (creature || spacecraft) && (Evasion.IsMatch(keywordLines) || Unblockable.IsMatch(text)),
+            IsEvasive = flying || otherEvasion,
+            HasFlying = flying,
+            HasReach = (creature || spacecraft) && HasWord(keywordLines, "Reach"),
+            HasOtherEvasion = otherEvasion,
             HasHaste = (creature || spacecraft) && HasWord(keywordLines, "Haste"),
             HasVigilance = (creature || spacecraft) && HasWord(keywordLines, "Vigilance"),
             HasTapAbility = TapAbility.IsMatch(text),

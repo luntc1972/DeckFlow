@@ -94,6 +94,15 @@ public sealed record GoldfishCard
     /// <summary>Whether the creature has a modeled form of evasion.</summary>
     public bool IsEvasive { get; init; }
 
+    /// <summary>Whether this creature or active spacecraft flies.</summary>
+    public bool HasFlying { get; init; }
+
+    /// <summary>Whether this creature can block flying attackers.</summary>
+    public bool HasReach { get; init; }
+
+    // Keep the existing table approximation for evasion other than flying.
+    internal bool HasOtherEvasion { get; init; }
+
     /// <summary>Whether the creature has haste.</summary>
     public bool HasHaste { get; init; }
 
@@ -114,6 +123,9 @@ public sealed record GoldfishCard
 
     /// <summary>Whether the permanent has the legendary supertype.</summary>
     public bool IsLegendary { get; init; }
+
+    internal bool IsSaga { get; init; }
+    internal bool IsHistoric => IsLegendary || IsSaga || Types.HasFlag(CardType.Artifact);
 
     /// <summary>Colors used when this creature convokes a spell.</summary>
     public ManaColor CreatureColors { get; init; }
@@ -522,6 +534,9 @@ public sealed record GoldfishCard
 
         /// <summary>Fires when an opponent casts a spell.</summary>
         OpponentCastsSpell,
+
+        /// <summary>On a historic spell cast, once each turn for this permanent.</summary>
+        HistoricCastOnceEachTurn,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
