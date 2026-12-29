@@ -18,36 +18,87 @@ internal sealed partial class TableGame
         }
     }
 
-    private bool AnswerSpell(Seat caster, GoldfishCard spell, bool wins = false)
+    private bool AnswerSpell(Seat caster, GoldfishCard spell, bool wins = false, TableRemoval.Target target = default)
     {
-        if (Finished || TableCounterspell.CannotBeCountered(spell)
-            || (!wins && spell.ManaValue < 5))
+        if (Finished)
+        {
+            return false;
+        }
+
+        Seat? owner = target.Controller;
+        Permanent? permanent = target.Permanent;
+        bool protectsCore = target.Removal.Kind == TableRemoval.Kind.Targeted
+            && owner is not null && permanent is not null && IsCorePermanent(owner, permanent);
+        bool counterable = !TableCounterspell.CannotBeCountered(spell);
+        bool ordinaryCounter = counterable && (wins || spell.ManaValue >= 5);
+        if (!protectsCore && !ordinaryCounter)
         {
             return false;
         }
 
         foreach (Seat seat in AnsweringSeats(caster))
         {
-            if (!wins && OpponentWithHighestThreat(seat) != caster)
+            bool defending = protectsCore && seat == owner;
+            if (counterable && (defending || (ordinaryCounter && (wins || OpponentWithHighestThreat(seat) == caster)))
+                && TryCounterSpell(seat, caster, spell))
+            {
+                if (defending)
+                {
+                    seat.CoreRemovalCounterspellsUsed++;
+                }
+
+                return true;
+            }
+
+            if (defending && TryHeroicIntervention(seat, permanent!, target.Removal))
+            {
+                seat.CoreRemovalHeroicInterventionsUsed++;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsCorePermanent(Seat owner, Permanent permanent) =>
+        !permanent.Removed && (owner.Player.IsCommander(permanent.Id) || owner.Player.Policy.IsPiece(permanent.Id));
+
+    private bool CanReserveTargetedRemoval(Seat seat, GoldfishCard card)
+    {
+        if (!card.Types.HasFlag(CardType.Instant) || card.TableInteraction.Kind != TableRemoval.Kind.Targeted)
+        {
+            return false;
+        }
+
+        foreach (Seat opponent in AnsweringSeats(seat))
+        {
+            if (opponent.Player.Board.Any(commander => commander.Creature && !commander.Removed
+                && opponent.Player.IsCommander(commander.Id) && HasAttackTrigger(commander)
+                && card.TableInteraction.Matches(opponent, commander, seat)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryCounterSpell(Seat seat, Seat caster, GoldfishCard spell)
+    {
+        GoldfishPlayer player = seat.Player;
+        foreach (int id in player.HandWithFreeAnswersFirst())
+        {
+            if (!TableCounterspell.Matches(player.Card(id), spell)
+                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id)))
             {
                 continue;
             }
 
-            GoldfishPlayer player = seat.Player;
-            foreach (int id in player.HandWithFreeAnswersFirst())
-            {
-                if (!TableCounterspell.Matches(player.Card(id), spell)
-                    || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id)))
-                {
-                    continue;
-                }
-
-                caster.SpellsCountered++;
-                seat.CounterspellsUsed++;
-                player.TakeFromOrigin(id);
-                player.Resolve(id);
-                return true;
-            }
+            caster.SpellsCountered++;
+            seat.CounterspellsUsed++;
+            player.TakeFromOrigin(id);
+            player.Resolve(id);
+            return true;
         }
 
         return false;
@@ -171,9 +222,59 @@ internal sealed partial class TableGame
         return false;
     }
 
-    internal static bool TryInstantRemoval(Seat seat, Seat owner, Permanent permanent)
+    private bool AnswerAttackTriggerCommanders(Seat attacker, Permanent[] ready)
     {
-        if (seat.Loss is not null || owner.Loss is not null || permanent.Removed)
+        bool attempted = false;
+        foreach (Permanent commander in ready)
+        {
+            if (Finished || attacker.Loss is not null)
+            {
+                break;
+            }
+
+            if (commander.Removed || commander.Tapped || !attacker.Player.IsCommander(commander.Id)
+                || !HasAttackTrigger(commander))
+            {
+                continue;
+            }
+
+            foreach (Seat seat in AnsweringSeats(attacker))
+            {
+                if (Finished || attacker.Loss is not null || commander.Removed)
+                {
+                    break;
+                }
+
+                bool removed = TryInstantRemoval(seat, attacker, commander, out bool cast);
+                if (cast)
+                {
+                    attacker.PrecombatCommanderRemovalAttempts++;
+                    attempted = true;
+                }
+
+                if (removed)
+                {
+                    break;
+                }
+            }
+        }
+
+        return attempted;
+    }
+
+    private static bool HasAttackTrigger(Permanent commander) =>
+        commander.Card.Effects.Any(effect => commander.IsActive(effect)
+            && (GoldfishEffects.Matches(effect.Trigger, Trigger.SelfAttack) || effect.Trigger == Trigger.CommanderEntersOrAttacks))
+        || (commander.Card.Search is { } search && search.MinimumCharge <= commander.Charge
+            && GoldfishEffects.Matches(search.Trigger, Trigger.SelfAttack));
+
+    internal static bool TryInstantRemoval(Seat seat, Seat owner, Permanent permanent)
+        => TryInstantRemoval(seat, owner, permanent, out _);
+
+    private static bool TryInstantRemoval(Seat seat, Seat owner, Permanent permanent, out bool cast)
+    {
+        cast = false;
+        if (seat.Loss is not null || owner.Loss is not null || permanent.Removed || seat.Player.Driver.Finished)
         {
             return false;
         }
@@ -184,29 +285,26 @@ internal sealed partial class TableGame
             GoldfishCard spell = player.Card(id);
             return spell.Types.HasFlag(CardType.Instant)
                 && spell.TableInteraction.Kind == TableRemoval.Kind.Targeted
-                && spell.TableInteraction.Matches(owner, permanent);
+                && spell.TableInteraction.Matches(owner, permanent, seat);
         }))
         {
             return false;
         }
 
-        Cost? reserve = player.Policy.TableReserve();
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
             GoldfishCard spell = player.Card(id);
             var removal = spell.TableInteraction;
             if (!spell.Types.HasFlag(CardType.Instant) || removal.Kind != TableRemoval.Kind.Targeted
-                || !removal.Matches(owner, permanent)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: reserve, effectLife: GoldfishPolicy.LifeLoss(player, id)))
+                || !removal.Matches(owner, permanent, seat)
+                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: player.Policy.TableReserve(excluded: id),
+                    effectLife: GoldfishPolicy.LifeLoss(player, id)))
             {
                 continue;
             }
 
-            using var castScope = player.Driver.DeferCastTriggers();
-            player.TakeFromOrigin(id);
-            new TableRemoval.Target(owner, permanent, removal).Resolve();
-            player.Resolve(id);
-            return true;
+            cast = true;
+            return player.Cast(id, target: new TableRemoval.Target(owner, permanent, removal, seat)) && permanent.Removed;
         }
 
         return false;

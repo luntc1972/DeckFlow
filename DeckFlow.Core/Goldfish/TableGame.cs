@@ -28,6 +28,9 @@ internal sealed partial class TableGame
         internal int SweepersCast { get; set; }
         internal int SweepersSuffered { get; set; }
         internal int CommanderRemovals { get; private set; }
+        internal int PrecombatCommanderRemovalAttempts { get; set; }
+        internal int CoreRemovalCounterspellsUsed { get; set; }
+        internal int CoreRemovalHeroicInterventionsUsed { get; set; }
         internal bool CanSweepWith(TableRemoval.Interaction removal) => CanCastInteraction && _game.IsSweepWorthwhile(this, removal);
         internal void Sweep(TableRemoval.Interaction removal) => _game.Sweep(this, removal);
         internal bool CanCastInteraction => MainPhase && !_game._queue.IsResolving && Loss is null && !_game.Finished;
@@ -76,11 +79,25 @@ internal sealed partial class TableGame
         int IGoldfishDriver.OwnTurns => OwnTurns;
         bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
         bool IGoldfishDriver.CanAttemptCombos => MainPhase;
-        void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers) => TableCombat.Attack(_game, this, attackers);
+        void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers)
+        {
+            if (_game.AnswerAttackTriggerCommanders(this, attackers))
+            {
+                attackers = attackers.Where(creature => !creature.Removed && !creature.Tapped
+                    && creature.Creature && Player.Ready(creature)).ToArray();
+            }
+
+            if (!_game.Finished && Loss is null && attackers.Length > 0)
+            {
+                TableCombat.Attack(_game, this, attackers);
+            }
+        }
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
         internal int SpellsCountered { get; set; }
         internal int CounterspellsUsed { get; set; }
         bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => _game.AnswerSpell(this, spell);
+        bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander, TableRemoval.Target target) =>
+            _game.AnswerSpell(this, spell, target: target);
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
         internal bool TryRepeatableUntapFinish() => _game._enableRepeatableUntapFinish && _game.TryRepeatableUntapFinish(this);
@@ -109,7 +126,9 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
             !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
 
-        bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) => TableCounterspell.IsSupported(card);
+        bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
+            TableCounterspell.IsSupported(card) || _game.CanReserveTargetedRemoval(this, card)
+            || (IsExactHeroicIntervention(card) && Player.Board.Any(permanent => IsCorePermanent(this, permanent)));
 
         bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep)
         {

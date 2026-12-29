@@ -71,6 +71,9 @@ public static class TableSimulator
                 total.SweepersCast += seat.SweepersCast;
                 total.SweepersSuffered += seat.SweepersSuffered;
                 total.CommanderRemovals += seat.CommanderRemovals;
+                total.PrecombatCommanderRemovalAttempts += seat.PrecombatCommanderRemovalAttempts;
+                total.CoreRemovalCounterspellsUsed += seat.CoreRemovalCounterspellsUsed;
+                total.CoreRemovalHeroicInterventionsUsed += seat.CoreRemovalHeroicInterventionsUsed;
                 total.SpellsCountered += seat.SpellsCountered;
                 total.CounterspellsUsed += seat.CounterspellsUsed;
                 total.CombosStopped += seat.CombosStopped;
@@ -183,6 +186,9 @@ public static class TableSimulator
         internal long SweepersCast { get; set; }
         internal long SweepersSuffered { get; set; }
         internal long CommanderRemovals { get; set; }
+        internal long PrecombatCommanderRemovalAttempts { get; set; }
+        internal long CoreRemovalCounterspellsUsed { get; set; }
+        internal long CoreRemovalHeroicInterventionsUsed { get; set; }
         internal long SpellsCountered { get; set; }
         internal long CounterspellsUsed { get; set; }
         internal int ComboWins { get; set; }
@@ -205,6 +211,9 @@ public static class TableSimulator
                 SweepersCast = (double)SweepersCast / games,
                 SweepersSuffered = (double)SweepersSuffered / games,
                 CommanderRemovals = (double)CommanderRemovals / games,
+                PrecombatCommanderRemovalAttempts = (double)PrecombatCommanderRemovalAttempts / games,
+                CoreRemovalCounterspellsUsed = (double)CoreRemovalCounterspellsUsed / games,
+                CoreRemovalHeroicInterventionsUsed = (double)CoreRemovalHeroicInterventionsUsed / games,
                 SpellsCountered = (double)SpellsCountered / games,
                 CounterspellsUsed = (double)CounterspellsUsed / games,
                 ComboWins = (double)ComboWins / games,

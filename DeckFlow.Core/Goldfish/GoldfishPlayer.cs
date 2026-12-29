@@ -552,7 +552,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         TakeFromOrigin(id);
-        if (Driver.Finished || Driver.AnswerSpell(Card(id), id < CommanderCount))
+        if (Driver.Finished || Driver.AnswerSpell(Card(id), id < CommanderCount, target))
         {
             return false;
         }

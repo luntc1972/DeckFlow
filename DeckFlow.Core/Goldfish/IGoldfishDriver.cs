@@ -20,6 +20,7 @@ internal interface IGoldfishDriver
     void Attack(GoldfishPlayer.Permanent[] attackers);
     bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power);
     bool AnswerSpell(GoldfishCard spell, bool commander);
+    bool AnswerSpell(GoldfishCard spell, bool commander, TableRemoval.Target target) => AnswerSpell(spell, commander);
     void SpellCast() { }
     GoldfishTriggerQueue.CastScope DeferCastTriggers() => default;
     bool ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces);

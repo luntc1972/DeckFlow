@@ -75,6 +75,11 @@ public sealed record TableDeckExplanation(
 
     private static InteractionCard? DescribeInteraction(GoldfishCard card)
     {
+        if (TableProtection.IsExactHeroicIntervention(card))
+        {
+            return new(card.Name, "protect permanents from removal", true);
+        }
+
         if (TableCounterspell.IsCounter(card))
         {
             return new(card.Name, "counterspell", TableCounterspell.IsSupported(card));

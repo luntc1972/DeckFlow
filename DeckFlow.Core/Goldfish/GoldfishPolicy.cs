@@ -778,7 +778,8 @@ internal sealed class GoldfishPolicy
         return Math.Min(349, score);
     }
 
-    internal Cost? TableReserve() => Driver.KeepsReserveUntapped && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available) : null;
+    internal Cost? TableReserve(int excluded = -1) =>
+        Driver.KeepsReserveUntapped && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available, excluded) : null;
 
     internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable) =>
         CanTapWithReserve(unavailable, TableReserve());
@@ -786,7 +787,7 @@ internal sealed class GoldfishPolicy
     internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable, Cost? reserve) =>
         reserve is null || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable, untappedOnly: true);
 
-    internal Cost? Reserve(int available)
+    internal Cost? Reserve(int available, int excluded = -1)
     {
         if (!Driver.ShouldHoldAnswers)
         {
@@ -797,12 +798,12 @@ internal sealed class GoldfishPolicy
         int reserve = int.MaxValue;
         foreach (int id in _player.Hand)
         {
-            GoldfishCard card = _player.Card(id);
-            if (_player.PaysNoManaWithCommander(id))
+            if (id == excluded || _player.PaysNoManaWithCommander(id))
             {
                 continue;
             }
 
+            GoldfishCard card = _player.Card(id);
             Cost answerCost = _player.CostToPay(id, out int tax);
             int amount = (int)GoldfishPlayer.ManaNeeded(answerCost, tax);
             if (Driver.CanReserveFor(card, amount, available) && amount < reserve

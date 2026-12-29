@@ -73,16 +73,17 @@ public sealed class TableRemovalTests
 
     /// <summary>Reads the victim criteria for supported sweepers.</summary>
     [Theory]
-    [InlineData("Destroy all creatures. They can't be regenerated.", (int)TableRemoval.Victims.Creature, false, null)]
-    [InlineData("Exile all creatures. This spell can't be countered.", (int)TableRemoval.Victims.Creature, true, null)]
+    [InlineData("Destroy all creatures. They can't be regenerated.", (int)TableRemoval.Victims.Creature, false, null, false)]
+    [InlineData("Exile all creatures. This spell can't be countered.", (int)TableRemoval.Victims.Creature, true, null, false)]
     [InlineData("Destroy all artifacts, creatures, and lands.",
-        (int)(TableRemoval.Victims.Artifact | TableRemoval.Victims.Creature | TableRemoval.Victims.Land), false, null)]
-    [InlineData("Destroy all nonland permanents. Draw a card.", (int)TableRemoval.Victims.Nonland, false, null)]
-    [InlineData("Table interaction deals 3 damage to each creature.", (int)TableRemoval.Victims.Creature, false, 3)]
-    [InlineData("All creatures get -2/-2 until end of turn. You lose 3 life.", (int)TableRemoval.Victims.Creature, false, 2)]
-    public void ProfilesSupportedSweepers(string text, int types, bool exile, int? toughnessLimit)
+        (int)(TableRemoval.Victims.Artifact | TableRemoval.Victims.Creature | TableRemoval.Victims.Land), false, null, false)]
+    [InlineData("Destroy all nonland permanents. Draw a card.", (int)TableRemoval.Victims.Nonland, false, null, false)]
+    [InlineData("Table interaction deals 3 damage to each creature.", (int)TableRemoval.Victims.Creature, false, 3, false)]
+    [InlineData("All creatures get -2/-2 until end of turn. You lose 3 life.", (int)TableRemoval.Victims.Creature, false, 2, true)]
+    public void ProfilesSupportedSweepers(string text, int types, bool exile, int? toughnessLimit, bool reducesToughness)
     {
-        Assert.Equal(new TableRemoval.Interaction(TableRemoval.Kind.Sweep, (TableRemoval.Victims)types, exile, ToughnessLimit: toughnessLimit),
+        Assert.Equal(new TableRemoval.Interaction(TableRemoval.Kind.Sweep, (TableRemoval.Victims)types, exile,
+                ToughnessLimit: toughnessLimit, ReducesToughness: reducesToughness),
             Removal(text).TableInteraction);
     }
 

@@ -58,6 +58,15 @@ public sealed record SeatResult(
     /// <summary>Average commander removals suffered per game.</summary>
     public double CommanderRemovals { get; init; }
 
+    /// <summary>Average instant removal attempts against this deck's commander before declaring attackers.</summary>
+    public double PrecombatCommanderRemovalAttempts { get; init; }
+
+    /// <summary>Average counterspells used to protect this deck's commander or a modeled combo piece.</summary>
+    public double CoreRemovalCounterspellsUsed { get; init; }
+
+    /// <summary>Average Heroic Interventions used to protect this deck's commander or a modeled combo piece.</summary>
+    public double CoreRemovalHeroicInterventionsUsed { get; init; }
+
     /// <summary>Average spells countered by opponents per game.</summary>
     public double SpellsCountered { get; init; }
 

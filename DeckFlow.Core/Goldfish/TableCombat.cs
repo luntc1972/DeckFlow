@@ -315,6 +315,8 @@ internal static class TableCombat
             GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -source.Power);
         }
 
-        return source.Power >= target.Toughness;
+        // Infect can reduce toughness to zero even while the damaged creature is indestructible.
+        return target.Toughness <= 0 || (source.Power >= target.Toughness
+            && (source.Infect || !TableProtection.IsActive(targetPlayer, target.Permanent)));
     }
 }

@@ -37,12 +37,23 @@ internal static class TableRemoval
 
     internal readonly record struct Interaction(
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
-        bool ControllerGainsLifeEqualToPower = false)
+        bool ControllerGainsLifeEqualToPower = false, bool ReducesToughness = false)
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
-        internal bool Matches(Seat owner, Permanent permanent)
+        internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null)
         {
+            if (Kind == TableRemoval.Kind.Targeted && caster != owner && TableProtection.IsActive(owner.Player, permanent))
+            {
+                return false;
+            }
+
+            if (Kind == TableRemoval.Kind.Sweep && !Exile && !ReducesToughness && TableProtection.IsActive(owner.Player, permanent)
+                && (!permanent.Creature || GoldfishEffects.Toughness(owner.Player, permanent) > 0))
+            {
+                return false;
+            }
+
             bool artifact = permanent.Card.Types.HasFlag(CardType.Artifact);
             return (!Nonartifact || !artifact)
                 && (Types.HasFlag(Victims.Any)
@@ -90,9 +101,18 @@ internal static class TableRemoval
                 return;
             }
 
+            bool protectedPermanent = TableProtection.IsActive(player, permanent);
+            if (Removal.Kind == Kind.Targeted && Caster != controller && protectedPermanent)
+            {
+                return;
+            }
+
             if (!Removal.Exile)
             {
-                player.Remove(permanent);
+                if (!protectedPermanent)
+                {
+                    player.Remove(permanent);
+                }
                 return;
             }
 
@@ -197,7 +217,7 @@ internal static class TableRemoval
         match = Shrink.Match(sentence);
         if (match.Success && int.TryParse(match.Groups[1].Value, out int shrink))
         {
-            return new(Kind.Sweep, Victims.Creature, ToughnessLimit: shrink);
+            return new(Kind.Sweep, Victims.Creature, ToughnessLimit: shrink, ReducesToughness: true);
         }
 
         match = Damage.Match(sentence);
@@ -305,7 +325,7 @@ internal static class TableRemoval
             int bestTargetThreat = int.MinValue;
             foreach (Permanent permanent in opponent.Player.Board)
             {
-                if (!spell.TableInteraction.Matches(opponent, permanent))
+                if (!spell.TableInteraction.Matches(opponent, permanent, caster))
                 {
                     continue;
                 }
@@ -329,7 +349,7 @@ internal static class TableRemoval
 
             if (target is not null)
             {
-                best = new Target(opponent, target, spell.TableInteraction);
+                best = new Target(opponent, target, spell.TableInteraction, caster);
                 bestThreat = threat;
             }
         }

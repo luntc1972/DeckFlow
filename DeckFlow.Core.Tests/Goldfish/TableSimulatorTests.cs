@@ -24,6 +24,8 @@ public sealed class TableSimulatorTests
             GoldfishCardProfilerTests.Card("River's Rebuke", "Sorcery",
                 "Return all nonland permanents target player controls to their owner's hand.", "{4}{U}{U}", 6),
             GoldfishCardProfilerTests.Card("Negate", "Instant", "Counter target noncreature spell.", "{1}{U}", 2),
+            GoldfishCardProfilerTests.Card("Heroic Intervention", "Instant",
+                "Permanents you control gain hexproof and indestructible until end of turn.", "{1}{G}", 2),
             GoldfishCardProfilerTests.Card("Ability Counter", "Instant", "Counter target activated ability.", "{U}", 1),
             GoldfishCardProfilerTests.Card("Repeating Bounce", "Creature — Horror",
                 "Whenever you cast a spell, return target nonland permanent to its owner's hand.", "{5}{U}{U}", 7));
@@ -41,6 +43,8 @@ public sealed class TableSimulatorTests
         Assert.Contains(new TableDeckExplanation.InteractionCard("River's Rebuke", "one opponent's board bounce", true),
             explanation.InteractionCards);
         Assert.Contains(new TableDeckExplanation.InteractionCard("Negate", "counterspell", true), explanation.InteractionCards);
+        Assert.Contains(new TableDeckExplanation.InteractionCard("Heroic Intervention", "protect permanents from removal", true),
+            explanation.InteractionCards);
         Assert.Contains(new TableDeckExplanation.InteractionCard("Ability Counter", "counterspell", false), explanation.InteractionCards);
         Assert.Contains(new TableDeckExplanation.InteractionCard("Repeating Bounce", "targeted removal", false), explanation.InteractionCards);
     }
