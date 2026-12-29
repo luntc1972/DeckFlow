@@ -1453,6 +1453,16 @@ public sealed class AgentWorkbenchCoordinator(
                 }
                 catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
                 {
+                    try
+                    {
+                        logger.LogWarning(exception is OperationCanceledException ? null : exception,
+                            "Reload after a decision failed for run {RunId} during {Operation} with exception type {ExceptionType}. The service result was kept.",
+                            runId, operation, exception.GetType().Name);
+                    }
+                    catch (Exception)
+                    {
+                        // A logging provider failure must not replace the decision result.
+                    }
                 }
                 RecordActivity(key, entry with { State = ActivityState(result.Outcome), Outcome = result.Message }, entry);
                 return result;

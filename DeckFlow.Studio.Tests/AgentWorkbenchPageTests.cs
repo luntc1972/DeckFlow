@@ -6621,7 +6621,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(message, result.Message);
         var activity = DecisionSnapshot(agent).Activity.Last();
         Assert.Equal(message, activity.Outcome);
-        Assert.NotEqual("Cancelled", activity.State);
+        Assert.Equal("Completed", activity.State);
     }
 
     [Fact]
@@ -6645,7 +6645,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(message, result.Message);
         var activity = DecisionSnapshot(agent).Activity.Last();
         Assert.Equal(message, activity.Outcome);
-        Assert.NotEqual("Cancelled", activity.State);
+        Assert.Equal("Completed", activity.State);
     }
 
     [Fact]
@@ -6655,6 +6655,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         using var run = CreateDecisionRun(clock);
         StoreDecisionProposal(run, AgentRunReaderFixture.Second, clock);
         var agent = ConnectDecisionRun(run);
+        var logger = new FakeLogger<AgentWorkbenchCoordinator>();
+        Services.AddSingleton<ILogger<AgentWorkbenchCoordinator>>(logger);
         var readerClock = new ManualAgentTimeProvider();
         Services.AddSingleton(provider => new AgentRunStoreReader(run.Root,
             provider.GetRequiredService<IAgentRunRootProbe>(), readerClock, retryCount: 0));
@@ -6674,7 +6676,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal(message, result.Message);
         var activity = DecisionSnapshot(agent).Activity.Last();
         Assert.Equal(message, activity.Outcome);
-        Assert.NotEqual("Cancelled", activity.State);
+        Assert.Equal("Completed", activity.State);
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.DoesNotContain("Proposal reload failed.", warning.Message);
     }
 
     [Fact]
