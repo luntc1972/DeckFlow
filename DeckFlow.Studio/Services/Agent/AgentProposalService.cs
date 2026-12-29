@@ -68,7 +68,8 @@ internal sealed class AgentProposalService(
         var parse = AgentCliEnvelopeParser.Parse(run, invocation);
         var mapped = AgentCliOutcomeMapper.Map(parse, run.ExitCode);
         var envelope = parse.Envelope;
-        var wrongPreview = envelope is not null && !string.Equals(envelope.PreviewId, previewId, StringComparison.Ordinal);
+        var wrongPreview = envelope is not null && (envelope.Ok || envelope.PreviewId is not null)
+            && !string.Equals(envelope.PreviewId, previewId, StringComparison.Ordinal);
         if (wrongPreview)
         {
             mapped = new(AgentWorkbenchOutcome.ExecutionFailure, null);

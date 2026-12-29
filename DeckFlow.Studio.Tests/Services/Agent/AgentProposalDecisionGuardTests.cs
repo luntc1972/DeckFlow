@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Tests.Agent;
@@ -34,6 +36,30 @@ public sealed class AgentProposalDecisionGuardTests
 
         AssertRefusal(Check(run, view), AgentWorkbenchOutcome.Rejected, AgentErrorCode.RunFinalized,
             "This run is already finished.");
+    }
+
+    [Fact]
+    public void Check_FinishedRunWithOtherDecisionRunning_RefusesAsFinished()
+    {
+        using var run = new AgentRunReaderFixture(Deck(100, Card(First)));
+        var view = View(run, run.Preview(removes: [Card(First)]));
+        run.Finish();
+        using var reservation = _inFlight.TryBegin(new(Guid.NewGuid(), run.RunGuid, "reject", run.Initial.CreatedAt), out _);
+        Assert.NotNull(reservation);
+
+        AssertRefusal(Check(run, view), AgentWorkbenchOutcome.Rejected, AgentErrorCode.RunFinalized,
+            "This run is already finished.");
+    }
+
+    [Fact]
+    public void Check_OtherCommandRunning_Allows()
+    {
+        using var run = NewRun();
+        var view = View(run, run.Preview(removes: [Card(First)]));
+        using var reservation = _inFlight.TryBegin(new(Guid.NewGuid(), run.RunGuid, "status", run.Initial.CreatedAt), out _);
+        Assert.NotNull(reservation);
+
+        Assert.Null(Check(run, view));
     }
 
     /// <summary>Recognizes either verb as an in-flight decision.</summary>
@@ -101,6 +127,31 @@ public sealed class AgentProposalDecisionGuardTests
 
         AssertRefusal(Check(run, view), AgentWorkbenchOutcome.Stale, AgentErrorCode.StaleRevision,
             $"The run moved to {current}. This proposal was made against {current}.");
+    }
+
+    [Fact]
+    public void Check_RunMovedOnAndOtherHash_RefusesAsMovedOn()
+    {
+        using var run = NewRun();
+        var oldRevision = run.Initial.RevisionId;
+        var current = run.Apply(run.Preview(removes: [Card(Second)])).CurrentRevisionId;
+        var preview = run.Preview(removes: [Card(Land)]);
+        var view = View(run, preview) with { CurrentRevisionId = oldRevision, PreviewBlobHash = new string('0', 64) };
+
+        AssertRefusal(Check(run, view), AgentWorkbenchOutcome.Stale, AgentErrorCode.StaleRevision,
+            $"The run moved to {current}. This proposal was made against {current}.");
+    }
+
+    [Fact]
+    public void Check_HashDiffersOnlyInCase_RefusesAsStale()
+    {
+        using var run = NewRun();
+        var view = View(run, run.Preview(removes: [Card(First)]));
+        var upperHash = view.PreviewBlobHash!.ToUpperInvariant();
+        Assert.NotEqual(view.PreviewBlobHash, upperHash);
+
+        AssertRefusal(Check(run, view with { PreviewBlobHash = upperHash }), AgentWorkbenchOutcome.Stale,
+            AgentErrorCode.StaleRevision, "The agent evaluated this proposal again. Check the new result before you decide.");
     }
 
     /// <summary>Refuses a superseded proposal even when the token names the current head.</summary>
@@ -226,6 +277,48 @@ public sealed class AgentProposalDecisionGuardTests
         Assert.Null(guard.Check(run.RunGuid, view, _operationId, accept: true));
         Assert.True(changed);
         Assert.Equal(sibling.Candidate.Revision.RevisionId, run.State.CurrentRevisionId);
+    }
+
+    [Fact]
+    public void Check_MissingEvaluationData_RefusesAsIncompleteEvaluation()
+    {
+        using var run = NewRun();
+        var preview = run.Preview(removes: [Card(First)]);
+        var view = View(run, preview);
+        var incomplete = preview with { Evaluation = preview.Evaluation with { Gates = null! } };
+        var blob = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(incomplete, AgentRunStore.JsonOptions));
+        var hash = AgentHash.Sha256(blob);
+        File.WriteAllBytes(AgentRunStore.BlobPath(run.RunDirectory, hash), blob);
+        RewriteStatePayload(run, payload =>
+        {
+            payload["blobHashes"]!.AsArray().Add(hash);
+            payload["revisionPreviews"]![preview.Id] = hash;
+        });
+
+        AssertRefusal(Check(run, view with { PreviewBlobHash = hash }), AgentWorkbenchOutcome.Rejected, null,
+            "The proposal evaluation is incomplete.");
+    }
+
+    [Fact]
+    public void Check_MissingReservationData_RefusesAsUnreadableRun()
+    {
+        using var run = NewRun();
+        var view = View(run, run.Preview(removes: [Card(First)]));
+        RewriteStatePayload(run, payload => payload["reservations"]![0]!["cost"] = null);
+
+        Assert.Equal(AgentRunReadStatus.Ok, CreateReader(run).ReadRunWithProposals(run.RunGuid, out _).Status);
+        AssertRefusal(Check(run, view), AgentWorkbenchOutcome.ExecutionFailure, null,
+            "Studio cannot read the run. Nothing was sent.");
+    }
+
+    private static void RewriteStatePayload(AgentRunReaderFixture run, Action<JsonNode> rewrite)
+    {
+        var path = Path.Combine(run.RunDirectory, AgentRunStore.StateFileName);
+        var envelope = JsonNode.Parse(File.ReadAllBytes(path))!;
+        var payload = envelope["payload"]!;
+        rewrite(payload);
+        envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
+        File.WriteAllText(path, envelope.ToJsonString());
     }
 
     private static AgentRunReaderFixture NewRun(AgentConstraints? constraints = null) =>

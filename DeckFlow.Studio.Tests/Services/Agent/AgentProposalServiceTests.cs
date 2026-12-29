@@ -99,6 +99,97 @@ public sealed class AgentProposalServiceTests
         Assert.Single(test.Runner.Invocations);
     }
 
+    [Fact]
+    public async Task Apply_RunLockedReplyWithoutPreviewId_ReturnsRejectedWithCode()
+    {
+        using var test = new DecisionFixture();
+        test.Runner.Enqueue(test.Reply("apply", AgentErrorCode.RunLocked, withoutPreviewId: true));
+
+        var result = await test.Decide(accept: true).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
+        Assert.Equal(AgentErrorCode.RunLocked, result.ErrorCode);
+        Assert.Equal("Another operation is using this agent run.", result.Message);
+    }
+
+    [Fact]
+    public async Task Reject_RunLockedReplyWithoutPreviewId_ReturnsRejectedWithCode()
+    {
+        using var test = new DecisionFixture();
+        test.Runner.Enqueue(test.Reply("reject", AgentErrorCode.RunLocked, withoutPreviewId: true));
+
+        var result = await test.Decide(accept: false).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
+        Assert.Equal(AgentErrorCode.RunLocked, result.ErrorCode);
+        Assert.Equal("Another operation is using this agent run.", result.Message);
+    }
+
+    [Fact]
+    public async Task Apply_SuccessReplyWithoutPreviewId_IsExecutionFailure()
+    {
+        using var test = new DecisionFixture();
+        test.Runner.Enqueue(test.Reply("apply", withoutPreviewId: true));
+
+        var result = await test.Decide(accept: true).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Null(result.ErrorCode);
+        Assert.Equal("The CLI reply did not identify the requested proposal.", result.Message);
+    }
+
+    [Fact]
+    public async Task Apply_FailureReplyForOtherPreview_IsExecutionFailure()
+    {
+        using var test = new DecisionFixture();
+        test.Runner.Enqueue(test.Reply("apply", AgentErrorCode.RunLocked, previewId: new string('0', 64)));
+
+        var result = await test.Decide(accept: true).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Null(result.ErrorCode);
+        Assert.Equal("The CLI reply did not identify the requested proposal.", result.Message);
+    }
+
+    [Fact]
+    public async Task Reject_ProposalWithFailedGate_StartsTheProcess()
+    {
+        using var test = new DecisionFixture(constraints: new AgentConstraints { ProhibitedCards = [Second] });
+        var refusal = await test.Decide(accept: true).WaitAsync(TestTimeout);
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, refusal.Outcome);
+        Assert.Equal("The proposal evaluation has a failed gate.", refusal.Message);
+        Assert.Empty(test.Runner.Invocations);
+
+        test.Runner.Enqueue(test.Reply("reject"));
+
+        var result = await test.Decide(accept: false).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
+        Assert.Equal("reject", Assert.Single(test.Runner.Invocations).ExpectedCommand);
+    }
+
+    [Fact]
+    public Task Apply_Failure_CarriesRunStatus() => AssertFailureCarriesRunStatusAsync("apply", accept: true);
+
+    [Fact]
+    public Task Reject_Failure_CarriesRunStatus() => AssertFailureCarriesRunStatusAsync("reject", accept: false);
+
+    private static async Task AssertFailureCarriesRunStatusAsync(string command, bool accept)
+    {
+        using var test = new DecisionFixture();
+        var revisionId = Guid.NewGuid();
+        using var statusReply = JsonDocument.Parse(AgentRunServiceTests.StatusReply(test.Run.RunGuid, revisionId));
+        test.Runner.Enqueue(test.Reply(command, AgentErrorCode.RunLocked, status: statusReply.RootElement.GetProperty("status")));
+
+        var result = await test.Decide(accept).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
+        Assert.Equal(AgentErrorCode.RunLocked, result.ErrorCode);
+        var status = Assert.IsType<AgentRunStatusSummary>(result.Status);
+        Assert.Equal(AgentWorkbenchRunState.Finalized, status.State);
+        Assert.Equal(revisionId, status.CurrentRevisionId);
+    }
+
     /// <summary>Uses the recorded acceptance time even when the original call still holds the slot.</summary>
     [Fact]
     public async Task Apply_StoreReportsAlreadyDecided_ReturnsRejectedWithCode()
@@ -406,12 +497,12 @@ public sealed class AgentProposalServiceTests
         private readonly CapturingLoggerProvider _provider = new();
         private readonly ILoggerFactory _loggerFactory;
 
-        internal DecisionFixture(bool withGoal = false)
+        internal DecisionFixture(bool withGoal = false, AgentConstraints? constraints = null)
         {
             IReadOnlyList<AgentGoal> goals = withGoal
                 ? [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints, Direction = AgentGoalDirection.Increase }]
                 : [];
-            Run = new AgentRunReaderFixture(Deck(withGoal ? 102 : 101, Card(First), Card(Second)), goals: goals);
+            Run = new AgentRunReaderFixture(Deck(withGoal ? 102 : 101, Card(First), Card(Second)), constraints: constraints, goals: goals);
             Preview = withGoal
                 ? Run.Evaluate(Run.Preview(removes: [Card(First), Card(Second)]), 40, 60)
                 : Run.Preview(removes: [Card(First)]);
@@ -451,7 +542,8 @@ public sealed class AgentProposalServiceTests
         internal AgentCliRunResult Completion(AgentCliCompletion completion) =>
             new(Context.OperationId, completion, null, [], false, "", TimeSpan.Zero, "deckflow", null, null);
 
-        internal AgentCliRunResult Reply(string command, AgentErrorCode? error = null, string? previewId = null, string? ownerText = null)
+        internal AgentCliRunResult Reply(string command, AgentErrorCode? error = null, string? previewId = null,
+            string? ownerText = null, bool withoutPreviewId = false, JsonElement? status = null)
         {
             var stdout = JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -459,7 +551,8 @@ public sealed class AgentProposalServiceTests
                 command,
                 ok = error is null,
                 runId = Run.RunGuid,
-                previewId = previewId ?? Preview.Id,
+                previewId = withoutPreviewId ? null : previewId ?? Preview.Id,
+                status,
                 error = error is { } code ? new { code = code.ToString(), message = ownerText } : null,
                 warnings = ownerText is null ? Array.Empty<string>() : new[] { ownerText }
             });
