@@ -159,6 +159,55 @@ public sealed class AgentRunStoreReaderProposalTests
         Assert.Contains(previewPath, reads);
     }
 
+    /// <summary>A sibling applied during projection cannot change the captured state or proposals.</summary>
+    [Fact]
+    public void ReadRunWithProposals_RunChangesDuringRead_ReturnsStateAndProposalsOfOneCapture()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First), Card(Second)));
+        run.Preview(removes: [Card(First)]);
+        var sibling = run.Preview(removes: [Card(Second)]);
+        var paths = run.State.RevisionPreviews.Values
+            .Select(hash => AgentRunStore.BlobPath(run.RunDirectory, hash)).ToHashSet(StringComparer.Ordinal);
+        var changed = false;
+        var reader = new AgentRunStoreReader(run.Root, new LocalVolumeProbe(), TimeProvider.System, path =>
+        {
+            if (!changed && paths.Contains(path))
+            {
+                changed = true;
+                run.Apply(sibling);
+            }
+
+            return AgentRunStore.ReadSharedBytes(path);
+        }, retryCount: 0);
+
+        var state = Ok(reader.ReadRunWithProposals(run.RunGuid, out var proposals));
+
+        Assert.True(changed);
+        Assert.Equal(sibling.Candidate.Revision.RevisionId, run.State.CurrentRevisionId);
+        Assert.Equal(run.Initial.RevisionId, state.CurrentRevisionId);
+        Assert.Equal(2, proposals.Count);
+        Assert.All(proposals, proposal => Assert.Equal(AgentStoredProposalStatus.Pending, proposal.Status));
+    }
+
+    /// <summary>Corrupt proposal data invalidates the full capture and returns no partial list.</summary>
+    [Fact]
+    public void ReadRunWithProposals_CorruptProposal_IsUnreadableWithEmptyList()
+    {
+        using var run = new AgentRunReaderFixture(Deck(101, Card(First), Card(Second)));
+        run.Preview(removes: [Card(First)]);
+        var corrupt = run.Preview(removes: [Card(Second)]);
+        var hash = run.State.RevisionPreviews[corrupt.Id];
+        File.WriteAllBytes(AgentRunStore.BlobPath(run.RunDirectory, hash), "invalid preview"u8.ToArray());
+
+        var reader = new AgentRunStoreReader(run.Root, new LocalVolumeProbe(), TimeProvider.System, retryCount: 0);
+
+        var read = reader.ReadRunWithProposals(run.RunGuid, out var proposals);
+
+        Assert.Equal(AgentRunReadStatus.Unreadable, read.Status);
+        Assert.Null(read.Value);
+        Assert.Empty(proposals);
+    }
+
     /// <summary>Finalizing a run supersedes a pending preview on the current revision.</summary>
     [Fact]
     public void ReadProposals_FinalizedRun_HasNoPending()

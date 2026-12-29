@@ -219,8 +219,26 @@ public sealed class AgentRunStoreReader
 
     /// <summary>Reads stored proposals and their decision status in candidate creation order.</summary>
     public AgentRunRead<IReadOnlyList<AgentStoredProposal>> ReadProposals(Guid runId) =>
-        ReadCaptured<IReadOnlyList<AgentStoredProposal>>(runId, (state, directory) =>
-            AgentStoredProposalProjector.Project(state, hash => LoadRevisionArtifact<AgentRevisionPreview>(directory, hash)));
+        ReadCaptured<IReadOnlyList<AgentStoredProposal>>(runId, ProjectProposals);
+
+    /// <summary>Reads the run state and its proposals from one captured state.</summary>
+    /// <param name="runId">The run identifier.</param>
+    /// <param name="proposals">The projected proposals, or an empty list when the read fails.</param>
+    /// <returns>The captured state, or the read failure if the state or proposals cannot be read.</returns>
+    public AgentRunRead<AgentRunState> ReadRunWithProposals(Guid runId, out IReadOnlyList<AgentStoredProposal> proposals)
+    {
+        IReadOnlyList<AgentStoredProposal> projected = [];
+        var read = ReadCaptured<AgentRunState>(runId, (state, directory) =>
+        {
+            projected = ProjectProposals(state, directory);
+            return state;
+        });
+        proposals = projected;
+        return read;
+    }
+
+    private IReadOnlyList<AgentStoredProposal> ProjectProposals(AgentRunState state, string directory) =>
+        AgentStoredProposalProjector.Project(state, hash => LoadRevisionArtifact<AgentRevisionPreview>(directory, hash));
 
     /// <summary>Reads a stored proposal by its preview identifier.</summary>
     public AgentRunRead<AgentStoredProposal> ReadProposal(Guid runId, string previewId)

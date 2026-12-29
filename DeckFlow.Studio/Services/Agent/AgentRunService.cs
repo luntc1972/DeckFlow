@@ -12,9 +12,8 @@ internal sealed class AgentRunService(
     AgentRunStoreReader reader,
     ILogger<AgentRunService> logger,
     IAgentCliRunner runner,
-    IAgentHostEnvironment host,
     AgentCliLimits limits,
-    AgentCliFailureLog failureLog,
+    AgentCliFailureRecorder failureRecorder,
     AgentCliFailureJournal journal,
     AgentRunReadCache cache,
     AgentWorkbenchReadStatus readStatus,
@@ -79,7 +78,7 @@ internal sealed class AgentRunService(
             mapped = new(AgentWorkbenchOutcome.ExecutionFailure, null);
         }
 
-        var failure = RecordCliFailure(invocation, run, parse, mapped, () => unreadableDraft
+        var failure = failureRecorder.Record(invocation, run, parse, mapped, () => unreadableDraft
             ? missingSpec
                 ? $"The agent CLI reply has no data.spec. The CLI is probably older than this Studio. CLI: {run.CliPath}."
                 : "The agent CLI reply did not contain a readable run spec."
@@ -144,7 +143,7 @@ internal sealed class AgentRunService(
             }
 
             var mapped = AgentCliOutcomeMapper.Map(parse, run.ExitCode);
-            var failure = RecordCliFailure(invocation, run, parse, mapped);
+            var failure = failureRecorder.Record(invocation, run, parse, mapped);
             return new(kind, runId, mapped.Outcome, Message(kind, failure.Sentence), operationId, errorReplyReceived);
         }
         catch (OperationCanceledException exception) when (failureKind == AgentRunInitializationKind.NotCreated &&
@@ -178,25 +177,6 @@ internal sealed class AgentRunService(
 
     private AgentCliTempFolder CreateTempFolder() =>
         createTempFolder is null ? new AgentCliTempFolder(timeProvider, logger) : createTempFolder();
-
-    private AgentCliFailure RecordCliFailure(
-        AgentCliInvocation invocation,
-        AgentCliRunResult run,
-        AgentCliEnvelopeParseResult parse,
-        AgentCliMappedOutcome mapped,
-        Func<string?>? getSentence = null)
-    {
-        var runRoot = AgentRunRootRules.Normalize(host.GetEnvironmentVariable(IAgentHostEnvironment.RunRootVariable));
-        var failure = AgentCliFailures.Create(invocation, run, parse, mapped, runRoot);
-        if (getSentence?.Invoke() is { } sentence)
-        {
-            failure = failure with { Sentence = sentence };
-        }
-
-        journal.Record(failure);
-        failureLog.Log(invocation, run, failure, runRoot);
-        return failure;
-    }
 
     private static (AgentRunInitializationKind Kind, Guid? RunId, bool ErrorReplyReceived) ClassifyInitialization(
         AgentCliCompletion completion, AgentCliEnvelopeParseResult parse) => (completion, parse.Problem, parse.Envelope) switch
@@ -270,7 +250,7 @@ internal sealed class AgentRunService(
             mapped = new(AgentWorkbenchOutcome.ExecutionFailure, null);
         }
 
-        var failure = RecordCliFailure(invocation, run, parse, mapped, () =>
+        var failure = failureRecorder.Record(invocation, run, parse, mapped, () =>
             envelope is { Ok: true } && run.ExitCode == 0 ? "Studio could not read the run status." : null);
         if (cache.TryGet<AgentRunStatus>(runId, StatusKind, out _, out var lastReadAt))
         {
