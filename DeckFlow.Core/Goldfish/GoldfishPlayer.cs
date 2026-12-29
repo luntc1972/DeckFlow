@@ -802,6 +802,16 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    internal void ReturnToHand(Permanent permanent)
+    {
+        RemoveFromBoard(permanent);
+        // The table pilot chooses the command zone for its commanders. Tokens cease to exist.
+        if (permanent.Id >= CommanderCount)
+        {
+            Hand.Add(permanent.Id);
+        }
+    }
+
     internal int SweepCreatures()
     {
         if (BatchDeaths)

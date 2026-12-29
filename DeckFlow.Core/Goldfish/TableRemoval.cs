@@ -9,6 +9,8 @@ internal static class TableRemoval
 {
     private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
 
+    private const string PlayerBounce = "Return all nonland permanents target player controls to their owner's hand";
+
     private static readonly Regex Targeting = Pattern(
         @"^(destroy|exile) (?:up to one )?target (.+?)(?: you don't control| an opponent controls)?$");
     private static readonly Regex Sweep = Pattern(@"^(destroy|exile) all (.+)$");
@@ -28,7 +30,7 @@ internal static class TableRemoval
     private static readonly Regex SweepSeparator = Pattern(@", *(?:(?:and|or) )?| (?:and|or) ");
     private static readonly char[] SentenceEndings = ['.', '!', '?'];
 
-    internal enum Kind { None, Unsupported, Targeted, Sweep }
+    internal enum Kind { None, Unsupported, Targeted, Sweep, PlayerBounce }
 
     [Flags]
     internal enum Victims { None = 0, Creature = 1, Artifact = 2, Enchantment = 4, Planeswalker = 8, Land = 16, Nonland = 32, Any = 64 }
@@ -37,7 +39,7 @@ internal static class TableRemoval
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
         bool ControllerGainsLifeEqualToPower = false)
     {
-        internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep;
+        internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
         internal bool Matches(Seat owner, Permanent permanent)
         {
@@ -56,16 +58,38 @@ internal static class TableRemoval
 
     private static Regex Pattern(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal readonly record struct Target(Seat? Controller, Permanent? Permanent, Interaction Removal)
+    internal readonly record struct Target(Seat? Controller, Permanent? Permanent, Interaction Removal, Seat? Caster = null)
     {
         internal void Resolve()
         {
-            if (Controller is not { Loss: null } controller || Permanent is not { Removed: false } permanent)
+            if (Controller is not { Loss: null } controller)
             {
                 return;
             }
 
             GoldfishPlayer player = controller.Player;
+            if (Removal.Kind == Kind.PlayerBounce && Caster is { } caster)
+            {
+                Permanent[] returned = player.Board.Where(permanent => !permanent.Land).ToArray();
+                foreach (Permanent permanentToReturn in returned)
+                {
+                    player.ReturnToHand(permanentToReturn);
+                }
+
+                caster.SweepersCast++;
+                if (returned.Length > 0)
+                {
+                    controller.SweepersSuffered++;
+                }
+
+                return;
+            }
+
+            if (Permanent is not { Removed: false } permanent)
+            {
+                return;
+            }
+
             if (!Removal.Exile)
             {
                 player.Remove(permanent);
@@ -91,8 +115,16 @@ internal static class TableRemoval
     internal static bool IsExileWithLifeGain(string line) =>
         line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
 
+    internal static bool IsPlayerBounce(string text) =>
+        text.Trim().TrimEnd('.').Replace('’', '\'').Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase);
+
     internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost)
     {
+        if (spell && IsPlayerBounce(text))
+        {
+            return new(Kind.PlayerBounce, Victims.Nonland);
+        }
+
         if (!spell || (!targeted && !sweeper && !UnsupportedRemoval.IsMatch(text)))
         {
             return default;
@@ -236,7 +268,7 @@ internal static class TableRemoval
 
     internal static Target Find(TableGame game, Seat caster, GoldfishCard spell)
     {
-        if (spell.TableInteraction.Kind != Kind.Targeted)
+        if (spell.TableInteraction.Kind is not (Kind.Targeted or Kind.PlayerBounce))
         {
             return default;
         }
@@ -255,6 +287,17 @@ internal static class TableRemoval
             int threat = TableGame.Threat(opponent);
             if (threat <= bestThreat)
             {
+                continue;
+            }
+
+            if (spell.TableInteraction.Kind == Kind.PlayerBounce)
+            {
+                if (opponent.Player.Board.Exists(permanent => !permanent.Land))
+                {
+                    best = new(opponent, null, spell.TableInteraction, caster);
+                    bestThreat = threat;
+                }
+
                 continue;
             }
 

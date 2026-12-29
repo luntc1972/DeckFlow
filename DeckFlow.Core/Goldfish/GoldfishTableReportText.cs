@@ -62,7 +62,8 @@ public static class GoldfishTableReportText
         text.AppendLine("### Limits");
         text.AppendLine("No politics, deals, grudges, holding creatures back for defense, or answers to answers.");
         text.AppendLine("No stax, graveyard recursion, extra turns, extra combats, first strike, double strike, deathtouch, trample, or indestructible.");
-        text.AppendLine("X sweepers, color-limited removal, and bounce are not played. Removal triggers and abilities on permanents do nothing.");
+        text.AppendLine("The table plays River's Rebuke-style nonland bounce. Other bounce, X sweepers, and color-limited removal are unsupported.");
+        text.AppendLine("Removal triggers and abilities on permanents do nothing.");
         text.AppendLine("Counterspells are cast for mana, with any cost reductions. Only card text covered by the simulator or AI readings is played.");
         text.AppendLine("Combos only require having and paying for the pieces. All decks follow the same simple play rules, " +
             "which undervalue decks that need careful play.");

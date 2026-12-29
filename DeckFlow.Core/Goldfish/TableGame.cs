@@ -123,12 +123,12 @@ internal sealed partial class TableGame
                 return true;
             }
 
-            if (target.Permanent is null)
+            if (target.Controller is null)
             {
                 target = FindRemoval(card);
             }
 
-            return target.Permanent is not null;
+            return target.Controller is not null;
         }
 
         int? IGoldfishDriver.InteractionScore(GoldfishCard card)
@@ -140,7 +140,8 @@ internal sealed partial class TableGame
 
             if (card.TableInteraction.Kind != TableRemoval.Kind.None)
             {
-                return FindRemoval(card).Permanent is null ? 0 : 550;
+                int score = card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce ? 800 : 550;
+                return FindRemoval(card).Controller is null ? 0 : score;
             }
 
             return !card.IsPermanent && card.IsSweeper

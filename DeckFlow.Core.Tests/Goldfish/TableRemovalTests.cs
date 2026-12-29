@@ -458,6 +458,118 @@ public sealed class TableRemovalTests
         Assert.Equal(life, player.Driver.Life);
     }
 
+    private const string RiverRebukeOracle = "Return all nonland permanents target player controls to their owner's hand.";
+
+    [Fact]
+    public void Profile_TargetPlayerNonlandBounce_FullyReadsSpell()
+    {
+        GoldfishCard rebuke = Removal(RiverRebukeOracle, "Sorcery");
+
+        Assert.Equal(GoldfishCardStatus.Full, rebuke.ReadingStatus);
+        Assert.True(rebuke.TableInteraction.IsSupported);
+        Assert.True(GoldfishPolicy.IsHeldAnswer(rebuke));
+        Assert.False(Removal("Return all nonland permanents you don't control to their owners' hands.", "Sorcery")
+            .TableInteraction.IsSupported);
+    }
+
+    [Fact]
+    public void Cast_TargetPlayerNonlandBounce_ReturnsCardsFromOnlyOneBoard()
+    {
+        GoldfishDeck[] decks = Create();
+        GoldfishCard commander = TableAnswerTestDecks.Body("Opponent commander", 6, 1);
+        GoldfishCard creature = TableAnswerTestDecks.Body("Opponent creature", 4, 1);
+        GoldfishCard artifact = Spell("Opponent artifact", 1) with { IsPermanent = true, Types = CardType.Artifact };
+        decks[0] = Deck([commander], [creature, artifact, Land]);
+        decks[2] = Deck([Blank], [Removal(RiverRebukeOracle, "Sorcery"), Land]);
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true });
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Permanent casterLand = Prepare(seat);
+            Permanent casterCreature = Add(game, seat.Position, 10);
+            Permanent otherCreature = Add(game, 1, 1);
+            var opponent = game.Seats[0];
+            opponent.Player.Hand.Clear();
+            opponent.Player.Hand.AddRange([1, 2]);
+            Assert.True(opponent.Player.Cast(0, free: true));
+            Assert.True(opponent.Player.Cast(1, free: true));
+            Assert.True(opponent.Player.Cast(2, free: true));
+            Permanent token = Add(game, 0, 2);
+            opponent.Player.EnterLand(3, false);
+            Permanent opponentLand = opponent.Player.Board[^1];
+
+            Assert.Equal(GoldfishCastResult.Progress, seat.Player.Policy.CastNext());
+
+            Assert.True(casterLand.Tapped);
+            Assert.Equal([opponentLand], opponent.Player.Board);
+            Assert.Equal([1, 2], opponent.Player.Hand);
+            Assert.True(token.Removed);
+            Assert.False(opponent.Player.CommanderInPlay[0]);
+            Assert.Equal(1, opponent.CommanderRemovals);
+            Assert.Equal(1, opponent.SweepersSuffered);
+            Assert.Equal(1, seat.SweepersCast);
+            Assert.False(casterCreature.Removed);
+            Assert.False(otherCreature.Removed);
+            Assert.Equal(0, game.Seats[1].SweepersSuffered);
+        });
+    }
+
+    [Fact]
+    public void Cast_CounteredTargetPlayerNonlandBounce_LeavesTargetBoardAlone()
+    {
+        GoldfishCard counter = TableAnswerTestDecks.Interaction("Counter target spell.", cost: "{1}");
+        var game = WithSpell(Removal(RiverRebukeOracle, "Sorcery") with { ManaValue = 6 }, counter: counter);
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Prepare(seat);
+            Add(game, seat.Position, 12);
+            var opponent = game.Seats[0];
+            Prepare(opponent);
+            Permanent victim = Add(game, 0, 6);
+
+            Assert.False(seat.Player.Cast(1));
+
+            Assert.Equal(1, opponent.CounterspellsUsed);
+            Assert.False(victim.Removed);
+            Assert.Equal(0, seat.SweepersCast);
+            Assert.Equal(0, opponent.SweepersSuffered);
+        });
+    }
+
+    [Fact]
+    public void Cast_TargetPlayerNonlandBounceWithNoOpposingBoard_SavesTheSpell()
+    {
+        var game = WithSpell(Removal(RiverRebukeOracle, "Sorcery"));
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Permanent land = Prepare(seat);
+            Add(game, seat.Position, 12);
+            game.Seats[0].Player.EnterLand(2, false);
+
+            Assert.Equal(GoldfishCastResult.None, seat.Player.Policy.CastNext());
+            Assert.Contains(1, seat.Player.Hand);
+            Assert.False(land.Tapped);
+            Assert.Equal(0, seat.SweepersCast);
+        });
+    }
+
     private static GoldfishCard Removal(string text, string type = "Instant") =>
         Profile(Card("Table interaction", type, text, "{1}", 1)).Library.Single(card => card.Name == "Table interaction");
 

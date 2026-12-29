@@ -156,6 +156,7 @@ public static partial class GoldfishCardProfiler
         || (card.IsTargetedRemoval && !newAnswers.Removal && DeckStatClassifier.IsTargetedRemovalCard(type, sentence))
         || (newAnswers.Removal && GoldfishAnswerWording.IsRemoval(sentence))
         || (card.IsSweeper && DeckStatClassifier.IsBoardWipeCard(sentence))
+        || (card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce && TableRemoval.IsPlayerBounce(sentence))
         || (card.Answers.HasFlag(Answer.Counterspell) && !newAnswers.Counterspell && DeckStatClassifier.IsCounterspellCard(sentence))
         || (newAnswers.Counterspell && GoldfishAnswerWording.IsCounterspell(sentence))
         || (card.Answers.HasFlag(Answer.TargetedRemoval) && InstantTargetProtection.IsMatch(sentence))

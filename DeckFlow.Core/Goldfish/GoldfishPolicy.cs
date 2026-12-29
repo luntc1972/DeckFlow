@@ -877,5 +877,5 @@ internal sealed class GoldfishPolicy
         && !IsHeldAnswer(card) && player.Driver.InteractionScore(card) is null;
 
     internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent
-        && (card.Answers != Answer.None || card.IsTargetedRemoval);
+        && (card.Answers != Answer.None || card.IsTargetedRemoval || card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce);
 }
