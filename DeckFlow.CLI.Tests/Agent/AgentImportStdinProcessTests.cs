@@ -1,9 +1,7 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
-using DeckFlow.CLI.Tests;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using Xunit;
@@ -46,13 +44,13 @@ public sealed class AgentImportStdinProcessTests
             await File.WriteAllTextAsync(targetPath, "100 Plains\n");
             // Why: The local knowledge source requires this file to exist; diff does not read it.
             await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "category-knowledge.db"), []);
-            var startInfo = CreateCliStartInfo(
+            var startInfo = AgentCliProcess.CreateCliStartInfo(
                 "tool", "diff", "--moxfield", "-", "--archidekt", targetPath, "--knowledge-source", "local");
             startInfo.Environment["MTG_DATA_DIR"] = directory.FullName;
             // A BOM also exercises the installed reader on hosts whose default console encoding is UTF-8.
             byte[] wireBytes = [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes("1 Jötun Grunt\n99 Plains\n")];
 
-            var (exitCode, stdout, stderr) = await RunCliAsync(startInfo, wireBytes);
+            var (exitCode, stdout, stderr) = await AgentCliProcess.RunCliAsync(startInfo, wireBytes);
 
             Assert.True(exitCode == 0, $"Expected exit code 0, got {exitCode}. Stdout: {stdout} Stderr: {stderr}");
             using var envelope = JsonDocument.Parse(stdout);
@@ -78,69 +76,16 @@ public sealed class AgentImportStdinProcessTests
         var hash = Convert.ToHexStringLower(SHA256.HashData(authorizeWireBytes ? wireBytes : textBytes));
         var authorizationPath = fixture.Authorize(json, hash: hash);
 
-        var startInfo = CreateCliStartInfo("agent", "import", fixture.RunId.ToString("D"), "--authorization", authorizationPath);
+        var startInfo = AgentCliProcess.CreateCliStartInfo("agent", "import", fixture.RunId.ToString("D"), "--authorization", authorizationPath);
         startInfo.Environment["MTG_DATA_DIR"] = fixture.DataDirectory;
         startInfo.Environment.Remove("DECKFLOW_AGENT_SUPERVISED");
         startInfo.Environment.Remove("DECKFLOW_AGENT_RUN_ID");
 
-        var (exitCode, stdout, stderr) = await RunCliAsync(startInfo, wireBytes);
+        var (exitCode, stdout, stderr) = await AgentCliProcess.RunCliAsync(startInfo, wireBytes);
 
         Assert.True(exitCode == expectedExitCode,
             $"Expected exit code {expectedExitCode}, got {exitCode}. Stdout: {stdout} Stderr: {stderr}");
         using var envelope = JsonDocument.Parse(stdout);
         Assert.Equal(expectedError.ToString(), envelope.RootElement.GetProperty("error").GetProperty("code").GetString());
-    }
-
-    private static ProcessStartInfo CreateCliStartInfo(params string[] arguments)
-    {
-        var configuration = new FileInfo(typeof(AgentImportStdinProcessTests).Assembly.Location).Directory!.Parent!.Name;
-        var cliPath = Path.Combine(AgentStdinEncodingTests.GetRepoRoot(), "DeckFlow.CLI", "bin", configuration,
-            "net10.0", "DeckFlow.CLI.dll");
-        Assert.True(File.Exists(cliPath), $"The CLI build is missing: {cliPath}");
-
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-            ArgumentList = { cliPath },
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8
-        };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        return startInfo;
-    }
-
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunCliAsync(ProcessStartInfo startInfo, byte[] wireBytes)
-    {
-        using var process = Process.Start(startInfo);
-        Assert.NotNull(process);
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-        try
-        {
-            await process.StandardInput.BaseStream.WriteAsync(wireBytes, timeout.Token);
-            process.StandardInput.Close();
-            await Task.WhenAll(process.WaitForExitAsync(timeout.Token), stdout, stderr);
-        }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-
-            throw new TimeoutException("The CLI child process did not finish within 60 seconds.");
-        }
-
-        return (process.ExitCode, await stdout, await stderr);
     }
 }

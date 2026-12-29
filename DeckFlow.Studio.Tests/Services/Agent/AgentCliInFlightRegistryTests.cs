@@ -52,6 +52,58 @@ public sealed class AgentCliInFlightRegistryTests
         Assert.NotNull(differentRun);
     }
 
+    /// <summary>Verifies both decision orders share one slot and report the admitted command.</summary>
+    [Theory]
+    [InlineData("apply", "reject")]
+    [InlineData("reject", "apply")]
+    public void TryBegin_ApplyAndRejectOfSameRun_ShareOneSlot(string firstCommand, string secondCommand)
+    {
+        var registry = new AgentCliInFlightRegistry();
+        var call = CreateCall() with { Command = firstCommand };
+        using var first = registry.TryBegin(call, out _);
+
+        using var second = registry.TryBegin(
+            call with { Command = secondCommand, OperationId = Guid.NewGuid() }, out var runningOperationId);
+
+        Assert.NotNull(first);
+        Assert.Null(second);
+        Assert.Equal(call.OperationId, runningOperationId);
+        Assert.Equal(firstCommand, Assert.Single(registry.Running(call.RunId)).Command);
+    }
+
+    /// <summary>Verifies the shared slot leaves other commands and runs independent.</summary>
+    [Fact]
+    public void TryBegin_DecisionAndOtherCommandOfSameRun_ReturnsReservations()
+    {
+        var registry = new AgentCliInFlightRegistry();
+        var call = CreateCall() with { Command = "apply" };
+        using var apply = registry.TryBegin(call, out _);
+        using var feedback = registry.TryBegin(call with { Command = "feedback" }, out _);
+        using var otherRun = registry.TryBegin(call with { RunId = Guid.NewGuid() }, out _);
+
+        Assert.NotNull(apply);
+        Assert.NotNull(feedback);
+        Assert.NotNull(otherRun);
+    }
+
+    /// <summary>Verifies releasing either decision frees the shared slot.</summary>
+    [Theory]
+    [InlineData("apply", "reject")]
+    [InlineData("reject", "apply")]
+    public void Release_Decision_AllowsOtherDecision(string firstCommand, string secondCommand)
+    {
+        var registry = new AgentCliInFlightRegistry();
+        var call = CreateCall() with { Command = firstCommand };
+        var first = registry.TryBegin(call, out _);
+        Assert.NotNull(first);
+
+        first.Dispose();
+
+        using var second = registry.TryBegin(call with { Command = secondCommand }, out _);
+        Assert.NotNull(second);
+        Assert.Equal(secondCommand, Assert.Single(registry.Running(call.RunId)).Command);
+    }
+
     /// <summary>A stale handle cannot release a replacement admission for the same key.</summary>
     [Fact]
     public void Release_StaleReservationAfterKeyReused_LeavesNewReservation()

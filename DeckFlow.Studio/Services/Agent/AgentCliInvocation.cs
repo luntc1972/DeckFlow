@@ -24,4 +24,7 @@ internal sealed record AgentCliInvocation(
 
     /// <summary>Gets the optional key file path for CLI init.</summary>
     public string? ApiKeyFile { get; init; }
+
+    /// <summary>Whether a separate argument marks the start of owner text.</summary>
+    internal bool HasOwnerText => Arguments.Contains("--");
 }

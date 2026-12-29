@@ -121,7 +121,7 @@ internal sealed class AgentCliRunner(
                 {
                     var parse = AgentCliEnvelopeParser.Parse(completed!, invocation);
                     AgentCliFailureLog.WriteWarning(logger, invocation, completed!.Completion, completed.ExitCode,
-                        AgentCliFailures.CliErrorCodeOf(parse, invocation.ApiKeyFile), completed.StderrTail, runRoot);
+                        AgentCliFailures.CliErrorCodeOf(parse, invocation), completed.StderrTail, runRoot);
                 }
                 catch (Exception)
                 {

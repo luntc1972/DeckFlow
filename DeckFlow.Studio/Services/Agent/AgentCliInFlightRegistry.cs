@@ -18,7 +18,7 @@ public sealed class AgentCliInFlightRegistry
     {
         lock (_gate)
         {
-            var key = (call.RunId, call.Command);
+            var key = SlotKey(call);
             if (_running.TryGetValue(key, out var existing))
             {
                 runningOperationId = existing.Call.OperationId;
@@ -67,7 +67,7 @@ public sealed class AgentCliInFlightRegistry
         CompletionSubscription[] subscriptions;
         lock (_gate)
         {
-            var key = (call.RunId, call.Command);
+            var key = SlotKey(call);
             // The handle identifies the exact admission because callers can reuse operation IDs.
             if (!_running.TryGetValue(key, out var current) || !ReferenceEquals(current, reservation))
             {
@@ -90,6 +90,9 @@ public sealed class AgentCliInFlightRegistry
             }
         }
     }
+
+    private static (Guid RunId, string Command) SlotKey(AgentCliInFlightCall call) =>
+        (call.RunId, call.Command is "apply" or "reject" ? "apply" : call.Command);
 
     private sealed class CompletionSubscription(
         AgentCliInFlightRegistry registry,

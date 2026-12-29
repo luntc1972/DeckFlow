@@ -173,8 +173,8 @@ public sealed class AgentCliFailuresTests
         };
         var parse = AgentCliEnvelopeParser.Parse(run, Invocation);
 
-        Assert.Equal("zebra-creds", AgentCliFailures.CliErrorCodeOf(parse, null));
-        Assert.Equal("none", AgentCliFailures.CliErrorCodeOf(parse, " zebra-creds "));
+        Assert.Equal("zebra-creds", AgentCliFailures.CliErrorCodeOf(parse, Invocation));
+        Assert.Equal("none", AgentCliFailures.CliErrorCodeOf(parse, Invocation with { ApiKeyFile = " zebra-creds " }));
     }
 
     /// <summary>Verifies completion and protocol problems receive the corresponding Studio sentence.</summary>
@@ -414,6 +414,111 @@ public sealed class AgentCliFailuresTests
 
         Assert.Equal("tool-error", failure.CliErrorCode);
         Assert.Empty(failure.UnresolvedCards);
+    }
+
+    /// <summary>Verifies observed failures collapse owner arguments and redact stderr.</summary>
+    [Fact]
+    public void Log_InvocationWithOwnerText_RedactsTextAndStderr()
+    {
+        const string reason = "Préserver \"glass harbor\"\nSecond distinctive line";
+        using var provider = new CapturingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var log = new AgentCliFailureLog(factory.CreateLogger<AgentCliFailureLog>());
+        var invocation = Invocation with { Arguments = ["agent", "status", "--", reason, "--", "Another owner argument"] };
+        var run = Run with { StderrTail = $"Rejected: {reason}" };
+        var failure = ParseFailure("""{"schemaVersion":1,"command":"status","error":{"code":"StateMissing"}}""");
+
+        log.Log(invocation, run, failure, null);
+
+        Assert.Equal(
+            $"Agent CLI call {Invocation.OperationId} status failed: completion Exited, exit 6, code StateMissing, arguments agent status -- <redacted>, stderr <redacted>",
+            Assert.Single(provider.Logger.Entries).Message);
+    }
+
+    /// <summary>Verifies failure details omit CLI diagnostics that echo the owner reason.</summary>
+    [Fact]
+    public void Create_InvocationWithOwnerText_LeavesOutMessageAndWarnings()
+    {
+        const string reason = "Glass harbor decision";
+        var failure = ParseOwnerFailure(
+            $$"""{"schemaVersion":1,"command":"status","ok":false,"error":{"code":"StateMissing","message":"Rejected: {{reason}}"},"warnings":["Warning: {{reason}}"]}""",
+            reason, exitCode: 4);
+
+        Assert.Equal("The saved agent run state is missing.", failure.Sentence);
+        Assert.Collection(failure.Details,
+            detail => Assert.Equal(new AgentCliFailureDetail("Command", "status"), detail),
+            detail => Assert.Equal(new AgentCliFailureDetail("Completion", "Exited"), detail),
+            detail => Assert.Equal(new AgentCliFailureDetail("Exit code", "4"), detail),
+            detail => Assert.Equal(new AgentCliFailureDetail("Schema version", "1"), detail),
+            detail => Assert.Equal(new AgentCliFailureDetail("Error code", "StateMissing"), detail),
+            detail => Assert.Equal(new AgentCliFailureDetail("Message", ""), detail),
+            detail => Assert.Equal(new AgentCliFailureDetail("Warnings", ""), detail));
+    }
+
+    /// <summary>Verifies invocations without owner text retain ordinary CLI diagnostics.</summary>
+    [Fact]
+    public void Create_InvocationWithoutOwnerText_KeepsMessageAndWarnings()
+    {
+        var failure = ParseFailure("""
+            {"schemaVersion":1,"command":"status","ok":false,"error":{"code":"StateMissing","message":"State lookup failed"},"warnings":["First warning","Second warning"]}
+            """);
+
+        Assert.Equal("State lookup failed", Assert.Single(failure.Details, detail => detail.Label == "Message").Value);
+        Assert.Equal("First warning\nSecond warning", Assert.Single(failure.Details, detail => detail.Label == "Warnings").Value);
+    }
+
+    /// <summary>Verifies a received unsupported schema is redacted and a missing schema still reports none.</summary>
+    [Theory]
+    [InlineData("""{"schemaVersion":"Glass harbor decision with more text","command":"status"}""", "<redacted>")]
+    [InlineData("""{"command":"status"}""", "none")]
+    public void Create_OwnerTextRepeatedAsSchemaVersion_IsRedacted(string json, string expected)
+    {
+        var failure = ParseOwnerFailure(json, "Glass harbor decision with more text");
+
+        Assert.Equal(
+            $"The agent CLI and Studio do not match. Studio expected envelope schema version 1 and received {expected}. CLI: /tmp/deckflow.",
+            failure.Sentence);
+        Assert.Equal(expected, Assert.Single(failure.Details, detail => detail.Label == "Schema version").Value);
+    }
+
+    /// <summary>Verifies only exact known CLI codes survive for calls carrying owner text.</summary>
+    [Theory]
+    [InlineData("GlassHarbor", "none")]
+    [InlineData("19", "none")]
+    [InlineData("staleRevision", "none")]
+    [InlineData("StaleRevision", "StaleRevision")]
+    [InlineData("MalformedInput", "MalformedInput")]
+    [InlineData("ExecutionFailure", "ExecutionFailure")]
+    public void Create_OwnerTextRepeatedAsErrorCode_IsNone(string code, string expected)
+    {
+        var failure = ParseOwnerFailure(
+            $$"""{"schemaVersion":1,"command":"status","ok":false,"error":{"code":"{{code}}"} }""", code);
+
+        Assert.Equal(expected, failure.CliErrorCode);
+        Assert.Equal(expected, Assert.Single(failure.Details, detail => detail.Label == "Error code").Value);
+    }
+
+    /// <summary>Verifies failure records omit unresolved card names for calls carrying owner text.</summary>
+    [Fact]
+    public void Create_OwnerTextRepeatedAsUnresolvedCards_IsLeftOut()
+    {
+        const string reason = "Glass harbor decision";
+        var failure = ParseOwnerFailure(
+            $$"""{"schemaVersion":1,"command":"status","ok":false,"error":{"code":"UnresolvedCards","unresolvedCards":["{{reason}}"]} }""",
+            reason, exitCode: 4);
+
+        Assert.Equal("Some card names were not recognised.", failure.Sentence);
+        Assert.Equal("UnresolvedCards", failure.CliErrorCode);
+        Assert.Equal("4", Assert.Single(failure.Details, detail => detail.Label == "Exit code").Value);
+        Assert.Empty(failure.UnresolvedCards);
+    }
+
+    private static AgentCliFailure ParseOwnerFailure(string json, string reason, int exitCode = 6)
+    {
+        var invocation = Invocation with { Arguments = [.. Invocation.Arguments, "--", reason] };
+        var run = Run with { Stdout = Encoding.UTF8.GetBytes(json), ExitCode = exitCode };
+        var parse = AgentCliEnvelopeParser.Parse(run, invocation);
+        return AgentCliFailures.Create(invocation, run, parse, AgentCliOutcomeMapper.Map(parse, run.ExitCode), null);
     }
 
     internal static AgentCliFailure CreateDraftFailure(string error)

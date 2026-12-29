@@ -12,6 +12,8 @@ namespace DeckFlow.Studio.Tests.Services.Agent;
 /// <summary>Verifies caller outcomes, admission, and process ownership.</summary>
 public sealed class AgentCliRunnerTests : IDisposable
 {
+    private static readonly string PreviewId = new('a', 64);
+    private static readonly string PreviewHash = new('b', 64);
     private static readonly TimeSpan HangLimit = TimeSpan.FromSeconds(15);
     private static readonly AgentCliLimits Limits = AgentCliLimits.Default;
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
@@ -721,6 +723,131 @@ public sealed class AgentCliRunnerTests : IDisposable
         await ExitMutationAsync(Invocation(mutating: true), exitCode: 0, detached: true);
 
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    /// <summary>Verifies separate callers share one process slot until the decision process exits.</summary>
+    [Fact]
+    public async Task RunAsync_RejectWhileApplyOfSameRunIsRunning_StartsOneProcess()
+    {
+        var firstRunner = CreateRunner();
+        var secondRunner = CreateRunner();
+        var runId = Guid.NewGuid();
+        var apply = AgentCliCommands.Apply(runId, PreviewId, PreviewHash, Guid.NewGuid());
+        var reject = AgentCliCommands.Reject(runId, PreviewId, PreviewHash, "Owner reason", Guid.NewGuid());
+        var applyProcess = Queue(new FakeProcess());
+        var applyCompleted = CompletionSignal();
+        using var subscription = _registry.SubscribeCompleted(runId, entry => applyCompleted.TrySetResult(entry));
+
+        var applyCall = firstRunner.RunAsync(apply);
+        Assert.Same(applyProcess, await Within(_starter.NextStartAsync()));
+        var beforeNotice = await Within(secondRunner.RunAsync(reject));
+        Assert.Equal(AgentCliCompletion.AlreadyRunning, beforeNotice.Completion);
+        Assert.Equal(apply.OperationId, beforeNotice.RunningOperationId);
+        Assert.Single(_starter.Calls);
+
+        await Within(_clock.WaitForTimerAsync(Limits.StillRunningNotice));
+        _clock.Advance(Limits.StillRunningNotice);
+        Assert.Equal(AgentCliCompletion.StillRunning, (await Within(applyCall)).Completion);
+        var afterNotice = await Within(secondRunner.RunAsync(reject));
+        Assert.Equal(AgentCliCompletion.AlreadyRunning, afterNotice.Completion);
+        Assert.Equal(apply.OperationId, afterNotice.RunningOperationId);
+        Assert.Single(_starter.Calls);
+
+        applyProcess.Exit();
+        Assert.Equal("apply", (await Within(applyCompleted.Task)).Command);
+
+        var rejectProcess = Queue(new FakeProcess());
+        var rejectCall = secondRunner.RunAsync(reject);
+        Assert.Same(rejectProcess, await Within(_starter.NextStartAsync()));
+        rejectProcess.Exit();
+        Assert.Equal(AgentCliCompletion.Exited, (await Within(rejectCall)).Completion);
+    }
+
+    /// <summary>Verifies a decision wait failure keeps the shared slot until the child exits.</summary>
+    [Fact]
+    public async Task RunAsync_DecisionWaitFailsBeforeExit_KeepsSharedSlotUntilExit()
+    {
+        var runner = CreateRunner();
+        var runId = Guid.NewGuid();
+        var reject = AgentCliCommands.Reject(runId, PreviewId, PreviewHash, "Owner reason", Guid.NewGuid());
+        var apply = AgentCliCommands.Apply(runId, PreviewId, PreviewHash, Guid.NewGuid());
+        var exception = new InvalidOperationException("Process wait failed");
+        var process = Queue(new FakeProcess { FailWaitBeforeExit = true, ExitWaitFailure = exception });
+        var completed = CompletionSignal();
+        using var subscription = _registry.SubscribeCompleted(runId, entry => completed.TrySetResult(entry));
+
+        try
+        {
+            var call = runner.RunAsync(reject);
+            Assert.Same(exception, await Assert.ThrowsAsync<InvalidOperationException>(() => Within(call)));
+            Assert.Equal(AgentCliCompletion.AlreadyRunning, (await Within(runner.RunAsync(apply))).Completion);
+        }
+        finally
+        {
+            process.Exit();
+        }
+
+        Assert.Equal("reject", (await Within(completed.Task)).Command);
+
+        using var reservation = _registry.TryBegin(new AgentCliInFlightCall(
+            apply.OperationId, runId, "apply", _clock.GetUtcNow()), out _);
+        Assert.NotNull(reservation);
+    }
+
+    /// <summary>Verifies caller cancellation keeps the shared slot until the decision process exits.</summary>
+    [Fact]
+    public async Task RunAsync_DecisionCallerCancels_ReleasesSharedSlotAfterExit()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var runner = CreateRunner();
+        var runId = Guid.NewGuid();
+        var apply = AgentCliCommands.Apply(runId, PreviewId, PreviewHash, Guid.NewGuid());
+        var reject = AgentCliCommands.Reject(runId, PreviewId, PreviewHash, "Owner reason", Guid.NewGuid());
+        var process = Queue(new FakeProcess());
+        var completed = CompletionSignal();
+        using var subscription = _registry.SubscribeCompleted(runId, entry => completed.TrySetResult(entry));
+
+        var call = runner.RunAsync(reject, cancellation.Token);
+        await Within(_starter.NextStartAsync());
+        cancellation.Cancel();
+        await Within(_clock.WaitForTimerAsync(Limits.StillRunningNotice));
+        _clock.Advance(Limits.StillRunningNotice);
+
+        Assert.Equal(AgentCliCompletion.StillRunning, (await Within(call)).Completion);
+        Assert.Equal(AgentCliCompletion.AlreadyRunning, (await Within(runner.RunAsync(apply))).Completion);
+        Assert.Equal(0, process.KillCount);
+        process.Exit();
+        Assert.Equal("reject", (await Within(completed.Task)).Command);
+
+        using var reservation = _registry.TryBegin(new AgentCliInFlightCall(
+            apply.OperationId, runId, "apply", _clock.GetUtcNow()), out _);
+        Assert.NotNull(reservation);
+    }
+
+    /// <summary>Verifies a detached rejection redacts both copies of the owner reason.</summary>
+    [Fact]
+    public async Task Runner_DetachedRejectExitsNonZero_LogsNoReasonText()
+    {
+        const string reason = "Préserver \"glass harbor\"\nSecond distinctive line";
+        var invocation = AgentCliCommands.Reject(Guid.NewGuid(), PreviewId, PreviewHash, reason, Guid.NewGuid());
+        var stdout = $$"""{"schemaVersion":1,"command":"reject","runId":"{{invocation.RunId}}","ok":false,"error":{"code":"StaleRevision"} }""";
+
+        await Within(ExitMutationAsync(invocation, exitCode: 4, detached: true, stdout: stdout, stderr: $"Rejected: {reason}"));
+
+        AssertWarning($"Agent CLI call {invocation.OperationId} reject failed: completion Exited, exit 4, code StaleRevision, arguments agent reject {invocation.RunId} {PreviewId} --expected-preview-hash {PreviewHash} -- <redacted>, stderr <redacted>");
+    }
+
+    /// <summary>Verifies a detached rejection omits unknown error codes that may contain owner text.</summary>
+    [Fact]
+    public async Task Runner_DetachedRejectRepeatsReasonAsErrorCode_LogsNone()
+    {
+        const string reason = "GlassHarbor";
+        var invocation = AgentCliCommands.Reject(Guid.NewGuid(), PreviewId, PreviewHash, reason, Guid.NewGuid());
+        var stdout = $$"""{"schemaVersion":1,"command":"reject","runId":"{{invocation.RunId}}","ok":false,"error":{"code":"{{reason}}"} }""";
+
+        await Within(ExitMutationAsync(invocation, exitCode: 4, detached: true, stdout: stdout));
+
+        AssertWarning($"Agent CLI call {invocation.OperationId} reject failed: completion Exited, exit 4, code none, arguments agent reject {invocation.RunId} {PreviewId} --expected-preview-hash {PreviewHash} -- <redacted>, stderr <redacted>");
     }
 
     private async Task ExitMutationAsync(

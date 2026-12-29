@@ -4,10 +4,6 @@ using DeckFlow.Core.Agent.Workbench;
 namespace DeckFlow.Studio.Services.Agent;
 
 /// <summary>Builds typed CLI invocations.</summary>
-/// <remarks>
-/// Add command builders here in later phases. The reject builder must put "--" before the
-/// rationale, as verified in research spike S3.
-/// </remarks>
 internal static class AgentCliCommands
 {
     /// <summary>Builds the read-only invocation for the specified run's status.</summary>
@@ -83,6 +79,50 @@ internal static class AgentCliCommands
             operationId,
             Stdin: isUrl ? null : Encoding.UTF8.GetBytes(request.Source),
             Timeout: limits.DraftTimeout);
+    }
+
+    /// <summary>Builds the mutating invocation that applies the specified preview content.</summary>
+    public static AgentCliInvocation Apply(Guid runId, string previewId, string previewHash, Guid operationId)
+    {
+        RequireDecisionInputs(runId, previewId, previewHash, operationId);
+
+        return new AgentCliInvocation(
+            ["agent", "apply", runId.ToString("D"), previewId, "--expected-preview-hash", previewHash],
+            AgentCliCallKind.Mutating,
+            AgentCliEnvelopeFamily.Agent,
+            "apply",
+            runId,
+            operationId,
+            Stdin: null,
+            Timeout: null);
+    }
+
+    /// <summary>Builds the mutating invocation that rejects the specified preview content with a literal reason.</summary>
+    public static AgentCliInvocation Reject(Guid runId, string previewId, string previewHash, string reason, Guid operationId)
+    {
+        RequireDecisionInputs(runId, previewId, previewHash, operationId);
+
+        return new AgentCliInvocation(
+            ["agent", "reject", runId.ToString("D"), previewId, "--expected-preview-hash", previewHash, "--", reason],
+            AgentCliCallKind.Mutating,
+            AgentCliEnvelopeFamily.Agent,
+            "reject",
+            runId,
+            operationId,
+            Stdin: null,
+            Timeout: null);
+    }
+
+    private static void RequireDecisionInputs(Guid runId, string previewId, string previewHash, Guid operationId)
+    {
+        if (runId == Guid.Empty)
+        {
+            throw new ArgumentException("The run ID must not be empty.", nameof(runId));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(previewId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(previewHash);
+        RequireOperationId(operationId);
     }
 
     private static void RequireOperationId(Guid operationId)

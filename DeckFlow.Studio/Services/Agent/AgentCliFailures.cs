@@ -20,7 +20,9 @@ internal static class AgentCliFailures
     {
         var receivedSchemaVersion = parse.ReceivedSchemaVersion;
         // The parser retains at most 32 characters, which can cut through a key file path.
-        if (!string.IsNullOrWhiteSpace(invocation.ApiKeyFile) && receivedSchemaVersion is { Length: >= 32 })
+        if ((invocation.HasOwnerText && parse.Problem == AgentCliEnvelopeProblem.UnsupportedSchemaVersion &&
+                receivedSchemaVersion is not null) ||
+            (!string.IsNullOrWhiteSpace(invocation.ApiKeyFile) && receivedSchemaVersion is { Length: >= 32 }))
         {
             receivedSchemaVersion = "<redacted>";
         }
@@ -48,8 +50,9 @@ internal static class AgentCliFailures
 
         var envelope = parse.Envelope;
         sentence = AgentCliErrorText.RedactKeyFile(sentence, invocation.ApiKeyFile);
-        var errorCode = CliErrorCodeOf(parse, invocation.ApiKeyFile);
-        var message = AgentCliErrorText.Scrub(envelope?.ErrorMessage, runRoot, invocation.ApiKeyFile);
+        var errorCode = CliErrorCodeOf(parse, invocation);
+        var message = invocation.HasOwnerText ? string.Empty :
+            AgentCliErrorText.Scrub(envelope?.ErrorMessage, runRoot, invocation.ApiKeyFile);
         return new AgentCliFailure(sentence, errorCode, invocation.OperationId,
         [
             Detail("Command", invocation.ExpectedCommand),
@@ -58,10 +61,10 @@ internal static class AgentCliFailures
             Detail("Schema version", envelope?.SchemaVersion.ToString() ?? receivedSchemaVersion),
             new("Error code", AgentCliErrorText.Scrub(errorCode, runRoot)),
             new("Message", message == sentence ? string.Empty : message),
-            Detail("Warnings", envelope is null ? null : string.Join("\n", envelope.Warnings))
+            Detail("Warnings", invocation.HasOwnerText || envelope is null ? null : string.Join("\n", envelope.Warnings))
         ])
         {
-            UnresolvedCards = outcome.ErrorCode == AgentErrorCode.UnresolvedCards && envelope is not null
+            UnresolvedCards = !invocation.HasOwnerText && outcome.ErrorCode == AgentErrorCode.UnresolvedCards && envelope is not null
                 ? envelope.UnresolvedCards.Select(name => AgentCliErrorText.Scrub(name, runRoot, invocation.ApiKeyFile)).ToArray()
                 : []
         };
@@ -71,8 +74,10 @@ internal static class AgentCliFailures
     }
 
     /// <summary>Returns the envelope code if it matches the display and logging contract.</summary>
-    internal static string CliErrorCodeOf(AgentCliEnvelopeParseResult parse, string? apiKeyFile) =>
+    internal static string CliErrorCodeOf(AgentCliEnvelopeParseResult parse, AgentCliInvocation invocation) =>
         parse.Envelope?.ErrorCode is { Length: > 0 and <= 64 } code &&
-        !AgentCliErrorText.ContainsKeyFile(code, apiKeyFile) &&
-        ErrorCodePattern.IsMatch(code) ? code : "none";
+        !AgentCliErrorText.ContainsKeyFile(code, invocation.ApiKeyFile) &&
+        ErrorCodePattern.IsMatch(code) &&
+        (!invocation.HasOwnerText || code is "MalformedInput" or "ExecutionFailure" ||
+            Enum.IsDefined(typeof(AgentErrorCode), code)) ? code : "none";
 }

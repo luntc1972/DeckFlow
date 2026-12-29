@@ -27,7 +27,7 @@ internal sealed class AgentCliFailureLog(ILogger<AgentCliFailureLog> logger)
             var flattened = Flatten(argument);
             var scrubbed = AgentCliErrorText.Scrub(flattened, runRoot, out var missingSecretValue, flattenedKeyFile);
             arguments.Add(scrubbed);
-            if (missingSecretValue || AgentCliErrorText.IsSecretName(scrubbed) ||
+            if (argument == "--" || missingSecretValue || AgentCliErrorText.IsSecretName(scrubbed) ||
                 (scrubbed != flattened && AgentCliErrorText.IsSecretName(flattened)))
             {
                 if (arguments.Count < invocation.Arguments.Count)
@@ -43,7 +43,7 @@ internal sealed class AgentCliFailureLog(ILogger<AgentCliFailureLog> logger)
             "Agent CLI call {CorrelationId} {Command} failed: completion {Completion}, exit {ExitCode}, code {CliErrorCode}, arguments {Arguments}, stderr {StderrTail}",
             invocation.OperationId, AgentCliErrorText.Scrub(invocation.ExpectedCommand, runRoot, invocation.ApiKeyFile), completion, exitCode,
             cliErrorCode, AgentCliErrorText.Cap(string.Join(" ", arguments)),
-            AgentCliErrorText.Scrub(stderrTail, runRoot, invocation.ApiKeyFile));
+            invocation.HasOwnerText ? "<redacted>" : AgentCliErrorText.Scrub(stderrTail, runRoot, invocation.ApiKeyFile));
 
         static string Flatten(string text) => text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
     }
