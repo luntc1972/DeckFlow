@@ -420,8 +420,10 @@ internal sealed partial class GoldfishPlayer
 
     private void PlayAdditionalLands(ref int landPlays)
     {
+        int top = TopCard;
         if (landPlays == 0 && !Driver.Finished
-            && (PlayExiledLand() || (CanPlayLandFromTop() && Policy.PlayLand())))
+            && (PlayExiledLand() || ((CanPlayLandFromTop() || (HistoricTopSource(top) is not null && Card(top).IsLand))
+                && Policy.PlayLand())))
         {
             landPlays++;
         }

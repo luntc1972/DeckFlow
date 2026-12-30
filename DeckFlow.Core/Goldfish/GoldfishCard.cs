@@ -439,6 +439,9 @@ public sealed record GoldfishCard
 
         /// <summary>Adds mana that can be spent as any color.</summary>
         ColoredMana,
+
+        /// <summary>Permits a historic play from the library and creates Food when used.</summary>
+        HistoricFromTop,
     }
 
     /// <summary>When an effect applies.</summary>

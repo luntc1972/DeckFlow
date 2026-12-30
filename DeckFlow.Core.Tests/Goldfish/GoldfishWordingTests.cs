@@ -1199,6 +1199,62 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishCardStatus.Full, sarah.ReadingStatus);
     }
 
+    private static GoldfishCard FourthDoctor => Read("The Fourth Doctor", "Legendary Creature — Time Lord Doctor",
+        "You may look at the top card of your library any time.\n" +
+        "Would You Like A...? — Once each turn, you may play a historic land or cast a historic spell from the top of your library. When you do, create a Food token.");
+
+    [Fact]
+    public void PlayLand_FourthDoctorHistoricLand_UsesPermissionAndCreatesFood()
+    {
+        GoldfishCard doctor = FourthDoctor;
+        GoldfishCard land = Read("Test relic land", "Artifact Land", "{T}: Add {U}.");
+        GoldfishCard next = Read("Next artifact", "Artifact", "{T}: Add {G}.");
+        GoldfishPlayer player = Player([doctor], [land, next]);
+        player.Resolve(0);
+
+        Assert.True(player.Policy.PlayLand());
+
+        Assert.Contains(player.Board, permanent => permanent.Card == land);
+        Assert.Equal(1, player.TokenCount(GoldfishTokenType.Food));
+        Assert.Equal(GoldfishCastResult.None, player.Policy.CastNext());
+        Assert.Equal(next, player.Card(player.TopCard));
+        Assert.Equal(GoldfishCardStatus.Full, doctor.ReadingStatus);
+    }
+
+    [Fact]
+    public void CastNext_FourthDoctorHistoricSpell_RequiresManaAndCreatesFoodOnce()
+    {
+        GoldfishCard doctor = FourthDoctor;
+        GoldfishCard first = Read("First artifact", "Artifact Creature", "", "{1}");
+        GoldfishCard second = Read("Second artifact", "Artifact Creature", "", "{1}");
+        GoldfishPlayer player = Player([doctor], [first, second]);
+        player.Resolve(0);
+
+        Assert.Equal(GoldfishCastResult.None, player.Policy.CastNext());
+        Assert.Equal(0, player.TokenCount(GoldfishTokenType.Food));
+        player.Mana.Float(new Mana(ManaColor.Blue, 2));
+
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+        Assert.Contains(player.Board, permanent => permanent.Card == first);
+        Assert.Equal(1, player.TokenCount(GoldfishTokenType.Food));
+        Assert.Equal(GoldfishCastResult.None, player.Policy.CastNext());
+        Assert.Equal(second, player.Card(player.TopCard));
+    }
+
+    [Fact]
+    public void CastNext_FourthDoctorNonhistoricSpell_KeepsItOnTop()
+    {
+        GoldfishCard doctor = FourthDoctor;
+        GoldfishCard spell = Read("Ordinary spell", "Sorcery", "You draw a card.", "{1}");
+        GoldfishPlayer player = Player([doctor], [spell]);
+        player.Resolve(0);
+        player.Mana.Float(new Mana(ManaColor.Blue, 2));
+
+        Assert.Equal(GoldfishCastResult.None, player.Policy.CastNext());
+        Assert.Equal(spell, player.Card(player.TopCard));
+        Assert.Equal(0, player.TokenCount(GoldfishTokenType.Food));
+    }
+
     private static GoldfishCard FirstChargeExileShip() => Read(
         "U.S.S. Enterprise-D, Galaxy-Class", "Legendary Artifact — Spacecraft",
         "Whenever one or more charge counters are put on U.S.S. Enterprise-D for the first time each turn, exile the top card of your library. You may play that card this turn.\nStation");

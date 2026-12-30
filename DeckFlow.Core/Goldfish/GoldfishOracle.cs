@@ -66,6 +66,8 @@ internal static class GoldfishOracle
         $@"^(?:it|that card|the card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
     private static readonly Regex TargetCharge = Pattern(
         $@"^put (?<count>{Number}) charge counters? on target (?:spacecraft|artifact)$");
+    private static readonly Regex HistoricFromTop = Pattern(
+        @"^(?:would you like a\.\.\.\? — )?once each turn, you may play a historic land or cast a historic spell from the top of your library\. When you do, create a Food token\.?$");
     private static readonly Regex HistoricInvestigation = Pattern(
         @"^whenever you cast a historic spell, investigate\. This ability triggers only once each turn\.?$");
     private static readonly Regex ForeshadowCounter = Pattern(
@@ -198,6 +200,14 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
+            if (timing == Trigger.Continuous && HistoricFromTop.IsMatch(text))
+            {
+                effects.Add(new Effect(EffectKind.HistoricFromTop, timing, 1) { MinimumCharge = charge });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
             if (timing == Trigger.HistoricCastOnceEachTurn)
             {
                 effects.Add(new Effect(EffectKind.Investigate, timing, 1) { MinimumCharge = charge });
@@ -408,6 +418,12 @@ internal static class GoldfishOracle
                 || LegendaryCreatureMana.IsMatch(ability) || IsForeshadowActivation(cardName, ability)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
+                continue;
+            }
+
+            if (permanent && HistoricFromTop.IsMatch(ability))
+            {
+                yield return (Trigger.Continuous, ability, charge, lineIndex, false);
                 continue;
             }
 

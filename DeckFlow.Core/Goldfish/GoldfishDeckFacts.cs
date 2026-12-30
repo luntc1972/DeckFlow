@@ -31,6 +31,7 @@ internal sealed class GoldfishDeckFacts
         HasFreeWithCommander = Cards.Any(card => card.FreeWithCommander);
         HasCreatureTapActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
         HasLandsFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
+        HasHistoricFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop));
         HasCombatKeywords = Cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
@@ -49,6 +50,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasFreeWithCommander { get; }
     internal bool HasCreatureTapActivations { get; }
     internal bool HasLandsFromTop { get; }
+    internal bool HasHistoricFromTop { get; }
     internal bool HasCombatKeywords { get; }
     internal bool HasActivations { get; }
     internal bool BatchDeaths { get; }

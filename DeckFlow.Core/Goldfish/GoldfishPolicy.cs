@@ -113,14 +113,15 @@ internal sealed class GoldfishPolicy
         ManaColor colors = LandColors();
         int best = ChooseLandFromHand(colors, actualLandOnly: false);
         int top = _player.TopCard;
-        if (top >= 0 && _player.CanPlayLandFromTop())
+        bool landsFromTop = top >= 0 && _player.CanPlayLandFromTop();
+        GoldfishPlayer.Permanent? historicPermission = landsFromTop ? null : _player.HistoricTopSource(top);
+        if (landsFromTop || historicPermission is not null)
         {
             _player.RecordSlotAccess(top);
             var topCard = _player.Card(top);
             if (topCard.IsLand && (best < 0 || (_player.Card(best).LandMana.Colors & ~(colors | topCard.LandMana.Colors)) == 0))
             {
-                _player.RemoveTop();
-                _player.EnterLand(top);
+                _player.PlayLandFromTop(top, historicPermission);
                 return true;
             }
         }
@@ -239,6 +240,7 @@ internal sealed class GoldfishPolicy
             }
         }
 
+        GoldfishPlayer.Permanent? historicPermission = _player.HistoricTopSource(best);
         if (rituals is not null)
         {
             if (!_player.Mana.CastRituals(rituals, reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null)
@@ -255,9 +257,9 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        if (best < 0)
+        if (best < 0 || (historicPermission is not null && _player.HistoricTopSource(best) != historicPermission))
         {
-            return GoldfishCastResult.None;
+            return CastProgress(requiresProgress && _player.CardsTakenFromOrigin != cardsTaken);
         }
 
         GoldfishCard spell = _player.Card(best);
@@ -274,7 +276,8 @@ internal sealed class GoldfishPolicy
             return CastProgress(requiresProgress && _player.CardsTakenFromOrigin != cardsTaken);
         }
 
-        _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep);
+        _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
+            historicPermission: historicPermission);
         return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
     }
 
@@ -320,6 +323,12 @@ internal sealed class GoldfishPolicy
             foreach (int id in _player.WarpedExile)
             {
                 Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+            }
+
+            int top = _player.TopCard;
+            if (_player.HistoricTopSource(top) is not null)
+            {
+                Consider(top, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
             }
         }
 

@@ -24,6 +24,7 @@ internal sealed partial class GoldfishPlayer
         internal int ForeshadowCounters { get; set; }
         internal int LastChargeTurn { get; set; } = -1;
         internal int LastHistoricCastTurn { get; set; } = -1;
+        internal int LastHistoricPlayTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
         internal int? BaseToughness { get; init; } = card.Toughness;
         internal int StartingPower { get; } = power;
@@ -38,6 +39,7 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishHealthRecorder? _health;
     private readonly bool _playLeftovers;
     private readonly bool _hasLandsFromTop;
+    private readonly bool _hasHistoricFromTop;
     private static readonly Cost FreeCost = new();
     private readonly bool _hasFirstTapUntap;
     private long _tapCounterBonus;
@@ -96,6 +98,7 @@ internal sealed partial class GoldfishPlayer
         HasFreeWithCommander = facts.HasFreeWithCommander;
         HasCreatureTapActivations = facts.HasCreatureTapActivations;
         _hasLandsFromTop = facts.HasLandsFromTop;
+        _hasHistoricFromTop = facts.HasHistoricFromTop;
         HasCombatKeywords = facts.HasCombatKeywords;
         HasActivations = facts.HasActivations;
         BatchDeaths = facts.BatchDeaths;
@@ -532,9 +535,12 @@ internal sealed partial class GoldfishPlayer
         Fire(Trigger.Landfall);
     }
 
-    internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false, bool fromTop = false)
+    internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
+        bool fromTop = false, Permanent? historicPermission = null)
     {
-        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, id))
+        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
+            || ((fromTop || historicPermission is not null) && id != TopCard)
+            || (historicPermission is not null && HistoricTopSource(id) != historicPermission))
         {
             return false;
         }
@@ -546,12 +552,17 @@ internal sealed partial class GoldfishPlayer
         }
 
         using var castScope = Driver.DeferCastTriggers();
-        if (fromTop)
+        if (fromTop || historicPermission is not null)
         {
-            RemoveTop();
+            TakeTopForPlay(historicPermission);
         }
 
         TakeFromOrigin(id);
+        if (historicPermission is not null)
+        {
+            MakeTokens(GoldfishTokenType.Food, 1);
+        }
+
         if (Driver.Finished || Driver.AnswerSpell(Card(id), id < CommanderCount, target))
         {
             return false;
@@ -867,6 +878,36 @@ internal sealed partial class GoldfishPlayer
     internal bool CanPlayLandFromTop() => _hasLandsFromTop && Board.Any(permanent =>
         !permanent.Land && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop
             && permanent.IsActive(effect)));
+
+    internal Permanent? HistoricTopSource(int id)
+    {
+        if (!_hasHistoricFromTop || id < 0 || id != TopCard || !Card(id).IsHistoric)
+        {
+            return null;
+        }
+
+        return Board.Find(permanent => permanent.LastHistoricPlayTurn != Driver.Turn
+            && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop && permanent.IsActive(effect)));
+    }
+
+    internal void PlayLandFromTop(int id, Permanent? historicPermission)
+    {
+        TakeTopForPlay(historicPermission);
+        EnterLand(id);
+        if (historicPermission is not null)
+        {
+            MakeTokens(GoldfishTokenType.Food, 1);
+        }
+    }
+
+    private void TakeTopForPlay(Permanent? historicPermission)
+    {
+        RemoveTop();
+        if (historicPermission is not null)
+        {
+            historicPermission.LastHistoricPlayTurn = Driver.Turn;
+        }
+    }
 
     internal int TopCard => _remaining == 0 ? -1 : _library[_remaining - 1];
 
