@@ -36,6 +36,11 @@ public sealed record TableDeckExplanation(
             }
 
             var contributions = card.Effects.Select(FinishContribution).OfType<string>().ToList();
+            if (TableGame.IsWalkingBallista(card))
+            {
+                contributions.Add("turns +1/+1 counters into direct damage");
+            }
+
             if (card.Station?.CreatureTier is not null)
             {
                 contributions.Add("spacecraft combat after stationing");
@@ -67,6 +72,7 @@ public sealed record TableDeckExplanation(
         EffectKind.Tokens or EffectKind.Afterlife => "creature tokens",
         EffectKind.Mobilize or EffectKind.Myriad => "attacking tokens",
         EffectKind.AnimateArtifacts => "turns noncreature artifacts into 4/4 attackers for the turn",
+        EffectKind.HistoricFromTop => "plays one historic card from the library and makes Food",
         EffectKind.TeamPump or EffectKind.SourceCounter or EffectKind.Prowess or EffectKind.Exalted
             or EffectKind.BattleCry or EffectKind.DoubleStrike => "stronger attacks",
         EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss => "direct life loss",

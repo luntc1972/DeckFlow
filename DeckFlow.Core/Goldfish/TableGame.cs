@@ -234,6 +234,7 @@ internal sealed partial class TableGame
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
     internal Seat? Winner { get; private set; }
+    internal bool WonByWalkingBallista { get; private set; }
     internal bool WonByRepeatableUntapFinish { get; private set; }
     internal bool Usable { get; private set; } = true;
     internal TableLossCause? WinCause => _lastLoss is { ResponsibleSeat: int source } && source == Winner?.Position

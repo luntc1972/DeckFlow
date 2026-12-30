@@ -58,6 +58,7 @@ internal sealed partial class TableGame
         if (!Finished && caster.Loss is null)
         {
             ChangeLife(shots);
+            WonByWalkingBallista = caster.Loss is null && Seats.All(seat => seat == caster || seat.Loss is not null);
         }
     }
 

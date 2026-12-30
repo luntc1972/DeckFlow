@@ -116,6 +116,7 @@ public sealed class TableWalkingBallistaTests
         });
 
         Assert.Equal(wins, game.Winner == game.Seats[0]);
+        Assert.Equal(wins, game.WonByWalkingBallista);
     }
 
     private static TableGame CreateGame()

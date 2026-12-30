@@ -46,6 +46,11 @@ public static class GoldfishTableReportText
             double comboWins = Math.Round(seat.ComboWins * report.Games);
             text.AppendLine(Invariant($"Wins by method: {comboWins} combo, {seat.CombatWins} combat or poison, ") +
                 Invariant($"{seat.CommanderDamageWins} commander damage, {seat.DrainWins} drain, {seat.OutlastedWins} last deck standing."));
+            if (seat.WalkingBallistaWins > 0)
+            {
+                text.AppendLine(Invariant($"Walking Ballista closed {seat.WalkingBallistaWins} of these wins with counter damage."));
+            }
+
             text.AppendLine($"Losses by cause: {(seat.Losses.Count == 0 ? "none" : string.Join("; ", seat.Losses.Select(DescribeLoss)))}.");
             text.AppendLine(Invariant($"Per game: {seat.SpellsCountered:0.00} spells countered, {seat.CounterspellsUsed:0.00} counterspells used, ") +
                 Invariant($"{seat.CommanderRemovals:0.00} commander removals, {seat.SweepersCast:0.00} sweepers cast, ") +

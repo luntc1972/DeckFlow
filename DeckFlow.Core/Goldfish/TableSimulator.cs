@@ -39,6 +39,11 @@ public static class TableSimulator
             {
                 SeatTotals seat = totals[winner.Position];
                 seat.Wins++;
+                if (game.WonByWalkingBallista)
+                {
+                    seat.WalkingBallistaWins++;
+                }
+
                 seat.WinTurns[game.Round]++;
                 switch (game.WinCause)
                 {
@@ -180,6 +185,7 @@ public static class TableSimulator
     {
         internal int Wins { get; set; }
         internal int DrainWins { get; set; }
+        internal int WalkingBallistaWins { get; set; }
         internal int CombatWins { get; set; }
         internal int CommanderDamageWins { get; set; }
         internal int OutlastedWins { get; set; }
@@ -206,6 +212,7 @@ public static class TableSimulator
                 DrainWins, Array.AsReadOnly(losses), unmodelled)
             {
                 CombatWins = CombatWins,
+                WalkingBallistaWins = WalkingBallistaWins,
                 CommanderDamageWins = CommanderDamageWins,
                 OutlastedWins = OutlastedWins,
                 SweepersCast = (double)SweepersCast / games,
