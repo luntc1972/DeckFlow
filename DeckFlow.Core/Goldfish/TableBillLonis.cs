@@ -105,12 +105,12 @@ internal sealed partial class TableGame
             {
                 if (IsCounteredBillCreature(creature))
                 {
-                    GoldfishEffects.AddPowerCounters(player, creature, creature.PowerCounters);
+                    GoldfishEffects.AddPowerCounters(player, creature, creature.PowerCounters, notify: creature != lonis);
                 }
             }
 
             player.MakeTokens(GoldfishTokenType.Clue, made);
-            if (manufactor)
+            if (manufactor && !fuel.Card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure))
             {
                 player.MakeTokens(GoldfishTokenType.Food, made);
                 player.MakeTokens(GoldfishTokenType.Treasure, made);

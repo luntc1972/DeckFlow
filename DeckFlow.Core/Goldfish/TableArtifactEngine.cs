@@ -101,11 +101,11 @@ internal sealed partial class TableGame
             }
 
             player.SetTokenCount(GoldfishTokenType.Clue, clues - 1);
-            player.QueueTrigger(Trigger.ClueSacrificed, tokenType: GoldfishTokenType.Clue);
+            player.QueueTrigger(Trigger.ClueSacrificed, tokenType: GoldfishTokenType.Clue, skipSource: lonis);
             GoldfishEffects.AddPowerCounters(player, mill ? extruder : converter, 1);
 
             int made = player.CounterAmount(lonis.Card, 1);
-            GoldfishEffects.AddPowerCounters(player, lonis, 1);
+            GoldfishEffects.AddPowerCounters(player, lonis, 1, notify: false);
             player.MakeTokens(GoldfishTokenType.Clue, made);
             if (mill)
             {

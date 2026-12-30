@@ -34,7 +34,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
-        int? casterPosition = null)
+        int? casterPosition = null, Permanent? skipSource = null)
     {
         if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
@@ -43,7 +43,26 @@ internal sealed partial class GoldfishPlayer
 
         foreach (Permanent source in Board)
         {
-            QueueListener(source, trigger, subject, amount, tokenType, casterPosition);
+            if (source != skipSource)
+            {
+                QueueListener(source, trigger, subject, amount, tokenType, casterPosition);
+            }
+        }
+    }
+
+    internal void NotifyPowerCountersAdded(Permanent source, int amount, bool resolve)
+    {
+        if (_triggers is null || Driver.Finished || source.Removed
+            || !source.Card.Effects.Any(effect => effect.Trigger == Trigger.SelfCountersAdded)
+            || !Board.Contains(source) || !_triggers.BeginEvent())
+        {
+            return;
+        }
+
+        QueueListener(source, Trigger.SelfCountersAdded, source, amount);
+        if (resolve)
+        {
+            ResolveTriggers();
         }
     }
 
@@ -94,12 +113,15 @@ internal sealed partial class GoldfishPlayer
                     }
                 }
 
-                _triggers!.Enqueue(this, source, index, target, amount, casterPosition);
+                if (effect.Kind != EffectKind.Evolve || GoldfishCounterEngineCards.CanEvolve(this, source, subject))
+                {
+                    _triggers!.Enqueue(this, source, index, target, amount, casterPosition);
+                }
             }
         }
     }
 
-    private void ResolveTriggers() => _triggers?.Resolve();
+    internal void ResolveTriggers() => _triggers?.Resolve();
 
     private void FireSourceEvent(Permanent source, Trigger trigger)
     {
@@ -327,7 +349,8 @@ internal sealed partial class GoldfishPlayer
         Permanent? target = null;
         foreach (Permanent candidate in Board)
         {
-            if (candidate == source || !candidate.Creature || candidate.Removed)
+            if (candidate == source || !candidate.Creature || candidate.Removed
+                || !GoldfishCounterEngineCards.CanTargetForCounter(source, candidate))
             {
                 continue;
             }

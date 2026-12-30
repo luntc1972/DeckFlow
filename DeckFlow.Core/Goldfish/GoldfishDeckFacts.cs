@@ -23,7 +23,7 @@ internal sealed class GoldfishDeckFacts
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
         NeedsTriggerQueue = HasAnyTokenEvents || HasHistoricCastEvents || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
-                or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge
+                or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));

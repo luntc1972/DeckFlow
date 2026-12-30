@@ -20,11 +20,14 @@ public sealed class TableBillLonisTests
             + "\nWhenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.",
     };
 
-    private static readonly GoldfishCard Manufactor = Body("Academy Manufactor", 1, 3) with
-    {
-        Types = CardType.Artifact | CardType.Creature,
-        OracleText = "If you would create a Clue, Food, or Treasure token, instead create one of each.",
-    };
+    private static readonly GoldfishCard Manufactor = Assert.Single(GoldfishCardProfilerTests.Profile(
+        GoldfishCardProfilerTests.Card("Academy Manufactor", "Artifact Creature",
+            "If you would create a Clue, Food, or Treasure token, instead create one of each.", "{3}", 3)
+        with
+        {
+            Power = "1",
+            Toughness = "3",
+        }).Library, card => card.Name == "Academy Manufactor");
 
     private static readonly GoldfishCard Jaheira = Body("Jaheira, Friend of the Forest", 2, 3) with
     {

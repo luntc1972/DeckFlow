@@ -467,6 +467,12 @@ public sealed record GoldfishCard
 
         /// <summary>Rewards the first three token-entry triggers resolved each turn.</summary>
         BelladonnaTokenEntry,
+
+        /// <summary>Put a counter on this creature if an entering creature has greater power or toughness.</summary>
+        Evolve,
+
+        /// <summary>Investigate once for each counter placed on this creature in the event.</summary>
+        InvestigateFromCounters,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -568,6 +574,9 @@ public sealed record GoldfishCard
 
         /// <summary>When you create any token, including creature tokens.</summary>
         AnyTokenMade,
+
+        /// <summary>When one or more +1/+1 counters are put on this creature.</summary>
+        SelfCountersAdded,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

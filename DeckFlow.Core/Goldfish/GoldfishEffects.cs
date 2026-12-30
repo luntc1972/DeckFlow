@@ -100,7 +100,8 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.OtherCreatureCounter:
-                if (eventTarget is not null && eventTarget != source && player.Board.Contains(eventTarget) && eventTarget.Creature && !eventTarget.Removed)
+                if (eventTarget is not null && eventTarget != source && player.Board.Contains(eventTarget) && eventTarget.Creature && !eventTarget.Removed
+                    && (source is null || GoldfishCounterEngineCards.CanTargetForCounter(source, eventTarget)))
                 {
                     AddPowerCounters(player, eventTarget, amount);
                 }
@@ -113,6 +114,15 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.ChooseClueFoodTreasure:
                 player.MakeTokens(player.ChooseClueFoodTreasure(), amount);
+                break;
+            case EffectKind.Evolve:
+                if (source is not null && player.Board.Contains(source) && GoldfishCounterEngineCards.CanEvolve(player, source, eventTarget))
+                {
+                    AddPowerCounters(player, source, amount);
+                }
+                break;
+            case EffectKind.InvestigateFromCounters:
+                player.MakeTokens(GoldfishTokenType.Clue, eventAmount);
                 break;
             case EffectKind.Investigate:
                 player.MakeTokens(GoldfishTokenType.Clue, amount);
@@ -250,11 +260,13 @@ internal static class GoldfishEffects
                         }
                         else
                         {
-                            AddPowerCounters(player, permanent, fixedAmount);
+                            AddPowerCounters(player, permanent, fixedAmount, resolve: false);
                             permanent.ToughnessAdjustment += (effect.Toughness ?? fixedAmount) - fixedAmount;
                         }
                     }
                 }
+
+                player.ResolveTriggers();
                 break;
         }
     }
@@ -287,11 +299,15 @@ internal static class GoldfishEffects
         }
     }
 
-    internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount)
+    internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount, bool notify = true, bool resolve = true)
     {
         amount = player.CounterAmount(creature.Card, amount);
         creature.PowerCounters += amount;
         creature.Power += amount;
+        if (notify && amount > 0)
+        {
+            player.NotifyPowerCountersAdded(creature, amount, resolve);
+        }
     }
 
     internal static bool RequiresApproximation(Trigger trigger) =>

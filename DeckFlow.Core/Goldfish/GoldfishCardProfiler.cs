@@ -111,6 +111,7 @@ public static partial class GoldfishCardProfiler
         bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
             out IReadOnlyList<int> effectLineIndexes, out var reads);
+        GoldfishCounterEngineCards.ReadLonis(fact.Name, creature, frontLines, ref effects, ref effectLineIndexes, reads);
         if (search is not null || toBattlefield + toHand > 0)
         {
             if (!reads.TryGetValue(searchLine, out var spans))

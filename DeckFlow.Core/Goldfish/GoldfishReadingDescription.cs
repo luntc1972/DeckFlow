@@ -50,6 +50,8 @@ public static class GoldfishReadingDescription
         EffectKind.LifeGain => $"you gain {Amount(effect, estimate, "life")}",
         EffectKind.LifeLoss => $"you lose {Amount(effect, estimate, "life")}",
         EffectKind.OtherCreatureCounter => "put a +1/+1 counter on another creature you control",
+        EffectKind.Evolve => "put a +1/+1 counter on this creature if the entering creature is larger",
+        EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
         EffectKind.NoncreatureTokenPump => "this creature gets +1/+1 for each noncreature token you control",
@@ -141,6 +143,7 @@ public static class GoldfishReadingDescription
         Trigger.TokenSacrificed => $"when you sacrifice a {effect.TokenType?.ToString() ?? "token"}",
         Trigger.OpponentCastsSpell => "when an opponent casts a spell (inactive without opposition)",
         Trigger.ClueSacrificed => "when you sacrifice a Clue",
+        Trigger.SelfCountersAdded => "when +1/+1 counters are put on this creature",
         _ => throw new InvalidOperationException($"Unexpected reading trigger {effect.Trigger}."),
     };
 
