@@ -75,7 +75,8 @@ internal sealed partial class TableGame
         return true;
     }
 
-    private void ResolveBallistaShots(Seat caster, Permanent ballista, ReadOnlySpan<LifeChange> shots, int required)
+    private void ResolveBallistaShots(Seat caster, Permanent ballista, ReadOnlySpan<LifeChange> shots, int required,
+        bool byCombo = false)
     {
         // The shots have been activated. A Ballista that dies to its own counter cost no longer needs to stay in play.
         ballista.PowerCounters -= required;
@@ -87,7 +88,7 @@ internal sealed partial class TableGame
 
         if (!Finished && caster.Loss is null)
         {
-            ChangeLife(shots);
+            ChangeLife(shots, byCombo: byCombo);
             WonByWalkingBallista = caster.Loss is null && Seats.All(seat => seat == caster || seat.Loss is not null);
         }
     }

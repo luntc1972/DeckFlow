@@ -93,7 +93,7 @@ internal sealed partial class TableGame
         if (!mill && ComboIntact(caster, pieces, [])
             && FindBallistaShots(caster, converter, shots, out int count, out int required, modeledReplacement: took))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required);
+            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;
@@ -136,7 +136,7 @@ internal sealed partial class TableGame
             {
                 if (seat != caster && seat.Loss is null)
                 {
-                    seat.Player.MillFromTop(TookVendingEntries);
+                    seat.Player.MillFromTop(TookVendingEntries, caster.Position);
                 }
             }
         }

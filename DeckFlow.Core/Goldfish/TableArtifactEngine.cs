@@ -113,7 +113,7 @@ internal sealed partial class TableGame
                 {
                     if (opponent != caster && opponent.Loss is null)
                     {
-                        opponent.Player.MillFromTop(made);
+                        opponent.Player.MillFromTop(made, caster.Position);
                     }
                 }
             }
@@ -124,7 +124,7 @@ internal sealed partial class TableGame
         if (!mill && !Finished && caster.Loss is null && player.Board.Contains(converter)
             && FindBallistaShots(caster, converter, shots, out count, out required))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required);
+            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;

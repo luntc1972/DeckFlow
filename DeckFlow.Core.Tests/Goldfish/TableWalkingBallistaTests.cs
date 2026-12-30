@@ -117,6 +117,10 @@ public sealed class TableWalkingBallistaTests
 
         Assert.Equal(wins, game.Winner == game.Seats[0]);
         Assert.Equal(wins, game.WonByWalkingBallista);
+        if (wins)
+        {
+            Assert.Equal(TableLossCause.Drain, game.WinCause);
+        }
     }
 
     /// <summary>The pilot can buy the last counters with spare mana after combat.</summary>
@@ -165,6 +169,10 @@ public sealed class TableWalkingBallistaTests
         });
 
         Assert.Equal(wins, game.WonByWalkingBallista);
+        if (wins)
+        {
+            Assert.Equal(TableLossCause.Drain, game.WinCause);
+        }
     }
 
     private static TableGame CreateGame()

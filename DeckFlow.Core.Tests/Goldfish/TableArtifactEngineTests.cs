@@ -93,13 +93,19 @@ public sealed class TableArtifactEngineTests
         });
 
         Assert.Equal(wins, game.Winner == game.Seats[0]);
+        if (wins)
+        {
+            Assert.Equal(TableLossCause.Combo, game.WinCause);
+            Assert.True(game.WonByWalkingBallista);
+        }
     }
 
     /// <summary>Milling preserves life until the next failed draw and cannot skip a reshuffle in the library.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CheckBoardCombo_LonisExtruderAltar_MillsOnlyWhenSafe(bool reshuffler)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void CheckBoardCombo_LonisExtruderAltar_MillsOnlyWhenSafe(bool reshuffler, bool refill)
     {
         TableGame game = CreateGame(Altar, reshuffler);
         game.Run(default, active =>
@@ -121,11 +127,26 @@ public sealed class TableArtifactEngineTests
             Assert.Equal(reshuffler ? before : new int[3], opponents.Select(seat => seat.Player.Library.Length));
             if (!reshuffler)
             {
+                if (refill)
+                {
+                    opponents[0].Player.PutOnTop(1);
+                    opponents[0].Player.Draw(1);
+                    Assert.Null(opponents[0].Loss);
+                }
+
                 opponents[0].Player.Draw(1);
                 Assert.Equal(TableLossCause.EmptyLibrary, opponents[0].Loss?.Cause);
+                Assert.Equal(refill ? null : (int?)active.Position, opponents[0].Loss?.ResponsibleSeat);
                 Assert.Null(opponents[1].Loss);
+                opponents[1].Player.Draw(1);
+                opponents[2].Player.Draw(1);
             }
         });
+
+        if (!reshuffler)
+        {
+            Assert.Equal(TableLossCause.Combo, game.WinCause);
+        }
     }
 
     /// <summary>Affordable instant removal can interrupt the engine before it generates counters.</summary>

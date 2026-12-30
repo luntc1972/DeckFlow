@@ -970,11 +970,25 @@ internal sealed partial class GoldfishPlayer
 
     internal GoldfishStatistics? SlotAccess { get; init; }
 
-    internal void MillFromTop(int count) => _remaining = Math.Max(0, _remaining - count);
+    internal int? MillComboSource { get; private set; }
+
+    internal void MillFromTop(int count, int? comboSource = null)
+    {
+        if (_remaining > 0 && _remaining <= count)
+        {
+            MillComboSource = comboSource;
+        }
+
+        _remaining = Math.Max(0, _remaining - count);
+    }
 
     internal void RecordSlotAccess(int id) => SlotAccess?.RecordSlotAccess(id, Driver.Turn);
 
-    internal void PutOnTop(int id) => _library[_remaining++] = id;
+    internal void PutOnTop(int id)
+    {
+        MillComboSource = null;
+        _library[_remaining++] = id;
+    }
 
     internal void Shuffle()
     {

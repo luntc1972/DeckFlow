@@ -123,7 +123,7 @@ internal sealed partial class TableGame
                     if (opponent != caster && opponent.Loss is null)
                     {
                         long copies = (long)made * (manufactor ? 3 : 1);
-                        opponent.Player.MillFromTop((int)Math.Min(copies, opponent.Player.Library.Length));
+                        opponent.Player.MillFromTop((int)Math.Min(copies, opponent.Player.Library.Length), caster.Position);
                     }
                 }
             }
@@ -134,7 +134,7 @@ internal sealed partial class TableGame
         if (!mill && !Finished
             && FindBallistaShots(caster, converter, shots, out int count, out int required, modeledReplacement: replacement))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required);
+            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;

@@ -71,7 +71,8 @@ internal sealed partial class TableGame
             }
         }
 
-        void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, null);
+        void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, Player.MillComboSource,
+            byCombo: Player.MillComboSource is not null);
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition) =>
             _game.Drain(this, singleTarget, amount, casterPosition);
         void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);
@@ -206,6 +207,7 @@ internal sealed partial class TableGame
     private readonly bool _hasOpponentCastEvents;
     private readonly bool _enableRepeatableUntapFinish;
     private TableLoss? _lastLoss;
+    private bool _lastLossWasFromCombo;
     private Seat? _active;
 
     internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null,
@@ -244,7 +246,7 @@ internal sealed partial class TableGame
     internal bool WonByRepeatableUntapFinish { get; private set; }
     internal bool Usable { get; private set; } = true;
     internal TableLossCause? WinCause => _lastLoss is { ResponsibleSeat: int source } && source == Winner?.Position
-        ? _lastLoss.Cause : null;
+        ? (_lastLossWasFromCombo ? TableLossCause.Combo : _lastLoss.Cause) : null;
 
 
     internal void Run(CancellationToken cancellationToken, Action<Seat>? playTurn = null,
@@ -389,7 +391,7 @@ internal sealed partial class TableGame
         _queue.Resolve();
     }
 
-    private void ChangeLife(ReadOnlySpan<LifeChange> changes, bool checkForLoss = true)
+    private void ChangeLife(ReadOnlySpan<LifeChange> changes, bool checkForLoss = true, bool byCombo = false)
     {
         foreach (LifeChange change in changes)
         {
@@ -438,7 +440,7 @@ internal sealed partial class TableGame
                 }
             }
 
-            Eliminate(seat, cause.Cause, cause.Source);
+            Eliminate(seat, cause.Cause, cause.Source, byCombo);
         }
     }
 
@@ -662,11 +664,12 @@ internal sealed partial class TableGame
         _queue.Resolve();
     }
 
-    private void Eliminate(Seat seat, TableLossCause cause, int? source)
+    private void Eliminate(Seat seat, TableLossCause cause, int? source, bool byCombo = false)
     {
         if (seat.Loss is null)
         {
             _lastLoss = seat.Loss = new TableLoss(cause, source, 1);
+            _lastLossWasFromCombo = byCombo;
         }
     }
 

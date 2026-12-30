@@ -65,7 +65,7 @@ internal sealed partial class TableGame
             }
 
             if (!ResolveComboPieces(caster, [], pieces, []) || Finished || caster.Loss is not null
-                || !TryVendingExtruderActivation(player, target, mill ? converter : null))
+                || !TryVendingExtruderActivation(caster, target, mill ? converter : null))
             {
                 break;
             }
@@ -76,14 +76,15 @@ internal sealed partial class TableGame
             && ResolveComboPieces(caster, [], [converter], []) && !converter.Removed && !manufactor.Removed
             && FindBallistaShots(caster, converter, shots, out count, out required, modeledReplacement: manufactor))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required);
+            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;
     }
 
-    private bool TryVendingExtruderActivation(GoldfishPlayer player, Permanent target, Permanent? altar)
+    private bool TryVendingExtruderActivation(Seat caster, Permanent target, Permanent? altar)
     {
+        GoldfishPlayer player = caster.Player;
         int food = player.ResourceTokenCount(GoldfishTokenType.Food);
         int clues = player.ResourceTokenCount(GoldfishTokenType.Clue);
         int treasure = player.ResourceTokenCount(GoldfishTokenType.Treasure);
@@ -101,7 +102,7 @@ internal sealed partial class TableGame
             {
                 if (opponent.Player != player && opponent.Loss is null)
                 {
-                    opponent.Player.MillFromTop(3);
+                    opponent.Player.MillFromTop(3, caster.Position);
                 }
             }
         }
