@@ -9,6 +9,14 @@ internal static class CutLabRulingsReport
     public static CutLabDeckRulings Build(string deckName, string rulingsFolder,
         IReadOnlyList<DeckRuling> rulings, CutLabAnalysisFacts facts)
     {
+        var (applied, notApplied) = BuildRows(rulings, facts);
+        return new CutLabDeckRulings(deckName, rulingsFolder, applied, notApplied);
+    }
+
+    /// <summary>Classifies saved rulings in saved order without deck or folder metadata.</summary>
+    internal static (IReadOnlyList<CutLabAppliedRuling> Applied, IReadOnlyList<CutLabNotAppliedRuling> NotApplied)
+        BuildRows(IReadOnlyList<DeckRuling> rulings, CutLabAnalysisFacts facts)
+    {
         var pool = facts.State?.Pool ?? [];
         var poolNames = pool.Select(card => CutLabCardNames.Normalize(card.Name)).ToHashSet(CutLabCardNames.Comparer);
         var commanders = pool.Where(card => card.IsCommander)
@@ -54,6 +62,6 @@ internal static class CutLabRulingsReport
             }
         }
 
-        return new CutLabDeckRulings(deckName, rulingsFolder, applied, notApplied);
+        return (applied, notApplied);
     }
 }

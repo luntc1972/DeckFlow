@@ -32,7 +32,7 @@ Use `agent ruling <runId>` to review saved rulings for the run's deck or save a 
 
 Write the reason yourself as one plain line of at most 300 characters about the card's role. Never include deck text or copy CLI output into the reason.
 
-Only the owner can remove a ruling with `tool ruling-remove`. A saved ruling does not change this run's Cut Lab results yet. If the command returns `RulingsUnavailable`, continue without rulings.
+Only the owner can remove a ruling with `tool ruling-remove`. A saved ruling for the run's deck shows in the next Cut Lab observation. Rulings change Cut Lab observations only: role-count goals, catalog card roles, `discover` and `swap-test` do not use them. Check `rulings.used` and, if it is `false`, continue without rulings and include `rulings.problem` in your final summary to the owner. If the command returns `RulingsUnavailable`, continue without rulings.
 
 ## Diagnose before acting
 

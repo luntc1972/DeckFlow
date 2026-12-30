@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Collections.Concurrent;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
@@ -98,14 +99,24 @@ public sealed partial class AgentObservationSession
 
     internal async Task<object> ObserveDeckToolAsync(AgentKnowledgeSource source, string tool, AgentToolSettings settings,
         AgentDeckRevision revision, AgentDeckRevision? comparison, AgentCommandCardCatalog catalog, string? commander,
-        CancellationToken cancellationToken)
+        AgentRunDeckRulings? deckRulings, CancellationToken cancellationToken)
     {
         var entries = catalog.EntriesFor(revision).ToArray();
+        AgentRunDeckRulingsResult? rulings = null;
         if (tool == "cutlab")
         {
             ValidateKnownCutLabPool(revision, catalog, entries);
+            rulings = deckRulings?.Read();
+            if (rulings is { IsNotNamed: false })
+            {
+                // Why: A cancellation during the synchronous read must end the observation before charging.
+                cancellationToken.ThrowIfCancellationRequested();
+            }
         }
 
+        var roleOverrides = rulings?.Rulings is { } savedRulings
+            ? CutLabRulingOverrides.ToRoleOverrides(savedRulings)
+            : null;
         var current = revision.RevisionId.ToString("D");
         var against = comparison?.RevisionId.ToString("D");
         var decks = new Dictionary<string, DeckEntry[]>
@@ -128,6 +139,12 @@ public sealed partial class AgentObservationSession
             CutLabCategoryMode = categoryLookup,
             CutLabStructuralMode = tool == "cutlab" ? (int?)CutLabRoleAssigner.ResolveMode(null) : null,
         });
+        // Why: Preserve the existing key for unnamed runs and hash the same overrides passed to analysis.
+        if (rulings is { IsNotNamed: false })
+        {
+            settingsFingerprint = AgentLocalFingerprint.Hash(new { settingsFingerprint, RoleOverrides = roleOverrides, rulings.Problem });
+        }
+
         var parameters = new
         {
             Against = comparison?.RevisionId,
@@ -157,7 +174,13 @@ public sealed partial class AgentObservationSession
             // Why: the agent projects only the portable facts; page card text and combo badge views are never built here.
             "cutlab" => await Run<CutLabAnalysisFacts, ObservedCutLab>(
                 async (services, token) => (await services.GetRequiredService<ICutLabAnalysisService>().AnalyzeAsync(
-                    entries, new CutLabAnalysisOptions { Bracket = settings.Bracket }, token)).Facts,
+                    entries, new CutLabAnalysisOptions
+                    {
+                        Bracket = settings.Bracket,
+                        PriorState = roleOverrides is { Count: > 0 }
+                            ? CutLabRulingOverrides.ToPriorState(roleOverrides)
+                            : null,
+                    }, token)).Facts,
                 result => new ObservedCutLab(result.CardCount, result.BoardCounts.MainboardCount, result.IsLegal,
                     CatalogNames(result.BannedCardsPresent), result.CommanderSelectionRequired, CatalogNames(result.CommanderChoices),
                     result.RoleAssignmentsByCardName
@@ -165,7 +188,7 @@ public sealed partial class AgentObservationSession
                         .Select(pair => new ObservedCutLabRole(
                             RequireCatalogName(pair.Key), pair.Value.Where(CutLabRoleKeys.Scorable.Contains).ToArray())).ToArray(),
                     result.ComboDataAvailable, result.CategoryDataAvailable, result.Findings.Findings.Count,
-                    result.CurrentActualLands, result.CurrentTargetLands),
+                    result.CurrentActualLands, result.CurrentTargetLands, ObserveRulings(result)),
                 result => !string.IsNullOrWhiteSpace(result.ErrorMessage),
                 partialReason: result => result is { HasResult: true, ComboDataAvailable: false }
                     ? "Commander Spellbook combo data was unavailable."
@@ -306,6 +329,36 @@ public sealed partial class AgentObservationSession
             var names = CatalogNames(reason.AffectedCards);
             return new ObservedBracketReason(reason.Code, names, reason.Count, reason.Limit, reason.Category,
                 reason.AffectedCards.Count - names.Length);
+        }
+
+        ObservedCutLabRulings? ObserveRulings(CutLabAnalysisFacts facts)
+        {
+            if (rulings is null or { IsNotNamed: true })
+            {
+                return null;
+            }
+
+            if (rulings.Rulings is not { } saved)
+            {
+                return new ObservedCutLabRulings(false, rulings.Message, 0, [], [], 0);
+            }
+
+            // Why: Classify with the raw pool and role facts, then expose only catalog names.
+            var rows = CutLabRulingsReport.BuildRows(saved, facts);
+            var applied = rows.Applied
+                .Select(row => CatalogName(row.Card) is { } name
+                    ? new ObservedCutLabAppliedRuling(name, row.Add, row.Remove, row.ReportedRoles)
+                    : null)
+                .OfType<ObservedCutLabAppliedRuling>().ToArray();
+            var notApplied = rows.NotApplied
+                .Select(row => CatalogName(row.Card) is { } name
+                    ? new ObservedCutLabNotAppliedRuling(name, row.Add, row.Remove, row.ReportedRoles,
+                        row.Reason, row.Explanation, row.MissingAdds, row.RemainingRemoves)
+                    : null)
+                .OfType<ObservedCutLabNotAppliedRuling>().ToArray();
+
+            return new ObservedCutLabRulings(true, null, saved.Count, applied, notApplied,
+                saved.Count - applied.Length - notApplied.Length);
         }
 
         string? CatalogName(string? name) =>

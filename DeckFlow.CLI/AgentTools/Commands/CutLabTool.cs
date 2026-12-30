@@ -66,11 +66,7 @@ internal static class CutLabTool
                 : CutLabDeckRulingsInput.Load(rulingsFolderOption, deckName, context.GetEnv);
             if (deckRulings is { Rulings.Count: > 0 })
             {
-                // Why: The empty state uses Core's current bracket scale.
-                var priorState = CutLabStateSerializer.Deserialize(null) with
-                {
-                    RoleOverrides = deckRulings.ToRoleOverrides(),
-                };
+                var priorState = CutLabRulingOverrides.ToPriorState(deckRulings.ToRoleOverrides());
                 options = options with { PriorState = priorState };
             }
 

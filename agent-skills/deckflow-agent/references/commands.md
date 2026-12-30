@@ -186,7 +186,21 @@ Catalog legality and color identity come from the card resolved by Scryfall ID. 
 - `{"action":"list"}` accepts no other members. The reply gives the run's deck name or null, and that deck's rulings with card names, roles added and removed, save times, whether each came from an every-deck ruling, and reasons under `untrusted.reason`. For an unnamed run, the list is empty and `note` explains why. For a named run, `note` is null.
 - `{"action":"save","cardId":"<id from status decklist>","scope":"deck","add":["draw"],"remove":[],"reason":"I use this card for repeatable draw."}` requires every member. The card must be in the current decklist. Supply role keys in `add` and `remove`. Write the reason yourself as one plain line of at most 300 characters about the card's role. Never include deck text or copy CLI output into it.
 
-Scope `deck` saves for the run's deck and requires a deck name. Scope `all` adds an every-deck suggestion to the owner's waiting list and also saves for the run's deck if named. The owner decides later whether to make the suggestion live. Only the owner can remove a ruling with `tool ruling-remove`. Saved rulings do not change what `agent observe <runId> cutlab` returns in this run yet.
+Scope `deck` saves for the run's deck and requires a deck name. Scope `all` adds an every-deck suggestion to the owner's waiting list and also saves for the run's deck if named. The owner decides later whether to make the suggestion live. Only the owner can remove a ruling with `tool ruling-remove`. A ruling saved for the run's deck shows in the next `agent observe <runId> cutlab`. After a save that changes the roles saved for the deck, the next observation never returns a result computed with the old roles. A save that changes only the reason does not force a fresh run.
+
+The observation reply includes a `rulings` member. It is `null` for an unnamed run. For a named run it includes the following members.
+
+- `used` is `true` when the saved rulings were read, even if none is saved, and `false` when they could not be read.
+- `problem` is `null` when `used` is `true`. Otherwise it is one of these sentences.
+  - "Saved card rulings were not used: no rulings folder is set."
+  - "Saved card rulings were not used: the rulings folder cannot be used."
+  - "Saved card rulings were not used: the rulings file could not be read."
+- `savedCount` is the number of rulings saved for the deck. It is 0 when `used` is `false`.
+- `applied` lists the rulings that took effect. Each row has `cardName`, `add`, `remove` and `reportedRoles`.
+- `notApplied` lists the rulings that did not take effect. Each row has `cardName`, `add`, `remove`, `reportedRoles`, `reason` (`commander`, `not-in-deck`, `no-roles`, `no-trigger-family`, `interaction-conflict` or `changed-by-cut-lab`), `explanation`, `missingAdds` and `remainingRemoves`.
+- `outsideCatalogCount` counts saved rulings for cards outside the run's card catalog. These rulings get no row.
+
+When `used` is `false`, the observation is otherwise normal and the roles are computed without rulings. Continue and include the `problem` sentence in your final summary to the owner. The observation reply never shows the rulings folder path, the deck name or the reason written for a ruling. Use `agent ruling <runId>` with `{"action":"list"}` to read the saved reasons.
 
 The save reply includes the following members.
 

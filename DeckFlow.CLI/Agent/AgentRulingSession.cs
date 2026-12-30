@@ -1,4 +1,3 @@
-using System.Security;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Rulings;
@@ -44,7 +43,7 @@ internal sealed class AgentRulingSession(
         {
             snapshot = createRulingsStore(folder).Read();
         }
-        catch (Exception exception) when (IsRulingsStoreFailure(exception))
+        catch (Exception exception) when (AgentRunDeckRulingsRules.IsRulingsStoreFailure(exception))
         {
             throw Unavailable(ReadFailure);
         }
@@ -102,7 +101,7 @@ internal sealed class AgentRulingSession(
                     Reason = record.Reason
                 }, saveToWaitingList, deckName, nameChecked: true);
             }
-            catch (Exception exception) when (IsRulingsStoreFailure(exception))
+            catch (Exception exception) when (AgentRunDeckRulingsRules.IsRulingsStoreFailure(exception))
             {
                 saved = null;
             }
@@ -144,30 +143,10 @@ internal sealed class AgentRulingSession(
 
     private string RequireFolder()
     {
-        var path = getEnvironment(RulingsFolderResolver.EnvironmentVariableName);
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            throw Unavailable("Card rulings are not available for this run: no rulings folder is set.");
-        }
-
-        try
-        {
-            var folder = AgentRunRootRules.Normalize(path);
-            // Why: Refuse unsafe volumes before probing any path component.
-            if (folder is not null && AgentRunRootRules.IsAcceptedVolume(rootProbe.GetVolume(folder)) &&
-                !AgentRunRootRules.HasReparsePointComponent(folder) && Directory.Exists(folder) &&
-                !AgentRunRootRules.HasGitAncestor(folder))
-            {
-                return folder;
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or SecurityException)
-        {
-            // The shared checks can throw when the path is inaccessible.
-        }
-
-        throw Unavailable("Card rulings are not available for this run: the rulings folder cannot be used.");
+        var (folder, problem) = AgentRunDeckRulingsRules.ResolveFolder(getEnvironment, rootProbe);
+        return folder ?? throw Unavailable(problem == AgentRunDeckRulingsProblem.NoFolder
+            ? "Card rulings are not available for this run: no rulings folder is set."
+            : "Card rulings are not available for this run: the rulings folder cannot be used.");
     }
 
     private static AgentRulingSaveScope RequireSaveScope(AgentRulingInput input)
@@ -184,9 +163,6 @@ internal sealed class AgentRulingSession(
             _ => throw new AgentCommandException(RulingRules.InvalidScope)
         };
     }
-
-    private static bool IsRulingsStoreFailure(Exception exception) =>
-        exception is AgentToolInputException or IOException or UnauthorizedAccessException or SecurityException;
 
     private static AgentCommandException Unavailable(string message) => new(message, AgentErrorCode.RulingsUnavailable);
 }

@@ -13,6 +13,7 @@ namespace DeckFlow.CLI.Agent;
 /// <param name="FindingCount">Number of structural findings.</param>
 /// <param name="CurrentActualLands">Land count of the simulated working list.</param>
 /// <param name="CurrentTargetLands">Land target of the simulated working list.</param>
+/// <param name="Rulings">Outcome of reading and applying the run deck's saved rulings, if named.</param>
 public sealed record ObservedCutLab(
     int CardCount,
     int MainboardCount,
@@ -25,4 +26,5 @@ public sealed record ObservedCutLab(
     bool CategoryDataAvailable,
     int FindingCount,
     int? CurrentActualLands,
-    double? CurrentTargetLands);
+    double? CurrentTargetLands,
+    ObservedCutLabRulings? Rulings);

@@ -27,10 +27,5 @@ internal sealed record CutLabDeckRulingsInput(
 
     /// <summary>Converts the saved rulings to Cut Lab role overrides.</summary>
     internal IReadOnlyList<CutLabRoleOverride> ToRoleOverrides() =>
-        Rulings.Select(ruling => new CutLabRoleOverride
-        {
-            Name = ruling.Name,
-            Added = ruling.Add,
-            Removed = ruling.Remove,
-        }).ToArray();
+        CutLabRulingOverrides.ToRoleOverrides(Rulings);
 }

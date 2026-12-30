@@ -2665,8 +2665,7 @@ public sealed partial class AgentCommandTests
 
         internal async Task<object?> ObserveDeckToolAsync(string tool)
         {
-            var session = new AgentCommandSession(name => name == "MTG_DATA_DIR" ? Root : null, TextReader.Null,
-                Clock, new Probe(), Observe, BuildCardResolutionServices);
+            var session = CreateCommandSession(name => name == "MTG_DATA_DIR" ? Root : null);
             var state = State;
             return await session.ObserveAsync(new AgentCommands.Request
             {
@@ -2675,6 +2674,13 @@ public sealed partial class AgentCommandTests
             }, tool, state.CurrentRevisionId, null, CancellationToken.None,
                 tool is "compare" or "diff" ? InitialId.ToString("D") : null);
         }
+
+        internal AgentCommands CreateCommandGroup(Func<string, string?> environment, TextWriter stdout, TextWriter stderr) =>
+            AgentCommands.Build(environment, stdout, stderr, TextReader.Null, Clock, new Probe(), Observe,
+                BuildCardResolutionServices);
+
+        internal AgentCommandSession CreateCommandSession(Func<string, string?> environment) =>
+            new(environment, TextReader.Null, Clock, new Probe(), Observe, BuildCardResolutionServices);
 
         internal string Authorization(Guid run, Guid target) =>
             WriteFile("rollback.json", JsonSerializer.Serialize(new
@@ -3001,6 +3007,7 @@ public sealed partial class AgentCommandTests
         internal DeckSourceLoadResult? LoadedDeck { get; private set; }
         internal IReadOnlyList<DeckEntry> CutLabEntries { get; private set; } = [];
         internal CutLabAnalysisOptions? CutLabOptions { get; private set; }
+        internal CutLabAnalysisFacts? CutLabFacts { get; init; }
         internal DeckAnalysisRequest? AnalysisRequest { get; private set; }
         private static readonly DeckScoreRationale AnalysisRationale = new(Sentinel);
         internal DeckMultiAxisScore? AnalysisScore { get; init; } = new(
@@ -3086,7 +3093,7 @@ public sealed partial class AgentCommandTests
             CutLabOptions = options;
             return Task.FromResult(new CutLabAnalysisResult
             {
-                Facts = new CutLabAnalysisFacts
+                Facts = CutLabFacts ?? new CutLabAnalysisFacts
                 {
                     HasResult = true,
                     ComboDataAvailable = true,

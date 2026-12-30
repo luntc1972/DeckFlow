@@ -3,6 +3,7 @@ using DeckFlow.Web.Services.CutLab;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Normalization;
@@ -46,9 +47,12 @@ internal sealed class AgentCommandSession(
     {
         using var services = BuildServices();
         var handler = new AgentRulingSession(services.GetRequiredService<AgentRunStore>(), getEnvironment,
-            services.GetRequiredService<IAgentRunRootProbe>(), folder => new DeckFlow.CLI.AgentTools.Rulings.RulingsStore(folder, clock));
+            services.GetRequiredService<IAgentRunRootProbe>(), CreateRulingsStore);
         return await handler.RunAsync(request.RunId!, stdin, _inputDir, inputName, cancellationToken);
     }
+
+    /// <summary>Creates a rulings store using the command session clock.</summary>
+    private RulingsStore CreateRulingsStore(string folder) => new(folder, clock);
 
     internal AgentRunState Open(string runId)
     {
@@ -633,8 +637,13 @@ internal sealed class AgentCommandSession(
                 throw new AgentCommandException("The comparison deck has unresolved card names.", AgentErrorCode.InvalidRunInput);
             }
 
+            var deckRulings = tool == "cutlab"
+                ? new AgentRunDeckRulings(state.RunSpec.DeckName, getEnvironment,
+                    services.GetRequiredService<IAgentRunRootProbe>(),
+                    CreateRulingsStore)
+                : null;
             return await observation.ObserveDeckToolAsync(source, tool, state.RunSpec.ToolSettings,
-                revision, comparison, catalog, commanderNames.FirstOrDefault(), cancellationToken);
+                revision, comparison, catalog, commanderNames.FirstOrDefault(), deckRulings, cancellationToken);
         }
 
         switch (tool)

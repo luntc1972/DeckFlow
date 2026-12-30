@@ -76,7 +76,7 @@ public sealed class AgentCommandKnowledgeReaderTests
 
         var observation = Assert.IsType<AgentEvidence<ObservedCategorySuggest>>(await session.ObserveDeckToolAsync(
             AgentKnowledgeSource.Local, "category-suggest", run.Spec.ToolSettings, run.Initial, null, run.Catalog,
-            commander, CancellationToken.None));
+            commander, null, CancellationToken.None));
         var result = Assert.IsType<ObservedCategorySuggest>(observation.Result);
         Assert.False(result.NothingFound);
         Assert.Equal(Category, Assert.Single(result.InferredCategories).Text);
