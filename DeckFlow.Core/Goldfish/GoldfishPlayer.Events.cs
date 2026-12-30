@@ -13,6 +13,7 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasLegendaryCastEvents;
 
     internal bool HasTokenBatchEvents { get; }
+    private readonly bool _hasNontokenCreatureEntryEvents;
     private readonly bool _hasHistoricCastEvents;
     internal bool HasOpponentCastEvents { get; }
 
@@ -84,7 +85,8 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
-            if (effect.Kind == EffectKind.Afterlife && source != subject)
+            if ((effect.Kind == EffectKind.Afterlife && source != subject)
+                || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
             {
                 continue;
             }
@@ -443,6 +445,11 @@ internal sealed partial class GoldfishPlayer
     {
         QueueAltarEntries(permanent);
         QueueTrigger(Trigger.CreatureEnters, permanent);
+        if (!isToken && _hasNontokenCreatureEntryEvents)
+        {
+            QueueTrigger(Trigger.OtherNontokenCreatureEnters, permanent);
+        }
+
         if (isToken && _hasAnyTokenEvents)
         {
             QueueTrigger(Trigger.AnyTokenMade);

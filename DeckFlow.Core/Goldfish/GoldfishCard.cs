@@ -468,6 +468,9 @@ public sealed record GoldfishCard
         /// <summary>Replace Clue, Food, or Treasure creation with one of each per token.</summary>
         ReplaceClueFoodTreasure,
 
+        /// <summary>Add a Treasure for each Food created in the same replacement event.</summary>
+        ReplaceFoodWithFoodAndTreasure,
+
         /// <summary>Gives the source +1/+1 for each noncreature token its controller controls.</summary>
         NoncreatureTokenPump,
 
@@ -667,6 +670,9 @@ public sealed record GoldfishCard
 
         /// <summary>Fires once when a batch of one or more tokens enters under the player's control.</summary>
         TokenBatchEntered,
+
+        /// <summary>Fires when another nontoken creature enters under the controller's control.</summary>
+        OtherNontokenCreatureEnters,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

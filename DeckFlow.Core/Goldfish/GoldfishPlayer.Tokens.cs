@@ -147,6 +147,11 @@ internal sealed partial class GoldfishPlayer
         set => SetTokenCount(GoldfishTokenType.Clue, value);
     }
 
+    /// <summary>Counts active Bilbo replacements once per stable series of queued investigations.</summary>
+    private int CountBilboReplacements() => _hasArtifactTokenReplacement
+        ? Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
+            effect.Kind == EffectKind.ReplaceFoodWithFoodAndTreasure && source.IsActive(effect))) : 0;
+
     private int CountManufactorReplacements() => _hasArtifactTokenReplacement
         ? Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.ReplaceClueFoodTreasure && source.IsActive(effect))) : 0;
@@ -192,6 +197,14 @@ internal sealed partial class GoldfishPlayer
                 counts[(int)GoldfishTokenType.Food] = eligible;
                 counts[(int)GoldfishTokenType.Treasure] = eligible;
             }
+        }
+
+        if (_hasArtifactTokenReplacement && counts[(int)GoldfishTokenType.Food] > 0)
+        {
+            // Apply Bilbo after Academy and Took so each resulting Food adds a Treasure to this batch.
+            int replacements = _investigationSnapshot?.Bilbos ?? CountBilboReplacements();
+            counts[(int)GoldfishTokenType.Treasure] = checked(counts[(int)GoldfishTokenType.Treasure]
+                + counts[(int)GoldfishTokenType.Food] * replacements);
         }
 
         MakeArtifactTokens(counts, tapped, reportBatch);

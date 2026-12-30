@@ -760,6 +760,19 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
+        if (timing == Trigger.Resolution
+            && text.Equals("If you would create a Food token, instead create a Food token and a Treasure token", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.ReplaceFoodWithFoodAndTreasure, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
+        if (timing == Trigger.OtherNontokenCreatureEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.Food, timing, 1));
+            return text.Length;
+        }
+
         if (timing == Trigger.Landfall && text.Equals("create a Food token or a Treasure token", StringComparison.OrdinalIgnoreCase))
         {
             // The goldfish pilot picks the mana option when the landfall trigger resolves.
@@ -1104,6 +1117,7 @@ internal static class GoldfishOracle
                 or "a creature enters under your control" or "a creature enters the battlefield under your control" => Trigger.CreatureEnters,
             "another creature you control enters" or "another creature enters" or "another creature enters the battlefield"
                 or "another creature enters under your control" or "another creature enters the battlefield under your control" => Trigger.OtherCreatureEnters,
+            "another nontoken creature you control enters" => Trigger.OtherNontokenCreatureEnters,
             "you draw a card" => Trigger.CardDrawn,
             "you draw your second card each turn" => Trigger.SecondCardDrawn,
             "you gain life" => Trigger.LifeGained,

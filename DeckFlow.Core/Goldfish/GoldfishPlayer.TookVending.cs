@@ -2,7 +2,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishPlayer
 {
-    private sealed record InvestigationSnapshot(int ExtraFood, int Manufactors, IReadOnlyList<Permanent> Listeners,
+    private sealed record InvestigationSnapshot(int ExtraFood, int Manufactors, int Bilbos, IReadOnlyList<Permanent> Listeners,
         IReadOnlyList<Permanent> CounterTargets);
 
     private InvestigationSnapshot? _investigationSnapshot;
@@ -64,7 +64,7 @@ internal sealed partial class GoldfishPlayer
 
         // Queued reactions cannot resolve here. The new artifact tokens cannot be
         // listeners, counter targets, or replacement sources during these investigations.
-        _investigationSnapshot = new InvestigationSnapshot(CountTookFoodReplacements(), CountManufactorReplacements(),
+        _investigationSnapshot = new InvestigationSnapshot(CountTookFoodReplacements(), CountManufactorReplacements(), CountBilboReplacements(),
             Board.Where(source => !source.Land && source.Card.Effects.Count > 0).ToArray(),
             Board.Where(source => source.Creature && !source.Removed).ToArray());
         try

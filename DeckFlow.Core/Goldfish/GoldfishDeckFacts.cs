@@ -16,7 +16,7 @@ internal sealed class GoldfishDeckFacts
         HasCounterRules = Cards.Any(card => card.CounterMultiplier > 1 || card.TapCounterBonus > 0);
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
         HasTookFoodReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceTokenWithAdditionalFood));
-        HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure));
+        HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind is EffectKind.ReplaceClueFoodTreasure or EffectKind.ReplaceFoodWithFoodAndTreasure));
         HasArtifactBlueMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactBlueMana));
         HasTokenGreenMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana));
         TracksArtifactTokens = HasArtifactTokenReplacement || HasArtifactBlueMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
@@ -34,7 +34,8 @@ internal sealed class GoldfishDeckFacts
         HasLegendaryCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.LegendarySpellCast));
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
-        NeedsTriggerQueue = HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents || HasAltarEntryEvents
+        HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
+        NeedsTriggerQueue = HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents || HasAltarEntryEvents
             || HasLegendaryCastEvents || HasTokenBatchEvents
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
@@ -100,6 +101,8 @@ internal sealed class GoldfishDeckFacts
 
     internal bool HasTokenBatchEvents { get; }
     internal bool HasWinotaAttack { get; }
+
+    internal bool HasNontokenCreatureEntryEvents { get; }
     internal bool HasHistoricCastEvents { get; }
     internal bool HasAltarEntryEvents { get; }
     internal bool HasTokenGreenMana { get; }

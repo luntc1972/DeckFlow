@@ -223,6 +223,7 @@ Delighted Halfling makes unrestricted colorless mana or colored mana for a legen
 Urza, Lord High Artificer can tap an untapped artifact for blue mana, including a newly controlled artifact creature. The planner preserves ordinary Treasure spending and checks one alternate artifact mana mode per payment.
 Smothering Tithe triggers on real opponent draws in a four-deck table. The drawing seat pays two when it can preserve its reserved mana. Otherwise the Tithe controller creates a Treasure.
 Reki, the History of Kamigawa draws on legendary casts, including casts that are countered. Mister Fantastic, Reed Richards can draw once for each token-entry batch and declines the draw when the library is empty.
+Bilbo, Fellow Conspirator adds one Treasure for each Food in the same creation batch and preserves the batch tap state. Samwise Gamgee creates Food when another nontoken creature enters under your control. Returning historic cards with Samwise requires tracked graveyard state.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 

@@ -121,6 +121,7 @@ internal sealed partial class GoldfishPlayer
         _hasLegendaryCastEvents = facts.HasLegendaryCastEvents;
         HasTokenBatchEvents = facts.HasTokenBatchEvents;
         _hasWinotaAttack = facts.HasWinotaAttack;
+        _hasNontokenCreatureEntryEvents = facts.HasNontokenCreatureEntryEvents;
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
         _hasFirstChargeEvents = facts.HasFirstChargeEvents;

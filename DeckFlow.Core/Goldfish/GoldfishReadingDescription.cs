@@ -149,6 +149,7 @@ public static class GoldfishReadingDescription
         Trigger.OtherCreatureDies => "when another creature you control dies",
         Trigger.CreatureEnters => "when a creature enters under your control",
         Trigger.OtherCreatureEnters => "when another creature enters under your control",
+        Trigger.OtherNontokenCreatureEnters => "when another nontoken creature enters under your control",
         Trigger.CardDrawn => "when you draw a card",
         Trigger.SecondCardDrawn => "when you draw your second card this turn",
         Trigger.LifeGained => "when you gain life",
