@@ -552,6 +552,54 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.Empty(OperationStatus(page));
     }
 
+    /// <summary>Announces a refusal in Chat when it arrives during a same-run reload.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesWhileSameRunIsReloading_TellsOwnerOnce()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+
+        var current = await RefuseDuringSameRunReloadAsync(page, run, refused, competing, showChat: true);
+
+        Assert.Equal("true", page.Find(".stage-dock button:nth-child(2)").GetAttribute("aria-pressed"));
+        Assert.Empty(page.FindAll(Banner));
+        Assert.Equal(MovedMessage(run, current), OperationStatus(page));
+
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        Assert.Single(page.FindAll(Banner));
+        AssertMovedBanner(page, run, current);
+        Assert.Empty(page.FindAll(Banner + " [role='alert']"));
+        Assert.Empty(OperationStatus(page));
+
+        await ClickAsync(page, ".stage-dock button:nth-child(2)");
+
+        Assert.Empty(OperationStatus(page));
+    }
+
+    /// <summary>Keeps the clicked evidence when a refusal arrives during a same-run reload.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesWhileSameRunIsReloading_KeepsClickedProposal()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+        var clicked = OpenCard(page);
+
+        await RefuseDuringSameRunReloadAsync(page, run, refused, competing, showChat: false);
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        AssertRefusedCard(page, clicked);
+        var alert = Assert.Single(page.FindAll(Banner + " [role='alert']"));
+        Assert.Equal(BannerMessage(page), alert.TextContent.Trim());
+        Assert.Empty(OperationStatus(page));
+    }
+
     /// <summary>Preserves another operation's status when the banner announces a late refusal.</summary>
     [Fact]
     public async Task Refusal_ArrivesAfterSameRunReopened_KeepsOtherOperationStatus()
@@ -1861,6 +1909,76 @@ public sealed class AgentProposalDecisionTests : BunitContext
         return current;
     }
 
+    private async Task<Guid> RefuseDuringSameRunReloadAsync(IRenderedComponent<AgentWorkbench> page,
+        AgentRunReaderFixture run, AgentRevisionPreview refused, AgentRevisionPreview competing, bool showChat)
+    {
+        // Complete the CLI reply on the renderer so its continuation reaches the held status read before reopening.
+        var reply = new TaskCompletionSource<AgentCliRunResult>();
+        var decisionStatus = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reloadStatus = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var before = _runner.Invocations.Count;
+        _runner.Enqueue(reply.Task);
+        var click = ClickAsync(page, AcceptButton);
+        await page.InvokeAsync(() => Assert.Equal("apply", Assert.Single(_runner.Invocations.Skip(before)).ExpectedCommand))
+            .WaitAsync(Timeout);
+
+        if (showChat)
+        {
+            await ClickAsync(page, ".stage-dock button:nth-child(2)");
+        }
+
+        await ClickAsync(page, ".run-library-link");
+        await page.InvokeAsync(() => SetRunParameterAsync(page, null)).WaitAsync(Timeout);
+        Assert.NotNull(page.Find(".run-library"));
+
+        run.Evaluate(refused, 40, 70, observedAt: _clock.GetUtcNow());
+        var current = run.Apply(competing).CurrentRevisionId;
+        var status = StatusResult(run);
+        _runner.Enqueue(decisionStatus.Task);
+        _runner.Enqueue(reloadStatus.Task);
+        var refusal = CliResult(AgentCliCompletion.Exited, 4, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            command = "apply",
+            ok = false,
+            runId = run.RunGuid,
+            error = new { code = nameof(AgentErrorCode.StaleRevision) }
+        }));
+
+        Task reload = Task.CompletedTask;
+        try
+        {
+            await page.InvokeAsync(() =>
+            {
+                reply.SetResult(refusal);
+                Assert.Equal(new[] { "apply", "status" }, _runner.Invocations.Skip(before).Select(call => call.ExpectedCommand));
+                reload = SetRunParameterAsync(page, run.RunId);
+                Assert.Equal(before + 2, _runner.Invocations.Count);
+            }).WaitAsync(Timeout);
+            Assert.False(reload.IsCompleted);
+
+            decisionStatus.SetResult(status);
+            await click;
+
+            Assert.False(reload.IsCompleted);
+            Assert.Contains("Loading workbench…", page.Markup);
+        }
+        finally
+        {
+            decisionStatus.TrySetResult(status);
+            reloadStatus.SetResult(status);
+        }
+
+        await reload.WaitAsync(Timeout);
+        return current;
+    }
+
+    private static Task SetRunParameterAsync(IRenderedComponent<AgentWorkbench> page, string? runId) =>
+        page.Instance.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            [nameof(AgentWorkbench.RunId)] = runId
+        }));
+
     private IRenderedComponent<AgentWorkbench> OpenWithCli(AgentRunReaderFixture run, TaskCompletionSource? focused = null)
     {
         Services.AddStoreBackedAgentWorkbench(run.Root);
@@ -1882,7 +2000,9 @@ public sealed class AgentProposalDecisionTests : BunitContext
         return page;
     }
 
-    private void QueueStatus(AgentRunReaderFixture run, int? used = null)
+    private void QueueStatus(AgentRunReaderFixture run, int? used = null) => _runner.Enqueue(StatusResult(run, used));
+
+    private static AgentCliRunResult StatusResult(AgentRunReaderFixture run, int? used = null)
     {
         var reply = JsonNode.Parse(StatusReply(run.RunGuid, run.State.CurrentRevisionId))!;
         reply["data"]!["decklistRevisionId"] = Guid.Empty.ToString();
@@ -1894,7 +2014,7 @@ public sealed class AgentProposalDecisionTests : BunitContext
         budget["limits"]!["proposals"] = 12;
         budget["used"]!["proposals"] = proposed;
         budget["remaining"]!["proposals"] = 12 - proposed;
-        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 0, reply.ToJsonString()));
+        return CliResult(AgentCliCompletion.Exited, 0, reply.ToJsonString());
     }
 
     private Task ClickDecisionAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run, string selector = AcceptButton)

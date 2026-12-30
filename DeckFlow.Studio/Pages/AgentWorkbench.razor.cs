@@ -78,7 +78,11 @@ public sealed partial class AgentWorkbench
     private string? _agentViewRunId;
     private bool _loading = true;
     private string? _operationMessage;
-    private AgentDecisionRefusal? _announcedDecisionRefusal;
+    private AgentDecisionRefusal? _lastAnnouncedDecisionRefusal;
+    private AgentDecisionRefusal? _activeRefusalAlert;
+    private AgentDecisionRefusal? _announcedDecisionRefusal =>
+        ReferenceEquals(_lastAnnouncedDecisionRefusal, _activeRefusalAlert) ? null : _lastAnnouncedDecisionRefusal;
+    private (AgentWorkbenchProposal Proposal, AgentDecisionRefusal Refusal)? _reloadDecisionRefusal;
     private int _pendingOperations;
     private bool _renderedDecisionCommandRunning;
     private bool _reloadingStatus;
@@ -173,6 +177,7 @@ public sealed partial class AgentWorkbench
             return;
         }
 
+        TakeReloadDecisionRefusal();
         var runId = _requestedRunId = RunId;
         if (runId is not null)
         {
@@ -204,6 +209,7 @@ public sealed partial class AgentWorkbench
         IReadOnlyList<AgentRunSummary> library;
         var endedDecision = _decisionView.EndedAwaitedCall;
         var proposalsRead = false;
+        (AgentWorkbenchProposal Proposal, AgentDecisionRefusal Refusal)? deferredRefusal = null;
         try
         {
             if (runId is not null && _decisionView.HasAwaitedDecision)
@@ -219,6 +225,12 @@ public sealed partial class AgentWorkbench
         }
         finally
         {
+            // Why: Even a failed load must release its pending click. A superseded load no longer owns the slot.
+            if (version == _loadVersion)
+            {
+                deferredRefusal = TakeReloadDecisionRefusal();
+            }
+
             if (completion is not null && _runCompletion == completion)
             {
                 completion.Busy = false;
@@ -238,6 +250,14 @@ public sealed partial class AgentWorkbench
             _loading = false;
             FinishAwaitedDecision(endedDecision, proposalsRead, snapshot);
             var update = SetLoadedSnapshotAsync(snapshot);
+            // Why: Setting the snapshot can clear a refusal after a stored decision.
+            if (!_disposed && deferredRefusal is { } deferred && RenderedRun is { } current
+                && current.Run.RunId == runId && ReferenceEquals(current.DecisionRefusal, deferred.Refusal))
+            {
+                _decisionView.KeepRefusedProposal(deferred.Proposal);
+                _operationMessage = AnnounceRefusal(current, deferred.Refusal) ?? _operationMessage;
+            }
+
             if (!update.IsCompleted)
             {
                 // Why: Yield to the parameter render for a synchronous load. An asynchronous load
@@ -414,6 +434,7 @@ public sealed partial class AgentWorkbench
     public override void Dispose()
     {
         _disposed = true;
+        TakeReloadDecisionRefusal();
         _feedPoller?.Dispose();
         StopFeedPoller();
         StopFirstActionTimer();
@@ -430,6 +451,20 @@ public sealed partial class AgentWorkbench
         base.Dispose();
     }
 
+    private (AgentWorkbenchProposal Proposal, AgentDecisionRefusal Refusal)? TakeReloadDecisionRefusal()
+    {
+        var deferred = _reloadDecisionRefusal;
+        _reloadDecisionRefusal = null;
+        // Why: Only the click that still owns the pending slot can supply the refused card.
+        if (deferred is { } pending && _decisionView.IsPendingProposal(pending.Proposal))
+        {
+            _decisionView.ClearPendingProposal(pending.Proposal);
+            return pending;
+        }
+
+        return null;
+    }
+
     private async Task SetLoadedSnapshotAsync(AgentWorkbenchSnapshot? snapshot)
     {
         if (snapshot is not null && _agentViewRunId != snapshot.Run.RunId)
@@ -439,7 +474,7 @@ public sealed partial class AgentWorkbench
                 Coordinator.ClearDecisionRefusal(previousRunId);
             }
 
-            _announcedDecisionRefusal = null;
+            _lastAnnouncedDecisionRefusal = null;
             _agentViewRunId = snapshot.Run.RunId;
             var hasRound = snapshot.DecisionRefusal is not null || snapshot.Proposals?.Any(proposal => proposal is { IsInRound: true }) == true;
             _agentView = snapshot.StoppingReason is not null || snapshot.SelectedFinalRevisionId is not null
@@ -1462,9 +1497,16 @@ public sealed partial class AgentWorkbench
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (RenderedRun is { } snapshot && VisibleDecisionRefusal(snapshot) is { } refusal)
+        var visibleRefusal = RenderedRun is { } snapshot ? VisibleDecisionRefusal(snapshot) : null;
+        // Why: Keep the live region on the same banner across renders and clear it when the banner leaves the view.
+        if (ReferenceEquals(visibleRefusal, _activeRefusalAlert) is false)
         {
-            _announcedDecisionRefusal = refusal;
+            _activeRefusalAlert = ReferenceEquals(visibleRefusal, _lastAnnouncedDecisionRefusal) ? null : visibleRefusal;
+        }
+
+        if (visibleRefusal is { } refusal)
+        {
+            _lastAnnouncedDecisionRefusal = refusal;
             if (_operationMessage == refusal.Message)
             {
                 _operationMessage = null;
@@ -1637,11 +1679,11 @@ public sealed partial class AgentWorkbench
             snapshot = snapshot with { DecisionRefusal = null };
         }
 
-        if ((_snapshot?.DecisionRefusal ?? _announcedDecisionRefusal) is { } refusal
+        if ((_snapshot?.DecisionRefusal ?? _lastAnnouncedDecisionRefusal) is { } refusal
             && !ReferenceEquals(refusal, snapshot?.DecisionRefusal))
         {
             _decisionView.LeaveRefusal();
-            _announcedDecisionRefusal = null;
+            _lastAnnouncedDecisionRefusal = null;
             if (_operationMessage == refusal.Message)
             {
                 _operationMessage = null;
@@ -1862,23 +1904,12 @@ public sealed partial class AgentWorkbench
         _decisionView.BeginDecision(proposal);
         AgentWorkbenchResult? result = null;
         var handled = false;
+        var deferred = false;
 
         AgentDecisionRefusal? MatchingRefusal(AgentWorkbenchSnapshot current) =>
             // Why: The current snapshot can contain a refusal from a different decision.
             DisplayDecisionRefusal(current) is { } refusal
             && refusal.PreviewId.Value == proposal.PreviewId && refusal.Outcome == result?.Outcome ? refusal : null;
-
-        string? AnnounceRefusal(AgentWorkbenchSnapshot current, AgentDecisionRefusal refusal)
-        {
-            // Why: The visible banner and the status sentence share the announcement.
-            if (VisibleDecisionRefusal(current) is not null || ReferenceEquals(refusal, _announcedDecisionRefusal))
-            {
-                return null;
-            }
-
-            _announcedDecisionRefusal = refusal;
-            return refusal.Message;
-        }
 
         try
         {
@@ -1918,8 +1949,17 @@ public sealed partial class AgentWorkbench
                 _decisionView.ClearPendingProposal(proposal);
             });
 
+            // Why: While the same run is loading, its pending click belongs to that load.
+            if (!handled && !_disposed && _loading && _requestedRunId == snapshot.Run.RunId
+                && _decisionView.IsPendingProposal(proposal)
+                && Coordinator.GetSnapshot(snapshot.Run.RunId) is { } loadingSnapshot
+                && MatchingRefusal(loadingSnapshot) is { } loadingRefusal)
+            {
+                _reloadDecisionRefusal = (proposal, loadingRefusal);
+                deferred = true;
+            }
             // Why: A reload invalidates the original result handler, but the owner can still see this run.
-            if (!handled && !_disposed && RenderedRun?.Run.RunId == snapshot.Run.RunId
+            else if (!handled && !_disposed && RenderedRun?.Run.RunId == snapshot.Run.RunId
                 && Coordinator.GetSnapshot(snapshot.Run.RunId) is { } refreshed
                 && MatchingRefusal(refreshed) is { } lateRefusal)
             {
@@ -1940,7 +1980,12 @@ public sealed partial class AgentWorkbench
         }
         finally
         {
-            _decisionView.ClearPendingProposal(proposal);
+            // Why: Only the load may release a click handed off to it.
+            if (!deferred)
+            {
+                _decisionView.ClearPendingProposal(proposal);
+            }
+
             if (!handled)
             {
                 _decisionView.EndDecision(proposal, null);
@@ -2022,6 +2067,18 @@ public sealed partial class AgentWorkbench
     private static bool HasStoredRejection(AgentWorkbenchSnapshot snapshot, string? previewId) =>
         previewId is not null && snapshot.Proposals?.Any(proposal => proposal is { DecisionOutcome: AgentProposalDecisionOutcome.RefusedByStore }
             && proposal.PreviewId == previewId) == true;
+
+    private string? AnnounceRefusal(AgentWorkbenchSnapshot current, AgentDecisionRefusal refusal)
+    {
+        // Why: The visible banner and the status sentence share the announcement.
+        if (VisibleDecisionRefusal(current) is not null || ReferenceEquals(refusal, _lastAnnouncedDecisionRefusal))
+        {
+            return null;
+        }
+
+        _lastAnnouncedDecisionRefusal = refusal;
+        return refusal.Message;
+    }
 
     private static AgentDecisionRefusal? DisplayDecisionRefusal(AgentWorkbenchSnapshot snapshot) =>
         snapshot.DecisionRefusal is { } refusal && !HasStoredRejection(snapshot, refusal.PreviewId.Value) ? refusal : null;
