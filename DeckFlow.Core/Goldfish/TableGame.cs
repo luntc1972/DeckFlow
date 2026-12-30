@@ -103,6 +103,7 @@ internal sealed partial class TableGame
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
         internal bool TryLonisExtruderPayoff(string payoff) => _game.TryLonisExtruderPayoff(this, payoff);
 
+        internal void GrowWalkingBallista() => _game.GrowWalkingBallista(this);
         internal bool TryWalkingBallistaFinish() => _game.TryWalkingBallistaFinish(this);
 
         internal bool TryRepeatableUntapFinish() => _game._enableRepeatableUntapFinish && _game.TryRepeatableUntapFinish(this);

@@ -4,6 +4,9 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class TableGame
 {
+    private const string BallistaCounterAbility = "{4}: Put a +1/+1 counter on this creature.";
+    private static readonly GoldfishCard.Cost BallistaCounterCost = new() { Generic = 4 };
+
     internal static bool IsWalkingBallista(GoldfishCard card) =>
         card.Name == "Walking Ballista" && card.IsCreature && card.Types.HasFlag(GoldfishCard.CardType.Artifact)
         && card.CastingCost.HasX
@@ -13,6 +16,33 @@ internal sealed partial class TableGame
     internal static int BallistaToughness(Permanent ballista) =>
         (ballista.BaseToughness ?? ballista.StartingPower) + ballista.PowerCounters
         + ballista.ToughnessAdjustment + ballista.TemporaryToughness;
+
+    private void GrowWalkingBallista(Seat caster)
+    {
+        GoldfishPlayer player = caster.Player;
+        if (!player.HasWalkingBallista || caster != _active || !caster.MainPhase || _queue.IsResolving)
+        {
+            return;
+        }
+
+        Permanent? ballista = player.Board.Find(piece => piece.Creature && !piece.Removed && IsWalkingBallista(piece.Card)
+            && HasOracleLine(piece.Card, BallistaCounterAbility));
+        if (ballista is null)
+        {
+            return;
+        }
+
+        while (!Finished && caster.Loss is null && !ballista.Removed)
+        {
+            if (TryWalkingBallistaFinish(caster) || !player.Mana.Pay(BallistaCounterCost, reserve: player.Policy.TableReserve())
+                || Finished || caster.Loss is not null || ballista.Removed)
+            {
+                return;
+            }
+
+            GoldfishEffects.AddPowerCounters(player, ballista, 1);
+        }
+    }
 
     private bool TryWalkingBallistaFinish(Seat caster)
     {

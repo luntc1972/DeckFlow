@@ -119,6 +119,54 @@ public sealed class TableWalkingBallistaTests
         Assert.Equal(wins, game.WonByWalkingBallista);
     }
 
+    /// <summary>The pilot can buy the last counters with spare mana after combat.</summary>
+    [Theory]
+    [InlineData(11, 3, false)]
+    [InlineData(11, 4, true)]
+    [InlineData(10, 8, true)]
+    public void PlayOwnTurn_BallistaCanBuyLethalCounters_UsesFourManaPerCounter(int counters, int lands, bool wins)
+    {
+        TableGame game = CreateGame();
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            GoldfishPlayer player = active.Player;
+            player.Hand.Clear();
+            int blankIndex = 0;
+            while (player.Library[blankIndex] < 3)
+            {
+                blankIndex++;
+            }
+
+            player.SwapLibraryCards(blankIndex, player.Library.Length - 1);
+            var ballista = new GoldfishPlayer.Permanent(Ballista, 1, game.Turn, false, false, counters)
+            {
+                BaseToughness = 0,
+                PowerCounters = counters,
+            };
+            player.Board.Add(ballista);
+            for (int land = 0; land < lands; land++)
+            {
+                player.Board.Add(new GoldfishPlayer.Permanent(Land, 2, 0, true, false, 0));
+            }
+
+            foreach (var opponent in game.Seats.Where(seat => seat != active))
+            {
+                opponent.Life = 4;
+            }
+
+            player.PlayOwnTurn();
+            Assert.Equal(wins ? 0 : counters, ballista.PowerCounters);
+            Assert.Equal(wins ? 0 : lands, player.Mana.Available);
+        });
+
+        Assert.Equal(wins, game.WonByWalkingBallista);
+    }
+
     private static TableGame CreateGame()
     {
         var decks = TableTestDecks.Create();

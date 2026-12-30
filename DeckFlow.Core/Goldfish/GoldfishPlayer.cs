@@ -436,6 +436,10 @@ internal sealed partial class GoldfishPlayer
                 GoldfishLeftovers.Play(this);
             }
             UseTokens(GoldfishTokenType.Food);
+            if (HasWalkingBallista && Driver is TableGame.Seat seat)
+            {
+                seat.GrowWalkingBallista();
+            }
 
             Driver.SetMainPhase(false);
             if (warped is { Removed: false } && Board.Contains(warped))
