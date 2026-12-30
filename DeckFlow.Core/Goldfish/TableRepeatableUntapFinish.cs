@@ -12,7 +12,8 @@ internal sealed partial class TableGame
         @"^\{T\}: Add (?<mana>\{[WUBRGC]\})+\.$", RegexOptions.CultureInvariant);
 
     private static readonly Regex ManaOnlyActivation = new(
-        @"^Add (?:(?:\{[WUBRGC]\})+(?: for each creature you control)?|one mana of any color)\.$",
+        @"^Add (?:(?:\{[WUBRGC]\})+(?: or (?:\{[WUBRGC]\})+)*(?: for each creature you control)?"
+        + @"|one mana of any color(?: in your commander's color identity)?)\.\)?$",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex UnresolvedFinishEffect = new(

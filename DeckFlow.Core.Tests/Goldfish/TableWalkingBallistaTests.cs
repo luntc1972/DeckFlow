@@ -72,11 +72,15 @@ public sealed class TableWalkingBallistaTests
 
     /// <summary>The finite finish spends only the counters needed to eliminate all living opponents.</summary>
     [Theory]
-    [InlineData(11, true, false)]
-    [InlineData(12, false, false)]
-    [InlineData(12, true, true)]
-    [InlineData(13, true, true)]
-    public void CheckBoardCombo_FiniteBallista_UsesCurrentCounters(int counters, bool onBoard, bool wins)
+    [InlineData(11, true, false, null)]
+    [InlineData(12, false, false, null)]
+    [InlineData(12, true, true, null)]
+    [InlineData(13, true, true, null)]
+    [InlineData(12, true, true, "({T}: Add {G}.)")]
+    [InlineData(12, true, true, "({T}: Add {G} or {W}.)")]
+    [InlineData(12, true, true, "{T}: Add one mana of any color in your commander's color identity.")]
+    [InlineData(12, true, false, "You have hexproof.")]
+    public void CheckBoardCombo_FiniteBallista_UsesCurrentCounters(int counters, bool onBoard, bool wins, string? landText)
     {
         TableGame game = CreateGame();
         game.Run(default, active =>
@@ -99,6 +103,12 @@ public sealed class TableWalkingBallistaTests
             foreach (var opponent in game.Seats.Where(seat => seat != active))
             {
                 opponent.Life = 4;
+            }
+
+            if (landText is not null)
+            {
+                var land = new GoldfishPlayer.Permanent(Land with { OracleText = landText }, 2, game.Turn, true, false, 0);
+                game.Seats[1].Player.Board.Add(land);
             }
 
             active.Player.Policy.CheckBoardCombo();
