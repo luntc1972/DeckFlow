@@ -539,6 +539,9 @@ public sealed record GoldfishCard
 
         /// <summary>Ral flips a coin on an instant or sorcery cast during his controller's turn.</summary>
         RalCoinFlip,
+
+        /// <summary>Give poison counters to each living opponent.</summary>
+        PoisonEachOpponent,
     }
 
     /// <summary>When an effect applies.</summary>

@@ -198,7 +198,8 @@ internal sealed partial class GoldfishPlayer
                 }
             }
 
-            Driver.ProliferatePoison();
+            Driver.PoisonOpponents(1, alreadyPoisoned: true);
+            Driver.ResolvePoisonOutcome();
         }
     }
 

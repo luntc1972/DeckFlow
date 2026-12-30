@@ -22,7 +22,8 @@ internal interface IGoldfishDriver
     void ChangeLife(double amount, bool checkForLoss);
     void DamageSelf(int amount) => ChangeLife(-amount, checkForLoss: true);
     int? DrainOpponents(bool singleTarget, int amount, int? casterPosition);
-    void ProliferatePoison();
+    void PoisonOpponents(int amount, bool alreadyPoisoned = false);
+    void ResolvePoisonOutcome();
     void Attack(GoldfishPlayer.Permanent[] attackers);
     bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power);
     bool AnswerSpell(GoldfishCard spell, bool commander);

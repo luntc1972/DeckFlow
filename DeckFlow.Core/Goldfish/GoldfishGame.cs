@@ -121,16 +121,23 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
-    void IGoldfishDriver.ProliferatePoison()
+    void IGoldfishDriver.PoisonOpponents(int amount, bool alreadyPoisoned)
     {
         foreach (var rival in Rivals)
         {
-            if (rival.Alive && rival.Poison > 0)
+            if (rival.Alive && (!alreadyPoisoned || rival.Poison > 0))
             {
-                rival.Poison++;
+                rival.Poison += amount;
             }
         }
-        CheckOpponents(Outcome.Combat);
+    }
+
+    void IGoldfishDriver.ResolvePoisonOutcome()
+    {
+        if (!Finished)
+        {
+            CheckOpponents(Outcome.Combat);
+        }
     }
 
     int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition)

@@ -123,7 +123,8 @@ internal sealed partial class TableGame
         void IGoldfishDriver.MillAltarOpponents(int count) => _game.MillAltarOpponents(this, count);
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition) =>
             _game.Drain(this, singleTarget, amount, casterPosition);
-        void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);
+        void IGoldfishDriver.PoisonOpponents(int amount, bool alreadyPoisoned) => _game.PoisonOpponents(this, amount, alreadyPoisoned);
+        void IGoldfishDriver.ResolvePoisonOutcome() => _game._queue.Resolve();
 
         internal int OwnTurns { get; set; }
         internal int? FirstCatalogComboAttemptTurn { get; set; }
@@ -706,17 +707,21 @@ internal sealed partial class TableGame
         return threat;
     }
 
-    private void ProliferatePoison(Seat source)
+    private void PoisonOpponents(Seat source, int amount, bool alreadyPoisoned)
     {
         foreach (Seat seat in Seats)
         {
-            if (seat != source && seat.Loss is null && seat.Poison > 0 && ++seat.Poison >= PodRules.LethalPoison)
+            if (seat == source || seat.Loss is not null || (alreadyPoisoned && seat.Poison == 0))
+            {
+                continue;
+            }
+
+            seat.Poison += amount;
+            if (seat.Poison >= PodRules.LethalPoison)
             {
                 Eliminate(seat, TableLossCause.Poison, source.Position);
             }
         }
-
-        _queue.Resolve();
     }
 
     private void Eliminate(Seat seat, TableLossCause cause, int? source, bool byCombo = false)

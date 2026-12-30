@@ -773,6 +773,12 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
+        if (text.Equals("each opponent gets a poison counter", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.PoisonEachOpponent, timing, 1));
+            return text.Length;
+        }
+
         if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
             || text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
         {

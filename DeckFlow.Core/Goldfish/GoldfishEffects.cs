@@ -75,6 +75,7 @@ internal static class GoldfishEffects
 
     internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
     {
+        bool poisonedOpponents = false;
         foreach (Effect effect in card.Effects)
         {
             if (!Matches(effect.Trigger, trigger) || player.Driver.Finished
@@ -83,12 +84,18 @@ internal static class GoldfishEffects
                 continue;
             }
 
-            ApplyEffect(player, effect, source, damage);
+            ApplyEffect(player, effect, source, damage, deferPoisonOutcome: true);
+            poisonedOpponents |= effect.Kind == EffectKind.PoisonEachOpponent;
+        }
+
+        if (poisonedOpponents)
+        {
+            player.Driver.ResolvePoisonOutcome();
         }
     }
 
     internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
-        int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null)
+        int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null, bool deferPoisonOutcome = false)
     {
         int fixedAmount = effect.Amount;
         if (effect.Approximation is { } approximation)
@@ -222,6 +229,13 @@ internal static class GoldfishEffects
                 if (source is not null)
                 {
                     player.ResolveRalFlip(source);
+                }
+                break;
+            case EffectKind.PoisonEachOpponent:
+                player.Driver.PoisonOpponents(amount);
+                if (!deferPoisonOutcome)
+                {
+                    player.Driver.ResolvePoisonOutcome();
                 }
                 break;
             case EffectKind.Proliferate:
