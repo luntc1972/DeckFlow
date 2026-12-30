@@ -329,7 +329,12 @@ def on_disk_spelling(path):
 
 
 template, output, private_dir, user_config, repo_root, managed_root, run_id, input_dir, agent_cli = sys.argv[1:]
-settings = json.loads(Path(template).read_text(encoding="utf-8"))
+# Why: Unreadable or malformed templates must fail with a launcher diagnostic.
+try:
+    settings = json.loads(Path(template).read_text(encoding="utf-8"))
+except (OSError, UnicodeDecodeError, ValueError, RecursionError) as error:
+    print(f"Invalid settings template: cannot read {template}: {error}", file=sys.stderr)
+    sys.exit(2)
 # Why: The launcher writes the entire template to the supervised settings file.
 if not isinstance(settings, dict):
     print("Invalid settings template: settings must be a JSON object.", file=sys.stderr)
@@ -356,6 +361,12 @@ if permissions.get("defaultMode") != "manual":
 for name in ("allow", "deny"):
     if not isinstance(permissions.get(name), list):
         print(f"Invalid settings template: permissions.{name} must be an array.", file=sys.stderr)
+        sys.exit(2)
+
+# Why: Deny rules must be strings before the launcher uses them as set members.
+for rule in permissions["deny"]:
+    if not isinstance(rule, str):
+        print(f"Invalid settings template: unexpected deny rule {rule!r}.", file=sys.stderr)
         sys.exit(2)
 
 template_allow = {f"Bash({prefix} agent {verb}:*)" for prefix in project_prefixes for verb in agent_verbs}
@@ -430,7 +441,7 @@ for path in inherited_files:
             raise ValueError("permissions.allow must be an array of strings")
     except FileNotFoundError:
         continue
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         print(f"Cannot read Claude settings {path}: {error}", file=sys.stderr)
         sys.exit(2)
 

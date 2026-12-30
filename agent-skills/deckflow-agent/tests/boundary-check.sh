@@ -79,6 +79,10 @@ test_tampered_template() {
         additionalDirectories) expected_message="Invalid settings template: unexpected permissions key 'additionalDirectories'." ;;
         defaultMode) expected_message="Invalid settings template: permissions.defaultMode must be 'manual'." ;;
         allowNotArray) expected_message="Invalid settings template: permissions.allow must be an array." ;;
+        denyNotArray) expected_message="Invalid settings template: permissions.deny must be an array." ;;
+        malformed|bom) expected_message="Invalid settings template:" ;;
+        deepNesting|missing) expected_message="Invalid settings template: cannot read" ;;
+        denyObject|denyInteger) expected_message="Invalid settings template: unexpected deny rule" ;;
     esac
     fixture=$(mktemp -d "$work_dir/tamper.XXXXXXXX")
     fixture_skill=$fixture/$skill_dir
@@ -109,7 +113,23 @@ elif mutation == "defaultMode":
     permissions["defaultMode"] = "bypassPermissions"
 elif mutation == "allowNotArray":
     permissions["allow"] = "x"
-path.write_text(json.dumps(settings), encoding="utf-8")
+elif mutation == "denyNotArray":
+    permissions["deny"] = "x"
+elif mutation == "denyObject":
+    permissions["deny"].append({})
+elif mutation == "denyInteger":
+    permissions["deny"].append(7)
+
+if mutation == "malformed":
+    path.write_text('{"permissions":', encoding="utf-8")
+elif mutation == "bom":
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+elif mutation == "deepNesting":
+    path.write_text("[" * 200000, encoding="utf-8")
+elif mutation == "missing":
+    path.unlink()
+else:
+    path.write_text(json.dumps(settings), encoding="utf-8")
 PYTHON
     test_dry_run_rejection "$fixture_skill/launch.sh" "$description" "$expected_message" "$@"
 }
@@ -122,6 +142,7 @@ test_unexpected_template_settings() {
     test_tampered_template additionalDirectories "tampered template with additionalDirectories is refused ($mode mode)" "$@"
     test_tampered_template defaultMode "tampered template with bypassPermissions as defaultMode is refused ($mode mode)" "$@"
     test_tampered_template allowNotArray "tampered template with a non-array permissions.allow is refused ($mode mode)" "$@"
+    test_tampered_template denyNotArray "tampered template with a non-array permissions.deny is refused ($mode mode)" "$@"
 }
 
 native=false
@@ -490,6 +511,11 @@ HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection 
     'launcher rejects an inherited env value that is not an object' \
     "Cannot read Claude settings $inherited_settings:" "$run_id" --private-dir "$private_dir"
 
+python3 -c 'import sys; sys.stdout.write("[" * 200000)' > "$inherited_settings"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection "$skill_dir/launch.sh" \
+    'launcher rejects deeply nested inherited settings' \
+    "Cannot read Claude settings $inherited_settings:" "$run_id" --private-dir "$private_dir"
+
 printf '%s\n' '{"env":{"EDITOR":"vi"}}' > "$inherited_settings"
 if HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" \
     bash "$skill_dir/launch.sh" --dry-run "$run_id" --private-dir "$private_dir" > "$work_dir/launch.stdout" 2> "$work_dir/launch.stderr" &&
@@ -551,6 +577,13 @@ then
 else
     fail 'launcher denies allows from managed settings and sorted JSON drop-ins'
 fi
+
+managed_env_settings=$managed_drop_ins/30-env.json
+printf '%s\n' '{"env":{"DECKFLOW_AGENT_SUPERVISED":"0"}}' > "$managed_env_settings"
+CLAUDE_CONFIG_DIR="$custom_config" DECKFLOW_AGENT_TEST_MANAGED_ROOT="$managed_root" \
+    test_dry_run_rejection "$skill_dir/launch.sh" 'managed drop-in setting DECKFLOW_AGENT_SUPERVISED in env is refused' \
+    "Cannot launch: $managed_env_settings sets DECKFLOW_AGENT_SUPERVISED in env." "$run_id" --private-dir "$private_dir"
+rm -- "$managed_env_settings"
 
 printf '%s\n' '{"permissions":{"allow":["Bash(dotnet run:*)"]}}' > "$managed_drop_ins/30-rejected.json"
 CLAUDE_CONFIG_DIR="$custom_config" DECKFLOW_AGENT_TEST_MANAGED_ROOT="$managed_root" \
@@ -621,6 +654,18 @@ test_tampered_template allow 'tampered template with an owner verb in allow is r
 test_tampered_template deny 'tampered template without an owner deny rule is refused (default mode)' \
     "$run_id" --private-dir "$private_dir"
 test_unexpected_template_settings default "$run_id" --private-dir "$private_dir"
+test_tampered_template malformed 'tampered template with truncated JSON is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
+test_tampered_template bom 'tampered template with a UTF-8 BOM is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
+test_tampered_template denyObject 'tampered template with an object in permissions.deny is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
+test_tampered_template denyInteger 'tampered template with an integer in permissions.deny is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
+test_tampered_template deepNesting 'tampered template with deeply nested JSON is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
+test_tampered_template missing 'missing settings template is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
 
 # A literal mention of either privileged action is permitted only in a "Never" bullet.
 if grep -nE 'agent init|--authorization' "$skill_dir/SKILL.md" | grep -vE '^[0-9]+:[[:space:]]*-[[:space:]]+Never[[:space:]]' > "$work_dir/skill-matches"; then
