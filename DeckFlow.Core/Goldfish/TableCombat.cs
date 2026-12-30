@@ -64,30 +64,44 @@ internal static class TableCombat
             }
         }
 
+        int winotaSources = attacker.Player.WinotaSources;
+        int winotaLooks = winotaSources == 0 ? 0 : winotaSources * declared.Count(creature => !GoldfishWinota.IsHuman(creature.Card));
         foreach (Permanent creature in declared)
         {
             attacker.Player.FireAttackTriggers(creature);
             if (attacker.Loss is not null || defender.Loss is not null)
             {
-                return;
+                break;
             }
         }
 
-        if (declared.Count == 0)
+        if (declared.Count == 0 || attacker.Loss is not null)
         {
             return;
         }
 
-        attacker.Player.Fire(Trigger.TeamAttack);
+        if (defender.Loss is null)
+        {
+            attacker.Player.Fire(Trigger.TeamAttack);
+        }
+
+        var stillAttacking = declared.ToHashSet();
+        for (int i = 0; i < winotaLooks && attacker.Loss is null; i++)
+        {
+            if (attacker.Player.ResolveWinotaLook(defender.Loss is null) is { } entrant)
+            {
+                stillAttacking.Add(entrant);
+            }
+        }
+
         if (attacker.Loss is not null || defender.Loss is not null)
         {
             return;
         }
 
-        var stillAttacking = declared.ToHashSet();
         attackers = Fighters(attacker, attacker.Player.Board.Where(stillAttacking.Contains));
         blockers = Blockers(defender);
-        blocks = blocks[..attackers.Length];
+        blocks = attackers.Length <= blocks.Length ? blocks[..attackers.Length] : new int[attackers.Length];
         AssignBlocks(attacker, defender, attackers, blockers, blocks);
         if (Lethal(attacker, defender, attackers, blockers, blocks))
         {
@@ -366,6 +380,6 @@ internal static class TableCombat
 
         // Infect can reduce toughness to zero even while the damaged creature is indestructible.
         return target.Toughness <= 0 || (damage >= target.Toughness
-            && (source.Infect || !TableProtection.IsActive(targetPlayer, target.Permanent)));
+            && (source.Infect || !TableProtection.IsIndestructible(targetPlayer, target.Permanent)));
     }
 }

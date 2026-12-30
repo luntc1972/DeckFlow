@@ -44,6 +44,7 @@ internal sealed partial class GoldfishPlayer
         }
         internal int StartingPower { get; } = power;
         internal int TemporaryToughness { get; set; }
+        internal bool TemporaryIndestructible { get; set; }
         internal bool TemporaryTrample { get; set; }
 
         internal bool HasTrample => TemporaryTrample || (Card.TrampleCharge is int charge && Charge >= charge);
@@ -118,6 +119,7 @@ internal sealed partial class GoldfishPlayer
         HasOpponentDrawEvents = facts.HasOpponentDrawEvents;
         _hasLegendaryCastEvents = facts.HasLegendaryCastEvents;
         HasTokenBatchEvents = facts.HasTokenBatchEvents;
+        _hasWinotaAttack = facts.HasWinotaAttack;
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
         _hasFirstChargeEvents = facts.HasFirstChargeEvents;
@@ -512,6 +514,7 @@ internal sealed partial class GoldfishPlayer
             {
                 permanent.TemporaryPower = 0;
                 permanent.TemporaryToughness = 0;
+                permanent.TemporaryIndestructible = false;
                 permanent.AnimatedBasePower = null;
                 permanent.TemporaryTrample = false;
                 permanent.TemporaryUnblockable = false;
@@ -741,13 +744,20 @@ internal sealed partial class GoldfishPlayer
         return approximation.Resolve(input, ApproximationRandom);
     }
 
-    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0)
+    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0) =>
+        ResolvePlacement(id, entersTapped, free, charge, powerCounters);
+
+    private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
+        int powerCounters = 0, bool indestructible = false)
     {
         GoldfishCard card = Card(id);
         Permanent? permanent = null;
         if (card.IsPermanent)
         {
-            permanent = new Permanent(card, id, Driver.Turn, false, entersTapped, card.Power, Driver.OwnTurns);
+            permanent = new Permanent(card, id, Driver.Turn, false, entersTapped, card.Power, Driver.OwnTurns)
+            {
+                TemporaryIndestructible = indestructible,
+            };
             GoldfishStation.AddEntryCharge(this, permanent, charge);
             GoldfishEffects.AddPowerCounters(this, permanent, powerCounters);
             Board.Add(permanent);
@@ -786,6 +796,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         Driver.ResolveSweep(card);
+        return permanent;
     }
 
     internal bool FiresOnEntry(GoldfishCard card, Effect effect, ref int? entryCharge, bool isCommander)

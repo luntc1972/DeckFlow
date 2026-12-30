@@ -51,7 +51,7 @@ internal static class TableRemoval
                 return false;
             }
 
-            if (Kind == TableRemoval.Kind.Sweep && !Exile && !ReducesToughness && TableProtection.IsActive(owner.Player, permanent)
+            if (Kind == TableRemoval.Kind.Sweep && !Exile && !ReducesToughness && TableProtection.IsIndestructible(owner.Player, permanent)
                 && (!permanent.Creature || (stats?.Toughness(permanent) ?? GoldfishEffects.Toughness(owner.Player, permanent)) > 0))
             {
                 return false;
@@ -128,7 +128,7 @@ internal static class TableRemoval
 
             if (!Removal.Exile)
             {
-                if (!protectedPermanent)
+                if (!TableProtection.IsIndestructible(player, permanent))
                 {
                     player.Remove(permanent);
                 }

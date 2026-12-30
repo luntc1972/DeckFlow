@@ -523,6 +523,9 @@ public sealed record GoldfishCard
 
         /// <summary>Sacrifice Food to draw a card.</summary>
         SacrificeFoodForDraw,
+
+        /// <summary>Trigger Winota's top-six look for a declared non-Human attacker.</summary>
+        WinotaAttack,
     }
 
     /// <summary>When an effect applies.</summary>

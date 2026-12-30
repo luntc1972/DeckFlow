@@ -59,6 +59,7 @@ public static class GoldfishReadingDescription
         EffectKind.TokenGreenMana => "your tokens can tap for green mana",
         EffectKind.ReplaceTokenWithAdditionalFood => "create an additional Food with each batch of tokens",
         EffectKind.SacrificeFoodForDraw => "sacrifice three Food tokens to draw a card",
+        EffectKind.WinotaAttack => "look at six cards and put an eligible Human onto the battlefield attacking",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",

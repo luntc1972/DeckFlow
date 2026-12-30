@@ -24,6 +24,9 @@ internal static class TableProtection
     internal static bool IsActive(GoldfishPlayer player, Permanent permanent) =>
         Interventions.TryGetValue(permanent, out var granted) && granted.Turn == player.Driver.Turn;
 
+    internal static bool IsIndestructible(GoldfishPlayer player, Permanent permanent) =>
+        permanent.TemporaryIndestructible || IsActive(player, permanent);
+
     private sealed class ProtectedTurn
     {
         internal int Turn { get; set; }

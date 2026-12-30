@@ -290,6 +290,9 @@ internal sealed class GoldfishGame : IGoldfishDriver
             }
         }
 
+        int winotaSources = player.WinotaSources;
+        GoldfishRival[]? winotaDefenders = winotaSources == 0 ? null
+            : targets.Where((_, index) => !GoldfishWinota.IsHuman(attackers[index].Card)).ToArray();
         foreach (var creature in attackers)
         {
             if (Finished)
@@ -370,6 +373,20 @@ internal sealed class GoldfishGame : IGoldfishDriver
             player.Fire(Trigger.TeamAttack);
         }
 
+        if (winotaDefenders is not null)
+        {
+            foreach (GoldfishRival defender in winotaDefenders)
+            {
+                for (int i = 0; i < winotaSources && !Finished; i++)
+                {
+                    if (player.ResolveWinotaLook(defender.Alive) is { } entrant)
+                    {
+                        (extraAttackers ??= new()).Add((entrant, defender));
+                    }
+                }
+            }
+        }
+
         Outcome method = Outcome.Combat;
         List<GoldfishPlayer.Permanent>? deaths = player.BatchDeaths ? new() : null;
         bool passive = !HasActiveOpponents;
@@ -421,7 +438,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 }
             }
 
-            if (!passive && player.CombatRoll() < PodRules.AttackerDeath)
+            if (!passive && player.CombatRoll() < PodRules.AttackerDeath && !creature.TemporaryIndestructible)
             {
                 if (deaths is not null)
                 {
