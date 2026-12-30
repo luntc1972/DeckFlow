@@ -381,7 +381,7 @@ internal sealed class GoldfishPolicy
     {
         foreach (int id in _player.Hand)
         {
-            if (_player.Card(id).RitualMana.Amount > 0)
+            if (_player.RitualForecast(_player.Card(id)).Amount > 0)
             {
                 return true;
             }
@@ -549,9 +549,10 @@ internal sealed class GoldfishPolicy
 
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
     private bool CanConsider(int id, GoldfishCard card) =>
-        !card.IsLand && Driver.Life > LifeLoss(_player, id) && card.RitualMana.Amount == 0
+        !card.IsLand && Driver.Life > LifeLoss(_player, id) && _player.RitualForecast(card).Amount == 0
         && Driver.CanPlay(card)
-        && (!IsPiece(id) || card.IsPermanent);
+        && card.Name != "Teferi's Protection"
+        && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
 
     /// <summary>Totals modeled life losses that apply as the selected card resolves.</summary>
     internal static int LifeLoss(GoldfishPlayer player, int id)
@@ -625,6 +626,7 @@ internal sealed class GoldfishPolicy
     /// <summary>Chooses supported permanent abilities and pays their modeled activation costs.</summary>
     internal void Activate()
     {
+        _player.ActivateCardModels();
         if (!_player.HasActivations)
         {
             return;
@@ -725,6 +727,15 @@ internal sealed class GoldfishPolicy
                     }
                     else
                     {
+                        if (permanent.Card.Name == "Niv-Mizzet, Ghost Counsel" && effect.ActivationTaps)
+                        {
+                            _player.Mana.PrepareRevenantDraw();
+                            if (Driver.Finished)
+                            {
+                                return;
+                            }
+                        }
+
                         GoldfishEffects.ApplyEffect(_player, effect, permanent);
                     }
                 }
@@ -1011,7 +1022,7 @@ internal sealed class GoldfishPolicy
             };
         }
 
-        return Math.Min(349, score);
+        return Math.Min(349, card.SimulationNote is null ? score : Math.Max(1, score));
     }
 
     /// <summary>Returns the mana cost to hold when the table policy wants to retain an answer.</summary>

@@ -214,6 +214,40 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
+            if (cardName == "Black Market Connections")
+            {
+                // Resolve the selected modes together at the first main phase, including their life costs.
+                continue;
+            }
+
+            if (cardName == "Enduring Tenacity" && timing == Trigger.LifeGained
+                && text == "target opponent loses that much life.")
+            {
+                effects.Add(new Effect(EffectKind.TargetOpponentLifeLoss, timing, 0) { AmountFromLifeEvent = true });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
+            if (cardName == "Starving Revenant")
+            {
+                Effect? revenant = (timing, text) switch
+                {
+                    (Trigger.CardDrawn, "if there are eight or more permanent cards in your graveyard, target opponent loses 1 life and you gain 1 life.")
+                        => new Effect(EffectKind.TargetOpponentLifeLoss, timing, 1) { DrainLifeGain = 1, RequiresDescendEight = true },
+                    (Trigger.Resolution, "surveil 2. Then for each card you put on top of your library, you draw a card and you lose 3 life.")
+                        => new Effect(EffectKind.RevenantSurveil, timing, 2),
+                    _ => null,
+                };
+                if (revenant is not null)
+                {
+                    effects.Add(revenant);
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, text.Length)]);
+                    continue;
+                }
+            }
+
             if (cardName == GhostCounsel)
             {
                 Effect? counsel = (timing, text) switch

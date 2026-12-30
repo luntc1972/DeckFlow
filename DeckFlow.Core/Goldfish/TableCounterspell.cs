@@ -32,7 +32,7 @@ internal static partial class TableCounterspell
     internal static Profile ReadProfile(GoldfishCard card)
     {
         bool isCounter = !card.IsPermanent
-            && (card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
+            && (HandlesStackSpell(card) || card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
         bool cannotBeCountered = card.OracleText.Replace('’', '\'').Split('\n', '.')
             .Select(line => line.Trim())
             .Any(line => line.StartsWith("this spell can't be countered", StringComparison.OrdinalIgnoreCase)
@@ -42,6 +42,15 @@ internal static partial class TableCounterspell
             : null;
         return new Profile(isCounter, cannotBeCountered, wording, Inputs(card));
     }
+
+    /// <summary>Identifies stack responses whose text is outside the single-target counter grammar.</summary>
+    private static bool HandlesStackSpell(GoldfishCard card) =>
+        (card.Types & CardType.Instant) != 0 && card.Name switch
+        {
+            "Reverse the Polarity" => card.OracleText.Contains("Counter all other spells", StringComparison.OrdinalIgnoreCase),
+            "Bilbo's Gambit" => card.OracleText.Contains("Return target spell", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
 
     /// <summary>Checks whether the spell is protected from countering.</summary>
     internal static bool CannotBeCountered(GoldfishCard spell) => GetProfile(spell).CannotBeCountered;
@@ -71,14 +80,14 @@ internal static partial class TableCounterspell
     internal static bool IsCounter(GoldfishCard card) => GetProfile(card).IsCounter;
 
     /// <summary>Indicates that the counterspell has a supported playable profile.</summary>
-    internal static bool IsSupported(GoldfishCard card) => GetProfile(card).Wording is not null;
+    internal static bool IsSupported(GoldfishCard card) => GetProfile(card).Wording is not null || HandlesStackSpell(card);
 
     /// <summary>Checks whether the pending spell satisfies the counterspell's target restrictions.</summary>
     internal static bool Matches(GoldfishCard card, GoldfishCard spell)
     {
         if (GetProfile(card).Wording is not { } match)
         {
-            return false;
+            return HandlesStackSpell(card);
         }
 
         Group max = match.Groups["max"];

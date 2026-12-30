@@ -190,6 +190,9 @@ public sealed record GoldfishCard
     /// <summary>Whether the card has a supported role, threat, mana source, or effect.</summary>
     public bool IsModelled { get; init; }
 
+    /// <summary>Additional simulation behavior handled outside the generic Oracle line parser.</summary>
+    public string? SimulationNote { get; init; }
+
     internal bool HasModelledRole =>
         HasLandFace || IsCreature || (Types & CardType.Spacecraft) != 0 || PermanentMana.Amount > 0 || RitualMana.Amount > 0
         || SacrificeMana.Amount > 0 || LandsToBattlefield + LandsToHand > 0 || Search is not null
@@ -545,6 +548,9 @@ public sealed record GoldfishCard
 
         /// <summary>Give poison counters to each living opponent.</summary>
         PoisonEachOpponent,
+
+        /// <summary>Surveil two for Starving Revenant and draw for each card kept.</summary>
+        RevenantSurveil,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -772,6 +778,9 @@ public sealed record GoldfishCard
 
         /// <summary>Whether the amount comes from the event that triggered the ability.</summary>
         public bool AmountFromLifeEvent { get; init; }
+
+        /// <summary>Requires eight permanent cards in the graveyard at trigger and resolution.</summary>
+        public bool RequiresDescendEight { get; init; }
 
         /// <summary>Life gained as part of a fixed drain, or zero for no fixed gain.</summary>
         public int DrainLifeGain { get; init; }

@@ -105,7 +105,9 @@ internal static class TableCombat
             attacker.Player.Fire(Trigger.TeamAttack);
         }
 
+        TableGame.AnswerAttackingCreatures(defender, attacker, declared);
         var stillAttacking = declared.ToHashSet();
+        attacker.Player.AddStargazerAttackers(stillAttacking);
         for (int i = 0; i < winotaLooks && attacker.Loss is null; i++)
         {
             if (attacker.Player.ResolveWinotaLook(defender.Loss is null) is { } entrant)
@@ -395,6 +397,8 @@ internal static class TableCombat
             damage += fighter.LifeDamage(playerDamage);
             defender.Poison += fighter.Poison(playerDamage);
             attacker.Player.QueueCombatDamage(fighter.Permanent, playerDamage);
+            attacker.Player.CombatSpock(fighter.Permanent, playerDamage, defender.Position);
+            defender.Player.DamagedDoctor();
             if (IsCommander(attacker, fighter))
             {
                 int total = PriorDamage(attacker, defender, fighter) + playerDamage;

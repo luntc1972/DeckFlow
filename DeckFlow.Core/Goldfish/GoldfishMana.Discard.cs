@@ -8,6 +8,44 @@ internal sealed partial class GoldfishMana
 {
     private static readonly Cost BogWitchSeed = new() { Symbols = [new Symbol(ManaColor.Black)] };
 
+    /// <summary>Before Niv draws, use spare permanents only when Skirge can bridge the entire gap.</summary>
+    internal void PrepareRevenantDraw()
+    {
+        int needed = player.DescendShortfall;
+        if (needed == 0 || player.Hand.Count < needed || player.Library.IsEmpty || !HasLiveSkirge()
+            || !player.Board.Exists(p => !p.Land && p.Card.Effects.Any(e => e.RequiresDescendEight && p.IsActive(e))))
+        {
+            return;
+        }
+
+        Span<int> discards = stackalloc int[8];
+        int count = 0;
+        foreach (int id in player.Hand)
+        {
+            var card = player.Card(id);
+            if ((card.IsPermanent || card.IsLand) && card.Name != "Ulamog, the Infinite Gyre"
+                && CanDiscardForMana(id, -1, []))
+            {
+                discards[count++] = id;
+                if (count == needed)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (count == needed)
+        {
+            foreach (int id in discards[..count])
+            {
+                if (player.HasDescendEight || !HasLiveSkirge() || !player.ActivateDiscardMana(id, 1))
+                {
+                    break;
+                }
+            }
+        }
+    }
+
     /// <summary>Tests whether a legal Skirge or Bog Witch activation can fund the payment.</summary>
     internal bool CanPayAfterDiscardMana(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0) =>

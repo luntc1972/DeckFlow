@@ -42,7 +42,7 @@ internal static class TableRemoval
     internal readonly record struct Interaction(
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
         bool ControllerGainsLifeEqualToPower = false, bool ReducesToughness = false,
-        bool Bounces = false, Cost? OverloadCost = null)
+        bool Bounces = false, Cost? OverloadCost = null, string? Rider = null)
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
@@ -122,11 +122,27 @@ internal static class TableRemoval
                 return;
             }
 
+            if (Removal.Rider == "Chaos Warp")
+            {
+                TableGame.WarpPermanent(player, permanent);
+                return;
+            }
+
+            if (Removal.Rider == "Slip Out the Back")
+            {
+                controller.Game.SlipCreature(controller, permanent);
+                return;
+            }
+
             if (Removal.Bounces)
             {
                 if (Caster != controller)
                 {
                     player.ReturnToHand(permanent);
+                    if (Removal.Rider == "Serum Snare" && permanent.Card.ManaValue <= 3)
+                    {
+                        Caster?.Player.Proliferate();
+                    }
                 }
 
                 return;
@@ -137,6 +153,10 @@ internal static class TableRemoval
                 if (!TableProtection.IsIndestructible(player, permanent))
                 {
                     player.Remove(permanent);
+                }
+                if (Removal.Rider == "Rapid Hybridization")
+                {
+                    GoldfishEffects.CreateToken(player, 3, subtypes: ["Frog", "Lizard"], toughness: 3, colors: ManaColor.Green);
                 }
                 return;
             }
@@ -171,6 +191,24 @@ internal static class TableRemoval
         if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
         {
             return new(Kind.Targeted, Victims.Nonland, Bounces: true, OverloadCost: RiftOverload);
+        }
+
+        if (spell)
+        {
+            switch (cardName)
+            {
+                case "Chaos Warp" when text.Contains("shuffles it into", StringComparison.OrdinalIgnoreCase):
+                    return new(Kind.Targeted, Victims.Any, Rider: cardName);
+                case "Rapid Hybridization" when text.Contains("Frog Lizard", StringComparison.OrdinalIgnoreCase):
+                case "Slip Out the Back" when text.Contains("phases out", StringComparison.OrdinalIgnoreCase):
+                    return new(Kind.Targeted, Victims.Creature, Rider: cardName);
+                case "Serum Snare" when text.Contains("proliferate", StringComparison.OrdinalIgnoreCase):
+                    return new(Kind.Targeted, Victims.Nonland, Bounces: true, Rider: cardName);
+                case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
+                    return new(Kind.Targeted, Victims.Artifact);
+                case "Aetherize":
+                    return new(Kind.Unsupported);
+            }
         }
 
         if (spell && IsPlayerBounce(text))

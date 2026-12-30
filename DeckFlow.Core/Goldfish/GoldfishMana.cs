@@ -18,6 +18,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     private bool _hasLegendaryColorChoice;
     private bool _paidWithLegendaryMana;
 
+    private GoldfishPlayer.Permanent? _drumCreature;
+    internal int PaidColorCount { get; private set; }
+
     internal int Treasure
     {
         get => player.TokenCount(GoldfishTokenType.Treasure);
@@ -106,12 +109,19 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             }
         }
 
+        int pain = player.HasManaModels ? TalismanDamage(cost, tax, life, manaSources) : 0;
+        if (pain > 0 && pain + cost.Life > life)
+        {
+            return false;
+        }
+
         if (!spend)
         {
             MeasureManaLeft(manaLeft, manaSources);
             return true;
         }
 
+        PaidColorCount = player.HasManaModels ? SunburstColors(manaSources) : 0;
         _paidWithLegendaryMana = cost.LegendarySpell && _hasLegendaryColorChoice && UseLegendaryColorChoice(cost, tax, life);
         int floatingCount = _floating.Count;
         int treasureSpent = 0;
@@ -152,7 +162,22 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                     continue;
                 }
 
-                if (!_sources[i].UrzaTap && SacrificesForMana(owner))
+                if (!_sources[i].UrzaTap && owner.Card.Name == "Pentad Prism")
+                {
+                    owner.Charge -= used;
+                    continue;
+                }
+
+                if (!_sources[i].UrzaTap && owner.Card.Name == "Springleaf Drum" && _drumCreature is not null)
+                {
+                    player.Tap(_drumCreature);
+                }
+
+                if (owner.Land && owner.Tapped && player.CanSacrificeLandForMana)
+                {
+                    player.Remove(owner);
+                }
+                else if (!_sources[i].UrzaTap && SacrificesForMana(owner))
                 {
                     player.Remove(owner);
                 }
@@ -166,6 +191,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             }
         }
 
+        if (pain > 0)
+        {
+            player.Driver.DamageSelf(pain);
+        }
         player.Driver.ChangeLife(-(double)cost.Life, checkForLoss: false);
         if (treasureSpent > 0)
         {
@@ -188,7 +217,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         {
             foreach (var creature in player.Board)
             {
-                if (creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.Ready(creature))
+                if (creature != _drumCreature && creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.Ready(creature))
                     && !unavailable.Contains(creature.Id) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
                 {
                     ManaColor colors = creature.Card.CreatureColors;
@@ -270,7 +299,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0, Span<int> manaLeft = default)
     {
-        if (!cost.IsPayable || !player.Hand.Any(id => player.Card(id).RitualMana.Amount > 0))
+        if (!cost.IsPayable || !player.Hand.Any(id => player.RitualForecast(player.Card(id)).Amount > 0))
         {
             return null;
         }
@@ -289,7 +318,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         foreach (int id in player.Hand)
         {
             GoldfishCard card = player.Card(id);
-            if (card.RitualMana.Amount <= 0 || id == excluded || pending.Contains(id))
+            Mana output = player.RitualForecast(card);
+            if (output.Amount <= 0 || id == excluded || pending.Contains(id) || !player.CanCastManaModel(id))
             {
                 continue;
             }
@@ -328,7 +358,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
 
             Add(default);
             Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
-            _sources[floatingCount++] = card.RitualMana;
+            _sources[floatingCount++] = output;
             life -= ritualCost.Life + lifeLoss;
             if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife,
                 persistentReserve: table, floatingCount: floatingCount))
@@ -346,7 +376,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     {
         foreach (int id in rituals)
         {
-            if (player.Driver.Finished || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
+            if (player.Driver.Finished || !player.CanCastManaModel(id) || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
                 unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, id))
                 || !player.Cast(id))
             {
@@ -593,6 +623,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     private void Refresh(ReadOnlySpan<int> unavailable = default, bool tapTreasures = false)
     {
         _sourceCount = 0;
+        _drumCreature = null;
         _usesConditionalMana = false;
         _hasLegendaryColorChoice = false;
         foreach (Mana mana in _floating)
@@ -609,18 +640,46 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         bool canTapTokens = CanTapTokenMana;
         foreach (var permanent in player.Board)
         {
-            if (permanent.Tapped || unavailable.Contains(permanent.Id))
+            if (unavailable.Contains(permanent.Id))
             {
                 continue;
             }
 
+            if (permanent.Tapped && permanent.Land && player.CanSacrificeLandForMana)
+            {
+                Add(new Mana(ManaColor.Black, 1), permanent);
+                continue;
+            }
+
             GoldfishCard card = permanent.Card;
+            if (permanent.Tapped && card.Name != "Pentad Prism")
+            {
+                continue;
+            }
             Mana mana = card.ConditionalMana switch
             {
                 ManaCondition.LegendaryColors => new Mana(legendary ??= LegendaryColors(), 1),
                 ManaCondition.Metalcraft => (artifacts ??= player.ArtifactCount) >= 3 ? card.PermanentMana : default,
                 _ => permanent.Land ? card.LandMana : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana,
             };
+            if (player.HasManaModels && !permanent.Land)
+            {
+                mana = card.Name switch
+                {
+                    "Talisman of Progress" => new Mana(ManaColor.Colorless | ManaColor.White | ManaColor.Blue, 1),
+                    "Talisman of Hierarchy" => new Mana(ManaColor.Colorless | ManaColor.White | ManaColor.Black, 1),
+                    "Talisman of Creativity" => new Mana(ManaColor.Colorless | ManaColor.Blue | ManaColor.Red, 1),
+                    "Pentad Prism" => new Mana(AnyColor, permanent.Charge),
+                    "Springleaf Drum" => DrumMana(permanent, unavailable),
+                    _ => mana,
+                };
+            }
+
+            if (player.HasSpockModels && player.SpockMana(permanent) is int bonus && bonus > 0)
+            {
+                mana = new Mana(AnyColor, mana.Amount + bonus);
+            }
+
             if (canTapTokens && permanent.Id == -1 && mana.Amount == 0
                 && (tapTreasures || permanent.ResourceToken != GoldfishTokenType.Treasure))
             {
@@ -650,6 +709,77 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 }
             }
         }
+    }
+
+    /// <summary>Offers a single Drum activation without double-using a creature that already produces mana.</summary>
+    private Mana DrumMana(GoldfishPlayer.Permanent drum, ReadOnlySpan<int> unavailable)
+    {
+        if (_drumCreature is null)
+        {
+            foreach (var creature in player.Board)
+            {
+                if (creature.Creature && creature != drum && !creature.Tapped && !unavailable.Contains(creature.Id)
+                    && creature.Card.PermanentMana.Amount == 0 && creature.Card.SacrificeMana.Amount == 0
+                    && !(creature.Artifact && player.HasArtifactBlueMana) && !(CanTapLegendaryCreature && creature.Card.IsLegendary))
+                {
+                    _drumCreature = creature;
+                    return new Mana(AnyColor, 1);
+                }
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>Rechecks selected mana with each Talisman restricted to colorless, charging only needed colors.</summary>
+    private int TalismanDamage(Cost cost, int tax, int life, int manaSources)
+    {
+        if (cost.Symbols.Count == 0)
+        {
+            return 0;
+        }
+
+        Span<Mana> used = _sourceCount <= ManaPayment.StackSourceLimit ? stackalloc Mana[_sourceCount] : new Mana[_sourceCount];
+        Span<int> assigned = _sourceCount <= ManaPayment.StackSourceLimit ? stackalloc int[_sourceCount] : new int[_sourceCount];
+        for (int i = 0; i < _sourceCount; i++)
+        {
+            used[i] = _sources[i] with { Amount = _spent[i] };
+        }
+
+        int pain = 0;
+        for (int i = _floating.Count + 1; i < manaSources; i++)
+        {
+            if (_spent[i] > 0 && !_sources[i].UrzaTap
+                && _owners[i]?.Card.Name is "Talisman of Progress" or "Talisman of Hierarchy" or "Talisman of Creativity")
+            {
+                var colored = used[i];
+                used[i] = new Mana(ManaColor.Colorless, 1);
+                if (!ManaPayment.TryPay(used, cost, assigned, life, tax))
+                {
+                    used[i] = colored;
+                    pain++;
+                }
+            }
+        }
+
+        return pain;
+    }
+
+    /// <summary>Chooses distinct colors where possible for the two generic mana spent on Pentad Prism.</summary>
+    private int SunburstColors(int manaSources)
+    {
+        ManaColor colors = ManaColor.None;
+        int coloredUnits = 0;
+        for (int i = 0; i < manaSources; i++)
+        {
+            if (_spent[i] > 0 && (_sources[i].Colors & AnyColor) != 0 && (_sources[i].Colors & ManaColor.Colorless) == 0)
+            {
+                colors |= _sources[i].Colors;
+                coloredUnits += _spent[i];
+            }
+        }
+
+        return Math.Min(2, Math.Min(coloredUnits, System.Numerics.BitOperations.PopCount((uint)colors)));
     }
 
     /// <summary>Appends a mana source and records the permanent that provides it when applicable.</summary>

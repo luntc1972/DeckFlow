@@ -32,7 +32,7 @@ internal sealed partial class TableGame
         Permanent? permanent = target.Permanent;
         bool protectsCore = target.Removal.Kind == TableRemoval.Kind.Targeted
             && owner is not null && permanent is not null && IsCorePermanent(owner, permanent);
-        bool counterable = !TableCounterspell.CannotBeCountered(spell);
+        bool counterable = !TableCounterspell.CannotBeCountered(spell) && !caster.Player.SpockUncounterable();
         bool ordinaryCounter = counterable && (wins || spell.ManaValue >= 5);
         bool overloadedBounce = target.Removal.Kind == TableRemoval.Kind.OpponentsBounce;
         if (!protectsCore && !ordinaryCounter && !overloadedBounce)
@@ -108,6 +108,7 @@ internal sealed partial class TableGame
             seat.CounterspellsUsed++;
             player.TakeFromOrigin(id);
             player.Resolve(id);
+            ApplyCounterRider(caster, player, answer, spell);
             if (caster.Loss is null && TableCounterspell.GivesCasterBird(answer))
             {
                 GoldfishEffects.CreateToken(caster.Player, 2, evasive: true, subtypes: ["Bird"], toughness: 2, colors: ManaColor.Blue);
@@ -165,6 +166,7 @@ internal sealed partial class TableGame
             bool last = i == pending.Length - 1;
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))
             {
+                FinishAnsweredSpell(player, id);
                 caster.CombosStopped++;
                 return false;
             }

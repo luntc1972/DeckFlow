@@ -331,6 +331,13 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         List<(GoldfishPlayer.Permanent Token, GoldfishRival Target)>? extraAttackers = null;
+        for (int i = 0; i < attackers.Length; i++)
+        {
+            if (attackers[i].Card.Name == "U.S.S. Stargazer, Here and There")
+            {
+                (extraAttackers ??= new()).Add((player.StargazerToken(), targets[i]));
+            }
+        }
         if (player.HasCombatKeywords && !Finished)
         {
             int battleCry = 0;

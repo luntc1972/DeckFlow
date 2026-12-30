@@ -18,6 +18,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
+        RecordGraveyardCard(id);
         DiscardManaActivations++;
         Mana.Float(new GoldfishCard.Mana(GoldfishCard.ManaColor.Black, amount));
         Driver.CardsDiscarded(this, 1);
@@ -31,7 +32,7 @@ internal sealed partial class GoldfishPlayer
         int discarded = Math.Min(count, Hand.Count);
         for (int i = 0; i < discarded; i++)
         {
-            Policy.Discard();
+            RecordGraveyardCard(Policy.Discard(), endOfBatch: i == discarded - 1);
         }
 
         return discarded;
@@ -53,6 +54,7 @@ internal sealed partial class GoldfishPlayer
     {
         if (Hand.Remove(id))
         {
+            RecordGraveyardCard(id);
             Driver.CardsDiscarded(this, 1);
             ResolveTriggers();
         }

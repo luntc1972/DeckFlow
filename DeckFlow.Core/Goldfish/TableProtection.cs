@@ -26,11 +26,15 @@ internal static class TableProtection
 
     /// <summary>Checks whether the permanent still has Heroic Intervention protection this turn.</summary>
     internal static bool IsActive(GoldfishPlayer player, Permanent permanent) =>
+        player.SpockProtected(permanent) || HasIntervention(player, permanent);
+
+    /// <summary>Only protection that grants indestructible can prevent a sweeper.</summary>
+    private static bool HasIntervention(GoldfishPlayer player, Permanent permanent) =>
         Interventions.TryGetValue(permanent, out var granted) && granted.Turn == player.Driver.Turn;
 
     /// <summary>Checks whether a temporary effect currently makes the permanent indestructible.</summary>
     internal static bool IsIndestructible(GoldfishPlayer player, Permanent permanent) =>
-        permanent.TemporaryIndestructible || IsActive(player, permanent);
+        permanent.TemporaryIndestructible || player.SpockIndestructible(permanent) || HasIntervention(player, permanent);
 
     /// <summary>Stores the turn during which the granted protection applies to one permanent.</summary>
     private sealed class ProtectedTurn

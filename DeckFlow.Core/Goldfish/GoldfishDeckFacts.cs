@@ -9,6 +9,12 @@ internal sealed class GoldfishDeckFacts
     internal GoldfishDeckFacts(GoldfishDeck deck)
     {
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());
+        HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
+        HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null);
+        HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
+        HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
+        HasRalModels = Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
+        HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
         HasWalkingBallista = Cards.Any(TableGame.IsWalkingBallista);
         HasMarthaClueEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion));
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
@@ -24,6 +30,7 @@ internal sealed class GoldfishDeckFacts
         TracksArtifactTokens = HasArtifactTokenReplacement || HasArtifactBlueMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
+        TracksDescend = Cards.Any(card => card.Effects.Any(effect => effect.RequiresDescendEight));
         HasSkirgeMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SkirgeDiscardMana));
         HasBogWitchMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.BogWitchDiscardMana));
         HasDiscardEvents = Cards.Any(card => card.Effects.Any(effect =>
@@ -93,6 +100,13 @@ internal sealed class GoldfishDeckFacts
     internal bool HasArtifactTokenReplacement { get; }
     internal bool HasAnyTokenEvents { get; }
     internal bool HasDiscardEvents { get; }
+    internal bool HasManaModels { get; }
+    internal bool HasLandModels { get; }
+    internal bool HasSpockModels { get; }
+    internal bool HasDoctorModels { get; }
+    internal bool HasRalModels { get; }
+    internal bool HasCounselModels { get; }
+    internal bool TracksDescend { get; }
     internal bool HasSkirgeMana { get; }
     internal bool HasBogWitchMana { get; }
     internal bool HasOpponentCastEvents { get; }

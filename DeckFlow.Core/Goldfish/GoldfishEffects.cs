@@ -103,6 +103,11 @@ internal static class GoldfishEffects
     internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
         int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null, bool deferPoisonOutcome = false)
     {
+        if (effect.RequiresDescendEight && !player.HasDescendEight)
+        {
+            return;
+        }
+
         int fixedAmount = effect.Amount;
         if (effect.Approximation is { } approximation)
         {
@@ -255,6 +260,9 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.RevealTop:
                 player.RevealTop();
+                break;
+            case EffectKind.RevenantSurveil:
+                player.SurveilForRevenant();
                 break;
             case EffectKind.DrawWithGainedLife:
                 if (amount > 0 && player.Driver.Life > amount && player.Library.Length >= amount)
@@ -482,6 +490,10 @@ internal static class GoldfishEffects
     {
         int startingToughness = attacker.BaseToughness ?? attacker.StartingPower;
         int startingPower = attacker.AnimatedBasePower ?? attacker.StartingPower;
+        if (!toughness && player.HasSpockModels)
+        {
+            startingPower += player.SpockPower(attacker);
+        }
         int power = toughness
             ? (attacker.AnimatedBasePower ?? startingToughness) + attacker.PowerCounters + attacker.ToughnessAdjustment + attacker.TemporaryToughness
             : startingPower + (attacker.Power - attacker.StartingPower) + attacker.TemporaryPower;

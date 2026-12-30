@@ -300,6 +300,7 @@ public static partial class GoldfishCardProfiler
             }));
         }
 
+        string? simulationNote = GoldfishPlayer.ModelFor(fact.Name);
         GoldfishCard? casalBackFace = GoldfishCasal.BackFace(card, profile);
         if (casalBackFace is not null)
         {
@@ -319,7 +320,8 @@ public static partial class GoldfishCardProfiler
             WithoutNewRemoval = linesWithoutNewRemoval is null ? null : (
                 TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost),
                 Array.AsReadOnly(linesWithoutNewRemoval)),
-            IsModelled = profile.HasModelledRole || effects.Count > 0,
+            SimulationNote = simulationNote,
+            IsModelled = profile.HasModelledRole || effects.Count > 0 || simulationNote is not null,
             OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
         };
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };

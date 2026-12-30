@@ -31,7 +31,16 @@ internal sealed partial class GoldfishPlayer
         /// <summary>Determines whether a printed or stationed permanent is a creature at the given charge.</summary>
         internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
             card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
-        internal int Power { get; set; } = power;
+        internal GoldfishPlayer? ScalingController { get; init; }
+        private int ScalingBonus => ScalingController is { } owner
+            ? owner.ArtifactCount + (Card.Name == DoctorGnome ? owner.Board.Count(p => p.Creature && !p.Artifact) : 0)
+            : 0;
+        private int _power = power;
+        internal int Power
+        {
+            get => _power + ScalingBonus;
+            set => _power = value - ScalingBonus;
+        }
         internal int PowerCounters { get; set; }
         internal int ForeshadowCounters { get; set; }
         internal int LoyaltyCounters { get; set; } = card.StartingLoyalty ?? 0;
@@ -63,7 +72,12 @@ internal sealed partial class GoldfishPlayer
                 _transformedFace = face;
             }
         }
-        internal int ToughnessAdjustment { get; set; }
+        private int _toughnessAdjustment;
+        internal int ToughnessAdjustment
+        {
+            get => _toughnessAdjustment + ScalingBonus;
+            set => _toughnessAdjustment = value - ScalingBonus;
+        }
         internal bool LeavesAtEndOfTurn { get; init; }
         internal bool LeavesAfterCombat { get; init; }
     }
@@ -106,9 +120,11 @@ internal sealed partial class GoldfishPlayer
         _health = health;
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
+        _models = facts;
         HasWalkingBallista = facts.HasWalkingBallista;
         _hasMarthaClueEvasion = facts.HasMarthaClueEvasion;
         _hasTokenEvents = facts.HasTokenEvents;
+        _tracksDescend = facts.TracksDescend;
         _hasDiscardEvents = facts.HasDiscardEvents;
         HasSkirgeMana = facts.HasSkirgeMana;
         HasBogWitchMana = facts.HasBogWitchMana;
@@ -131,7 +147,7 @@ internal sealed partial class GoldfishPlayer
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
         _hasFirstChargeEvents = facts.HasFirstChargeEvents;
-        if (facts.HasPlayableExile)
+        if (facts.HasPlayableExile || facts.HasRalModels)
         {
             _playableExile = new();
         }
@@ -249,7 +265,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Checks the proposed origin against table rules before paying a cost or casting for free.</summary>
     internal bool MayCast(int id, bool fromTop = false) =>
-        !Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id));
+        (!HasManaModels || CanCastManaModel(id)) && CanCastCounsel(id)
+        && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
     /// <summary>Resolves alternative costs, Ballista's chosen X, commander tax, and eligible reductions.</summary>
     internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null)
@@ -257,6 +274,10 @@ internal sealed partial class GoldfishPlayer
         discounted = false;
         GoldfishCard card = Card(id);
         Cost cost = alternativeCost ?? card.CastingCost;
+        if (alternativeCost is null && _models.HasCounselModels)
+        {
+            cost = CounselCost(card, cost);
+        }
         if (card.IsLegendary)
         {
             cost = cost with { LegendarySpell = true };
@@ -277,6 +298,12 @@ internal sealed partial class GoldfishPlayer
         {
             discounted = true;
             return FreeCost;
+        }
+
+        if (_models.HasRalModels && cost.Generic > 0 && RalBlueDiscount(card) is int reduction && reduction > 0)
+        {
+            cost = cost with { Generic = Math.Max(0, cost.Generic - reduction) };
+            discounted = true;
         }
 
         if (!_hasCostReducers || cost.Generic + tax == 0)
@@ -341,7 +368,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Checks whether the permanent can act through summoning sickness.</summary>
     internal bool Ready(Permanent permanent) => !permanent.Creature
-        || permanent.Card.HasHaste || permanent.Entered < _lastTurn;
+        || permanent.Card.HasHaste || (_models.HasSpockModels && SpockHaste(permanent)) || permanent.Entered < _lastTurn;
     /// <summary>Uses the scripted combat roll when supplied and the pilot's random stream otherwise.</summary>
     internal double CombatRoll() => _script?.CombatRoll?.Invoke() ?? PolicyRandom.NextDouble();
 
@@ -438,6 +465,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         Fire(Trigger.TurnStart);
+        StartCardModels();
     }
 
     /// <summary>Runs draw, precombat and postcombat main phases, combat, and end-step effects.</summary>
@@ -447,6 +475,14 @@ internal sealed partial class GoldfishPlayer
         Draw(1);
         Driver.SetMainPhase(true);
         Driver.AfterDraw();
+        if (_models.HasCounselModels && !Driver.Finished)
+        {
+            StartCounselMain();
+        }
+        if (_models.HasDoctorModels)
+        {
+            MainDoctor();
+        }
 
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
         _health?.AfterFirstLand(this);
@@ -516,6 +552,7 @@ internal sealed partial class GoldfishPlayer
             }
 
             Fire(Trigger.EndStep);
+            EndCardModels();
         }
     }
 
@@ -533,6 +570,11 @@ internal sealed partial class GoldfishPlayer
     internal void EndTurnState()
     {
         _tapCounterBonus = 0;
+        if (_models.HasSpockModels && _inOwnTurn)
+        {
+            EndStargazerCombat();
+        }
+
         _inOwnTurn = false;
         _playableExile?.Clear();
         AfterCombat = false;
@@ -567,6 +609,11 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Discards the excess hand cards together and repeats if cleanup triggers draw more.</summary>
     internal void DiscardToHandSize()
     {
+        if (_models.HasRalModels && RalUnlimitedHand())
+        {
+            return;
+        }
+
         while (Hand.Count > PodRules.HandSize)
         {
             DiscardCards(Hand.Count - PodRules.HandSize);
@@ -607,6 +654,7 @@ internal sealed partial class GoldfishPlayer
         if (drawn > 0)
         {
             Driver.CardsDrawn(drawn);
+            DrawCardModels(drawn);
         }
 
         if (lifeLoss > 0)
@@ -650,7 +698,7 @@ internal sealed partial class GoldfishPlayer
     internal void EnterLand(int id, bool forceTapped = false)
     {
         GoldfishCard card = Card(id);
-        bool tapped = forceTapped || !card.EntersUntapped;
+        bool tapped = forceTapped || LandEntersTapped(card);
         if (tapped && _hasUntappedLands && Board.Exists(source => source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.UntappedLands && source.IsActive(effect))))
         {
@@ -659,6 +707,7 @@ internal sealed partial class GoldfishPlayer
 
         var land = new Permanent(card, id, Driver.Turn, true, tapped, 0, Driver.OwnTurns);
         Board.Add(land);
+        EnterCardModels(land);
         QueueAltarEntries(land);
         Fire(Trigger.Landfall);
     }
@@ -701,8 +750,14 @@ internal sealed partial class GoldfishPlayer
             stackSpell = stackSpell with { ManaValue = 2 * counters };
         }
 
-        if (Driver.Finished || Driver.AnswerSpell(stackSpell, id < CommanderCount, target))
+        if (Driver.Finished)
         {
+            return false;
+        }
+
+        if (Driver.AnswerSpell(stackSpell, id < CommanderCount, target))
+        {
+            TableGame.FinishAnsweredSpell(this, id);
             return false;
         }
 
@@ -737,7 +792,12 @@ internal sealed partial class GoldfishPlayer
             _ralInstantSorceryCasts++;
         }
 
+        if (HasManaModels)
+        {
+            PayManaModelCost(id);
+        }
         Driver.SpellCast();
+        CastCardModels(id);
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
@@ -815,6 +875,11 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
+        if (permanent is not null)
+        {
+            EnterCardModels(permanent);
+        }
+
         if (permanent?.Creature == true)
         {
             CreatureEntered(permanent);
@@ -829,9 +894,12 @@ internal sealed partial class GoldfishPlayer
             ResolveTriggers();
         }
 
-        Mana.Float(card.RitualMana);
+        Mana.Float(HasManaModels ? RitualOutput(card) : card.RitualMana);
         GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
-        Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
+        if (!_models.HasDoctorModels || !TryDoctorSearch(id, free))
+        {
+            Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
+        }
         if (permanent is not null)
         {
             FireSourceEvent(permanent, Trigger.EntersAndUpkeep);
@@ -843,7 +911,11 @@ internal sealed partial class GoldfishPlayer
             CommanderEnteredOrAttacked(permanent);
         }
 
-        Driver.ResolveSweep(card);
+        if (card.Name is not ("Sickening Dreams" or "Toxic Deluge"))
+        {
+            Driver.ResolveSweep(card);
+        }
+        ResolveCardModels(id, permanent, free);
         return permanent;
     }
 
@@ -1007,13 +1079,18 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
-            RemoveFromBoard(permanent);
+            PutInGraveyard(permanent);
         }
     }
 
     /// <summary>Removes the battlefield object and updates commander presence and removal totals.</summary>
     internal void RemoveFromBoard(Permanent permanent)
     {
+        if (_models.HasRalModels)
+        {
+            LeaveRal(permanent);
+        }
+
         Board.Remove(permanent);
         permanent.Removed = true;
         if (IsCommander(permanent.Id))
@@ -1130,7 +1207,16 @@ internal sealed partial class GoldfishPlayer
             MillComboSource = comboSource;
         }
 
-        _remaining = Math.Max(0, _remaining - count);
+        int remaining = Math.Max(0, _remaining - count);
+        if (HasManaModels || _models.HasLandModels || _tracksDescend || _models.HasDoctorModels || _models.HasRalModels || _models.HasSpockModels || _models.HasCounselModels)
+        {
+            for (int i = _remaining - 1; i >= remaining; i--)
+            {
+                RecordGraveyardCard(_library[i], endOfBatch: i == remaining);
+            }
+        }
+
+        _remaining = remaining;
     }
 
     /// <summary>Records when a paired simulation first accessed the given deck slot.</summary>
@@ -1146,6 +1232,17 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Shuffles the remaining library with this pilot's deck random stream.</summary>
     internal void Shuffle()
     {
+        if (Driver is TableGame.Seat seat && seat.MainPhase)
+        {
+            foreach (var rival in LiveRivals())
+            {
+                if (rival.Player.ControlsCounsel("Archivist of Oghma"))
+                {
+                    rival.Player.GainLife(1);
+                    rival.Player.Draw(1);
+                }
+            }
+        }
         if (_script?.KeepDeckOrder != true)
         {
             _shuffle.Shuffle(_library.AsSpan(0, _remaining));

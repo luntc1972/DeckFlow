@@ -23,6 +23,8 @@ internal sealed partial class TableGame
                 PodRules.StreamSeed(seed, index, PodRules.FirstTableApproximationStream + position), script, game._queue);
         }
 
+        internal bool ProtectedUntilUntap { get; set; }
+        internal TableGame Game => _game;
         internal int Position { get; }
         internal GoldfishPlayer Player { get; }
         internal double Life { get; set; } = PodRules.StartingLife;
@@ -393,6 +395,7 @@ internal sealed partial class TableGame
                 }
 
                 active.OwnTurns++;
+                ReturnPhasedCreatures(active);
                 active.Player.StartOwnTurn();
                 if (!Finished && active.Loss is null)
                 {
@@ -489,6 +492,10 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Grand Abolisher shuts off opposing spells during its controller's turn.</summary>
+    internal bool SpellLocked(Seat caster) => _active is { } active && active != caster && active.Loss is null
+        && active.Player.Board.Exists(p => p.Card.Name == "Grand Abolisher");
+
     /// <summary>Applies a group of life changes before checking the resulting losses.</summary>
     internal void ApplyLifeBatch(ReadOnlySpan<LifeChange> changes)
     {
@@ -502,12 +509,16 @@ internal sealed partial class TableGame
         foreach (LifeChange change in changes)
         {
             Seat seat = Seats[change.Seat];
-            if (seat.Loss is not null)
+            if (seat.Loss is not null || seat.ProtectedUntilUntap)
             {
                 continue;
             }
 
             seat.Life += change.Amount;
+            if (change.Amount > 0)
+            {
+                seat.Player.RecordModelLifeGain((int)change.Amount);
+            }
             if (change.Amount > 0)
             {
                 seat.Player.QueueTrigger(Trigger.LifeGained, amount: (int)change.Amount);
@@ -710,21 +721,30 @@ internal sealed partial class TableGame
             {
                 Seat seat = Seats[position];
                 seat.SweepersSuffered++;
-                RemoveDeaths(seat, dying);
+                RemoveDeaths(seat, dying, removal.Exile);
             }
         }
         _queue.Resolve();
     }
 
     /// <summary>Removes the creatures marked to die together.</summary>
-    private static void RemoveDeaths(Seat seat, List<GoldfishPlayer.Permanent>? deaths)
+    private static void RemoveDeaths(Seat seat, List<GoldfishPlayer.Permanent>? deaths, bool exile = false)
     {
-        if (deaths is not null)
+        if (deaths is null)
+        {
+            return;
+        }
+
+        if (exile)
         {
             foreach (GoldfishPlayer.Permanent permanent in deaths)
             {
                 seat.Player.RemoveFromBoard(permanent);
             }
+        }
+        else
+        {
+            seat.Player.PutInGraveyard(deaths);
         }
     }
 

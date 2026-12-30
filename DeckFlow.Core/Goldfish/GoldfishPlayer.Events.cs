@@ -91,7 +91,8 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
-            if ((effect.Kind == EffectKind.Afterlife && source != subject)
+            if ((effect.RequiresDescendEight && !HasDescendEight)
+                || (effect.Kind == EffectKind.Afterlife && source != subject)
                 || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
             {
                 continue;
@@ -233,6 +234,22 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Fires the declared attacker's supported effects and commander attack events.</summary>
     internal void FireAttackTriggers(Permanent creature)
     {
+        if (_models.HasSpockModels)
+        {
+            AttackSpock(creature);
+        }
+        if (_models.HasRalModels)
+        {
+            AttackRal(creature);
+        }
+        if (creature.Card.Name == "Ulamog, the Infinite Gyre" && Driver is TableGame.Seat attacker
+            && attacker.Game.OpponentWithHighestThreat(attacker) is { } opponent)
+        {
+            var sacrifices = opponent.Player.Board.OrderBy(p => p.Card.ManaValue).Take(4).ToArray();
+            opponent.Player.QueueCreatureDeaths(sacrifices.Where(p => p.Creature).ToArray());
+            opponent.Player.PutInGraveyard(sacrifices);
+            opponent.Player.ResolveTriggers();
+        }
         GoldfishCasal.AttackWithCasal(this, creature);
         GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature);
         Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
@@ -471,6 +488,10 @@ internal sealed partial class GoldfishPlayer
     {
         QueueAltarEntries(permanent);
         QueueTrigger(Trigger.CreatureEnters, permanent);
+        if (permanent.Card.Name == DoctorUrza)
+        {
+            MakeDoctorConstruct(DoctorConstruct);
+        }
         if (!isToken && _hasNontokenCreatureEntryEvents)
         {
             QueueTrigger(Trigger.OtherNontokenCreatureEnters, permanent);
@@ -486,10 +507,7 @@ internal sealed partial class GoldfishPlayer
     internal void RemoveCreatures(IReadOnlyList<Permanent> dying)
     {
         QueueCreatureDeaths(dying);
-        foreach (Permanent subject in dying)
-        {
-            RemoveFromBoard(subject);
-        }
+        PutInGraveyard(dying);
 
         ResolveTriggers();
     }

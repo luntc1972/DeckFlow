@@ -7,7 +7,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 {
     /// <summary>Describes a candidate line and its required pieces.</summary>
     internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
-        bool UsesArtifactEngine = false, bool UsesBillLonis = false, bool UsesTookVending = false);
+        bool UsesArtifactEngine = false, bool UsesBillLonis = false, bool UsesTookVending = false, bool UsesNativeResolution = false);
 
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
@@ -20,6 +20,18 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         foreach (GoldfishCombo combo in combos)
         {
             int pieceCount = combo.CardNames.Count;
+            // These lines have finite outputs. Resolve the actual draws and life changes to check lethality.
+            if (pieceCount == 2 && ((combo.CardNames.Contains("Niv-Mizzet, Ghost Counsel", StringComparer.OrdinalIgnoreCase)
+                && (combo.CardNames.Contains("Starving Revenant", StringComparer.OrdinalIgnoreCase)
+                    || combo.CardNames.Contains("Sheoldred, the Apocalypse", StringComparer.OrdinalIgnoreCase)))
+                || (combo.CardNames.Contains("Enduring Tenacity", StringComparer.OrdinalIgnoreCase)
+                    && combo.CardNames.Contains("Revival // Revenge", StringComparer.OrdinalIgnoreCase))))
+            {
+                // Preserve search and discard priorities while resolving the cards through their own triggers.
+                attempts.Add(new Attempt(combo, combo.CardNames, null, 0, UsesNativeResolution: true));
+                continue;
+            }
+
             if (pieceCount is 0 or > 4 || TableGame.IsBillLonisLoop(combo) || TableGame.IsTookVendingLoop(combo)
                 || TableGame.IsVendingExtruderLoop(combo))
             {
@@ -172,6 +184,11 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         List<GoldfishPlayer.Permanent>? boardPieces = null;
         foreach (Attempt combo in _attempts)
         {
+            if (combo.UsesNativeResolution)
+            {
+                continue;
+            }
+
             if (combo.UsesBillLonis)
             {
                 if (player.Driver is TableGame.Seat pilot && pilot.TryBillLonisPayoff(combo.Combo, combo.Payoff!))

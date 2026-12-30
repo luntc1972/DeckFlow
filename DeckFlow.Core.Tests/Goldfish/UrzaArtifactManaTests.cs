@@ -8,8 +8,9 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Urza grants one shared, physical artifact tap source.</summary>
 public sealed class UrzaArtifactManaTests
 {
-    private static readonly GoldfishCard Urza = Profile(Card("Urza, Lord High Artificer", "Legendary Creature",
-        "Tap an untapped artifact you control: Add {U}.", "{2}{U}{U}", 4)).Library.Single(card => card.Name == "Urza, Lord High Artificer");
+    // Isolate the tap grant so a newly created Construct cannot supply an extra mana.
+    private static readonly GoldfishCard ManaGrant = Profile(Card("Artifact mana fixture", "Legendary Creature",
+        "Tap an untapped artifact you control: Add {U}.", "{2}{U}{U}", 4)).Library.Single(card => card.Name == "Artifact mana fixture");
 
     /// <summary>Verifies that Urza can tap fresh controlled artifacts for blue while leaving a Clue on the battlefield.</summary>
     [Fact]
@@ -114,7 +115,7 @@ public sealed class UrzaArtifactManaTests
     private static TableGame Setup(GoldfishCard other)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
-        decks[0] = Deck([Blank], [Urza, other]);
+        decks[0] = Deck([Blank], [ManaGrant, other]);
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 }

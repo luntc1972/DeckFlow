@@ -69,6 +69,25 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         return true;
     }
 
+    /// <summary>Each supported Niv draw cycle consumes a library card. Only the direct pair can repeat.</summary>
+    private bool IsRevenantDrawCycle(int path, GoldfishPlayer.Permanent source, int index)
+    {
+        Entry parent = _paths[_path];
+        if (parent.Parent != path || parent.Controller != _paths[path].Controller)
+        {
+            return false;
+        }
+
+        var previous = parent.Source.Card.Effects[parent.EffectIndex];
+        var current = source.Card.Effects[index];
+        bool previousDrain = previous.RequiresDescendEight || (parent.Source.Card.Name == "Sheoldred, the Apocalypse"
+            && previous.Trigger == GoldfishCard.Trigger.CardDrawn && previous.Kind == GoldfishCard.EffectKind.LifeGain);
+        bool currentDrain = current.RequiresDescendEight || (source.Card.Name == "Sheoldred, the Apocalypse"
+            && current.Trigger == GoldfishCard.Trigger.CardDrawn && current.Kind == GoldfishCard.EffectKind.LifeGain);
+        return (previousDrain && current.Kind == GoldfishCard.EffectKind.DrawWithGainedLife)
+            || (currentDrain && previous.Kind == GoldfishCard.EffectKind.DrawWithGainedLife);
+    }
+
     /// <summary>Schedules an effect unless the current trigger path would repeat it.</summary>
     internal void Enqueue(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int index, GoldfishPlayer.Permanent? subject, int amount,
         int? casterPosition = null)
@@ -83,6 +102,11 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             Entry ancestor = _paths[path];
             if (source == ancestor.Source && index == ancestor.EffectIndex)
             {
+                if (IsRevenantDrawCycle(path, source, index))
+                {
+                    break;
+                }
+
                 return;
             }
 
