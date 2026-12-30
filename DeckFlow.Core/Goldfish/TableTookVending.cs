@@ -80,6 +80,7 @@ internal sealed partial class TableGame
             return true;
         }
 
+        using var altarMill = player.ReplayAltarMill(mill);
         for (int step = 0; step < draws && ComboIntact(caster, pieces, []); step++)
         {
             int remaining = RequiredTookVendingDraws(caster, converter, took, mill);

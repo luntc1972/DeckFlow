@@ -110,6 +110,7 @@ internal sealed partial class TableGame
 
         void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, Player.MillComboSource,
             byCombo: Player.MillComboSource is not null);
+        void IGoldfishDriver.MillAltarOpponents(int count) => _game.MillAltarOpponents(this, count);
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition) =>
             _game.Drain(this, singleTarget, amount, casterPosition);
         void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);

@@ -134,6 +134,9 @@ internal static class GoldfishEffects
             case EffectKind.ChooseClueFoodTreasure:
                 player.MakeTokens(player.ChooseClueFoodTreasure(), amount);
                 break;
+            case EffectKind.MillOpponents:
+                player.Driver.MillAltarOpponents(eventAmount);
+                break;
             case EffectKind.Echo:
                 if (source is { Removed: false } && source.EnteredOnOwnerTurn == player.Driver.OwnTurns - 1
                     && !player.Mana.Pay(new Cost { Generic = amount }))

@@ -13,6 +13,7 @@ internal interface IGoldfishDriver
     bool KeepsReserveUntapped { get; }
 
     void EmptyLibrary();
+    void MillAltarOpponents(int count) { }
 
     void CardsDiscarded(GoldfishPlayer player, int count) => player.QueueDiscardTriggers(count, own: true);
     void DiscardFromOpponents(int count) { }

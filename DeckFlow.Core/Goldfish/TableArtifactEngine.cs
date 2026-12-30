@@ -89,6 +89,7 @@ internal sealed partial class TableGame
             return true;
         }
 
+        using var altarMill = player.ReplayAltarMill(mill);
         int iterations = mill ? RemainingOpponentCards(caster) : required;
         for (int i = 0; i < iterations && !Finished && caster.Loss is null; i++)
         {
@@ -145,6 +146,11 @@ internal sealed partial class TableGame
 
     private bool CanMillTable(Seat caster, Permanent? modeledReplacement = null)
     {
+        if (caster.Player.Board.Count(piece => !piece.Removed && IsMillAltar(piece.Card)) > 1)
+        {
+            return false;
+        }
+
         bool anyCards = false;
         foreach (Seat seat in Seats)
         {

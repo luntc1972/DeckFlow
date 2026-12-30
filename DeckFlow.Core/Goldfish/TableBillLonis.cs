@@ -90,6 +90,7 @@ internal sealed partial class TableGame
             return true;
         }
 
+        using var altarMill = player.ReplayAltarMill(mill);
         for (int round = 0; round < rounds; round++)
         {
             if (round > 0 && manufactor)

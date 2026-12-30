@@ -56,6 +56,7 @@ internal sealed partial class TableGame
         int iterations = mill ? (RemainingOpponentCards(caster) + 2) / 3 : required - converter.PowerCounters;
         List<Permanent> pieces = [vending, manufactor, extruder, converter];
         Permanent target = mill ? extruder : converter;
+        using var altarMill = player.ReplayAltarMill(mill);
         for (int iteration = 0; iteration < iterations && _queue.HasRoom; iteration++)
         {
             if (Finished || caster.Loss is not null || pieces.Any(piece => piece.Removed)

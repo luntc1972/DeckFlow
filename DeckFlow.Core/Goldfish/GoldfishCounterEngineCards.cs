@@ -6,6 +6,8 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static class GoldfishCounterEngineCards
 {
+    private const string AltarName = "Altar of the Brood";
+    private const string AltarEnter = "Whenever another permanent you control enters, each opponent mills a card.";
     private const string BillName = "Bristly Bill, Spine Sower";
     private const string BillLandfall = "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.";
     private const string BillDoubling = "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.";
@@ -23,6 +25,19 @@ internal static class GoldfishCounterEngineCards
     internal static void Read(string cardName, CardType types, string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
+        if (cardName == AltarName && types.HasFlag(CardType.Artifact))
+        {
+            int altar = Array.IndexOf(lines, AltarEnter);
+            if (altar >= 0)
+            {
+                effects = [.. effects, new Effect(EffectKind.MillOpponents, Trigger.OtherPermanentEnters, 1)];
+                effectLines = [.. effectLines.Union([altar]).Order()];
+                reads[altar] = [(0, lines[altar].Length)];
+            }
+
+            return;
+        }
+
         if (!types.HasFlag(CardType.Creature))
         {
             return;

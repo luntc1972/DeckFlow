@@ -203,7 +203,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        bool queued = false;
+        bool queued = QueueAltarTokenEntries(counts);
         for (int index = 0; index < counts.Length; index++)
         {
             queued |= QueueTokenEvents(Trigger.TokenMade, (GoldfishTokenType)index, counts[index]);

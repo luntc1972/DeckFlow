@@ -103,6 +103,7 @@ internal sealed partial class GoldfishPlayer
         _hasArtifactTokenReplacement = facts.HasArtifactTokenReplacement;
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
+        _hasAltarEntryEvents = facts.HasAltarEntryEvents;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
         HasCounterRules = facts.HasCounterRules;
         _hasCostReducers = facts.HasCostReducers;
@@ -596,7 +597,9 @@ internal sealed partial class GoldfishPlayer
             tapped = false;
         }
 
-        Board.Add(new Permanent(card, id, Driver.Turn, true, tapped, 0, Driver.OwnTurns));
+        var land = new Permanent(card, id, Driver.Turn, true, tapped, 0, Driver.OwnTurns);
+        Board.Add(land);
+        QueueAltarEntries(land);
         Fire(Trigger.Landfall);
     }
 
@@ -730,6 +733,11 @@ internal sealed partial class GoldfishPlayer
             {
                 RemoveCreatures([permanent]);
             }
+        }
+
+        if (permanent is { Creature: false } && QueueAltarEntries(permanent))
+        {
+            ResolveTriggers();
         }
 
         Mana.Float(card.RitualMana);

@@ -55,6 +55,7 @@ public static class GoldfishReadingDescription
         EffectKind.DoubleCreatureCounters => "double the +1/+1 counters on creatures you control",
         EffectKind.Echo => "pay this creature's upkeep cost or sacrifice it",
         EffectKind.SacrificeArtifactForCounter => "sacrifice an artifact to put a +1/+1 counter on a creature",
+        EffectKind.MillOpponents => "mill each opponent for each entering permanent",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
@@ -153,6 +154,7 @@ public static class GoldfishReadingDescription
         Trigger.OpponentCastsSpell => "when an opponent casts a spell (inactive without opposition)",
         Trigger.ClueSacrificed => "when you sacrifice a Clue",
         Trigger.SelfCountersAdded => "when +1/+1 counters are put on this creature",
+        Trigger.OtherPermanentEnters => "when another permanent enters under your control",
         _ => throw new InvalidOperationException($"Unexpected reading trigger {effect.Trigger}."),
     };
 

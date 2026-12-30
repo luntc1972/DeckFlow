@@ -503,6 +503,9 @@ public sealed record GoldfishCard
 
         /// <summary>Sacrifice an artifact to put a counter on a target creature.</summary>
         SacrificeArtifactForCounter,
+
+        /// <summary>Mill each opponent for the number of eligible permanent entries.</summary>
+        MillOpponents,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -619,6 +622,9 @@ public sealed record GoldfishCard
 
         /// <summary>Fires once for a card an opposing table seat successfully draws.</summary>
         OpponentDrawsCard,
+
+        /// <summary>When another permanent enters under the controller of this source.</summary>
+        OtherPermanentEnters,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
