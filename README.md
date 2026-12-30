@@ -144,6 +144,8 @@ The table report counts this deck's combo attempts stopped by opponents under pe
 It also lists modeled win-plan cards, combo lines from the loaded decks, and recognized answers with their table support.
 The table simulator plays River's Rebuke-style bounce against one opponent. It returns that player's nonland cards to hand, removes tokens, and moves commanders to their command zone. The table counts the effect as a sweeper.
 
+Rosie Cotton of South Lane creates a Food on entry and can put a +1/+1 counter on another creature for each token you create, including creature and pooled artifact tokens. The table pilot can pay for Walking Ballista's X with spare mana and prioritizes it for Rosie's counters. When Ballista has enough counters to eliminate every surviving opponent, the pilot spends the required counters after the modeled removal window. Opposing effects that can interfere outside that window can suppress the finish.
+
 Ominous Seas gains foreshadow counters from draws and proliferate. The simulator spends them in its precombat main phase to create 8/8 blue Kraken tokens. Cycling uses the existing leftover-mana policy.
 Lotus Cobra adds one mana of any color on landfall. The pilot chooses Treasure for Tireless Provisioner's landfall trigger.
 

@@ -72,8 +72,10 @@ internal sealed partial class GoldfishPlayer
         _health = health;
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
+        HasWalkingBallista = facts.HasWalkingBallista;
         _hasTokenEvents = facts.HasTokenEvents;
         _trackArtifactTokens = facts.HasArtifactAnimation;
+        _hasAnyTokenEvents = facts.HasAnyTokenEvents;
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
         HasCounterRules = facts.HasCounterRules;
@@ -164,6 +166,8 @@ internal sealed partial class GoldfishPlayer
     internal IReadOnlyList<GoldfishCard> Cards => _cards;
 
     internal GoldfishCard Card(int id) => _cards[id];
+    internal bool HasWalkingBallista { get; }
+
     internal bool IsFirstCommanderCast(int id) => id < CommanderCount && _casts[id] == 0;
 
     private int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
@@ -184,11 +188,17 @@ internal sealed partial class GoldfishPlayer
     internal static double ManaNeeded(GoldfishCard card, Cost cost, int tax, bool discounted) =>
         discounted ? ManaNeeded(cost, tax) : card.ManaValue + tax;
 
-    internal Cost CostToPay(int id, out int tax, out bool discounted, Cost? alternativeCost = null)
+    internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null)
     {
         discounted = false;
         GoldfishCard card = Card(id);
         Cost cost = alternativeCost ?? card.CastingCost;
+        if (alternativeCost is null && Driver is TableGame.Seat && TableGame.IsWalkingBallista(card))
+        {
+            cost = cost with { HasX = false, Generic = 2 * walkingBallistaX };
+            discounted = true;
+        }
+
         tax = Tax(id);
         if (alternativeCost is null && CastsFreeWithCommander(card))
         {
@@ -541,7 +551,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
-        bool fromTop = false, Permanent? historicPermission = null)
+        bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1)
     {
         if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
             || ((fromTop || historicPermission is not null) && id != TopCard)
@@ -569,13 +579,16 @@ internal sealed partial class GoldfishPlayer
             MakeTokens(GoldfishTokenType.Food, 1);
         }
 
-        if (Driver.Finished || Driver.AnswerSpell(Card(id), id < CommanderCount, target))
+        bool ballista = Driver is TableGame.Seat && TableGame.IsWalkingBallista(spell);
+        int counters = ballista && !free ? walkingBallistaX : 0;
+        GoldfishCard stackSpell = counters > 0 ? spell with { ManaValue = 2 * counters } : spell;
+        if (Driver.Finished || Driver.AnswerSpell(stackSpell, id < CommanderCount, target))
         {
             return false;
         }
 
         target.Resolve();
-        Resolve(id, free: free);
+        Resolve(id, free: free, powerCounters: counters);
         return true;
     }
 
@@ -658,6 +671,10 @@ internal sealed partial class GoldfishPlayer
         if (permanent?.Creature == true)
         {
             CreatureEntered(permanent);
+            if (Driver is TableGame.Seat && TableGame.IsWalkingBallista(card) && TableGame.BallistaToughness(permanent) <= 0)
+            {
+                RemoveCreatures([permanent]);
+            }
         }
 
         Mana.Float(card.RitualMana);
@@ -713,7 +730,7 @@ internal sealed partial class GoldfishPlayer
         var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns) { LeavesAfterCombat = true };
         GoldfishStation.AddEntryCharge(this, copy);
         Board.Add(copy);
-        CreatureEntered(copy);
+        CreatureEntered(copy, isToken: true);
         GoldfishEffects.Apply(this, card, Trigger.Resolution, copy);
         Policy.Search.Resolve(card, charge: copy.Charge);
         return copy;

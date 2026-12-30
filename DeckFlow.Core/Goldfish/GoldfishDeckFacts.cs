@@ -7,6 +7,7 @@ internal sealed class GoldfishDeckFacts
     internal GoldfishDeckFacts(GoldfishDeck deck)
     {
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());
+        HasWalkingBallista = Cards.Any(TableGame.IsWalkingBallista);
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
         HasFirstChargeEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
         HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop));
@@ -15,9 +16,10 @@ internal sealed class GoldfishDeckFacts
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
         HasArtifactAnimation = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AnimateArtifacts));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
+        HasAnyTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.AnyTokenMade));
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
-        NeedsTriggerQueue = HasHistoricCastEvents || Cards.Any(card => card.Effects.Any(effect =>
+        NeedsTriggerQueue = HasAnyTokenEvents || HasHistoricCastEvents || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
@@ -59,9 +61,11 @@ internal sealed class GoldfishDeckFacts
     internal bool HasFirstTapUntap { get; }
     internal bool HasCounterRules { get; }
     internal bool HasCostReducers { get; }
+    internal bool HasWalkingBallista { get; }
     internal bool HasTokenEvents { get; }
 
     internal bool HasArtifactAnimation { get; }
+    internal bool HasAnyTokenEvents { get; }
     internal bool HasOpponentCastEvents { get; }
     internal bool HasHistoricCastEvents { get; }
     internal bool NeedsTriggerQueue { get; }

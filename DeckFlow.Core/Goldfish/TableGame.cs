@@ -101,6 +101,8 @@ internal sealed partial class TableGame
             _game.AnswerSpell(this, spell, target: target);
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
+        internal bool TryWalkingBallistaFinish() => _game.TryWalkingBallistaFinish(this);
+
         internal bool TryRepeatableUntapFinish() => _game._enableRepeatableUntapFinish && _game.TryRepeatableUntapFinish(this);
         internal int CombosStopped { get; set; }
         void IGoldfishDriver.WinByCombo() => _game.WinByCombo(this);

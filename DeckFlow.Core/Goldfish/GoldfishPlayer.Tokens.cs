@@ -87,7 +87,16 @@ internal sealed partial class GoldfishPlayer
             _tokens[(int)type] += count;
         }
 
-        if (QueueTokenEvents(Trigger.TokenMade, type, count))
+        bool queued = QueueTokenEvents(Trigger.TokenMade, type, count);
+        if (_hasAnyTokenEvents)
+        {
+            for (int i = 0; i < count && _triggers?.HasRoom == true; i++)
+            {
+                QueueTrigger(Trigger.AnyTokenMade);
+            }
+        }
+
+        if (queued || _hasAnyTokenEvents)
         {
             ResolveTriggers();
         }

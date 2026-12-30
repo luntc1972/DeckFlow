@@ -521,6 +521,25 @@ public sealed class GoldfishWordingTests
     }
 
     [Fact]
+    public void RosieCotton_CreatureAndArtifactTokensPutCountersOnOtherCreatures()
+    {
+        var rosie = Read("Rosie Cotton of South Lane", "Legendary Creature",
+            "When Rosie Cotton enters, create a Food token.\nWhenever you create a token, put a +1/+1 counter on target creature you control other than Rosie Cotton.",
+            "{2}{W}");
+        var player = Player([rosie], []);
+        player.Resolve(0);
+        var source = Assert.Single(player.Board);
+        Assert.Equal(1, player.TokenCount(GoldfishTokenType.Food));
+        Assert.Equal(0, source.PowerCounters);
+
+        var token = GoldfishEffects.CreateToken(player, 1);
+        player.MakeTokens(GoldfishTokenType.Clue, 2);
+
+        Assert.Equal(3, token.PowerCounters);
+        Assert.Equal(0, source.PowerCounters);
+    }
+
+    [Fact]
     public void InvestigateCreatesCluesAndTrackerGainsCountersUpToTheActivationLimit()
     {
         var tracker = Read("Tireless Tracker", "Creature — Human Scout",

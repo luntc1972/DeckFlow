@@ -537,6 +537,22 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
+        if (cardName.Equals("Rosie Cotton of South Lane", StringComparison.OrdinalIgnoreCase))
+        {
+            if (timing == Trigger.Resolution && sourceEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Food, timing, 1));
+                return text.Length;
+            }
+
+            if (timing == Trigger.AnyTokenMade
+                && text.Equals("put a +1/+1 counter on target creature you control other than Rosie Cotton", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.OtherCreatureCounter, timing, 1));
+                return text.Length;
+            }
+        }
+
         if (timing == Trigger.CardDrawn && cardName.Equals("Ominous Seas", StringComparison.OrdinalIgnoreCase)
             && ForeshadowCounter.IsMatch(text))
         {
@@ -814,6 +830,19 @@ internal static class GoldfishOracle
         if (self && condition.EndsWith(" or another creature you control dies", StringComparison.Ordinal))
         {
             return Trigger.CreatureDies;
+        }
+
+        if (cardName.Equals("Rosie Cotton of South Lane", StringComparison.OrdinalIgnoreCase))
+        {
+            if (condition == "rosie cotton enters")
+            {
+                return Trigger.Resolution;
+            }
+
+            if (condition == "you create a token")
+            {
+                return Trigger.AnyTokenMade;
+            }
         }
 
         if (self && Entry.IsMatch(condition))

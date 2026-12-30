@@ -434,6 +434,9 @@ public sealed record GoldfishCard
         /// <summary>Trade an artifact creature for a noncreature artifact from the library.</summary>
         ArtifactSearch,
 
+        /// <summary>Put counters on another target creature controlled by the source's controller.</summary>
+        OtherCreatureCounter,
+
         /// <summary>Put foreshadow counters on the source.</summary>
         ForeshadowCounter,
 
@@ -546,6 +549,9 @@ public sealed record GoldfishCard
 
         /// <summary>On a historic spell cast, once each turn for this permanent.</summary>
         HistoricCastOnceEachTurn,
+
+        /// <summary>When you create any token, including creature tokens.</summary>
+        AnyTokenMade,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

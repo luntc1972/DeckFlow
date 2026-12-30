@@ -9,6 +9,7 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasAdditionalLands;
     private int _cardsDrawn;
     private readonly bool _hasTokenEvents;
+    private readonly bool _hasAnyTokenEvents;
     private readonly bool _hasHistoricCastEvents;
     internal bool HasOpponentCastEvents { get; }
 
@@ -83,7 +84,17 @@ internal sealed partial class GoldfishPlayer
                     source.LastHistoricCastTurn = Driver.Turn;
                 }
 
-                _triggers!.Enqueue(this, source, index, subject, amount, casterPosition);
+                Permanent? target = subject;
+                if (effect.Kind == EffectKind.OtherCreatureCounter)
+                {
+                    target = PickTokenCounterTarget(source);
+                    if (target is null)
+                    {
+                        continue;
+                    }
+                }
+
+                _triggers!.Enqueue(this, source, index, target, amount, casterPosition);
             }
         }
     }
@@ -310,9 +321,38 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void CreatureEntered(Permanent permanent)
+    private Permanent? PickTokenCounterTarget(Permanent source)
+    {
+        Permanent? target = null;
+        foreach (Permanent candidate in Board)
+        {
+            if (candidate == source || !candidate.Creature || candidate.Removed)
+            {
+                continue;
+            }
+
+            if (candidate.Card.Name == "Walking Ballista")
+            {
+                return candidate;
+            }
+
+            if (target is null || candidate.Power > target.Power)
+            {
+                target = candidate;
+            }
+        }
+
+        return target;
+    }
+
+    internal void CreatureEntered(Permanent permanent, bool isToken = false)
     {
         QueueTrigger(Trigger.CreatureEnters, permanent);
+        if (isToken && _hasAnyTokenEvents)
+        {
+            QueueTrigger(Trigger.AnyTokenMade);
+        }
+
         ResolveTriggers();
     }
 

@@ -113,7 +113,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             _path = _paths.Count;
             _paths.Add(entry);
             GoldfishEffects.ApplyEffect(entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.Source,
-                entry.Amount, entry.CasterPosition);
+                entry.Amount, entry.CasterPosition, entry.Subject);
         }
 
         _path = -1;

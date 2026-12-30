@@ -264,8 +264,11 @@ internal sealed class GoldfishPolicy
 
         GoldfishCard spell = _player.Card(best);
         TableRemoval.Target target = default;
-        Cost cost = _player.CostToPay(best, out int tax);
         Cost? castReserve = Driver.KeepsReserveUntapped ? ReserveForCast(best, spell, reserve) : null;
+        int ballistaX = Driver is TableGame.Seat && TableGame.IsWalkingBallista(spell)
+            ? LargestWalkingBallistaX(best, castReserve)
+            : 1;
+        Cost cost = _player.CostToPay(best, out int tax, out _, walkingBallistaX: ballistaX);
         if (PlanOverload(best, spell, castReserve) is { } alternate)
         {
             (target, cost, tax) = alternate;
@@ -282,8 +285,29 @@ internal sealed class GoldfishPolicy
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
-            historicPermission: historicPermission);
+            historicPermission: historicPermission, walkingBallistaX: ballistaX);
         return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
+    }
+
+    private int LargestWalkingBallistaX(int id, Cost? reserve)
+    {
+        int low = 1;
+        int high = Math.Max(1, _player.Mana.Available);
+        while (low < high)
+        {
+            int candidate = low + ((high - low + 1) / 2);
+            Cost cost = _player.CostToPay(id, out int tax, out _, candidate);
+            if (_player.Mana.Pay(cost, tax, spend: false, reserve: reserve))
+            {
+                low = candidate;
+            }
+            else
+            {
+                high = candidate - 1;
+            }
+        }
+
+        return low;
     }
 
     private static GoldfishCastResult CastProgress(bool progressed) =>

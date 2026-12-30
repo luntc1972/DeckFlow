@@ -114,7 +114,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             return false;
         }
 
-        if (player.Driver is TableGame.Seat seat && seat.TryRepeatableUntapFinish())
+        if (player.Driver is TableGame.Seat seat && (seat.TryWalkingBallistaFinish() || seat.TryRepeatableUntapFinish()))
         {
             _lastAttempt = player.Driver.Turn;
             return true;
