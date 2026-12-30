@@ -21,6 +21,7 @@ internal sealed class GoldfishDeckFacts
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         HasSkirgeMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SkirgeDiscardMana));
+        HasBogWitchMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.BogWitchDiscardMana));
         HasDiscardEvents = Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
         HasAnyTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.AnyTokenMade));
@@ -87,6 +88,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasAnyTokenEvents { get; }
     internal bool HasDiscardEvents { get; }
     internal bool HasSkirgeMana { get; }
+    internal bool HasBogWitchMana { get; }
     internal bool HasOpponentCastEvents { get; }
 
     internal bool HasOpponentDrawEvents { get; }

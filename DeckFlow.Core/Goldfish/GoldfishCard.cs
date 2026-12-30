@@ -509,6 +509,9 @@ public sealed record GoldfishCard
 
         /// <summary>Discard a card before casting to add one black mana.</summary>
         SkirgeDiscardMana,
+
+        /// <summary>Pay black mana, tap, and discard a card to add three black mana.</summary>
+        BogWitchDiscardMana,
     }
 
     /// <summary>When an effect applies.</summary>

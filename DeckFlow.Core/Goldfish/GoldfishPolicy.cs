@@ -185,10 +185,10 @@ internal sealed class GoldfishPolicy
     {
         bool requiresProgress = Driver.RequiresCastProgress;
         int cardsTaken = _player.CardsTakenFromOrigin;
-        int skirgeActivations = _player.SkirgeActivations;
+        int discardManaActivations = _player.DiscardManaActivations;
         if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && _combos.TryWin())
         {
-            if (!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken || _player.SkirgeActivations != skirgeActivations)
+            if (!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken || _player.DiscardManaActivations != discardManaActivations)
             {
                 return GoldfishCastResult.Progress;
             }
@@ -214,8 +214,8 @@ internal sealed class GoldfishPolicy
             best = FindSpell(available, reserve, useRituals: true, out rituals, exileOnly, convokeOnly, options);
         }
 
-        if (best < 0 && _chooser is null && !exileOnly && !convokeOnly && _player.HasSkirgeMana
-            && TryActivateSkirgeForSpell(reserve))
+        if (best < 0 && _chooser is null && !exileOnly && !convokeOnly && _player.HasDiscardMana
+            && TryActivateDiscardManaForSpell(reserve))
         {
             return GoldfishCastResult.Progress;
         }
@@ -296,7 +296,7 @@ internal sealed class GoldfishPolicy
         return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
     }
 
-    private bool TryActivateSkirgeForSpell(Cost? reserve)
+    private bool TryActivateDiscardManaForSpell(Cost? reserve)
     {
         int best = -1;
         int bestScore = 0;
@@ -317,14 +317,22 @@ internal sealed class GoldfishPolicy
             }
 
             Cost cost = _player.CostToPay(id, out int tax);
-            if (_player.Mana.CanPayAfterSkirge(cost, tax, ReserveForCast(id, card, reserve), id, effectLife: LifeLoss(_player, id)))
+            if (_player.Mana.CanPayAfterDiscardMana(cost, tax, ReserveForCast(id, card, reserve), id, effectLife: LifeLoss(_player, id)))
             {
                 best = id;
                 bestScore = score;
             }
         }
 
-        return best >= 0 && _player.Mana.TryActivateSkirge(best);
+        if (best < 0)
+        {
+            return false;
+        }
+
+        var spell = _player.Card(best);
+        var targetCost = _player.CostToPay(best, out int targetTax);
+        return _player.Mana.TryActivateDiscardManaFor(targetCost, targetTax, ReserveForCast(best, spell, reserve), best,
+            effectLife: LifeLoss(_player, best));
     }
 
     private int LargestWalkingBallistaX(int id, Cost? reserve)

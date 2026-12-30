@@ -268,8 +268,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     pending: pending[..handPieces]);
                 if (rituals is null)
                 {
-                    if (player.Mana.CanPayAfterSkirge(cost, unavailable: tapPieces[..tapCount], pending: pending[..handPieces])
-                        && player.Mana.TryActivateSkirge(pending: pending[..handPieces]))
+                    if (player.Mana.TryActivateDiscardManaFor(cost, unavailable: tapPieces[..tapCount], pending: pending[..handPieces]))
                     {
                         return true;
                     }

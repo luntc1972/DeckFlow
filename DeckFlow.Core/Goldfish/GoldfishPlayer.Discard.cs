@@ -5,17 +5,19 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasDiscardEvents;
 
     internal bool HasSkirgeMana { get; }
-    internal int SkirgeActivations { get; private set; }
+    internal bool HasBogWitchMana { get; }
+    internal bool HasDiscardMana => HasSkirgeMana || HasBogWitchMana;
+    internal int DiscardManaActivations { get; private set; }
 
-    internal bool ActivateSkirgeMana(int id)
+    internal bool ActivateDiscardMana(int id, int amount)
     {
         if (!Hand.Remove(id))
         {
             return false;
         }
 
-        SkirgeActivations++;
-        Mana.Float(new GoldfishCard.Mana(GoldfishCard.ManaColor.Black, 1));
+        DiscardManaActivations++;
+        Mana.Float(new GoldfishCard.Mana(GoldfishCard.ManaColor.Black, amount));
         Driver.CardsDiscarded(this, 1);
         ResolveTriggers();
         return true;

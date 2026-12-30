@@ -77,7 +77,7 @@ public sealed class TableSkirgeFamiliarTests
             Assert.True(player.Mana.CanPayAfterSkirge(black, excluded: 3));
             Assert.Equal(new[] { 3, 6, 7 }, player.Hand);
             Assert.Equal(0, player.Mana.Available);
-            Assert.Equal(0, player.SkirgeActivations);
+            Assert.Equal(0, player.DiscardManaActivations);
         });
     }
 

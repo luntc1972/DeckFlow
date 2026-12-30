@@ -229,9 +229,9 @@ internal static class GoldfishOracle
                 }
             }
 
-            if (timing == Trigger.Continuous && IsSkirgeDiscardMana(cardName, text))
+            if (timing == Trigger.Continuous && DiscardManaEffect(cardName, text) is { } discardMana)
             {
-                effects.Add(new Effect(EffectKind.SkirgeDiscardMana, timing, 1));
+                effects.Add(new Effect(discardMana, timing, 1));
                 indexes.Add(lineIndex);
                 reads.Add(lineIndex, [(0, text.Length)]);
                 continue;
@@ -506,7 +506,7 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (permanent && (HistoricFromTop.IsMatch(ability) || IsSkirgeDiscardMana(cardName, ability)))
+            if (permanent && (HistoricFromTop.IsMatch(ability) || DiscardManaEffect(cardName, ability) is not null))
             {
                 yield return (Trigger.Continuous, ability, charge, lineIndex, false);
                 continue;
@@ -603,9 +603,20 @@ internal static class GoldfishOracle
             : null;
     }
 
-    private static bool IsSkirgeDiscardMana(string cardName, string text) =>
-        cardName.Equals("Skirge Familiar", StringComparison.OrdinalIgnoreCase)
-        && text.TrimEnd('.').Equals("Discard a card: Add {B}", StringComparison.OrdinalIgnoreCase);
+    private static EffectKind? DiscardManaEffect(string cardName, string text)
+    {
+        string ability = text.TrimEnd('.');
+        if (cardName.Equals("Skirge Familiar", StringComparison.OrdinalIgnoreCase)
+            && ability.Equals("Discard a card: Add {B}", StringComparison.OrdinalIgnoreCase))
+        {
+            return EffectKind.SkirgeDiscardMana;
+        }
+
+        return cardName.Equals("Bog Witch", StringComparison.OrdinalIgnoreCase)
+            && ability.Equals("{B}, {T}, Discard a card: Add {B}{B}{B}", StringComparison.OrdinalIgnoreCase)
+            ? EffectKind.BogWitchDiscardMana
+            : null;
+    }
 
     private static bool IsForeshadowActivation(string cardName, string text) =>
         cardName.Equals("Ominous Seas", StringComparison.OrdinalIgnoreCase) && ForeshadowActivation.IsMatch(text);
