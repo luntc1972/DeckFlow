@@ -40,7 +40,7 @@ internal sealed class GoldfishDeckFacts
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
-            || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo
+            || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo or EffectKind.RalCoinFlip
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));
         HasAdditionalLands = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));

@@ -10,4 +10,5 @@ internal sealed record GoldfishScript
     internal Func<int, double>? RivalRoll { get; init; }
     internal int? RivalWinTurn { get; init; }
     internal Func<double>? CombatRoll { get; init; }
+    internal Func<bool>? CoinFlip { get; init; }
 }

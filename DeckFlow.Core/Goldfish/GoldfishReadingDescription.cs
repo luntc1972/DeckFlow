@@ -66,6 +66,7 @@ public static class GoldfishReadingDescription
         EffectKind.NoncreatureTokenPump => "this creature gets +1/+1 for each noncreature token you control",
         EffectKind.BogWitchDiscardMana => "you can pay one black mana, tap, and discard a card to add three black mana",
         EffectKind.SkirgeDiscardMana => "you can discard a card to add one black mana",
+        EffectKind.RalCoinFlip => "on your turn, flip a coin to return Ral transformed or take one damage",
         EffectKind.OpponentsDiscard => "each opponent discards a card",
         EffectKind.MarthaClueEvasion => "Martha and up to one other target creature can't be blocked this turn",
         EffectKind.BelladonnaTokenEntry => "the first three token entries each turn gain 1 life, draw a card, then give each of your creatures a +1/+1 counter",

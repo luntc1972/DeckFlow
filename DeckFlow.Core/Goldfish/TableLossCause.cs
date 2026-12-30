@@ -23,4 +23,7 @@ public enum TableLossCause
 
     /// <summary>An opponent completed a winning combo.</summary>
     Combo,
+
+    /// <summary>The seat took lethal damage from its own source.</summary>
+    SelfDamage,
 }

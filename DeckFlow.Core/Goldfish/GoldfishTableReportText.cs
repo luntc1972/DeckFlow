@@ -153,6 +153,7 @@ public static class GoldfishTableReportText
         {
             TableLossCause.CommanderDamage => "commander damage",
             TableLossCause.OwnLifePayment => "own life payment",
+            TableLossCause.SelfDamage => "damage from own source",
             TableLossCause.EmptyLibrary => "empty library",
             _ => loss.Cause.ToString().ToLowerInvariant(),
         };

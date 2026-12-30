@@ -218,6 +218,12 @@ internal static class GoldfishEffects
             case EffectKind.Blood:
                 player.MakeTokens(GoldfishTokenType.Blood, amount);
                 break;
+            case EffectKind.RalCoinFlip:
+                if (source is not null)
+                {
+                    player.ResolveRalFlip(source);
+                }
+                break;
             case EffectKind.Proliferate:
                 player.Proliferate();
                 break;

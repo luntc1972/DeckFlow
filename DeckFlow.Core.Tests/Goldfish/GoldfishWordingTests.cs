@@ -668,7 +668,8 @@ public sealed class GoldfishWordingTests
                 {
                     Name = "Ral, Leyline Prodigy",
                     TypeLine = "Legendary Planeswalker",
-                    OracleText = "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.",
+                    OracleText = "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.\n"
+                        + "+1: Until your next turn, instant and sorcery spells you cast cost {1} less to cast.",
                 },
             ],
         }).Library, card => card.Name == ralName);

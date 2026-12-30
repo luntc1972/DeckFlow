@@ -403,6 +403,7 @@ internal sealed partial class GoldfishPlayer
         Policy.StartTurn();
         AfterCombat = false;
         _lastTurn = Driver.Turn;
+        _ralInstantSorceryCasts = 0;
         foreach (Permanent permanent in Board)
         {
             permanent.Tapped = false;
@@ -692,9 +693,14 @@ internal sealed partial class GoldfishPlayer
             _warpedExile?.Remove(id);
         }
 
-        Driver.SpellCast();
         CardType types = card.Types;
         bool instantOrSorcery = card.IsInstantOrSorcerySpell;
+        if (instantOrSorcery && _inOwnTurn)
+        {
+            _ralInstantSorceryCasts++;
+        }
+
+        Driver.SpellCast();
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast

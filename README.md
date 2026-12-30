@@ -150,7 +150,7 @@ The table models Dovin's Veto as uncounterable, gives the countered spell's cont
 
 Niv-Mizzet, Ghost Counsel can tap to drain each opponent for one and gain one life when eligible to activate. Its controller can spend a life-gain event on that many cards when the resulting life total stays positive and the library has enough cards.
 
-Ral, Monsoon Mage and Archmage of Runes reduce the generic cost of each instant and sorcery by one while they are on the battlefield. Archmage also draws a card for each instant or sorcery you cast, including a cast that is countered. Planeswalkers with known printed loyalty enter with that many loyalty counters, and proliferate adds one to existing loyalty. Ral's coin-flip and planeswalker abilities remain unread.
+Ral, Monsoon Mage and Archmage of Runes reduce the generic cost of each instant and sorcery by one while they are on the battlefield. Archmage also draws a card for each instant or sorcery you cast, including a cast that is countered. Planeswalkers with known printed loyalty enter with that many loyalty counters, and proliferate adds one to existing loyalty. Ral flips on actual instant and sorcery casts during his turn. On a win, the pilot returns him as Ral, Leyline Prodigy with two loyalty plus the number of eligible spells already cast that turn. His loyalty activations remain unread.
 
 The Third Doctor counts your current noncreature tokens for its power and toughness, including tapped tokens. Tokens animated as creatures stop contributing while animated. Its pilot chooses Treasure on entry by default, Food when low on life with mana available, or a Clue when out of cards in hand with mana available.
 

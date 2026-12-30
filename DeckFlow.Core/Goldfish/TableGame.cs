@@ -115,6 +115,9 @@ internal sealed partial class TableGame
 
         int? IGoldfishDriver.DiscardDamageTarget() => _game.OpponentWithHighestThreat(this)?.Position;
 
+        void IGoldfishDriver.DamageSelf(int amount) =>
+            _game.ChangeLife([new LifeChange(Position, -amount, Position, TableLossCause.SelfDamage)]);
+
         void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, Player.MillComboSource,
             byCombo: Player.MillComboSource is not null);
         void IGoldfishDriver.MillAltarOpponents(int count) => _game.MillAltarOpponents(this, count);

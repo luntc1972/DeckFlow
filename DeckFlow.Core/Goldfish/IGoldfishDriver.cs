@@ -20,6 +20,7 @@ internal interface IGoldfishDriver
     int? DiscardDamageTarget() => null;
 
     void ChangeLife(double amount, bool checkForLoss);
+    void DamageSelf(int amount) => ChangeLife(-amount, checkForLoss: true);
     int? DrainOpponents(bool singleTarget, int amount, int? casterPosition);
     void ProliferatePoison();
     void Attack(GoldfishPlayer.Permanent[] attackers);

@@ -112,6 +112,7 @@ public sealed record GoldfishCard
     internal int? TrampleCharge { get; init; }
 
     internal GoldfishCard? CasalBackFace { get; init; }
+    internal GoldfishCard? RalBackFace { get; init; }
 
     /// <summary>Whether the creature has haste.</summary>
     public bool HasHaste { get; init; }
@@ -535,6 +536,9 @@ public sealed record GoldfishCard
 
         /// <summary>Prevents destruction from combat damage.</summary>
         CombatIndestructible,
+
+        /// <summary>Ral flips a coin on an instant or sorcery cast during his controller's turn.</summary>
+        RalCoinFlip,
     }
 
     /// <summary>When an effect applies.</summary>

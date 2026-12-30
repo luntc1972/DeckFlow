@@ -115,6 +115,7 @@ public static partial class GoldfishCardProfiler
             out IReadOnlyList<int> effectLineIndexes, out var reads);
         GoldfishCounterEngineCards.Read(fact.Name, types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads);
         GoldfishWinota.Read(fact.Name, creature, frontLines, ref effects, ref effectLineIndexes, reads);
+        bool hasRalReturn = GoldfishRal.Read(card, frontLines, ref effects, ref effectLineIndexes, reads);
         if (search is not null || toBattlefield + toHand > 0)
         {
             if (!reads.TryGetValue(searchLine, out var spans))
@@ -304,9 +305,15 @@ public static partial class GoldfishCardProfiler
             lines = lines.Select(GoldfishCasal.ReadLine);
         }
 
+        if (hasRalReturn)
+        {
+            lines = lines.Select(GoldfishRal.ReadLoyaltyLine);
+        }
+
         profile = profile with
         {
             CasalBackFace = casalBackFace,
+            RalBackFace = hasRalReturn ? GoldfishRal.BackFace(card, profile) : null,
             Lines = Array.AsReadOnly(lines.ToArray()),
             WithoutNewRemoval = linesWithoutNewRemoval is null ? null : (
                 TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost),
