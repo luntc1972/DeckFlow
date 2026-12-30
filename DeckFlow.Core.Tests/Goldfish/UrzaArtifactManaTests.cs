@@ -69,6 +69,39 @@ public sealed class UrzaArtifactManaTests
         });
     }
 
+    /// <summary>Jaheira and Urza share one token tap, and a Treasure is sacrificed only when needed for its color.</summary>
+    [Theory]
+    [InlineData(false, ManaColor.Green, true)]
+    [InlineData(false, ManaColor.Blue, true)]
+    [InlineData(true, ManaColor.Blue, true)]
+    [InlineData(true, ManaColor.Red, false)]
+    public void Pay_JaheiraAndUrza_ShareOnePhysicalTokenSource(bool treasure, ManaColor color, bool stays)
+    {
+        GoldfishTokenType type = treasure ? GoldfishTokenType.Treasure : GoldfishTokenType.Clue;
+        TableGame game = Setup(GoldfishJaheiraTests.Jaheira);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            GoldfishPlayer player = active.Player;
+            player.Resolve(1);
+            player.Resolve(2);
+            player.MakeTokens(type, 1);
+
+            Assert.False(player.Mana.Pay(Colors(ManaColor.Blue, ManaColor.Green), spend: false));
+            Assert.True(player.Mana.Pay(Colors(color)));
+            Assert.Equal(stays ? 1 : 0, player.ResourceTokenCount(type));
+            Assert.False(player.Mana.Pay(Colors(ManaColor.Green), spend: false));
+            if (stays)
+            {
+                Assert.True(Assert.Single(player.Board, piece => piece.ResourceToken == type).Tapped);
+            }
+        });
+    }
+
     private static Cost Colors(params ManaColor[] colors) => new()
     {
         Symbols = colors.Select(color => new Symbol(color, 0)).ToArray(),

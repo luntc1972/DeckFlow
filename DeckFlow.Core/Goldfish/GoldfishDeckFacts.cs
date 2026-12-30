@@ -17,7 +17,8 @@ internal sealed class GoldfishDeckFacts
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
         HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure));
         HasArtifactBlueMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactBlueMana));
-        TracksArtifactTokens = HasArtifactTokenReplacement || HasArtifactBlueMana || Cards.Any(card => card.Effects.Any(effect =>
+        HasTokenGreenMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana));
+        TracksArtifactTokens = HasArtifactTokenReplacement || HasArtifactBlueMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         HasSkirgeMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SkirgeDiscardMana));
@@ -98,6 +99,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasTokenBatchEvents { get; }
     internal bool HasHistoricCastEvents { get; }
     internal bool HasAltarEntryEvents { get; }
+    internal bool HasTokenGreenMana { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> TableComboAttempts { get; }

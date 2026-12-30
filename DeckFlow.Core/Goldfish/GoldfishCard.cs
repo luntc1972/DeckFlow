@@ -512,6 +512,9 @@ public sealed record GoldfishCard
 
         /// <summary>Pay black mana, tap, and discard a card to add three black mana.</summary>
         BogWitchDiscardMana,
+
+        /// <summary>Allow controlled tokens to tap for one green mana.</summary>
+        TokenGreenMana,
     }
 
     /// <summary>When an effect applies.</summary>

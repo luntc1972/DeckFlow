@@ -29,10 +29,7 @@ public sealed class TableBillLonisTests
             Toughness = "3",
         }).Library, card => card.Name == "Academy Manufactor");
 
-    private static readonly GoldfishCard Jaheira = Body("Jaheira, Friend of the Forest", 2, 3) with
-    {
-        OracleText = "Tokens you control have \"{T}: Add {G}.\"\nChoose a Background (You can have a Background as a second commander.)",
-    };
+    private static GoldfishCard Jaheira => GoldfishJaheiraTests.Jaheira;
 
     private static readonly GoldfishCard Ballista = Body("Walking Ballista", 0, 0) with
     {
@@ -88,6 +85,8 @@ public sealed class TableBillLonisTests
             Assert.Equal(wins ? 35 : 0, active.Player.TokenCount(GoldfishTokenType.Clue));
             Assert.Equal(wins && manufactor ? 35 : 0, active.Player.TokenCount(GoldfishTokenType.Food));
             Assert.Equal(wins && manufactor ? 25 : 0, active.Player.TokenCount(GoldfishTokenType.Treasure));
+            Assert.Equal(wins && !manufactor ? 10 : 0, active.Player.Board.Count(piece =>
+                piece.ResourceToken == GoldfishTokenType.Clue && piece.Tapped));
         });
     }
 

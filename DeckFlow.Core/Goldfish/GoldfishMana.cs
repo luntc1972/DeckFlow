@@ -76,32 +76,28 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             _paidWithLegendaryMana = false;
         }
 
-        Refresh(unavailable);
-        if (untappedOnly)
+        if (effectLife > 0 && player.Driver.Life <= effectLife)
         {
-            _sources.AsSpan(0, _floating.Count).Clear();
-        }
-
-        int manaSources = _sourceCount;
-        if (convoke)
-        {
-            foreach (var creature in player.Board)
-            {
-                if (creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.Ready(creature))
-                    && !unavailable.Contains(creature.Id) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
-                {
-                    ManaColor colors = creature.Card.CreatureColors;
-                    Add(new Mana(colors == ManaColor.None ? GenericConvoke : colors, 1), creature);
-                }
-            }
+            return false;
         }
 
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
-        if ((effectLife > 0 && player.Driver.Life <= effectLife)
-            || !CanPayWithUrzaOption(cost, tax, reserve, life, manaSources,
-                persistentReserve && player.Driver.KeepsReserveUntapped))
+        bool keepsReserveUntapped = persistentReserve && player.Driver.KeepsReserveUntapped;
+        bool tapTreasures = CanTapTokenMana && Treasure > 0;
+        int manaSources = PreparePayment(unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures);
+        if (!CanPayWithUrzaOption(cost, tax, reserve, life, manaSources, keepsReserveUntapped))
         {
-            return false;
+            if (!tapTreasures)
+            {
+                return false;
+            }
+
+            // Try the printed Treasure ability when preserving all Treasures could not fund the payment.
+            manaSources = PreparePayment(unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures: false);
+            if (!CanPayWithUrzaOption(cost, tax, reserve, life, manaSources, keepsReserveUntapped))
+            {
+                return false;
+            }
         }
 
         if (!spend)
@@ -170,6 +166,31 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             player.TreasurePaymentCommitted(treasureSpent);
         }
         return true;
+    }
+
+    private int PreparePayment(ReadOnlySpan<int> unavailable, bool convoke, bool untappedOnly, bool allowReadyConvoke, bool tapTreasures)
+    {
+        Refresh(unavailable, tapTreasures);
+        if (untappedOnly)
+        {
+            _sources.AsSpan(0, _floating.Count).Clear();
+        }
+
+        int manaSources = _sourceCount;
+        if (convoke)
+        {
+            foreach (var creature in player.Board)
+            {
+                if (creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.Ready(creature))
+                    && !unavailable.Contains(creature.Id) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
+                {
+                    ManaColor colors = creature.Card.CreatureColors;
+                    Add(new Mana(colors == ManaColor.None ? GenericConvoke : colors, 1), creature);
+                }
+            }
+        }
+
+        return manaSources;
     }
 
     internal bool CanPayAfterSkirge(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
@@ -537,7 +558,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         };
     }
 
-    private void Refresh(ReadOnlySpan<int> unavailable = default)
+    internal bool CanTapTokenMana => player.HasTokenGreenMana && player.Board.Exists(source =>
+        !source.Removed && source.Card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana && source.IsActive(effect)));
+
+    private void Refresh(ReadOnlySpan<int> unavailable = default, bool tapTreasures = false)
     {
         _sourceCount = 0;
         _usesConditionalMana = false;
@@ -547,12 +571,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             Add(mana);
         }
 
-        Add(new Mana(AnyColor, Treasure));
+        Add(new Mana(AnyColor, tapTreasures ? 0 : Treasure));
         bool canTapLegendary = CanTapLegendaryCreature;
         bool canTapArtifact = player.HasArtifactBlueMana && player.Board.Exists(source => source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.ArtifactBlueMana && source.IsActive(effect)));
         int? artifacts = null;
         ManaColor? legendary = null;
+        bool canTapTokens = CanTapTokenMana;
         foreach (var permanent in player.Board)
         {
             if (permanent.Tapped || unavailable.Contains(permanent.Id))
@@ -567,6 +592,12 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 ManaCondition.Metalcraft => (artifacts ??= player.ArtifactCount) >= 3 ? card.PermanentMana : default,
                 _ => permanent.Land ? card.LandMana : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana,
             };
+            if (canTapTokens && permanent.Id == -1 && mana.Amount == 0
+                && (tapTreasures || permanent.ResourceToken != GoldfishTokenType.Treasure))
+            {
+                mana = new Mana(ManaColor.Green, 1);
+            }
+
             if (canTapLegendary && permanent.Creature && card.IsLegendary && card.SacrificeMana.Amount == 0
                 && (mana.Amount <= 1 || !player.Ready(permanent)))
             {
@@ -575,7 +606,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             else
             {
                 bool nativeReady = mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent);
-                if (canTapArtifact && permanent.Artifact && (permanent.ResourceToken != GoldfishTokenType.Treasure || !player.Ready(permanent)))
+                bool inTreasurePool = permanent.ResourceToken == GoldfishTokenType.Treasure && !tapTreasures && player.Ready(permanent);
+                if (canTapArtifact && permanent.Artifact && !inTreasurePool)
                 {
                     Mana available = !nativeReady ? UrzaMana
                         : mana.Amount == 1 && !SacrificesForMana(permanent) && !mana.LegendaryColorChoice

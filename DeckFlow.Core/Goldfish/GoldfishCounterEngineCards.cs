@@ -14,6 +14,8 @@ internal static class GoldfishCounterEngineCards
     private const string ExtruderName = "Extruder";
     private const string ExtruderEcho = "Echo {4}";
     private const string ExtruderSacrifice = "Sacrifice an artifact: Put a +1/+1 counter on target creature.";
+    private const string JaheiraName = "Jaheira, Friend of the Forest";
+    private const string JaheiraMana = "Tokens you control have \"{T}: Add {G}.\"";
     private const string LonisName = "Lonis, Genetics Expert";
     private const string LonisInvestigate = "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.";
     private const string LonisClue = "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.";
@@ -22,8 +24,8 @@ internal static class GoldfishCounterEngineCards
         @"(?:^|\n|,\s*)(?:shroud|protection from)\b|can't be the target of spells or abilities",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal static void Read(string cardName, CardType types, string[] lines, ref IReadOnlyList<Effect> effects,
-        ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
+    internal static void Read(string cardName, CardType types, string[] lines, string rawOracle,
+        ref IReadOnlyList<Effect> effects, ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
         if (cardName == AltarName && types.HasFlag(CardType.Artifact))
         {
@@ -50,6 +52,16 @@ internal static class GoldfishCounterEngineCards
         else if (cardName == LonisName)
         {
             ReadLonis(lines, ref effects, ref effectLines, reads);
+        }
+        else if (cardName == JaheiraName && rawOracle.Split('\n', StringSplitOptions.TrimEntries).Contains(JaheiraMana, StringComparer.Ordinal))
+        {
+            int mana = Array.IndexOf(lines, "Tokens you control have");
+            if (mana >= 0)
+            {
+                effects = [.. effects, new Effect(EffectKind.TokenGreenMana, Trigger.Continuous, 1)];
+                effectLines = [.. effectLines.Union([mana]).Order()];
+                reads[mana] = [(0, lines[mana].Length)];
+            }
         }
         else if (cardName == ExtruderName && types.HasFlag(CardType.Artifact))
         {

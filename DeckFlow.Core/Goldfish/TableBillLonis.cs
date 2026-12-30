@@ -90,6 +90,7 @@ internal sealed partial class TableGame
             return true;
         }
 
+        bool nativeJaheira = !manufactor && fuel.Card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana);
         using var altarMill = player.ReplayAltarMill(mill);
         for (int round = 0; round < rounds; round++)
         {
@@ -98,9 +99,11 @@ internal sealed partial class TableGame
                 player.SetTokenCount(GoldfishTokenType.Treasure, player.TokenCount(GoldfishTokenType.Treasure) - BillManaCost);
                 player.TreasurePaymentCommitted(BillManaCost);
             }
+            else if (round > 0 && nativeJaheira && !TapFreshBillClues(player))
+            {
+                break;
+            }
 
-            // Jaheira taps five fresh noncreature Clues each repeat. They stay on the board
-            // and the fresh-token funding is internal to this loop.
             int made = lonis.PowerCounters;
             foreach (Permanent creature in player.Board)
             {
@@ -136,6 +139,37 @@ internal sealed partial class TableGame
             && FindBallistaShots(caster, converter, shots, out int count, out int required, modeledReplacement: replacement))
         {
             ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
+        }
+
+        return true;
+    }
+
+    private static bool TapFreshBillClues(GoldfishPlayer player)
+    {
+        if (!player.Mana.CanTapTokenMana)
+        {
+            return false;
+        }
+
+        var clues = new List<Permanent>(BillManaCost);
+        // The last activation created at least five fresh noncreature Clues.
+        for (int index = player.Board.Count - 1; index >= 0 && clues.Count < BillManaCost; index--)
+        {
+            Permanent token = player.Board[index];
+            if (token.ResourceToken == GoldfishTokenType.Clue && !token.Tapped && !token.Creature && !token.Removed)
+            {
+                clues.Add(token);
+            }
+        }
+
+        if (clues.Count != BillManaCost)
+        {
+            return false;
+        }
+
+        foreach (Permanent clue in clues)
+        {
+            player.Tap(clue);
         }
 
         return true;
