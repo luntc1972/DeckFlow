@@ -1,6 +1,7 @@
 using System.Text;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using Microsoft.Extensions.Logging;
 
 namespace DeckFlow.Studio.Services.Agent;
 
@@ -8,7 +9,8 @@ namespace DeckFlow.Studio.Services.Agent;
 internal sealed class AgentProposalService(
     AgentProposalDecisionGuard guard,
     IAgentCliRunner runner,
-    AgentCliFailureRecorder failureRecorder) : IAgentProposalService, IAgentOperationSupport
+    AgentCliFailureRecorder failureRecorder,
+    ILogger<AgentProposalService> logger) : IAgentProposalService, IAgentOperationSupport
 {
     internal const string UnconfirmedDecisionMessage =
         "Studio could not confirm the result. Load the run again to see whether the decision was stored.";
@@ -71,6 +73,8 @@ internal sealed class AgentProposalService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            logger.LogWarning("Proposal {Command} failed for run {RunId} with exception type {ExceptionType}.",
+                invocation.ExpectedCommand, runId, exception.GetType().Name);
             return AgentWorkbenchResult.ExecutionFailure(operationId, UnconfirmedDecisionMessage);
         }
 

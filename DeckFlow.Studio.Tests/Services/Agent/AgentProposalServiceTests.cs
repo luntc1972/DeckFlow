@@ -379,6 +379,59 @@ public sealed class AgentProposalServiceTests
         });
     }
 
+    /// <summary>Logs the apply command, run ID, and exception type without exposing the exception.</summary>
+    [Fact]
+    public async Task ApplyAsync_RunnerThrows_LogsRunCommandAndExceptionTypeWithoutException()
+    {
+        using var test = new DecisionFixture();
+        const string marker = "Private apply runner failure details";
+        test.Runner.Enqueue(Task.FromException<AgentCliRunResult>(new IOException(marker)));
+
+        var result = await test.Decide(accept: true).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Equal(AgentProposalService.UnconfirmedDecisionMessage, result.Message);
+        var warning = Assert.Single(test.Log.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains(test.Run.RunGuid.ToString(), warning.Message);
+        Assert.Contains("Proposal apply", warning.Message);
+        Assert.Contains(nameof(IOException), warning.Message);
+        Assert.Null(warning.Exception);
+        Assert.DoesNotContain(marker, warning.Message);
+    }
+
+    /// <summary>Logs the reject command when the runner throws.</summary>
+    [Fact]
+    public async Task RejectAsync_RunnerThrows_LogsRejectCommand()
+    {
+        using var test = new DecisionFixture();
+        const string marker = "Private reject runner failure details";
+        test.Runner.Enqueue(Task.FromException<AgentCliRunResult>(new IOException(marker)));
+
+        var result = await test.Decide(accept: false, reason: Rationale).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.ExecutionFailure, result.Outcome);
+        Assert.Equal(AgentProposalService.UnconfirmedDecisionMessage, result.Message);
+        var warning = Assert.Single(test.Log.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains(test.Run.RunGuid.ToString(), warning.Message);
+        Assert.Contains("Proposal reject", warning.Message);
+        Assert.Contains(nameof(IOException), warning.Message);
+        Assert.Null(warning.Exception);
+        Assert.DoesNotContain(marker, warning.Message);
+    }
+
+    /// <summary>Propagates runner cancellation with an uncancelled caller token without logging a warning.</summary>
+    [Fact]
+    public async Task ApplyAsync_RunnerThrowsOperationCanceled_IsCancellationNotUnconfirmed()
+    {
+        using var test = new DecisionFixture();
+        test.Runner.Enqueue(Task.FromException<AgentCliRunResult>(new OperationCanceledException()));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            test.Decide(accept: true, cancellationToken: CancellationToken.None).WaitAsync(TestTimeout));
+
+        Assert.DoesNotContain(test.Log.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
     /// <summary>Refuses a non-owner apply decision without invoking the CLI.</summary>
     [Fact]
     public async Task ApplyAsync_NonOwnerCaller_ReturnsMalformedInputAndStartsNoProcess()
@@ -590,7 +643,7 @@ public sealed class AgentProposalServiceTests
             var recorder = new AgentCliFailureRecorder(host, new AgentCliFailureLog(_loggerFactory.CreateLogger<AgentCliFailureLog>()), Journal);
             Clock = new FakeSuppressionTimeProvider(Run.Initial.CreatedAt);
             var guard = new AgentProposalDecisionGuard(AgentProposalDecisionGuardTests.CreateReader(Run), InFlight, Clock);
-            Service = new(guard, new MutationRunner(Runner), recorder);
+            Service = new(guard, new MutationRunner(Runner), recorder, _loggerFactory.CreateLogger<AgentProposalService>());
         }
 
         internal AgentRunReaderFixture Run { get; }
