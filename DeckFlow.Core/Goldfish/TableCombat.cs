@@ -8,8 +8,10 @@ internal static class TableCombat
 {
     private readonly record struct Fighter(Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic, bool Lifelink, bool Flying)
     {
-        internal int LifeDamage => Infect ? 0 : Power;
-        internal int Poison => Power == 0 ? 0 : Toxic + (Infect ? Power : 0);
+        internal int LifeDamage(int damage) => Infect ? 0 : damage;
+        internal int Poison(int damage) => damage == 0 ? 0 : Toxic + (Infect ? damage : 0);
+        internal int DamageToBlocker(Fighter blocker) =>
+            Permanent.HasTrample ? Math.Min(Power, Math.Max(0, blocker.Toughness)) : Power;
     }
 
     internal static void Attack(TableGame game, Seat attacker, Permanent[] ready)
@@ -166,7 +168,7 @@ internal static class TableCombat
         GoldfishCard defending = blocker.Permanent.Card;
         return attacker.Flying
             ? !attacking.HasOtherEvasion && (blocker.Flying || defending.HasReach)
-            : !attacking.IsEvasive;
+            : !attacking.IsEvasive || (attacking.TrampleCharge.HasValue && !attacking.HasOtherEvasion);
     }
 
     private static int PriorDamage(Seat attacker, Seat defender, Fighter fighter) =>
@@ -183,18 +185,23 @@ internal static class TableCombat
         for (int i = 0; i < attackers.Length; i++)
         {
             Fighter fighter = attackers[i];
-            if (blocks[i] < 0)
+            int playerDamage = fighter.Power;
+            if (blocks[i] >= 0)
             {
-                life += fighter.LifeDamage;
-                poison += fighter.Poison;
-                if (IsCommander(attacker, fighter) && PriorDamage(attacker, defender, fighter) + fighter.Power >= PodRules.CommanderDamage)
+                Fighter blocker = blockers[blocks[i]];
+                playerDamage -= fighter.DamageToBlocker(blocker);
+                if (blocker.Lifelink)
                 {
-                    return true;
+                    lifeGain += blocker.Power;
                 }
             }
-            else if (blockers[blocks[i]].Lifelink)
+
+            life += fighter.LifeDamage(playerDamage);
+            poison += fighter.Poison(playerDamage);
+            if (playerDamage > 0 && IsCommander(attacker, fighter)
+                && PriorDamage(attacker, defender, fighter) + playerDamage >= PodRules.CommanderDamage)
             {
-                lifeGain += blockers[blocks[i]].Power;
+                return true;
             }
         }
 
@@ -262,61 +269,71 @@ internal static class TableCombat
                 continue;
             }
 
-            if (fighter.Lifelink)
-            {
-                lifeGain += fighter.Power;
-            }
-
+            int playerDamage = fighter.Power;
             if (blocks[i] >= 0)
             {
                 Fighter blocker = blockers[blocks[i]];
-                if (blocker.Permanent.Removed)
+                if (!blocker.Permanent.Removed)
                 {
-                    continue;
+                    int assigned = fighter.DamageToBlocker(blocker);
+                    playerDamage -= assigned;
+                    if (fighter.Lifelink)
+                    {
+                        lifeGain += assigned;
+                    }
+                    if (blocker.Lifelink)
+                    {
+                        defenderLifeGain += blocker.Power;
+                    }
+
+                    if (ReceiveDamage(defender.Player, fighter, blocker, assigned))
+                    {
+                        (defendingDeaths ??= []).Add(blocker.Permanent);
+                    }
+                    if (ReceiveDamage(attacker.Player, blocker, fighter, blocker.Power))
+                    {
+                        (attackingDeaths ??= []).Add(fighter.Permanent);
+                    }
                 }
 
-                if (blocker.Lifelink)
+                if (!fighter.Permanent.HasTrample)
                 {
-                    defenderLifeGain += blocker.Power;
+                    playerDamage = 0;
                 }
+            }
 
-                if (ReceiveDamage(defender.Player, fighter, blocker))
-                {
-                    (defendingDeaths ??= []).Add(blocker.Permanent);
-                }
-                if (ReceiveDamage(attacker.Player, blocker, fighter))
-                {
-                    (attackingDeaths ??= []).Add(fighter.Permanent);
-                }
+            if (playerDamage <= 0)
+            {
                 continue;
             }
 
-            damage += fighter.LifeDamage;
-            defender.Poison += fighter.Poison;
-            if (fighter.Power > 0)
+            if (fighter.Lifelink)
             {
-                attacker.Player.QueueCombatDamage(fighter.Permanent, fighter.Power);
-                if (IsCommander(attacker, fighter))
-                {
-                    int total = PriorDamage(attacker, defender, fighter) + fighter.Power;
-                    (defender.CommanderDamage ??= new())[(attacker.Position, fighter.Permanent.Id)] = total;
-                    commanderLethal |= total >= PodRules.CommanderDamage;
-                }
+                lifeGain += playerDamage;
+            }
+            damage += fighter.LifeDamage(playerDamage);
+            defender.Poison += fighter.Poison(playerDamage);
+            attacker.Player.QueueCombatDamage(fighter.Permanent, playerDamage);
+            if (IsCommander(attacker, fighter))
+            {
+                int total = PriorDamage(attacker, defender, fighter) + playerDamage;
+                (defender.CommanderDamage ??= new())[(attacker.Position, fighter.Permanent.Id)] = total;
+                commanderLethal |= total >= PodRules.CommanderDamage;
             }
         }
 
         game.ResolveCombat(attacker, defender, damage, lifeGain, defenderLifeGain, commanderLethal, attackingDeaths, defendingDeaths);
     }
 
-    private static bool ReceiveDamage(GoldfishPlayer targetPlayer, Fighter source, Fighter target)
+    private static bool ReceiveDamage(GoldfishPlayer targetPlayer, Fighter source, Fighter target, int damage)
     {
         if (source.Infect)
         {
-            GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -source.Power);
+            GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage);
         }
 
         // Infect can reduce toughness to zero even while the damaged creature is indestructible.
-        return target.Toughness <= 0 || (source.Power >= target.Toughness
+        return target.Toughness <= 0 || (damage >= target.Toughness
             && (source.Infect || !TableProtection.IsActive(targetPlayer, target.Permanent)));
     }
 }

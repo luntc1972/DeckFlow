@@ -6,7 +6,11 @@ internal sealed partial class GoldfishPlayer
 {
     internal sealed class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power, int? ownerTurns = null)
     {
-        internal GoldfishCard Card { get; } = card;
+        private readonly GoldfishCard _frontFace = card;
+        private GoldfishCard? _transformedFace;
+        private int? _startingToughness = card.Toughness;
+
+        internal GoldfishCard Card => _transformedFace ?? _frontFace;
         internal int Id { get; } = id;
         internal int Entered { get; } = turn;
         internal int EnteredOnOwnerTurn { get; } = ownerTurns ?? turn;
@@ -29,9 +33,25 @@ internal sealed partial class GoldfishPlayer
         internal int LastHistoricCastTurn { get; set; } = -1;
         internal int LastHistoricPlayTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
-        internal int? BaseToughness { get; init; } = card.Toughness;
+        internal int? BaseToughness
+        {
+            get => _transformedFace?.Toughness ?? _startingToughness;
+            init => _startingToughness = value;
+        }
         internal int StartingPower { get; } = power;
         internal int TemporaryToughness { get; set; }
+        internal bool TemporaryTrample { get; set; }
+
+        internal bool HasTrample => TemporaryTrample || (Card.TrampleCharge is int charge && Charge >= charge);
+
+        internal void SetFace(GoldfishCard? face)
+        {
+            if (_transformedFace != face)
+            {
+                Power += (face ?? _frontFace).Power - Card.Power;
+                _transformedFace = face;
+            }
+        }
         internal int ToughnessAdjustment { get; set; }
         internal bool LeavesAtEndOfTurn { get; init; }
         internal bool LeavesAfterCombat { get; init; }
@@ -347,6 +367,7 @@ internal sealed partial class GoldfishPlayer
         foreach (Permanent permanent in Board)
         {
             permanent.Tapped = false;
+            permanent.SetFace(null);
         }
 
         Fire(Trigger.TurnStart);
@@ -452,6 +473,7 @@ internal sealed partial class GoldfishPlayer
                 permanent.TemporaryPower = 0;
                 permanent.TemporaryToughness = 0;
                 permanent.AnimatedBasePower = null;
+                permanent.TemporaryTrample = false;
             }
         }
     }

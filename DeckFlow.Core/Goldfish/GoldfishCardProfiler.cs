@@ -37,7 +37,7 @@ public static partial class GoldfishCardProfiler
     private static readonly Regex Unblockable = Pattern(
         @"(?:^|\n)this creature can['’]t be blocked\.");
     private static readonly Regex OtherEvasion = Pattern(
-        @"\b(?:menace|trample|shadow|fear|intimidate|skulk|horsemanship)\b");
+        @"\b(?:menace|shadow|fear|intimidate|skulk|horsemanship)\b");
 
     /// <summary>Profiles the deck and expands library and commander quantities.</summary>
     /// <param name="entries">Deck entries. An unresolved card has a name and no type data.</param>
@@ -185,6 +185,7 @@ public static partial class GoldfishCardProfiler
         bool removalSpell = types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery);
         bool flying = (creature || spacecraft) && HasWord(keywordLines, "Flying");
         bool otherEvasion = (creature || spacecraft) && (OtherEvasion.IsMatch(keywordLines) || Unblockable.IsMatch(text));
+        int? trampleCharge = creature || spacecraft ? TrampleCharge(text, spacecraft) : null;
         var profile = new GoldfishCard
         {
             Name = fact.Name,
@@ -238,7 +239,8 @@ public static partial class GoldfishCardProfiler
             TapCounterBonus = permanent && ReadsTapCounterBonus(text, fact.Name) ? 1 : 0,
             FreeWithCommander = FreeWithCommander.IsMatch(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
-            IsEvasive = flying || otherEvasion,
+            IsEvasive = flying || otherEvasion || trampleCharge.HasValue,
+            TrampleCharge = trampleCharge,
             HasFlying = flying,
             HasReach = (creature || spacecraft) && HasWord(keywordLines, "Reach"),
             HasOtherEvasion = otherEvasion,
@@ -275,8 +277,15 @@ public static partial class GoldfishCardProfiler
             }));
         }
 
+        GoldfishCard? casalBackFace = GoldfishCasal.BackFace(card, profile);
+        if (casalBackFace is not null)
+        {
+            lines = lines.Select(GoldfishCasal.ReadLine);
+        }
+
         profile = profile with
         {
+            CasalBackFace = casalBackFace,
             Lines = Array.AsReadOnly(lines.ToArray()),
             WithoutNewRemoval = linesWithoutNewRemoval is null ? null : (
                 TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost),
@@ -291,6 +300,28 @@ public static partial class GoldfishCardProfiler
                 land is not null && isLand, newAnswers: (newCounterspell, newRemoval))
                 with
             { MinimumCharge = minimumCharge };
+    }
+
+    private static int? TrampleCharge(string text, bool spacecraft)
+    {
+        int? minimum = null;
+        int charge = 0;
+        foreach (string rawLine in text.Split('\n'))
+        {
+            string line = rawLine.Trim();
+            if (spacecraft && GoldfishStation.TryTier(line, out int tier, out string ability))
+            {
+                charge = tier;
+                line = ability;
+            }
+
+            if (line.TrimEnd('.').Split(',').Any(keyword => keyword.Trim().Equals("trample", StringComparison.OrdinalIgnoreCase)))
+            {
+                minimum = minimum is not int previous ? charge : Math.Min(previous, charge);
+            }
+        }
+
+        return minimum;
     }
 
     private static Cost? FirstPayableCost(string text, Regex pattern) =>

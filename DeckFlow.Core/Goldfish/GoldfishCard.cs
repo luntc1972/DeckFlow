@@ -103,6 +103,10 @@ public sealed record GoldfishCard
     // Keep the existing table approximation for evasion other than flying.
     internal bool HasOtherEvasion { get; init; }
 
+    internal int? TrampleCharge { get; init; }
+
+    internal GoldfishCard? CasalBackFace { get; init; }
+
     /// <summary>Whether the creature has haste.</summary>
     public bool HasHaste { get; init; }
 

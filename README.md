@@ -178,6 +178,10 @@ Cyclonic Rift can return one opposing nonland permanent for `{1}{U}`. During its
 own main phase, the table pilot can pay `{6}{U}` to return every opposing nonland
 permanent without targeting when overload offers a stronger bounce. The model uses
 its existing ownership and command-zone choices.
+Casal can pay `{1}{G}` on attack to transform in place, boost other legendary
+creatures for the turn, and return to its front face at upkeep. In table combat,
+trample assigns lethal damage to the modeled single blocker and can carry
+excess damage to the defending player.
 
 Cyberdrive Awakener turns existing noncreature artifacts into 4/4 creatures through end of turn and grants flying to your other artifact creatures while it stays in play.
 Decks with this animation track modeled Clue, Food, Blood, and Treasure tokens individually through combat, untapping, and sacrifice.

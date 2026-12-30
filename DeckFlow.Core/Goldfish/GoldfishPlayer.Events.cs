@@ -177,6 +177,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void FireAttackTriggers(Permanent creature)
     {
+        GoldfishCasal.AttackWithCasal(this, creature);
         GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature);
         Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
         CommanderEnteredOrAttacked(creature);
