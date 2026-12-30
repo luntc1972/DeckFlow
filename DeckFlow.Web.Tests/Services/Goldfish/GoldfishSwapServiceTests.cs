@@ -15,6 +15,42 @@ namespace DeckFlow.Web.Tests.Services.Goldfish;
 /// <summary>Checks preparation of independently profiled swap variants.</summary>
 public sealed class GoldfishSwapServiceTests
 {
+    /// <summary>A local rule can match a deck card resolved by the fallback lookup.</summary>
+    [Fact]
+    public async Task PrepareAsync_LocalRuleForDeckFallback_MatchesExactOracleLine()
+    {
+        var fixture = new Fixture
+        {
+            FallbackCard = Fixture.Card("Anchor") with { OracleText = "Mark the first signal." },
+        };
+        var folder = Directory.CreateTempSubdirectory("goldfish-rules-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "anchor.json"), """
+                {
+                  "card": "Anchor",
+                  "note": "Find a land on entry.",
+                  "rules": [{
+                    "line": "Mark the first signal.",
+                    "when": "enters",
+                    "do": [{"action":"searchLibrary","find":{"types":["land"]},"to":"hand"}]
+                  }]
+                }
+                """);
+            var rules = GoldfishCardRules.Load(folder.FullName);
+            var service = new GoldfishSwapService(new GoldfishCardLoader(fixture, fixture), fixture);
+            var result = await service.PrepareAsync(new SwapRequest("deck", null, [[new("Island", "Candidate")]], []),
+                cardRules: rules);
+
+            Assert.Equal("Anchor", Assert.Single(fixture.FallbackRequests));
+            Assert.Contains(rules.Describe(result.Current.Deck), line => line.Contains("matched enters", StringComparison.Ordinal));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     private const int IslandCount = 58;
 
     /// <summary>Checks that removing two basic land copies preserves the library and the aligned contribution slots.</summary>

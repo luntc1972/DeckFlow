@@ -10,6 +10,8 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Builds gameplay profiles from resolved and unresolved deck entries.</summary>
 public static partial class GoldfishCardProfiler
 {
+    internal const string TappedEntryLine = "Creatures your opponents control enter tapped.";
+
     private static readonly Regex FirstTapUntap = Pattern(
         @"(?:^|[.!?\n])\s*Whenever a creature you control becomes tapped during your turn, if it['’]s the first time that creature has become tapped this turn, untap it(?:\.(?=\s|$)|$)");
     private static readonly Regex CounterMultiplier = Pattern(
@@ -44,9 +46,21 @@ public static partial class GoldfishCardProfiler
     /// <summary>Profiles the deck and expands library and commander quantities.</summary>
     /// <param name="entries">Deck entries. An unresolved card has a name and no type data.</param>
     /// <param name="combos">Winning combos identified by the caller, when available.</param>
-    public static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos = null)
+    /// <param name="cardRules">The rules snapshot for this run. Defaults to the embedded cards.</param>
+    public static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos = null,
+        GoldfishCardRules? cardRules = null)
     {
+        cardRules ??= GoldfishCardRules.Default;
         DeckCardEntry[] deckEntries = entries.ToArray();
+        var (commanders, library) = ProfileCards(deckEntries, cardRules);
+        return new GoldfishDeck(commanders, library, combos ?? Array.Empty<GoldfishCombo>(), cardRules);
+    }
+
+    // Author validation can profile an arbitrary Oracle pool without constructing a playable deck.
+    internal static (List<GoldfishCard> Commanders, List<GoldfishCard> Library) ProfileCards(
+        DeckCardEntry[] deckEntries, GoldfishCardRules cardRules)
+    {
+        cardRules.CheckIdentities(deckEntries);
         IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
         ManabaseDeck manabase = ManabaseClassifier.Classify(facts);
         var lands = manabase.Sources.Where(source => source.IsLand)
@@ -64,21 +78,24 @@ public static partial class GoldfishCardProfiler
             if (!profiles.TryGetValue(entry.Card, out GoldfishCard? profile))
             {
                 profile = BuildCard(fact, entry.Card, lands[fact.Name].FirstOrDefault(),
-                    rituals[fact.Name].FirstOrDefault());
+                    rituals[fact.Name].FirstOrDefault(), cardRules);
                 profiles.Add(entry.Card, profile);
             }
 
             (entry.IsCommander ? commanders : library).AddRange(Enumerable.Repeat(profile, entry.Quantity));
         }
 
-        return new GoldfishDeck(commanders, library, combos ?? Array.Empty<GoldfishCombo>());
+        return (commanders, library);
     }
 
     /// <summary>Builds the simulator card profile and classifies its Oracle lines.</summary>
-    private static GoldfishCard BuildCard(CardFact fact, ScryfallCardData card, ManaSource? land, OneShotMana? ritual)
+    private static GoldfishCard BuildCard(CardFact fact, ScryfallCardData card, ManaSource? land, OneShotMana? ritual,
+        GoldfishCardRules cardRules)
     {
         string type = fact.TypeLine.Split('—')[0];
         int subtypeStart = fact.TypeLine.IndexOf('—');
+        string[] subtypes = subtypeStart >= 0
+            ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
         CardType types = GoldfishOracle.Types(type);
         if (fact.TypeLine.Contains('—'))
         {
@@ -105,7 +122,13 @@ public static partial class GoldfishCardProfiler
         string[] frontLines = OracleLines(text);
         bool powerFromLandNames = creature && (card.Power ?? card.CardFaces?.FirstOrDefault()?.Power) == "*"
             && frontLines.Any(line => GoldfishOracle.LandNamePower.IsMatch(line));
+        int tokenLine = RestoreTokenLine(cardRules, fact.Name, fact.FrontOracleText, frontLines);
         var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft, permanent).ToArray();
+        if (tokenLine >= 0)
+        {
+            // The generic parser would otherwise read only the 0/0 prefix and make a second token.
+            abilities = Array.FindAll(abilities, ability => ability.LineIndex != tokenLine);
+        }
         var (searchAbility, searchTiming, searchCharge, searchLine) = GoldfishOracle.FindSearch(abilities);
         var (toBattlefield, toHand, tapped, basicsOnly, searchedTypes) =
             searchTiming == Trigger.Resolution && searchCharge == 0 ? GoldfishOracle.LandRamp(searchAbility) : default;
@@ -247,8 +270,8 @@ public static partial class GoldfishCardProfiler
             IsLegendary = HasWord(type, "Legendary"),
             IsSaga = HasWord(type, "Saga"),
             CyclingCost = cyclingCost,
-            CreatureSubtypes = creature && subtypeStart >= 0
-                ? fact.TypeLine[(subtypeStart + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [],
+            Subtypes = subtypes,
+            CreatureSubtypes = creature ? subtypes : [],
             Power = powerFromLandNames ? 0 : creature ? fact.Power ?? (int)Math.Min(6, fact.ManaValue) : spacecraft ? fact.Power ?? 0 : 0,
             PowerFromLandNames = powerFromLandNames,
             Toughness = int.TryParse(card.Toughness ?? card.CardFaces?.FirstOrDefault()?.Toughness,
@@ -301,6 +324,28 @@ public static partial class GoldfishCardProfiler
         }
 
         string? simulationNote = GoldfishPlayer.ModelFor(fact.Name);
+        if (text.Contains("Transmute", StringComparison.Ordinal)
+            && ReadTransmute(frontProfiledLines, profile.ManaValue) is { } transmute)
+        {
+            int index = transmute.Index;
+            MarkRead(index);
+            profile = profile with { TransmuteCost = transmute.Cost, TransmuteLineIndex = index };
+            string note = $"Transmutes for a card with mana value {profile.ManaValue}.";
+            simulationNote = simulationNote is null ? note : $"{simulationNote} {note}";
+        }
+
+        if (permanent && !isLand && text.Contains(TappedEntryLine, StringComparison.Ordinal))
+        {
+            int index = frontProfiledLines.FindIndex(line => line.Text == TappedEntryLine
+                && line.MinimumCharge == 0 && line.Status == GoldfishLineStatus.Unread);
+            if (index >= 0)
+            {
+                MarkRead(index);
+                profile = profile with { TapsOpposingCreatures = true };
+                simulationNote = simulationNote is null ? TappedEntryLine : $"{simulationNote} {TappedEntryLine}";
+            }
+        }
+
         GoldfishCard? casalBackFace = GoldfishCasal.BackFace(card, profile);
         if (casalBackFace is not null)
         {
@@ -324,7 +369,18 @@ public static partial class GoldfishCardProfiler
             IsModelled = profile.HasModelledRole || effects.Count > 0 || simulationNote is not null,
             OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
         };
+        profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText);
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
+
+        // Both answer profiles must retain ownership after a saved reading selects the fallback.
+        void MarkRead(int index)
+        {
+            frontProfiledLines[index] = frontProfiledLines[index] with { Status = GoldfishLineStatus.Read };
+            if (linesWithoutNewRemoval is not null)
+            {
+                linesWithoutNewRemoval[index] = linesWithoutNewRemoval[index] with { Status = GoldfishLineStatus.Read };
+            }
+        }
 
         // Apply the front-face profile to the matching Oracle line and its recognized spans.
         GoldfishOracleLine ProfileFrontLine(GoldfishCard cardProfile, int index, bool newRemoval) =>
@@ -333,6 +389,66 @@ public static partial class GoldfishCardProfiler
                 with
             { MinimumCharge = minimumCharge };
     }
+
+    // Only claim one complete, unconditional ability. The general cost parser tolerates
+    // unknown symbols, so admit only the printed forms this policy can actually pay.
+    private static (int Index, Cost Cost)? ReadTransmute(IReadOnlyList<GoldfishOracleLine> lines, double manaValue)
+    {
+        if (manaValue is < 0 or > int.MaxValue || manaValue != Math.Truncate(manaValue))
+        {
+            return null;
+        }
+
+        const string prefix = "Transmute ";
+        int index = -1;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            GoldfishOracleLine line = lines[i];
+            if (!line.Text.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (index >= 0 || line.MinimumCharge != 0 || line.Status != GoldfishLineStatus.Unread)
+            {
+                return null;
+            }
+
+            index = i;
+        }
+
+        if (index < 0)
+        {
+            return null;
+        }
+
+        string cost = lines[index].Text[prefix.Length..];
+        return cost is "{1}{U}{U}" or "{1}{U}{B}" or "{1}{B}{B}"
+            ? (index, GoldfishCostParser.Parse(cost))
+            : null;
+    }
+
+    private static int RestoreTokenLine(GoldfishCardRules rules, string name, string oracle, string[] lines)
+    {
+        if (!oracle.Contains('"') || rules.TokenTemplate(name) is not { } token)
+        {
+            return -1;
+        }
+
+        string prefix = RuleLine(token.Line);
+        int index = Array.FindIndex(lines, line => GoldfishReadingReader.NormalizeLine(line) == prefix);
+        if (index < 0 || Array.FindIndex(lines, index + 1, line => GoldfishReadingReader.NormalizeLine(line) == prefix) >= 0
+            || !OracleLines(oracle).Any(line => GoldfishReadingReader.NormalizeLine(line) == token.Line))
+        {
+            return -1;
+        }
+
+        lines[index] = token.Line;
+        return index;
+    }
+
+    internal static string RuleLine(string text) =>
+        GoldfishReadingReader.NormalizeLine(QuotedOrReminder.Replace(text, ""));
 
     /// <summary>Finds the minimum charge at which the permanent has trample.</summary>
     private static int? TrampleCharge(string text, bool spacecraft)

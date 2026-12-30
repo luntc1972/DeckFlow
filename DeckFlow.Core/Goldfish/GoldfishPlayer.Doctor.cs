@@ -6,16 +6,12 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     private const string GandalfWhite = "Gandalf the White";
-    private const string DoctorSmithy = "Thousand Moons Smithy // Barracks of the Thousand";
     private const string DoctorUrza = "Urza, Lord High Artificer";
     private const string DoctorFoodEngine = "The Cabbage Merchant";
     private const string DoctorSpot = "Spot, Felis catus";
     private const string DoctorTop = "Sensei's Divining Top";
     private const string DoctorSeven = "Seven of Nine, Unassimilated";
     private const string DoctorJadzia = "Jadzia Dax, Living Legacy";
-    private const string DoctorGnome = "Gnome Soldier";
-    private const string DoctorConstruct = "Construct";
-    private static readonly Cost TransmuteCost = new() { Generic = 1, Symbols = [new(ManaColor.Blue), new(ManaColor.Blue)] };
     private int _doctorActivatedTurn = -1;
     private int _doctorFlashTurn = -1;
 
@@ -24,7 +20,7 @@ internal sealed partial class GoldfishPlayer
     {
         "City of Death" => "Copies an available non-Saga resource or scaled artifact token in chapters II–VI.",
         "Finale of Devastation" => "Pays X from spare mana to recruit a creature, with the team bonus at ten.",
-        GandalfWhite => "Additional creature entry triggers for legends and artifacts, plus reactive flash.",
+        GandalfWhite => "Additional entry triggers for legends and artifacts, plus reactive flash.",
         "High Fae Trickster" => "May cast a permanent in response to an opponent's spell.",
         DoctorJadzia => "Adds a counter and produces green mana at the first main phase.",
         "Nature's Rhythm" => "Pays X from spare mana to recruit a creature from the library.",
@@ -36,23 +32,24 @@ internal sealed partial class GoldfishPlayer
         "Sylvan Library" => "Buys up to two extra cards above the pilot's life reserve.",
         "Teshar, Ancestor's Apostle" => "Returns a small creature on a historic cast.",
         DoctorFoodEngine => "Makes Food for opposing noncreature spells and sacrifices Food when hit.",
-        DoctorSmithy => "Makes a Gnome Soldier scaled by the artifact and creature count.",
-        DoctorUrza => "Creates a scaled Construct and can spend five mana for top-library access.",
+        DoctorUrza => "Taps artifacts for blue mana and can spend five mana for top-library access.",
         "Walking Ballista" => "Table play supports paid counters and lethal counter damage.",
         "Smothering Tithe" => "Uses the native opposing draw tax and Treasure event.",
-        "Muddle the Mixture" => "Transmutes for a card with mana value two.",
-        "Drift of Phantasms" => "Transmutes for a card with mana value three.",
         _ => null,
     };
 
     /// <summary>Checks for a current source without treating a modal land back as its front.</summary>
     private bool ControlsDoctorCard(string name) => Board.Exists(p => !p.Land && p.Card.Name == name);
 
+    private bool DoublesEntryTrigger(Permanent entering) =>
+        ((!entering.Land && entering.Card.IsLegendary) || entering.Artifact)
+        && Board.Exists(static p => !p.Land && !p.Removed && p.Card.Name == GandalfWhite);
+
     /// <summary>Handles nontoken entries after the permanent has joined the board.</summary>
     internal void EnterDoctor(Permanent permanent)
     {
         bool legend = permanent.Card.IsLegendary && !permanent.Land;
-        bool doubled = (legend || permanent.Artifact) && ControlsDoctorCard(GandalfWhite);
+        bool doubled = DoublesEntryTrigger(permanent);
         if (legend && permanent.Id >= 0 && ControlsDoctorCard(DoctorSpot))
         {
             MakeTokens(GoldfishTokenType.Food, doubled ? 2 : 1);
@@ -60,37 +57,9 @@ internal sealed partial class GoldfishPlayer
 
         if (doubled && permanent.Creature && !permanent.Removed)
         {
-            QueueCreatureEntered(permanent, permanent.Id < 0);
+            QueueNativeCreatureEntered(permanent, permanent.Id < 0);
             ResolveTriggers();
         }
-    }
-
-    /// <summary>Creates the artifact creature supplied by each factory's entry ability.</summary>
-    internal void ResolveDoctor(int id, Permanent? source)
-    {
-        if (source?.Card.Name != DoctorSmithy)
-        {
-            return;
-        }
-
-        const string token = DoctorGnome;
-        MakeDoctorConstruct(token);
-        if (ControlsDoctorCard(GandalfWhite))
-        {
-            MakeDoctorConstruct(token);
-        }
-    }
-
-    /// <summary>Creates a distinct artifact creature and publishes creature and token events.</summary>
-    private void MakeDoctorConstruct(string name)
-    {
-        var token = new GoldfishCard { Name = name, IsPermanent = true, IsCreature = true, Types = CardType.Creature | CardType.Artifact };
-        var creature = new Permanent(token, -1, Driver.Turn, false, false, 0, Driver.OwnTurns)
-        {
-            ScalingController = this,
-        };
-        Board.Add(creature);
-        CreatureEntered(creature, isToken: true);
     }
 
     /// <summary>Resolves Teshar before the historic spell resolves.</summary>
@@ -234,10 +203,10 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Prefers a scaling creature token when available, otherwise copies a resource token.</summary>
     private void CopyDoctorToken()
     {
-        var token = Board.Find(p => p.Id < 0 && p.Card.Name is DoctorConstruct or DoctorGnome);
-        if (token is not null)
+        var token = Board.Find(p => p.Id < 0 && !p.Removed && p.Card.ScalingToken.HasValue);
+        if (token?.Card.ScalingToken is { } kind)
         {
-            MakeDoctorConstruct(token.Card.Name);
+            MakeScalingToken(kind);
             return;
         }
 
@@ -299,8 +268,6 @@ internal sealed partial class GoldfishPlayer
         }
 
         _doctorActivatedTurn = Driver.Turn;
-        Transmute("Drift of Phantasms", 3);
-        Transmute("Muddle the Mixture", 2);
         foreach (var source in Board.ToArray())
         {
             if (Driver.Finished || source.Removed || source.Land)
@@ -376,31 +343,6 @@ internal sealed partial class GoldfishPlayer
                     PutOnTop(top.Id);
                 }
             }
-        }
-    }
-
-    /// <summary>Transmute discards the card rather than casting it, then shuffles after the search.</summary>
-    private void Transmute(string name, int manaValue)
-    {
-        int index = Hand.FindIndex(id => Card(id).Name == name);
-        if (index < 0 || Driver.Finished)
-        {
-            return;
-        }
-
-        int target = DoctorChoice(Library.ToArray(), card => card.ManaValue == manaValue);
-        if (target < 0 || !Mana.Pay(TransmuteCost))
-        {
-            return;
-        }
-
-        DiscardCard(Hand[index]);
-        int slot = Library.IndexOf(target);
-        if (slot >= 0 && !Driver.Finished)
-        {
-            SetAside(slot);
-            Hand.Add(target);
-            Shuffle();
         }
     }
 }

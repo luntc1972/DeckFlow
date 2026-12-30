@@ -326,6 +326,8 @@ internal sealed partial class TableGame
             Seats[position] = new Seat(this, decks[position], position, seed, index, script);
         }
 
+        HasCreatureEntryRules = decks.Any(deck => deck.Facts.HasCreatureEntryRules);
+        HasEntryReplacements = decks.Any(deck => deck.Facts.HasEntryReplacements);
         _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
         _hasOpponentDrawEvents = Seats.Any(seat => seat.Player.HasOpponentDrawEvents);
         _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestriction != GoldfishCastingRestrictions.Rule.None));
@@ -336,6 +338,8 @@ internal sealed partial class TableGame
         }
     }
 
+    internal bool HasCreatureEntryRules { get; }
+    internal bool HasEntryReplacements { get; }
     internal Seat[] Seats { get; }
     internal int[] Order { get; }
 

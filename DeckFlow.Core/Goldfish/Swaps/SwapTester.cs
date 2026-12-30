@@ -112,7 +112,7 @@ public static class SwapTester
         var remainingNames = current.Commanders.Concat(library.Where(card => !ReferenceEquals(card, blank)))
             .Select(card => card.Name).ToHashSet(comparer);
         var combos = current.Combos.Where(combo => combo.CardNames.All(remainingNames.Contains)).ToArray();
-        return new GoldfishDeck(current.Commanders, library, combos);
+        return new GoldfishDeck(current.Commanders, library, combos, current.CardRules);
     }
 
     /// <summary>Selects opponent timing scenarios around the requested delay.</summary>

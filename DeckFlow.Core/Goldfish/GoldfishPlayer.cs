@@ -32,8 +32,8 @@ internal sealed partial class GoldfishPlayer
         internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
             card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
         internal GoldfishPlayer? ScalingController { get; init; }
-        private int ScalingBonus => ScalingController is { } owner
-            ? owner.ArtifactCount + (Card.Name == DoctorGnome ? owner.Board.Count(p => p.Creature && !p.Artifact) : 0)
+        private int ScalingBonus => ScalingController is { } owner && Card.ScalingToken is { } kind
+            ? owner.ScalingTokenBonus(kind)
             : 0;
         private int _power = power;
         internal int Power
@@ -767,7 +767,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
-    internal void TakeFromOrigin(int id)
+    internal void TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default)
     {
         CardsTakenFromOrigin++;
         GoldfishCard card = Card(id);
@@ -797,7 +797,7 @@ internal sealed partial class GoldfishPlayer
             PayManaModelCost(id);
         }
         Driver.SpellCast();
-        CastCardModels(id);
+        CastCardModels(id, pending, unavailable);
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
@@ -950,26 +950,39 @@ internal sealed partial class GoldfishPlayer
         return entryCharge.Value >= effect.MinimumCharge;
     }
 
-    /// <summary>Creates an attacking token copy and publishes or defers its token-entry events.</summary>
-    internal Permanent CopyAttacking(Permanent original, bool deferTokenBatch = false)
+    /// <summary>Places a copy and defers its entry when siblings must be placed at the same time.</summary>
+    internal Permanent CopyAttacking(Permanent original, bool deferTokenBatch = false, bool deferEntry = false)
     {
         GoldfishCard card = original.Card;
-        var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns) { LeavesAfterCombat = true };
+        var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns)
+        {
+            LeavesAfterCombat = true,
+            ScalingController = card.ScalingToken.HasValue ? this : null,
+        };
         GoldfishStation.AddEntryCharge(this, copy);
-        int extraFood = TookFoodReplacementCount;
         Board.Add(copy);
+        if (!deferEntry)
+        {
+            ResolveAttackingCopy(copy, deferTokenBatch);
+        }
+
+        return copy;
+    }
+
+    internal void ResolveAttackingCopy(Permanent copy, bool deferTokenBatch)
+    {
+        GoldfishCard card = copy.Card;
         if (deferTokenBatch)
         {
             CreatureEntered(copy, isToken: true, deferTokenBatch: true);
         }
         else
         {
-            CreatureTokenEntered(copy, extraFood);
+            CreatureTokenEntered(copy, TookFoodReplacementCount);
         }
 
         GoldfishEffects.Apply(this, card, Trigger.Resolution, copy);
         Policy.Search.Resolve(card, charge: copy.Charge);
-        return copy;
     }
 
     /// <summary>Chooses and spends a supported protection card when responding to an interaction.</summary>
@@ -1208,7 +1221,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         int remaining = Math.Max(0, _remaining - count);
-        if (HasManaModels || _models.HasLandModels || _tracksDescend || _models.HasDoctorModels || _models.HasRalModels || _models.HasSpockModels || _models.HasCounselModels)
+        if (TracksGraveyard)
         {
             for (int i = _remaining - 1; i >= remaining; i--)
             {

@@ -91,6 +91,9 @@ public sealed record GoldfishCard
     /// <summary>Whether the front face is a creature.</summary>
     public bool IsCreature { get; init; }
 
+    /// <summary>Identifies the continuous bonus on a scaling artifact creature token.</summary>
+    internal GoldfishScalingToken? ScalingToken { get; init; }
+
     /// <summary>Creature power used in combat.</summary>
     public int Power { get; init; }
 
@@ -125,6 +128,10 @@ public sealed record GoldfishCard
 
     /// <summary>The mana cost to cycle this card from hand.</summary>
     public Cost? CyclingCost { get; init; }
+
+    internal bool TapsOpposingCreatures { get; init; }
+    internal Cost? TransmuteCost { get; init; }
+    internal int? TransmuteLineIndex { get; init; }
 
     /// <summary>Alternative cost to cast this counter multiplier from hand for one turn.</summary>
     public Cost? WarpCost { get; init; }
@@ -171,6 +178,9 @@ public sealed record GoldfishCard
 
     /// <summary>Oracle lines and their reading status.</summary>
     public IReadOnlyList<GoldfishOracleLine> Lines { get; init; } = Array.Empty<GoldfishOracleLine>();
+
+    internal IReadOnlyList<GoldfishCardRule> Rules { get; init; } = [];
+    internal IReadOnlyList<string> Subtypes { get; init; } = [];
 
     internal string OracleText { get; init; } = "";
 

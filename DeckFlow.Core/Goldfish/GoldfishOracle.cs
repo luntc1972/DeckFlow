@@ -106,9 +106,9 @@ internal static class GoldfishOracle
         $@"^put (?<count>{Number}) \+1/\+1 counters? on each creature you control\b");
 
     private static readonly Regex TriggerPrefix = Pattern(
-        @"^(?:[^—:\n]{1,70}\s*—\s*)?(?<prefix>when(?:ever)? |at )(?<condition>[^\n]{1,160}?),\s*(?<effect>[^\n]{1,1000})$");
+        @"^(?:[^—:\n]{1,70}\s*—\s*)?(?<prefix>when(?:ever)? |at )(?<condition>[^,\n]{1,80}, [^,\n]{1,80} enters(?: the battlefield)?|[^\n]{1,160}?),\s*(?<effect>[^\n]{1,1000})$");
     private static readonly Regex Entry = Pattern(
-        @"^(?:this [a-z ]{1,24}|[^,]{1,80}) enters(?: the battlefield)?$");
+        @"^(?<subject>this [a-z ]{1,24}|.{1,100}) enters(?: the battlefield)?$");
     private static readonly Regex Attack = Pattern(
         @"^(?:this [a-z ]{1,24}|[^,]{1,80}) attacks$");
     private static readonly Regex TriggeredOrActivated = Pattern(
@@ -1042,6 +1042,20 @@ internal static class GoldfishOracle
     }
 
     /// <summary>Maps a recognized Oracle condition to the event on which it fires.</summary>
+    internal static bool IsSelfEntry(string condition, string name)
+    {
+        var match = Entry.Match(condition);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        string subject = match.Groups["subject"].Value;
+        return subject.Equals(name, StringComparison.OrdinalIgnoreCase)
+            || subject.Equals(ShortName(name), StringComparison.OrdinalIgnoreCase)
+            || subject.StartsWith("this ", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static Trigger? GetTrigger(string prefix, string condition, string cardName)
     {
         condition = condition.ToLowerInvariant();
@@ -1143,6 +1157,8 @@ internal static class GoldfishOracle
             }
         }
 
+        // Compound subjects such as “Haliya or another creature” include this source.
+        // Only a token template needs the subject to name the source alone.
         if (self && Entry.IsMatch(condition))
         {
             return Trigger.Resolution;

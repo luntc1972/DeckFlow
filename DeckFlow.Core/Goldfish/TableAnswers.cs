@@ -155,14 +155,15 @@ internal sealed partial class TableGame
         {
             int id = pending[i];
             GoldfishCard spell = player.Card(id);
+            Cost? remaining = RemainingCost(player, pending[(i + 1)..]);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: RemainingCost(player, pending[(i + 1)..]),
+                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: remaining,
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
             {
                 return false;
             }
 
-            player.TakeFromOrigin(id);
+            player.TakeFromOrigin(id, remaining, tapPieces);
             bool last = i == pending.Length - 1;
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))
             {

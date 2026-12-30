@@ -6,12 +6,25 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed class GoldfishDeckFacts
 {
     /// <summary>Indexes the deck’s cards and supported abilities for quick checks.</summary>
-    internal GoldfishDeckFacts(GoldfishDeck deck)
+    internal GoldfishDeckFacts(GoldfishDeck deck, GoldfishCardRules cardRules)
     {
-        Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());
+        CardRules = cardRules;
+        Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseToken).ToArray());
         HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
         HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null);
+        HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
+        HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
+        HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell));
+        HasOpponentCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentCastsSpell));
+        HasContinuousRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.Continuous));
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
+        // Keep activation order independent of library slots in paired swap simulations.
+        TransmuteSources = Cards.Where(card => card.TransmuteCost is not null)
+            .OrderByDescending(card => card.ManaValue)
+            .ThenBy(card => card.Name, StringComparer.Ordinal)
+            .Select(card => card.Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
         HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
@@ -45,7 +58,7 @@ internal sealed class GoldfishDeckFacts
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         NeedsTriggerQueue = HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents || HasAltarEntryEvents
-            || HasLegendaryCastEvents || HasTokenBatchEvents
+            || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
@@ -69,6 +82,8 @@ internal sealed class GoldfishDeckFacts
         ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos);
         TableComboAttempts = GoldfishCombos.AddTableAttempts(ComboAttempts, Cards, deck.Combos);
     }
+
+    internal GoldfishCardRules CardRules { get; }
 
     internal IReadOnlyList<GoldfishCard> Cards { get; }
     internal bool HasCommanderEvents { get; }
@@ -102,7 +117,13 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDiscardEvents { get; }
     internal bool HasManaModels { get; }
     internal bool HasLandModels { get; }
+    internal bool HasCreatureEntryRules { get; }
+    internal bool HasEntryReplacements { get; }
+    internal bool HasCastRules { get; }
+    internal bool HasOpponentCastRules { get; }
+    internal bool HasContinuousRules { get; }
     internal bool HasSpockModels { get; }
+    internal IReadOnlyList<string> TransmuteSources { get; }
     internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }
     internal bool HasCounselModels { get; }

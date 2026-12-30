@@ -486,12 +486,29 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Queues the supported listeners for a single creature's entry.</summary>
     private void QueueCreatureEntered(Permanent permanent, bool isToken)
     {
+        if (isToken)
+        {
+            ApplyEntryReplacements(permanent);
+        }
+
+        // Ordinary entries previously settled their gains before native entry triggers.
+        // Token listeners stay queued until the enclosing batch is ready to resolve.
+        if (QueueCreatureEntryRules(permanent) && !isToken)
+        {
+            ResolveTriggers();
+        }
+        QueueNativeCreatureEntered(permanent, isToken);
+        if (permanent.Card.Rules.Count > 0)
+        {
+            TriggerEntryRules(permanent);
+        }
+    }
+
+    // Gandalf repeats these local effects independently of the table's entry listeners.
+    private void QueueNativeCreatureEntered(Permanent permanent, bool isToken)
+    {
         QueueAltarEntries(permanent);
         QueueTrigger(Trigger.CreatureEnters, permanent);
-        if (permanent.Card.Name == DoctorUrza)
-        {
-            MakeDoctorConstruct(DoctorConstruct);
-        }
         if (!isToken && _hasNontokenCreatureEntryEvents)
         {
             QueueTrigger(Trigger.OtherNontokenCreatureEnters, permanent);

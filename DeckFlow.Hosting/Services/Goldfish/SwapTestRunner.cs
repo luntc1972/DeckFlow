@@ -98,7 +98,10 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             });
         }
 
-        return new(result.HeadlineTurn, result.OpponentDelay, before, reports.AsReadOnly());
+        return new(result.HeadlineTurn, result.OpponentDelay, before, reports.AsReadOnly())
+        {
+            CardRulesHash = prepared.Current.Deck.CardRules.Hash,
+        };
     }
 
     /// <summary>Rechecks swaps whose initial results indicated a disadvantage.</summary>

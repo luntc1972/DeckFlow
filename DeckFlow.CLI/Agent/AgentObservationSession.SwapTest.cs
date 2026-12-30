@@ -3,6 +3,7 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Goldfish.Swaps;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Services.Goldfish;
@@ -28,6 +29,7 @@ public sealed partial class AgentObservationSession
             Keep = plan.Keep.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
             plan.Bracket,
             Seed = seed,
+            CardRulesHash = GoldfishCardRules.Default.Hash,
         };
         var request = new SwapRequest(sourceId, null, plan.Variants, plan.Keep);
 
@@ -43,7 +45,7 @@ public sealed partial class AgentObservationSession
             payload => (payload.Data.Variants.Count == 0, AgentEvidenceCompleteness.Complete),
             cancellationToken,
             project: payload => new ObservedSwapTest(
-                plan.BracketDefaulted, SwapTester.SimulatorVersion, payload.ReadingsHash,
+                plan.BracketDefaulted, SwapTester.SimulatorVersion, payload.ReadingsHash, payload.Data.CardRulesHash,
                 SerializeComparison(payload.Data),
                 payload.Warnings.Select(warning => AgentUntrustedText.FromProvider(AgentToolRunner.Redact(warning, _apiKey))).ToArray()),
             configureServices: services => ConfigureDeckToolServices(services, decks, _ => { }));

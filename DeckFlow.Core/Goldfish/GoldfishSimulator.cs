@@ -67,6 +67,7 @@ public static class GoldfishSimulator
             Health = health,
             LearnedPlay = options.Learn ? Learn(deck, options, profiles, cancellationToken) : null,
             Scenarios = scenarios,
+            CardRulesHash = deck.CardRules.Hash,
             Assumptions = GoldfishReport.DefaultAssumptions
         };
     }

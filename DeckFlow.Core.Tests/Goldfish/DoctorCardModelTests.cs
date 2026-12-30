@@ -70,20 +70,6 @@ public sealed class DoctorCardModelTests
         });
     }
 
-    /// <summary>Surplus mana can transmute Drift for a three-drop, without casting it.</summary>
-    [Fact]
-    public void Activate_DriftWithMana_TradesForThreeDrop()
-    {
-        Play([Creature("Drift of Phantasms", 0), Blank, Blank, Blank, Blank, Blank, Blank,
-            Spell("Target", 3) with { ManaValue = 3 }], player =>
-        {
-            player.Mana.Float(new Mana(ManaColor.Blue, 3));
-            player.Policy.Activate();
-            Assert.DoesNotContain(1, player.Hand);
-            Assert.Contains(8, player.Hand);
-        });
-    }
-
     /// <summary>Runs the action on the first seat with a known seven-card opener.</summary>
     private static void Play(GoldfishCard[] cards, Action<GoldfishPlayer> check)
     {

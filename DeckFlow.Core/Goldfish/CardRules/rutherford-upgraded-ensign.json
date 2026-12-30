@@ -1,0 +1,40 @@
+{
+  "card": "Rutherford, Upgraded Ensign",
+  "note": "Digs six for an artifact and adds a counter to the strongest own creature on Spacecraft casts.",
+  "rules": [
+    {
+      "line": "When Rutherford enters, look at the top six cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+      "when": "enters",
+      "do": [
+        {
+          "action": "lookAtTop",
+          "count": 6,
+          "find": {
+            "types": [
+              "artifact"
+            ]
+          },
+          "pick": "first",
+          "take": 1,
+          "rest": "bottomRandom"
+        }
+      ]
+    },
+    {
+      "line": "Whenever you cast a Spacecraft spell, put a +1/+1 counter on target creature.",
+      "when": "castSpell",
+      "spell": {
+        "types": [
+          "spacecraft"
+        ]
+      },
+      "do": [
+        {
+          "action": "addPowerCounters",
+          "count": 1,
+          "target": "strongestOwnCreature"
+        }
+      ]
+    }
+  ]
+}

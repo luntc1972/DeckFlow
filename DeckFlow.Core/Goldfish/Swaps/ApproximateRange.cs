@@ -36,6 +36,6 @@ internal static class ApproximateRange
                 approximation with { PerInput = approximation.PerInput * factor }, approximation.Base * factor);
         }
 
-        return new GoldfishDeck(deck.Commanders.Select(ShiftCard).ToArray(), deck.Library.Select(ShiftCard).ToArray(), deck.Combos);
+        return new GoldfishDeck(deck.Commanders.Select(ShiftCard).ToArray(), deck.Library.Select(ShiftCard).ToArray(), deck.Combos, deck.CardRules);
     }
 }

@@ -24,6 +24,11 @@ public static class TableSimulator
             throw new ArgumentException("A table needs exactly four decks.", nameof(decks));
         }
 
+        if (decks.Any(deck => deck.CardRules.Hash != decks[0].CardRules.Hash))
+        {
+            throw new ArgumentException("All four decks must use the same card rules.", nameof(decks));
+        }
+
         if (options.Games is < GoldfishOptions.MinimumGames or > GoldfishOptions.MaximumGames)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Games must be between 100 and 20,000.");
@@ -158,6 +163,8 @@ public static class TableSimulator
         return new TableReport(options.Games, Array.AsReadOnly(results), (double)noResult / options.Games,
             GoldfishStatistics.Quantile(rounds, options.Games, .5))
         {
+            CardRulesHash = decks[0].CardRules.Hash,
+            CardRulesDetails = decks.SelectMany(deck => deck.CardRules.Describe(deck)).Distinct().ToArray(),
             Seed = options.Seed,
             Threats = options.Threats
                 ? new TableThreatFinder(decks, options.EnableRepeatableUntapFinish).Analyze(options.Seed, threatSettings, cancellationToken)

@@ -41,15 +41,12 @@ internal sealed partial class GoldfishPlayer
         "Dawnsire, Sunstar Dreadnought" => "At ten charge, removes a vulnerable opposing creature or planeswalker on attack.",
         Broodship => "At eight charge, may sacrifice a land to recast a permanent once per turn.",
         Resupply => "Can pay the graveyard cost and return a creature to reuse the tutor.",
-        "Genesis Device" => "Puts a basic land onto the battlefield tapped on entry.",
         "Jefferies Tube" => "Can spend three mana and tap to make an attacker unblockable.",
         "K'Vort-Class Raider" => "Protects itself and creatures on its controller's turn.",
         CommanderData => "Counts noncreature spells, then spends power counters to draw.",
         Greaves or Boots => "Equips a creature for haste and protection from opposing removal.",
         "Mind Stone" => "Can trade itself and one mana for a card.",
-        "Rutherford, Upgraded Ensign" => "Digs six for an artifact and adds counters on Spacecraft casts.",
         "The Eternity Elevator" => "Uses its charge total as mana output at twenty charge.",
-        "The Seriema" => "Finds a legendary creature and protects other tapped legendary creatures.",
         "U.S.S. Defiant, Mirror Migrant" => "Phases itself out until its controller's next turn.",
         "U.S.S. Defiant, Tough Little Ship" => "Destroys an opposing artifact or enchantment on entry.",
         EnterpriseC => "Can exchange the hand for new cards on entry or death.",
@@ -90,33 +87,6 @@ internal sealed partial class GoldfishPlayer
         Shuffle();
     }
 
-    /// <summary>Rutherford takes one artifact, preserving the order of all cards outside the six looked at.</summary>
-    private void RutherfordSearch()
-    {
-        Span<int> bottom = stackalloc int[6];
-        int count = 0;
-        bool found = false;
-        for (int i = 0; i < 6 && _remaining > 0; i++)
-        {
-            int id = TopCard;
-            RemoveTop();
-            if (!found && (Card(id).Types & CardType.Artifact) != 0)
-            {
-                Hand.Add(id);
-                found = true;
-            }
-            else
-            {
-                bottom[count++] = id;
-            }
-        }
-
-        _shuffle.Shuffle(bottom[..count]);
-        Array.Copy(_library, 0, _library, count, _remaining);
-        bottom[..count].CopyTo(_library);
-        _remaining += count;
-    }
-
     /// <summary>Handles printed enter abilities once the permanent has entered.</summary>
     internal void ResolveSpock(int id, Permanent? source)
     {
@@ -127,15 +97,6 @@ internal sealed partial class GoldfishPlayer
 
         switch (source.Card.Name)
         {
-            case "Genesis Device":
-                SearchWithCrew(static card => card.IsLand && card.IsBasicLand, putLand: true);
-                break;
-            case "The Seriema":
-                SearchWithCrew(static card => card.IsCreature && card.IsLegendary);
-                break;
-            case "Rutherford, Upgraded Ensign":
-                RutherfordSearch();
-                break;
             case "U.S.S. Defiant, Mirror Migrant":
                 Board.Remove(source);
                 (_phasedShips ??= []).Add(source);
@@ -261,11 +222,6 @@ internal sealed partial class GoldfishPlayer
         || (_inOwnTurn && (permanent.Card.Name == "K'Vort-Class Raider"
             || (permanent.Creature && Board.Exists(static p => p.Card.Name == "K'Vort-Class Raider"))));
 
-    /// <summary>Seriema only protects other tapped legendary creatures.</summary>
-    internal bool SpockIndestructible(Permanent permanent) =>
-        permanent.Tapped && permanent.Creature && permanent.Card.IsLegendary && permanent.Card.Name != "The Seriema"
-        && Board.Exists(static p => p.Card.Name == "The Seriema");
-
     /// <summary>Equipment remains attached only while both permanents remain in play.</summary>
     internal bool SpockHaste(Permanent permanent) =>
         permanent == _equippedCreature && permanent.Creature && _equippedBoots is { Removed: false } && Board.Contains(_equippedBoots);
@@ -299,23 +255,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Processes own spell casts, including the two charge and crew triggers.</summary>
-    internal void CastSpock(int id)
+    /// <summary>Research Craft triggers after Data and any matching cast rules.</summary>
+    private void CastResearchCraft(GoldfishCard card)
     {
-        var card = Card(id);
-        OpposingCastSpock(card);
-        if ((card.Types & CardType.Spacecraft) != 0)
-        {
-            foreach (var rutherford in Board.FindAll(static p => p.Card.Name == "Rutherford, Upgraded Ensign"))
-            {
-                var target = Board.Where(p => p.Creature).MaxBy(p => p.Power);
-                if (target is not null)
-                {
-                    GoldfishEffects.AddPowerCounters(this, target, 1);
-                }
-            }
-        }
-
         if ((card.Types & CardType.Artifact) != 0 && Board.Exists(static p => p.Card.Name == ResearchCraft && p.Charge >= 3))
         {
             foreach (var craft in Board.FindAll(static p => p.Card.Name == ResearchCraft && p.Charge >= 3))

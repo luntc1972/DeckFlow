@@ -34,7 +34,7 @@ internal static class TableProtection
 
     /// <summary>Checks whether a temporary effect currently makes the permanent indestructible.</summary>
     internal static bool IsIndestructible(GoldfishPlayer player, Permanent permanent) =>
-        permanent.TemporaryIndestructible || player.SpockIndestructible(permanent) || HasIntervention(player, permanent);
+        permanent.TemporaryIndestructible || player.GrantsIndestructible(permanent) || HasIntervention(player, permanent);
 
     /// <summary>Stores the turn during which the granted protection applies to one permanent.</summary>
     private sealed class ProtectedTurn

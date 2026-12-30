@@ -370,18 +370,30 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 int myriad = Keyword(attacker, EffectKind.Myriad);
                 for (int j = 0; j < myriad && !Finished; j++)
                 {
-                    bool copied = false;
+                    // Copies with entry listeners must see siblings from the same Myriad trigger.
+                    bool simultaneous = attacker.Card.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters);
+                    int firstCopy = extraAttackers?.Count ?? 0;
                     foreach (GoldfishRival rival in rivals)
                     {
                         if (rival != targets[i] && rival.Alive && !Finished)
                         {
-                            var copy = player.CopyAttacking(attacker, deferTokenBatch: batch);
+                            var copy = player.CopyAttacking(attacker, deferTokenBatch: batch, deferEntry: simultaneous);
                             (extraAttackers ??= new()).Add((copy, rival));
-                            copied = true;
                         }
                     }
 
-                    if (batch && copied)
+                    if (extraAttackers is null || firstCopy == extraAttackers.Count)
+                    {
+                        continue;
+                    }
+                    if (simultaneous)
+                    {
+                        for (int k = firstCopy; k < extraAttackers.Count && !Finished; k++)
+                        {
+                            player.ResolveAttackingCopy(extraAttackers[k].Token, batch);
+                        }
+                    }
+                    if (batch)
                     {
                         player.FinishCreatureTokenBatch(player.TookFoodReplacementCount);
                     }

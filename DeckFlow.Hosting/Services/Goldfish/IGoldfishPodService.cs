@@ -6,10 +6,10 @@ namespace DeckFlow.Web.Services.Goldfish;
 public interface IGoldfishPodService
 {
     /// <summary>Loads and profiles a deck and its combos before simulation.</summary>
-    Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default);
+    Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default, GoldfishCardRules? cardRules = null);
 
     /// <summary>Prepares the four deck lists in seat order.</summary>
-    Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources, CancellationToken cancellationToken = default, GoldfishCardRules? cardRules = null);
 
     /// <summary>Simulates the prepared decks in seat order.</summary>
     Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
@@ -17,7 +17,7 @@ public interface IGoldfishPodService
 
     /// <summary>Runs the requested games for a deck URL or pasted deck list.</summary>
     Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
-        CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null);
+        CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null, GoldfishCardRules? cardRules = null);
 
     /// <summary>Runs the requested games using a prepared deck and optional validated readings.</summary>
     Task<GoldfishPodResult> RunAsync(GoldfishPreparedDeck prepared, GoldfishOptions options,

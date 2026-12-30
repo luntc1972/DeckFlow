@@ -1,0 +1,16 @@
+{
+  "card": "Darksteel Forge",
+  "note": "Grants indestructible to every artifact you control, including itself.",
+  "rules": [
+    {
+      "line": "Artifacts you control have indestructible. (Effects that say \"destroy\" don't destroy them. Artifact creatures with indestructible can't be destroyed by damage.)",
+      "when": "continuous",
+      "do": [
+        {
+          "action": "grantIndestructible",
+          "to": { "types": ["artifact"] }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "card": "Genesis Device",
+  "note": "Finds a basic land or a Planet and puts it onto the battlefield tapped. The activated ability is not modeled.",
+  "rules": [
+    {
+      "line": "When Genesis Device enters, search your library for a basic land card or Planet card, put it onto the battlefield tapped, then shuffle.",
+      "when": "enters",
+      "do": [
+        {
+          "action": "searchLibrary",
+          "find": {
+            "anyOf": [
+              {
+                "supertypes": [
+                  "basic"
+                ],
+                "types": [
+                  "land"
+                ]
+              },
+              {
+                "subtypes": [
+                  "planet"
+                ]
+              }
+            ]
+          },
+          "to": "battlefieldTapped"
+        }
+      ]
+    }
+  ]
+}

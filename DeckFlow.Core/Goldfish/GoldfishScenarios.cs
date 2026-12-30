@@ -36,7 +36,7 @@ public sealed record GoldfishScenarios(double LowWinRate, double HighWinRate)
             return ReplaceAmount(effect, approximation, amount);
         }
 
-        return new GoldfishDeck(deck.Commanders.Select(AdjustCard).ToArray(), deck.Library.Select(AdjustCard).ToArray(), deck.Combos);
+        return new GoldfishDeck(deck.Commanders.Select(AdjustCard).ToArray(), deck.Library.Select(AdjustCard).ToArray(), deck.Combos, deck.CardRules);
     }
 
     /// <summary>Replaces the effect quantity while preserving its other rules.</summary>

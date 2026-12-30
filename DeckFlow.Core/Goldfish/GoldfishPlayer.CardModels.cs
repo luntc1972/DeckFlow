@@ -135,7 +135,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Processes spell-cast triggers after payment, including reactions from other players.</summary>
-    private void CastCardModels(int id)
+    private void CastCardModels(int id, Cost? pending, ReadOnlySpan<int> unavailable)
     {
         if (_models.HasDoctorModels)
         {
@@ -143,7 +143,15 @@ internal sealed partial class GoldfishPlayer
         }
         if (_models.HasSpockModels)
         {
-            CastSpock(id);
+            OpposingCastSpock(Card(id));
+        }
+        if (_models.HasCastRules)
+        {
+            TriggerCastRules(Card(id));
+        }
+        if (_models.HasSpockModels)
+        {
+            CastResearchCraft(Card(id));
         }
         if (_models.HasRalModels)
         {
@@ -177,9 +185,9 @@ internal sealed partial class GoldfishPlayer
             {
                 other.OpponentSecondSpellRal();
             }
-            if (other._models.HasCounselModels)
+            if (other._models.HasCounselModels || other._models.HasOpponentCastRules)
             {
-                other.OpponentCastCounsel(self, Card(id));
+                other.OpponentCastCounsel(self, Card(id), pending, unavailable);
             }
         }
     }
@@ -187,6 +195,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Processes one battlefield entry, including land plays.</summary>
     private void EnterCardModels(Permanent permanent)
     {
+        ApplyEntryReplacements(permanent);
         if (permanent.Land && _models.HasLandModels)
         {
             EnterLandModel(permanent);
@@ -199,21 +208,36 @@ internal sealed partial class GoldfishPlayer
         {
             EnterRal(permanent);
         }
-        if (permanent.Creature || permanent.Artifact)
+        if (!permanent.Creature && !permanent.Land && permanent.Card.Rules.Count > 0)
         {
-            if (Driver is TableGame.Seat self)
+            TriggerEntryRules(permanent);
+        }
+    }
+
+    // Tapped entry changes the permanent before any player responds to the entry.
+    private void ApplyEntryReplacements(Permanent entering)
+    {
+        if (Driver is not TableGame.Seat self || !self.Game.HasEntryReplacements || entering.Tapped
+            || (!entering.Creature && !entering.Artifact))
+        {
+            return;
+        }
+
+        foreach (var seat in self.Game.Seats)
+        {
+            if (seat == self || seat.Loss is not null || !seat.Player._models.HasEntryReplacements)
             {
-                foreach (var seat in self.Game.Seats)
-                {
-                    if (seat.Loss is null && seat.Player._models.HasCounselModels)
-                    {
-                        seat.Player.EnterCounsel(permanent, seat != self);
-                    }
-                }
+                continue;
             }
-            else if (_models.HasCounselModels)
+
+            foreach (var source in seat.Player.Board)
             {
-                EnterCounsel(permanent, false);
+                if (!source.Removed && !source.Land && (source.Card.Name == "Blind Obedience"
+                    || (entering.Creature && source.Card.TapsOpposingCreatures)))
+                {
+                    entering.Tapped = true;
+                    return;
+                }
             }
         }
     }
@@ -237,10 +261,6 @@ internal sealed partial class GoldfishPlayer
         if (HasManaModels)
         {
             ResolveManaModel(id, source, free);
-        }
-        if (_models.HasDoctorModels)
-        {
-            ResolveDoctor(id, source);
         }
         if (_models.HasSpockModels)
         {
@@ -266,6 +286,10 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasLandModels)
         {
             ActivateLandModels();
+        }
+        if (_models.TransmuteSources.Count > 0)
+        {
+            ActivateTransmute();
         }
         if (_models.HasDoctorModels)
         {

@@ -1,0 +1,18 @@
+{
+  "card": "Soul's Attendant",
+  "note": "Always accepts the optional life gain when another creature enters.",
+  "rules": [
+    {
+      "line": "Whenever another creature enters, you may gain 1 life.",
+      "when": "otherCreatureEnters",
+      "controller": "any",
+      "do": [
+        {
+          "action": "gainLife",
+          "count": 1,
+          "choice": "accept"
+        }
+      ]
+    }
+  ]
+}

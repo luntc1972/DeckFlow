@@ -5,6 +5,10 @@ namespace DeckFlow.CLI.AgentTools.Dto;
 
 internal sealed class SwapTestData(PreparedSwapTest prepared, SwapTestReport report, int bracket, int seed)
 {
+    public string CardRulesHash { get; } = report.CardRulesHash;
+    public IReadOnlyList<string> CardRulesDetails { get; init; } = [];
+    public string? ReadingsHash { get; init; }
+
     public SwapTestTrustData TrustCheck { get; } = new(prepared);
     public int Bracket { get; } = bracket;
     public int Seed { get; } = seed;

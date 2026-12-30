@@ -1,0 +1,18 @@
+{
+  "card": "Authority of the Consuls",
+  "note": "Gains life when an opponent's creature enters.",
+  "rules": [
+    {
+      "line": "Whenever a creature an opponent controls enters, you gain 1 life.",
+      "when": "otherCreatureEnters",
+      "controller": "opponent",
+      "do": [
+        {
+          "action": "gainLife",
+          "count": 1,
+          "choice": "required"
+        }
+      ]
+    }
+  ]
+}

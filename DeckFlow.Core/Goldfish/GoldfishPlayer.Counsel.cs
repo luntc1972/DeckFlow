@@ -21,7 +21,6 @@ internal sealed partial class GoldfishPlayer
         "Teferi's Protection" => "Phases the board and locks life totals until untap when attacked.",
         "Animate Dead" => "Reanimates an eligible creature from the pilot's graveyard.",
         "Archivist of Oghma" => "Draws and gains one when a rival searches.",
-        "Authority of the Consuls" => "Taps entering enemy creatures and gains life.",
         "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
         "Blind Obedience" => "Taps rival creatures and artifacts and offers extort.",
@@ -31,7 +30,6 @@ internal sealed partial class GoldfishPlayer
         "Diabolic Intent" => "Sacrifices a creature as an additional cost.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "Enduring Tenacity" => "Drains a target for actual life gained and returns as an enchantment.",
-        "Esper Sentinel" => "Checks each rival's first noncreature spell and offers payment.",
         "Gleaming Splendor" => "Makes a Treasure on a rival's second draw.",
         "Grand Abolisher" => "Prevents rival spell casts on its controller's turn.",
         "Haliya, Guided by Light" => "Checks total life gained for the end step draw.",
@@ -47,7 +45,6 @@ internal sealed partial class GoldfishPlayer
         "Sheoldred, the Apocalypse" => "Each opponent loses two life per draw.",
         "Sickening Dreams" => "Discards spare cards for symmetric damage.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
-        "Soul's Attendant" => "Gains life for other creatures entering.",
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
         "Tendrils of Agony" => "Resolves one targeted drain per storm copy and original.",
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
@@ -57,7 +54,6 @@ internal sealed partial class GoldfishPlayer
         "Ulamog, the Infinite Gyre" => "Annihilator four and graveyard shuffle.",
         "Zuran Orb" => "Trades a land for life when low or driving a draw engine.",
         "Cyclonic Rift" => "Table interaction supports single-target and overloaded bounce.",
-        "Rhystic Study" => "Offers a one-mana payment when a rival casts a spell.",
         _ => null,
     };
 
@@ -103,39 +99,15 @@ internal sealed partial class GoldfishPlayer
         return cost;
     }
 
-    /// <summary>Processes life gain and tapped-entry replacement effects for creatures and artifacts.</summary>
-    private void EnterCounsel(Permanent entering, bool enemy)
-    {
-        if (enemy && (ControlsCounsel("Blind Obedience") || (entering.Creature && ControlsCounsel("Authority of the Consuls"))))
-        {
-            entering.Tapped = true;
-        }
-        if (!entering.Creature)
-        {
-            return;
-        }
-        if (enemy && ControlsCounsel("Authority of the Consuls"))
-        {
-            GainLife(1);
-        }
-        if (Board.Exists(p => p != entering && p.Card.Name == "Soul's Attendant"))
-        {
-            GainLife(1);
-        }
-    }
-
-    /// <summary>Uses the actual caster as the target of noncreature-spell triggers.</summary>
-    private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card)
+    /// <summary>Offers payments before the spell can change the board or produce mana.</summary>
+    private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card, Cost? pending, ReadOnlySpan<int> unavailable)
     {
         GoldfishPlayer rival = caster.Player;
         if (rival.SpellsCastThisTurn == 2)
         {
             TriggerLotho();
         }
-        if (ControlsCounsel("Rhystic Study") && !rival.Mana.Pay(new Cost { Generic = 1 }))
-        {
-            Draw(1);
-        }
+        OfferDrawPayments(rival, "any", pending, unavailable);
         if (card.IsCreature || Driver.Finished)
         {
             return;
@@ -147,11 +119,7 @@ internal sealed partial class GoldfishPlayer
         }
         if (rival.NoncreatureSpellsCastThisTurn == 1)
         {
-            var sentinel = Board.Find(p => p.Card.Name == "Esper Sentinel");
-            if (sentinel is not null && !rival.Mana.Pay(new Cost { Generic = Math.Max(0, GoldfishEffects.Power(this, sentinel)) }))
-            {
-                Draw(1);
-            }
+            OfferDrawPayments(rival, "firstNoncreatureEachTurn", pending, unavailable);
             if (ControlsCounsel("The Queen of Dale"))
             {
                 Draw(1);
@@ -357,7 +325,7 @@ internal sealed partial class GoldfishPlayer
             case "Starscape Cleric" when source is not null && Mana.Pay(new Cost { Generic = 2, Symbols = [new(ManaColor.Black)] }):
                 var offspring = new Permanent(spell, -1, Driver.Turn, false, false, 1) { BaseToughness = 1 };
                 Board.Add(offspring);
-                CreatureEntered(offspring);
+                CreatureEntered(offspring, isToken: true);
                 break;
             case "March of Wretched Sorrow":
                 if (LiveRivals().SelectMany(s => s.Player.Board.Select(p => (s.Player, p)))

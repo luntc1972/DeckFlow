@@ -298,7 +298,7 @@ internal sealed partial class GoldfishPlayer
                     }
                     break;
                 case "Urza's Saga" when Driver.OwnTurns > land.EnteredOnOwnerTurn && PayLandAbility(land, 2):
-                    MakeDoctorConstruct(DoctorConstruct);
+                    MakeScalingToken(GoldfishScalingToken.Construct);
                     break;
                 case "Mutavault" or "Inkmoth Nexus" when !AfterCombat && land.AnimatedBasePower is null && Ready(land)
                     && Mana.Pay(new Cost { Generic = 1 }, unavailable: [land.Id]):

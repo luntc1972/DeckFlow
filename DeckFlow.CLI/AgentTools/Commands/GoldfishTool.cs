@@ -30,6 +30,7 @@ internal static class GoldfishTool
         var commander = new Option<string?>("--commander", "One deck only. Override the commander with the name of a card in the deck.");
         var aiBrief = new Option<bool>("--ai-brief", "Print the AI card reading brief without playing games.");
         var aiCards = new Option<string?>("--ai-cards", "Validate and use readings from this JSON file, then save them.");
+        var cardRules = CardRulesOptions.Create();
         var noAiCards = new Option<bool>("--no-ai-cards", "Ignore saved AI card readings.");
         var threats = new Option<bool>("--threats",
             "Four decks only. Also list the opposing cards that cost each deck the most wins. Plays about a million more games and can take several minutes.");
@@ -39,6 +40,7 @@ internal static class GoldfishTool
         command.AddOption(learn);
         command.AddOption(aiBrief);
         command.AddOption(aiCards);
+        command.AddOption(cardRules);
         command.AddOption(noAiCards);
         command.AddOption(deck);
         command.AddOption(bracket);
@@ -129,6 +131,9 @@ internal static class GoldfishTool
                 throw new AgentToolInputException("Goldfish rival delay must be between 0 and 8.");
             }
 
+            string? folder = parsed.GetValueForOption(cardRules);
+            var rules = CardRulesOptions.Load(folder);
+            TextWriter? diagnostics = folder is null ? null : context.Stderr;
             var options = new GoldfishOptions
             {
                 Brackets = brackets.Length == 0 ? defaults.Brackets : brackets.Distinct().ToArray(),
@@ -142,13 +147,25 @@ internal static class GoldfishTool
             if (decks.Length == TableSimulator.SeatCount)
             {
                 var table = new TableOptions { Games = options.Games, Seed = options.Seed, Threats = analyzeThreats };
-                return await RunTableAsync(decks, table, services, context.Stdin, brief, importPath, ignoreSaved, cancellationToken)
+                return await RunTableAsync(decks, table, services, context.Stdin, brief, importPath, ignoreSaved,
+                    rules, diagnostics, cancellationToken)
                     .ConfigureAwait(false);
             }
 
             string deckSource = ReadDeckSource(decks[0], context.Stdin);
             var goldfish = services.GetRequiredService<IGoldfishPodService>();
-            var prepared = await goldfish.PrepareAsync(deckSource, parsed.GetValueForOption(commander), cancellationToken).ConfigureAwait(false);
+            GoldfishPreparedDeck prepared;
+            try
+            {
+                prepared = await goldfish.PrepareAsync(deckSource, parsed.GetValueForOption(commander), cancellationToken, rules)
+                    .ConfigureAwait(false);
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new AgentToolInputException(exception.Message);
+            }
+
+            var details = CardRulesOptions.Describe(rules, [prepared.Deck], diagnostics);
             if (brief)
             {
                 string packet = await BuildBriefAsync([prepared.Deck], services, cancellationToken).ConfigureAwait(false);
@@ -156,10 +173,15 @@ internal static class GoldfishTool
             }
 
             var warnings = new List<string>();
-            var result = await RunWithReadingsAsync([prepared.Deck], services, importPath, ignoreSaved, warnings,
+            var (result, readingsHash) = await RunWithReadingsAsync([prepared.Deck], services, importPath, ignoreSaved, warnings,
                 selection => goldfish.RunAsync(prepared, options, cancellationToken, selection?.Readings[0]), cancellationToken).ConfigureAwait(false);
 
-            var data = new GoldfishData(result.Report, result.SkippedCombos);
+            var data = new GoldfishData(result.Report, result.SkippedCombos)
+            {
+                Seed = options.Seed,
+                CardRulesDetails = details,
+                ReadingsHash = readingsHash,
+            };
             return new AgentToolOutcome(data,
                 GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).ToArray(), null);
         }, requiresKnowledge: false);
@@ -211,7 +233,7 @@ internal static class GoldfishTool
     }
 
     /// <summary>Runs a simulation with the selected card readings applied.</summary>
-    private static async Task<T> RunWithReadingsAsync<T>(IReadOnlyList<GoldfishDeck> decks, IServiceProvider services,
+    private static async Task<(T Result, string? ReadingsHash)> RunWithReadingsAsync<T>(IReadOnlyList<GoldfishDeck> decks, IServiceProvider services,
         string? importPath, bool ignoreSaved, List<string> warnings, Func<GoldfishReadingFiles.Selection?, Task<T>> run,
         CancellationToken cancellationToken)
     {
@@ -224,12 +246,16 @@ internal static class GoldfishTool
             await files.SaveAsync(selection, warnings, cancellationToken).ConfigureAwait(false);
         }
 
-        return result;
+        // A saved "cannot be expressed" note does not contribute to this simulation.
+        bool inForce = selection?.Readings.Any(seat =>
+            seat.Readings.Any(reading => reading.Outcome != GoldfishReadingOutcome.CannotBeExpressed)) == true;
+        return (result, inForce ? selection?.ReadingsHash : null);
     }
 
     /// <summary>Simulates the supplied decks together at one table.</summary>
     private static async Task<AgentToolOutcome> RunTableAsync(string[] decks, TableOptions options, IServiceProvider services,
-        TextReader stdin, bool brief, string? importPath, bool ignoreSaved, CancellationToken cancellationToken)
+        TextReader stdin, bool brief, string? importPath, bool ignoreSaved, GoldfishCardRules rules, TextWriter? diagnostics,
+        CancellationToken cancellationToken)
     {
         string[] positions = ["first", "second", "third", "fourth"];
         var sources = new string[decks.Length];
@@ -249,7 +275,7 @@ internal static class GoldfishTool
         IReadOnlyList<GoldfishPreparedDeck> prepared;
         try
         {
-            prepared = await goldfish.PrepareTableAsync(sources, cancellationToken).ConfigureAwait(false);
+            prepared = await goldfish.PrepareTableAsync(sources, cancellationToken, rules).ConfigureAwait(false);
         }
         catch (InvalidOperationException exception)
         {
@@ -257,6 +283,11 @@ internal static class GoldfishTool
         }
 
         var preparedDecks = prepared.Select(deck => deck.Deck).ToArray();
+        if (diagnostics is not null)
+        {
+            CardRulesOptions.Describe(rules, preparedDecks, diagnostics);
+        }
+
         if (brief)
         {
             string packet = await BuildBriefAsync(preparedDecks, services, cancellationToken).ConfigureAwait(false);
@@ -264,9 +295,9 @@ internal static class GoldfishTool
         }
 
         var warnings = new List<string>();
-        var result = await RunWithReadingsAsync(preparedDecks, services, importPath, ignoreSaved, warnings,
+        var (result, readingsHash) = await RunWithReadingsAsync(preparedDecks, services, importPath, ignoreSaved, warnings,
             selection => goldfish.RunTableAsync(prepared, options, cancellationToken, selection?.Readings), cancellationToken).ConfigureAwait(false);
 
-        return new AgentToolOutcome(result.Report, GoldfishTableReportText.Format(result.Report), result.Warnings.Concat(warnings).ToArray(), null);
+        return new AgentToolOutcome(result.Report with { ReadingsHash = readingsHash }, GoldfishTableReportText.Format(result.Report), result.Warnings.Concat(warnings).ToArray(), null);
     }
 }

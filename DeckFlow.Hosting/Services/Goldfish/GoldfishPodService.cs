@@ -11,9 +11,9 @@ public sealed class GoldfishPodService(
 {
     /// <inheritdoc />
     public async Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
-        CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null)
+        CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null, GoldfishCardRules? cardRules = null)
     {
-        var prepared = await PrepareAsync(deckSource, commander, cancellationToken).ConfigureAwait(false);
+        var prepared = await PrepareAsync(deckSource, commander, cancellationToken, cardRules).ConfigureAwait(false);
         return await RunAsync(prepared, options, cancellationToken, readings).ConfigureAwait(false);
     }
 
@@ -32,7 +32,7 @@ public sealed class GoldfishPodService(
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, GoldfishCardRules? cardRules = null)
     {
         if (deckSources.Count != TableSimulator.SeatCount)
         {
@@ -45,7 +45,7 @@ public sealed class GoldfishPodService(
         {
             try
             {
-                prepared.Add(await PrepareDeckAsync(deckSources[seat], null, true, cancellationToken).ConfigureAwait(false));
+                prepared.Add(await PrepareDeckAsync(deckSources[seat], null, true, cardRules, cancellationToken).ConfigureAwait(false));
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -83,15 +83,15 @@ public sealed class GoldfishPodService(
 
     /// <inheritdoc />
     public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null,
-        CancellationToken cancellationToken = default) =>
-        PrepareDeckAsync(deckSource, commander, false, cancellationToken);
+        CancellationToken cancellationToken = default, GoldfishCardRules? cardRules = null) =>
+        PrepareDeckAsync(deckSource, commander, false, cardRules, cancellationToken);
 
     /// <summary>Loads and profiles an individual seat’s deck for table simulation.</summary>
     private async Task<GoldfishPreparedDeck> PrepareDeckAsync(string deckSource, string? commander, bool tableDeck,
-        CancellationToken cancellationToken)
+        GoldfishCardRules? cardRules, CancellationToken cancellationToken)
     {
         var (resolved, known, warnings, index, _) = await cardLoader
-            .LoadAsync(deckSource, commander, tableDeck, cancellationToken).ConfigureAwait(false);
+            .LoadAsync(deckSource, commander, tableDeck, cancellationToken, cardRules: cardRules).ConfigureAwait(false);
         var comboResult = await spellbook.FindCombosAsync(known.Select(card => card.Entry).ToArray(), cancellationToken)
             .ConfigureAwait(false);
         if (comboResult is null)
@@ -99,10 +99,10 @@ public sealed class GoldfishPodService(
             warnings.Add("Combo lookup was unavailable. The simulation ran without listed combos.");
         }
 
-        GoldfishDeck deck = GoldfishCardProfiler.Profile(resolved);
+        GoldfishDeck deck = GoldfishCardProfiler.Profile(resolved, cardRules: cardRules);
         var deckCards = deck.Commanders.Concat(deck.Library).ToArray();
         var (combos, skipped) = GoldfishComboBuilder.Build(comboResult, deckCards, index);
 
-        return new GoldfishPreparedDeck(combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos), warnings, skipped);
+        return new GoldfishPreparedDeck(combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos, deck.CardRules), warnings, skipped);
     }
 }

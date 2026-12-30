@@ -1,0 +1,18 @@
+{
+  "card": "Rhystic Study",
+  "note": "Always accepts the optional draw when an opponent declines to pay {1}.",
+  "rules": [
+    {
+      "line": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+      "when": "opponentCastsSpell",
+      "scope": "any",
+      "do": [
+        {
+          "action": "drawUnlessPaid",
+          "cost": 1,
+          "choice": "accept"
+        }
+      ]
+    }
+  ]
+}

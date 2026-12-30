@@ -1,0 +1,157 @@
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Executes profiled rules at the corresponding game events.</summary>
+internal sealed partial class GoldfishPlayer
+{
+    // Each physical entry fires once. Snapshot the conditions before any action changes the board.
+    private void TriggerEntryRules(Permanent source)
+    {
+        int charge = source.Charge;
+        int triggers = DoublesEntryTrigger(source) ? 2 : 1;
+        foreach (var rule in source.Card.Rules)
+        {
+            if (rule.When != GoldfishRuleEvent.Enters || charge < rule.MinimumCharge)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < triggers; i++)
+            {
+                foreach (var action in rule.Actions)
+                {
+                    if (Driver.Finished)
+                    {
+                        return;
+                    }
+
+                    if (action.Choice != "decline")
+                    {
+                        ResolveEntryAction(source, action);
+                    }
+                }
+            }
+        }
+    }
+
+    private void ResolveEntryAction(Permanent source, GoldfishRuleAction action)
+    {
+        if (action.Effect is { } effect)
+        {
+            GoldfishEffects.ApplyEffect(this, effect, source);
+            return;
+        }
+
+        switch (action.Action)
+        {
+            case GoldfishOperation.CreateToken when action.Token is { } kind:
+                MakeScalingToken(kind);
+                break;
+            case GoldfishOperation.SearchLibrary:
+                SearchWithCrew(action.Find!.Matches, putLand: action.To == "battlefieldTapped");
+                break;
+            case GoldfishOperation.LookAtTop:
+                LookAtTop(action.Count, action.Find!);
+                break;
+            default:
+                throw new InvalidOperationException($"Unsupported entry action '{action.Action}'.");
+        }
+    }
+
+    /// <summary>Take the first match and randomize only the other cards inspected.</summary>
+    private void LookAtTop(int limit, GoldfishCardFilter find)
+    {
+        Span<int> bottom = stackalloc int[limit];
+        int count = 0;
+        bool found = false;
+        for (int i = 0; i < limit && _remaining > 0; i++)
+        {
+            int id = TopCard;
+            RemoveTop();
+            if (!found && find.Matches(Card(id)))
+            {
+                Hand.Add(id);
+                found = true;
+            }
+            else
+            {
+                bottom[count++] = id;
+            }
+        }
+
+        _shuffle.Shuffle(bottom[..count]);
+        Array.Copy(_library, 0, _library, count, _remaining);
+        bottom[..count].CopyTo(_library);
+        _remaining += count;
+    }
+
+    private void TriggerCastRules(GoldfishCard spell)
+    {
+        // Collect triggers before adding counters, which can in turn change the board.
+        List<GoldfishCardRule>? triggers = null;
+        foreach (var source in Board)
+        {
+            if (source.Removed || source.Card.Rules.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var rule in source.Card.Rules)
+            {
+                if (rule.When == GoldfishRuleEvent.CastSpell && source.Charge >= rule.MinimumCharge && rule.Spell!.Matches(spell))
+                {
+                    (triggers ??= []).Add(rule);
+                }
+            }
+        }
+
+        if (triggers is null)
+        {
+            return;
+        }
+
+        foreach (var rule in triggers)
+        {
+            foreach (var action in rule.Actions)
+            {
+                if (action.Action == GoldfishOperation.AddPowerCounters && Board.Where(p => p.Creature).MaxBy(p => p.Power) is { } target)
+                {
+                    GoldfishEffects.AddPowerCounters(this, target, action.Count);
+                }
+            }
+        }
+    }
+
+    internal bool GrantsIndestructible(Permanent target)
+    {
+        if (!_models.HasContinuousRules)
+        {
+            return false;
+        }
+
+        foreach (var source in Board)
+        {
+            if (source.Removed || source.Card.Rules.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var rule in source.Card.Rules)
+            {
+                if (rule.When != GoldfishRuleEvent.Continuous || source.Charge < rule.MinimumCharge)
+                {
+                    continue;
+                }
+
+                foreach (var action in rule.Actions)
+                {
+                    if (action.Action == GoldfishOperation.GrantIndestructible && action.Recipient!.Matches(target, source))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+}

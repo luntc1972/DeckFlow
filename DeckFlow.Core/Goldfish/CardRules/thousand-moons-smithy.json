@@ -1,0 +1,16 @@
+{
+  "card": "Thousand Moons Smithy // Barracks of the Thousand",
+  "note": "Creates a Gnome Soldier on entry that counts each artifact or creature you control once.",
+  "rules": [
+    {
+      "line": "When Thousand Moons Smithy enters, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"",
+      "when": "enters",
+      "do": [
+        {
+          "action": "createToken",
+          "token": "gnomeSoldier"
+        }
+      ]
+    }
+  ]
+}

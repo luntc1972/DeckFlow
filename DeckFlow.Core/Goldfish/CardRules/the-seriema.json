@@ -1,0 +1,43 @@
+{
+  "card": "The Seriema",
+  "note": "Finds a legendary creature. At seven or more charge, protects other tapped legendary creatures.",
+  "rules": [
+    {
+      "line": "When The Seriema enters, search your library for a legendary creature card, reveal it, put it into your hand, then shuffle.",
+      "when": "enters",
+      "do": [
+        {
+          "action": "searchLibrary",
+          "find": {
+            "types": [
+              "creature"
+            ],
+            "supertypes": [
+              "legendary"
+            ]
+          },
+          "to": "hand"
+        }
+      ]
+    },
+    {
+      "line": "Other tapped legendary creatures you control have indestructible.",
+      "when": "continuous",
+      "do": [
+        {
+          "action": "grantIndestructible",
+          "to": {
+            "types": [
+              "creature"
+            ],
+            "supertypes": [
+              "legendary"
+            ],
+            "tapped": true,
+            "excludeSource": true
+          }
+        }
+      ]
+    }
+  ]
+}

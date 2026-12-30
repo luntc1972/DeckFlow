@@ -529,7 +529,8 @@ public sealed class SwapTestToolTests
     {
         public List<SwapRequest> Requests { get; } = [];
 
-        public Task<PreparedSwapTest> PrepareAsync(SwapRequest request, CancellationToken cancellationToken = default)
+        public Task<PreparedSwapTest> PrepareAsync(SwapRequest request, CancellationToken cancellationToken = default,
+            GoldfishCardRules? cardRules = null)
         {
             Requests.Add(request);
             throw new InvalidOperationException("Recorded swap request.");

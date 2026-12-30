@@ -21,6 +21,79 @@ namespace DeckFlow.Core.Tests.AgentTools;
 /// <summary>Exercises Goldfish tool requests, reports, combo coverage, and saved card readings.</summary>
 public sealed class GoldfishToolTests
 {
+    /// <summary>All command modes pin the same selected files and report the matched Oracle line.</summary>
+    [Theory]
+    [InlineData("goldfish --deck - --games 100")]
+    [InlineData("goldfish --deck - --games 100 " + TableDecks)]
+    [InlineData("swap-test --deck - --swap \"Island > Island\"")]
+    public async Task Run_LocalCardRules_ReportsMatchedRuleAndHash(string command)
+    {
+        using var fixture = new Fixture
+        {
+            Payoff = new ScryfallCard("Test Beacon", "{1}", "Artifact", "Mark the first signal.", null, null, [], [], null, null, null),
+        };
+        string folder = await WriteCardRulesAsync(fixture);
+        var rules = GoldfishCardRules.Load(folder);
+        Assert.NotEqual(GoldfishCardRules.Default.Hash, rules.Hash);
+        Assert.Equal(0, await fixture.InvokeToolAsync($"{command} --knowledge-source local --card-rules \"{folder}\""));
+
+        using var json = fixture.ReadResult();
+        var data = json.RootElement.GetProperty("data");
+        Assert.Equal(rules.Hash, data.GetProperty("cardRulesHash").GetString());
+        Assert.Contains(data.GetProperty("cardRulesDetails").EnumerateArray(),
+            line => line.GetString()!.Contains("matched enters", StringComparison.Ordinal));
+        Assert.Contains($"Card rules {rules.Hash}", fixture.Error);
+    }
+
+    /// <summary>A stale local claim fails before starting simulation.</summary>
+    [Fact]
+    public async Task Run_StaleLocalCardRules_ReturnsInputErrorWithFileName()
+    {
+        using var fixture = new Fixture
+        {
+            Payoff = new ScryfallCard("Test Beacon", "{1}", "Artifact", "Mark another signal.", null, null, [], [], null, null, null),
+            PrepareOnly = true,
+        };
+        string folder = await WriteCardRulesAsync(fixture);
+        Assert.NotEqual(0, await fixture.InvokeAsync($"--card-rules \"{folder}\""));
+        using var json = fixture.ReadResult();
+        Assert.Equal("input", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+        Assert.Contains("beacon.json", fixture.Error);
+    }
+
+    /// <summary>A table cannot publish one digest for seats prepared with different rule selections.</summary>
+    [Fact]
+    public async Task RunTableAsync_MixedCardRules_RejectsMismatchedSeat()
+    {
+        using var fixture = new Fixture();
+        var service = new GoldfishPodService(new GoldfishCardLoader(fixture, fixture), fixture);
+        var prepared = await service.PrepareAsync("60 Island");
+        var rules = GoldfishCardRules.Load(await WriteCardRulesAsync(fixture));
+        var deck = prepared.Deck;
+        var mixed = prepared with { Deck = new GoldfishDeck(deck.Commanders, deck.Library, deck.Combos, rules) };
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.RunTableAsync([prepared, prepared, prepared, mixed], new TableOptions { Games = 100 }));
+        Assert.Contains("same card rules", error.Message);
+    }
+
+    private static async Task<string> WriteCardRulesAsync(Fixture fixture)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(fixture.DataDirectory, "local rules")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "beacon.json"), """
+            {
+              "card": "Test Beacon",
+              "note": "Find a land on entry.",
+              "rules": [{
+                "line": "Mark the first signal.",
+                "when": "enters",
+                "do": [{"action":"searchLibrary","find":{"types":["land"]},"to":"hand"}]
+              }]
+            }
+            """);
+        return folder;
+    }
+
     /// <summary>Verifies that an ordinary request includes the default brackets and a readable packet.</summary>
     [Fact]
     public async Task DefaultBracketsReturnResultsAndReadableReport()
@@ -30,6 +103,7 @@ public sealed class GoldfishToolTests
 
         using var json = fixture.ReadResult();
         var data = json.RootElement.GetProperty("data");
+        Assert.Equal(GoldfishCardRules.Default.Hash, data.GetProperty("cardRulesHash").GetString());
         Assert.Equal(100, data.GetProperty("solo").GetProperty("games").GetInt32());
         Assert.Equal(new[] { 3, 4, 5 }, data.GetProperty("pods").EnumerateArray()
             .Select(pod => pod.GetProperty("bracket").GetInt32()));
@@ -1087,12 +1161,12 @@ public sealed class GoldfishToolTests
         : IGoldfishPodService
     {
         /// <summary>Prepares a one-deck request through the wrapped service.</summary>
-        public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default) =>
-            service.PrepareAsync(deckSource, commander, cancellationToken);
+        public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default, GoldfishCardRules? cardRules = null) =>
+            service.PrepareAsync(deckSource, commander, cancellationToken, cardRules);
 
         /// <summary>Prepares a named table request through the wrapped service.</summary>
         public Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources,
-            CancellationToken cancellationToken = default) => service.PrepareTableAsync(deckSources, cancellationToken);
+            CancellationToken cancellationToken = default, GoldfishCardRules? cardRules = null) => service.PrepareTableAsync(deckSources, cancellationToken, cardRules);
 
         /// <summary>Rejects any unexpected table simulation during the service test.</summary>
         public Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
@@ -1101,7 +1175,7 @@ public sealed class GoldfishToolTests
 
         /// <summary>Rejects a source-string simulation that bypasses preparation.</summary>
         public Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
-            CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>
+            CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null, GoldfishCardRules? cardRules = null) =>
             throw new InvalidOperationException("The simulator must not start.");
 
         /// <summary>Runs the prepared deck with fixture learning settings unless the test permits preparation only.</summary>

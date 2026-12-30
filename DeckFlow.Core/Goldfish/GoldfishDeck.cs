@@ -3,12 +3,22 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>A profiled Commander deck ready for simulation.</summary>
 public sealed record GoldfishDeck
 {
+    /// <summary>Immutable rules used when profiling this deck.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public GoldfishCardRules CardRules
+    {
+        get => Facts.CardRules;
+        // Initializers and record copies must change the catalog and its derived facts together.
+        init => Facts = new GoldfishDeckFacts(this, value);
+    }
+
     /// <summary>Creates a deck with one or two commanders and 60 to 99 library cards.</summary>
     /// <exception cref="InvalidOperationException">The commander or library count is outside the supported range.</exception>
     public GoldfishDeck(
         IReadOnlyList<GoldfishCard> commanders,
         IReadOnlyList<GoldfishCard> library,
-        IReadOnlyList<GoldfishCombo> combos)
+        IReadOnlyList<GoldfishCombo> combos,
+        GoldfishCardRules? cardRules = null)
     {
         if (commanders.Count is < 1 or > 2)
         {
@@ -29,10 +39,10 @@ public sealed record GoldfishDeck
             .Select(card => card.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray());
-        Facts = new GoldfishDeckFacts(this);
+        Facts = new GoldfishDeckFacts(this, cardRules ?? GoldfishCardRules.Default);
     }
 
-    internal GoldfishDeckFacts Facts { get; }
+    internal GoldfishDeckFacts Facts { get; private init; }
 
     internal bool BreakTiesBySlot { get; init; }
 

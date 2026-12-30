@@ -15,8 +15,9 @@ internal static class SwapTestTool
         var keep = new Option<string[]>("--keep", "Card that must stay in the deck. Repeat for additional cards.");
         var bracket = new Option<int>("--bracket", () => 4, "Bracket 3, 4, or 5.");
         var seed = new Option<int>("--seed", () => 1, "Seed for repeatable comparisons.");
+        var cardRules = CardRulesOptions.Create();
         var noAiCards = new Option<bool>("--no-ai-cards", "Ignore saved AI card readings.");
-        foreach (var option in new Option[] { deck, commander, swap, swapsFile, keep, bracket, seed, noAiCards })
+        foreach (var option in new Option[] { deck, commander, swap, swapsFile, keep, bracket, seed, noAiCards, cardRules })
         {
             command.AddOption(option);
         }
@@ -50,10 +51,12 @@ internal static class SwapTestTool
                 throw new AgentToolInputException("--keep and --commander require non-blank card names.");
             }
 
+            string? folder = parsed.GetValueForOption(cardRules);
+            var rules = CardRulesOptions.Load(folder);
             string source = GoldfishTool.ReadDeckSource(decks[0], context.Stdin);
             var (data, warnings, _) = await SwapTestPipeline.RunAsync(new(source, commanderName, pairs, keepNames),
                 selectedBracket, parsed.GetValueForOption(seed), file, !parsed.GetValueForOption(noAiCards), services,
-                check: null, cancellationToken).ConfigureAwait(false);
+                check: null, cancellationToken, rules, folder is null ? null : context.Stderr).ConfigureAwait(false);
             return new AgentToolOutcome(data, SwapTestText.Format(data), warnings, null);
         }, requiresKnowledge: false);
 

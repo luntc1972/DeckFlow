@@ -1,0 +1,333 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>Reads one bounded document and accumulates independent field errors before compiling any rules.</summary>
+internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
+{
+    internal sealed record Definition(string Path, string Card, string Note, bool Enabled,
+        GoldfishCardRule[] Rules, string Digest, bool Local);
+
+    internal Definition? Read(Stream stream, bool local)
+    {
+        const int Limit = 64 * 1024;
+        byte[] bytes = new byte[Limit + 1];
+        int length = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+        if (length > Limit)
+        {
+            errors.Add($"{path} — file exceeds {Limit} bytes.");
+            return null;
+        }
+
+        try
+        {
+            int start = bytes.AsSpan(0, length).StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
+            using var document = JsonDocument.Parse(bytes.AsMemory(start, length - start), new() { MaxDepth = 16 });
+            JsonElement root = document.RootElement;
+            Fields(root, "", "card", "note", "enabled", "rules");
+            string card = Text(root, "card", "");
+            bool enabled = Flag(root, "enabled", "") ?? true;
+            string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
+            GoldfishCardRule[] rules = enabled || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
+            var lines = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < rules.Length; i++)
+            {
+                if (!lines.Add(rules[i].Line))
+                {
+                    Error($"rules[{i}].line", "duplicate Oracle line");
+                }
+            }
+
+            using var buffer = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                WriteCanonical(root, writer);
+            }
+
+            return new(path, card, note, enabled, rules, Convert.ToHexString(SHA256.HashData(buffer.ToArray())), local);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            errors.Add($"{path} — invalid JSON: {ex.Message}");
+            return null;
+        }
+    }
+
+    private GoldfishCardRule Rule(JsonElement element, string at)
+    {
+        var when = TypedChoice(element, "when", at, Enum.GetValues<GoldfishRuleEvent>());
+        Fields(element, at, when switch
+        {
+            GoldfishRuleEvent.CastSpell => ["line", "when", "spell", "do"],
+            GoldfishRuleEvent.OtherCreatureEnters => ["line", "when", "controller", "do"],
+            GoldfishRuleEvent.OpponentCastsSpell => ["line", "when", "scope", "do"],
+            _ => ["line", "when", "do"],
+        });
+        string rawLine = Text(element, "line", at);
+        var actions = Items(element, "do", at, (action, where) => Action(action, where, when));
+        bool createsToken = actions.Any(action => action.Action == GoldfishOperation.CreateToken);
+        string line = createsToken ? GoldfishReadingReader.NormalizeLine(rawLine) : GoldfishCardProfiler.RuleLine(rawLine);
+        if (line.Length == 0)
+        {
+            Error($"{at}.line", "expected printed ability text");
+        }
+
+        var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false) : null;
+        if (actions.Length > 1 && (createsToken || when is GoldfishRuleEvent.OtherCreatureEnters or GoldfishRuleEvent.OpponentCastsSpell))
+        {
+            Error($"{at}.do", "expected exactly one action");
+        }
+
+        return new(line, when, spell, Array.AsReadOnly(actions))
+        {
+            Controller = when == GoldfishRuleEvent.OtherCreatureEnters ? Text(element, "controller", at, "any", "opponent", "you") : null,
+            Scope = when == GoldfishRuleEvent.OpponentCastsSpell ? Text(element, "scope", at, "any", "firstNoncreatureEachTurn") : null,
+        };
+    }
+
+    private GoldfishRuleAction Action(JsonElement item, string at, GoldfishRuleEvent when)
+    {
+        var name = TypedChoice<GoldfishOperation>(item, "action", at, when switch
+        {
+            GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
+                GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
+            GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters],
+            GoldfishRuleEvent.Continuous => [GoldfishOperation.GrantIndestructible],
+            GoldfishRuleEvent.OtherCreatureEnters => [GoldfishOperation.GainLife, GoldfishOperation.Draw],
+            GoldfishRuleEvent.OpponentCastsSpell => [GoldfishOperation.DrawUnlessPaid],
+            _ => [],
+        });
+
+        switch (name)
+        {
+            case GoldfishOperation.CreateToken:
+                Fields(item, at, "action", "token");
+                return new(name)
+                {
+                    Token = Text(item, "token", at, "construct", "gnomeSoldier") switch
+                    {
+                        "construct" => GoldfishScalingToken.Construct,
+                        "gnomeSoldier" => GoldfishScalingToken.GnomeSoldier,
+                        _ => null,
+                    },
+                };
+            case GoldfishOperation.SearchLibrary:
+                Fields(item, at, "action", "find", "to");
+                var find = Filter(Get(item, "find"), $"{at}.find", false);
+                string destination = Text(item, "to", at, "hand", "battlefieldTapped");
+                if (destination == "battlefieldTapped" && !find.LandsOnly)
+                {
+                    Error($"{at}.find", "battlefieldTapped requires a land type or land subtype filter");
+                }
+                return new(name, find, destination);
+            case GoldfishOperation.LookAtTop:
+                Fields(item, at, "action", "find", "count", "pick", "take", "rest");
+                Text(item, "pick", at, "first");
+                Text(item, "rest", at, "bottomRandom");
+                Count(item, "take", at, 1);
+                return new(name, Filter(Get(item, "find"), $"{at}.find", false), Count: Count(item, "count", at, 100));
+            case GoldfishOperation.AddPowerCounters:
+                Fields(item, at, "action", "count", "target");
+                Text(item, "target", at, "strongestOwnCreature");
+                return new(name, Count: Count(item, "count", at, 100));
+            case GoldfishOperation.GainLife:
+            case GoldfishOperation.Draw:
+                Fields(item, at, "action", "count", "choice");
+                int count = Count(item, "count", at, 100);
+                var trigger = when == GoldfishRuleEvent.OtherCreatureEnters ? Trigger.OtherCreatureEnters : Trigger.Resolution;
+                return new(name, Count: count)
+                {
+                    Effect = new Effect(name == GoldfishOperation.Draw ? EffectKind.Draw : EffectKind.LifeGain, trigger, count),
+                    Choice = Text(item, "choice", at, "required", "accept", "decline"),
+                };
+            case GoldfishOperation.DrawUnlessPaid:
+                Fields(item, at, "action", "cost", "choice");
+                var cost = Get(item, "cost");
+                bool sourcePower = cost.ValueKind == JsonValueKind.String && cost.ValueEquals("sourcePower");
+                return new(name, Count: sourcePower ? 0 : Count(item, "cost", at, 100))
+                {
+                    SourcePower = sourcePower,
+                    Choice = Text(item, "choice", at, "required", "accept", "decline"),
+                };
+            case GoldfishOperation.GrantIndestructible:
+                Fields(item, at, "action", "to");
+                return new(name, Recipient: Filter(Get(item, "to"), $"{at}.to", true));
+            default:
+                Fields(item, at, "action");
+                return new(name);
+        }
+    }
+
+    private GoldfishCardFilter Filter(JsonElement element, string at, bool permanent)
+    {
+        Fields(element, at, permanent
+            ? ["types", "supertypes", "subtypes", "anyOf", "tapped", "excludeSource"]
+            : ["types", "supertypes", "subtypes", "anyOf"]);
+        CardType types = default;
+        foreach (string type in Names("types", "artifact", "land", "creature", "spacecraft"))
+        {
+            types |= type switch
+            {
+                "artifact" => CardType.Artifact,
+                "land" => CardType.Land,
+                "spacecraft" => CardType.Spacecraft,
+                "creature" => CardType.Creature,
+                _ => default,
+            };
+        }
+
+        string[] supertypes = Names("supertypes", "basic", "legendary");
+        string[] subtypes = Has(element, "subtypes") ? Items(element, "subtypes", at, Subtype) : [];
+        GoldfishCardFilter[] alternatives = Has(element, "anyOf")
+            ? Items(element, "anyOf", at, (child, where) => Filter(child, where, permanent)) : [];
+        return new(types, supertypes.Contains("basic"), supertypes.Contains("legendary"), subtypes,
+            Flag(element, "tapped", at), Flag(element, "excludeSource", at) ?? false, alternatives);
+
+        string[] Names(string key, params string[] allowed) => Has(element, key)
+            ? Items(element, key, at, (value, where) => Choice(value, where, allowed)) : [];
+    }
+
+    private string Subtype(JsonElement field, string at)
+    {
+        string value = Choice(field, at, []);
+        if (value.Length > 0 && (!char.IsLetter(value[0]) || !char.IsLetter(value[^1])
+            || value.Any(c => !char.IsLetter(c) && c is not ('-' or '\'' or '’'))))
+        {
+            Error(at, "expected one printed subtype, such as goblin or assembly-worker");
+        }
+
+        return value;
+    }
+
+    private void Fields(JsonElement element, string at, params string[] allowed)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.EnumerateObject().Any())
+        {
+            Error(at, "expected a nonempty object");
+            return;
+        }
+
+        var names = new HashSet<string>();
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            string field = $"{at}.{property.Name}";
+            if (!names.Add(property.Name))
+            {
+                Error(field, "duplicate field");
+            }
+            if (!allowed.Contains(property.Name))
+            {
+                Error(field, "unknown field");
+            }
+        }
+    }
+
+    private T[] Items<T>(JsonElement obj, string key, string at, Func<JsonElement, string, T> parse)
+    {
+        var array = Get(obj, key);
+        if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() == 0)
+        {
+            Error($"{at}.{key}", "expected a nonempty array");
+            return [];
+        }
+
+        return array.EnumerateArray().Select((item, i) => parse(item, $"{at}.{key}[{i}]".TrimStart('.'))).ToArray();
+    }
+
+    private static JsonElement Get(JsonElement obj, string key) =>
+        obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var field) ? field : default;
+
+    private static bool Has(JsonElement obj, string key) => Get(obj, key).ValueKind != JsonValueKind.Undefined;
+
+    private bool? Flag(JsonElement obj, string key, string at)
+    {
+        var field = Get(obj, key);
+        if (field.ValueKind == JsonValueKind.Undefined)
+        {
+            return null;
+        }
+        if (field.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return field.GetBoolean();
+        }
+
+        Error($"{at}.{key}", "expected true or false");
+        return null;
+    }
+
+    private int Count(JsonElement obj, string key, string at, int max)
+    {
+        var field = Get(obj, key);
+        if (field.ValueKind == JsonValueKind.Number && field.TryGetInt32(out int count) && count > 0 && count <= max)
+        {
+            return count;
+        }
+
+        Error($"{at}.{key}", max == 1 ? "expected 1" : $"expected an integer from 1 to {max}");
+        return 0;
+    }
+
+    // The JSON vocabulary is strict camel case. Only the listed operations can bind to this event.
+    private T TypedChoice<T>(JsonElement obj, string key, string at, T[] allowed) where T : struct, Enum
+    {
+        var names = Array.ConvertAll(allowed, RuleName);
+        int index = Array.IndexOf(names, Text(obj, key, at, names));
+        return index >= 0 ? allowed[index] : default;
+    }
+
+    internal static string RuleName<T>(T value) where T : struct, Enum =>
+        JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
+
+    private string Text(JsonElement obj, string key, string at, params string[] allowed) =>
+        Choice(Get(obj, key), $"{at}.{key}", allowed);
+
+    private string Choice(JsonElement field, string at, string[] allowed)
+    {
+        if (field.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(field.GetString()))
+        {
+            Error(at, "expected nonempty text");
+            return "";
+        }
+
+        string value = field.GetString()!;
+        if (allowed.Length > 0 && !allowed.Contains(value))
+        {
+            Error(at, $"unknown value \"{value}\". Allowed values are {string.Join(", ", allowed)}");
+        }
+
+        return value;
+    }
+
+    private void Error(string at, string message) => errors.Add($"{path} {at.TrimStart('.')} — {message}.");
+
+    // Object order is immaterial. In particular, never sort ordered action sequences.
+    private static void WriteCanonical(JsonElement element, Utf8JsonWriter writer)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteCanonical(property.Value, writer);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                {
+                    WriteCanonical(item, writer);
+                }
+                writer.WriteEndArray();
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
+        }
+    }
+}

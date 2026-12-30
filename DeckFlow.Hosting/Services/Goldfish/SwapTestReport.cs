@@ -1,3 +1,4 @@
+using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Goldfish.Swaps;
 
 namespace DeckFlow.Web.Services.Goldfish;
@@ -8,4 +9,8 @@ namespace DeckFlow.Web.Services.Goldfish;
 /// <param name="Interaction">The current deck's interaction summary.</param>
 /// <param name="Variants">The swap reports in input order.</param>
 public sealed record SwapTestReport(int HeadlineTurn, int? OpponentDelay, InteractionSummary Interaction,
-    IReadOnlyList<SwapTestVariantReport> Variants);
+    IReadOnlyList<SwapTestVariantReport> Variants)
+{
+    /// <summary>Digest of the effective card rule selection.</summary>
+    public string CardRulesHash { get; init; } = GoldfishCardRules.Default.Hash;
+}

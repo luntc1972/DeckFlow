@@ -10,6 +10,15 @@ namespace DeckFlow.Core.Goldfish;
 /// <param name="MedianFinalRound">Median final round across all games.</param>
 public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, double NoResultShare, double MedianFinalRound)
 {
+    /// <summary>Digest of the effective card rule selection.</summary>
+    public string CardRulesHash { get; init; } = GoldfishCardRules.Default.Hash;
+
+    /// <summary>Resolved rule ownership and printed lines for this table.</summary>
+    public IReadOnlyList<string> CardRulesDetails { get; init; } = [];
+
+    /// <summary>Digest of the selected readings file, if enabled.</summary>
+    public string? ReadingsHash { get; init; }
+
     /// <summary>Seed used for the table run.</summary>
     public int Seed { get; init; }
 

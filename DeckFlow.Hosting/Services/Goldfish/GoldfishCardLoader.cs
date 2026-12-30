@@ -1,3 +1,4 @@
+using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Integration.Scryfall;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -18,7 +19,8 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
     internal async Task<(List<DeckCardEntry> Entries, List<(DeckEntry Entry, string OfficialName)> Known, List<string> Warnings,
         ScryfallCardNameIndex Index, IReadOnlyList<ScryfallCard> CollectionCards)> LoadAsync(
         string deckSource, string? commander, bool tableDeck, CancellationToken cancellationToken,
-        IReadOnlyList<DeckEntry>? candidates = null, List<ScryfallCard>? deckFallbacks = null, bool exactCompleteNames = false)
+        IReadOnlyList<DeckEntry>? candidates = null, List<ScryfallCard>? deckFallbacks = null, bool exactCompleteNames = false,
+        GoldfishCardRules? cardRules = null)
     {
         if (string.IsNullOrWhiteSpace(deckSource))
         {
@@ -77,6 +79,20 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
         }
 
         IReadOnlyList<DeckEntry> collectionEntries = candidates is null ? entries : entries.Concat(candidates).ToArray();
+        // Resolve local definitions in the same collection without adding them to the simulated deck.
+        if (cardRules is { LocalCardNames.Count: > 0 })
+        {
+            // Pod callers don't request fallback metadata, but local validation still needs those cards.
+            deckFallbacks ??= [];
+            collectionEntries = collectionEntries.Concat(cardRules.LocalCardNames.Select(name => new DeckEntry
+            {
+                Name = name,
+                NormalizedName = CardNormalizer.Normalize(name),
+                Board = "mainboard",
+                Quantity = 1,
+            })).ToArray();
+        }
+
         var cards = await ScryfallCollectionResolver.ResolveCardsAsync(collectionEntries, resolver.ExecuteCollectionAsync,
             "goldfish deck loading", cancellationToken).ConfigureAwait(false);
         var index = new ScryfallCardNameIndex();
@@ -135,6 +151,16 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
                 IsCommander = isCommander,
                 Quantity = entry.Quantity,
             });
+        }
+
+        if (cardRules is { LocalCardNames.Count: > 0 } && deckFallbacks is not null)
+        {
+            cardRules.Validate(cards.Concat(deckFallbacks).Select(card => new DeckCardEntry
+            {
+                Card = ScryfallCardDataMapper.ToCardData(card),
+                Quantity = 1,
+                IsCommander = false,
+            }));
         }
 
         return (resolved, known, warnings, index, cards);

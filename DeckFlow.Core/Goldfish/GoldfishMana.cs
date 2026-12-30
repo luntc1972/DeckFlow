@@ -75,6 +75,23 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return CanPayWithUrzaOption(cost, tax, null, life, _sourceCount, false);
     }
 
+    /// <summary>Spends spare mana while retaining the spell's Sunburst and counter protection information.</summary>
+    internal bool PayDrawTax(int price, Cost? pending, ReadOnlySpan<int> unavailable)
+    {
+        int colors = PaidColorCount;
+        bool legendary = _paidWithLegendaryMana;
+        try
+        {
+            return Pay(new Cost { Generic = price }, reserve: pending ?? player.Policy.TableReserve(),
+                unavailable: unavailable, persistentReserve: pending is null);
+        }
+        finally
+        {
+            PaidColorCount = colors;
+            _paidWithLegendaryMana = legendary;
+        }
+    }
+
     /// <summary>Tests or commits a mana payment, accounting for tax, life, convoke, and reserves.</summary>
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,

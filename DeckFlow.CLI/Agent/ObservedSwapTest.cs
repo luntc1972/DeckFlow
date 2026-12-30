@@ -8,5 +8,6 @@ internal sealed record ObservedSwapTest(
     bool BracketDefaulted,
     string SimulatorVersion,
     string? ReadingsHash,
+    string CardRulesHash,
     JsonElement Comparison,
     IReadOnlyList<AgentUntrustedText> Warnings);

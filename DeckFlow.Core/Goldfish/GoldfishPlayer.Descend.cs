@@ -12,10 +12,14 @@ internal sealed partial class GoldfishPlayer
     internal bool HasDescendEight => _graveyardPermanents >= 8;
     internal int DescendShortfall => _tracksDescend ? Math.Max(0, 8 - _graveyardPermanents) : 0;
 
+    private bool TracksGraveyard => HasManaModels || _models.HasLandModels || _tracksDescend
+        || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
+        || _models.HasRalModels || _models.HasCounselModels;
+
     /// <summary>Counts original card faces, excluding tokens and commanders sent to the command zone.</summary>
     internal void RecordGraveyardCard(int id, bool endOfBatch = true)
     {
-        if (!HasManaModels && !_models.HasLandModels && !_tracksDescend && !_models.HasDoctorModels && !_models.HasSpockModels && !_models.HasRalModels && !_models.HasCounselModels)
+        if (!TracksGraveyard)
         {
             return;
         }

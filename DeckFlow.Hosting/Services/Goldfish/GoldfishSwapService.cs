@@ -15,14 +15,15 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
     : IGoldfishSwapService
 {
     /// <inheritdoc />
-    public async Task<PreparedSwapTest> PrepareAsync(SwapRequest request, CancellationToken cancellationToken = default)
+    public async Task<PreparedSwapTest> PrepareAsync(SwapRequest request, CancellationToken cancellationToken = default,
+        GoldfishCardRules? cardRules = null)
     {
         var candidates = request.Variants.SelectMany(variant => variant)
             .Select(swap => CandidateEntry(swap.In.Trim())).ToArray();
         var deckFallbacks = new List<ScryfallCard>();
         var (entries, known, warnings, index, collectionCards) = await cardLoader
             .LoadAsync(request.DeckSource, request.Commander, tableDeck: false, cancellationToken, candidates, deckFallbacks,
-                exactCompleteNames: true)
+                exactCompleteNames: true, cardRules: cardRules)
             .ConfigureAwait(false);
 
         var legalities = new Dictionary<string, IReadOnlyDictionary<string, string>?>(StringComparer.OrdinalIgnoreCase);
@@ -196,10 +197,10 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             throw new InvalidOperationException("Combo lookup was unavailable, so this swap could not be tested.");
         }
 
-        var current = Build("Current", [], entries, comboResult, index);
+        var current = Build("Current", [], entries, comboResult, index, cardRules);
         var prepared = variants.Select(variant => ReferenceEquals(entries, variant.Entries)
             ? current with { Id = variant.Id, Swaps = variant.Swaps }
-            : Build(variant.Id, variant.Swaps, variant.Entries, comboResult, index)).ToArray();
+            : Build(variant.Id, variant.Swaps, variant.Entries, comboResult, index, cardRules)).ToArray();
         return new PreparedSwapTest(current, prepared, warnings)
         {
             IllegalIncoming = illegalIncoming.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
@@ -246,14 +247,14 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
 
     /// <summary>Builds the simulation data needed to evaluate a candidate.</summary>
     private static PreparedVariant Build(string id, IReadOnlyList<CardSwap> swaps, IReadOnlyList<DeckCardEntry> entries,
-        CommanderSpellbookResult comboResult, ScryfallCardNameIndex index)
+        CommanderSpellbookResult comboResult, ScryfallCardNameIndex index, GoldfishCardRules? cardRules)
     {
-        var deck = GoldfishCardProfiler.Profile(entries);
+        var deck = GoldfishCardProfiler.Profile(entries, cardRules: cardRules);
         var cards = deck.Commanders.Concat(deck.Library).ToArray();
         var (combos, skipped) = GoldfishComboBuilder.Build(comboResult, cards, index);
         var names = cards.Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var presentSkipped = skipped.Where(combo => combo.CardNames.All(names.Contains)).ToArray();
         return new PreparedVariant(id, swaps, entries,
-            combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos), presentSkipped);
+            combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos, deck.CardRules), presentSkipped);
     }
 }

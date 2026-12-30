@@ -151,7 +151,9 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
 
         var active = cards.Select(seat => RequireValid(ReadingsJson(merged.Values
             .Where(entry => MatchesCurrentText(entry, seat)).Select(entry => entry.Json)))).ToArray();
-        string? readingsHash = original is not null ? HashContents(original) : writable ? MissingReadingsHash : null;
+        // Pin the merged file used by this run, including any readings just imported.
+        string? selected = newContents ?? original;
+        string? readingsHash = selected is not null ? HashContents(selected) : writable ? MissingReadingsHash : null;
         return new(active, newContents, original, readingsHash);
 
         // Checks the saved reading against the card’s current rules text.

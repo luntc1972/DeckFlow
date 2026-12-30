@@ -87,7 +87,7 @@ public static class GoldfishKeywordTable
         new("Epic", "702.50", Section.Ability, Status.NotPlayed),
         new("Convoke", "702.51", Section.Ability, Status.Played, "Taps creatures to help pay for the spell, saving planned attackers before combat."),
         new("Dredge", "702.52", Section.Ability, Status.NotPlayed),
-        new("Transmute", "702.53", Section.Ability, Status.NotPlayed),
+        new("Transmute", "702.53", Section.Ability, Status.Played, "Uses spare mana to discard a card and search for another with the same mana value."),
         new("Bloodthirst", "702.54", Section.Ability, Status.NotPlayed),
         new("Haunt", "702.55", Section.Ability, Status.NotPlayed),
         new("Replicate", "702.56", Section.Ability, Status.NotPlayed),

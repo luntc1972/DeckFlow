@@ -49,6 +49,18 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     internal bool HasRoom => _used < Limit;
     internal bool IsResolving => _path >= 0;
 
+    /// <summary>Charges a table reaction directly without displacing an already reserved cast trigger.</summary>
+    internal bool TryReserveImmediateReaction()
+    {
+        if (!HasRoom)
+        {
+            return false;
+        }
+
+        _used++;
+        return true;
+    }
+
     /// <summary>Resets the trigger budget at the beginning of a turn.</summary>
     internal void BeginTurn() => _used = 0;
 
@@ -73,7 +85,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     private bool IsRevenantDrawCycle(int path, GoldfishPlayer.Permanent source, int index)
     {
         Entry parent = _paths[_path];
-        if (parent.Parent != path || parent.Controller != _paths[path].Controller)
+        if (index < 0 || parent.EffectIndex < 0 || parent.Parent != path || parent.Controller != _paths[path].Controller)
         {
             return false;
         }
@@ -128,6 +140,16 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         }
     }
 
+    /// <summary>Queues an entry rule with the same budget and cycle protection as native listeners.</summary>
+    internal void EnqueueEntryRule(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int ruleIndex)
+    {
+        if (BeginEvent())
+        {
+            // Negative indices distinguish each card rule from the source's native effects.
+            Enqueue(controller, source, ~ruleIndex, null, 0);
+        }
+    }
+
     /// <summary>Drains queued effects without recursively starting another resolution pass.</summary>
     internal void Resolve()
     {
@@ -145,8 +167,11 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
 
             _path = _paths.Count;
             _paths.Add(entry);
-            GoldfishEffects.ApplyEffect(entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.Source,
-                entry.Amount, entry.CasterPosition, entry.Subject);
+            var effect = entry.EffectIndex >= 0
+                ? entry.Source.Card.Effects[entry.EffectIndex]
+                : entry.Source.Card.Rules[~entry.EffectIndex].Actions[0].Effect
+                    ?? throw new InvalidOperationException("Missing compiled creature entry effect.");
+            GoldfishEffects.ApplyEffect(entry.Controller, effect, entry.Source, entry.Amount, entry.CasterPosition, entry.Subject);
         }
 
         _path = -1;

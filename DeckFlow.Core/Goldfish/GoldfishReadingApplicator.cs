@@ -26,9 +26,22 @@ public static class GoldfishReadingApplicator
             }
 
             string line = GoldfishReadingReader.NormalizeLine(reading.Line);
+            string ruleLine = GoldfishCardProfiler.RuleLine(reading.Line);
             bool matched = false;
             foreach (GoldfishCard profile in profiles[reading.Card])
             {
+                if (GoldfishRuleOwnership.OwnsNativeLine(profile, ruleLine))
+                {
+                    warnings.Add($"{profile.Name}: skipped saved reading for \"{reading.Line}\" because a native ability owns this line.");
+                    continue;
+                }
+
+                if (profile.Rules.Any(rule => rule.Line == ruleLine
+                    || (rule.Actions[0].Token.HasValue && GoldfishCardProfiler.RuleLine(rule.Line) == ruleLine)))
+                {
+                    throw new InvalidDataException($"{profile.Name}: saved reading conflicts with card rule for \"{reading.Line}\".");
+                }
+
                 int[] indexes = Enumerable.Range(0, profile.Lines.Count)
                     .Where(index => profile.Lines[index].NeedsReading && GoldfishReadingReader.NormalizeLine(profile.Lines[index].Text) == line)
                     .ToArray();
@@ -78,7 +91,7 @@ public static class GoldfishReadingApplicator
         var updated = replacements.ToDictionary(pair => pair.Key, pair => ReplaceLines(pair.Key, pair.Value));
         // Apply the selected interpretation in place of the native effects for this Oracle line.
         GoldfishCard Replace(GoldfishCard card) => updated.GetValueOrDefault(card, card);
-        return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos),
+        return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos, deck.CardRules),
             applied.AsReadOnly(), warnings.AsReadOnly())
         { AcceptedReadings = accepted.AsReadOnly() };
     }
@@ -145,7 +158,7 @@ public static class GoldfishReadingApplicator
             Lines = Array.AsReadOnly(lines),
             Effects = effects.AsReadOnly(),
             EffectLineIndexes = indexes.AsReadOnly(),
-            IsModelled = card.HasModelledRole || effects.Count > 0,
+            IsModelled = card.HasModelledRole || effects.Count > 0 || card.SimulationNote is not null || card.Rules.Count > 0,
         };
 
         // Append the replacement effects and keep their line indexes aligned.

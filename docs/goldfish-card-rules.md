@@ -1,0 +1,147 @@
+# Goldfish card rules
+
+Use a local JSON file to teach the pilot a supported ability without rebuilding. DeckFlow ships rules for The Seriema, Rutherford, Upgraded Ensign, Genesis Device, Soul’s Attendant, Authority of the Consuls, Rhystic Study, Esper Sentinel, Urza, Lord High Artificer and Thousand Moons Smithy. The [bundled files](../DeckFlow.Core/Goldfish/CardRules/) are editable examples.
+
+## Add one ability
+
+Create a folder called `rules` and save the following as `rules/sphinx-summoner.json`. Include Sphinx Summoner and an artifact creature in the input deck.
+
+```json
+{
+  "card": "Sphinx Summoner",
+  "note": "Searches for an artifact creature on entry.",
+  "rules": [
+    {
+      "line": "When this creature enters, you may search your library for an artifact creature card, reveal it, put it into your hand, then shuffle.",
+      "when": "enters",
+      "do": [
+        {
+          "action": "searchLibrary",
+          "find": { "types": ["artifact", "creature"] },
+          "to": "hand"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Run these commands with your usual knowledge source and data directory. Keep the deck, seed and settings fixed while comparing.
+
+```sh
+tool goldfish --deck deck.txt --seed 7 --games 200
+tool goldfish --deck deck.txt --seed 7 --games 200 --card-rules ./rules
+tool swap-test --deck deck.txt --swap "Island > Swamp" --card-rules ./rules
+```
+
+Choose a legal swap for your deck. For a table, give goldfish four `--deck` arguments. The command loads one snapshot for all players and swap variants. Edit the file and run the command again to change behavior. Omit the folder to restore embedded defaults. No publication step is required.
+
+The pilot chooses to search. Both types must match the same card. An artifact that is not a creature and a nonartifact creature both stay in the library. With no match, the search still shuffles. See [the regression test](../DeckFlow.Core.Tests/Goldfish/GoldfishCardRuleAuthorTests.cs) for the same-build check.
+
+## Which lines qualify?
+
+- Use an exact card name and copy the front-face Oracle line. For `createToken`, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
+- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
+- The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
+- `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
+
+## Transmute
+
+No JSON file is needed. The simulator recognizes one standalone front-face line after removing reminder text. It supports `Transmute {1}{U}{U}`, `Transmute {1}{U}{B}` and `Transmute {1}{B}{B}`. A card name alone does not grant the ability. Other costs, duplicate Transmute lines and abilities that require Station counters are outside this model.
+
+During its main phase the pilot tries each name once per turn, highest mana value first, then in ordinal name order. It spends spare mana only if a card with the same mana value is available. It prefers a combo piece and breaks ties in library order. For example, Tolaria West can find a land or another card with mana value zero. The pilot pays the printed activation cost, discards the source, takes the chosen card if it remains in the library and shuffles. Muddle the Mixture can still counter an instant or sorcery when cast.
+
+A local rule targeting the Transmute line is rejected. A saved reading for that line is skipped with a warning. A different unread ability can still use a rule or reading when it meets the usual ownership checks.
+
+## Creature entry
+
+Use `otherCreatureEnters` to draw cards or gain life for the listener’s controller whenever another creature enters. For example, [Soul’s Attendant](../DeckFlow.Core/Goldfish/CardRules/souls-attendant.json) accepts the optional gain for creatures on either side of the table.
+
+```json
+{
+  "line": "Whenever another creature enters, you may gain 1 life.",
+  "when": "otherCreatureEnters",
+  "controller": "any",
+  "do": [{ "action": "gainLife", "count": 1, "choice": "accept" }]
+}
+```
+
+`controller` selects who controls the entering creature relative to the listener’s controller. Choose `you`, `opponent` or `any`. Each eligible permanent sees each other entering creature, including creature tokens. The source never sees its own entry. Use `required` for a mandatory action. For an optional action, pick `accept` or `decline` as the pilot’s fixed choice for the run.
+
+To draw one card instead, use the following action in `do`. Both `draw` and `gainLife` also work on the source’s own `enters` event.
+
+```json
+{ "action": "draw", "count": 1, "choice": "required" }
+```
+
+[Authority of the Consuls](../DeckFlow.Core/Goldfish/CardRules/authority-of-the-consuls.json) uses `opponent` and `required`. Its separate printed line “Creatures your opponents control enter tapped.” changes how creatures enter before the gain triggers. Disabling the bundled rule leaves that effect in place. A local rule cannot claim the tapped-entry line. A saved reading that targets a rule’s gain line conflicts with that rule. Remove the overlapping reading or disable the bundled rule before using it.
+
+## Scaling tokens
+
+An `enters` rule can create one artifact creature token. Choose `construct` or `gnomeSoldier`. Put only the `createToken` action in that rule. For example, the [Urza rule](../DeckFlow.Core/Goldfish/CardRules/urza-lord-high-artificer.json) contains this action.
+
+```json
+{ "action": "createToken", "token": "construct" }
+```
+
+| Token | Color and subtypes | Current power and toughness |
+|---|---|---|
+| `construct` | Colorless Construct | Number of artifacts you control |
+| `gnomeSoldier` | White Gnome Soldier | Number of artifacts or creatures you control, with each permanent counted once |
+
+Each token counts itself. Both sizes update when permanents enter or leave. A second Urza entry, including an attacking copy, creates another Construct. Gandalf the White can give an eligible source an additional trigger. Peregrin Took adds a Food to each creation event.
+
+For a new card, copy the complete Oracle line, escaping quotation marks as `\"`. An unread line can use either supported template. If the parser already recognizes the 0/0 prefix, the complete token body must match the supported sizing ability. The subject can be the full name, short name or `this creature` as printed. A shortened prefix cannot replace a quoted ability. Saved readings covering the same line conflict with the rule, including older readings that retained only the prefix.
+
+The catalog owns only Urza’s Construct trigger. His artifact mana and five-mana ability remain in the simulator. Disabling his rule turns off the token trigger alone. [Thousand Moons Smithy](../DeckFlow.Core/Goldfish/CardRules/thousand-moons-smithy.json) uses the full double-faced name. The rule covers the front-face Gnome Soldier trigger only. It does not implement transformation or the back-face ability.
+
+## Opponent payments
+
+Use `opponentCastsSpell` to let an opposing caster pay generic mana to prevent a single draw. This event runs only in table games. Solo rivals have no modeled mana pool. The simulator reports matched rules of this kind as `table only`.
+
+[Rhystic Study](../DeckFlow.Core/Goldfish/CardRules/rhystic-study.json) listens for every opposing spell. Here is its rule inside the card’s `rules` array.
+
+```json
+{
+  "line": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+  "when": "opponentCastsSpell",
+  "scope": "any",
+  "do": [{ "action": "drawUnlessPaid", "cost": 1, "choice": "accept" }]
+}
+```
+
+[Esper Sentinel](../DeckFlow.Core/Goldfish/CardRules/esper-sentinel.json) uses `firstNoncreatureEachTurn`, `"cost": "sourcePower"` and `"choice": "required"`. Only creatures can use this cost. The pilot reads the creature’s power when the opponent casts the spell. Zero or negative power makes payment free. Each opponent gets a separate first spell each turn. A countered spell still counts, even if the listener enters later.
+
+The caster pays when possible while protecting held answers or resources committed to pending combo spells. Payment happens before the spell resolves, so Treasure created by that spell cannot pay. Each copy can trigger separately. For a given controller the pilot handles `any` before `firstNoncreatureEachTurn`, then uses battlefield order within each group. Use `required` for a mandatory draw. For optional draws, `accept` draws when unpaid and `decline` skips both the offer and the draw. These choices stay fixed during a run.
+
+## Operation reference
+
+Each rule contains a printed `line`, a `when` event and an ordered `do` array. The event determines which operations are legal.
+
+| Event | Action | Parameters |
+|---|---|---|
+| `enters` | `createToken` | One action. Set `token` to `construct` or `gnomeSoldier`. |
+| `enters` | `searchLibrary` | `find` filter and `to` of `hand` or `battlefieldTapped`. The battlefield destination requires a land filter. |
+| `enters` | `lookAtTop` | `count` from 1 to 100, `find`, `pick: "first"`, `take: 1`, `rest: "bottomRandom"`. |
+| `castSpell` | `addPowerCounters` | Put `spell` on the rule. Supply `count` from 1 to 100 and `target: "strongestOwnCreature"` on the action. |
+| `enters` | `draw` or `gainLife` | Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
+| `otherCreatureEnters` | `draw` or `gainLife` | Set `controller` on the rule. Supply exactly one action with `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
+| `opponentCastsSpell` | `drawUnlessPaid` | Set `scope` to `any` or `firstNoncreatureEachTurn`. Supply one action with `cost` of 1 through 100 or `"sourcePower"` and `choice` of `required`, `accept` or `decline`. |
+| `continuous` | `grantIndestructible` | `to` is a filter object selecting protected permanents you control. Use `excludeSource: true` for “other”. |
+
+Filters combine supplied conditions. `types` supports artifact, creature, land and spacecraft. `supertypes` supports basic and legendary. `subtypes` accepts individual printed subtype words such as `goblin` or `assembly-worker`, matched without regard to case. Rule details flag local search and look subtypes absent from the starting library. For `battlefieldTapped`, include the land type or a known land subtype (Plains, Island, Swamp, Mountain, Forest or Planet) in every alternative. Use `anyOf` with an array of filters for alternatives. Only permanent recipients accept `tapped` and `excludeSource`. See [Genesis Device](../DeckFlow.Core/Goldfish/CardRules/genesis-device.json) for a basic land **or** a Planet.
+
+For example, [Darksteel Forge](examples/goldfish/darksteel-forge.json) protects all your artifacts, including itself. Copy just that JSON file into your local rules folder. Its action uses a filter for `to`, while a library search uses a destination string.
+
+```json
+{ "action": "grantIndestructible", "to": { "types": ["artifact"] } }
+```
+
+Entry actions run when the permanent enters, including attacking creature copies and permanents put onto the battlefield without casting. The simulator checks Station charge at entry and runs the actions in order before later spell resolution effects. Gandalf the White repeats each eligible entry trigger for a legendary nonland or artifact. For example, The Seriema searches twice when its controller has Gandalf.
+
+The catalog does not support activated abilities, back-face bindings or the separate agent simulator. A new type of action needs a shared engine change. The loader validates structure and ownership. Authors still need a positive and a negative case to check the meaning of a valid rule.
+
+## Compare results
+
+Inspect `cardRulesHash`, `cardRulesDetails` and `readingsHash` in command data alongside the seed, decks, build and knowledge snapshot. Keep a copy of the exact files for replay. A rule-set hash alone cannot establish which Oracle lines matched. Confirm the intended line and search result before interpreting win-rate changes.

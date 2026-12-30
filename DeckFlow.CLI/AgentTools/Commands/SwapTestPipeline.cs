@@ -1,4 +1,5 @@
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Goldfish.Swaps;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Goldfish;
@@ -10,21 +11,25 @@ internal static class SwapTestPipeline
 {
     internal static async Task<(SwapTestData Data, IReadOnlyList<string> Warnings, string? ReadingsHash)> RunAsync(
         SwapRequest request, int bracket, int seed, SwapTestFile file, bool useSavedReadings, IServiceProvider services,
-        Action<PreparedSwapTest>? check, CancellationToken cancellationToken)
+        Action<PreparedSwapTest>? check, CancellationToken cancellationToken, GoldfishCardRules? cardRules = null,
+        TextWriter? diagnostics = null)
     {
+        cardRules ??= GoldfishCardRules.Default;
         var service = services.GetRequiredService<IGoldfishSwapService>();
         PreparedSwapTest prepared;
         try
         {
-            prepared = await service.PrepareAsync(request, cancellationToken)
+            prepared = await service.PrepareAsync(request, cancellationToken, cardRules)
                 .ConfigureAwait(false);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException)
         {
             throw new AgentToolInputException(ex.Message);
         }
 
         check?.Invoke(prepared);
+        var details = CardRulesOptions.Describe(cardRules,
+            prepared.Variants.Select(variant => variant.Deck).Prepend(prepared.Current.Deck), diagnostics);
 
         var names = prepared.Current.Entries.Concat(prepared.Variants.SelectMany(variant => variant.Entries))
             .Select(entry => entry.Card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -39,7 +44,11 @@ internal static class SwapTestPipeline
 
         var report = services.GetRequiredService<ISwapTestRunner>()
             .Run(prepared, bracket, seed, corrections, tutorTargets, cancellationToken);
-        var data = new SwapTestData(prepared, report, bracket, seed);
+        var data = new SwapTestData(prepared, report, bracket, seed)
+        {
+            CardRulesDetails = details,
+            ReadingsHash = readingsHash,
+        };
         return (data, warnings, readingsHash);
     }
 
