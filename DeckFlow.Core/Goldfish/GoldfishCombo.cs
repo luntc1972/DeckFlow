@@ -67,7 +67,7 @@ public sealed record GoldfishCombo
     /// <summary>Checks whether this effect can exploit the combo’s output given its creature pieces.</summary>
     private bool PaysOff(Effect effect, bool otherCreature)
     {
-        if (effect.RequiresDescendEight || effect.Approximation is not null)
+        if (effect.RequiresDescendEight || effect.Approximation is not null || effect.SacrificesSource)
         {
             return false;
         }

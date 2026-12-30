@@ -554,6 +554,12 @@ public sealed record GoldfishCard
 
         /// <summary>Surveil two for Starving Revenant and draw for each card kept.</summary>
         RevenantSurveil,
+
+        /// <summary>Keep or put the top cards of the library on the bottom.</summary>
+        Scry,
+
+        /// <summary>Keep or put the top cards of the library into the graveyard.</summary>
+        Surveil,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -763,6 +769,15 @@ public sealed record GoldfishCard
 
         /// <summary>Whether a team pump applies only to other creatures.</summary>
         public bool ExcludesSource { get; init; }
+
+        /// <summary>Whether the effect was supplied by a JSON reading.</summary>
+        internal bool FromReading { get; init; }
+
+        /// <summary>Whether activating the effect requires sacrificing the source.</summary>
+        internal bool SacrificesSource { get; init; }
+
+        /// <summary>The creature subtype eligible for the team pump, if restricted.</summary>
+        internal string? CreatureType { get; init; }
 
         /// <summary>Whether lands put onto the battlefield by this effect enter tapped.</summary>
         public bool LandsEnterTapped { get; init; }

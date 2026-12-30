@@ -40,7 +40,8 @@ public static class GoldfishReadingDescription
     private static string DescribeApproximation(GoldfishReading reading)
     {
         var effects = reading.Effects.Where(effect => effect.Kind is EffectKind.Investigate or EffectKind.Food or EffectKind.Blood or EffectKind.SpellsCostLess
-            || GoldfishEffects.RequiresApproximation(effect.Trigger));
+            || GoldfishEffects.RequiresApproximation(effect.Trigger) || effect.SacrificesSource
+            || effect.CreatureType is not null || (effect.Kind == EffectKind.Tokens && effect.TokenSubtypes.Length > 0));
         return $"“{reading.Line}” is approximate. {reading.Reason}"
             + string.Concat(effects.Select(effect => $" {Action(effect)} {Timing(effect)}."));
     }
@@ -48,6 +49,8 @@ public static class GoldfishReadingDescription
     /// <summary>Describes the modeled action and its amount in plain text.</summary>
     private static string Action(Effect effect, bool estimate = false) => effect.Kind switch
     {
+        EffectKind.Scry => $"you scry {Amount(effect, estimate)}",
+        EffectKind.Surveil => $"you surveil {Amount(effect, estimate)}",
         EffectKind.Draw => $"you draw {Amount(effect, estimate)}",
         EffectKind.LifeGain => $"you gain {Amount(effect, estimate, "life")}",
         EffectKind.LifeLoss => $"you lose {Amount(effect, estimate, "life")}",
@@ -82,8 +85,10 @@ public static class GoldfishReadingDescription
         EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect, estimate, "life")}",
         EffectKind.ForeshadowCounter => $"you put {Amount(effect, estimate, "foreshadow counter")} on this enchantment",
         EffectKind.ColoredMana => $"you add {Amount(effect, estimate)} mana of any color",
-        EffectKind.Tokens => $"you create {Amount(effect, estimate, $"creature tokens with {effect.TokenPower} power each")}",
-        EffectKind.TeamPump => (effect.ExcludesSource ? "your other creatures" : "your creatures")
+        EffectKind.Tokens => $"you create {Amount(effect, estimate,
+            $"{(effect.TokenSubtypes.Length == 0 ? "" : effect.TokenSubtypes + " ")}creature tokens with {effect.TokenPower} power each")}",
+        EffectKind.TeamPump => (effect.ExcludesSource ? "your other " : "your ")
+            + (effect.CreatureType is { } type ? $"{type} creatures" : "creatures")
             + $" get +{Amount(effect, estimate, "power")}"
             + (effect.UntilEndOfTurn ? " until end of turn" : effect.Trigger == Trigger.Continuous ? "" : " from lasting counters"),
         _ => throw new InvalidOperationException($"Unexpected reading effect {effect.Kind}."),
@@ -185,6 +190,13 @@ public static class GoldfishReadingDescription
         if (effect.ActivationForeshadowCost > 0)
         {
             return $"when you remove {effect.ActivationForeshadowCost} foreshadow counters from this enchantment";
+        }
+
+        if (effect.SacrificesSource)
+        {
+            string mana = effect.ActivationCost is { Generic: > 0 } cost ? $"pay {cost.Generic} mana and " : "";
+            string tap = effect.ActivationTaps ? "tap and " : "";
+            return $"when you {mana}{tap}sacrifice this permanent";
         }
 
         return (effect.ActivationCost?.Generic, effect.ActivationTaps) switch

@@ -17,7 +17,7 @@ public sealed class GoldfishStageDTests
         Assert.StartsWith("json", examples);
         var result = GoldfishReadingReader.Read(examples[4..]);
         Assert.Empty(result.Errors);
-        Assert.Equal(10, result.Readings.Count);
+        Assert.Equal(14, result.Readings.Count);
 
         var refused = from kind in Enum.GetValues<EffectKind>()
                       from trigger in GoldfishReadingReader.Triggers

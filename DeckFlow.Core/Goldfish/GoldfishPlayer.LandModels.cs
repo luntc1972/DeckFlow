@@ -121,29 +121,51 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Inspects top cards, keeping combo pieces and sending expendable cards to the indicated zone.</summary>
-    private void OrderLandCards(int count, bool surveil = false)
+    internal void OrderLandCards(int count, bool surveil = false)
     {
         int seen = Math.Min(count, _remaining);
+        if (surveil)
+        {
+            int firstKept = _remaining - 1;
+            for (int i = firstKept; i >= _remaining - seen; i--)
+            {
+                int id = _library[i];
+                if (ShouldMoveLibraryCard(id, surveil: true))
+                {
+                    // Put chosen cards above kept cards without changing either group's order.
+                    Array.Copy(_library, i + 1, _library, i, firstKept - i);
+                    _library[firstKept] = id;
+                    firstKept--;
+                }
+            }
+
+            int milled = _remaining - 1 - firstKept;
+            if (milled > 0)
+            {
+                MillFromTop(milled);
+            }
+
+            return;
+        }
+
         for (int i = _remaining - seen; i < _remaining; i++)
         {
             int id = _library[i];
-            RecordSlotAccess(id);
-            var card = Card(id);
-            bool spare = card.IsLand ? Hand.Count(h => Card(h).HasLandFace) >= 2 : !card.IsModelled;
-            if (Policy.IsPiece(id) || !(spare || (surveil && DescendShortfall > 0 && (card.IsLand || card.IsPermanent))))
+            if (ShouldMoveLibraryCard(id, surveil: false))
             {
-                continue;
+                Array.Copy(_library, 0, _library, 1, i);
+                _library[0] = id;
             }
-
-            if (surveil)
-            {
-                MillFromTop(1);
-                return;
-            }
-
-            Array.Copy(_library, 0, _library, 1, i);
-            _library[0] = id;
         }
+    }
+
+    /// <summary>Records the look and chooses whether to move a card out of the top group.</summary>
+    private bool ShouldMoveLibraryCard(int id, bool surveil)
+    {
+        RecordSlotAccess(id);
+        var card = Card(id);
+        bool spare = card.IsLand ? Hand.Count(h => Card(h).HasLandFace) >= 2 : !card.IsModelled;
+        return !Policy.IsPiece(id) && (spare || (surveil && DescendShortfall > 0 && (card.IsLand || card.IsPermanent)));
     }
 
     /// <summary>Activates a fetch only when a legal land remains, accounting for life, sacrifice and shuffle.</summary>

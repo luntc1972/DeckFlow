@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
@@ -161,6 +162,11 @@ public static class GoldfishReadingReader
             {
                 effects.Add(ReadEffect(effect, $"{effectsPath}[{effects.Count}]", approximate));
             }
+
+            if (effects.Any(effect => effect.SacrificesSource) && effects.Count(effect => effect.Trigger == Trigger.Activation) != 1)
+            {
+                throw Invalid(effectsPath, "a reading that sacrifices its source can have only one activated effect");
+            }
         }
 
         CheckRemaining(fields, path);
@@ -170,17 +176,19 @@ public static class GoldfishReadingReader
     private static readonly Dictionary<string, (EffectKind Kind, bool ApproximateOnly)> EffectKinds = new(StringComparer.Ordinal)
     {
         ["draw"] = (EffectKind.Draw, false),
-        ["lifeLoss"] = (EffectKind.LifeLoss, true),
+        ["lifeLoss"] = (EffectKind.LifeLoss, false),
         ["selfCounters"] = (EffectKind.SourceCounter, true),
         ["lifeGain"] = (EffectKind.LifeGain, false),
         ["treasure"] = (EffectKind.Treasure, false),
-        ["clue"] = (EffectKind.Investigate, true),
-        ["food"] = (EffectKind.Food, true),
-        ["blood"] = (EffectKind.Blood, true),
+        ["clue"] = (EffectKind.Investigate, false),
+        ["food"] = (EffectKind.Food, false),
+        ["blood"] = (EffectKind.Blood, false),
         ["drain"] = (EffectKind.OpponentLifeLoss, false),
         ["tokens"] = (EffectKind.Tokens, false),
         ["teamPump"] = (EffectKind.TeamPump, false),
-        ["spellsCostLess"] = (EffectKind.SpellsCostLess, true),
+        ["scry"] = (EffectKind.Scry, false),
+        ["surveil"] = (EffectKind.Surveil, false),
+        ["spellsCostLess"] = (EffectKind.SpellsCostLess, false),
     };
 
     /// <summary>Returns the external name used for a supported approximate effect kind.</summary>
@@ -213,12 +221,22 @@ public static class GoldfishReadingReader
         }
 
         string kindName = Text(fields, "kind", path);
-        if (!EffectKinds.TryGetValue(kindName, out var kindEntry) || (kindEntry.ApproximateOnly && !approximate))
+        if (!EffectKinds.TryGetValue(kindName, out var kindEntry))
         {
             throw Invalid(path + ".kind", "unknown effect kind");
         }
 
         EffectKind kind = kindEntry.Kind;
+        if (kindEntry.ApproximateOnly && !approximate)
+        {
+            throw Invalid(path + ".kind", $"{kindName} requires an approximate reading");
+        }
+
+        if (approximate && kind is EffectKind.Scry or EffectKind.Surveil)
+        {
+            throw Invalid(path + ".kind", $"{kindName} requires an exact reading");
+        }
+
         if (kind == EffectKind.OpponentLifeLoss)
         {
             kind = Text(fields, "opponents", path) switch
@@ -268,6 +286,21 @@ public static class GoldfishReadingReader
             excludesSource = Boolean(fields, "excludesSource", path);
         }
 
+        string? creatureType = null;
+        if (fields.ContainsKey("creatureType"))
+        {
+            if (kind is not (EffectKind.TeamPump or EffectKind.Tokens))
+            {
+                throw Invalid(path + ".creatureType", "only tokens and teamPump accept creatureType");
+            }
+
+            creatureType = Text(fields, "creatureType", path);
+            if (!Regex.IsMatch(creatureType, @"\A\p{Lu}\p{L}*(?:['’-]\p{L}+)*\z"))
+            {
+                throw Invalid(path + ".creatureType", "expected one creature type starting with a capital letter");
+            }
+        }
+
         bool reducer = kind == EffectKind.SpellsCostLess;
         if (reducer && trigger != Trigger.Continuous)
         {
@@ -293,13 +326,29 @@ public static class GoldfishReadingReader
 
         Cost? cost = null;
         bool taps = false;
+        bool sacrificesSource = false;
+        if (fields.ContainsKey("sacrificesSource"))
+        {
+            if (trigger != Trigger.Activation)
+            {
+                throw Invalid(path + ".sacrificesSource", "only activation accepts sacrificesSource");
+            }
+
+            sacrificesSource = Boolean(fields, "sacrificesSource", path);
+            if (sacrificesSource && (kind == EffectKind.SourceCounter
+                || (kind == EffectKind.TeamPump && (excludesSource || !untilEndOfTurn))))
+            {
+                throw Invalid(path + ".sacrificesSource", "cannot sacrifice the source for selfCounters, an excluding teamPump or a lasting teamPump");
+            }
+        }
+
         if (trigger == Trigger.Activation)
         {
             int mana = Number(fields, "manaCost", 20, path);
             taps = Boolean(fields, "taps", path);
-            if (mana == 0 && !taps)
+            if (mana == 0 && !taps && !sacrificesSource)
             {
-                throw Invalid(path + ".manaCost", "an activation without tapping must cost at least one mana");
+                throw Invalid(path + ".manaCost", "an activation must cost mana, tap or sacrifice the source");
             }
 
             cost = new Cost { Generic = mana };
@@ -317,6 +366,10 @@ public static class GoldfishReadingReader
             ActivationCost = cost,
             ActivationTaps = taps,
             ExcludesSource = excludesSource,
+            FromReading = true,
+            SacrificesSource = sacrificesSource,
+            CreatureType = kind == EffectKind.TeamPump ? creatureType : null,
+            TokenSubtypes = kind == EffectKind.Tokens ? creatureType ?? "" : "",
         };
     }
 

@@ -83,6 +83,15 @@ public static class GoldfishReadingApplicator
 
                 int index = indexes[0];
                 bool hasEffects = reading.Effects.Count > 0;
+                if (reading.Effects.Any(effect => effect.SacrificesSource)
+                    && (profile.IsCreature || profile.IsLand || profile.HasLandFace || profile.PermanentMana.Amount > 0
+                        || profile.ConditionalMana != GoldfishCard.ManaCondition.None || profile.SacrificeMana.Amount > 0
+                        || profile.LandMana.Amount > 0))
+                {
+                    warnings.Add($"{profile.Name}: \"{reading.Line}\" cannot use sacrificesSource on a creature, land or mana maker.");
+                    continue;
+                }
+
                 if ((hasEffects && profile.SearchLineIndex == index) || HasProtectedEffect(profile, index))
                 {
                     warnings.Add($"{profile.Name}: \"{reading.Line}\" has a protected mana or search effect.");

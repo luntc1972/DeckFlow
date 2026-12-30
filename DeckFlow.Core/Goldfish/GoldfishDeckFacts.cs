@@ -10,7 +10,9 @@ internal sealed class GoldfishDeckFacts
     {
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());
         HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
-        HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null);
+        // The land models also enable graveyard recording for mill and permanent removal.
+        HasLandModels = Cards.Any(card => GoldfishPlayer.LandModel(card.Name) is not null
+            || card.Effects.Any(effect => effect.Kind == EffectKind.Surveil || effect.SacrificesSource));
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);

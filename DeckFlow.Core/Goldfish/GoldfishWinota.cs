@@ -29,8 +29,11 @@ internal static class GoldfishWinota
     }
 
     /// <summary>Checks the profile for the Human subtype or relevant type-changing text.</summary>
-    internal static bool IsHuman(GoldfishCard creature) =>
-        creature.CreatureSubtypes.Contains("Human", StringComparer.OrdinalIgnoreCase)
+    internal static bool IsHuman(GoldfishCard creature) => IsCreatureType(creature, "Human");
+
+    /// <summary>Checks whether the profile has the subtype or has changeling.</summary>
+    internal static bool IsCreatureType(GoldfishCard creature, string creatureType) =>
+        creature.CreatureSubtypes.Contains(creatureType, StringComparer.OrdinalIgnoreCase)
         || creature.OracleText.Split('\n', StringSplitOptions.TrimEntries).Any(line =>
             line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
             || line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));

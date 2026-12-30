@@ -643,7 +643,13 @@ internal sealed class GoldfishPolicy
                     continue;
                 }
 
-                ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
+                bool sacrificesSource = effect.SacrificesSource;
+                if (sacrificesSource && (permanent.Id < 0 || _player.IsCommander(permanent.Id) || IsPiece(permanent.Id)))
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<int> unavailable = effect.ActivationTaps || sacrificesSource ? [permanent.Id] : [];
                 while (used < 5 && !Driver.Finished && !permanent.Removed
                     && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
@@ -710,11 +716,36 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    if (sacrificesSource)
+                    {
+                        _player.ResolveTriggers();
+                        if (Driver.Finished || permanent.Removed)
+                        {
+                            break;
+                        }
+                    }
+
                     used++;
                     permanent.ForeshadowCounters -= effect.ActivationForeshadowCost;
                     if (effect.ActivationTaps)
                     {
                         _player.Tap(permanent);
+                    }
+
+                    if (sacrificesSource)
+                    {
+                        if (Driver.Finished || permanent.Removed)
+                        {
+                            break;
+                        }
+
+                        _player.Remove(permanent);
+                        if (!Driver.Finished)
+                        {
+                            GoldfishEffects.ApplyEffect(_player, effect, permanent);
+                        }
+
+                        break;
                     }
 
                     if (deploy >= 0)
@@ -979,8 +1010,14 @@ internal sealed class GoldfishPolicy
             return 400;
         }
 
-        return IsPiece(id) ? 350 : Math.Max(Threat(card), IsMana(card) || HasHelpfulApproximation(card) ? 1 : 0);
+        return IsPiece(id) ? 350 : Math.Max(Threat(card),
+            IsMana(card) || HasHelpfulApproximation(card) || HasHelpfulExactReading(card) ? 1 : 0);
     }
+
+    /// <summary>Checks for useful exact readings that otherwise add no threat score.</summary>
+    private static bool HasHelpfulExactReading(GoldfishCard card) =>
+        card.Effects.Any(effect => effect.FromReading && effect.Approximation is null && effect.Amount > 0
+            && effect.Kind is EffectKind.Food or EffectKind.Investigate or EffectKind.Blood or EffectKind.Scry or EffectKind.Surveil);
 
     /// <summary>Checks for an approximate effect that can contribute to the pilot's plan.</summary>
     private static bool HasHelpfulApproximation(GoldfishCard card) =>

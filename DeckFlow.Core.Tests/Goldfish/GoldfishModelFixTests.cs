@@ -178,17 +178,17 @@ public sealed class GoldfishModelFixTests
         Assert.Equal((double)life, game.Life);
     }
 
-    /// <summary>Life loss is allowed only in approximate readings.</summary>
+    /// <summary>Life loss can be specified exactly.</summary>
     [Fact]
-    public void ExactReadingRefusesLifeLoss()
+    public void ExactReadingAcceptsLifeLoss()
     {
         var result = GoldfishReadingReader.Read("""
             [{"card":"Fixture","line":"Lose life.","outcome":"effects",
               "effects":[{"kind":"lifeLoss","trigger":"resolution","amount":1}]}]
             """);
 
-        Assert.Empty(result.Readings);
-        Assert.Equal("$[0].effects[0].kind: unknown effect kind.", Assert.Single(result.Errors));
+        Assert.Empty(result.Errors);
+        Assert.Equal(EffectKind.LifeLoss, Assert.Single(Assert.Single(result.Readings).Effects).Kind);
     }
 
     /// <summary>Creates an approximate effect with the supplied estimate.</summary>
