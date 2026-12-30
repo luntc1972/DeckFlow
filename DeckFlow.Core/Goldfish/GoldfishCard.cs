@@ -464,6 +464,9 @@ public sealed record GoldfishCard
 
         /// <summary>Creates the controller's choice of a Clue, Food, or Treasure.</summary>
         ChooseClueFoodTreasure,
+
+        /// <summary>Rewards the first three token-entry triggers resolved each turn.</summary>
+        BelladonnaTokenEntry,
     }
 
     /// <summary>When an effect applies.</summary>

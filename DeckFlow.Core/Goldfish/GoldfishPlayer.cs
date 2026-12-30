@@ -31,6 +31,8 @@ internal sealed partial class GoldfishPlayer
         internal int ForeshadowCounters { get; set; }
         internal int LastChargeTurn { get; set; } = -1;
         internal int LastHistoricCastTurn { get; set; } = -1;
+        internal int LastBelladonnaTurn { get; set; } = -1;
+        internal int BelladonnaResolutions { get; set; }
         internal int LastHistoricPlayTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
         internal int? BaseToughness

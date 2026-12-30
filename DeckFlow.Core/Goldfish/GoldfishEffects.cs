@@ -105,6 +105,12 @@ internal static class GoldfishEffects
                     AddPowerCounters(player, eventTarget, amount);
                 }
                 break;
+            case EffectKind.BelladonnaTokenEntry:
+                if (source is not null)
+                {
+                    ResolveBelladonnaToken(player, source);
+                }
+                break;
             case EffectKind.ChooseClueFoodTreasure:
                 player.MakeTokens(player.ChooseClueFoodTreasure(), amount);
                 break;
@@ -247,6 +253,34 @@ internal static class GoldfishEffects
                             AddPowerCounters(player, permanent, fixedAmount);
                             permanent.ToughnessAdjustment += (effect.Toughness ?? fixedAmount) - fixedAmount;
                         }
+                    }
+                }
+                break;
+        }
+    }
+
+    private static void ResolveBelladonnaToken(GoldfishPlayer player, GoldfishPlayer.Permanent source)
+    {
+        if (source.LastBelladonnaTurn != player.Driver.Turn)
+        {
+            source.LastBelladonnaTurn = player.Driver.Turn;
+            source.BelladonnaResolutions = 0;
+        }
+
+        switch (++source.BelladonnaResolutions)
+        {
+            case 1:
+                player.GainLife(1);
+                break;
+            case 2:
+                player.Draw(1);
+                break;
+            case 3:
+                foreach (var creature in player.Board)
+                {
+                    if (creature.Creature && !creature.Removed)
+                    {
+                        AddPowerCounters(player, creature, 1);
                     }
                 }
                 break;

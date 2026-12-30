@@ -208,6 +208,17 @@ internal static class GoldfishOracle
                 continue;
             }
 
+            if (timing == Trigger.AnyTokenMade && cardName.Equals("Belladonna Took", StringComparison.OrdinalIgnoreCase)
+                && text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
+                    + "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.BelladonnaTokenEntry, timing, 1));
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
             bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
             bool animateArtifacts = text.Equals(
                 "Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
@@ -537,6 +548,22 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
+        if (cardName.Equals("Astrid Peth", StringComparison.OrdinalIgnoreCase))
+        {
+            if (timing == Trigger.EntersOrAttacks && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Food, timing, 1));
+                return text.Length;
+            }
+
+            if (timing == Trigger.ClueSacrificed && text.Equals("Astrid Peth explores", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Explore, Trigger.ClueSacrificed, 1));
+                effects.Add(new Effect(EffectKind.Explore, Trigger.TokenSacrificed, 1) { TokenType = GoldfishTokenType.Food });
+                return text.Length;
+            }
+        }
+
         if (cardName.Equals("The Third Doctor", StringComparison.OrdinalIgnoreCase))
         {
             if (timing == Trigger.Resolution && !sourceEnters
@@ -846,9 +873,14 @@ internal static class GoldfishOracle
             return Trigger.TokenSacrificed;
         }
 
-        if (condition == "you sacrifice a clue")
+        if (condition == "you sacrifice a clue" || (condition == "you sacrifice a clue or food" && subject == "astrid peth"))
         {
             return Trigger.ClueSacrificed;
+        }
+
+        if (condition == "a token you control enters" && subject == "belladonna took")
+        {
+            return Trigger.AnyTokenMade;
         }
 
         if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")

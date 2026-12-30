@@ -521,6 +521,96 @@ public sealed class GoldfishWordingTests
     }
 
     [Theory]
+    [InlineData("Clue", true)]
+    [InlineData("Food", true)]
+    [InlineData("Treasure", false)]
+    public void AstridPeth_ExploresOnlyWhenSacrificingClueOrFood(string resource, bool explores)
+    {
+        var astrid = Read("Astrid Peth", "Legendary Creature",
+            "Whenever Astrid Peth enters or attacks, create a Food token.\n"
+            + "Brand-new Sky — Whenever you sacrifice a Clue or Food, Astrid Peth explores.", "{1}{W}");
+        var player = Player([astrid], []);
+        player.Resolve(0);
+        var source = Assert.Single(player.Board);
+        Assert.Equal(1, player.ResourceTokenCount(GoldfishTokenType.Food));
+        player.FireAttackTriggers(source);
+        Assert.Equal(2, player.ResourceTokenCount(GoldfishTokenType.Food));
+
+        var type = Enum.Parse<GoldfishTokenType>(resource);
+        if (type != GoldfishTokenType.Food)
+        {
+            player.MakeTokens(type, 1, tapped: true);
+        }
+
+        int top = player.TopCard;
+        Assert.True(player.TrySacrificeTokens(type, 1));
+        Assert.Equal(explores ? 1 : 0, source.PowerCounters);
+        Assert.Equal(top, player.TopCard);
+        Assert.Equal(GoldfishCardStatus.Full, astrid.ReadingStatus);
+    }
+
+    [Fact]
+    public void BelladonnaTook_FirstThreeTokenEntriesHaveDistinctOutcomes()
+    {
+        var belladonna = Read("Belladonna Took", "Legendary Creature",
+            "Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. "
+            + "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.", "{1}{W}");
+        var player = Player([belladonna], []);
+        player.Resolve(0);
+        var source = Assert.Single(player.Board);
+        double life = player.Driver.Life;
+        int cards = player.Hand.Count;
+
+        player.MakeTokens(GoldfishTokenType.Food, 1);
+        Assert.Equal(life + 1, player.Driver.Life);
+        Assert.Equal(cards, player.Hand.Count);
+
+        var token = GoldfishEffects.CreateToken(player, 1);
+        Assert.Equal(cards + 1, player.Hand.Count);
+        Assert.Equal(0, token.PowerCounters);
+
+        player.MakeTokens(GoldfishTokenType.Clue, 2, tapped: true);
+        Assert.Equal(life + 1, player.Driver.Life);
+        Assert.Equal(cards + 1, player.Hand.Count);
+        Assert.Equal(1, source.PowerCounters);
+        Assert.Equal(1, token.PowerCounters);
+        Assert.Equal(GoldfishCardStatus.Full, belladonna.ReadingStatus);
+    }
+
+    [Fact]
+    public void BelladonnaTook_TokenOnOpponentsTurnRestartsOrdinal()
+    {
+        var belladonna = Read("Belladonna Took", "Legendary Creature",
+            "Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. "
+            + "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.", "{1}{W}");
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([belladonna], [Blank, Land]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+        game.Run(default, active =>
+        {
+            if (game.Turn is not (1 or 2))
+            {
+                return;
+            }
+
+            var owner = game.Seats[0];
+            if (game.Turn == 1)
+            {
+                Assert.Equal(owner, active);
+                owner.Player.Resolve(0);
+            }
+            else
+            {
+                Assert.NotEqual(owner, active);
+            }
+
+            double before = owner.Life;
+            owner.Player.MakeTokens(GoldfishTokenType.Treasure, 1);
+            Assert.Equal(before + 1, owner.Life);
+        });
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ThirdDoctor_CountsOnlyNoncreatureTokens(bool animated)
