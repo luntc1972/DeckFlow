@@ -172,6 +172,10 @@ card and combo facts again and charges one observation.
 Exposure includes opening hands and cards reached through draws, explicit reveals, selected searches, or play from the top.
 The paired interval includes every confirmed game.
 In table goldfish, Swords to Plowshares gives the exiled creature’s controller life equal to its power at resolution.
+Cyclonic Rift can return one opposing nonland permanent for `{1}{U}`. During its
+own main phase, the table pilot can pay `{6}{U}` to return every opposing nonland
+permanent without targeting when overload offers a stronger bounce. The model uses
+its existing ownership and command-zone choices.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 

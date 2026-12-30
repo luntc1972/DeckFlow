@@ -180,13 +180,13 @@ internal sealed partial class GoldfishPlayer
     internal static double ManaNeeded(GoldfishCard card, Cost cost, int tax, bool discounted) =>
         discounted ? ManaNeeded(cost, tax) : card.ManaValue + tax;
 
-    internal Cost CostToPay(int id, out int tax, out bool discounted)
+    internal Cost CostToPay(int id, out int tax, out bool discounted, Cost? alternativeCost = null)
     {
         discounted = false;
         GoldfishCard card = Card(id);
-        Cost cost = card.CastingCost;
+        Cost cost = alternativeCost ?? card.CastingCost;
         tax = Tax(id);
-        if (CastsFreeWithCommander(card))
+        if (alternativeCost is null && CastsFreeWithCommander(card))
         {
             discounted = true;
             return FreeCost;
@@ -540,7 +540,8 @@ internal sealed partial class GoldfishPlayer
     {
         if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
             || ((fromTop || historicPermission is not null) && id != TopCard)
-            || (historicPermission is not null && HistoricTopSource(id) != historicPermission))
+            || (historicPermission is not null && HistoricTopSource(id) != historicPermission)
+            || (free && target.Removal.Kind == TableRemoval.Kind.OpponentsBounce))
         {
             return false;
         }

@@ -10,6 +10,8 @@ internal static class TableRemoval
     private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
 
     private const string PlayerBounce = "Return all nonland permanents target player controls to their owner's hand";
+    private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
+    private static readonly Cost RiftOverload = new() { Generic = 6, Symbols = [new Symbol(ManaColor.Blue)] };
 
     private static readonly Regex Targeting = Pattern(
         @"^(destroy|exile) (?:up to one )?target (.+?)(?: you don't control| an opponent controls)?$");
@@ -30,14 +32,15 @@ internal static class TableRemoval
     private static readonly Regex SweepSeparator = Pattern(@", *(?:(?:and|or) )?| (?:and|or) ");
     private static readonly char[] SentenceEndings = ['.', '!', '?'];
 
-    internal enum Kind { None, Unsupported, Targeted, Sweep, PlayerBounce }
+    internal enum Kind { None, Unsupported, Targeted, Sweep, PlayerBounce, OpponentsBounce }
 
     [Flags]
     internal enum Victims { None = 0, Creature = 1, Artifact = 2, Enchantment = 4, Planeswalker = 8, Land = 16, Nonland = 32, Any = 64 }
 
     internal readonly record struct Interaction(
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
-        bool ControllerGainsLifeEqualToPower = false, bool ReducesToughness = false)
+        bool ControllerGainsLifeEqualToPower = false, bool ReducesToughness = false,
+        bool Bounces = false, Cost? OverloadCost = null)
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
@@ -73,6 +76,12 @@ internal static class TableRemoval
     {
         internal void Resolve()
         {
+            if (Removal.Kind == Kind.OpponentsBounce && Caster is { Loss: null } overloadCaster)
+            {
+                overloadCaster.ReturnOpposingNonlands();
+                return;
+            }
+
             if (Controller is not { Loss: null } controller)
             {
                 return;
@@ -104,6 +113,16 @@ internal static class TableRemoval
             bool protectedPermanent = TableProtection.IsActive(player, permanent);
             if (Removal.Kind == Kind.Targeted && Caster != controller && protectedPermanent)
             {
+                return;
+            }
+
+            if (Removal.Bounces)
+            {
+                if (Caster != controller)
+                {
+                    player.ReturnToHand(permanent);
+                }
+
                 return;
             }
 
@@ -140,6 +159,11 @@ internal static class TableRemoval
 
     internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost)
     {
+        if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
+        {
+            return new(Kind.Targeted, Victims.Nonland, Bounces: true, OverloadCost: RiftOverload);
+        }
+
         if (spell && IsPlayerBounce(text))
         {
             return new(Kind.PlayerBounce, Victims.Nonland);

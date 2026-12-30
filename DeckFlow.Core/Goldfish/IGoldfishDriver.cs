@@ -27,6 +27,7 @@ internal interface IGoldfishDriver
     void WinByCombo();
     void ResolveSweep(GoldfishCard card);
     bool ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep = false);
+    TableRemoval.Target FindOverload(GoldfishCard card) => default;
     bool SupportsInteraction(GoldfishCard card);
     bool CanPlay(GoldfishCard card);
     int? InteractionScore(GoldfishCard card);

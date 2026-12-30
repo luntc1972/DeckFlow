@@ -264,14 +264,19 @@ internal sealed class GoldfishPolicy
 
         GoldfishCard spell = _player.Card(best);
         TableRemoval.Target target = default;
-        if (!Driver.ChooseInteraction(spell, ref target))
+        Cost cost = _player.CostToPay(best, out int tax);
+        Cost? castReserve = Driver.KeepsReserveUntapped ? ReserveForCast(best, spell, reserve) : null;
+        if (PlanOverload(best, spell, castReserve) is { } alternate)
+        {
+            (target, cost, tax) = alternate;
+        }
+        else if (!Driver.ChooseInteraction(spell, ref target))
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
-        if (!_player.Mana.Pay(_player.CostToPay(best, out int tax), tax, effectLife: LifeLoss(_player, best),
-            reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null,
-            convoke: spell.HasConvoke))
+        if (!_player.Mana.Pay(cost, tax, effectLife: LifeLoss(_player, best),
+            reserve: castReserve, convoke: spell.HasConvoke))
         {
             return CastProgress(requiresProgress && _player.CardsTakenFromOrigin != cardsTaken);
         }
@@ -358,14 +363,21 @@ internal sealed class GoldfishPolicy
         ref int best, ref int bestScore, ref List<int>? rituals, bool convokeOnly, List<CastOption>? options)
     {
         GoldfishCard card = _player.Card(id);
+        reserve = ReserveForCast(id, card, reserve);
+        var overload = !useRituals ? PlanOverload(id, card, reserve) : null;
         Cost cost = _player.CostToPay(id, out int tax, out bool discounted);
+        if (overload is { } alternate)
+        {
+            cost = alternate.Cost;
+            tax = alternate.Tax;
+            discounted = true;
+        }
+
         double manaNeeded = GoldfishPlayer.ManaNeeded(card, cost, tax, discounted);
         if (!discounted)
         {
             manaNeeded -= cost.Life / 2.0;
         }
-
-        reserve = SpellReserve(id, reserve);
 
         if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
             || (!card.HasConvoke && !useRituals && manaNeeded > available))
@@ -373,7 +385,7 @@ internal sealed class GoldfishPolicy
             return;
         }
 
-        int score = Score(id, card);
+        int score = overload.HasValue ? 800 : Score(id, card);
         if (score <= 0)
         {
             return;
@@ -410,6 +422,23 @@ internal sealed class GoldfishPolicy
         return useRituals ? rituals is not null : _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss,
             convoke: card.HasConvoke, manaLeft: manaLeft);
     }
+
+    private (TableRemoval.Target Target, Cost Cost, int Tax)? PlanOverload(int id, GoldfishCard card, Cost? reserve)
+    {
+        if (card.TableInteraction.OverloadCost is not { } overload || Driver.FindOverload(card) is not { Caster: not null } target)
+        {
+            return null;
+        }
+
+        Cost cost = _player.CostToPay(id, out int tax, out _, alternativeCost: overload);
+        return _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: LifeLoss(_player, id))
+            ? (target, cost, tax) : null;
+    }
+
+    private Cost? ReserveForCast(int id, GoldfishCard card, Cost? reserve) =>
+        card.TableInteraction.OverloadCost is not null && Driver.KeepsReserveUntapped
+            ? TableReserve(excluded: id)
+            : SpellReserve(id, reserve);
 
     private Cost? SpellReserve(int id, Cost? reserve) =>
         Driver.KeepsReserveUntapped && _player.IsFirstCommanderCast(id) ? null : reserve;

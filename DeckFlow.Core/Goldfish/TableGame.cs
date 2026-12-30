@@ -33,6 +33,7 @@ internal sealed partial class TableGame
         internal int CoreRemovalHeroicInterventionsUsed { get; set; }
         internal bool CanSweepWith(TableRemoval.Interaction removal) => CanCastInteraction && _game.IsSweepWorthwhile(this, removal);
         internal void Sweep(TableRemoval.Interaction removal) => _game.Sweep(this, removal);
+        internal void ReturnOpposingNonlands() => _game.ReturnOpposingNonlands(this);
         internal bool CanCastInteraction => MainPhase && !_game._queue.IsResolving && Loss is null && !_game.Finished;
         internal TableRemoval.Target FindRemoval(GoldfishCard card) => CanCastInteraction ? TableRemoval.Find(_game, this, card) : default;
         internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
@@ -130,8 +131,17 @@ internal sealed partial class TableGame
             TableCounterspell.IsSupported(card) || _game.CanReserveTargetedRemoval(this, card)
             || (IsExactHeroicIntervention(card) && Player.Board.Any(permanent => IsCorePermanent(this, permanent)));
 
+        TableRemoval.Target IGoldfishDriver.FindOverload(GoldfishCard card) =>
+            CanCastInteraction && card.TableInteraction.OverloadCost is not null
+                ? _game.FindOverload(this, card) : default;
+
         bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep)
         {
+            if (target.Removal.Kind == TableRemoval.Kind.OpponentsBounce)
+            {
+                return target.Caster == this && card.TableInteraction.OverloadCost is not null;
+            }
+
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
                 return paidSweep || CanSweepWith(card.TableInteraction);
@@ -475,6 +485,36 @@ internal sealed partial class TableGame
             defender.Player.LeaveTable();
         }
         _queue.Resolve();
+    }
+
+    private TableRemoval.Target FindOverload(Seat caster, GoldfishCard spell)
+    {
+        int opposingNonlands = AnsweringSeats(caster).Sum(seat => seat.Player.Board.Count(permanent => !permanent.Land));
+        if (opposingNonlands == 0 || (opposingNonlands == 1 && TableRemoval.Find(this, caster, spell).Controller is not null))
+        {
+            return default;
+        }
+
+        return new TableRemoval.Target(null, null, new(TableRemoval.Kind.OpponentsBounce), caster);
+    }
+
+    private void ReturnOpposingNonlands(Seat caster)
+    {
+        foreach (Seat opponent in AnsweringSeats(caster))
+        {
+            GoldfishPlayer.Permanent[] returned = opponent.Player.Board.Where(permanent => !permanent.Land).ToArray();
+            foreach (GoldfishPlayer.Permanent permanent in returned)
+            {
+                opponent.Player.ReturnToHand(permanent);
+            }
+
+            if (returned.Length > 0)
+            {
+                opponent.SweepersSuffered++;
+            }
+        }
+
+        caster.SweepersCast++;
     }
 
     private bool IsSweepWorthwhile(Seat caster, TableRemoval.Interaction removal)

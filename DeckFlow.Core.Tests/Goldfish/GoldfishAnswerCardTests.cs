@@ -286,7 +286,7 @@ public sealed class GoldfishAnswerCardTests
     }
 
     [Fact]
-    public void TableReportsCyclonicRiftAsUnsupported()
+    public void TableReportsCyclonicRiftAsSupported()
     {
         var card = ProfileCard("Cyclonic Rift", "Instant", CyclonicRift, "{1}{U}", 2);
         var decks = TableTestDecks.Create();
@@ -294,7 +294,7 @@ public sealed class GoldfishAnswerCardTests
 
         var report = TableSimulator.Run(decks, new TableOptions { Games = 100 });
 
-        Assert.Contains(card.Name, report.Seats[2].UnmodelledCards);
+        Assert.DoesNotContain(card.Name, report.Seats[2].UnmodelledCards);
     }
 
     private static GoldfishCard ProfileCard(string name, string type, string oracle, string cost, int value) =>

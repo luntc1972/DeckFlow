@@ -31,7 +31,8 @@ internal sealed partial class TableGame
             && owner is not null && permanent is not null && IsCorePermanent(owner, permanent);
         bool counterable = !TableCounterspell.CannotBeCountered(spell);
         bool ordinaryCounter = counterable && (wins || spell.ManaValue >= 5);
-        if (!protectsCore && !ordinaryCounter)
+        bool overloadedBounce = target.Removal.Kind == TableRemoval.Kind.OpponentsBounce;
+        if (!protectsCore && !ordinaryCounter && !overloadedBounce)
         {
             return false;
         }
@@ -39,7 +40,8 @@ internal sealed partial class TableGame
         foreach (Seat seat in AnsweringSeats(caster))
         {
             bool defending = protectsCore && seat == owner;
-            if (counterable && (defending || (ordinaryCounter && (wins || OpponentWithHighestThreat(seat) == caster)))
+            bool defendingBoard = overloadedBounce && seat.Player.Board.Any(piece => !piece.Land && IsCorePermanent(seat, piece));
+            if (counterable && (defending || defendingBoard || (ordinaryCounter && (wins || OpponentWithHighestThreat(seat) == caster)))
                 && TryCounterSpell(seat, caster, spell))
             {
                 if (defending)
